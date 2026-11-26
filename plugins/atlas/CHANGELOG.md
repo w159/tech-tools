@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.43.2 - 2026-11-25
+- Fixed, completion gate: letters the loop cap already allowed through in a session no longer re-block 3 times on every later turn; a new letter still blocks (`hooks/completion_gate_core.py` `_conceded`).
+- Fixed, dispatch tripwire: shell calls that run atlas team/bookkeeping scripts or a test/lint/type-check runner are never counted as inline work, whatever their shell shape, unless they write a project file (`hooks/dispatch_tripwire_core.py` `_runs_atlas_or_tests`).
+
 ## 17.43.1 - 2026-11-25
 - Reverted, `mod/`, `omp/` panel files, `contracts/panel-golden.ts`, `types/index.d.ts`: restored to 17.42.0; the band slim-down removed TODO rows, subagent lanes and the gates tab. Hook fixes from 17.43.0 kept.
 
