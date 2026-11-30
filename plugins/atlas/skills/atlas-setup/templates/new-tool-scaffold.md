@@ -55,4 +55,4 @@ recommended: true
 Install only what the user picks. After install, record the asset id
 in `.claude/atlas.local.md` under `capabilities_installed` (if
 accepted) or `capabilities_declined` (if skipped). Show the config
-diff and confirm before writing. Never install silently.
+diff and confirm before writing.

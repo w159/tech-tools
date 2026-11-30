@@ -21,7 +21,7 @@ The upstream artifact is the `atlas-brainstorm` requirements plan (date-first, `
 ### Preservation rules
 
 - `R-###` IDs carry forward verbatim: same ID, same meaning. Refine wording only when the original is ambiguous, and keep the observable outcome intact.
-- `D-###` settled decisions are binding. The challenge pass may QUESTION one; the user re-settles it or it stands. The planner never silently overrides a settled decision.
+- `D-###` settled decisions are binding. The challenge pass may QUESTION one; the user re-settles it or it stands.
 - `A-###` assumptions convert during planning: each either resolves (becomes part of the Planning Contract with its basis) or survives as a deferred question. An assumption carried forward unchanged and unexamined is a defect.
 - Non-goals are scope fences. A unit that satisfies no `R-###` is out of scope; a requirement with no unit is a coverage gap caught in Phase 3.
 
@@ -31,7 +31,7 @@ When no artifact exists: distill the description into a Goal Capsule and a Produ
 
 ## Depth tiers
 
-Assess; never ask. The tier bounds research breadth and confirmation depth - NEVER the unit contract (all eight fields at every tier).
+Assess; never ask. The tier bounds research breadth and confirmation depth - not the unit contract (all eight fields at every tier).
 
 - **Lightweight** - one clear requirement cluster, an obvious pattern to follow in the repo, no architectural forks. Abbreviated research (direct reads, learnings search may be a single targeted grep), inline grounding instead of an explorer dispatch, no confirmation round.
 - **Standard** - the default. Full research phase, explorer grounding, one scope-confirmation question only if synthesis leaves a genuine fork.
@@ -52,4 +52,4 @@ An existing `docs/plans/*-plan.md` for this topic means continue, not rewrite:
 
 ## Confirmation rules
 
-One blocking question per turn; only questions discovery cannot answer; options + "Other" per the atlas-prompt bounded-question pattern. Standard/Deep may ask exactly one scope-confirmation question when synthesis leaves a genuine fork (two defensible decompositions, or an irreversible choice). Lightweight never asks. Everything not asked about becomes an explicit assumption or deferred question - never an implicit one.
+One blocking question per turn; only questions discovery cannot answer; options + "Other" per the atlas-prompt bounded-question pattern. Standard/Deep may ask exactly one scope-confirmation question when synthesis leaves a genuine fork (two defensible decompositions, or an irreversible choice). Lightweight skips that question. Everything not asked about becomes an explicit assumption or deferred question - never an implicit one.

@@ -157,6 +157,6 @@ Pick a number to run it, or tell me what you'd like to work on.
 - **low**: the signal is heuristic (TODO counts, repeated prompts). the onboard mode
   suggests but the user should decide if it is worth their time.
 
-## What atlas-setup never recommends
+## What atlas-setup does not recommend
 
 atlas-setup does not recommend itself -- it IS the recommendation engine.

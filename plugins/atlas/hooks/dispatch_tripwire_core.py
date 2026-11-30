@@ -1816,18 +1816,18 @@ def _is_bookkeeping_call(tool, tinput):
 # The exact-shape parsers above miss real lead commands (`M=.../atlas_mux.py; python3 $M spawn-team`,
 # `T=$(... spawn-team ...)`, `pytest > /tmp/out; tail /tmp/out`, `atlas_mux.py kill`): 50 of 53 inline-op
 # denials on 2026-11-21..25 were of that shape, so the gate denied the very commands it demands.
-_ATLAS_OR_TEST_RE = re.compile(
+_ATLAS_OR_TEST_RE = lre(
     r"\batlas_(?:mux|crew|todo|finding|resolve|irc|git|wt)\.py\b"
     r"|\b(?:pytest|vitest|jest|mypy|pyright|ruff|eslint|tsc)\b"
     r"|\b(?:bun|npm|pnpm|yarn|go|cargo|swift|deno)\s+(?:run\s+)?test\b"
 )
 # In-place edits and writes outside scratch space keep the command counted.
-_INLINE_WRITE_RE = re.compile(
+_INLINE_WRITE_RE = lre(
     r"\bsed\s+(?:-\S*\s+)*-i|\bperl\s+-\S*i|\b(?:mv|cp|rm|touch|truncate|patch)\s"
     r"|\btee\s+(?!-a\s+/tmp/|/tmp/|/private/tmp/|\S*\.atlas/)"
     r"|(?<![0-9&>])>>?(?![>&])(?!\s*(?:/dev/null|/tmp/|/private/tmp/|\$?\S*\.atlas/))"
 )
-_QUOTED_RE = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
+_QUOTED_RE = lre(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
 
 
 def _runs_atlas_or_tests(tool, tinput):

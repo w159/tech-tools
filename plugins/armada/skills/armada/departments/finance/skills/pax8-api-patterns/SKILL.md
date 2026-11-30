@@ -1,6 +1,6 @@
 ---
 name: pax8-api-patterns
-description: "Work with the Pax8 MCP tools: available tools, parameters, pagination, sorting, filtering, rate limiting, error handling, and the hosted MCP server connection covering all 15 Pax8 MCP tools."
+description: "Work with the Pax8 MCP tools: available tools, parameters, pagination, sorting, filtering, rate limiting, error handling, and the hosted MCP server connection covering all 15 Pax8 MCP tools. Use when connecting to the Pax8 MCP server or calling its tools."
 when_to_use:
   - Connecting to the Pax8 hosted MCP server and authenticating
   - Looking up available Pax8 MCP tools, parameters, and best practices

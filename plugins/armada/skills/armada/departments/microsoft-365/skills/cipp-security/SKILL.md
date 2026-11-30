@@ -1,6 +1,6 @@
 ---
 name: "cipp-security"
-description: "Use this skill when reviewing M365 conditional access policies and named locations through CIPP - auditing CA coverage, finding policies that exclude critical apps, listing trusted IP ranges, identifying tenants without baseline conditional access. Read-only surface focused on security posture review."
+description: "Use when reviewing M365 conditional access policies and named locations through CIPP - auditing CA coverage, finding policies that exclude critical apps, listing trusted IP ranges, identifying tenants without baseline conditional access. Read-only surface focused on security posture review."
 when_to_use: "When auditing conditional access policies or named locations across managed tenants for security posture review"
 allowed-tools: Read, Glob, Grep, Bash, mcp__microsoft-docs__microsoft_docs_search, mcp__microsoft-docs__microsoft_docs_fetch, mcp__cipp__*
 ---

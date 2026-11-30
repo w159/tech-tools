@@ -13,7 +13,7 @@ There is no required capture tool and no bundled analyzer binary: whatever artif
 - Audio files: only analyzable if a transcript exists or the user supplies one. Otherwise report the blocker: "audio-only artifact with no transcript - supply a transcript or notes" - and stop. Do not fabricate.
 - A directory or bundle from `atlas-brainstorm` or any prior feedback-ingestion run: read its transcript/notes files as ordinary text artifacts.
 
-An unreadable, missing, or untranscribable input ends with an actionable blocker, never a partial success claim.
+An unreadable, missing, or untranscribable input ends with an actionable blocker instead of a partial success claim, because a partial claim hides what was not analyzed.
 
 ## Choose the path
 
@@ -28,8 +28,8 @@ When the input is ambiguous, inspect its length and issue count before choosing.
 
 - **Raw material is local-only by default.** Extracted frames, raw media, and unsanitized source dumps go under `.atlas/evidence/<YYYY-MM-DD>_<slug>/` and are not committed unless the user explicitly confirms the content contains no sensitive customer data. Feedback transcripts frequently contain names, account details, and PII - treat them as sensitive until proven otherwise.
 - **Committed text artifacts must be sanitized and repo-relative.** Any durable doc uses repo-relative evidence paths, redacts or genericizes customer identifiers, and quotes only what survives that redaction. When in doubt, keep the quote but replace the customer's name with `<customer>`.
-- **No external CLI dependency.** Never shell out to a vendor capture tool to do this work. If the user names one (a capture app, a recording zip format), treat its emitted files as ordinary inputs per the Accepted-inputs rules.
-- **Push/PR gating.** This skill never pushes, opens a PR, or merges. It writes local artifacts only; the durable doc is a local commit at most, and only if the user asks to commit.
+- **No external CLI dependency.** Do this work with the host's native tools instead of a vendor capture tool, so the skill runs without extra installs. If the user names one (a capture app, a recording zip format), treat its emitted files as ordinary inputs per the Accepted-inputs rules.
+- **Push/PR gating.** This skill does not push, open a PR, or merge, because those steps are the user's decision. It writes local artifacts only; the durable doc is a local commit at most, and only if the user asks to commit.
 
 ## Extensive path workflow
 

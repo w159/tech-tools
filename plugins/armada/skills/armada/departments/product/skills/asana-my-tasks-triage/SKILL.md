@@ -50,6 +50,6 @@ End with a one-line recommended focus: the top 3 tasks to clear first and why.
 
 - Read-only skill. Do not call any write tool. `asana_create_task`, `asana_update_task`, and `asana_create_task_story` are out of scope here.
 - VISIBLE-TO-OTHERS: if the user later asks to reassign, reschedule, or comment on a task, that is a mutation. Stop, restate the exact change, and require explicit confirmation before calling `asana_update_task` or `asana_create_task_story`.
-- Never invent due dates, project names, or blocking relationships. If a field is missing from the API response, say "no due date" or "unknown project", do not guess.
+- Use only the due dates, project names, and blocking relationships that the API returns. If a field is missing from the API response, say "no due date" or "unknown project", do not guess.
 - Compute overdue and due-today against the actual current date, not a remembered one.
 - If `asana_get_my_tasks` returns an auth or permission error, surface the vendor message and tell the user to re-authenticate the Asana connector; do not silently fall back to empty results.

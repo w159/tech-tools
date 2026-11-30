@@ -57,7 +57,7 @@ The orchestrator writes the merged duplication list to docs/audits/atlas-audit-<
 
 ### Phase 3 - Unified proposal (orchestrator only)
 
-The orchestrator synthesizes the feature charts and duplication list into a single unified architecture proposal. This phase is never delegated. The orchestrator may ask atlas:planner to draft the unification sequencing plan (the order in which duplicated subsystems should be collapsed), then use that draft as input when writing the final proposal. The orchestrator:
+The orchestrator synthesizes the feature charts and duplication list into a single unified architecture proposal. The orchestrator does this phase itself, because it alone holds every feature chart. The orchestrator may ask atlas:planner to draft the unification sequencing plan (the order in which duplicated subsystems should be collapsed), then use that draft as input when writing the final proposal. The orchestrator:
 
 1. Identifies which duplicated subsystems can be collapsed into one canonical location.
 2. Names the canonical location with a file:line target (existing or proposed new path).
@@ -89,7 +89,7 @@ Every node in every Phase 1 flowchart must carry a file:line label. Every claim 
 
 Rejection protocol: if an atlas:explorer returns a chart with any unlabeled node, or a duplication report with a claim citing fewer than two file:line locations, the orchestrator logs "REJECTED: missing file:line evidence" and redeploys that agent with the same prompt plus an explicit reminder: "Every node requires file:line. Every duplication claim requires >=2 file:line citations. Return nothing without evidence."
 
-The orchestrator never patches evidence gaps itself. It only accepts or rejects.
+The orchestrator never patches evidence gaps itself, because evidence must come from the agent that made the claim. It only accepts or rejects.
 
 ## Filename safety
 

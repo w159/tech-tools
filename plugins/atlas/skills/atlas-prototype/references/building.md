@@ -43,7 +43,7 @@ Recreate what this question needs from the current product. Do not stand up the 
     state/
 ```
 
-Give each question in a multi-question run its own child directory. `--directory` in the preview always points at a question directory, never the run directory.
+Give each question in a multi-question run its own child directory. `--directory` in the preview points at a question directory, not the run directory.
 
 ## Showing it
 

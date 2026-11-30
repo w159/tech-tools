@@ -2,7 +2,7 @@
 
 Sometimes the root cause is not the code: it's that Claude Code is missing a tool, plugin, or setting that would make the whole session faster, cheaper, or more capable. This is the orchestrator's "fix the toolbox, not just the bug" capability.
 
-**Autonomy:** recommend first, then apply low-risk fixes **only with the user's approval** (batch them into one approval). Never silently mutate the user's `~/.claude` or a project's `.claude`.
+**Autonomy:** recommend first, then apply low-risk fixes **only with the user's approval** (batch them into one approval). Change the user's `~/.claude` or a project's `.claude` only after that approval, because those settings affect every session.
 
 **Verify commands live:** plugin-install syntax and marketplace names drift between versions. Before running any `/plugin ...` or settings edit, confirm the exact current form against the live `/plugin` UI, `claude --version`, or a fresh check of the relevant doc page (see "Authoritative sources" below). Do not fire a hard-coded command that may be stale.
 

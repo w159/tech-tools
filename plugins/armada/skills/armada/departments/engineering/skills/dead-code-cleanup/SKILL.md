@@ -36,7 +36,7 @@ Close with a summary: counts per tier, an estimate of lines and dependencies rem
 
 ## Rules and Guardrails
 
-- DESTRUCTIVE: deletions require explicit user confirmation. Never delete on the first pass. Present the plan, wait, then act only on confirmed items.
+- DESTRUCTIVE: deletions require explicit user confirmation, so do not delete on the first pass. Present the plan, wait, then act only on confirmed items.
 - Advisory by default. If the user only wants the plan, stop after Output and do not modify the tree.
 - Never auto-delete Low-confidence candidates (dynamic access, public API, framework-wired). Always route them to manual review.
 - Ground every candidate in fallow output. Do not invent unused symbols or dependencies.

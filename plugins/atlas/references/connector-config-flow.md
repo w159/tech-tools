@@ -91,7 +91,7 @@ Effects:
 - dual-writes `AUVIK_API_KEY=...` style keys into **the armada plugin root's** `.env`
   (`${CLAUDE_PLUGIN_ROOT}/.env` of the armada plugin, `plugins/armada/.env` in source; atlas's own root when armada is absent)
 - writes set-markers under `~/.atlas/credential_marks.json`
-- never returns secret values on subsequent GETs
+- does not return secret values on later GETs
 
 ### B. Claude `/plugin config` (still valid)
 
@@ -148,7 +148,7 @@ Env template example (Auvik):
 
 1. loads `~/.config/atlas/atlas.env` (per-user default) as a
    baseline, then `ATLAS_ENV_FILE` on top, overriding matching keys - a blank
-   `KEY=` line in either file never overwrites an already-set value
+   `KEY=` line in either file does not overwrite an already-set value
 2. copies each `CFG_NAME` into `NAME` when the canonical name is unset
 3. refuses to promote a `CFG_NAME` whose value is still the literal
    unexpanded `${user_config.*}` placeholder string - it does not expand
@@ -202,7 +202,8 @@ Current state of the wiring: all 12 connectors declared in `plugins/armada/.mcp.
 
 ## Security rules
 
-- Never log or render secret values in the dashboard JSON API.
+- Never log or render secret values in the dashboard JSON API, because logs and
+  responses can be read later by other tools.
 - Allowlist keys from plugin `userConfig` + `.env.example` only.
 - Prefer set-markers over reading secrets back from disk for UI badges.
 - Loopback bind only (`127.0.0.1:7421`). Every route also passes the Host,

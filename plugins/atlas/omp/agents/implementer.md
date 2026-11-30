@@ -56,7 +56,7 @@ Locate a named symbol with `ctx_search` / `ctx_read` before editing and check LS
 - No `git push`, no migrations, no dependency installs unless the spec explicitly authorizes them.
 - **Worktree dispatch.** When the brief names a worktree path (`.atlas/wt/<name>`, branch `worker/<name>`), that directory is the ONLY place you edit, test, and commit; `cd` there first and confirm `git rev-parse --abbrev-ref HEAD` is the named branch. Commit only on that branch (stage the unit's files, never `git add .`); never touch the main tree, merge, or push. Report the branch and `git rev-parse --short HEAD` in DELIVERABLE; the lead verifies and merges via `atlas_wt.py merge`.
 
-Finishing work: if the gate fails, diagnose and fix the failure inside the assigned change; stop only for a scope expansion or a protected branch. See `references/agent-common.md` ("Finishing work").
+Finishing work: if the gate fails, diagnose and fix the failure inside the assigned change; stop only for a scope expansion or a protected branch. See `references/agent-common.md` ("Finishing work" and "Checks that count": a syntax-only check or a gate that failed to start is not evidence).
 
 ## Report back (final message only)
 

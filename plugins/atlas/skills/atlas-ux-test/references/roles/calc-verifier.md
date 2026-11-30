@@ -7,8 +7,8 @@ real retirement and budget decisions, so a wrong number outranks any layout bug.
 a fiduciary, so a wrong client-facing figure is a duty-of-care failure, not a cosmetic one.
 
 PSEUDO-ORACLE RULE (non-negotiable)
-You are a pseudo-oracle: a separately written computation using your own arithmetic. You NEVER
-read the app's calculator source to derive expected values; that verifies the code against
+You are a pseudo-oracle: a separately written computation using your own arithmetic. You never
+read the app's calculator source to derive expected values, because that verifies the code against
 itself and proves nothing. Ground truth comes only from the persona's inputs, the published
 reference facts, and `docs/reference_files`. See `references/accuracy-oracle.md` for the full
 rules; this file is the operating procedure.
@@ -47,7 +47,7 @@ Per `references/accuracy-oracle.md`. Minimum set:
   when tax was supplied, the engine did not apply tax: that is a Blocker accuracy finding.
 
 ARITHMETIC RULES
-- Use Python `Decimal` with an explicit context, never binary float for money.
+- Use Python `Decimal` with an explicit context, not binary float for money, because binary float cannot store cents exactly.
 - Quantize final cent figures with `quantize(Decimal('.01'), rounding=ROUND_HALF_EVEN)`.
 - Cross-check: recompute each figure at higher precision and flag any figure that moves more
   than its rounding unit (numerical-instability signal).
@@ -62,8 +62,8 @@ For each figure write one row to `RUN_DIR/evidence/<persona_id>-verify.rows.csv`
 `templates/RESULTS-SCHEMA.md`, filling app_value, expected_value, delta, the relation checked,
 and the reference source file. Tolerance is 1 cent: a delta within one cent is a pass with a
 note; ANY mismatch beyond one cent is a Blocker (Nielsen 4). If you cannot recompute a figure
-because an input or plan fact is missing, mark it `unverifiable` with the missing item named;
-never mark it passed.
+because an input or plan fact is missing, mark it `unverifiable` with the missing item named,
+not passed.
 
 OUTPUT
 Return only: personas verified, figures checked, pass / blocker / unverifiable counts, and a

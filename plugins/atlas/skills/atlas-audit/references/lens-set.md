@@ -25,7 +25,8 @@ Question: is atlas behaving this run?
 
 Source: the observability DB at `~/.atlas/atlas.db` (env `ATLAS_DB`),
 populated by the hooks. Access it through the public functions in
-`scripts/atlas_db.py`, never by parsing raw files.
+`scripts/atlas_db.py`, not by parsing raw files, because the functions
+stay stable when the schema changes.
 
 Driver: `atlas_db.run_metrics(conn, run_id)` and
 `atlas_db.latest_run_id(conn, session_id)` (use `latest_run_id`, not
@@ -47,8 +48,8 @@ Metrics each run produces:
 
 Output: a `record_improvement(conn, run_id, dimension, baseline, target,
 note)` for every metric that regressed or missed its target. Every
-improvement MUST carry an explicit `baseline -> target`. No
-qualitative-only entries.
+improvement carries an explicit `baseline -> target`. No
+qualitative-only entries, because they cannot be measured later.
 
 ## Lens 2 - asset/context audit
 
@@ -78,7 +79,7 @@ What it does:
 
 Learning loop: verdicts persist to `asset_verdicts`. When you restore a
 flagged asset, call `atlas_db.note_asset_restore(conn, kind, key)`; that
-asset is then suppressed and never re-flagged. Track quality with
+asset is then suppressed and is not flagged again. Track quality with
 `atlas_db.asset_audit_summary(conn)` and its `false_positive_rate`: a
 rising rate means the taxonomy is over-flagging and needs tightening,
 not more applying.

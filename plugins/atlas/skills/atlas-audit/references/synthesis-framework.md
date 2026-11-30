@@ -32,7 +32,7 @@ does not start until every dimension's verify wave is done.
 ## What synthesis owns
 
 The orchestrator is the sole author of `report.md` and the handoff
-prompts. Synthesis is never delegated. The orchestrator may dispatch
+prompts. The orchestrator may dispatch
 `atlas:planner` to draft a remediation sequencing plan, and
 `atlas:docs-curator` to record the audit run in `docs/`, but the
 final report and handoffs are written by the orchestrator alone.

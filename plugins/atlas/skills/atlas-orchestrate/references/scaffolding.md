@@ -55,7 +55,7 @@ Rules:
 - One `docs/` and one `.atlas/` per codebase root. Respect an existing layout if the repo already has one; merge into it rather than duplicating.
 - `.atlas/` never holds project wiki content (`architecture/`, `plans/`, `specs/`, `features/`) or a `docs/` subdirectory. A leftover `.atlas/docs/` is a defect - move its content into `docs/` or the right `.atlas/` subfolder and delete it.
 - `graphify-out/` is **per codebase root** (run `graphify` scoped to each root, not the whole tree).
-- Never write artifacts above the codebase root.
+- Write artifacts only inside the codebase root, because a parent directory may hold unrelated projects.
 - For a trivial single-shot task you may skip `.atlas/.run/` scaffolding (use judgment); scaffold when the work spans multiple waves or you need to persist findings. The durable subfolders are still updated for any shipping change (see "Living-docs discipline").
 
 ## findings.json schema (one object per finding)

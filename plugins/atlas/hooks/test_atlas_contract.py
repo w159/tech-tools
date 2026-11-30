@@ -1371,7 +1371,7 @@ class InsightRemediationContract(unittest.TestCase):
         self.assertIn("disallowedTools", text)
         self.assertIn("atlas_finding.py", text)
         self.assertIn("findings.json", text)
-        self.assertIn("MANDATORY", text)
+        self.assertIn("Record the verdict on disk before you return", text)
 
     def test_finding_cli_exists_and_is_executable_by_python(self):
         cli = PLUGIN_ROOT / "scripts" / "atlas_finding.py"

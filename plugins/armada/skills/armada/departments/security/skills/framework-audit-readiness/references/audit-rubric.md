@@ -62,4 +62,4 @@ Tag every control in the output with one of these:
 4. Blocker section: every control with zero passing tests.
 5. If >500 NEEDS_ATTENTION tests exist, sample the first 200 and note that
    more exist.
-6. Never auto-remediate. This is a triage report, not an action plan.
+6. Leave remediation to the user. This is a triage report, not an action plan.

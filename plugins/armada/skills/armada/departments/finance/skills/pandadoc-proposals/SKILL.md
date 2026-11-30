@@ -1,6 +1,6 @@
 ---
 name: pandadoc-proposals
-description: "Build MSP proposal workflows in PandaDoc: managed service agreements (MSAs), statements of work (SOWs), hardware quotes, and project proposals with content variables, pricing tables, and pipeline tracking."
+description: "Build MSP proposal workflows in PandaDoc: managed service agreements (MSAs), statements of work (SOWs), hardware quotes, and project proposals with content variables, pricing tables, and pipeline tracking. Use when building an MSP proposal, MSA, SOW, or quote in PandaDoc."
 when_to_use:
   - Creating MSAs, SOWs, hardware quotes, or project proposals in PandaDoc
   - Configuring content variables and pricing tables for MSP proposals

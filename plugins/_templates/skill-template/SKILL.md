@@ -1,10 +1,10 @@
 ---
-name: "[Vendor] [Topic]"
+name: vendor-topic
 when_to_use: "When [specific action or scenario that should trigger this skill]"
 description: >
-  Use this skill when [describe the trigger conditions - what user requests
-  or contexts should activate this skill]. Include specific scenarios and
-  use cases.
+  [What the skill does, in one sentence.] Use when [the user requests or
+  contexts that should activate it]. Keep it under 1024 characters, with no
+  angle-bracket tags, because the loader rejects longer descriptions and tags.
 triggers:
   - keyword 1
   - keyword 2

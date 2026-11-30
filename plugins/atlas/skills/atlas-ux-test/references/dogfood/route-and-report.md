@@ -103,7 +103,7 @@ state:
 - **Network calls fire and succeed** - record URL, method, status, response shape; a failing
   call is cited exactly as observed.
 - Critical interactions exercised: click/fill/press derived from freshly inspected state,
-  never stale references or guessed selectors.
+  not stale references or guessed selectors, because those act on the wrong element.
 - Screenshots (viewport + full-page where supported) saved as evidence files under
   `.atlas/evidence/<YYYY-MM-DD>_<slug>/` (dated per the docs-SSOT naming convention).
 

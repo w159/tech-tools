@@ -52,7 +52,7 @@ Dispatch all independent jobs in ONE message (multiple Agent calls in a single m
 - atlas:verifier: independently confirm the claims hold.
 
 ## Build rules
-- Use the project's own design system as recorded in `docs/standards/design-system.md`. If none exists, run `atlas-taste` init first. Never introduce a component or icon library the project does not already use without asking.
+- Use the project's own design system as recorded in `docs/standards/design-system.md`. If none exists, run `atlas-taste` init first. Ask the user before you add a component or icon library the project does not already use.
 - Central tokens for color, spacing, and typography. No magic values scattered in components.
 - Every async surface handles loading, empty, error, and success. No dead screen during latency.
 - Inline validation on inputs. Responsive per the project's breakpoint tokens or recorded decision; verify at a narrow width.

@@ -7,7 +7,7 @@ allowed-tools: Read, Glob, Grep, Bash, Edit, Write, Agent, Task, ToolSearch
 argument-hint: '[commit-only] [files...] [exclude:<paths>] [description-only] [babysit:off|checkpoint]'
 ---
 
-**atlas-ship never pushes, opens a pull request, edits a PR body, or performs any remote write without an explicit user confirmation at the point of risk; the local commit is the only step that ever runs without asking.** Invoking this skill authorizes verification and a local commit only; the push and the PR are decisions the user owns, made fresh each time, in the conversation, after seeing what would leave the machine. A yes to a push is never a yes to a PR. PR creation goes through the `github` tool command (`pr_create` op) with `gh` as fallback.
+**atlas-ship never pushes, opens a pull request, edits a PR body, or performs any remote write without an explicit user confirmation at the point of risk; the local commit is the only step that ever runs without asking.** Invoking this skill authorizes verification and a local commit only; the push and the PR are decisions the user owns, made fresh each time, in the conversation, after seeing what would leave the machine. A yes to a push is not a yes to a PR; the PR needs its own yes. PR creation goes through the `github` tool command (`pr_create` op) with `gh` as fallback.
 
 Apply the Operating Contract to this entire task. It is injected below.
 
@@ -29,7 +29,7 @@ If the contract did not load above, read `${CLAUDE_PLUGIN_ROOT}/references/opera
 Read `references/repo-state.md` and run its probe sequence first - one argv-form call per probe, exit status as control flow, everything a snapshot re-verified before each consequential action. Decisions it drives:
 
 - **Not a git repo** - report and stop.
-- **No remote configured** - the shipping path ends at the local commit. Say so plainly up front ("No git remote - this ship stops at the local commit"), still run Steps 2-3 so the work is verified and committed, then report the end state. Never attempt a push, never ask a confirmation question whose answer cannot change anything.
+- **No remote configured** - the shipping path ends at the local commit. Say so plainly up front ("No git remote - this ship stops at the local commit"), still run Steps 2-3 so the work is verified and committed, then report the end state. Do not attempt a push or ask a confirmation question, because with no remote the answer cannot change anything.
 - **Open PR already exists for this branch** - the push (after consent) lands on it; skip `pr_create` and offer the description update instead.
 - **PR state unknown** (device or `gh` errored) - resolve auth/connectivity first. A failed probe is never "no PR"; never risk opening a duplicate.
 - **Detached HEAD, or on ANY protected branch with work** (`atlas_git.py protected` - default branch, `main`/`master`/`production`/`release/*`, GitHub-protected) - run `atlas_git.py branch <slug>` (slug from the change content). It REUSES the existing branch for the same work or creates one `atlas/<slug>` within the branch cap; never create a new branch per ship. Re-read `git branch --show-current` and continue. Do not ask whether to branch. On a protected branch with no work - report and stop. Committing on a protected branch needs the user's explicit ask plus `atlas_git.py allow`; see `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`.
@@ -85,7 +85,7 @@ Re-verify at the point of risk (snapshot rule): branch is still the intended one
 
 After the PR URL, one line: CI watching is available via `atlas-run-watch` with a `pr:<N>` target (checkpoint tick or sustained watch) - want it? Only on a yes, invoke `atlas-run-watch` naming the PR (pass `checkpoint` when the user wants one tick and a report). It then owns the watch and holds its own push-consent gate for any fix it makes - hand off cleanly, do not run watch mechanics yourself, and do not substitute `gh pr checks --watch`, a poll loop, or a promise to check later.
 
-Once the branch's work is later merged, branch cleanup is `atlas_git.py clean --remote`, never a manual loop. Done when the user answers the watch offer (or declines); a declined watch is the successful terminal of this skill: the PR URL plus the Step 7 report is done. If the user wants watching but `atlas-run-watch` cannot load, report that blocked - never improvise a narrower watch.
+Once the branch's work is later merged, branch cleanup is `atlas_git.py clean --remote`, not a manual loop. Done when the user answers the watch offer (or declines); a declined watch is the successful terminal of this skill: the PR URL plus the Step 7 report is done. If the user wants watching but `atlas-run-watch` cannot load, report that blocked - never improvise a narrower watch.
 
 ## Step 7 - REPORT
 

@@ -378,7 +378,7 @@ All dates use ISO 8601 format:
 1. **Cache reference data** -- User and group lists change infrequently; cache for 5-15 minutes
 2. **Use maximum page size** -- Set `per_page=500` to minimize API calls
 3. **Verify region first** -- A wrong region causes confusing 404 errors
-4. **Store API key securely** -- Use environment variables or secrets manager, never hardcode
+4. **Store API key securely** -- Use environment variables or a secrets manager instead of hardcoding it, because a hardcoded key leaks with the code
 5. **Monitor rate limits** -- Log request counts to avoid hitting daily limits
 6. **Handle pagination completely** -- Always check `Total-Pages` header
 7. **Use consistent date ranges** -- ISO 8601 format, always include timezone

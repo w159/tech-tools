@@ -1,6 +1,6 @@
 ---
 name: graph-entra-report
-description: Conversational Microsoft Entra directory reporting via the Graph Enterprise MCP - license usage, user and group counts, application inventory, and directory composition, formatted for client check-ins and QBRs
+description: Conversational Microsoft Entra directory reporting via the Graph Enterprise MCP - license usage, user and group counts, application inventory, and directory composition, formatted for client check-ins and QBRs. Use when the user asks for an overview or report of a client's Entra directory
 arguments:
   - name: topic
     description: What to report on - overview (default), licenses, users, groups, or apps
@@ -14,7 +14,7 @@ arguments:
 
 Produces a conversational, **read-only** snapshot of a client's Microsoft Entra directory through the Microsoft Graph MCP Server for Enterprise. Built for client check-ins, Quarterly Business Reviews, onboarding handoffs, and "give me the state of this tenant" requests.
 
-Unlike `/microsoft-graph:entra-audit` (which hunts for problems), this command describes what's *there* - composition and consumption, not findings. All data is gathered through the RAG loop: `microsoft_graph_suggest_queries` -> pick the candidate -> `microsoft_graph_get`. Never invent Graph endpoints.
+Unlike `/microsoft-graph:entra-audit` (which hunts for problems), this command describes what's *there* - composition and consumption, not findings. All data is gathered through the RAG loop: `microsoft_graph_suggest_queries` -> pick the candidate -> `microsoft_graph_get`. Call only endpoints the loop suggests, because an invented Graph endpoint fails or returns the wrong data.
 
 ## What it reports
 

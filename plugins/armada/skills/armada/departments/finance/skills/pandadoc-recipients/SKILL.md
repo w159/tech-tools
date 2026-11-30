@@ -1,6 +1,6 @@
 ---
 name: pandadoc-recipients
-description: "Manage PandaDoc recipients and signatures: add recipients to documents, set signing order, track who has signed, and handle multi-party and multi-signer agreements."
+description: "Manage PandaDoc recipients and signatures: add recipients to documents, set signing order, track who has signed, and handle multi-party and multi-signer agreements. Use when adding signers or checking signature status on a PandaDoc document."
 when_to_use:
   - Adding recipients to a PandaDoc document and setting signing order
   - Tracking signature status and who has signed

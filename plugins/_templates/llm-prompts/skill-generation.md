@@ -17,6 +17,10 @@ You are creating a Claude skill for MSP tool integration.
 3. Document API patterns with real endpoint examples
 4. Cover error handling and edge cases
 5. Use MSP-appropriate terminology
+6. Give each rule its reason in the same sentence, in normal case, because current Claude models
+   read a bare `NEVER` or `MUST` as absolute and apply it too widely
+7. Keep the body under about 5,000 tokens; put long reference material in `references/` files
+8. Check the result with `python3 scripts/check_prompt_lessons.py <path>/SKILL.md`
 
 ## Your Task
 
@@ -30,8 +34,9 @@ Generate a complete SKILL.md file that:
 
 ```markdown
 ---
+name: vendor-topic
 description: >
-  Use this skill when [trigger conditions]
+  [What the skill does, in one sentence.] Use when [trigger conditions].
 triggers:
   - keyword 1
   - keyword 2

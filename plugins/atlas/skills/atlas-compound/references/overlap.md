@@ -1,6 +1,6 @@
 # Overlap Check
 
-A qualifying existing learning that became inaccurate or incomplete is UPDATED, never duplicated.
+A qualifying existing learning that became inaccurate or incomplete is updated in place, not duplicated, so one topic has one file.
 
 ## Search roots
 

@@ -20,7 +20,8 @@ to an organization and a project, so resolve both slugs first:
 1. `find_organizations` -> take the org slug.
 2. `find_projects` (scoped to the org) -> take the project slug.
 3. Pass the resolved slugs into `search_issues`, `search_events`,
-   `analyze_issue_with_seer`, and `update_issue`. Never guess a slug.
+   `analyze_issue_with_seer`, and `update_issue`. Never guess a slug, because a
+   wrong slug queries the wrong project.
 
 If you are unfamiliar with a tool name, use `search_sentry_tools` to
 find it and `execute_sentry_tool` to run a wrapper that the

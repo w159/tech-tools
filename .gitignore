@@ -158,6 +158,7 @@ firebase-adminsdk*.json
 !scripts/check_versions.py
 !scripts/assert-dynamics-connector-entra-perms.sh
 !scripts/check_attribution.py
+!scripts/check_prompt_lessons.py
 !scripts/gate.sh
 !scripts/gate-slow.txt
 !scripts/test_*.py
@@ -474,7 +475,7 @@ plugins/atlas/**/.claude/.atlas_nudge
 #   **/config.json -- too broad; it would block legitimate application config
 #     throughout the tree. Review config.json files by hand for credentials.
 #   **/*.sql -- .sql is a SOURCE type in this repo, not just a dump format
-#     (plugins/atlas/skills/atlas-db-audit/scripts/read-only-catalog-queries.sql
+#     (plugins/atlas/skills/atlas-audit/scripts/read-only-catalog-queries.sql
 #     is tracked). Blocking it here would silently ignore new query scripts.
 #     Section 3's root-level *.sql still catches dumps outside allowlisted dirs.
 
@@ -548,7 +549,7 @@ plugins/atlas/**/.claude/.atlas_nudge
 # inside the terminal block, never below it. Add further carve-outs the same way:
 # named path, immediately after the pattern it excepts.
 **/*.sql
-!plugins/atlas/skills/atlas-db-audit/scripts/read-only-catalog-queries.sql
+!plugins/atlas/skills/atlas-audit/scripts/read-only-catalog-queries.sql
 **/*.dump
 **/*.bak
 # Binary dump and embedded-DB shapes an adversarial probe found still trackable

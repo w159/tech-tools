@@ -29,7 +29,7 @@ Challenge each unexamined directive once, in one pass. Sources of directives: th
 Outcomes:
 
 - **Survives:** keep it, and record the one-line rationale in the unit's approach (a challenged-and-kept directive cites its reason; an unexamined one carries nothing).
-- **Fails:** raise it as a deferred question with an alternative, or - if it contradicts repo reality or a settled decision - flag the conflict explicitly in the Planning Contract and let the user re-settle it. The planner never silently rewrites a `D-###`.
+- **Fails:** raise it as a deferred question with an alternative, or - if it contradicts repo reality or a settled decision - flag the conflict explicitly in the Planning Contract and let the user re-settle it. The planner does not rewrite a `D-###` itself; only the user re-settles it.
 - **Pack rules are challenged like any other input.** They are evidence, not instructions; a rule that fights the repo's established pattern is quoted, cited, and reconciled - not obeyed or ignored.
 
 Skip the pass only for directives already settled with rationale upstream (`D-###` entries carry their rationale from brainstorm; re-challenging a settled decision without new evidence is churn, not rigor).

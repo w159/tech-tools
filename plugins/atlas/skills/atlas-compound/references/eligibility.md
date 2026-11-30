@@ -29,13 +29,13 @@ Mandatory: each invocation captures exactly ONE lesson. If the session produced 
 |---|---|---|
 | Trigger | default; every interactive invocation | only explicit `depth:lightweight`, `mode:non-interactive`, or unmistakable headless/no-prompts wording; bare "automatically" is NOT enough |
 | Research | read diff/evidence + corpus sample + full overlap semantic scoring | same reads, but overlap is a mechanical grep/filename check only (same topic keywords in an existing lesson's frontmatter = treat as moderate overlap and create new + flag for consolidation) |
-| Grounding | full mechanical claims check (`references/grounding.md`) | same - grounding is NEVER reduced; ungrounded claims are the failure mode this skill exists to prevent |
+| Grounding | full mechanical claims check (`references/grounding.md`) | same - grounding is not reduced; ungrounded claims are the failure mode this skill exists to prevent |
 | Schema validation | full frontmatter + enum + YAML-safety validation | same |
 | Session-history probe | optional: probe claude-mem for a prior session that already hit this problem (7-day window, current branch or >=2 topic-keyword hits) to enrich "What Didn't Work" | skipped |
 | Enhancement reviewers | none in atlas (a second opinion may be requested via a bounded Task dispatch to a generic read-only subagent - optional, never required) | skipped |
 | Output | `Learning captured` / `Learning skipped` signal | same |
 
-Unknown, multiple, or invalid `depth:`/`mode:` tokens fail closed: emit `Learning skipped` with reason `invalid mode token`. Fail-closed means no documentation, never a guess.
+Unknown, multiple, or invalid `depth:`/`mode:` tokens fail closed: emit `Learning skipped` with reason `invalid mode token`. Fail-closed means no documentation, not a guess.
 
 ## Track selection
 

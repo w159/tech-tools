@@ -28,7 +28,7 @@ Apply these principles using shadcn/ui + Tailwind only - no Material UI imports:
 - **Elevation & Depth**: Consistent shadow scales for hierarchy. Cards float above page, modals above cards, dropdowns above everything. Use `shadow-sm`, `shadow-md`, `shadow-lg`, `shadow-xl` deliberately.
 - **Motion with Purpose**: Every animation guides attention, communicates state change, or maintains spatial context. No decorative animations.
 - **Surface Hierarchy**: Background colors, borders, and shadows clearly distinguish content layers.
-- **Intentional Density**: Data-dense screens use compact spacing. Forms use comfortable spacing. Never mix density modes in the same context.
+- **Intentional Density**: Data-dense screens use compact spacing. Forms use comfortable spacing. Never mix density modes in the same context, because mixed spacing breaks the visual rhythm.
 
 ## 2. Design Token System
 
@@ -147,7 +147,7 @@ components/
 - One library everywhere: Lucide React (included with shadcn/ui)
 - Consistent sizing per context: 16px compact/inline, 20px standard, 24px prominent
 - Icons alone must have `aria-label` or `sr-only` text
-- Never mix icon libraries
+- Never mix icon libraries, because their stroke weights and sizes differ
 
 ### Interaction States
 
@@ -156,7 +156,7 @@ Every interactive element must have all six states:
 | State | Treatment |
 |-------|-----------|
 | Default | Base styling |
-| Hover | Subtle background shift or shadow. Never change layout |
+| Hover | Subtle background shift or shadow. Never change layout, because it moves content under the cursor |
 | Focus | Visible ring: `ring-2 ring-ring ring-offset-2` |
 | Active/Pressed | Slight scale `active:scale-[0.98]` or darkened background |
 | Disabled | `opacity-50`, `cursor-not-allowed`, no hover |
@@ -164,7 +164,7 @@ Every interactive element must have all six states:
 
 ## 6. Progress Feedback System
 
-**Users must never stare at a frozen screen.** Every non-instant operation communicates progress.
+**Show progress for every non-instant operation.** A screen that looks frozen makes users think the app failed.
 
 ### Three Feedback Tiers
 
@@ -255,7 +255,7 @@ Every data-driven view has a designed empty state:
 - shadcn/ui `Form` + `react-hook-form` + `zod` schema validation
 - Validate on blur per field, on submit for form
 - Errors below the field via `FormMessage` in `text-destructive`
-- Never use toasts for field-level validation
+- Never use toasts for field-level validation, because a toast disappears and sits far from the field
 - Disable submit until form is dirty; show validation on submit attempt
 
 ## 8. Animation Standards

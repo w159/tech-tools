@@ -1,6 +1,6 @@
 ---
 name: pax8-products
-description: Search the Pax8 product catalog for cloud software, browse vendors, check pricing and provisioning details, and find the right SKU for a client need across Microsoft 365, Azure, security, and backup products.
+description: Search the Pax8 product catalog for cloud software, browse vendors, check pricing and provisioning details, and find the right SKU for a client need across Microsoft 365, Azure, security, and backup products. Use when finding a Pax8 product, vendor, or SKU.
 when_to_use:
   - Searching the Pax8 product catalog and browsing vendors
   - Checking pricing and provisioning details for a SKU

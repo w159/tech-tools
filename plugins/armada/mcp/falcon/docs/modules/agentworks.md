@@ -56,7 +56,7 @@ Responses include `pagination.total` (the total number of records matching the f
 Search AgentWorks execution spans (traces) for observability.
 
 This is effectively a trace-scoped tool: spans number in the hundreds of
-thousands, so ALWAYS filter — the primary use is passing an invocation's
+thousands, so filter every call; the primary use is passing an invocation's
 `ai_trace_id` as `trace_id:'<value>'` to retrieve that run's spans (LLM calls,
 agent steps, cost, request/response content). You can further narrow by
 span_type, status, name, or duration_ms; note start_time is limited to the last

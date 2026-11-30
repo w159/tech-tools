@@ -12,7 +12,7 @@ raw fraction, e.g. `completion rate 9/24 (37.5%)`.
 A persona meets G1 (client-surface success) ONLY when the profile/setup-status surface the
 client reads returns a fully populated record (salary, filing/tax, net worth, debt, household)
 AND, in standard+/full tiers, a screenshot shows the dashboard calc cards resolving. HTTP 200
-on a write is necessary, never sufficient. This is the binary task-completion measure: a
+on a write is necessary but not sufficient, because a write can return 200 and still store wrong data. This is the binary task-completion measure: a
 persona who got from signup to a fully populated, resolving dashboard. It leads the run summary.
 
 Do not average ordinal success labels into a single number. Report counts per level
@@ -38,15 +38,15 @@ All written under `RUN_DIR/reports/`:
 
 ## Count-reconciliation gate
 
-Every claimed total in every report MUST equal the count of matching artifacts on disk:
+Every claimed total in every report equals the count of matching artifacts on disk:
 - personas executed == count of `<persona_id>.json` evidence files.
 - bugs logged == entries in `bug-log.md` (after G2 rejection).
 - figures verified == rows across `*-verify.rows.csv`.
 - screenshots referenced == files that exist under `RUN_DIR/evidence/`.
 
 The synthesis reporter checks this by counting files and rows itself. If a claimed number does not match the on-disk count, the
-run verdict is INCOMPLETE and the report names the discrepancy. Never write a total the files
-do not support. Never round 96% up to "fully tested." A scenario that failed to run is reported
+run verdict is INCOMPLETE and the report names the discrepancy. Report 96% as 96%, not as
+"fully tested", because the missing part is what nobody checked. A scenario that failed to run is reported
 as failed-to-run, not omitted and not passed.
 
 ## Coverage gate
@@ -71,7 +71,7 @@ phase            start(epoch)   end(epoch)   duration(s)   status
 TOTAL            ...            ...          ...
 ```
 
-Phases with no work for the chosen coverage tier show `skipped` with the reason, never absent.
+Phases with no work for the chosen coverage tier show `skipped` with the reason, so the reader sees the gap.
 
 ## Verdict
 

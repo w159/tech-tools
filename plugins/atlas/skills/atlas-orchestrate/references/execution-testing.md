@@ -2,7 +2,7 @@
 
 The principle: **validate by observed behavior, not by reading code.** "The code looks right" is not evidence. Run it, watch what happens, capture the result. Dispatch these to `atlas:ui-runtime-tester`, `test-executor`, `atlas:db-prober`, or a domain specialist - not the orchestrator's own context.
 
-Always derive commands from the project's manifests/scripts (`package.json` scripts, `pyproject.toml`, `Makefile`, CI config). Never invent a command. Route any noisy output through `context-mode`.
+Always derive commands from the project's manifests/scripts (`package.json` scripts, `pyproject.toml`, `Makefile`, CI config). Do not invent one, because a guessed command can pass while testing nothing. Route any noisy output through `context-mode`.
 
 ## Frontend (and admin webapps)
 

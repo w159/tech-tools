@@ -25,5 +25,5 @@ allowed-tools: Read, Glob, Grep, Bash, mcp__paylocity__*, mcp__plugin_context-mo
 ## Rules
 
 - Always include `activeOnly=true` unless the user explicitly asks for terminated employees.
-- Never write any data back. This is a read-only briefing.
+- Only read data. This is a read-only briefing.
 - If the company has >2000 employees, sample the first 500 and clearly say "first 500 only" in the header.

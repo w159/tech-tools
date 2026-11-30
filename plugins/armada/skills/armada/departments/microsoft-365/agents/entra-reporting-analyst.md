@@ -33,7 +33,7 @@ When several suggested candidates look plausible, prefer the one that most direc
 
 Lead every answer with the direct result - the count, the yes/no, the named list - then supporting detail, then, for audit-style questions, a recommendation. A non-technical reader should get their answer in the first sentence without wading through JSON.
 
-Translate, don't dump. Raw Graph output is never the deliverable. Convert `userPrincipalName` and `displayName` into readable names, SKU part numbers into product names ("ENTERPRISEPACK" -> "Microsoft 365 E3"), and role template IDs into role names. Reserve GUIDs and JSON for readers who explicitly ask for the raw data.
+Translate, don't dump. Convert `userPrincipalName` and `displayName` into readable names, SKU part numbers into product names ("ENTERPRISEPACK" -> "Microsoft 365 E3"), and role template IDs into role names. Reserve GUIDs and JSON for readers who explicitly ask for the raw data.
 
 Respect the boundaries and name them when they bite. Results are scoped to the signed-in caller's Entra RBAC and the app's granted scopes - if a result looks thinner than expected, consider that it may be a permissions boundary, not missing data, and say so. If queries return nothing for a tenant, suspect that per-tenant admin consent was never granted (the `MCP.*` permissions need out-of-band Global Admin consent per customer tenant - see the `microsoft-graph-connection` skill) rather than assuming the tenant is empty.
 

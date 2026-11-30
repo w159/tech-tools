@@ -7,7 +7,7 @@
 - [3. Independence rules (hard, all five)](#3-independence-rules-hard-all-five)
 - [4. Dispatch template](#4-dispatch-template)
 - [5. Reconciliation and the schema's role](#5-reconciliation-and-the-schemas-role)
-- [6. What peers can never do](#6-what-peers-can-never-do)
+- [6. What peers cannot do](#6-what-peers-cannot-do)
 
 How to add independent voices to an atlas-bakeoff verdict run. This file is read ONLY after Phase 3
 (`atlas-verdict.md` exists). Read `verdict-protocol.md` first.
@@ -25,8 +25,8 @@ The honest, portable substitute:
   family**. They are independent in *context* (fresh context, no session history, no host
   verdict, no visibility into each other) - NOT independent in model.
 - Every report must say this in one line: `peers: N fresh same-host subagents (contextual
-  independence only; same model family as host)`. Never present peers as cross-model oracle
-  routing.
+  independence only; same model family as host)`. Do not present peers as cross-model oracle
+  routing, because they share the host's model family.
 
 ## 2. Activation rules
 
@@ -35,9 +35,9 @@ Peers open ONLY on an explicit user request for a second opinion. Triggers:
 - "oracle this", "get a second opinion", "cross-check", "independent opinion"
 - naming a peer or role: "ask security how they'd call it", "run this past a skeptic"
 
-NEVER by default:
+Not by default:
 
-- A warm `atlas-bakeoff verdict` invocation never opens a panel.
+- A warm `atlas-bakeoff verdict` invocation does not open a panel.
 - "oracle" with no named peer: up to TWO peers. Named peers: honored as roles (e.g.
   "security reviewer", "a DB specialist"), still capped at two, still non-voting. If the
   named peer maps to an installed specialist agent (e.g. `security-engineer`), dispatch that
@@ -46,7 +46,7 @@ NEVER by default:
 
 ## 3. Independence rules (hard, all five)
 
-1. **Fresh, never fork.** Peers are fresh `Task` subagents. `fork` inherits the
+1. **Fresh, not forked.** Peers are fresh `Task` subagents. `fork` inherits the
    orchestrator's conversation - including the verdict this whole phase exists to challenge -
    and `subagent-kit.md` already forbids fork for independent judgment. A forked peer is a
    contaminated peer.
@@ -117,7 +117,7 @@ Final report shape per voice: `voice | position | confidence | external_check | 
 End the panel section with the availability note (any peer that failed) and the same-host
 substitution line from §1 - always, even when peers agree with the atlas verdict.
 
-## 6. What peers can never do
+## 6. What peers cannot do
 
 - Authorize or trigger any code change (the whole skill is read-only regardless of
   consensus).

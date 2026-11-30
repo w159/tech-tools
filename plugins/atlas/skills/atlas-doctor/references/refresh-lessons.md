@@ -13,7 +13,7 @@ cheap next to mining):
 
 1. **Candidates.** Every `docs/lessons/*.md` (date-first naming per the docs
    SSOT), excluding `README.md`. A scope hint in the invocation narrows it; a
-   hint matching nothing never widens it.
+   hint matching nothing does not widen it.
 2. **Extract evidence.** Every repo path the lesson cites: bare paths,
    `file:line` and `file:N-M` spans, evidence files, and any guidance file the
    lesson names or links. Compare only guidance the lesson names - never
@@ -36,7 +36,7 @@ cheap next to mining):
    session is flagged drifted-pending, never deleted: unverifiable is not
    false.
 
-This skill never edits the product code a lesson points at to make the
+This skill does not edit the product code a lesson points at to make the
 citation true. If current code contradicts a lesson's guidance, the
 contradiction is a potential product regression - report it as its own
 finding and let Phase 3 decide, exactly as the refresh would report a skill

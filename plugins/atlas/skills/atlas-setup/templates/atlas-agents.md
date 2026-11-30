@@ -2,7 +2,7 @@
 
 Orientation for this directory, for non-Claude agents. `.atlas/` is
 atlas's own runtime and operational state (execution evidence, findings,
-audits, decisions, memory), never product source and never a project
+audits, decisions, memory), not product source and not a project
 wiki. Project documentation lives under `docs/` at the repo root, not
 here.
 

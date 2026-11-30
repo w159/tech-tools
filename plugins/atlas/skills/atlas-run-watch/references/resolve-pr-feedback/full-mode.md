@@ -112,7 +112,7 @@ If the fix-list is empty (all verdicts are reply/needs-human), skip steps 4-6 an
 
 ## 4. Fix (fix-list only)
 
-Dispatch implementers **only** for fix-list items. Reply-list and human-list items never reach a subagent.
+Dispatch implementers **only** for fix-list items.
 
 ### Dispatch
 
@@ -194,7 +194,7 @@ git commit -m "Address PR review feedback (#PR_NUMBER)
 
 ## 7. Confirmation Gate (STOP AND ASK)
 
-This skill never pushes, posts, or resolves without explicit user confirmation. Posting a reply or resolving a thread is externally visible to reviewers; a push changes the PR head. Both require the user to say yes at this gate. There is no mode, caller, or pipeline setting that waives this - an unattended caller receives this gate as a structured report instead.
+This skill pushes, posts, or resolves only after the user says yes at this gate, because a reply or a resolved thread is visible to reviewers and a push changes the PR head. There is no mode, caller, or pipeline setting that waives this - an unattended caller receives this gate as a structured report instead.
 
 Present, grouped by verdict, one line per item describing *what was done*:
 
@@ -254,7 +254,7 @@ EOF
 )"
 ```
 
-**`needs-human` threads stop after their approved reply and remain unresolved** - that is the record of the escalation. Never resolve a needs-human thread in this step.
+**`needs-human` threads stop after their approved reply and remain unresolved** - that is the record of the escalation.
 
 ## 9. Verify and Summarize
 

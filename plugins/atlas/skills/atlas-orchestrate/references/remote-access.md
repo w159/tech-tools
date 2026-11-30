@@ -3,7 +3,7 @@
 The colony UI is the vendored herdr-web-ui (Bun, `127.0.0.1:7317` when that port is free, otherwise a fallback port
 17317/27317/37317/47317 recorded in `$ATLAS_HOME/colony/port`; `colony/herdr-web-ui`). It exposes live
 terminals, so **reaching it is remote code execution on this Mac as your user.** Authentication is
-mandatory, never optional, and the only supported remote path is Tailscale `serve`.
+required for that reason, and the only supported remote path is Tailscale `serve`.
 
 ## Contents
 

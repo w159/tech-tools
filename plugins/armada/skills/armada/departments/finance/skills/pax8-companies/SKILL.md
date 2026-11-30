@@ -1,6 +1,6 @@
 ---
 name: pax8-companies
-description: Search, retrieve, and manage Pax8 companies (MSP clients) in the marketplace, covering company fields, contact management, billing settings, and cross-referencing with subscriptions and orders.
+description: Search, retrieve, and manage Pax8 companies (MSP clients) in the marketplace, covering company fields, contact management, billing settings, and cross-referencing with subscriptions and orders. Use when looking up or updating a Pax8 client company.
 when_to_use:
   - Searching for or retrieving Pax8 company (client) records
   - Managing contacts and billing settings for a Pax8 company

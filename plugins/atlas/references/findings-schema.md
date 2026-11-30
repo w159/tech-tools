@@ -6,7 +6,7 @@ The findings ledger is an append-only list of verdicts, one entry per checked cl
 
 `atlas_finding.py` appends one verdict per invocation. It exists because the completion gate's condition (b) requires an entry with status `verified` in the ledger, but the `atlas:verifier` agent runs with Write and Edit blocked. Bash is its only write path, so this CLI is the ledger's writer.
 
-The ledger records verdicts and evidence only: file and line references, test ids, and commands. It should never contain secrets. If a finding has to mention configuration, name the environment variable (for example `ATLAS_ENV_FILE`), never its value.
+The ledger records verdicts and evidence only: file and line references, test ids, and commands. Keep secrets out of it, because every agent that reads the ledger would see them. If a finding has to mention configuration, name the environment variable (for example `ATLAS_ENV_FILE`), never its value.
 
 ## Location and root detection
 

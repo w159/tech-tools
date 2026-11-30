@@ -29,7 +29,7 @@ A root-cause brief containing:
 
 ## Rules and Guardrails
 
-- Read-only. Never call `update_issue`. update_issue is VISIBLE-TO-OTHERS and mutates team-visible state; this skill analyzes and recommends only.
+- Read-only. Never call `update_issue`, because it is VISIBLE-TO-OTHERS and mutates team-visible state; this skill analyzes and recommends only.
 - Seer output is a hypothesis, not ground truth. Always label AI-generated conclusions as such and corroborate volume and user numbers with `search_events` before quoting them.
 - Run Seer on one confirmed issue at a time; do not fan out Seer runs across a list without explicit user direction.
 - Always report the org slug, project slug, and issue id analyzed.

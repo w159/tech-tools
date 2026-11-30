@@ -39,7 +39,7 @@ Create `.atlas/.run/runs/<id>/` (same ephemeral-state pattern as `atlas-worktree
 - `run.json`: target, start time, PID/log path/URL/command, interval.
 - `offset`: last byte offset read from the log (log/PID modes).
 - `checkpoints.log`: one line per tick: timestamp, status, digest.
-- `full.log`: the complete log copied at open and refreshed each tick. Full logs go here and never into context.
+- `full.log`: the complete log copied at open and refreshed each tick. Full logs go here, never into context, because a full log floods the context window.
 
 Done when `run.json` exists and `full.log` holds the opening capture.
 

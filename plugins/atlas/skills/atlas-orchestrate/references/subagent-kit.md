@@ -151,7 +151,7 @@ Route by whether the dispatch's value comes from everything already said this se
 | `atlas:verifier` | never | law 5 independence requires a fresh context carrying none of the orchestrator's assumptions |
 | `atlas:explorer` | never | cheap read-only lookup with no history dependency - forking defeats the point of a light dispatch |
 
-**Fallback:** if fork is unavailable (env var unset, older CLI), dispatch the same role as a normal fresh subagent with a fuller brief - restate the relevant history in `CONTEXT` - and keep going. A missing fork never fails the wave.
+**Fallback:** if fork is unavailable (env var unset, older CLI), dispatch the same role as a normal fresh subagent with a fuller brief - restate the relevant history in `CONTEXT` - and keep going. A missing fork does not fail the wave.
 
 **Cost caution:** a fork inherits the parent's model and effort, so the agent file's `model: sonnet` /
 `effort: low` do NOT apply - a fork off an opus orchestrator runs on opus. Fork only when inheriting
@@ -253,7 +253,7 @@ effort/model tier and guardrails.
 - Touch the board only through `atlas_todo.py`. Do not edit `todos.json` or
   `board/*.jsonl` directly, because direct writes skip the lock and can erase a sibling's claim.
 - The lead alone dispatches and declares done. Siblings report to the lead,
-  never to the user, and never dispatch other subagents.
+  not to the user, and do not dispatch other subagents, because only the lead tracks the whole run.
 
 ## Colony mux mode (on by default, tmux default transport)
 
@@ -312,7 +312,7 @@ SessionStart.
 
 ## Shared TOOLS and NON-INTERACTIVE blocks (inlined at dispatch)
 
-The single source for these two blocks is the dispatch spec template above ("The dispatch spec"): the TOOLS block runs from the `TOOLS:` line through the line ending `to prevent.`, and the NON-INTERACTIVE block is the paragraph from `NON-INTERACTIVE (required, verbatim)` through `return the deliverable."` plus its parenthetical. Briefs kept in other skill files never copy them. They carry one placeholder line each, `{{TOOLS_BLOCK}}` and `{{NON_INTERACTIVE}}`, and the dispatcher substitutes the template's text verbatim before dispatch (read only those template lines, e.g. with `sed -n`, not the whole kit). For a read-only role delete the `Edits:` line from the TOOLS block. A brief may add role-specific lines after the placeholder (for example `(no Write/Edit tools - read-only role)`). Briefs that need a narrower ToolSearch list keep only that list and use `{{NON_INTERACTIVE}}`. `skills/` files outside this kit must contain neither block (pinned by `scripts/test_skill_agent_conformance.py`).
+The single source for these two blocks is the dispatch spec template above ("The dispatch spec"): the TOOLS block runs from the `TOOLS:` line through the line ending `to prevent.`, and the NON-INTERACTIVE block is the paragraph from `NON-INTERACTIVE (required, verbatim)` through `return the deliverable."` plus its parenthetical. Briefs kept in other skill files do not copy them; they carry one placeholder line each, `{{TOOLS_BLOCK}}` and `{{NON_INTERACTIVE}}`, and the dispatcher substitutes the template's text verbatim before dispatch (read only those template lines, e.g. with `sed -n`, not the whole kit). For a read-only role delete the `Edits:` line from the TOOLS block. A brief may add role-specific lines after the placeholder (for example `(no Write/Edit tools - read-only role)`). Briefs that need a narrower ToolSearch list keep only that list and use `{{NON_INTERACTIVE}}`. `skills/` files outside this kit must contain neither block (pinned by `scripts/test_skill_agent_conformance.py`).
 
 ## Anti-patterns
 

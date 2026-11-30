@@ -50,4 +50,4 @@ Same spec, different GOAL/evidence: for a diff, the GOAL names the resolved ref 
 
 ## Inline fallback
 
-When Task dispatch is unavailable or fails on a reason that survives correcting the invocation, run the same trace inline: same tool routing (batched `ToolSearch` first), same evidence budget (read spans, not whole files), same SCHEMA - and disclose the inline fallback in one line in the delivered answer. A trivial single-symbol lookup never needed the dispatch in the first place.
+When Task dispatch is unavailable or fails on a reason that survives correcting the invocation, run the same trace inline: same tool routing (batched `ToolSearch` first), same evidence budget (read spans, not whole files), same SCHEMA - and disclose the inline fallback in one line in the delivered answer. Answer a trivial single-symbol lookup inline from the start; it does not need the dispatch.

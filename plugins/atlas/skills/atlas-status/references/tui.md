@@ -75,14 +75,14 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_tui.py" --launch
 
 omp rewrites `${CLAUDE_PLUGIN_ROOT}` to the live install at call time. If it is unset (Codex),
 substitute the plugin root: two directories above the skill directory your harness gave you,
-never a path relative to the project cwd. Under omp, the user can type `/atlas-status` to
+not a path relative to the project cwd, which points at the user's project. Under omp, the user can type `/atlas-status` to
 open the TUI inside the omp session. Under Claude Code or Codex, `--launch` opens it in a new
 terminal window.
 
 `--launch` opens the TUI in a new tmux window when `$TMUX` is set; otherwise it restarts
 the detached tmux session `atlas-status` in place with the current script and project
 (respawn-window -k, creating the window if it is missing; a session left by an older
-install is never reused), and tries to open a visible terminal window attached to it,
+install is not reused, so it cannot run stale code), and tries to open a visible terminal window attached to it,
 falling back to printing `tmux attach -t atlas-status`. It then prints a
 one-frame snapshot (`--once`) so the chat shows the current colony state.
 

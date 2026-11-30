@@ -2,15 +2,15 @@
 
 Per-channel drafting shapes for `atlas-status announce`. Ported from the CE promote skill's
 direct-drafting path; the external copy-tool path was deliberately not ported (atlas
-never hardcodes an external-CLI dependency, and direct drafting fully covers the job).
+does not hardcode an external-CLI dependency, and direct drafting fully covers the job).
 
 ## Grounding rules (apply before any channel)
 
 1. **Every claim traces to evidence** - the merged PR, the diff, the plan artifact at
    `docs/plans/<task-slug>.md`, the lesson at `docs/lessons/<YYYY-MM-DD>_<slug>.md`, or
    the newest `docs/CHANGELOG.md` entry. If a sentence cannot be traced, delete it.
-2. **Shipped means shipped.** In-progress, planned, or partially verified work is never
-   announced as done. A plan with unverified stages is not announcement material.
+2. **Shipped means shipped.** Announce only verified, shipped work as done. In-progress,
+   planned, or partially verified work, and a plan with unverified stages, is not announcement material.
 3. **Outcome, not implementation.** Name what a user can now do, not the classes,
    endpoints, or migrations that made it possible. "You can now export any report to
    CSV in one click", not "Added a CsvSerializer and an export endpoint."
