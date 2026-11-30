@@ -26,7 +26,7 @@ the marketplace source is never confused with a live install/cache.
 "Fix/improve/change atlas (or armada/programmer)" means: open files under
 `plugins/<name>/` (and related deps/docs) in **this** tree.
 
-### 2. NEVER write the Claude install/cache
+### 2. Do not write the Claude install or cache
 
 Never create, modify, delete, rsync, cp or deploy into `~/.claude/plugins/cache/**`,
 `~/.claude/plugins/marketplaces/**` (except this repo if it *is* the working tree), or

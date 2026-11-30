@@ -197,7 +197,7 @@ EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT ... ;
 
 PII masking for test data (compliance-critical):
 
-- Never restore production data into test databases without masking. Prefer synthetic seeds (faker) or column-level masking on restore.
+- Never restore production data into test databases without masking, because unmasked client data in a test system is a data exposure. Prefer synthetic seeds (faker) or column-level masking on restore.
 - Deterministic masking keeps referential integrity: mask emails as sha256(email)||'@masked.test' or map via lookup table, so joins still work.
 - PostgreSQL Anonymizer (extension `anon`) provides declarative masking rules and dynamic masking per role; verify masked views with pgTAP: as masked role, assert no raw PII appears.
 - In fixtures, generate fake SSNs in a clearly invalid format (999-99-0001) so a regression that leaks raw data is caught by the "no unmasked SSNs" pgTAP assertion above.

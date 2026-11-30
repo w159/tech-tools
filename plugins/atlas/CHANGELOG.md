@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.45.0 - 2026-11-30
+- Changed, prompts (skills, agents, references, output style): every rule follows the current Claude prompting guides. A hard rule keeps "never" with its reason in the same sentence; other rules state the condition or the ask; repeated rules are deleted; ALL-CAPS emphasis is gone (data values such as severities are in backticks). "never" sentences with no reason across the plugin's markdown: 569 to 231, of which 196 left are changelogs, READMEs and product docs. Audit: `docs/audits/2026-11-30_atlas-armada-prompting-lessons.md`.
+- Added, `references/agent-common.md` "Checks that count": a check counts only when it exercises the change (a syntax-only check or one that failed to start does not); missing declared dependencies are installed with the project's own package manager, not sudo; EVIDENCE names any check not run. Implementer and test-engineer point at it. The operating contract's Verify step says the same.
+- Added, scope stop (`references/operating-contract.md`, `references/agent-common.md`): when the asked work is done and its checks pass, stop; no unrequested features, tests, docs or extra review rounds, and a request for ideas or a plan gets that and no build. Versions, prices, limits and rules are looked up before they are stated.
+- Changed, skill and agent descriptions: each says when to use it (Agent Skills spec). The verifier's report heading and tool rule are reworded (tests updated: `test_atlas_contract.py`, `test_dispatch_tripwire.py`). omp agents regenerated.
+- Fixed, `hooks/dispatch_tripwire_core.py`: the three regexes 17.44.1 added (`_ATLAS_OR_TEST_RE`, `_INLINE_WRITE_RE`, `_QUOTED_RE`) compile lazily (`lre`), so `test_hook_perf.py::test_hook_modules_compile_nothing_at_import` passes again.
+- Changed, `colony/herdr-web-ui` AGENTS.md files: rule headings in normal case; the generated-types rule gives its reason.
+
 ## 17.44.1 - 2026-11-25
 - Fixed, completion gate: letters the loop cap already allowed through in a session no longer re-block 3 times on every later turn; a new letter still blocks (`hooks/completion_gate_core.py` `_conceded`).
 - Fixed, dispatch tripwire: shell calls that run atlas team/bookkeeping scripts or a test/lint/type-check runner are never counted as inline work, whatever their shell shape, unless they write a project file (`hooks/dispatch_tripwire_core.py` `_runs_atlas_or_tests`).

@@ -9,7 +9,7 @@
 - [Summary (fixed fields - omit none, even when zero)](#summary-fixed-fields---omit-none-even-when-zero)
 
 This reference owns evidence collection after the app launches (or after the `test` target
-finishes). Status derives from evidence, never from intent.
+finishes). Status comes only from evidence, not from intent.
 
 ## Exercise the requested surfaces
 
@@ -58,8 +58,8 @@ the inline-link case above.
 State the exact action and expected observation, then ask whether it worked. `PASS` requires
 a completed passing outcome; `FAIL` records a completed failing outcome; `SKIP` is only for
 a check with no completed outcome. An unanswered check is `SKIP` for that surface; with no
-`FAIL` remaining it makes the overall result `PARTIAL`. Never silently mark an unanswered or
-failed check as passed.
+`FAIL` remaining it makes the overall result `PARTIAL`.
+Never silently mark an unanswered or failed check as passed, because the report would then claim a result nobody saw.
 
 ## Failure route
 

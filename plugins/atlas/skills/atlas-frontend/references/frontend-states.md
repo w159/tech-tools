@@ -22,7 +22,7 @@ is a real user condition that occurs on every async surface.
   (skeleton, spinner, or other). No layout shift when the content
   arrives.
 - A placeholder must match the real content dimensions within 5%.
-- Never show a skeleton for longer than 5 seconds. If loading
+- Show a skeleton for at most 5 seconds. If loading
   exceeds 5 seconds, transition to the extended-progress pattern.
 - For instant operations (<300ms), skip the skeleton. Optimistic
   UI with a toast is the right pattern.
@@ -41,8 +41,8 @@ is a real user condition that occurs on every async surface.
 
 - Human-readable message plus a retry action plus an error reference
   code, worded per the project's copy tone.
-- Never raw stack trace in the UI. Never a bare "Error" with no
-  explanation.
+- Do not show a raw stack trace or a bare "Error" with no
+  explanation in the UI.
 - The retry action re-issues the failed request. It does not reload
   the page.
 - The error reference code maps to a log line the operator can find.
@@ -66,8 +66,8 @@ These are mandatory, not aspirational.
 - Keyboard reachable. Every interactive element is reachable in
   logical tab order. No mouse-only interactions.
 - Focus ring visible, styled with the project's focus-ring token
-  (for example `var(--focus-ring)`). Never remove
-  the focus outline without replacing it.
+  (for example `var(--focus-ring)`). If you remove
+  the focus outline, replace it, because keyboard users depend on it.
 - Accessible name on every interactive element. `aria-label` or
   `aria-labelledby` when the visible text is not sufficient.
 - Form errors announced to screen readers. `aria-describedby` plus
@@ -108,7 +108,7 @@ These are mandatory, not aspirational.
   scattered in components. Use the project's token names, not raw hex.
 - Vendored primitive directories (for example a generated `components/ui/`)
   are not edited directly. Wrap and extend.
-- Brand colors come from the project token file, never hardcoded.
+- Brand colors come from the project token file, not hardcoded values, so a brand change is one edit.
 
 ## Verify in the browser
 

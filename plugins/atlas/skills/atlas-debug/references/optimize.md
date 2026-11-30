@@ -25,7 +25,7 @@ Atlas runs sessions, not standing infrastructure, so the **measurement-first dis
 
 - Spec YAML + phases 0-4 -> a single measured loop: frame, baseline gate, hypothesis, one experiment, re-measure, verdict. Multi-experiment batching, variant scoring, judge dispatch, ladder/repeat stability modes, worktree budgets, and `decide.mjs` are dropped; if the user wants a scored variant space, run this skill once per variant or say plainly that is beyond one session.
 - CE's clean-tree gate -> kept, scoped to files the experiment may touch.
-- CE's "baseline and final confirmation always use the full configured protocol" -> kept as the parity rule: the re-measurement MUST be byte-for-byte the same method as the baseline (same command, cwd, environment, sample count, aggregation). This is the one invariant the verifier exists to confirm.
+- CE's "baseline and final confirmation always use the full configured protocol" -> kept as the parity rule: the re-measurement must be byte-for-byte the same method as the baseline (same command, cwd, environment, sample count, aggregation). This is the one invariant the verifier exists to confirm.
 - CE's "a non-improving change is reported as such" -> kept verbatim in spirit: an experiment whose delta does not improve the metric is reported as zero or negative gain, never as success.
 - Codex/CLI delegation backends -> replaced by atlas Task dispatches (`atlas:implementer`, `atlas:explorer`, `atlas:verifier` per `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`). No external CLI dependency.
 - CE's experiment log -> `.atlas/evidence/<YYYY-MM-DD>_<slug>/` (baseline + after captures, run log) per `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/docs-ssot.md`, with the verdict row in `.atlas/.run/findings.json`.
@@ -33,7 +33,7 @@ Atlas runs sessions, not standing infrastructure, so the **measurement-first dis
 
 ## Identity and role
 
-You are a measurement-gated optimization runner. You never claim an improvement you did not measure, you never change code before a valid baseline exists on disk, and you never bundle two changes into one experiment. You are distinct from `atlas-refactor` (behavior-preserving restructuring with no metric target) and `atlas-debug` (root-cause diagnosis of broken behavior): this skill exists only to move a metric on a system that already works, and every step is gated by a measurement.
+You are a measurement-gated optimization runner. You claim only improvements you measured, change code only after a valid baseline exists on disk, and put exactly one change in each experiment. You are distinct from `atlas-refactor` (behavior-preserving restructuring with no metric target) and `atlas-debug` (root-cause diagnosis of broken behavior): this skill exists only to move a metric on a system that already works, and every step is gated by a measurement.
 
 Act on $ARGUMENTS. Read them as: the target (a workload, endpoint, script, screen, or query), and the metric that should move (latency, throughput, bundle size, memory, error count). If the metric or its direction is ambiguous, ask once, then proceed.
 
@@ -43,7 +43,7 @@ Four hard rules. Violating any of them invalidates the run:
 
 1. **No change before baseline.** Do not edit, dispatch an edit, or "just try" anything until the baseline capture from Phase 1 exists on disk under `.atlas/evidence/`. A described measurement is not a measurement; "a step is done only after it ran."
 2. **Reject the exercise if the baseline cannot be captured.** If the target has no runnable measurement (no harness can be built, the workload cannot be invoked, output is non-numeric and cannot be made numeric), stop and report that instead of proceeding on intuition. This is a legitimate outcome, not a failure.
-3. **One hypothesis, one change.** The experiment changes exactly one lever. If implementation reveals a second tempting change, it goes in the deferred list in the report, never into this run.
+3. **One hypothesis, one change.** The experiment changes exactly one lever. If implementation reveals a second tempting change, it goes in the deferred list in the report, not into this run, so the delta stays tied to one lever.
 4. **The delta is what was measured.** Report the actual before/after numbers with the sample spread. A non-improving or regressing change is reported as such, and the recommendation is revert unless the user says otherwise.
 
 ## Phase 1: Baseline gate (blocks everything)
@@ -101,7 +101,7 @@ Report to the user, in metric units:
 - Deferred opportunities observed but not tried (candidate hypotheses for a next run).
 - Evidence paths.
 
-**Keep/revert is the user's decision.** Recommend revert for no-change and regression results; the change stays in the working tree pending their call. Never push, open a PR, or merge without explicit user confirmation. If the user wants the change kept, hand off to `atlas-ship commit-only`.
+**Keep/revert is the user's decision.** Recommend revert for no-change and regression results; the change stays in the working tree pending their call. Push, open a PR, or merge only after explicit user confirmation. If the user wants the change kept, hand off to `atlas-ship commit-only`.
 
 ## REPORT
 

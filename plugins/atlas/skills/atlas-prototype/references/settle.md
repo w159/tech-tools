@@ -4,7 +4,7 @@ Load this when the user settles the run - they chose, adjusted, or moved past th
 
 ## Fail closed to the recap
 
-The recap - the decisions from the capsule, plus the prototype path when the run left one behind (an overlay or temp-root run may have none; say so rather than pointing at something you undid) - is a complete outcome, not a degraded settlement. What fails closed is the promotion write, never the run.
+The recap - the decisions from the capsule, plus the prototype path when the run left one behind (an overlay or temp-root run may have none; say so rather than pointing at something you undid) - is a complete outcome, not a degraded settlement. What fails closed is the promotion write, not the run.
 
 - If the run has no directly related brainstorm or plan file (passed on invoke, passed by the calling skill, or named in this session as the file this prototype is for), and product-level questions remain: recap in chat from `decisions.md`, then recommend `atlas-brainstorm` with this session as the seed. If the session is enough to plan, recommend `atlas-plan` instead.
 - If more than one file could be the promotion target: do not pick one because it exists in the repo. Ask which, or recap and let the user route it.

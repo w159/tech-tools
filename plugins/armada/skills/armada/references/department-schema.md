@@ -56,7 +56,7 @@ Each department has a config file at `.atlas/departments/<department>.yaml`
 5. Set `active: true`.
 6. Reload the department agent so it picks up the new config.
 
-## Connector credentials are never in the department config
+## Connector credentials stay out of the department config
 
 The `connectors` block records which connectors are provisioned; it does not
 hold credentials. Credentials live in the owning domain plugin's `userConfig`,

@@ -5,7 +5,7 @@ Use when the artifact covers one specific issue, is short, or the user asks for 
 ## Workflow
 
 1. Read the artifact in full (it is short by definition). Apply the evidence rules: verbatim quote + anchor for every claim.
-2. Emit the bug report inline in chat so the user can confirm before anything touches disk. Write a file only if the user asks - and then a single `bug-report.md` next to the source artifact or at a path the user names. Never auto-create `docs/features/` output on this path.
+2. Emit the bug report inline in chat so the user can confirm before anything touches disk. Write a file only if the user asks - and then a single `bug-report.md` next to the source artifact or at a path the user names. The `docs/features/` output belongs to the extensive path, not this one.
 3. No quote verification dispatch is required for the quick path (the artifact is short enough to re-check by eye), but the same rule holds: a claim without a verifiable quote is inference, and inference is labeled as such.
 
 ## Bug report shape

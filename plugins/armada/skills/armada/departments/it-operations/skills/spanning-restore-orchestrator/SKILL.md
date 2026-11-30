@@ -1,6 +1,6 @@
 ---
 name: spanning-restore-orchestrator
-description: Orchestrate a Kaseya Spanning Backup restore end-to-end  -  pick the right backup point, queue the restore, poll until terminal status, and report actionable outcome. Use when user asks to "restore <user>'s <service>", recover deleted items, or roll back a mailbox/drive.
+description: Orchestrate a Kaseya Spanning Backup restore end-to-end  -  pick the right backup point, queue the restore, poll until terminal status, and report actionable outcome. Use when user asks to restore a user's mailbox, drive or other service, recover deleted items, or roll back a mailbox/drive.
 when_to_use: "When restoring a user's mailbox, drive, calendar, or contacts from Spanning Backup, recovering deleted items, or rolling back after data loss"
 allowed-tools: Read, Glob, Grep, Bash, mcp__spanning__*
 ---
@@ -20,7 +20,7 @@ End-to-end restore workflow that minimizes operator round-trips and stays inside
 - `userId` (resolve from email via `spanning_users_list` if user gave an address).
 - `service` (e.g. `mail`, `drive`, `calendar`, `contacts`) - confirm against `spanning_services_list` for that user.
 - Target restore point: either explicit `backupId`, or a date - find via `spanning_backups_list` (limit=30) and pick the closest successful backup <= requested date.
-- Optional `destination` (default = same user) - ALWAYS confirm if non-default.
+- Optional `destination` (default = same user) - confirm with the operator if it is not the default.
 - Optional `itemIds` (partial restore) or `extra` payload (service-specific).
 
 ## Pipeline
@@ -38,6 +38,6 @@ End-to-end restore workflow that minimizes operator round-trips and stays inside
 
 ## Guardrails
 
-- VISIBLE-TO-OTHERS / DESTRUCTIVE: a restore writes data back into a user's live mailbox or drive. Never queue a restore without operator confirmation when `destination` differs from source.
+- VISIBLE-TO-OTHERS / DESTRUCTIVE: a restore writes data back into a user's live mailbox or drive, so get operator confirmation before you queue a restore whose `destination` differs from source.
 - Spanning permits only one in-flight restore per (userId, service) - if you get a 409, surface it and ask whether to wait for the current one to finish first (`spanning_restores_wait_for`).
 - Don't reduce `intervalMs` below 5000 - Spanning's 100 req/min budget is shared across the whole tenant.

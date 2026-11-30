@@ -31,9 +31,9 @@ peer dispatch, and only after Phase 3 is complete.
   honest output is "insufficient evidence" plus exactly what is missing - never a guess.
 - **The atlas verdict exists before the peers.** Phase 3 output is written (chat or
   `.atlas/evidence/<YYYY-MM-DD>_<slug>/atlas-verdict.md`) before Phase 4 dispatches anything.
-  A peer prompt must never contain the host's conclusion, a hint toward it, or another
-  peer's answer.
-- **Peers are never dispatched by default.** Only an explicit user request for a second
+  Never put the host's conclusion, a hint toward it, or another peer's answer in a peer
+  prompt, because that makes the peer a copy, not a check.
+- **Peers run only on request.** An explicit user request for a second
   opinion opens a panel (see `references/peer-dispatch.md` for trigger words and the
   same-host substitution statement).
 - **Read-only output.** This skill changes no code, runs no migrations, and performs no git

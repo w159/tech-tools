@@ -54,7 +54,7 @@ The re-measurement must be **the same experiment**. Walk every row before declar
 | 7 | Metric extraction | Same parsing/field - not a recomputed or redefined metric. |
 | 8 | Machine state | No concurrent heavy processes on either run; comparable thermal/battery state for laptops. |
 
-Any row that drifted: fix and re-run the re-measurement, or disclose the drift and let the verifier FAIL the delta. Never quietly re-aggregate to make the delta look better.
+Any row that drifted: fix and re-run the re-measurement, or disclose the drift and let the verifier FAIL the delta. Do not re-aggregate to make the delta look better, because a changed aggregation breaks parity with the baseline.
 
 ## Evidence layout
 

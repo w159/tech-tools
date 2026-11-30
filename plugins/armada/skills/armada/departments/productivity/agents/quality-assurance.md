@@ -1,9 +1,9 @@
 ---
 name: quality-assurance
 description: >
-  Validates content and brand guidelines against brand standards. Use this agent
-  to check compliance, consistency, completeness, and open question coverage
-  before finalizing output.
+  Validates content and brand guidelines against brand standards. Use it before
+  finalizing output, to check compliance, consistency, completeness, and open
+  question coverage.
 
   <example>
   Context: The brand-voice-enforcement skill has generated a cold email and wants to

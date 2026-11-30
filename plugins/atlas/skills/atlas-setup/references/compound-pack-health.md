@@ -12,7 +12,7 @@ absent - never an error:
    the user once: "Do you have org or team conventions (coding standards,
    review checklists, plan templates) you want atlas to ground plans and
    reviews in?" Only if the user says yes, scaffold a starter block
-   (step 4). Never create `.claude/atlas.local.md` unprompted.
+   (step 4).
 3. **Run the resolver and report in plain language** -
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_packs.py" <args shown by its --help>`.
    Translate every warning or error it prints into plain language for the
@@ -31,4 +31,4 @@ absent - never an error:
 
 If the resolver is present but its output is unintelligible (crash, unknown
 flag), say the pack resolver could not run and move on - a failed health
-check never blocks the rest of onboarding.
+check does not block the rest of onboarding.

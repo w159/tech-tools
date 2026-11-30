@@ -86,18 +86,18 @@ This is the Verify step (`SKILL.md` step 3) applied per stage, not only at end-o
 ```
 
 **Rules:**
-- Every stage that shipped code (implementer dispatch) MUST have a paired `verifier` dispatch and a `status` of `verified` or `rejected` before its dependents start.
+- Every stage that shipped code (implementer dispatch) has a paired `verifier` dispatch and a `status` of `verified` or `rejected` before its dependents start.
 - A stage with `"verifier": null` and `"status": "pending"` blocks its dependents, with no exceptions.
 - The completion gate's condition (g) (verifier coverage) reads `unpaired_implementer_dispatches` from the DB; `findings.json` is the human-readable mirror that lets you track coverage during the run, not just at the end.
 - Update `findings.json` after every verify step, not at the end of the session.
 
 ## Delegation decision
 
-Independent stages are the default fan-out unit: when two or more stages are genuinely independent - no shared state, no ordering dependency, neither needs the other's output - they MUST be dispatched in a *single message* so they run concurrently (~4-6 in flight). Single-message concurrent dispatch is the default; sequential, one-stage-per-message dispatch is reserved for a *real* data/ordering dependency where a stage needs an earlier stage's output. Do not invent a dependency to serialize work that could run in parallel.
+Independent stages are the default fan-out unit: when two or more stages are genuinely independent - no shared state, no ordering dependency, neither needs the other's output - they are dispatched in a *single message* so they run concurrently (~4-6 in flight). Single-message concurrent dispatch is the default; sequential, one-stage-per-message dispatch is reserved for a *real* data/ordering dependency where a stage needs an earlier stage's output. Do not invent a dependency to serialize work that could run in parallel.
 
 The independence test still governs what counts as a separate stage: do not split a single coherent thought across subagents just to "use parallelism." Over-fan-out fragments a line of reasoning into pieces no one holds, and the orchestrator pays to reassemble them. One coherent investigation belongs in one agent.
 
-"Genuinely independent" is a precondition you confirm, not a feeling. Before dispatching any parallel wave, run a CONFLICT-CHECK: for each subagent in the wave, list its expected write/touch set (the files or paths it will create or modify) and any ordering need (whether it consumes another agent's output). Then compare the sets across the wave. If two agents would write the same file or path, or one needs another's output, they are NOT independent for that wave - so you MUST either:
+"Genuinely independent" is a precondition you confirm, not a feeling. Before dispatching any parallel wave, run a CONFLICT-CHECK: for each subagent in the wave, list its expected write/touch set (the files or paths it will create or modify) and any ordering need (whether it consumes another agent's output). Then compare the sets across the wave. If two agents would write the same file or path, or one needs another's output, they are not independent for that wave, so either:
 
 - (a) give only the colliding agents the dispatch-time `isolation: "worktree"` option (see `subagent-kit.md`; counts against `max_worktrees`, see `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`) so their edits land in isolated worktrees and cannot collide, OR
 - (b) serialize just those agents (run them in order so the dependency or the shared write resolves), while still fanning out every non-colliding agent in the same wave concurrently.

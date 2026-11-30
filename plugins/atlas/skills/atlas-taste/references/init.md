@@ -28,7 +28,7 @@ Also read the package manifest (`package.json`, `Package.swift`, `build.gradle`,
 
 ## 3. Ask (AskUserQuestion, batch up to 3 per call)
 
-Ask only what discovery could not answer. Typical questions: which token file is canonical (or what format to create), which icon library, whether brand assets exist and where, spacing and radius scale if tokens do not define them, whether copy voice matters. Offer discovered options as choices; the user's free-text answer always wins. Never offer your own taste as a default.
+Ask only what discovery could not answer. Typical questions: which token file is canonical (or what format to create), which icon library, whether brand assets exist and where, spacing and radius scale if tokens do not define them, whether copy voice matters. Offer discovered options as choices; the user's free-text answer always wins. Do not offer your own taste as a default, because the standard records the user's choices.
 
 ## 4. Write
 

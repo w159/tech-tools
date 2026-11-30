@@ -2,7 +2,7 @@
 
 Vendor MCP connectors are provisioned per department. Credentials are
 collected via the armada plugin's `userConfig` keys (set through `/plugin
-config` on armada), never through free-text chat. Armada also ships the
+config` on armada), not through free-text chat, because chat is not a secret store. Armada also ships the
 connector servers (`plugins/armada/.mcp.json`, `plugins/armada/mcp/`). The
 loaders fall back to values saved under the atlas plugin, and
 `~/.config/atlas/atlas.env` still works.
@@ -51,9 +51,9 @@ the per-vendor defaults.
 
 ## Guardrails
 
-- Never invent credential values. Collect them from the operator.
+- Collect credential values from the operator; do not invent them.
 - Only collect the keys a chosen connector actually needs; do not over-ask.
 - Leaving an optional base-url key blank is correct and expected.
-- Credentials are never stored in the org config or echoed back in chat.
+- Keep credentials out of the org config and out of chat replies, because both are kept in plain text.
 - The connector's own `*_status` tool (runs without credentials) reports the
   configured-vs-missing state.

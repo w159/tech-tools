@@ -160,7 +160,7 @@ Present grouped by confidence. High-confidence items offered to add directly; lo
 
 ## Notes
 
-- Never auto-add tasks or memories without user confirmation
+- Add tasks or memories only after the user confirms them, because the user owns both lists
 - External source links are preserved when available
 - Fuzzy matching on task titles handles minor wording differences
 - Safe to run frequently  -  only updates when there's new info

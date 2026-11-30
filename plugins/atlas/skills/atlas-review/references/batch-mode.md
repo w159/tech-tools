@@ -33,7 +33,7 @@ Proceed with the full batch? (y / adjust / abort)
 
 - One gate, one answer, covering depth and roster for every item. Per-item reviewer selection still happens from each diff's risk signals (Phase 3) - the preview is indicative, not binding.
 - After approval, run the entire batch to completion with no further interruptions: the skill is report-only, so no other gate can apply mid-run.
-- A mid-run user interrupt pauses remaining items, never abandons reviewed ones.
+- A mid-run user interrupt pauses the remaining items and keeps the reports of items already reviewed.
 
 ## Step 2 - Per-item pipeline (unchanged)
 
@@ -56,7 +56,7 @@ After the last item, emit exactly one triage table over all items, ranked by mer
 
 - `Verdict` - the item's final verdict (Ready-to-merge / Ready-with-fixes / Not-ready) or `UNREVIEWED`.
 - `Worst open` - highest open severity after validation (`P0` > `P1` > `P2` > `P3` / none), counting verified findings plus needs-evidence P0s, exactly as the verdict rules count them.
-- Ranking: `Not-ready` items first, then `Ready-with-fixes`, then `Ready-to-merge`, then `UNREVIEWED` last. Within a rank: more open P0s first, then more open P1s, then lowest PR number. Advisory findings never influence rank, mirroring the verdict rules.
+- Ranking: `Not-ready` items first, then `Ready-with-fixes`, then `Ready-to-merge`, then `UNREVIEWED` last. Within a rank: more open P0s first, then more open P1s, then lowest PR number. Advisory findings do not affect rank, the same as in the verdict rules.
 - Close the table with one line naming the items that should merge first and the single worst finding in the batch.
 
 ## Durable review ledger index

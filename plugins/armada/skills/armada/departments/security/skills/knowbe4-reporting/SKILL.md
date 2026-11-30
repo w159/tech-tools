@@ -1,7 +1,7 @@
 ---
 name: knowbe4-reporting
 description: >
-  Use this skill when generating KnowBe4 security awareness reports - phishing
+  Use when generating KnowBe4 security awareness reports - phishing
   summary statistics, training completion rates, risk score overviews, trend analysis,
   organizational benchmarks, and executive dashboards. Covers how to interpret
   KnowBe4 metrics, build meaningful reports, and communicate security awareness

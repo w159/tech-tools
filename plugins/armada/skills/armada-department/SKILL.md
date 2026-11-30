@@ -1,6 +1,6 @@
 ---
 name: armada-department
-description: 'Activate a department for this org: write .atlas/departments/<dept>.yaml, mark it active in the org config, and light up its department agent and skill library. Covers the 11 armada departments (it-operations, security, microsoft-365, hr, finance, engineering, data, design, product, support, productivity). Run with no argument to list departments and their state.'
+description: 'Activate a department for this org: write its yaml under .atlas/departments/, mark it active in the org config, and light up its department agent and skill library. Covers the 11 armada departments (it-operations, security, microsoft-365, hr, finance, engineering, data, design, product, support, productivity). Run with no argument to list departments and their state. Use when onboarding a department, listing which are active, or deactivating one.'
 when_to_use: onboarding a department or role, listing which departments are active, or deactivating one
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write, AskUserQuestion
 paths: [".atlas/departments/", ".atlas/org-config.yaml"]
@@ -64,7 +64,7 @@ output, which is the thing armada exists to prevent. Do not silently continue.
 3. **Write `.atlas/departments/<dept>.yaml`,** seeded from
    `${CLAUDE_PLUGIN_ROOT}/skills/armada/templates/department-onboarding.seed.yaml`.
    Fill every `<placeholder>` from step 2 - the `skills:` and `commands:` lists
-   mirror the actual directory listings, never an invented set.
+   mirror the actual directory listings, because the agent can load only what exists.
 
    ```yaml
    department: design
@@ -82,8 +82,8 @@ output, which is the thing armada exists to prevent. Do not silently continue.
 
 5. **Do not copy files into the project.** Department skills and commands stay
    in the plugin tree and are read by the department agent as its reference
-   library. The yaml is the activation record; there is one copy of the content
-   and it never drifts.
+   library. The yaml is the activation record; there is one copy of the content,
+   so it cannot drift.
 
 ## Deactivating
 

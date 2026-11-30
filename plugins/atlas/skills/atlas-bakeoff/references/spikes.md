@@ -36,12 +36,12 @@ REPORT BACK: verdict + evidence path. SCHEMA: spike-report v1
   residue: <exact list of files/branches created, for cleanup>
 ```
 
-All independent spikes go out in one message, in parallel. Spikes for different candidates never share a scratch location.
+All independent spikes go out in one message, in parallel. Give each candidate's spike its own scratch location, so one spike cannot change another's result.
 
 ## Isolation and residue rules
 
 - **Scratch location**: throwaway files under a clearly temporary path (e.g. `/tmp/<slug>-spike/` or a gitignored `spikes/` dir), or a throwaway git branch when the experiment must live inside the repo's build/tooling context. Name branches `worker/spike-<YYYY-MM-DD>_<slug>` so origin is obvious and `atlas_git.py clean` recognizes them (caps and rules: `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`).
-- **Never push, never open a PR, never merge, never touch production source.** A spike that cannot run without mutating production code is by definition not cheap — convert it to an evidence need.
+- **Do not push, open a PR, merge, or touch production source,** because a spike is throwaway evidence. A spike that cannot run without mutating production code is by definition not cheap; convert it to an evidence need.
 - **Cleanup is mandatory and verified**: after the bake-off concludes, delete scratch files and throwaway branches (`git branch -D worker/spike-...` is a local-only destructive op on a branch created by this run — that is the one deletion this skill performs without further confirmation). Verify with `git branch --list 'worker/spike-*'` returning empty and the scratch dir gone.
 - **Evidence that matters is preserved before cleanup**: copy the run output the verdict rests on into `.atlas/evidence/<YYYY-MM-DD>_<slug>/` before deleting the scratch. A refuted-then-deleted spike with no retained output proves nothing.
 

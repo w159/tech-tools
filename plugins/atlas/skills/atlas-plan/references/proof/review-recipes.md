@@ -90,7 +90,7 @@ When a planning skill hands off a publish (`atlas-plan`, `atlas-orchestrate`), i
 
 ## Gated PR review (only on explicit user request)
 
-The user must name the PR (number/URL/branch). Surface PR threads live on GitHub - no sidecar file. Before posting anything, show the user the exact comment text and stop for their confirmation; posting is an external side effect. Never push branches, open PRs, or merge here.
+The user must name the PR (number/URL/branch). Surface PR threads live on GitHub - no sidecar file. Before posting anything, show the user the exact comment text and stop for their confirmation; posting is an external side effect. This recipe only posts comments the user confirmed; it does not push branches, open PRs, or merge.
 
 ```bash
 # Line-anchored review comment (request-changes carries your threads):

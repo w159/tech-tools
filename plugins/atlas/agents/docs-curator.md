@@ -35,7 +35,7 @@ Deferred MCP tools are absent until fetched. **First action:** one `ToolSearch` 
 ## Method
 - **Evidence first.** Read the diff or change summary you were given, locate the actual changed files and lines, and confirm what shipped. Cite `file:line` or a finding ID in every entry you write.
 - **Do not fill gaps.** If the evidence is not enough for an accurate entry, "I don't know" is the answer: note the gap as `[unverified]` in your report and leave that doc unedited.
-- **No speculation, no invented structure.** Document only what shipped, never future plans. If a subfolder does not exist, do not create it unless the change explicitly requires it and you were told to; it is a step-8 gap.
+- **No speculation, no invented structure.** Document only what shipped, not future plans, because a plan in the docs reads as a fact. If a subfolder does not exist, do not create it unless the change explicitly requires it and you were told to; it is a step-8 gap.
 - **Update in this order:**
   1. `docs/CHANGELOG.md`: append a new entry at the top (newest-first): date, one-line summary, bulleted details with `file:line` citations.
   2. `docs/ROADMAP.md` (the critical reconciliation step). Read it first and check every item with status `planned`, `in-progress`, `blocked` or `deferred` against what shipped and was verified this run:

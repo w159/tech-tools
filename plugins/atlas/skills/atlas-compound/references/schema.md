@@ -55,7 +55,7 @@ Do not coin vocabulary the corpus already uses:
 
 ## YAML safety
 
-Array-of-string frontmatter items (`symptoms`, `applies_when`, `tags`, `related_components`, or any future array field) MUST be wrapped in double quotes when the value starts with a YAML reserved indicator (`` ` ``, `[`, `*`, `&`, `!`, `|`, `>`, `%`, `@`, `?`) or contains the substring `: ` - otherwise strict YAML parsers reject the file.
+Array-of-string frontmatter items (`symptoms`, `applies_when`, `tags`, `related_components`, or any future array field) are wrapped in double quotes when the value starts with a YAML reserved indicator (`` ` ``, `[`, `*`, `&`, `!`, `|`, `>`, `%`, `@`, `?`) or contains the substring `: ` - otherwise strict YAML parsers reject the file.
 
 ## Validation checklist (run before dispatch)
 

@@ -1,6 +1,6 @@
 ---
 name: pax8-subscriptions
-description: Check Pax8 subscription and license status, review seat counts, filter by company or product, track subscription states, review change history, and optimize license usage across MSP clients.
+description: Check Pax8 subscription and license status, review seat counts, filter by company or product, track subscription states, review change history, and optimize license usage across MSP clients. Use when checking Pax8 licenses, seat counts, or subscription state.
 when_to_use:
   - Checking license status, seat counts, and subscription states
   - Filtering subscriptions by company or product and reviewing change history
@@ -204,7 +204,7 @@ For usage-based products (e.g., Azure):
 
 ## Best Practices
 
-1. **Check state before modifying** - Always verify the subscription is in `Active` state before making changes
+1. **Check state before modifying** - Confirm the subscription is in `Active` state before you change it, because the lifecycle above allows a change only from `Active`
 2. **Understand commitment terms** - Annual subscriptions restrict quantity decreases
 3. **Optimize regularly** - Review subscriptions monthly to find unused licenses
 4. **Use company filter** - Always filter by `companyId` when checking a specific client's subscriptions

@@ -37,7 +37,7 @@ Read the source markdown in full, place it at its review surface, and hand the u
 
 - Durable doc (plan, spec, feature doc, decision record): place or confirm it at the path the docs SSOT assigns (`docs/plans/<task-slug>.md`, `docs/specs/<YYYY-MM-DD>_<slug>.md`, ...) - date-first naming is enforced by `${CLAUDE_PLUGIN_ROOT}/scripts/lint_docs_names.py`, so never use CE's un-dated or HHMM-timestamped style.
 - Ephemeral review copy (draft, scratch, pre-plan exploration): copy the source bytes verbatim to `.atlas/.run/proof/<YYYY-MM-DD>_<slug>/review.md` and scaffold the sidecar `annotations.md` there.
-- Publish the source file's actual bytes, never hand-written or placeholder content. If the user asks for a link rather than a file, say plainly that atlas publishes to repo paths, and offer the PR surface instead if one exists.
+- Publish the source file's actual bytes, not hand-written or placeholder content, so the review covers the real doc. If the user asks for a link rather than a file, say plainly that atlas publishes to repo paths, and offer the PR surface instead if one exists.
 
 DONE: the file exists at the stated path with the source's content (verify by diff against the source for copies), the sidecar exists for ephemeral copies, and the user holds the path.
 
@@ -58,10 +58,10 @@ DONE: every open annotation is `collected` or explicitly deferred with a reason,
 ## Boundaries
 
 - Never put secrets, credentials, API keys, private tokens, or sensitive personal data into a review copy or a PR comment unless the user explicitly approves. A review copy is a second copy of the content; treat its audience as wider than the source file's.
-- Never silently replace a repo-tracked project doc with a review copy or a link. The tracked file stays canonical.
+- Do not replace a repo-tracked project doc with a review copy or a link, because the tracked file stays canonical.
 - Deleting a review copy wipes the review record. Do not auto-delete after a publish handoff - review artifacts must linger under `.atlas/.run/proof/` until the user asks. Delete only on explicit request, and confirm the path at the point of deletion.
 - Pulling review edits into a source doc overwrites it. When applying collected changes is a side effect rather than the request, confirm the target path first.
-- NEVER push, open a PR, or post PR comments without an explicit user request naming that surface. `gh pr comment`/`gh pr review` on an existing PR is an external side effect: require the user to have named the PR, show the exact comment text before posting, and stop at that gate. Local commits are not this skill's job - hand off to `atlas-ship commit-only` if the user wants the review artifact committed.
+- Push, open a PR, or post PR comments only when the user explicitly asks and names that surface. `gh pr comment`/`gh pr review` on an existing PR is an external side effect: require the user to have named the PR, show the exact comment text before posting, and stop at that gate. Local commits are not this skill's job - hand off to `atlas-ship commit-only` if the user wants the review artifact committed.
 - An anchor that matches more than once means nothing was annotated: lengthen the quote or add surrounding context, never assume silent first-match. If the doc changed since you read it, re-read and re-anchor before retrying - a stale annotation is worse than none.
 
 ## Composition

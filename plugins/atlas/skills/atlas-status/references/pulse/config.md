@@ -2,7 +2,7 @@
 
 Schema for `.atlas/memory/product-pulse-config.md` - the only place atlas-status persists user decisions across runs. `.atlas/memory/` is the docs-SSOT home for persistent cross-session state; this file is living config (revised in place, never dated). It is created ONLY by Phase 1 when the user confirms event names or source choices that code could not supply, and re-read by Phase 0 on every later run. If the file claims a source the repo no longer wires, Phase 1 re-runs.
 
-The interview captures *which tool* and *what shape of query* - never credentials. API keys, DSNs, and tokens stay in the user's environment. Never write a secret value into this file.
+The interview captures *which tool* and *what shape of query* - never credentials. API keys, DSNs, and tokens stay in the user's environment and never go into this file, because it is plain text on disk.
 
 ## File shape
 
@@ -30,7 +30,7 @@ needs-review.>
 
 ## Key semantics
 
-- `primary_event` unset/`not-defined` -> the Usage section leads with the best discovery-derived engagement signal and labels it `proxy - not user-confirmed`. Never invented.
+- `primary_event` unset/`not-defined` -> the Usage section leads with the best discovery-derived engagement signal, not an invented one, and labels it `proxy - not user-confirmed`.
 - `value_event: same-as-primary` -> the report renders one usage line, not two.
 - `pending_metrics` / `excluded_metrics` (comma-separated, optional): metrics the user deferred for instrumentation render as `no data` each run until wired; intentionally excluded metrics are omitted entirely. Every un-instrumented metric the user names must land in exactly one of the two - never silently skipped.
 - `db_access` exists only after a **verified read-only** connection shape is named. A prod credential or any connection with write access is refused every time it is offered: the options are a read-only replica/user, or no DB. Refusal is not a one-time interview answer - re-offered credentials are re-refused.

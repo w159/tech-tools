@@ -8,7 +8,7 @@ Goal: **correct tool first, minimum tokens.** Atlas fails when agents default to
 
 1. **One batched `ToolSearch` before any Read/Grep/Bash** on a code task (orchestrator or subagent). Paste the batch from `scripts/tool_routing.py` (`TOOLSEARCH_BATCH`) or `subagent-kit.md`.
 2. **lean-ctx is for code and shaped tree/file access (native LSP for position-anchored symbol facts where wired). context-mode is for noisy command output. claude-mem is for prior sessions.** Do not swap them.
-3. **Bash `grep` / `cat` / `sed` / `head` on source is a defect**, not a fallback. lean-ctx down -> narrow native Read of a known path span, never a repo-wide Grep sweep.
+3. **Bash `grep` / `cat` / `sed` / `head` on source is a defect**, not a fallback. lean-ctx down -> narrow native Read of a known path span, not a repo-wide Grep sweep, because a sweep floods the context.
 4. **Do not preload every MCP schema.** Batch once; only re-search by keyword if a name did not bind. Prefer fewer tools used well over every server connected.
 
 ## Decision table
@@ -39,7 +39,7 @@ For any code repo, activate in this order (confirm each install with the user):
 3. **lean-ctx** MCP (if not already provided by context-mode stack)
 4. **context7** when many third-party deps
 6. **fallow** CLI (+ optional fallow-mcp / fallow-skills) on JS/TS
-7. Never install MCP servers that the stack cannot use this session
+7. Install only MCP servers that the stack can use this session
 
 Discovery emits these via `discover_capabilities.py` + `capability-catalog.md`.
 

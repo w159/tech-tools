@@ -15,7 +15,7 @@ Take the items the question's dimensions reach and leave the rest. A placement q
 - **Spacing.** One rhythm across the surface, not per-component guesses. Group related things tightly and separate unrelated ones generously; a heading sits closer to the text it introduces than to the block above it.
 - **Type scale.** Steps that are obvious at a glance in size or weight. Two sizes four pixels apart read as a mistake rather than a hierarchy.
 - **States.** Whatever states the surface actually has: hover, focus, disabled, loading, error, empty. Show them with real content, at the shortest and longest values the product plausibly holds - not with placeholder text sized to fit.
-- **Keyboard focus.** Visible on every interactive element, and never removed without a replacement that is at least as clear.
+- **Keyboard focus.** Visible on every interactive element, and removed only when a replacement at least as clear takes its place.
 - **Motion.** At most one authored moment, and content is legible without it. Motion changes what is on screen; it does not reveal it for the first time. Scattered hover effects are not a motion decision.
 - **Copy.** Controls name the action they perform. Errors name what went wrong and what to do next. Placeholder copy is for placeholders, not for labels.
 

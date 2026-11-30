@@ -22,7 +22,7 @@ Read the repo to discover how and where the app is served in development:
   Cloud Run URL from `.env.development`).
 - If the dev URL cannot be determined from the repo alone, ask the user for it once and
   record it in `RUN_DIR/notes/discovery.json` as `"dev_url_source": "user-provided"`.
-- Target the DEV environment only, never production.
+- Target the dev environment only, never production, because the swarm writes test data.
 
 API base (0b):
 
@@ -65,7 +65,7 @@ Run these two before the steps below.
 
 - route-matrix.csv  - run-local copy, status + evidence_ref columns added.
 - field-matrix.csv  - run-local copy, status + evidence_ref columns added.
-- contract-snapshot.json - the live client contract the scripted driver MUST mirror:
+- contract-snapshot.json - the live client contract the scripted driver mirrors:
   {
     "dev_url": "<discovered or user-provided>",
     "api_base": "<discovered or relative path>",

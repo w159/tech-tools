@@ -61,7 +61,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/atlas-testing/scripts/testscope.py" <detec
   detected tools. `note` marks tools that run inside another suite (for example
   axe-core inside vitest); never add flags the note does not name.
 
-Never invent tool names the script did not detect. If `detect` reports nothing for an
+Use only tool names the script detected, because an invented tool gives a command that cannot run. If `detect` reports nothing for an
 area, say so and stop that branch instead of guessing.
 
 ## Mandatory reads
@@ -107,19 +107,20 @@ Every claim carries its exact command, its real exit code, and the decisive outp
 - Mutation: killed and survived counts, surviving mutant locations, and whether each
   survivor warrants a new test.
 - Runs: suite totals (passed/failed/skipped), quarantine state, rerun counts for flakes.
-  Never report "should pass" in place of an actual run.
+  Report results from an actual run, not "should pass", because only a run proves the suite passes.
 - Evidence lands under `.atlas/evidence/<YYYY-MM-DD>_<slug>/` as it is captured, and the
   report uses the fixed block in `references/workflow.md`.
 
 ## Hard rules
 
 - Exit status is the verdict. A missing pasted status is a failed run, not a formatting nit.
-- Never weaken an assertion or delete a test to make a suite pass. Surface it as a smell
+- Never weaken an assertion or delete a test to make a suite pass, because that hides the defect the test found. Surface it as a smell
   (`references/types-test-quality.md`) instead of applying it.
 - Do not author or mutate surfaces another skill owns (see Routing).
 - Regulated context (client data, financial calculations): gaps in authz, data exposure,
-  audit logging, encryption-at-rest config, and calculation correctness are never
-  downgraded below `must` priority (`references/selection-and-gaps.md`).
+  audit logging, encryption-at-rest config, and calculation correctness
+  are never downgraded below `must` priority, because each is a regulatory finding
+  (`references/selection-and-gaps.md`).
 - Read-only on the target repo except new or changed test files and fixtures.
 
 ## Output

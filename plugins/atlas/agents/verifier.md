@@ -42,9 +42,9 @@ Deferred MCP tools are absent until fetched. **First action:** one `ToolSearch` 
 
 `needs-evidence` is a valid verdict, not a failure to deliver - "I don't know yet" is the honest answer when the evidence does not exist, and it belongs in your report as `[unverified]` rather than being forced toward `verified` or `rejected`.
 
-## Record the verdict on disk - MANDATORY for you, before you return (a prompt rule: no hook blocks a missing row, the tripwire only reminds the lead)
+## Record the verdict on disk before you return (a prompt rule: no hook blocks a missing row, the tripwire only reminds the lead)
 
-The completion gate reads `.atlas/.run/findings.json`, not your chat text. NEVER `Write`/`write`/Edit that file or any other (your definition disallows them and the gate denies the call). The one sanctioned path is `Bash`/`bash`: as your last action, once per claim you judged:
+The completion gate reads `.atlas/.run/findings.json`, not your chat text. Do not `Write`/`write`/Edit that file or any other, because your definition disallows them and the gate denies the call. The one sanctioned path is `Bash`/`bash`: as your last action, once per claim you judged:
 
     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_finding.py" \
       --id <stage-or-finding-id> \

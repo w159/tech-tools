@@ -14,7 +14,7 @@ A UI looks consistent when each kind of decision is made once and reused. These 
 | Links | One link style for text links, including hover and visited states. |
 | Motion | One set of durations and one easing set, as tokens. Respect reduced-motion preferences. |
 | Color | Roles, not hues: surface, text, border, accent, danger and so on, as the project defines them. Components reference roles. |
-| Focus | Every interactive element shows a visible focus ring from a token. Never remove an outline without a replacement. |
+| Focus | Every interactive element shows a visible focus ring from a token. Remove an outline only with a replacement in its place. |
 | Contrast | Text and interactive boundaries meet WCAG AA against their surface. Check with the project's own tooling or ask the user to confirm. |
 | Keyboard | Everything clickable is reachable and operable by keyboard; row-click targets also expose a focusable control. |
 | Targets | Touch targets meet the platform minimum. |

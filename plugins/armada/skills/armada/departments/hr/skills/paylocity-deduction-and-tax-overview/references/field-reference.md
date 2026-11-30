@@ -56,7 +56,7 @@ which breaks remittance.
 | Field | Notes |
 |-------|-------|
 | accountType | "C" checking, "S" savings |
-| accountNumberLast4 | derived - NEVER print the full account number |
+| accountNumberLast4 | derived - print this, not the full account number |
 | amount | dollar amount, or null if percent |
 | percent | percent of net, or null if fixed amount |
 | routingNumber | ABA routing |
@@ -65,8 +65,8 @@ which breaks remittance.
 Masking rule: `accountNumber` from the API may arrive full or truncated.
 The snapshot output must only ever show the last 4 digits. If the API
 returns a full account number, truncate to last 4 before rendering. Never
-log or print the full account number anywhere - including intermediate
-ctx_execute output.
+log or print the full account number anywhere, including intermediate
+ctx_execute output, because the full number is NPI.
 
 Issue: an empty direct deposit list is flagged - the employee has no
 DD on file and will receive a paper check unless resolved before payroll.

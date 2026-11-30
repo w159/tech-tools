@@ -28,7 +28,7 @@ A prioritized triage brief containing:
 
 ## Rules and Guardrails
 
-- Read-only. Never call `update_issue`. update_issue is VISIBLE-TO-OTHERS: it mutates Sentry state the whole team sees, so this skill only proposes status changes for a human to apply.
+- Read-only. Never call `update_issue`, because it is VISIBLE-TO-OTHERS: it mutates Sentry state the whole team sees, so this skill only proposes status changes for a human to apply.
 - Always state the org slug, project slug, and time window; an unscoped ranking is not reproducible.
 - Do not invent event counts or user counts. If `search_events` returns nothing for an issue, report it as "no events in window" rather than guessing.
 - Reference every finding by its Sentry issue short id so the user can reproduce your reasoning.

@@ -31,7 +31,7 @@ A single-issue investigation brief containing:
 
 ## Rules and Guardrails
 
-- Read-only. Never call `update_issue`. update_issue is VISIBLE-TO-OTHERS and mutates team-visible state; this skill investigates only.
+- Read-only. Never call `update_issue`, because it is VISIBLE-TO-OTHERS and mutates team-visible state; this skill investigates only.
 - Investigate one issue at a time. If the issue is ambiguous, stop and confirm the target before fetching event payloads.
 - Quote the actual frame, file, and line from the event payload. Do not reconstruct a stack trace from memory or infer line numbers.
 - Distinguish in-app frames from library frames; the failing frame is the topmost in-app frame unless the evidence says otherwise.

@@ -4,11 +4,11 @@ Research reads atlas's durable stores (`docs/lessons/`, `.atlas/findings/`) and 
 
 ## Research budget and boundary
 
-Planning reads and thinks. It never runs tests, builds, lints, or migrations "to check something" - the plan's verification contract is executed later, by `atlas-orchestrate`, on a tree that actually has the changes. It never edits product code. External web/docs research happens only when the work touches an API the repo does not already exercise.
+Planning reads and thinks. It never runs tests, builds, lints, or migrations "to check something" - the plan's verification contract is executed later, by `atlas-orchestrate`, on a tree that actually has the changes. It does not edit product code. External web/docs research happens only when the work touches an API the repo does not already exercise.
 
 ## 1. Learnings research (grep-first, always)
 
-Retrieval is grep-first, never read-everything.
+Retrieval is grep-first: grep, then read only the strong matches.
 
 **Search roots:**
 
@@ -20,7 +20,7 @@ Retrieval is grep-first, never read-everything.
 1. **Extract work-context keywords** from the Goal Capsule, Product Contract, and the files the explorer surfaces: module names, technical terms, problem areas, components, concepts. Prefer nouns the corpus itself would use.
 2. **Grep frontmatter/title-first:** search the keyword set against titles, headings, and early lines of lessons, and the INDEX entries in findings. Lessons and findings are short; their first lines carry their meaning.
 3. **Broaden when thin:** fewer than three plausible candidates -> broaden to full-content grep across both roots.
-4. **Narrow when loud:** more than 25 candidate files -> tighten keywords, or restrict to the most specific terms, and re-grep. Never full-read a 25-file haystack.
+4. **Narrow when loud:** more than 25 candidate files -> tighten keywords, or restrict to the most specific terms, and re-grep.
 5. **Full-read selectively:** read complete files only for strong/moderate matches - the lesson whose topic overlaps the current unit's surface, the finding whose root cause lives in a file a unit will touch.
 6. **Distill to at most five findings.** For each: the lesson/finding path, the applicable rule or root cause in one or two sentences, and which units it shapes. Corpus vocabulary wins for terminology: if `docs/lessons/` and findings consistently call a mechanism something, the plan uses that spelling.
 7. **Cite every use.** A unit whose approach follows a lesson cites it as `(grounded: docs/lessons/<file>)`; a root cause that constrains a design cites its finding. Uncited prior art is research theater.

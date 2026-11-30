@@ -13,11 +13,11 @@ Browser UI for the herdr terminal multiplexer: a React 18 + xterm.js client (`sr
 
 The app is only a bridge: herdr owns every pty, scrollback and agent state.
 
-- NEVER load node-pty inside Bun; it panics the runtime (oven-sh/bun#18546). All PTY work goes through the Node sidecar `server/pty/pty-host.mjs`, and the only process it runs is `herdr terminal attach <terminal_id>`.
-- NEVER pass `--takeover` to `herdr terminal attach` on the server's own initiative: an attach, a retry or a reconnect waits for the holder instead. Only a user's explicit request for that pane, from an interact connection, may take it. Always set `HERDR_SOCKET_PATH` to the socket the RPCs use.
-- NEVER give xterm scrollback (keep `scrollback: 0`), and never rebuild the terminal from `pane.read`. The attach byte stream is the source of truth.
-- NEVER edit `shared/herdr-api.generated.ts`. Run `bun run generate:types`.
-- NEVER pool herdr RPC connections: herdr closes the socket after each response. Use one connection per call (10 s timeout). Only `events.subscribe` stays open, and a second subscribe on an open connection is silently ignored, so reopen it with the full set.
+- Never load node-pty inside Bun; it panics the runtime (oven-sh/bun#18546). All PTY work goes through the Node sidecar `server/pty/pty-host.mjs`, and the only process it runs is `herdr terminal attach <terminal_id>`.
+- Never pass `--takeover` to `herdr terminal attach` on the server's own initiative: an attach, a retry or a reconnect waits for the holder instead. Only a user's explicit request for that pane, from an interact connection, may take it. Always set `HERDR_SOCKET_PATH` to the socket the RPCs use.
+- Never give xterm scrollback (keep `scrollback: 0`), and never rebuild the terminal from `pane.read`. The attach byte stream is the source of truth.
+- Do not edit `shared/herdr-api.generated.ts` by hand, because `bun run generate:types` regenerates it from herdr; run that instead.
+- Never pool herdr RPC connections: herdr closes the socket after each response. Use one connection per call (10 s timeout). Only `events.subscribe` stays open, and a second subscribe on an open connection is silently ignored, so reopen it with the full set.
 - `pane.process_info` takes `pane_id`, not `target`. Given `target`, it silently answers for the focused pane.
 - `server/collector.ts` is the only status subscription source. Do not subscribe to status anywhere else.
 - Nothing the user typed is ever queued or sent automatically while offline. Keystrokes go to a draft the user sends or discards; messages sent while the agent works wait for an explicit "Send now".
@@ -61,7 +61,7 @@ The app is only a bridge: herdr owns every pty, scrollback and agent state.
 - Each `describe` creates and closes its own `herdr-web-ui-test-<purpose>` workspace with `focus:false`, and mutates only panes it created.
 - Every `createServer` in a test gets a temp `stateDir` from `mkdtempSync` and `port: 0`. The default state dir is the user's real devices directory.
 - Transcript caches are module-global; tests call `forgetTranscriptState()`.
-- NEVER run the real `herdr update` in a test: it replaces the herdr on PATH.
+- Never run the real `herdr update` in a test: it replaces the herdr on PATH.
 - `scripts/generate-protocol-types.test.ts` rewrites the generated file while it runs; do not edit that file during a test run.
 - Two servers cannot attach the same pane: the second gets `attach_conflict`. For QA, use a pane the live server does not hold.
 - Screenshots and recordings come from the `herdr-web-ui-demo` or a test session, never the user's live session. Playwright scripts serve `dist/`, so build first.
@@ -69,7 +69,7 @@ The app is only a bridge: herdr owns every pty, scrollback and agent state.
 ## Maintainer workflow
 
 - PRs only, squash merged; the title is `type(scope): summary` and the merge adds `(#N)`. `main` requires the "Fast checks" and "Integration and browser" checks and every review thread resolved.
-- Release steps are in `docs/development.md#releasing`. NEVER push a `v*` tag by hand: installed updaters act on tags alone.
+- Release steps are in `docs/development.md#releasing`. Never push a `v*` tag by hand: installed updaters act on tags alone.
 - Changelog entries end with the PR link, plus `by @login` for an outside contributor: `… ([#208](https://github.com/devswha/herdr-web-ui/pull/208) by @login)`.
   - Write the full link (GitHub leaves a bare `#208` unlinked in CHANGELOG.md) and keep `@login` bare (it is what lists the contributor in the GitHub release).
   - Link the PR, not the issue. An entry built from several PRs links each one.

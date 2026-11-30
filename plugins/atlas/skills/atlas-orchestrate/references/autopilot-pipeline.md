@@ -28,8 +28,8 @@ reclassify later; if new information changes the route, stop and re-run intake.
 | 4 | A non-code request (docs, analysis, a question, an audit) | Route to the owning skill (`atlas-explain`, `atlas-audit`, ...) and end the pipeline. Autopilot is for code work. |
 
 Sanitize what passes downstream: child skills and agents receive the plan path or
-defect summary plus only the context they cannot derive themselves. Never paste
-artifact bodies into dispatch prompts - pass paths.
+defect summary plus only the context they cannot derive themselves. Pass paths, not
+artifact bodies, because pasted bodies spend the child's context before it starts.
 
 ## Step 2 - Execution gate
 
@@ -48,7 +48,7 @@ orchestrate already verified - it checks that the return is genuinely complete:
 
 **Gate:** a complete, verified return advances. A partial return gets one bounded
 recovery re-dispatch with the failure attached; a second failure stops the pipeline
-with a plain report. Never advance on "should work."
+with a plain report. Do not advance on "should work," because it is a prediction, not evidence.
 
 ## Step 3 - Simplify
 
@@ -63,8 +63,8 @@ Run `atlas-refactor` in diff mode (no target argument) on the change scope (bran
 
 ## Step 4 - Review
 
-Run `atlas-review` in **report-only mode** (no `apply:local`). This skill never
-passes the apply flag; mutation happens only in step 5, under this skill's filter.
+Run `atlas-review` in **report-only mode** (no `apply:local`). This skill does not
+pass the apply flag; mutation happens only in step 5, under this skill's filter.
 
 Take the report and its validated findings as-is. Do not re-review, do not merge in
 your own opinions, do not let severity ranking influence the step-5 filter - the

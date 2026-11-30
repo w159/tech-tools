@@ -17,7 +17,7 @@ apps in the repo, an already-running instance vs a fresh boot, prod-like vs loca
 ask ONE AskUserQuestion naming the real candidates before the swarm launches. Fold in a
 tier question (full swarm - recommended pre-release - vs smoke-tier persona walk) when
 the ask did not fix it. Everything the live app can reveal (routes, forms, stack) is
-discovered by the cartographer phase, never asked.
+discovered by the cartographer phase instead of asked, because the repo answers it more reliably.
 
 You orchestrate and verify only. Do not navigate the app, enter data, or edit app source
 yourself, because browser and data work belongs to the role agents and an orchestrator
@@ -81,13 +81,13 @@ Default is `standard`.
 ```
 
 Each phase records start/end epoch into `RUN_DIR/notes/timing.json`. A phase with no work
-for the chosen tier is recorded as `skipped`, never silently absent.
+for the chosen tier is recorded as `skipped`, so the report shows the gap instead of hiding it.
 
 ## Phase 0 - discover the app (non-negotiable)
 
-Before ANY data entry, phase 0 must discover the target app from the repo. Do NOT use
-baked-in URLs or endpoint constants. All values come from reading the repo. Target the DEV
-environment only, never production.
+Before any data entry, phase 0 discovers the target app from the repo. Do not use
+baked-in URLs or endpoint constants, because they go stale. All values come from reading the repo. Target the dev
+environment only, never production, because the swarm writes test data.
 
 Read `references/discovery.md` now and dispatch the cartographer from it. It holds the
 steps 0a dev URL, 0b API base, 0c save/read-back contract probe, 0d coverage cartography,
@@ -119,9 +119,9 @@ claim with no resolvable evidence path is not a result.
 G1 CLIENT-SURFACE SUCCESS. A persona counts as "setup complete" ONLY when the
 profile/setup-status endpoint the client reads returns a fully populated record AND, in
 standard+/full, a screenshot shows the dashboard cards resolving. HTTP 200 on a write is
-necessary, never sufficient. "Route visited" is not "client sees correct data".
+necessary but not sufficient, because a write can return 200 and still store wrong data. "Route visited" is not "client sees correct data".
 
-G2 EVIDENCE-COMPLETE. Every bug entry MUST carry: before + after screenshot path, repro
+G2 EVIDENCE-COMPLETE. Every bug entry carries: before + after screenshot path, repro
 steps, expected-vs-actual, Nielsen severity, route + selector, persona id. Missing any
 field rejects the entry and flags the run. User-stories and persona-feedback each link at
 least one screenshot.
@@ -132,7 +132,7 @@ is a Blocker. Release gate: zero unresolved Nielsen-4 (Blocker) and zero accurac
 mismatches.
 
 Headline metric = completion rate (personas meeting G1 / total). Counts in every report
-MUST reconcile with files on disk; the synthesis reporter recounts them.
+match the files on disk; the synthesis reporter recounts them.
 
 ## Run setup
 

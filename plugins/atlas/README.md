@@ -166,7 +166,7 @@ applies whenever Atlas is enabled.
 short:
 
 - The loop is research, document, implement, verify, report, in that order.
-- APIs are looked up (Context7, Microsoft Learn) before they are used, never
+- APIs are looked up (Context7, Microsoft Learn) before they are used, not
   rebuilt from memory.
 - A claim without evidence is marked `[unverified]` with the command that
   would test it.
@@ -174,7 +174,19 @@ short:
   strategy means changing strategy.
 - A blocked task stops with a fixed `BLOCKED: / Tried: / Need:` block. A
   dispatched worker uses the fixed report container instead.
+- A check counts only when it exercises the change; a syntax-only check or one
+  that failed to start does not. Versions, prices and limits are looked up, not
+  recalled.
+- When the asked work is done and its checks pass, the model stops: no extra
+  features, tests or review rounds that were not asked for.
 - Prose is U.S.-keyboard ASCII with no promotional language.
+
+Since 17.45.0 every skill, agent and reference follows the current Claude
+prompting guides: a hard rule keeps "never" with its reason in the same sentence,
+other rules state the condition or the ask, and no rule uses ALL-CAPS emphasis.
+`scripts/check_prompt_lessons.py` (run by `scripts/gate.sh`) fails on a
+regression; see
+[2026-11-30_atlas-armada-prompting-lessons.md](../../docs/audits/2026-11-30_atlas-armada-prompting-lessons.md).
 
 The contract ships neutral. Put your stack, brand tokens and compliance rules in
 your project `CLAUDE.md` or `AGENTS.md`; the skills follow them.

@@ -32,14 +32,14 @@ Shared files: infra `${CLAUDE_PLUGIN_ROOT}/enterprise/infra/azure/main.bicep`, s
 - Reading files, `npm run build`, `discover`, `plan`, `provision` without `--apply`, `bicep build`, `az deployment group what-if`, and log queries run without asking.
 - Never run anything that creates, changes or deletes cloud or directory state until the admin has seen the plan and answered with an explicit yes in their own words: `provision --apply`, `az deployment group create`, `az acr build`, `az keyvault secret set`, `az containerapp` restarts. A yes covers the plan shown. If the plan changes, show it again and ask again.
 - Before asking for a yes, list every billable resource and say that the gateway costs money, including while idle, because one replica always runs.
-- Never change `policy.yaml` on disk or in a running gateway without showing the diff first and getting a yes.
+- Show the diff and get a yes before you change `policy.yaml` on disk or in a running gateway, because it decides who can call which tool.
 - Ask one question at a time. Do not batch questions.
 
 ## Secrets
 
-- Never ask the admin to paste a secret into the chat. Never print, echo, log or write a secret value into the repository.
+- Never ask the admin to paste a secret into the chat, and never print, echo, log or write a secret value into the repository, because chat, logs and the repository are kept and shared.
 - Secret values go straight to Key Vault through a hidden prompt or a temporary file that is deleted right after.
-- Never put a `.env` file in an image build context.
+- Never put a `.env` file in an image build context, because the image layers keep it for anyone who pulls the image.
 - Use generic names (`contoso.example`) in anything written into the repository. Tenant ids, hosts and group ids belong in the admin's working directory only, not in tracked files.
 
 ## Evidence

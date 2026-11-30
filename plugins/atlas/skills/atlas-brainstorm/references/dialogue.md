@@ -14,7 +14,7 @@ Before any question, check for prior art:
 
 ## Classify and scope
 
-**Software classification.** Software (code changes implied) gets the full procedure. Non-software (process change, docs, research, workflow) skips implementation-shaped dialogue - no "which files", no "error paths" - and produces a reduced Goal Capsule + Product Contract. Never force non-software through software framing.
+**Software classification.** Software (code changes implied) gets the full procedure. Non-software (process change, docs, research, workflow) skips implementation-shaped dialogue - no "which files", no "error paths" - and produces a reduced Goal Capsule + Product Contract. Do not force non-software work into software framing, because those questions do not apply to it.
 
 **Tier assessment** (your decision, stated in one line, never a question):
 

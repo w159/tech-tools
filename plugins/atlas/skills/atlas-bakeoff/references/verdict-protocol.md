@@ -119,7 +119,7 @@ must be fresh.
 Peers are evidence, not votes. For each peer answer (schema in `peer-dispatch.md`):
 
 - **Agreement** is corroboration, not permission. It raises confidence; it authorizes
-  nothing. Record it as evidence in the final report, never as a vote count.
+  nothing. Record it as evidence in the final report, not as a vote count.
 - **Disagreement** is input. Classify it: (a) the peer cites evidence the dossier missed ->
   verify that evidence yourself (re-open the cited lines, run the check); if it holds, the
   verdict MAY move, and the report must name exactly which new evidence moved it - never
@@ -172,4 +172,4 @@ one-line takeaway; the citation is what makes it trustworthy.
   protected_subject, movement, grade - see `peer-dispatch.md` §schema) into the durable
   record so the entry is self-contained without the evidence dir.
 - **No git operations.** The report, the evidence dir, and the durable record are the entire
-  output. Commit/push/PR are never part of this skill.
+  output. Commit, push, and PR are not part of this skill.

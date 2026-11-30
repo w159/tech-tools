@@ -80,9 +80,9 @@ If you think "I'll just read it," "I already tested it," "docs later," or "mark 
 
 ## Squad and cost tiers
 
-Orchestrator stays Opus-tier; subagents default Sonnet, Haiku for read-and-report. Full tier table + squad list: load `references/squad-and-tiers.md` when choosing a tier. Routing map: `references/capability-routing.md`. Dispatch template: `references/subagent-kit.md`.
+Orchestrator stays Opus-tier; subagents default Sonnet, Haiku for read-and-report. Tiers and squad: load `references/squad-and-tiers.md` when choosing a tier. Routing map: `references/capability-routing.md`. Dispatch template: `references/subagent-kit.md`.
 
-**Fork** planner / completeness-critic / docs-curator when history helps. **Never fork** verifier or explorer.
+**Fork** planner / completeness-critic / docs-curator when history helps. **Never fork** verifier or explorer: a check needs fresh context.
 
 ## Automation (hooks)
 

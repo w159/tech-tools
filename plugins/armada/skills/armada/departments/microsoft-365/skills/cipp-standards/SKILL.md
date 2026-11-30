@@ -74,7 +74,7 @@ A tenant with > 5 BPA failures or any broken DMARC needs a remediation plan, not
 all_tenants_standards = cipp_list_standards(tenantFilter='allTenants')
 ```
 
-Compare the standards each tenant has enabled against the MSP's master baseline list. Tenants missing a baseline standard usually mean the standard was deployed *after* the tenant onboarded and never backfilled.
+Compare the standards each tenant has enabled against the MSP's master baseline list. Tenants missing a baseline standard usually mean the standard was deployed *after* the tenant onboarded and was not backfilled.
 
 ### Pre-change validation
 

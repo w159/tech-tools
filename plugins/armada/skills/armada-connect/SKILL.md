@@ -1,6 +1,6 @@
 ---
 name: armada-connect
-description: 'Provision a vendor MCP connector for a department: report which connectors are live, which are missing credentials, and the exact userConfig keys and /plugin config steps to enable one. Records status in the department config. Never collects credentials in chat.'
+description: 'Provision a vendor MCP connector for a department: report which connectors are live, which are missing credentials, and the exact userConfig keys and /plugin config steps to enable one. Records status in the department config. Never collects credentials in chat. Use when enabling a vendor connector for a department or checking which connectors are live.'
 when_to_use: enabling a vendor connector for a department, or checking which connectors are live versus missing credentials
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write
 paths: [".atlas/departments/"]
@@ -41,8 +41,9 @@ defaults are in
 Collect them through `/plugin config` on the armada plugin. The connector
 loaders also fall back to values already saved under the atlas plugin, and
 `~/.config/atlas/atlas.env` still works. Atlas and armada must be installed
-together for connectors. Never accept a
-credential pasted into chat, never write one into a yaml, never echo one back.
+together for connectors.
+Never take a credential from chat, write one into a yaml, or echo one back, because
+chat and repo files are not secret stores.
 If a user pastes a secret, tell them to rotate it.
 
 ## Enabling one
@@ -66,7 +67,7 @@ If a user pastes a secret, tell them to rotate it.
        required_keys: [ninjaone_client_id, ninjaone_client_secret, ninjaone_region]
    ```
 
-   Key names only. Never values.
+   Key names only, never values, because this file is committed to the repo.
 
 ## Base URLs
 

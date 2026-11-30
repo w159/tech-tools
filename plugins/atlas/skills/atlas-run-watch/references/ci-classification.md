@@ -42,7 +42,7 @@ Classify from evidence, not vibes. For each failing check look at the run's meta
 gh run rerun <run-id> --failed -R <owner>/<repo>
 ```
 
-Pass the run ID explicitly (omitting it drops `gh` into an interactive picker) and `-R` with the base repo (for fork PRs the run lives in the base repo, not the fork). If `gh` is unavailable, DO NOT fake it: report the flake as a residual with the run URL and let the user rerun.
+Pass the run ID explicitly (omitting it drops `gh` into an interactive picker) and `-R` with the base repo (for fork PRs the run lives in the base repo, not the fork). If `gh` is unavailable, do not claim a rerun: report the flake as a residual with the run URL and let the user rerun.
 
 A rerun is ONE attempt. If the same job fails the rerun, it is genuine - escalate to a repair round, never rerun-loop.
 
@@ -58,8 +58,8 @@ A rerun is ONE attempt. If the same job fails the rerun, it is genuine - escalat
 
 Aggregate ALL failing checks on the current head into one remediation pass. Do not dispatch one explorer per failing check when they share a run: the log artifact already contains all of them, and separate fix rounds per check would burn the round budget on what is often one root cause. If two failing checks have genuinely unrelated root causes (verified by the explorer), spend rounds on them separately - but only after the explorer confirms the causes are distinct.
 
-## Never weaken a check
+## Keep every check intact
 
-- Never edit a test's assertions to make it pass without the user's explicit approval.
+- Edit a test's assertions to make it pass only with the user's explicit approval, because a weaker assertion hides the failure.
 - Never delete a flaky test silently: fixing flaky tests (real determinism fixes) is legitimate repair-round work; removing the test is a needs-human residual.
-- Never touch CI workflow files to skip a failing job for this PR.
+- Never edit CI workflow files to skip a failing job for this PR, because a skipped job hides the failure from every reviewer.

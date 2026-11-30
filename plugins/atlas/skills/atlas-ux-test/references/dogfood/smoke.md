@@ -37,7 +37,8 @@ failure this done condition exists to prevent.
 
 ## Browser runtime policy
 
-The browser work is never done inline and never via an external browser CLI.
+The browser work goes to a dispatched tester, not inline and not through an external browser CLI,
+so each tester owns its browser session.
 
 1. **Dispatch `atlas:ui-runtime-tester`** (the atlas pink agent) to drive the live browser:
    it navigates, inspects rendered/interactive state, clicks/fills/presses, captures
@@ -45,8 +46,8 @@ The browser work is never done inline and never via an external browser CLI.
    (Claude_Preview MCP, else headless Playwright; see `${CLAUDE_PLUGIN_ROOT}/skills/atlas-ux-test/references/webapp-testing-integration.md`), not standalone Playwright/Puppeteer installs.
 2. **One dispatched tester per batch of routes** (or one per route for large diffs). Do not
    mix browser sessions across testers; each tester owns its navigation session.
-3. **Do not introduce a third browser stack.** Never shell out to `codex`/`cursor`/`grok`-style
-   host CLIs or install ad hoc automation. If the harness exposes no browser surface at all,
+3. **Do not introduce a third browser stack.** Do not shell out to `codex`/`cursor`/`grok`-style
+   host CLIs or install ad hoc automation, because the harness browser is the supported surface. If the harness exposes no browser surface at all,
    report that as a preflight blocker rather than faking the check.
 
 The orchestrator (you) never opens routes yourself - mapping, dispatch, and synthesis are
@@ -76,8 +77,8 @@ and the summary format.
    GOAL/DELIVERABLE/SUCCESS CRITERIA/OUT OF SCOPE/STOP CONDITIONS template in the reference.
    Each tester: navigates, checks key elements render, exercises the critical interactions,
    captures console errors and failed network calls, saves evidence to
-   `.atlas/evidence/<YYYY-MM-DD>_<slug>/`, and reports per-route status. The tester NEVER
-   edits code - that boundary is in its agent definition; restate it in the dispatch.
+   `.atlas/evidence/<YYYY-MM-DD>_<slug>/`, and reports per-route status. The tester does not
+   edit code - that boundary is in its agent definition; restate it in the dispatch.
 6. **Human verification** where a flow needs external interaction (OAuth, email, payments,
    SMS, third-party APIs): in manual mode, pause and ask the user. **Pipeline mode does not
    pause** - log each such flow as Skip with the reason and continue.
@@ -94,7 +95,7 @@ and the summary format.
 
 ## Failure handoff
 
-A Fail route is never a dead end and never an invitation to fix inline. The summary ends
+A Fail route is handed off, not fixed inline, because smoke mode only reports. The summary ends
 with:
 
 ```
