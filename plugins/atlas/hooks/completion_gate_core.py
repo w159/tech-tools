@@ -777,17 +777,20 @@ def _check_readme(root: Path) -> bool:
     return _check_nonempty(root / "README.md")
 
 
-def _roadmap_done_items(content: str) -> bool:
-    """True when ROADMAP text holds a done item: a checklist `- [x]`/`- [done]`,
+def _roadmap_done_lines(content: str) -> list:
+    """Lines of ROADMAP text that are done items: a checklist `- [x]`/`- [done]`,
     `status: done`, or a table row whose Status column (named by the header row)
-    reads `done`. Case-insensitive, whitespace-stripped."""
+    reads `done`. Each is stripped, lowercased, whitespace-collapsed."""
+    found = []
     status_col = None
     for raw in content.splitlines():
         line = raw.strip().lower()
+        norm = " ".join(line.split())
         if re.match(r"[-*]\s*\[(x|done)\]", line) or re.match(
             r"status:\s*done\b", line
         ):
-            return True
+            found.append(norm)
+            continue
         if not line.startswith("|"):
             status_col = None
             continue
@@ -799,11 +802,16 @@ def _roadmap_done_items(content: str) -> bool:
                 status_col = cells.index("status")
             continue
         if status_col < len(cells) and cells[status_col] == "done":
-            return True
-    return False
+            found.append(norm)
+    return found
 
 
-def _check_roadmap_reconciled(root: Path) -> bool:
+def _roadmap_done_items(content: str) -> bool:
+    """True when ROADMAP text holds a done item (see `_roadmap_done_lines`)."""
+    return bool(_roadmap_done_lines(content))
+
+
+def _check_roadmap_reconciled(root: Path, started=None) -> bool:
     """(h) ROADMAP.md must not contain items with status 'done'.
 
     A 'done' item in ROADMAP is a defect -- it should have been moved to
@@ -818,7 +826,29 @@ def _check_roadmap_reconciled(root: Path) -> bool:
     try:
         if not roadmap.is_file():
             return True  # condition (d) handles missing ROADMAP
-        return not _roadmap_done_items(roadmap.read_text(encoding="utf-8"))
+        done = _roadmap_done_lines(roadmap.read_text(encoding="utf-8"))
+        if not done:
+            return True
+        if not isinstance(started, (int, float)) or isinstance(started, bool):
+            return False
+        try:
+            sha = subprocess.run(
+                ["git", "-C", str(root), "log", "-1", "--format=%H",
+                 f"--before=@{int(started)}", "--", "docs/ROADMAP.md"],
+                capture_output=True, text=True, timeout=10,
+            )
+            sha_v = sha.stdout.strip() if sha.returncode == 0 else ""
+            if not sha_v:
+                return False
+            old = subprocess.run(
+                ["git", "-C", str(root), "show", f"{sha_v}:docs/ROADMAP.md"],
+                capture_output=True, text=True, timeout=10,
+            )
+            if old.returncode != 0:
+                return False
+            return set(done) <= set(_roadmap_done_lines(old.stdout))
+        except Exception:  # noqa: BLE001 -- baseline unavailable: today's behavior
+            return False
     except (OSError, UnicodeDecodeError):
         return True  # can't read -> fail open
 
@@ -1564,9 +1594,51 @@ def _missing_delegation(session_id: str, transcript_path: str = "", root=None) -
 _WT_SCRIPT = SCRIPTS_DIR / "atlas_wt.py"
 
 
-def _unmerged_worker_branches(root: Path) -> list:
+def _row_touched_since(root: Path, row: dict, started: float) -> bool:
+    """True when the worker row has a commit ahead of HEAD made at/after
+    `started` (-1s slack), or is dirty with a file modified then. Any git
+    error keeps the row (returns True)."""
+    cutoff = started - 1
+    try:
+        p = subprocess.run(
+            ["git", "-C", str(root), "log", "--format=%ct", f"HEAD..{row['branch']}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if p.returncode != 0:
+            return True
+        if any(float(t) >= cutoff for t in p.stdout.split()):
+            return True
+        if not row.get("dirty"):
+            return False
+        wt = row.get("worktree")
+        if not wt:
+            return True
+        s = subprocess.run(
+            ["git", "-C", str(wt), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if s.returncode != 0:
+            return True
+        for ln in s.stdout.splitlines():
+            name = ln[3:].split(" -> ")[-1].strip().strip('"')
+            try:
+                if (Path(wt) / name).stat().st_mtime >= cutoff:
+                    return True
+            except OSError:
+                continue
+        return False
+    except Exception:  # noqa: BLE001 -- keep the row
+        return True
+
+
+def _unmerged_worker_branches(root: Path, started=None) -> list:
     """(q) Rows from `atlas_wt.py status` for worker/* branches with commits not
-    yet merged or a dirty worktree. ATLAS_WT_GATE=off disables; fail-open."""
+    yet merged or a dirty worktree. With a numeric `started`, only rows with
+    work from this run count. ATLAS_WT_GATE=off disables; fail-open."""
     if _switch_off("ATLAS_WT_GATE"):
         return []
     try:
@@ -1578,7 +1650,10 @@ def _unmerged_worker_branches(root: Path) -> list:
         )
         if p.returncode != 0:
             return []
-        return [r for r in json.loads(p.stdout) if not r["merged"] or r["dirty"]]
+        rows = [r for r in json.loads(p.stdout) if not r["merged"] or r["dirty"]]
+        if isinstance(started, (int, float)) and not isinstance(started, bool):
+            rows = [r for r in rows if _row_touched_since(root, r, started)]
+        return rows
     except Exception:  # noqa: BLE001 -- fail open
         return []
 
@@ -1606,7 +1681,7 @@ _GISTS: dict[str, str] = {
     "e": "README empty; write the root README.md",
     "f": "docs drift; add this run's change to docs/CHANGELOG.md",
     "g": "unverified implementer dispatch; record a verified finding or dispatch atlas:verifier",
-    "h": "move done ROADMAP items to docs/CHANGELOG.md",
+    "h": 'run python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_roadmap.py" reconcile',
     "i": "todos still open; finish them or explicitly drop them",
     "j": "worktrees left; merge and remove them",
     "k": "no plan; write the todo list now",
@@ -1755,8 +1830,8 @@ def _reason(
             "  (h) ROADMAP reconciliation: docs/ROADMAP.md contains items with "
             'status "done" that should have been moved to CHANGELOG.md with a '
             "date and evidence citation. A 'done' item in ROADMAP is a defect. "
-            "-> Dispatch atlas:docs-curator to move completed and verified "
-            "items from ROADMAP to CHANGELOG, then retry Stop.",
+            '-> Run python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_roadmap.py" '
+            "reconcile (moves them to CHANGELOG), then retry Stop.",
         )
     if missing_plan:
         emit(
@@ -1971,7 +2046,7 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict:
     )
     docs_check = code_changed and docs_exist
     ok_c, ok_d, ok_e, docs_advisory = _docs_letters(root, docs_check)
-    ok_h = _check_roadmap_reconciled(root) if docs_check else True
+    ok_h = _check_roadmap_reconciled(root, started) if docs_check else True
     # (f) Docs drift BLOCKS: THIS RUN's own writes shipped code and
     # docs/CHANGELOG.md was not among them. The primary signal is
     # tool-call-scoped and therefore blind to docs written by a
@@ -2089,7 +2164,7 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict:
         (None, False) if sidechain else _team_gate(root, session, started)
     )
     team_failing = bool(team_inprocess) and not team_advisory
-    wt_unmerged = [] if sidechain else _unmerged_worker_branches(root)
+    wt_unmerged = [] if sidechain else _unmerged_worker_branches(root, started)
     failed = [
         letter
         for letter, failing in (
@@ -2546,6 +2621,23 @@ def _main() -> int:
             _block_loop_reset(session, keep="" if _reply_has_header(data) else "n")
             _record_pass()
             return 0
+        if _reply_awaits_user(data) and _yield_to_user(failed) != failed:
+            # The reply ends asking the user something; letters their answer
+            # decides wait. Neutralize those inputs so the text never names them.
+            _record_analytics("gate.yield.user")
+            yielded = set(failed) - set(_yield_to_user(failed))
+            failed = _yield_to_user(failed)
+            if "h" in yielded:
+                ok_h = True
+            if "i" in yielded:
+                open_todos = 0
+            if "j" in yielded:
+                worktrees = []
+            if "q" in yielded:
+                wt_unmerged = []
+            if not failed:
+                _block_loop_reset(session, keep="" if _reply_has_header(data) else "n")
+                return 0
         if failed == ["i"] and _has_running_background_job(data):
             # Open todos only, and the lead is waiting on a shell/monitor job that
             # re-invokes it: waiting is not a completion claim ((r) already ran).
@@ -2866,6 +2958,7 @@ def _block_loop_state(
         # 440e15dc paid hiq x3 on each of 8 turns, 729d1015 bg x3 on each of 4).
         return _block_loop_limit() + 2, True
     if path is not None and state_dir is not None:
+        last_sig = None
         try:
             with open(path, encoding="utf-8") as fh:
                 last_sig, _, n = fh.read().strip().rpartition(" ")
@@ -2878,7 +2971,11 @@ def _block_loop_state(
         if progress is not None:
             try:
                 with open(path + ".prog", encoding="utf-8") as fh:
-                    if int(fh.read().strip()) != progress:
+                    # Inside one block chain an identical letter set keeps counting
+                    # through dispatches; only a fresh turn or a new set restarts.
+                    if int(fh.read().strip()) != progress and not (
+                        continuation and last_sig == sig
+                    ):
                         count = 1
             except (OSError, ValueError):
                 pass
@@ -3399,6 +3496,31 @@ def _payload_is_sidechain(data: dict) -> bool:
     if data.get("agent_id"):
         return True
     return "/subagents/" in str(data.get("transcript_path") or "").replace("\\", "/")
+
+
+_AWAIT_LETTERS = "hijq"  # letters the user's answer decides: docs, todos, worktrees, worker branches
+
+
+def _yield_to_user(failed: list) -> list:
+    """`failed` without the letters that wait on the user's answer, order kept."""
+    return [x for x in failed if x not in _AWAIT_LETTERS]
+
+
+def _reply_awaits_user(data: dict) -> bool:
+    """True when a main-thread, non-done reply ends by asking the user something:
+    the last non-empty line ends with `?`, or `DECISION NEEDED:` is in the last
+    800 chars. Never raises."""
+    try:
+        text = data.get("last_assistant_message")
+        if _payload_is_sidechain(data) or not isinstance(text, str) or not text.strip():
+            return False
+        m = parse_status_header(text)
+        if m is not None and str(m.group(1)).strip().lower() == "done":
+            return False
+        last = next((ln for ln in reversed(text.split("\n")) if ln.strip()), "")
+        return last.rstrip().endswith("?") or "DECISION NEEDED:" in text[-800:]
+    except Exception:
+        return False
 
 
 def _switch_name(contract: dict | None, key: str, default: str) -> str:

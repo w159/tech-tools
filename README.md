@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 17.45.0, armada 2.6.0, programmer 1.0.5 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 17.46.0, armada 2.6.0, programmer 1.0.5 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -163,7 +163,7 @@ each pane headed by its role, with tool and peer chips.
 **Gates in the transcript.** A dispatch that breaks a rule is refused with the
 command that fixes it. Here an in-process implementer dispatch is refused by the
 hook with the `ROUTE - this work goes to a tmux team` message; no agent row is
-created: the SUBAGENTS box reads `agents appear here` and the TEAM list reads `no agents yet`.
+created: the empty SUBAGENTS box reads `idle` and the TEAM row reads `TEAM  idle`; the status strip reads idle plus live info (for example `◌ idle · up 12m ▸ details`). The screenshot below predates this change and shows the older empty text (`agents appear here`).
 The TODO rows are the lead's plan, not agents, and stay queued.
 
 ![A refused implementer dispatch: the ROUTE message in the transcript and no agent row](img/showcase/live-route-deny.png)

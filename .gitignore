@@ -163,6 +163,7 @@ firebase-adminsdk*.json
 !scripts/gate-slow.txt
 !scripts/test_*.py
 !scripts/telemetry_report.py
+!scripts/replay_friction.py
 !scripts/gen_codex_hooks.py
 !scripts/rebuild_armada_bundles.mjs
 

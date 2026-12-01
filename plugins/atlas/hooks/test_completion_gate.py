@@ -5768,12 +5768,13 @@ class BlockLoopCapTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_new_dispatches_between_blocks_are_not_a_loop(self):
-        """Self-inflicted pattern: each Stop follows a wave of dispatches (parallel exploration team)."""
+        """Self-inflicted pattern: each Stop follows a wave of dispatches (parallel exploration team).
+        Fresh turns only: inside one block chain (continuation) an identical set keeps counting (2026-12-01)."""
         self._loop_env()
         lim = completion_gate.BLOCK_LOOP_LIMIT
         for wave in range(1, 2 * lim + 3):
             count, exhausted = completion_gate._block_loop_state(
-                "s-wave", ["m"], True, progress=wave
+                "s-wave", ["m"], False, progress=wave
             )
             self.assertEqual((count, exhausted), (1, False))
 

@@ -25,6 +25,7 @@ _iso_sys.path.insert(
 )
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 import contextlib
+import functools
 import importlib.util
 import json
 import os
@@ -52,6 +53,35 @@ GIT_ENV = dict(
     GIT_COMMITTER_NAME="t",
     GIT_COMMITTER_EMAIL="t@t",
 )
+
+
+SOURCE_TREE_SKIP = "needs the marketplace source tree"
+
+
+def _has_source_tree() -> bool:
+    """True when this file sits in the marketplace checkout, not in an installed copy of plugins/atlas."""
+    return (REPO_ROOT / ".claude-plugin" / "marketplace.json").is_file()
+
+
+def _needs_source_tree(fn):
+    """Skip a test that reads a repo-level file (marketplace.json, root README, scripts/, docs/, a sibling plugin)
+    when only the plugin is present. The check runs per call, so a test can patch `_has_source_tree`."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not _has_source_tree():
+            raise unittest.SkipTest(SOURCE_TREE_SKIP)
+        return fn(*args, **kwargs)
+
+    wrapper._needs_source_tree = True
+    return wrapper
+
+
+def _needs_source_tree_class(cls):
+    """Same for a whole class whose setUp reads a repo-level file."""
+    cls.setUp = _needs_source_tree(cls.setUp)
+    cls._needs_source_tree = True
+    return cls
 
 
 def _hooks_config() -> dict:
@@ -626,6 +656,7 @@ class DocsMatchCodeContract(unittest.TestCase):
             readme,
         )
 
+    @_needs_source_tree
     def test_marketplace_entry_matches_manifest(self):
         """The marketplace atlas entry reuses the manifest description and keywords."""
         manifest = json.loads(
@@ -641,6 +672,7 @@ class DocsMatchCodeContract(unittest.TestCase):
         self.assertEqual(entry["keywords"], manifest["keywords"])
 
 
+@_needs_source_tree_class
 class GitignoreSecretContract(unittest.TestCase):
     """Secret shapes stay ignored inside allowlisted folders.
 
@@ -1478,6 +1510,7 @@ class NoNestedSubagentsContract(unittest.TestCase):
         missing = [p.name for p in _agent_files() if "Artifact" not in self._disallowed(p)]
         self.assertEqual(missing, [])
 
+    @_needs_source_tree
     def test_every_agent_withholds_exactly_the_armada_servers(self):
         # A server-level entry withholds the whole server (~8 KB of schemas per agent turn). A new
         # armada connector fails here until every agent lists it.
@@ -2019,6 +2052,7 @@ class ReleaseVersionContractTests(unittest.TestCase):
             (PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text("utf-8")
         )["version"]
 
+    @_needs_source_tree
     def test_marketplace_matches_plugin_json(self):
         mk = json.loads(
             (REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text("utf-8")
@@ -2031,6 +2065,7 @@ class ReleaseVersionContractTests(unittest.TestCase):
         top = re.search(r"^##\s+(\d+\.\d+\.\d+)", text, re.M).group(1)
         self.assertGreaterEqual(self._vt(top), self._vt(self._plugin_version()))
 
+    @_needs_source_tree
     def test_all_plugin_versions_agree(self):
         """scripts/check_versions.py: plugin.json, marketplace, CHANGELOG, README."""
         spec = importlib.util.spec_from_file_location(
@@ -2160,6 +2195,7 @@ class DocsTellTheTruthContract(unittest.TestCase):
                         bad.append("%s:%d: %s" % (md.relative_to(PLUGIN_ROOT), n, m.group(0)))
         self.assertEqual(bad, [], "bundled script run by a project-relative path")
 
+    @_needs_source_tree
     def test_every_documented_env_knob_is_read_by_code(self):
         code = self._code_text()
         docs = self._prompt_docs() + [PLUGIN_ROOT / "README.md", REPO_ROOT / "README.md", self.REFERENCE]
@@ -2170,6 +2206,7 @@ class DocsTellTheTruthContract(unittest.TestCase):
                     dead.add("%s: %s" % (md.relative_to(REPO_ROOT), knob))
         self.assertEqual(sorted(dead), [], "documented env knob that no code reads")
 
+    @_needs_source_tree
     def test_relative_doc_links_resolve(self):
         dead = []
         docs = [PLUGIN_ROOT / "README.md", REPO_ROOT / "README.md", self.REFERENCE]
@@ -2183,6 +2220,7 @@ class DocsTellTheTruthContract(unittest.TestCase):
                         dead.append("%s:%d: %s" % (md.relative_to(REPO_ROOT), n, target))
         self.assertEqual(dead, [], "relative link to a file that does not exist")
 
+    @_needs_source_tree
     def test_reference_counts_and_tables_match_disk(self):
         ref = self.REFERENCE.read_text(encoding="utf-8")
         inv = DocsMatchCodeContract()._inventory()
@@ -2276,3 +2314,40 @@ class HeaderCorpusContract(unittest.TestCase):
         self.assertTrue(pattern.match("**ATLAS** | 🔧 implement | x"))
         self.assertTrue(pattern.match("ATLAS | 🔧 implement | x"))
         self.assertFalse(pattern.match("**ATLAS** | implement | x"))
+
+
+class SourceTreeSkipContract(unittest.TestCase):
+    """Tests that read repo-level files skip, not fail, when the suite runs from an installed copy."""
+
+    def test_a_broken_source_tree_is_not_mistaken_for_an_install(self):
+        """Under <repo>/plugins/ with a .claude-plugin/ dir beside it, a missing marketplace.json is a defect."""
+        if PLUGIN_ROOT.parent.name == "plugins" and (REPO_ROOT / ".claude-plugin").is_dir():
+            self.assertTrue(
+                (REPO_ROOT / ".claude-plugin" / "marketplace.json").is_file(),
+                "source tree has .claude-plugin/ but no marketplace.json: repo-level tests would skip silently",
+            )
+
+    def _repo_level_ids(self):
+        ids = []
+        for cname, cls in sorted(globals().items()):
+            if not (isinstance(cls, type) and issubclass(cls, unittest.TestCase)) or cls is type(self):
+                continue
+            for name in sorted(dir(cls)):
+                if not name.startswith("test"):
+                    continue
+                if getattr(cls, "_needs_source_tree", False) or getattr(getattr(cls, name), "_needs_source_tree", False):
+                    ids.append("%s.%s.%s" % (__name__, cname, name))
+        return ids
+
+    def test_repo_level_tests_skip_without_the_source_tree(self):
+        import io
+
+        ids = self._repo_level_ids()
+        self.assertGreaterEqual(len(ids), 9, "expected the repo-level tests to be marked: %s" % ids)
+        suite = unittest.defaultTestLoader.loadTestsFromNames(ids)
+        with mock.patch.object(sys.modules[__name__], "_has_source_tree", return_value=False):
+            result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+        self.assertEqual(result.testsRun, len(ids))
+        self.assertEqual(len(result.skipped), len(ids), "every repo-level test must skip")
+        self.assertEqual({reason for _t, reason in result.skipped}, {SOURCE_TREE_SKIP})
+        self.assertEqual((result.failures, result.errors), ([], []))

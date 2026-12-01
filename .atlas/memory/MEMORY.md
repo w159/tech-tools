@@ -95,3 +95,5 @@ Assumption to avoid (tech-tools): One small difference: the hook payload keys ar
 User correction (tech-tools): with stdin closed from the start (no `input`). It may exit early on stdin EOF. You said the stream was probed live, but possibly not with closed stdin. [noted 2026-11-25]
 §
 Assumption to avoid (tech-tools): - **Cause:** when a wait ends, its `finally` deletes the team's waiter file without checking whose file it is. [noted 2026-11-25]
+§
+Assumption to avoid (tech-tools): - I assumed `panel-layout.test.ts:150` (the 'team' tab) goes through `status-tab.ts` `teamRows`.

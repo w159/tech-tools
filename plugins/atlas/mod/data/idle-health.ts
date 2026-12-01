@@ -296,11 +296,11 @@ export function contextSection(h: Health, ui: Ui, o: { cols: number; chartRows?:
   return { figure: '', rows };
 }
 
-/** RUNS: one eighth-block column per run (newest right, scaled to the longest, green ok, red failed) and `2 runs · avg 0:07 · 1 fail`; before any run a dim track and `no runs yet`. */
+/** RUNS: one eighth-block column per run (newest right, scaled to the longest, green ok, red failed) and `2 runs · avg 0:07 · 1 fail`; before any run a dim track and `idle · 4 gates armed`. */
 export function runsSection(h: Health, ui: Ui, o: { cols: number }): SectionRows {
   const runs = (h.pulse?.runs ?? []).map((x) => ({ secs: x.secs, ok: x.ok }));
   const room = o.cols - 1 - VALUE_AT;
-  const text = runsSummary(runs, ui.ascii);
+  const text = runs.length ? runsSummary(runs, ui.ascii) : `idle · ${h.gates.checks.length} gates armed`;
   const bw = Math.min(12, Math.max(0, room - 2 - text.length));
   if (bw >= 4) return { figure: '', rows: [[r(spaces(VALUE_AT)), ...runBars(runs, bw, ui), r('  '), r(text, runs.length ? 'sub' : 'muted')]] };
   return { figure: '', rows: [[r(spaces(VALUE_AT)), ...runBars(runs, Math.min(12, Math.max(3, room)), ui)], [r(spaces(VALUE_AT)), r(text, runs.length ? 'sub' : 'muted')]] };

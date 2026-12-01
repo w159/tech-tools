@@ -514,7 +514,7 @@ messages to a worker), and `validate-readonly-query.sh` (helper).
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 93 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 94 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -526,6 +526,7 @@ them. The table lists the main entry points, not every module.
 | `session_ingest.py` | Mirrors session transcripts into the DB (omp workers ingest as lead sidechains). |
 | `omp_transcript.py` | Converts an omp session file to the Claude transcript shape for the bridge. |
 | `omp_runstate.py` | Writes the omp run/dispatch/edit state Claude hooks would have written. |
+| `atlas_roadmap.py` | `reconcile [--dry-run] [--json]`: moves done ROADMAP items (the Stop gate's (h) letter) into a dated docs/CHANGELOG.md entry; idempotent. |
 | `atlas_doctor.py` | Rollback repair (`--fix`, `--hook`), self-improvement miners (`--mine`, `--list-findings`, `--set-status`, `--baseline`, `--remeasure`), `--json`, `--status`. |
 | `atlas_maint.py` | Daily upkeep, spawned detached from SessionStart: DB retention and full run-kind backfill, `.atlas/.run` cleanup, automatic VACUUM past the freelist threshold, and verdict `unmeasurable` for improvements with no verdict and no metric or baseline older than 30 days (`--dry-run`, `--vacuum`, `--force`). |
 | `atlas_memory.py` | File-backed memory store. |
@@ -997,7 +998,7 @@ tech-tools/
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
 |  |  |- hooks/              # 20 hook programs / 26 bindings (19 in hooks/; atlas_doctor.py, the 20th, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 93 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- scripts/            # 94 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator

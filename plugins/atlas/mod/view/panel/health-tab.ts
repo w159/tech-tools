@@ -125,7 +125,7 @@ function lastRunsRow(m: PanelModel, runs: { secs: number; ok: boolean }[]): Pane
 /** The RUNS section: the summary, the bar chart and the last runs, or the empty line. */
 function runsSection(m: PanelModel, h: Health, room: number, used: number): PanelLine[] {
   const runs = runsOf(h);
-  if (!runs.length) return [head(m, 'RUNS', [], [r('   no runs yet', 'muted')])];
+  if (!runs.length) return [head(m, 'RUNS', [], [r(`   idle · ${h.gates.checks.length} gates armed`, 'muted')])];
   const chartH = room > 0 ? Math.max(3, Math.min(7, room - (used + 1) - 8)) : 7;
   return [runsHeader(m, runs), BLANK, ...runsChart(m, h, chartH), BLANK, lastRunsRow(m, runs)];
 }

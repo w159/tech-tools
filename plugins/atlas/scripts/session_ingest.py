@@ -126,10 +126,16 @@ UNVERIFIED = lre(
     re.I,
 )
 CORRECTION = lre(
-    r"\b(that'?s (wrong|not right|incorrect|not what)|"
-    r"you (lied|never|did ?n'?t actually|claimed|said)|"
-    r"stop (doing|assuming|making)|why did you (assume|say|claim|not)|"
-    r"you said .{0,40}? but|no,\s+(it|that|you|don'?t|stop)|"
+    r"\b(that'?s (wrong|not right|incorrect|not what|not how|not it|not correct)|"
+    r"not what i (asked|wanted|meant|said)|"
+    r"you (lied|never|did ?n'?t actually|claimed|said|missed|forgot|ignored|skipped|"
+    r"did ?n'?t (do|follow|read|listen|finish|use|fix|run)|did not (do|follow|read|listen))|"
+    r"i (already|just|literally) (told|said|asked)|i (said|asked you)\b|"
+    r"stop (doing|assuming|making|that|it|changing|adding|guessing)|"
+    r"why did you (assume|say|claim|not|change|add|remove|delete|touch|edit|rewrite|ignore|do|skip)|"
+    r"you said .{0,40}? but|no,\s+(it|that|you|i|don'?t|stop)|"
+    r"(do ?n'?t|do not) (do|try) (that|this|it)( again)?|"
+    r"again,\s*(i|please)|not like (that|this)|"
     r"actually,? (no|it|that|you))\b",
     re.I,
 )
@@ -202,7 +208,7 @@ def _is_machine_authored(text):
     leading blockquote marker (see _strip_quote_prefix), anchored to the
     start of what remains - so prose that merely names the plugin mid-line
     (quoted or not) is not flagged."""
-    if text.lstrip().startswith(NOISE_PREFIXES):
+    if _is_noise_prompt(text):
         return True
     if any(
         _strip_quote_prefix(line).startswith("[atlas]") for line in text.splitlines()
@@ -306,7 +312,34 @@ NOISE_PREFIXES = (
     "<ide_opened_file>",
     "<ide_selection>",
     "<system-reminder>",
+    "<task-notification>",
+    "[SYSTEM NOTIFICATION",
+    "<user-prompt-submit-hook>",
+    "<teammate-message",
+    "<cross-session",
+    "<board-message",
 )
+# Hook feedback the harness writes into a user-role entry: "Stop hook feedback:",
+# "PreToolUse:Bash hook blocking error ...", "SessionStart:startup hook ...". Anchored to
+# the start of the text so a person quoting one mid-sentence still counts as a prompt.
+_HOOK_FEEDBACK_HEAD = lre(
+    r"^(?:Stop|SubagentStop|PreToolUse|PostToolUse|UserPromptSubmit|SessionStart|SessionEnd|"
+    r"PreCompact|Notification)(?::[^\s]*)?\s+hook\b",
+)
+# A <wake ...> envelope is a person's prompt only when it names a human sender.
+_WAKE_HUMAN = lre(r"""\b(?:from|source|origin|sender|role)\s*=\s*["']?(?:human|user)\b""", re.I)
+
+
+def _is_noise_prompt(text):
+    """True for a user-role entry no person typed (see NOISE_PREFIXES)."""
+    head = text.lstrip()
+    if head.startswith(NOISE_PREFIXES):
+        return True
+    if _HOOK_FEEDBACK_HEAD.match(head):
+        return True
+    if head.startswith("<wake"):
+        return not _WAKE_HUMAN.search(head[: head.find(">") + 1 or 200])
+    return False
 
 
 def _blocks(msg):
@@ -321,7 +354,7 @@ def _is_real_prompt(text, blocks):
         return False
     if any(b.get("type") == "tool_result" for b in blocks):
         return False
-    return not text.lstrip().startswith(NOISE_PREFIXES)
+    return not _is_noise_prompt(text)
 
 
 # --- synthetic-session exclusion ----------------------------------------------
@@ -820,7 +853,7 @@ def _ingest_line(conn, session_id, obj, meta, stats, keys):
             },
         )
         stats["messages"] += 1
-    if role == "user" and _is_real_prompt(text, blocks):
+    if role == "user" and not obj.get("isSidechain") and _is_real_prompt(text, blocks):
         atlas_db.insert_user_prompt(
             conn,
             session_id,
