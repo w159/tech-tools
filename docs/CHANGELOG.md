@@ -1,5 +1,13 @@
 # Changelog
 
+## atlas 17.47.0 -- the operating contract becomes a guardrail loop that learns from its own blocks
+- Added, `contracts/operating-contract.json` `rules`: the Stop gate's rules in one table (name, label, fix, lesson, door). The gate and the gates tab read it; a contract test pins one entry per letter the gate can emit.
+- Fixed, Stop gate (m): an allowed Stop records the accepted working tree, so code the gate accepted on one prompt is not blocked again on the next. A new inline edit still blocks.
+- Added, contract lessons (`scripts/atlas_lessons.py`, `hooks/prompt_optimizer_core.py`): blocked rules are reminded at the next prompt (at most 3, 520 chars, 0 bytes when none blocked), scored win or repeat, and graduate after 5 wins. `atlas_lessons.py contract`; off with `ATLAS_CONTRACT_LEARN=off`.
+- Added, `scripts/replay_friction.py` scenarios F6 and control C5, and ops run, end_run, snapshot, proof. F6 3 blocks to 0; C5 still 3.
+- Measured live: false (m) block on prompt 3 in 2 of 2 base runs, 0 of 4 new runs. Based on the ledger and checkpoint ideas in Frank Coyle's ontology-guardrails talk; the YouTube transcript could not be read here, so the published transcript of the earlier recording was used.
+- Audit: `docs/audits/2026-12-01_atlas-17.47.0-contract-guardrail-loop.md`.
+
 ## atlas 17.46.0 -- gates block only on this run's work; read-only commands stop counting; empty mods say idle
 - Fixed, Stop gate (`hooks/completion_gate_core.py`): (h) ROADMAP and (q) worker-branch checks look only at this run's items and branches; a reply that ends in a question to the user or a `DECISION NEEDED:` line yields h, i, j and q; a block chain no longer restarts its count when only dispatches happened between Stops. Traced to cc65b58e (17.7.0), 05eebc24 (16.0.0), 67b1a5b9 (marketplace 3.7.0) and f9e3f945 (17.28.0).
 - Added, `scripts/atlas_roadmap.py reconcile`: moves done ROADMAP items to the CHANGELOG; the (h) message and docs-curator step 0 name it.

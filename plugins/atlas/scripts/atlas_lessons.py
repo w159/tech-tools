@@ -407,14 +407,234 @@ def _learn(rundir: Path, plan: dict, root) -> dict:
     return counts
 
 
+# ---------------------------------------------------------------- contract lessons
+#
+# The same loop, pointed at the lead instead of a crew worker. The operating contract
+# (contracts/operating-contract.json `rules`) is the guardrail; the Stop gate is the judge.
+#
+#   capture  A Stop the gate blocks records each blocked letter as a lesson row (kind "contract", test
+#            "contract:<letter>"). The text is the rule's own `lesson` from the contract, never model output.
+#   inject   At UserPromptSubmit, a rule that blocked earlier in this session, or in CONTRACT_HABIT_SESSIONS
+#            sessions on this project, is shown before the model acts (at most CONTRACT_MAX_RULES rules,
+#            CONTRACT_CAP_CHARS). A project whose gate never blocked adds zero bytes.
+#   judge    At the next prompt, each rule shown at the previous one either did not block in between (win) or
+#            blocked again (repeat, counted at the block). CONTRACT_GRADUATE_WINS wins in a row graduate a
+#            rule: it stops costing tokens. A graduated rule that blocks again comes back as a candidate.
+#
+# Switch: ATLAS_CONTRACT_LEARN=off disables capture and injection.
+
+CONTRACT_MAX_RULES = 3
+CONTRACT_CAP_CHARS = 520
+CONTRACT_HABIT_SESSIONS = 2
+CONTRACT_GRADUATE_WINS = 5
+_CONTRACT_PATH = Path(HERE).parent / "contracts" / "operating-contract.json"
+
+
+def contract_enabled() -> bool:
+    return (os.environ.get("ATLAS_CONTRACT_LEARN") or "on").strip().lower() not in ("off", "0", "false", "no")
+
+
+def contract_rules() -> dict:
+    try:
+        rules = json.loads(_CONTRACT_PATH.read_text(encoding="utf-8")).get("rules")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return rules if isinstance(rules, dict) else {}
+
+
+def _sid(session: str) -> str:
+    return hashlib.sha1(str(session).encode("utf-8")).hexdigest()[:10]
+
+
+def _contract_state_path(root, session: str) -> Path:
+    return Path(root) / ".atlas" / ".run" / f"contract-lessons-{_sid(session)}.json"
+
+
+def _read_state(root, session: str) -> dict:
+    try:
+        st = json.loads(_contract_state_path(root, session).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return st if isinstance(st, dict) else {}
+
+
+def _write_state(root, session: str, st: dict) -> None:
+    path = _contract_state_path(root, session)
+    if not path.parent.is_dir():
+        return  # not an atlas project: no .atlas/.run to write into
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def contract_blocked(root, session: str, letters: list) -> dict | None:
+    """The Stop gate blocked `letters` for `session`: capture or re-score each rule. Never raises."""
+    if not contract_enabled() or not session or not letters:
+        return None
+    try:
+        return _contract_blocked(root, session, [str(x) for x in letters])
+    except Exception as exc:  # learning is a side channel: a Stop verdict never depends on it
+        return {"error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def _contract_blocked(root, session: str, letters: list) -> dict:
+    import atlas_memory
+
+    rules = contract_rules()
+    st = _read_state(root, session)
+    shown = set(st.get("shown") or [])
+    sid = _sid(session)
+    counts = {"captured": 0, "repeats": 0, "revived": 0}
+    path = store_path(root)
+    with atlas_memory._file_lock(path, timeout=10):
+        rows = load(root)
+        by_id = {r["id"]: r for r in rows}
+        now = _now()
+        for letter in letters:
+            rule = rules.get(letter)
+            if not isinstance(rule, dict) or not rule.get("lesson"):
+                continue  # a letter the contract does not declare teaches nothing
+            test = "contract:" + letter
+            lid = lesson_id(test)
+            r = by_id.get(lid)
+            if r is None:
+                r = {"id": lid, "test": test, "kind": "contract", "files": [], "first_seen": now, "shown": 0,
+                     "wins": 0, "losses": 0, "blocks": 0, "sessions": [], "status": "candidate"}
+                by_id[lid] = r
+                rows.append(r)
+                counts["captured"] += 1
+            if r.get("status") == "forgotten":
+                continue
+            if r.get("status") in ("graduated", "retired"):
+                r.update(status="candidate", wins=0)
+                counts["revived"] += 1
+            if letter in shown:
+                r["repeats"] = int(r.get("repeats") or 0) + 1  # shown before this prompt and broken anyway
+                r["wins"] = 0
+                counts["repeats"] += 1
+            r["text"] = str(rule["lesson"])[:TEXT_CAP_CHARS]
+            r["blocks"] = int(r.get("blocks") or 0) + 1
+            r["sessions"] = (list(r.get("sessions") or []) + ([sid] if sid not in (r.get("sessions") or []) else []))[-20:]
+            r["last_seen"] = now
+        _save(path, rows)
+    st["blocked"] = sorted(set(st.get("blocked") or []) | set(letters))
+    _write_state(root, session, st)
+    return counts
+
+
+def _contract_rows(rows: list) -> list:
+    return [r for r in rows if r.get("kind") == "contract" and str(r.get("test", "")).startswith("contract:")]
+
+
+def contract_select(root, session: str, rows: list | None = None) -> list:
+    """The contract lessons worth showing now: live rules that blocked earlier in this session, or in
+    CONTRACT_HABIT_SESSIONS sessions here; repeats first, then most blocks; cut to the caps."""
+    rows = load(root) if rows is None else rows
+    sid = _sid(session)
+    live = [
+        r for r in _contract_rows(rows)
+        if r.get("status") in LIVE
+        and (sid in (r.get("sessions") or []) or len(r.get("sessions") or []) >= CONTRACT_HABIT_SESSIONS)
+    ]
+    live.sort(key=lambda r: (-int(r.get("repeats") or 0), -int(r.get("blocks") or 0), r["test"]))
+    picked, size = [], 0
+    for r in live:
+        n = len(_contract_line(r)) + 1
+        if len(picked) >= CONTRACT_MAX_RULES or size + n > CONTRACT_CAP_CHARS:
+            continue
+        picked.append(r)
+        size += n
+    return picked
+
+
+def _contract_line(r: dict) -> str:
+    letter = r["test"].split(":", 1)[1]
+    n, k = int(r.get("blocks") or 0), len(r.get("sessions") or [])
+    return f"- ({letter}) blocked {n}x in {k} session{'s' if k != 1 else ''}: {r.get('text') or ''}"
+
+
+def contract_prompt(root, session: str) -> dict:
+    """UserPromptSubmit: judge the rules shown at the previous prompt, then pick this prompt's.
+    Returns {"context": str, "letters": [...], "first": bool, "graduated": [...]}; empty context when
+    nothing applies. Never raises."""
+    empty = {"context": "", "letters": [], "first": False, "graduated": []}
+    if not contract_enabled() or not session:
+        return empty
+    try:
+        return _contract_prompt(root, session)
+    except Exception:  # a broken store never blocks a prompt
+        return empty
+
+
+def _contract_prompt(root, session: str) -> dict:
+    st = _read_state(root, session)
+    prev, blocked = list(st.get("shown") or []), set(st.get("blocked") or [])
+    graduated = []
+    rows = load(root)
+    if prev:
+        import atlas_memory
+
+        path = store_path(root)
+        with atlas_memory._file_lock(path, timeout=10):
+            rows = load(root)
+            by_test = {r["test"]: r for r in _contract_rows(rows)}
+            for letter in prev:
+                r = by_test.get("contract:" + letter)
+                if r is None or r.get("status") not in LIVE:
+                    continue
+                r["shown"] = int(r.get("shown") or 0) + 1
+                if letter in blocked:
+                    continue  # the repeat was counted when the gate blocked
+                r["wins"] = int(r.get("wins") or 0) + 1
+                if r["wins"] >= CONTRACT_GRADUATE_WINS:
+                    r["status"] = "graduated"
+                    graduated.append(letter)
+                elif r.get("status") == "candidate":
+                    r["status"] = "proven"
+            _save(path, rows)
+    picked = contract_select(root, session, rows)
+    letters = [r["test"].split(":", 1)[1] for r in picked]
+    first = bool(letters) and not st.get("announced")
+    st.update(shown=letters, blocked=[], announced=bool(st.get("announced") or letters))
+    if prev or letters or blocked:
+        _write_state(root, session, st)
+    if not picked:
+        return {"context": "", "letters": [], "first": False, "graduated": graduated}
+    body = "\n".join(_contract_line(r) for r in picked)
+    context = (
+        "## Atlas contract: rules the Stop gate blocked on this project\n"
+        "Meet these before you stop; the gate still checks every rule.\n" + body
+    )
+    return {"context": context, "letters": letters, "first": first, "graduated": graduated}
+
+
+def contract_report(root) -> list:
+    rules = contract_rules()
+    out = []
+    for r in sorted(_contract_rows(load(root)), key=lambda r: r["test"]):
+        letter = r["test"].split(":", 1)[1]
+        out.append({
+            "rule": letter,
+            "name": (rules.get(letter) or {}).get("name", letter),
+            "status": r.get("status"),
+            "blocks": int(r.get("blocks") or 0),
+            "sessions": len(r.get("sessions") or []),
+            "shown": int(r.get("shown") or 0),
+            "wins": int(r.get("wins") or 0),
+            "repeats": int(r.get("repeats") or 0),
+        })
+    return out
+
+
 def main(argv=None) -> int:
-    """atlas_lessons.py list [--root R] | forget <id|test> [--root R]: inspect stored lessons, or drop one for
-    good (a forgotten lesson is never shown or revived)."""
+    """atlas_lessons.py list [--root R] | forget <id|test> [--root R] | contract [--root R]: inspect stored
+    lessons, drop one for good (a forgotten lesson is never shown or revived), or print the contract rules the
+    Stop gate taught this project and how each is scoring."""
     import argparse
 
     ap = argparse.ArgumentParser(prog="atlas_lessons.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("list", "forget"):
+    for name in ("list", "forget", "contract"):
         p = sub.add_parser(name)
         p.add_argument("--root", default=os.getcwd())
         if name == "forget":
@@ -422,6 +642,16 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "list":
         print(json.dumps(load(a.root), indent=1))
+        return 0
+    if a.cmd == "contract":
+        rows = contract_report(a.root)
+        if not rows:
+            print("no contract lessons: the Stop gate has not blocked on this project")
+            return 0
+        print(f"{'rule':<5}{'status':<11}{'blocks':>7}{'sessions':>9}{'shown':>6}{'wins':>5}{'repeats':>8}  name")
+        for r in rows:
+            print(f"({r['rule']})  {str(r['status']):<11}{r['blocks']:>7}{r['sessions']:>9}{r['shown']:>6}"
+                  f"{r['wins']:>5}{r['repeats']:>8}  {r['name']}")
         return 0
     import atlas_memory
 

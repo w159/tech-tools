@@ -188,6 +188,36 @@ other rules state the condition or the ask, and no rule uses ALL-CAPS emphasis.
 regression; see
 [2026-11-30_atlas-armada-prompting-lessons.md](../../docs/audits/2026-11-30_atlas-armada-prompting-lessons.md).
 
+### The contract as a guardrail loop (17.47.0)
+
+The Stop gate's rules live in one table, `rules` in
+`contracts/operating-contract.json`: one entry per gate letter with its name,
+gates-tab label, one-line fix, the hook that checks it earlier (if any) and a
+short lesson. The gate and the gates tab read that table; a contract test fails
+when the gate can emit a letter the table does not declare.
+
+The loop has three parts:
+
+- Guardrail: the Stop gate still checks every rule on every stop. A block sends
+  the fix back to the model, the loop cap (`ATLAS_GATE_BLOCK_LOOP`) bounds the
+  retries, and a question to the user yields.
+- Accepted-state ledger: when a Stop is allowed, the gate records the working
+  tree it accepted (`.atlas/.run/dirty-snapshot-<session>.accepted.json`). The next prompt's
+  delegation check (m) compares against that, so code the gate already accepted
+  is not blocked again on a later prompt. New edits still block.
+- Learning: a block records its letters in `.atlas/memory/lessons.json`
+  (`kind: contract`). A rule that blocked in this session, or in 2 or more
+  sessions, is injected at the next prompt as a before-you-act reminder: at
+  most 3 rules and 520 characters, nothing when no rule has blocked. A shown
+  rule that does not block again counts a win; after 5 wins it graduates and
+  stops being injected, and it comes back if it blocks again. The terminal
+  shows one line the first time a reminder is sent and when a rule graduates.
+
+`python3 scripts/atlas_lessons.py contract` prints the table (rule, blocks,
+sessions, wins, repeats, status). `ATLAS_CONTRACT_LEARN=off` turns the learning
+part off. Design and measurements:
+[2026-12-01_atlas-17.47.0-contract-guardrail-loop.md](../../docs/audits/2026-12-01_atlas-17.47.0-contract-guardrail-loop.md).
+
 The contract ships neutral. Put your stack, brand tokens and compliance rules in
 your project `CLAUDE.md` or `AGENTS.md`; the skills follow them.
 

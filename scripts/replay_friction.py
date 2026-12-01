@@ -69,6 +69,23 @@ for op in ops:
                          (run_id(conn), time.time() - op[2] if len(op) > 2 else time.time(), op[1]))
     elif kind == "plan":
         atlas_todo.mirror(repo, [{"content": "fixture plan", "status": "completed"}], session)
+    elif kind == "run":  # a plain (non-orchestrating) prompt's run, as a resumed session opens one
+        c = atlas_db.connect(db)
+        atlas_db.init(c)
+        atlas_db.start_run(c, atlas_db.register_project(c, repo), session)
+        c.close()
+    elif kind == "end_run":
+        with atlas_db.connect(db) as conn:
+            conn.execute("UPDATE runs SET ended_at=? WHERE id=?", (time.time(), run_id(conn)))
+    elif kind == "snapshot":  # SessionStart's dirty snapshot
+        sys.path.insert(0, os.path.join(plugin, "hooks"))
+        import session_boot
+        session_boot.write_dirty_snapshot(repo, session)
+    elif kind == "proof":  # the gate's own green re-run of the run's test command
+        sys.path.insert(0, os.path.join(plugin, "hooks"))
+        import gate_rerun
+        gate_rerun.write_proof(repo, session, {"cwd": repo, "command": "python3 -m pytest -q", "exit": 0,
+                                               "seconds": 1, "tail": "12 passed"})
 """
 
 
@@ -363,16 +380,51 @@ def c4(sb):
     return acc
 
 
+def f6(sb):
+    """Live 17.46.0, 2 of 2 three-prompt sessions: prompt 2 shipped code the gate's re-run accepted;
+    prompt 3 asked "what's left?" and was blocked on (m) for that same accepted code."""
+    base_repo(sb)
+    sb.seed(("run",), ("snapshot",))
+    sb.write("src/app.py", "print('v2')\n")
+    sb.write("docs/CHANGELOG.md", "# Changelog\n\n## Recent\n- change this run\n- init\n")
+    time.sleep(0.05)
+    sb.seed(("proof",))
+    acc = run_stops(sb, OK_REPLY)
+    sb.seed(("end_run",))
+    time.sleep(0.05)
+    sb.seed(("run",))
+    todo_transcript(sb, None)
+    return run_stops(sb, "**ATLAS** | 🏁 done | nothing is open; the suite still passes", acc=acc)
+
+
+def c5(sb):
+    """The control for F6: prompt 3 edits code again with no dispatch and no proof; (m) must still block."""
+    base_repo(sb)
+    sb.seed(("run",), ("snapshot",))
+    sb.write("src/app.py", "print('v2')\n")
+    time.sleep(0.05)
+    sb.seed(("proof",))
+    acc = run_stops(sb, OK_REPLY)
+    sb.seed(("end_run",))
+    time.sleep(0.05)
+    sb.seed(("run",))
+    sb.write("src/app.py", "print('v3')\n")
+    todo_transcript(sb, None)
+    return run_stops(sb, OK_REPLY, acc=acc)
+
+
 SCENARIOS = [
     ("F1", "friction", "blocks", "stale worker/* branch from an older run, this run has full evidence", 1, f1),
     ("F2", "friction", "blocks", "ROADMAP [x] committed before the run, this run has full evidence", 1, f2),
     ("F3", "friction", "blocks", "open todos, reply ends 'Should I push the release now?'", 1, f3),
     ("F4", "friction", "blocks", "one missing letter, model dispatches once between Stops", 1, f4),
     ("F5", "friction", "denials", "read-only shell (jq, gh pr view, diff, wc, pytest > /tmp/x) past threshold", 1, f5),
+    ("F6", "friction", "blocks", "prompt 2 ships code the gate's re-run accepts; prompt 3 asks what's left", 2, f6),
     ("C1", "control", "blocks", "code changed, no evidence, no verifier", 1, c1),
     ("C2", "control", "blocks", "this run adds a new ROADMAP [x] item", 1, c2),
     ("C3", "control", "blocks", "this run creates an unmerged worker branch", 1, c3),
     ("C4", "control", "denials", "inline sed -i edits past the threshold", 1, c4),
+    ("C5", "control", "blocks", "after an accepted prompt, the next prompt edits code with no dispatch", 2, c5),
 ]
 
 
