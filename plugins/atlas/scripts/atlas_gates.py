@@ -22,32 +22,25 @@ sys.path.insert(0, str(_HERE.parent / "hooks"))
 
 import atlas_db  # noqa: E402
 
-# Short plain-English names, one per gate letter.
+def _contract_rules() -> dict:
+    """The gate's rule table, contracts/operating-contract.json `rules`. Empty when unreadable."""
+    try:
+        rules = json.loads(
+            (_HERE.parent / "contracts" / "operating-contract.json").read_text(encoding="utf-8")
+        ).get("rules")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return rules if isinstance(rules, dict) else {}
+
+
+_RULES = _contract_rules()
+# Short plain-English names, one per gate letter that is a row on the gates tab.
 _LABELS = {
-    "a": "Evidence captured",
-    "b": "Verified finding recorded",
-    "c": "CHANGELOG present",
-    "d": "ROADMAP present",
-    "e": "README present",
-    "f": "Docs updated for code changes",
-    "g": "Implementer work verified",
-    "h": "ROADMAP reconciled",
-    "i": "Todos drained",
-    "j": "Worktrees closed out",
-    "k": "Plan written",
-    "l": "Docs named date-first",
-    "m": "Code changes delegated",
-    "n": "Status header shown",
-    "o": "Required phases marked",
-    "p": "Team channel used",
-    "q": "Worker branches merged",
-    "s": "Team gate",
+    k: v["label"] for k, v in _RULES.items() if isinstance(v, dict) and v.get("label") and not v.get("stopOnly")
 }
 # Stop-only gates: they refuse a Stop but are not a row on the gates tab.
-_STOP_ONLY = {"r": "Done claimed early"}
-# Gates that completion_gate.evaluate() can fail but _GISTS has no one-line fix for.
-_FIXES = {
-    "s": "in-process workers without a tmux team: run atlas_mux.py spawn-team, or set ATLAS_TEAM_GATE=off",
+_STOP_ONLY = {
+    k: v["label"] for k, v in _RULES.items() if isinstance(v, dict) and v.get("label") and v.get("stopOnly")
 }
 _NATIVE = ("Read", "Grep", "Glob", "Bash")
 _CONTEXT_SERVERS = (
@@ -156,10 +149,10 @@ def _completion_group(session: str, root: Path, transcript: str) -> dict:
         g["lines"].append(
             _line(
                 "m",
-                _LABELS["m"],
+                _LABELS.get("m", "m"),
                 not missing_delegation,
                 "Not an orchestrating session: only this condition applies",
-                cg._GISTS["m"] if missing_delegation else None,
+                cg._GISTS.get("m") if missing_delegation else None,
             )
         )
         return g
@@ -192,7 +185,7 @@ def _completion_group(session: str, root: Path, transcript: str) -> dict:
                 _LABELS[letter],
                 not failing,
                 detail,
-                (cg._GISTS.get(letter) or _FIXES.get(letter)) if failing else None,
+                cg._GISTS.get(letter) if failing else None,
             )
         )
     return g

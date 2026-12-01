@@ -6356,6 +6356,60 @@ class StopGateArmingTest(unittest.TestCase):
         self.sed_edit()
         self.assertIn("(m) Delegation mandate", self.gate())
 
+    def _accept_run_by_proof(self):
+        """Run 1: a shell edit the gate's own green re-run proof clears, then a
+        new prompt (run 2) that writes nothing."""
+        import gate_rerun
+
+        self.repo()
+        self.start()
+        self.snapshot()
+        self.sed_edit()
+        gate_rerun.write_proof(
+            self.root,
+            self.SESSION,
+            {"cwd": str(self.root), "command": "python3 -m pytest", "exit": 0, "seconds": 1, "tail": "1 passed"},
+        )
+        self.assertEqual(self.gate(), "")  # run 1 accepted on the proof
+        self.conn.execute("UPDATE runs SET ended_at=? WHERE id=?", (time.time(), self.rid))
+        self.conn.commit()
+        time.sleep(0.01)
+        self.start()
+
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_accepted_work_is_not_reblocked_on_the_next_prompt(self):
+        """Live 17.46.0 (2 of 2 three-prompt sessions): 'what's left?' was blocked
+        on (m) for code an earlier Stop had already accepted, because shell dirt
+        is diffed against SessionStart, not against the last accepted Stop."""
+        self._accept_run_by_proof()
+        self.assertEqual(self.gate(), "")
+
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_new_edit_after_acceptance_still_blocks_on_m(self):
+        self._accept_run_by_proof()
+        calc = self.root / "src/calc.py"
+        calc.write_text(calc.read_text() + "\ndef sub(a, b):\n    return a - b\n")
+        self.assertIn("(m)", self.gate())
+
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_a_block_teaches_the_contract_lesson_loop(self):
+        import atlas_lessons
+
+        self.repo()
+        self.start()
+        self.snapshot()
+        self.sed_edit()
+        self.assertIn("(m)", self.gate())
+        rows = {r["test"]: r for r in atlas_lessons.load(self.root)}
+        self.assertEqual(rows["contract:m"]["blocks"], 1)
+        self.assertEqual(rows["contract:m"]["text"], atlas_lessons.contract_rules()["m"]["lesson"])
+
     def test_dispatch_clears_m_in_docless_armed_project(self):
         self.repo()
         self.start()

@@ -1411,12 +1411,47 @@ def _shell_dirty_edits(root, session_id: str) -> list:
     return out
 
 
+def _accepted_path(root, session_id: str) -> str:
+    import session_boot
+
+    return session_boot.snapshot_path(root, session_id)[: -len(".json")] + ".accepted.json"
+
+
+def _accept_ledger(root, session_id: str) -> None:
+    """The ledger: on an allowed Stop, record the dirty map the gate just accepted.
+    The next prompt's shell-dirt diff starts from here, so accepted work is not
+    re-flagged on a later Stop ('what's left?' blocked on code already passed).
+    Best-effort: a failed write only leaves the SessionStart baseline in force."""
+    if root is None or not session_id:
+        return
+    try:
+        import session_boot
+
+        now = session_boot.dirty_map(root)
+        if now is None:
+            return
+        target = _accepted_path(root, session_id)
+        if not os.path.isdir(os.path.dirname(target)):
+            return  # no SessionStart snapshot dir: nothing to rebase
+        tmp = target + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"session": session_id, "at": time.time(), "paths": now}, fh)
+        os.replace(tmp, target)
+    except Exception:  # noqa: BLE001, S110 -- the ledger never changes a verdict
+        pass
+
+
 def _shell_dirty_edits_uncached(root, session_id: str) -> list:
     try:
         import session_boot
 
         with open(session_boot.snapshot_path(root, session_id), encoding="utf-8") as fh:
             before = json.load(fh)["paths"]
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+            with open(_accepted_path(root, session_id), encoding="utf-8") as fh:
+                accepted = json.load(fh)["paths"]
+            if isinstance(accepted, dict):
+                before = accepted
         now = session_boot.dirty_map(root)
         if not isinstance(before, dict) or now is None:
             return []
@@ -1673,26 +1708,22 @@ def _unmerged_reason_part(rows: list) -> str:
 # F8: one-line gist per gate letter. A letter that already blocked once this
 # session re-blocks as `(<letter>) still open: <gist>` instead of repeating the
 # full multi-line clause (which the model has already read this session).
-_GISTS: dict[str, str] = {
-    "a": "save proof that it works under .atlas/evidence/",
-    "b": "write the verified findings.json entry (atlas_finding.py --status verified)",
-    "c": "CHANGELOG empty; append a dated entry under Recent in docs/CHANGELOG.md",
-    "d": "ROADMAP empty; update docs/ROADMAP.md",
-    "e": "README empty; write the root README.md",
-    "f": "docs drift; add this run's change to docs/CHANGELOG.md",
-    "g": "unverified implementer dispatch; record a verified finding or dispatch atlas:verifier",
-    "h": 'run python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_roadmap.py" reconcile',
-    "i": "todos still open; finish them or explicitly drop them",
-    "j": "worktrees left; merge and remove them",
-    "k": "no plan; write the todo list now",
-    "l": "docs artifacts not named date-first; git mv to <YYYY-MM-DD>_<slug>",
-    "m": "main-thread code writes with no dispatch; dispatch atlas:implementer",
-    "n": "status header missing; start the reply with the atlas header",
-    "o": "required phases missing; add the phase markers",
-    "p": "colony channel unused; post one board note per worker",
-    "q": "unmerged worker branches; verify each, then atlas_wt.py merge <agent>",
-    "r": "done claimed too early; change the header phase or finish the open work",
-}
+def _load_contract_rules() -> dict:
+    """contracts/operating-contract.json `rules`: the one declared table of gate
+    letters (name, label, fix, lesson). Read at import; an unreadable contract
+    leaves it empty and every caller falls back to the bare letter."""
+    path = Path(os.path.abspath(__file__)).parents[1] / "contracts" / "operating-contract.json"
+    try:
+        rules = json.loads(path.read_text(encoding="utf-8")).get("rules")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not isinstance(rules, dict):
+        return {}
+    return {k: v for k, v in rules.items() if isinstance(k, str) and isinstance(v, dict)}
+
+
+_RULES: dict[str, dict] = _load_contract_rules()
+_GISTS: dict[str, str] = {k: v["fix"] for k, v in _RULES.items() if isinstance(v.get("fix"), str)}
 
 
 def _reason(
@@ -2300,6 +2331,20 @@ def main() -> int:
                 _STOP.get("letters", []),
                 _STOP.get("why"),
             )
+            if _STOP.get("letters"):
+                _learn_contract(_STOP["session"], _STOP["cwd"], _STOP["letters"])
+
+
+def _learn_contract(session: str, cwd: Path, letters: list) -> None:
+    """The contract lesson loop's capture half (scripts/atlas_lessons.py): every
+    letter this Stop blocked on is scored against the rule's lesson. Fail-open."""
+    with contextlib.suppress(Exception):
+        root = _verdict_root(cwd)
+        if root is None or not (root / ".atlas" / ".run").is_dir():
+            return
+        import atlas_lessons
+
+        atlas_lessons.contract_blocked(root, session, letters)
 
 
 # Letters a green gate re-run (hooks/gate_rerun.py) satisfies; see evaluate().
@@ -2418,6 +2463,7 @@ def _main() -> int:
                     return 0
                 _block_loop_reset(session)  # the cap counts consecutive blocks only
                 _record_pass()
+                _accept_ledger(root, session)
             return 0  # only (m) applies to unflagged runs
         # (r) runs before the in-flight silence: a `done` header is a
         # completion claim even while agents run. Same loop cap as the rest.
@@ -2620,6 +2666,7 @@ def _main() -> int:
                 print(json.dumps({"systemMessage": "atlas: " + fault_note}))
             _block_loop_reset(session, keep="" if _reply_has_header(data) else "n")
             _record_pass()
+            _accept_ledger(root, session)
             return 0
         if _reply_awaits_user(data) and _yield_to_user(failed) != failed:
             # The reply ends asking the user something; letters their answer
@@ -2706,7 +2753,7 @@ def _main() -> int:
                 + "No test command to run? Each of "
                 + ", ".join(f"({x})" for x in cleared_by_tests)
                 + " then needs its own proof: "
-                + "; ".join(f"({x}) {_GISTS[x]}" for x in cleared_by_tests)
+                + "; ".join(f"({x}) {_GISTS.get(x, x)}" for x in cleared_by_tests)
                 + "."
             )
         elif rerun_note and set(failed) & _RERUN_LETTERS:
@@ -2787,25 +2834,7 @@ def _run_has_telemetry(conn, run_id, session_id: str) -> bool:
 # but not which rule or why; the names make a friction row diagnosable on its
 # own. Letters match the (a)..(p) labels in _reason().
 _CONDITION_NAMES: dict[str, str] = {
-    "a": "no .atlas/evidence",
-    "b": "no verified finding",
-    "c": "CHANGELOG empty",
-    "d": "ROADMAP empty",
-    "e": "README empty",
-    "f": "docs drift",
-    "g": "unverified implementer",
-    "h": "ROADMAP not reconciled",
-    "i": "open todos",
-    "j": "worktrees left",
-    "k": "no plan",
-    "l": "docs names not date-first",
-    "m": "delegation mandate",
-    "n": "status header missing",
-    "o": "required phases missing",
-    "p": "colony channel unused",
-    "q": "unmerged worker branches",
-    "r": "done claimed with running agents or open todos",
-    "s": "in-process workers without a tmux team",
+    k: v["name"] for k, v in _RULES.items() if isinstance(v.get("name"), str)
 }
 
 

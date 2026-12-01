@@ -1450,20 +1450,61 @@ def optimizer_framing(optimized: str) -> str:
     )
 
 
-def emit_context(*parts: str) -> None:
+def emit_context(*parts: str, system_message: str = "") -> None:
     """Print a single UserPromptSubmit JSON injecting the given context block(s).
     Multiple parts (optimizer spec + orchestration nudge) are joined into one
-    additionalContext so the hook only ever emits one JSON object on stdout."""
+    additionalContext so the hook only ever emits one JSON object on stdout.
+    `system_message`, when set, is the one terminal line the user sees."""
     blocks = [p for p in parts if p]
-    if not blocks:
+    if not blocks and not system_message:
         return
-    payload = {
-        "hookSpecificOutput": {
+    payload = {}
+    if blocks:
+        payload["hookSpecificOutput"] = {
             "hookEventName": "UserPromptSubmit",
             "additionalContext": "\n\n".join(blocks),
         }
-    }
+    if system_message:
+        payload["systemMessage"] = system_message
     print(json.dumps(payload))
+
+
+def contract_lessons(data: dict) -> dict:
+    """The contract lesson loop's inject half (scripts/atlas_lessons.py): the
+    operating-contract rules the Stop gate blocked on this project, shown before
+    the model acts. {} when off, outside an atlas project, or on any error."""
+    session = str(data.get("session_id") or "").strip()
+    if not session:
+        return {}
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+        import atlas_lessons
+        import atlas_scope
+
+        from docs_drift import find_root
+
+        cwd = Path(str(data.get("cwd") or os.getcwd()))
+        root = find_root(cwd) or Path(atlas_scope.project_root(str(cwd)))  # the Stop gate's root rule
+        if not (root / ".atlas" / ".run").is_dir():
+            return {}
+        return atlas_lessons.contract_prompt(root, session)
+    except Exception:  # noqa: BLE001 -- a lesson never blocks a prompt
+        return {}
+
+
+def _contract_notice(learned: dict) -> str:
+    """One terminal line the first time a session is reminded, and when a rule graduates."""
+    parts = []
+    if learned.get("first") and learned.get("letters"):
+        parts.append(
+            "reminding the model of contract rules the gate blocked here before: "
+            + ", ".join(f"({x})" for x in learned["letters"])
+        )
+    if learned.get("graduated"):
+        parts.append(
+            "learned, no longer reminded: " + ", ".join(f"({x})" for x in learned["graduated"])
+        )
+    return ("atlas contract: " + "; ".join(parts)) if parts else ""
 
 
 def is_skip(optimized: str) -> bool:
@@ -1583,8 +1624,12 @@ def main() -> int:
         frames.append(nudge)
     if plan:
         frames.append(plan)
-    if frames:
-        emit_context(*frames)
+    learned = contract_lessons(data)
+    if learned.get("context"):
+        frames.append(learned["context"])
+    notice = _contract_notice(learned)
+    if frames or notice:
+        emit_context(*frames, system_message=notice)
     if optimized:
         notify(optimized)
     return 0

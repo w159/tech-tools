@@ -468,6 +468,42 @@ class CompletionGateContract(unittest.TestCase):
         )
 
 
+class GateRulesContract(unittest.TestCase):
+    """The contract's `rules` table is the gate's ontology: every letter the Stop
+    gate can emit is declared once there, with the fields the gate, the gates tab
+    and the contract lesson loop read."""
+
+    def _emittable_letters(self):
+        src = (PLUGIN_ROOT / "hooks" / "completion_gate_core.py").read_text(encoding="utf-8")
+        letters = set(re.findall(r'_STOP\["letters"\] = \["([a-z])"\]', src))
+        block = src[src.index("    failed = [\n        letter\n        for letter, failing in ("):]
+        block = block[: block.index("        if failing")]
+        letters |= set(re.findall(r'\("([a-z])", ', block))
+        return letters
+
+    def test_every_emittable_letter_is_declared_with_all_fields(self):
+        rules = json.loads(
+            (PLUGIN_ROOT / "contracts" / "operating-contract.json").read_text(encoding="utf-8")
+        )["rules"]
+        letters = self._emittable_letters()
+        self.assertGreaterEqual(len(letters), 19, sorted(letters))
+        for letter in sorted(letters):
+            rule = rules.get(letter)
+            self.assertIsInstance(rule, dict, f"({letter}) has no rule in operating-contract.json")
+            for field in ("name", "label", "fix", "lesson"):
+                self.assertTrue(
+                    isinstance(rule.get(field), str) and rule[field].strip(),
+                    f"({letter}) rule lacks {field}",
+                )
+            self.assertLessEqual(len(rule["lesson"]), 160, f"({letter}) lesson too long to inject")
+
+    def test_gate_and_gates_tab_read_the_contract_not_a_copy(self):
+        for rel in ("hooks/completion_gate_core.py", "scripts/atlas_gates.py"):
+            src = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn('"m": "delegation mandate"', src, rel)
+            self.assertNotIn('"m": "Code changes delegated"', src, rel)
+
+
 class HeaderFirstLinePatternContract(unittest.TestCase):
     """The run-header first-line regex pins phase, optional progress, and the trailing bar."""
 

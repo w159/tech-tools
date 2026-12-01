@@ -286,5 +286,111 @@ class WiringTest(_Env):
         self.assertNotIn("lessons", atlas_crew.lead_view(obj, self.rundir))
 
 
+class ContractLoopTest(unittest.TestCase):
+    """The lesson loop pointed at the lead: the operating contract's rules are the
+    guardrail, the Stop gate is the judge (capture on block, inject at the next
+    prompt, win or repeat, graduate)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name, "proj")
+        (self.root / ".atlas" / ".run").mkdir(parents=True)
+        p = mock.patch.dict(os.environ, {"ATLAS_CONTRACT_LEARN": "on"})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def rows(self):
+        return {r["test"]: r for r in L.load(self.root)}
+
+    def test_a_project_the_gate_never_blocked_costs_zero_bytes(self):
+        out = L.contract_prompt(self.root, "s1")
+        self.assertEqual(out["context"], "")
+        self.assertFalse((self.root / ".atlas" / "memory" / "lessons.json").exists())
+
+    def test_block_captures_the_contract_rule_text_not_model_output(self):
+        L.contract_blocked(self.root, "s1", ["n"])
+        row = self.rows()["contract:n"]
+        self.assertEqual(row["kind"], "contract")
+        self.assertEqual(row["text"], L.contract_rules()["n"]["lesson"])
+        self.assertEqual((row["blocks"], len(row["sessions"]), row["status"]), (1, 1, "candidate"))
+
+    def test_one_block_is_shown_again_in_its_own_session_only(self):
+        L.contract_blocked(self.root, "s1", ["i"])
+        self.assertIn("(i) blocked 1x in 1 session", L.contract_prompt(self.root, "s1")["context"])
+        self.assertEqual(L.contract_prompt(self.root, "s2")["context"], "")
+
+    def test_a_rule_broken_in_two_sessions_is_shown_in_a_new_one(self):
+        L.contract_blocked(self.root, "s1", ["n"])
+        L.contract_blocked(self.root, "s2", ["n"])
+        first = L.contract_prompt(self.root, "s3")
+        self.assertEqual(first["letters"], ["n"])
+        self.assertTrue(first["first"])
+        self.assertIn("Open every reply", first["context"])
+        self.assertFalse(L.contract_prompt(self.root, "s3")["first"])  # one terminal line per session
+
+    def test_shown_rule_that_blocks_again_counts_a_repeat_and_ranks_first(self):
+        for s in ("s1", "s2"):
+            L.contract_blocked(self.root, s, ["n", "i"])
+        L.contract_blocked(self.root, "s1", ["i"])  # i: more blocks
+        L.contract_prompt(self.root, "s3")
+        L.contract_blocked(self.root, "s3", ["n"])
+        self.assertEqual(self.rows()["contract:n"]["repeats"], 1)
+        self.assertEqual(L.contract_prompt(self.root, "s3")["letters"][0], "n")
+
+    def test_win_streak_graduates_the_rule_and_a_new_block_revives_it(self):
+        L.contract_blocked(self.root, "s1", ["n"])
+        L.contract_blocked(self.root, "s2", ["n"])
+        shown = [L.contract_prompt(self.root, "s3") for _ in range(L.CONTRACT_GRADUATE_WINS + 1)]
+        self.assertEqual(shown[-1]["graduated"], ["n"])
+        self.assertEqual(shown[-1]["context"], "")  # a learned rule stops costing tokens
+        self.assertEqual(self.rows()["contract:n"]["status"], "graduated")
+        L.contract_blocked(self.root, "s4", ["n"])
+        self.assertEqual(self.rows()["contract:n"]["status"], "candidate")
+        self.assertEqual(L.contract_prompt(self.root, "s5")["letters"], ["n"])
+
+    def test_caps_bound_the_injection(self):
+        letters = ["a", "b", "f", "h", "i", "n"]
+        for s in ("s1", "s2"):
+            L.contract_blocked(self.root, s, letters)
+        out = L.contract_prompt(self.root, "s3")
+        self.assertEqual(len(out["letters"]), L.CONTRACT_MAX_RULES)
+        body = out["context"].split("\n", 2)[2]
+        self.assertLessEqual(len(body), L.CONTRACT_CAP_CHARS)
+
+    def test_undeclared_letter_and_switch_off_capture_nothing(self):
+        L.contract_blocked(self.root, "s1", ["z"])
+        self.assertEqual(self.rows(), {})
+        with mock.patch.dict(os.environ, {"ATLAS_CONTRACT_LEARN": "off"}):
+            L.contract_blocked(self.root, "s1", ["n"])
+            L.contract_blocked(self.root, "s2", ["n"])
+            self.assertEqual(L.contract_prompt(self.root, "s3")["context"], "")
+        self.assertEqual(self.rows(), {})
+
+    def test_prompt_hook_injects_and_tells_the_terminal(self):
+        L.contract_blocked(self.root, "s1", ["n"])
+        L.contract_blocked(self.root, "s2", ["n"])
+        hook = os.path.join(HERE, "..", "hooks", "prompt_optimizer.py")
+        env = dict(os.environ, ATLAS_DB=str(Path(self._tmp.name, "a.db")),
+                   ATLAS_HOOKSTATE_DIR=str(Path(self._tmp.name, "hs")), ATLAS_ANALYTICS="off")
+        out = subprocess.run(
+            [sys.executable, hook],
+            input=json.dumps({"prompt": "what changed in the parser?", "session_id": "s3", "cwd": str(self.root)}),
+            capture_output=True, text=True, env=env, timeout=60,
+        )
+        payload = json.loads(out.stdout.strip().splitlines()[-1])
+        self.assertIn("(n) blocked 2x in 2 sessions", payload["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("atlas contract:", payload["systemMessage"])
+
+    def test_cli_reports_each_rule(self):
+        L.contract_blocked(self.root, "s1", ["m"])
+        out = subprocess.run(
+            [sys.executable, os.path.join(HERE, "atlas_lessons.py"), "contract", "--root", str(self.root)],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+        )
+        self.assertIn("(m)  candidate", out.stdout)
+        self.assertIn("delegation mandate", out.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
