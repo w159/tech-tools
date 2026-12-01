@@ -326,13 +326,43 @@ def plan_evidence(board: dict, session_id: Optional[str]) -> Tuple[int, int]:
     return sum(1 for i in done if str(i.get("evidence") or "").strip()), len(done)
 
 
+def run_dispatch_count(session_id: Optional[str]) -> Optional[int]:
+    """Dispatches of this session's current-or-latest run, from the DB `dispatches`
+    table (the source completion_gate_core._run_dispatch_count reads). None when
+    there is no session, no run or the DB cannot be read."""
+    if not session_id:
+        return None
+    conn = None
+    try:
+        import atlas_db
+
+        conn = atlas_db.connect()
+        rid = atlas_db.current_run_id(conn, session_id) or atlas_db.latest_run_id(
+            conn, session_id
+        )
+        if rid is None:
+            return None
+        return conn.execute(
+            "SELECT COUNT(*) FROM dispatches WHERE run_id=?", (rid,)
+        ).fetchone()[0]
+    except Exception:
+        return None
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def counts(board: dict, session_id: Optional[str] = None) -> dict:
     """needed / remaining / complete for the board (or one session's slice)."""
     items = _for_session(board.get("items", []), session_id)
     done = sum(1 for i in items if i.get("status") == "completed")
     total = len(items)
-    dispatches = sum(1 for i in items if i.get("origin") == "dispatch")
-    plan = total - dispatches
+    board_dispatches = sum(1 for i in items if i.get("origin") == "dispatch")
+    plan = total - board_dispatches
+    # The tally says what the run did, not what the board still holds: board rows are
+    # session-filtered and pruned, so a run with 84 dispatches read "0 dispatches".
+    run_total = run_dispatch_count(session_id)
+    dispatches = board_dispatches if run_total is None else max(run_total, board_dispatches)
     # Stop's own open count (open_items); only meaningful for a session slice.
     open_now = len(open_items(board, session_id)) if session_id else total - done
     # Plain words, the Board tab's split: `5 items, 3 dispatch rows`, never the 8-row total read as a plan.

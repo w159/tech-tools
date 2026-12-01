@@ -73,14 +73,22 @@ class BudgetTest(unittest.TestCase):
             self.assertEqual(a, b)
             self.assertLessEqual(chars(a), budget)
 
-    def test_truncation_order_keeps_request_and_reply_tail(self):
+    def test_truncation_order_keeps_request_and_reply_head_and_tail(self):
         s = ts._enforce_budget(self._state(), 300)  # 500 total: earlier, then next shed
         self.assertEqual(s["earlier_user_messages"], [])
         self.assertEqual(s["next_user_message"], "")
         self.assertEqual(s["request"], "R" * 100)
         self.assertEqual(s["reply"], self._state()["reply"])
-        s = ts._enforce_budget(self._state(), 150)  # reply now cut, from its head
-        self.assertEqual(s["reply"], self._state()["reply"][-50:])
+        s = ts._enforce_budget(self._state(), 150)  # reply now cut, head and tail kept
+        full = self._state()["reply"]
+        room = 50 - len(ts.CUT_MARK)
+        head = (room + 1) // 2
+        tail = room - head
+        self.assertEqual(len(s["reply"]), 50)
+        self.assertIn(ts.CUT_MARK, s["reply"])
+        self.assertGreater(head, 0)
+        self.assertGreater(tail, 0)
+        self.assertEqual(s["reply"], full[:head] + ts.CUT_MARK + full[-tail:])
         self.assertEqual(s["request"], "R" * 100)
 
     def test_within_budget_untouched(self):

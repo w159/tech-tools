@@ -368,6 +368,8 @@ _CLOSING_ROLES = frozenset(
 )
 # Classes whose workers only read: they size a tmux team, not a writing crew.
 _READ_ONLY_CLASSES = frozenset({"audit", "verify", "db", "db-audit", "ui-test"})
+# Read-only roles the tripwire's team rule never routes (completion_gate_core.READ_ONLY_ROLES).
+_IN_PROCESS_ROLES = frozenset({"explorer", "db-prober"})
 _MATRIX_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "contracts", "scope-matrix.json"
 )
@@ -958,7 +960,15 @@ def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None 
     scope = "%s/%s" % (task_class, effort)
     # Working classes are routed to a tmux team by the tripwire's team gate (same predicate), so name that route.
     routed = task_class not in _READ_ONLY_CLASSES and atlas_hook_guard.team_gate_routes()
-    if n >= 2 and (task_class in _READ_ONLY_CLASSES or (routed and not crew_cmd)) or (n == 1 and routed):
+    # Read-only seats (explorer, db-prober; verifier and the critic are closing roles) may run in-process and in
+    # parallel: the tripwire's team rule skips them. A read-only class whose worker that rule would still deny
+    # (ui-test: ui-runtime-tester) keeps the team route, or the nudge would send the lead into a deny.
+    in_process = task_class in _READ_ONLY_CLASSES and all(
+        s.get("role") in _IN_PROCESS_ROLES for s in working
+    )
+    if not in_process and (
+        n >= 2 and (task_class in _READ_ONLY_CLASSES or (routed and not crew_cmd)) or (n == 1 and routed)
+    ):
         nxt = (
             'Next: python3 "%s/atlas_mux.py" spawn-team '
             "--class %s --effort %s --task '<task>' (tmux team; not in-process "
@@ -966,6 +976,11 @@ def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None 
         )
         if n == 1 and effort in ("low", "medium"):
             nxt += " " + _FINISH_LINE
+    elif in_process and n >= 2:
+        nxt = (
+            "Next: dispatch the %d read-only seats as parallel in-process atlas:* Agent calls in one "
+            "message, each with SCOPE: %s (read-only roles need no tmux team)." % (n, scope)
+        )
     elif n >= 2 and crew_cmd:
         nxt = (
             "Don't write those files or read them. ONE Bash call now: `%s` (a crew in THIS tree: "

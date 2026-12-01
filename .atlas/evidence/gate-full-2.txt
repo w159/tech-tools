@@ -1,0 +1,39 @@
+versions                        0s
+prompt-lessons                  1s
+attribution                     0s
+root-pytest                    15s
+telemetry-node                  0s
+bun-omp-mod                    69s
+tsc-relative-imports            7s
+bun-colony-scripts             17s
+leftover-pytest                 1s
+atlas-py                      325s
+hooks: PASS 90 files
+scripts: FAIL 1/192 files: test_turn_scoring_budget.py
+--- test_turn_scoring_budget.py (last 30 lines) ---
+.F........                                                               [100%]
+=================================== FAILURES ===================================
+________ BudgetTest.test_truncation_order_keeps_request_and_reply_tail _________
+
+self = <test_turn_scoring_budget.BudgetTest testMethod=test_truncation_order_keeps_request_and_reply_tail>
+
+    def test_truncation_order_keeps_request_and_reply_tail(self):
+        s = ts._enforce_budget(self._state(), 300)  # 500 total: earlier, then next shed
+        self.assertEqual(s["earlier_user_messages"], [])
+        self.assertEqual(s["next_user_message"], "")
+        self.assertEqual(s["request"], "R" * 100)
+        self.assertEqual(s["reply"], self._state()["reply"])
+        s = ts._enforce_budget(self._state(), 150)  # reply now cut, from its head
+>       self.assertEqual(s["reply"], self._state()["reply"][-50:])
+E       AssertionError: 'ABCDEFGHIJKLMN\n[... middle cut ...]\nEFGHIJKLMNOPQR' != 'UVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQR'
+E       + UVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQR
+E       - ABCDEFGHIJKLMN
+E       - [... middle cut ...]
+E       - EFGHIJKLMNOPQR
+
+test_turn_scoring_budget.py:83: AssertionError
+=========================== short test summary info ============================
+FAILED test_turn_scoring_budget.py::BudgetTest::test_truncation_order_keeps_request_and_reply_tail
+1 failed, 9 passed in 3.72s
+wall 324.7s, jobs 4, python /usr/bin/python3, pytest 9.1.1
+gate: step 'atlas-py' failed (exit 1)

@@ -16056,5 +16056,190 @@
     "verified_at": "2026-11-25T18:28:18+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "gate-a",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "gate-a Stop gate friction fixes: nothing implemented yet to verify",
+    "evidence": [
+      "pytest on test_gate_friction_2026_12_01.py: 8 failed, 5 passed against unchanged completion_gate_core.py; gate-a-before.txt and gate-a-after.txt absent"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -m pytest -q plugins/atlas/hooks/test_gate_friction_2026_12_01.py -p no:cacheprovider",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-01T00:23:08+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-0ca9"
+  },
+  {
+    "id": "GATE-1201",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stop gate h/q run-scoped, question yield, no chain restart",
+    "evidence": [
+      "plugins/atlas/hooks/test_gate_friction_2026_12_01.py",
+      ".atlas/evidence/bench-run2.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/hooks && python3 -m pytest -q test_gate_friction_2026_12_01.py test_completion_gate.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:14:59+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TRIP-1201",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Tripwire read-only shell not counted; read-only classes in-process",
+    "evidence": [
+      "plugins/atlas/hooks/test_tripwire_friction_2026_12_01.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/hooks && python3 -m pytest -q test_tripwire_friction_2026_12_01.py test_prompt_optimizer.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:14:59+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "INGEST-1201",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Ingest prompt count, corrections, scorer head+tail, tally",
+    "evidence": [
+      "plugins/atlas/scripts/test_ingest_friction_2026_12_01.py",
+      "plugins/atlas/scripts/test_turn_scoring_budget.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/scripts && python3 -m pytest -q test_ingest_friction_2026_12_01.py test_turn_scoring_budget.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:14:59+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "DOCTOR-1201",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Doctor ledger fixed windows and not-measured verdict",
+    "evidence": [
+      "plugins/atlas/scripts/test_doctor_ledger_2026_12_01.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/scripts && python3 -m pytest -q test_doctor_ledger_2026_12_01.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:14:59+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "ROADMAP-1201",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas_roadmap.py reconcile moves done items",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_roadmap.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/scripts && python3 -m pytest -q test_atlas_roadmap.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:14:59+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "CONTRACT-1201",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Contract tests pass from an installed copy (9 fail -> 0)",
+    "evidence": [
+      "plugins/atlas/hooks/test_atlas_contract.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "copy plugins/atlas alone, then python3 -m pytest -q hooks/test_atlas_contract.py: 122 passed, 12 skipped",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:15:00+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "MODS-1201",
+    "surface": "terminal-ui",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Empty mods say idle plus live info",
+    "evidence": [
+      ".atlas/evidence/mods-g-after.txt",
+      "plugins/atlas/mod/view/idle-never-empty.test.ts"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod omp: 4795 pass 0 fail",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:15:00+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "BENCH-1201",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "replay_friction before/after harness",
+    "evidence": [
+      "scripts/test_replay_friction.py",
+      ".atlas/evidence/bench-run1.txt",
+      ".atlas/evidence/bench-run2.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 scripts/replay_friction.py --before <f0b5cab tree> --after plugins/atlas --reps 5",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:15:00+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "t688eb889",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "paint-cost timing failure is a load-dependent flake, not caused by diff",
+    "evidence": [
+      "git diff --stat f0b5cab -- plugins/atlas/mod/design empty; paint-cost.test.ts imports only ./atlas-ui -> ./theme, none in diff"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod/design/paint-cost.test.ts x3 (2 pass 0 fail each)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-01T01:21:31+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead"
   }
 ]

@@ -1,0 +1,30 @@
+
+self = <test_ingest_friction_2026_12_01.ClosingTally testMethod=test_counts_dispatches_from_db_with_empty_board>
+
+    def test_counts_dispatches_from_db_with_empty_board(self):
+        conn = atlas_db.connect()
+        atlas_db.init(conn)
+        sid = "tally-sess-1"
+        pid = atlas_db.register_project(conn, tempfile.mkdtemp())
+        rid = atlas_db.start_run(conn, pid, sid)
+        for _ in range(4):
+            atlas_db.log_dispatch(conn, rid, "atlas:implementer")
+        conn.commit()
+        conn.close()
+        c = atlas_todo.counts({"items": []}, sid)
+>       self.assertEqual(c["dispatches"], 4)
+E       AssertionError: 0 != 4
+
+test_ingest_friction_2026_12_01.py:189: AssertionError
+=========================== short test summary info ============================
+FAILED test_ingest_friction_2026_12_01.py::PromptCounts::test_only_typed_prompts_are_counted
+FAILED test_ingest_friction_2026_12_01.py::PromptCounts::test_sidechain_user_entry_is_not_a_prompt
+FAILED test_ingest_friction_2026_12_01.py::CorrectionDetector::test_positives_are_corrections
+FAILED test_ingest_friction_2026_12_01.py::CorrectionDetector::test_precision_recall_on_fixtures
+FAILED test_ingest_friction_2026_12_01.py::ScorerTrim::test_literal_ask_is_the_single_covers_read_and_stable
+FAILED test_ingest_friction_2026_12_01.py::ScorerTrim::test_long_reply_keeps_first_and_last_line
+FAILED test_ingest_friction_2026_12_01.py::ScorerTrim::test_tail_within_keeps_head_of_an_oversized_block
+FAILED test_ingest_friction_2026_12_01.py::ClosingTally::test_counts_dispatches_from_db_with_empty_board
+8 failed, 3 passed in 0.22s
+{'turn_scoring': '/home/user/tech-tools/.atlas/.run/ic_before/turn_scoring.py', 'session_ingest': '/home/user/tech-tools/.atlas/.run/ic_before/session_ingest.py', 'atlas_todo': '/home/user/tech-tools/.atlas/.run/ic_before/atlas_todo.py'}
+['/home/user/tech-tools/.atlas/.run/ic_before', '/home/user/tech-tools/.atlas/.run/ic_before', '/home/user/tech-tools/.atlas/.run/ic_before', '/home/user/tech-tools/plugins/atlas/scripts']

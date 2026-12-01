@@ -1,5 +1,17 @@
 # Changelog
 
+## atlas 17.46.0 -- gates block only on this run's work; read-only commands stop counting; empty mods say idle
+- Fixed, Stop gate (`hooks/completion_gate_core.py`): (h) ROADMAP and (q) worker-branch checks look only at this run's items and branches; a reply that ends in a question to the user or a `DECISION NEEDED:` line yields h, i, j and q; a block chain no longer restarts its count when only dispatches happened between Stops. Traced to cc65b58e (17.7.0), 05eebc24 (16.0.0), 67b1a5b9 (marketplace 3.7.0) and f9e3f945 (17.28.0).
+- Added, `scripts/atlas_roadmap.py reconcile`: moves done ROADMAP items to the CHANGELOG; the (h) message and docs-curator step 0 name it.
+- Fixed, dispatch tripwire: read-only shell (jq, diff, wc, sort, read-only gh, `gh api` GET, `make -n`, redirects to /dev/null, /tmp or `.atlas/.run`) no longer counts toward the inline-op limit. Prompt optimizer: read-only classes get the in-process parallel nudge again (team routing came in 047f9a1, 17.35.0).
+- Fixed, `session_ingest.py`, `turn_scoring.py`, `atlas_todo.py`: machine turns are not counted as prompts, wider correction detection, the scorer keeps head and tail of a long reply, the closing tally comes from DB dispatches; the scorer's two format criteria are one.
+- Fixed, `atlas_doctor.py` improvement ledger: fixed non-overlapping baseline and re-measure windows, `not-measured` verdict, `--ledger`.
+- Fixed, `hooks/test_atlas_contract.py` from an installed copy: 9 failures to 0 (repo-level tests skip outside the source tree; a guard test catches a broken source tree).
+- Changed, mods: empty panels say `idle` plus live info (`PLAN  idle · 4 gates armed`, `TEAM  idle`, `◌ idle · up 12m ▸ details`) instead of `no tasks yet` / `none running yet` / `no runs yet` / `no agents yet`.
+- Fixed, tests: `mod/design/paint-cost.test.ts` bound raised from 100 ms to 500 ms; it failed at 110 and 112 ms while the gate ran suites in parallel, and 500 ms is still 12x under the uncached ~6000 ms.
+- Added, `scripts/replay_friction.py` and its test: a rerunnable before/after replay of scripted sessions through the real hooks. f0b5cab vs 17.46.0, two runs identical: Stop blocks 27 to 12, tripwire denials 9 to 6, injected hook tokens 6146 to 3891, hook wall time 9283 ms to 6730 ms; all four control scenarios still block.
+- Audit: `docs/audits/2026-12-01-atlas-17.46.0-friction-regressions.md`.
+
 ## atlas 17.45.0, armada 2.6.0 -- prompts follow the current Claude prompting guides; repo clutter removed
 - Changed, atlas and armada prompts: every skill, agent and shared reference was checked against the Claude prompting guides (Fable 5.2, Opus 5/5.5, Sonnet 5.5, Haiku 5.5, Agent Skills). Hard rules give their reason, other rules state the condition or the ask, ALL-CAPS emphasis is gone, and every description says when to use it. Agents stop when the asked work passes a check that exercises it.
 - Added, `scripts/check_prompt_lessons.py` and `scripts/test_check_prompt_lessons.py`: a lint for the mechanical rules (description what/when, length and tags, skill name, ALL-CAPS emphasis, reasoning-in-reply asks, think-less lines, standing verify orders, "if in doubt" over-prompting). `scripts/gate.sh` runs it on commit (when plugin markdown is staged), push and full. Findings on `HEAD` 53, now 0 over 256 files.

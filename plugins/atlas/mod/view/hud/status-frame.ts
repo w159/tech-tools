@@ -305,7 +305,7 @@ export const RUN_AXIS_MIN_SECS = 60;
 export function statusRunsChart(kit: Kit, h: Health, rows: number): Run[][] {
   const { on, dim, red, sp, row, ribbon, metaText, k, ascii, g } = kit;
   const runs = runsOf(h);
-  if (!runs.length) return [ribbon('RUNS'), row([dim('no runs yet · a finished run adds a bar')])];
+  if (!runs.length) return [ribbon('RUNS'), row([dim(`idle · ${h.gates.checks.length} gates armed${h.upSecs === undefined ? '' : ` · up ${agoText(h.upSecs)}`}`)])];
   if (runs.length < 3) return [ribbon('RUNS', runsPrevLabel(runs) ? metaText(runsPrevLabel(runs)) : []), runListRow(kit, h)];
   rows = Math.max(1, Math.min(RUNS_CHART_MAX, rows));
   const ramp = ascii ? BLOCKS_ASCII : BLOCKS;

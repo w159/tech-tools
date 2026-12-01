@@ -117,7 +117,7 @@ function planRows(m: PanelModel, cap = Infinity): PanelLine[] {
   const ui = m.ui;
   const todos = m.todos.map(doubted);
   const total = todos.length;
-  if (!total) return [head(m, 'PLAN', [], [r('  no tasks yet', 'muted')])];
+  if (!total) return [head(m, 'PLAN', [], [r(`  idle${m.health ? ` · ${m.health.gates.checks.length} gates armed` : ''}`, 'muted')])];
   const done = todos.filter((t) => t.state === 'done').length;
   const running = todos.filter((t) => t.state === 'running').length;
   const U = usable(m);
@@ -178,7 +178,7 @@ function teamDetail(m: PanelModel, wk: PanelWorker): PanelLine[] {
 }
 function teamRows(m: PanelModel, cap = Infinity): PanelLine[] {
   const ws = workersByTask(m); // one stable order, by task then dispatch: the SUBAGENTS table's own (a worker keeps its row whatever its state)
-  if (!ws.length) return [head(m, 'TEAM', [], [r('  no agents yet', 'muted')])];
+  if (!ws.length) return [head(m, 'TEAM', [], [r('  idle', 'muted')])];
   const shown = ws.slice(0, Math.max(1, cap));
   const more = ws.length - shown.length;
   return [head(m, 'TEAM', [], tallyRuns(m, ws)), ...shown.flatMap((x) => [teamRow(m, x), ...teamDetail(m, x)]), ...(more > 0 ? [row(m, [r(`+${more} more`, 'dim')], [], undefined, 2)] : [])];

@@ -1,0 +1,108 @@
+versions                        0s
+prompt-lessons                  0s
+attribution                     0s
+root-pytest                    15s
+telemetry-node                  0s
+bun-omp-mod                    66s
+bun test v1.4.4 (38afee6c8)
+
+omp/gen-agents.test.ts:
+60 | 	expect(model).toEqual(modelPatternsFor(name));
+61 | 	expect(model).toEqual(expectedModelChain(name, source));
+62 | 	expect(fm.spawns).toBe("none");
+63 | 	// The brief must also tell the worker it cannot dispatch.
+64 | 	expect(generatedContent).toContain("## You do not dispatch");
+65 | 	expect(generatedContent.endsWith(ompBody(body)) || generatedContent.endsWith(ompBody(body) + "\n")).toBe(true);
+                                                                                                          ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at expectAgentMatches (/home/user/tech-tools/plugins/atlas/omp/gen-agents.test.ts:65:102)
+      at <anonymous> (/home/user/tech-tools/plugins/atlas/omp/gen-agents.test.ts:73:56)
+(fail) every Claude agent has an omp counterpart with the mapped thinkingLevel, role, and body [4.29ms]
+89 | });
+90 | 
+91 | test("re-running the generator produces no diff against the committed output", () => {
+92 | 	const before: Record<string, string> = generatedAgents();
+93 | 	const { written } = generateAgents({ agentsDir, outDir });
+94 | 	expect(written).toEqual([]);
+                      ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   "docs-curator.md",
++ ]
+
+- Expected  - 1
++ Received  + 3
+
+      at <anonymous> (/home/user/tech-tools/plugins/atlas/omp/gen-agents.test.ts:94:18)
+(fail) re-running the generator produces no diff against the committed output [45.97ms]
+
+mod/view/live-shapes-truth.test.ts:
+94 | 
+95 | describe('C5: plain words and one count', () => {
+96 |   test('f0017: the route tab with no plan says `idle` once on the todo row', () => {
+97 |     const rows = bodyLines(panelWorld('route', 150, mocha, { todos: [], workers: [], rows: 40 })).map((l) => lineText(l));
+98 |     expect(rows.join('\n')).not.toContain('no tasks yet');
+99 |     expect(rows.filter((l) => /^\s*todo\s+idle/.test(l)).length).toBe(1);
+                                                                      ^
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 0
+
+      at <anonymous> (/home/user/tech-tools/plugins/atlas/mod/view/live-shapes-truth.test.ts:99:66)
+(fail) C5: plain words and one count > f0017: the route tab with no plan says `idle` once on the todo row [0.93ms]
+
+mod/view/panel/panel-layout.test.ts:
+88 |     expect(text).not.toContain('(no state)');
+89 |   });
+90 |   test('an empty board and nobody running is the design empty state', () => {
+91 |     const text = rows('route', 120, { todos: [], workers: [], gates: [] }).join('\n');
+92 |     expect(text).not.toContain('no tasks yet');
+93 |     expect(text).toMatch(/todo\s+idle/);
+                      ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /todo\s+idle/
+Received: "  ◆ ATLAS   atlas-board-mod\n\n  health    status    gates    channel  2\n ──────────━━━━━━━━────────────────────────────────────────────────────────────────────────────────────────────────────\n PHASE                                                                                                             idle\n\n ●─────────────◉─────────────○─────────────○\n plan          research      build         verify\n\n PLAN  idle\n\n TEAM  no agents yet"
+
+      at <anonymous> (/home/user/tech-tools/plugins/atlas/mod/view/panel/panel-layout.test.ts:93:18)
+(fail) route tab (the status tab) > an empty board and nobody running is the design empty state [1.30ms]
+
+mod/view/panel/pane/sidebar.golden.test.ts:
+ 6 | 
+ 7 | const rows = (k: string): string[] => goldenText(k).split('\n');
+ 8 | 
+ 9 | describe('sidebar golden', () => {
+10 |   test('serialized trees match the fixture', () => {
+11 |     expect(serializeGolden()).toBe(GOLDEN);
+                                   ^
+error: expect(received).toBe(expected)
+
+@@ -580,3 +580,3 @@
+           "backgroundColor": "#181825",
+-          "children": "  no tasks yet"
++          "children": "  idle"
+          }
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/home/user/tech-tools/plugins/atlas/mod/view/panel/pane/sidebar.golden.test.ts:11:31)
+(fail) sidebar golden > serialized trees match the fixture [34.69ms]
+
+ 4790 pass
+ 35 skip
+ 5 fail
+ 76982 expect() calls
+Ran 4830 tests across 301 files. [65.17s]
+gate: step 'bun-omp-mod' failed (exit 1)
+
+real	1m20.949s
+user	1m14.138s
+sys	0m9.874s

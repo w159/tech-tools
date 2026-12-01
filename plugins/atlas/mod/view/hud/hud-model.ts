@@ -50,7 +50,7 @@ export type SurfaceOpts = {
   motion?: MotionCtx | undefined;
   /** The snapshot clock in epoch ms: a done row that completed within LINGER_MS of it ranks with running rows when the plan folds. */
   now?: number | undefined;
-  /** The run's fixed shape (slot.ts): an empty block still draws its closed box with one quiet row (`no tasks yet`, `none running yet`), so the HUD has one shape from the first working frame to idle. */
+  /** The run's fixed shape (slot.ts): an empty block still draws its closed box with one quiet row (`idle`), so the HUD has one shape from the first working frame to idle. */
   reserve?: boolean | undefined;
   /** Wave 42: the live health summary (`● gates 4/4 · ctx 18%`): an empty reserved box says what will appear and this, never an empty-looking box. Absent: the old quiet words. */
   healthLine?: string | undefined;

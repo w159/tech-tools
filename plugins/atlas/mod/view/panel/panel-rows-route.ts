@@ -51,7 +51,7 @@ function gatesRow(m: PanelModel): PanelLine | null {
 function todoCount(m: PanelModel): PanelLine {
   const done = m.todos.filter((t) => t.state === 'done').length;
   const total = m.todos.length;
-  if (!total) return line([label('todo', m.cols), r('no tasks yet', 'muted')]);
+  if (!total) return line([label('todo', m.cols), r(`idle${m.health ? ` · ${m.health.gates.checks.length} gates armed` : ''}`, 'muted')]);
   const g = m.cols >= 40 ? [...todoMeter(done, total, m.ui), r(' ')] : []; // the HUD's own meter (8 cells, ok green; atlas-ui todoMeter), never the `████░░` gauge
   return line([label('todo', m.cols), ...g, r(planFigure(done, total, m.todos.filter((t) => t.word === RETURNED).length))]);
 }
@@ -196,8 +196,8 @@ function routeSummary(m: PanelModel): PanelLine[] {
   const gates = gatesRow(m);
   if (gates) rows.push(gates);
   rows.push(...agentsRows(m));
-  if (!m.todos.length) rows.push(todoCount(m)); // `todo  no tasks yet`; with a plan its figure is the plan header's meter below
-  if (!m.todos.length && !m.workers.length) { rows.push(BLANK, ...indentedHint(m, 'add one with /todo add')); return rows; } // the `todo` row above already says `no tasks yet`
+  if (!m.todos.length) rows.push(todoCount(m)); // `todo  idle`; with a plan its figure is the plan header's meter below
+  if (!m.todos.length && !m.workers.length) { rows.push(BLANK, ...indentedHint(m, 'add one with /todo add')); return rows; } // the `todo` row above already says `idle`
   // Wave 34 (critique 33: the plan rows repeated the HUD's own, and disagreed with it): the route tab is the run's phases, the entered ones green. The plan lives in the HUD above the prompt and on the board tab.
   rows.push(BLANK, line(fitRuns([r(`${' '.repeat(GRID_LEAD)}timeline`, 'muted', { bold: true })], m.cols)), ...phaseChain(m));
   return rows;
@@ -263,7 +263,7 @@ function routeBodyFull(m: PanelModel): PanelLine[] {
     const running = listed.length ? [] : team.filter((w) => w.state === 'running');
     const nameW = Math.min(nameCap(m.cols), Math.max(...running.map((w) => cells(nameOf(w))), 1));
     if (running.length) rows.push(BLANK, ...running.slice(0, bodyRows(m, rows.length)).map((w) => line(gridRow({ cols: m.cols, ui: m.ui, mark: stateMark('running', m, w.name), name: { t: nameOf(w) }, nameW, detail: { t: lastFit(w, m.cols - (GRID_LEAD + nameW) - 1) } }))));
-    else if (!m.workers.length) rows.push(BLANK, ...indentedHint(m, 'add one with /todo add')); // the `todo` row above already says `no tasks yet`
+    else if (!m.workers.length) rows.push(BLANK, ...indentedHint(m, 'add one with /todo add')); // the `todo` row above already says `idle`
     return rows;
   }
   // Agents that work but hold no plan row (the plan rows carry no owner while the agents are host-spawned): a group under the plan names them, in the HUD Subagents state words.
@@ -431,7 +431,7 @@ function statusBody(m: PanelModel): PanelLine[] {
   const nG = gs.length;
   const total = (): number => phase.length + 1 + 1 + Math.max(1, nA) + (ws.length > nA ? 1 : 0) + 1 + 1 + Math.max(1, nG) + 1 + 1 + Math.max(1, nE) + 1 + 1;
   while (total() > room && (nE > 0 || nA > 1)) { if (nE > 0) nE--; else nA--; }
-  const agents = ws.length ? statusAgentRows(m, ws.slice(0, nA)) : [dimLine(m, 'no agents yet')];
+  const agents = ws.length ? statusAgentRows(m, ws.slice(0, nA)) : [dimLine(m, 'idle')];
   const gates = nG ? statusGateRows(m, gs) : [dimLine(m, 'no gates reported yet')];
   const events = nE > 0 ? statusEventRows(m, nE) : [dimLine(m, statusEventCount(m) ? 'events fold on a short pane' : 'no events yet')];
   return [

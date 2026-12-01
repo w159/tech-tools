@@ -1,0 +1,11 @@
+$ python3 -m pytest -q -p no:cacheprovider test_tripwire_friction_2026_12_01.py   (unchanged tripwire/prompt_optimizer code)
+F...F.FFF...                                                             [100%]
+FAILED test_tripwire_friction_2026_12_01.py::ReadOnlyRouteTest::test_read_only_multi_seat_is_parallel_in_process
+  AssertionError: 'spawn-team' unexpectedly found in '[atlas-orchestrate] ... Route audit/high -> explorer x3 ... Next: python3 ".../atlas_mux.py" spawn-team --class audit --effort high ...'
+FAILED test_tripwire_friction_2026_12_01.py::ReadOnlyShellTest::test_read_only_list
+  AssertionError: False is not true : jq .a data.json
+FAILED test_tripwire_friction_2026_12_01.py::EditDenyReasonTest::test_big_scope_names_the_scope_not_the_other_reasons
+FAILED test_tripwire_friction_2026_12_01.py::EditDenyReasonTest::test_env_off_names_only_the_switch
+FAILED test_tripwire_friction_2026_12_01.py::EditDenyReasonTest::test_no_scope_names_only_that_reason_and_the_real_fix
+  (deny text listed all three reasons: "a team or crew was launched, no scope is resolved, or ATLAS_INLINE_SIMPLE is off")
+5 failed, 7 passed in 1.15s

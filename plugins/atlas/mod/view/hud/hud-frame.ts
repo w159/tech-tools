@@ -215,7 +215,7 @@ function todoTitle(rows: readonly TodoRow[], o: SurfaceOpts, flatTop: boolean): 
 }
 
 export function todoBox(rows: readonly TodoRow[], o: SurfaceOpts, b: BlockOpts): Run[][] {
-  if (rows.length === 0) return o.reserve ? emptyBox(o, 'TODO', o.healthLine ? 'plan rows appear here' : 'no tasks yet') : [];
+  if (rows.length === 0) return o.reserve ? emptyBox(o, 'TODO', 'idle') : [];
   const { ui, cols } = o;
   const flatTop = b.close === false || b.cap === 0; // a title alone has no box to close
   const top = todoTitle(rows, o, flatTop);
@@ -385,7 +385,7 @@ export function listedAgents(rows: readonly AgentRow[], merged = false): AgentRo
 export function agentBox(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpts): Run[][] {
   const { ui, cols } = o;
   const all = listedAgents(rows, b.queued === false);
-  if (all.length === 0) return o.reserve ? emptyBox(o, 'SUBAGENTS', o.healthLine ? 'agents appear here' : 'none running yet') : [];
+  if (all.length === 0) return o.reserve ? emptyBox(o, 'SUBAGENTS', 'idle') : [];
   const flatTop = b.close === false || b.cap === 0; // a title alone has no box to close
   const top = boxTop(cols, 'SUBAGENTS', [agentCounts(all, ui, false), agentCounts(all, ui, true)], ui, flatTop);
   if (b.cap === 0) return [top];

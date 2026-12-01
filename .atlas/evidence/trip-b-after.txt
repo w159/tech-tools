@@ -1,0 +1,8 @@
+$ python3 -m pytest -q -p no:cacheprovider test_prompt_optimizer.py test_dispatch_tripwire.py test_dispatch_tripwire_wrapped.py test_fix_simple_inline.py test_tripwire_window.py test_audit2_gates.py test_tripwire_friction_2026_12_01.py
+594 passed, 62 subtests passed in 73.68s (0:01:13)
+
+$ python3 -m pytest -q -p no:cacheprovider test_atlas_contract.py test_tripwire_friction_2026_12_01.py
+2 failed, 141 passed, 3 skipped   (both failures are other slices: scripts/test_atlas_roadmap.py lacks `import _test_isolation`; docs say a stale count of non-test scripts)
+
+Undefined-name detector on HEAD (git show, 572 tracked paths under hooks+scripts): {} ; on a tempdir copy of dispatch_tripwire_core.py + `_undefined_helper_xyz()` call:
+[('_undefined_helper_xyz', '_injected')]

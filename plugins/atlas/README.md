@@ -209,6 +209,11 @@ blocks, it names the letters:
 |        |                                                  | s      | 2+ in-process working dispatches in a run, no tmux team or crew (with tmux on PATH the tripwire routes each one) |
 |        |                                                  | v      | done claim contradicted by this turn's tool results (records findings by default; blocks only with `ATLAS_DONE_CLAIM=block`) |
 
+(h) and (q) look only at this run's ROADMAP items and worker branches. A reply that
+ends in a question to the user, or carries a `DECISION NEEDED:` line, yields instead of
+being blocked on h, i, j or q. The (h) fix is `scripts/atlas_roadmap.py reconcile`, which
+moves done ROADMAP items to the CHANGELOG.
+
 The gate checks the work itself before it asks for paperwork. When (a), (b),
 (g), (k), (m) or (o) would block, it re-runs the session's last plain test
 command (`pytest`, `npm test`, `go test`, `cargo test`, `make test` and the like,

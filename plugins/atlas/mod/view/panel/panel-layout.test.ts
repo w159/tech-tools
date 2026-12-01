@@ -89,8 +89,10 @@ describe('route tab (the status tab)', () => {
   });
   test('an empty board and nobody running is the design empty state', () => {
     const text = rows('route', 120, { todos: [], workers: [], gates: [] }).join('\n');
-    expect(text).toContain('no tasks yet');
-    expect(text).toContain('no agents yet');
+    expect(text).not.toContain('no tasks yet');
+    expect(text).toMatch(/PLAN\s+idle/);
+    expect(text).toMatch(/TEAM\s+idle/);
+    expect(text).not.toContain('no agents yet');
   });
   test('an open task row shows its evidence line', () => {
     const done = { id: 'd1', label: 'wire it', state: 'done' as const, evidence: 'tests green' };
@@ -146,7 +148,7 @@ describe('the TEAM section lists the subagents by name and state', () => {
     }
   });
   test('nobody dispatched is the design empty state', () => {
-    expect(rows('team', 80, { workers: [] }).join('\n')).toContain('no agents yet');
+    expect(rows('team', 80, { workers: [] }).join('\n')).toMatch(/TEAM\s+idle/);
     expect(rows('team', 37, { workers: [] }).every((l) => cells(l) <= 37)).toBe(true);
   });
   test('rows are pressable and select the worker', () => {
