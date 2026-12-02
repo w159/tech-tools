@@ -14,7 +14,7 @@ enforces three hard gates before reporting a verdict.
 
 **Elicitation:** if discovery cannot settle the target unambiguously - multiple runnable
 apps in the repo, an already-running instance vs a fresh boot, prod-like vs local URL -
-ask ONE AskUserQuestion naming the real candidates before the swarm launches. Fold in a
+ask ONE AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) naming the real candidates before the swarm launches. Fold in a
 tier question (full swarm - recommended pre-release - vs smoke-tier persona walk) when
 the ask did not fix it. Everything the live app can reveal (routes, forms, stack) is
 discovered by the cartographer phase instead of asked, because the repo answers it more reliably.

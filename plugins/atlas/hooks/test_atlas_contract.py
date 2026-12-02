@@ -1841,6 +1841,55 @@ class DecisionsAreBlockingContract(unittest.TestCase):
         self.assertIn("AskUserQuestion", text[decision_at : decision_at + 800])
 
 
+class DeniedToolFallbackContract(unittest.TestCase):
+    """A user may deny AskUserQuestion, ScheduleWakeup/CronCreate, Workflow or
+    SendMessage in their Claude settings; a bare deny removes the tool from the
+    model's context. Every instruction that leans on one names a fallback."""
+
+    @staticmethod
+    def _body(path):
+        text = path.read_text(encoding="utf-8")
+        if text.startswith("---"):
+            end = text.find("\n---", 3)
+            if end != -1:
+                text = text[end + 4 :]
+        return text
+
+    def _read(self, rel):
+        return self._body(PLUGIN_ROOT / rel)
+
+    def test_askuserquestion_mentions_carry_a_decision_needed_fallback(self):
+        missing = []
+        for sub in ("skills", "references", "output-styles", "agents"):
+            for path in sorted((PLUGIN_ROOT / sub).rglob("*.md")):
+                body = self._body(path)
+                if "AskUserQuestion" in body and "DECISION NEEDED" not in body:
+                    missing.append(str(path.relative_to(PLUGIN_ROOT)))
+        self.assertEqual(missing, [])
+
+    def test_loop_library_names_an_in_turn_fallback(self):
+        text = self._read("skills/atlas-orchestrate/references/loop-library.md")
+        self.assertTrue("ScheduleWakeup" in text or "cannot schedule" in text)
+        self.assertIn("in the current turn", text)
+        self.assertIn("Never claim a timer", text)
+
+    def test_workflow_paths_name_the_tmux_fallback(self):
+        text = self._read("skills/atlas-orchestrate/references/workflow-template.md")
+        self.assertIn("spawn-team", text)
+        self.assertIn("disableWorkflows", text)
+        self.assertIn("spawn-team", self._read("skills/atlas-orchestrate/references/the-loop.md"))
+
+    def test_sendmessage_mentions_name_the_board_note(self):
+        for rel in (
+            "references/agent-common.md",
+            "agents/runner.md",
+            "skills/atlas-orchestrate/references/subagent-kit.md",
+        ):
+            text = self._read(rel)
+            at = text.index("SendMessage")
+            self.assertIn("atlas_todo.py note", text[max(0, at - 700) : at + 900], rel)
+
+
 class TodoBoardContract(unittest.TestCase):
     """The durable todo board: one JSON file per project, three writers
     (TodoWrite mirror, orchestrator CLI, subagent claims), and the dashboard

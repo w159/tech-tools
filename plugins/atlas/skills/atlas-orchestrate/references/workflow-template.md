@@ -14,6 +14,8 @@ A Workflow script is a plain JavaScript (not TypeScript) file. The engine author
 the Workflow tool executes it. Copy this skeleton, fill in the phase titles and agent
 prompts, delete the shapes you do not need.
 
+If the Workflow tool is absent (`disableWorkflows`), run the same fan-out/verify shape as a tmux team (`atlas_mux.py spawn-team`, `wait`, `reap`) or `atlas_crew.py run`. The shapes below map one to one: a wave is a `spawn-team`, the verify pass is a second team.
+
 ## Rules before you start
 
 - The `meta` block must be a PURE object literal - no variables, no template literals,

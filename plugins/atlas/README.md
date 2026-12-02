@@ -188,6 +188,35 @@ other rules state the condition or the ask, and no rule uses ALL-CAPS emphasis.
 regression; see
 [2026-11-30_atlas-armada-prompting-lessons.md](../../docs/audits/2026-11-30_atlas-armada-prompting-lessons.md).
 
+### Global Claude settings check (17.48.0)
+
+Atlas expects some tools to be denied and some features to be off in your
+global Claude Code settings (`~/.claude/settings.json`, or
+`$CLAUDE_CONFIG_DIR/settings.json`). `contracts/claude-global-settings.json`
+lists them; edit that file to change what Atlas enforces.
+
+- `permissions.deny`: EnterPlanMode, ExitPlanMode, DesignSync, NotebookEdit,
+  SendMessage, PushNotification, RemoteTrigger, ReportFindings, ScheduleWakeup,
+  AskUserQuestion, CronCreate, CronDelete, CronList.
+- Flags set to `true`: disableBundledSkills, disableWorkflows,
+  disableRemoteControl, disableClaudeAiConnectors, disableArtifact
+  (documented as deprecated in favour of `enableArtifact`).
+
+`python3 scripts/atlas_claude_settings.py check` exits 0 when the settings match,
+1 on drift and 2 on an error. `ensure` merges: it appends missing list entries,
+sets the flags, keeps every other key and its order, writes a timestamped backup
+first, writes atomically (through symlinks), refuses invalid JSON and is
+idempotent; `--dry-run` shows the change without writing. `atlas_doctor.py --fix`
+(and `/atlas:atlas-setup` repair `--fix`) runs `ensure`; the doctor shows a
+`claude-settings` row. SessionStart reports drift only; `ATLAS_CLAUDE_SETTINGS=off`
+silences it.
+
+When a tool is denied, skills use a fallback: AskUserQuestion denied puts
+`DECISION NEEDED:` at the top of the reply and ends the turn; ScheduleWakeup or
+Cron denied (or no `/loop`) means iterating in the turn or handing you the
+`/loop` line; disableWorkflows means a tmux team (`spawn-team`); SendMessage
+denied means a board note plus the final report.
+
 ### The contract as a guardrail loop (17.47.0)
 
 The Stop gate's rules live in one table, `rules` in

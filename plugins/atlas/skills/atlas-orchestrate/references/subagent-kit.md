@@ -114,7 +114,8 @@ For how to slice work into stages and when to fan out at all, see `multi-stage-p
   hits a genuinely user-owned decision (destructive action, scope fork, missing
   credential) STOPS and returns a `DECISION NEEDED: <question + options>` line in its
   report instead of guessing. The orchestrator collects these and asks the user itself
-  via AskUserQuestion - batching related decisions into one round where possible.
+  via AskUserQuestion - batching related decisions into one round where possible
+  (denied or absent: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn).
 
 ## Companion agents (this skill's core squad)
 
@@ -245,7 +246,7 @@ effort/model tier and guardrails.
   sibling by roster name (Claude Code: `SendMessage`; on omp: `write` to
   `agent://<name>`) - one exchange, then move on; never wait twice on the
   same sibling.
-- Quick coordination goes by `SendMessage`; durable state goes on the board:
+- Quick coordination goes by `SendMessage` (denied: skip it; the board note below and the final report are the transport); durable state goes on the board:
     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_todo.py" note --owner <name> [--to <name-or-all>] [--item <id>] "<text>"
 - The sibling roster is a snapshot taken when you start [harness fact, unverified here]: a sibling spawned after
   you is not on it. Missing an expected sibling -> read `atlas_todo.py notes`
@@ -297,7 +298,7 @@ SessionStart.
   `atlas_todo.py report --owner <Name>` (needs a `STATUS:` line; see "Claim before work").
 - claude-bg workers have no run-worker wrapper: the brief itself carries the note command,
   and - only when the lead exports `ATLAS_LEAD_AGENT` (its lead session name) - a best-effort
-  native wake: send the same report text via `SendMessage` to that session right after
+  native wake: send the same report text via `SendMessage` (skip when denied) to that session right after
   posting the note (no retries; skip when unset or the session is not listed). The board
   note is the transport of record.
 - The lead needs nothing beyond `atlas_todo.py notes --channel <its lead subchannel>`; no

@@ -66,6 +66,8 @@ export function ompBody(body: string): string {
 		.replace(/\bmcp__cmux-browser__[a-z_]+/g, name => translateToolNames(name, map))
 		.replace(/SendMessage that sibling by name/g, "`write agent://<name>` to that sibling")
 		.replace(/On Claude Code use SendMessage to the lead by name\. On omp use `write`/g, "Use `write`")
+		.replace(/On Claude Code use SendMessage to the lead by name; if SendMessage is denied, post [^\n]*?\(the board note and final report are the transport\)\. On omp use `write`/g, "Use `write`")
+		.replace(/\(SendMessage on Claude Code; if it is denied, skip it and post `atlas_todo\.py note --owner <name>` plus your final report instead, (`write agent:\/\/<name>`) on omp;/g, "($1;")
 		.replace(/the ToolSearch call above exists/g, "the tool commands above exist")
 		.replace(/Load deferred\/MCP tool schemas \(`ToolSearch`\) before calling them([.,])/g, "Run `<tool> --help` for its schema before the first call$1")
 		.replace(/Load deferred\/MCP tool schemas before calling them\*\* \(`ToolSearch` to fetch the schema\)/g, "Run `<tool> --help` for its schema before the first call**")

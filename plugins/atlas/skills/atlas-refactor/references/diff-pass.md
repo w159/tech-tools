@@ -24,7 +24,7 @@ Resolve the simplification scope in this order; user-named scope is authoritativ
 3. Staged and unstaged changes (`git diff HEAD`).
 4. Outside git or no diff: files the user named or that were edited earlier in this conversation.
 
-If none of these yields a non-empty scope, ask ONE AskUserQuestion (what to simplify) rather than guessing.
+If none of these yields a non-empty scope, ask ONE AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) (what to simplify) rather than guessing.
 
 **Preflight - kind of change, never size.** Drop documentation, generated or vendored files, dependencies and lockfiles, and mechanical-only churn from the scope; for mixed scopes keep only the code. Explicit small scopes still run. If nothing substantive human-authored remains, report that there is nothing to simplify and stop - no reviewers.
 

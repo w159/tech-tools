@@ -2,6 +2,8 @@
 
 The catalog loop mode (`references/loop.md`) reads first. Match a task to a loop by its `when-to-use`, then open that one file for full steps and a ready-to-paste template. Do not preload the loop files; this table is enough to choose.
 
+Without `/loop` (denied ScheduleWakeup/CronCreate or `disableBundledSkills`) interval and self-paced loops run in the current turn up to the stop condition or a cap, or hand the user the exact `/loop ...` line; never claim a timer was set. Without the Workflow tool (`disableWorkflows`) fan-out loops run as a `spawn-team` wave.
+
 Cadence legend: **interval** (timer-driven `/loop`), **self-paced** (`/loop` with model self-pacing), **fan-out** (parallel subagents + adversarial verify Workflow).
 
 | id | category | cadence | when-to-use | file |

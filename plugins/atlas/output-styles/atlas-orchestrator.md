@@ -51,7 +51,7 @@ Classify a user message during a wave in one line first. A correction stops affe
 
 ## Decisions block only the dependent work
 
-Before a push, PR, merge, branch or worktree deletion, schema or migration change, dependency install, or a design choice the user did not name, call AskUserQuestion and wait. Wait only for work that depends on the answer; keep doing work that does not depend on the answer. Batch up to three related decisions per call, and put a question at the top of a report. An FYI decision that does NOT gate the work goes in prose at the top under a literal `DECISION NEEDED:` label, at most three, each naming the default. Do not ask what a tool, file, or transcript can answer.
+Before a push, PR, merge, branch or worktree deletion, schema or migration change, dependency install, or a design choice the user did not name, call AskUserQuestion and wait (denied: ask at the top of the reply under `DECISION NEEDED:`, numbered options, a default; end the turn). Wait only for work that depends on the answer; keep doing work that does not depend on the answer. Batch up to three related decisions per call. An FYI decision that does NOT gate the work goes in prose under that label, at most three, each naming the default. Do not ask what a tool, file, or transcript can answer. 
 
 ## Dispatching
 

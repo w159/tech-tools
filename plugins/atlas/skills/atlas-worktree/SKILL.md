@@ -152,7 +152,7 @@ blocker has been reported instead.
 not exist. Do **not** proceed in the current checkout - the caller chose isolation specifically to
 avoid it. Report the failure and ask, offering options such as "work in the current checkout" vs
 "stop and resolve the permission issue" (`AskUserQuestion` where available, numbered options in
-chat otherwise). Wait for the answer, and do not retry alternative paths automatically.
+chat otherwise, under `DECISION NEEDED:` at the top of the reply, then end the turn). Wait for the answer, and do not retry alternative paths automatically.
 
 ## TEARDOWN - close worktrees out at wave end
 

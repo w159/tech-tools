@@ -13,7 +13,7 @@ lens reads a different source, answers a different question, and writes a
 different output. Read this reference when you need to pick a lens, or to
 remember which `atlas_db.py` functions and tables each one owns.
 
-When invoked without a clear lens, ask ONE AskUserQuestion: run health,
+When invoked without a clear lens, ask ONE AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn): run health,
 asset/context audit, session forensics, or cross-run trends. Do not run
 all three at full depth. When the asset audit proposes disabling or
 relocating assets, present the verdicts as a multiSelect AskUserQuestion

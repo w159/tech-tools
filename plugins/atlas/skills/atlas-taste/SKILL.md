@@ -26,7 +26,7 @@ Builds and enforces the project's own design system. atlas-taste ships no palett
 ## Core law
 
 1. Every visual decision comes from `docs/standards/design-system.md` and its token file.
-2. When a decision is absent, ask the user with AskUserQuestion (batch up to 3 questions per call), then record the answer and its date in the standard's Decision log. Do not choose a palette, font, icon set, radius, density or voice yourself or offer your own taste as a default, because these are the user's decisions.
+2. When a decision is absent, ask the user with AskUserQuestion (batch up to 3 questions per call; denied: `DECISION NEEDED:` at the top of the reply, then end the turn), then record the answer and its date in the standard's Decision log. Do not choose a palette, font, icon set, radius, density or voice yourself or offer your own taste as a default, because these are the user's decisions.
 3. Ask the user before importing a library the project does not already use.
 4. A value that is not a token is added to the token file first (after asking), then used. Do not edit `allow_raw_values_in` to hide a finding, because that turns the check off instead of fixing the value.
 

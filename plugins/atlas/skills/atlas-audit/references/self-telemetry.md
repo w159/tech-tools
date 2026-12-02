@@ -16,7 +16,7 @@ skill reads those signals, surfaces the run's health scores, and proposes
 improvements that carry explicit baselines and targets -- no qualitative-only
 entries accepted.
 
-**Elicitation:** when invoked without a clear lens, ask ONE AskUserQuestion - run
+**Elicitation:** when invoked without a clear lens, ask ONE AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) - run
 health (recommended after an orchestration run), asset/context audit, session
 forensics, or cross-run trends - instead of guessing or running all three at full
 depth. When the asset audit proposes disabling/relocating assets, present the verdicts

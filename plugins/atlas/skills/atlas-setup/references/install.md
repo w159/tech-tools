@@ -18,7 +18,7 @@ The full canonical project structure this mode configures against is defined onc
 in `atlas-orchestrate/references/docs-ssot.md` ("## Tooling activation"); that file is the
 structure authority for anything install.md scaffolds or verifies.
 
-**Elicitation:** consent decisions go through the **AskUserQuestion tool**, not prose
+**Elicitation:** consent decisions go through the **AskUserQuestion tool** (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn), not prose
 offers the user must parse. Recommend-then-confirm means: present the install shortlist
 (skills/plugins/MCP) as one multiSelect question with recommended items first; when
 docs/ lacks the SSOT scaffold, ask one question - seed full scaffold (recommended),

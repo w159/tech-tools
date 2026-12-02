@@ -1143,6 +1143,47 @@ def _claude_settings_path():
     )
 
 
+def claude_settings_check():
+    """Warn row: the global Claude settings carry what contracts/claude-global-settings.json wants. Fail-open."""
+    row = {"check": "claude-settings", "ok": True, "detail": "", "severity": "warn"}
+    try:
+        import atlas_claude_settings as acs
+
+        r = acs.check(_claude_settings_path())
+        row["ok"] = r["status"] == "ok"
+        if r["status"] == "invalid":
+            row["detail"] = f"{r['error']} - fix the JSON by hand, then run atlas_doctor.py --fix"
+        elif not row["ok"]:
+            row["detail"] = f"{r['path']}: {acs.summary(r)} - run atlas_doctor.py --fix"
+        else:
+            row["detail"] = f"{r['path']} has every Atlas setting"
+    except Exception as e:  # noqa: BLE001 -- a settings problem never breaks doctor
+        row.update(ok=True, detail=f"claude-settings check skipped: {e}")
+        import atlas_faults
+
+        atlas_faults.record("atlas_doctor", e)
+    return row
+
+
+def fix_claude_settings():
+    """`atlas_doctor.py --fix` half: merge the wanted settings (backup first, other keys kept). Returns FIX lines."""
+    try:
+        import atlas_claude_settings as acs
+
+        r = acs.ensure(_claude_settings_path())
+        if r["status"] == "invalid":
+            return [f"claude-settings SKIP: {r['error']}"]
+        lines = [f"claude-settings: {c}" for c in r["changes"]]
+        if r["backup"]:
+            lines.append(f"claude-settings: backup {r['backup']}")
+        return lines
+    except Exception as e:  # noqa: BLE001
+        import atlas_faults
+
+        atlas_faults.record("atlas_doctor", e)
+        return []
+
+
 def _display_plugin_root(plugin_root=None):
     return plugin_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -2160,6 +2201,7 @@ def run_checks(plugin_name="atlas"):
         version,
     )
     results.extend(display_checks(plugin_name=plugin_name, version=version))
+    results.append(claude_settings_check())
     return results, ctx
 
 
@@ -5161,6 +5203,10 @@ def main(argv=None):
             print(f"FIX: {line}")
         results = [r for r in results if not r["check"].startswith("display-")]
         results += display_checks(plugin_name=args.plugin)  # VERIFY the display fixes
+        for line in fix_claude_settings():
+            print(f"FIX: {line}")
+        results = [r for r in results if r["check"] != "claude-settings"]
+        results.append(claude_settings_check())  # VERIFY the settings merge
         fix_layout_all(_project_dir())
 
     if not args.hook:

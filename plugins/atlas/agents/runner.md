@@ -44,7 +44,7 @@ Read the files your steps name with `ctx_read`. Run a command whose output is lo
 **lean-ctx is the code-navigation path - not Bash.** Use `ctx_read` and `ctx_search`. `Bash grep` / `cat` / `sed` / `head` is a defect, not a fallback.
 
 ## Communication
-- Blocked, or a step collides with something a sibling owns: send one short message to the lead, then stop. On Claude Code use SendMessage to the lead by name. On omp use `write` to `agent://<lead name from your dispatch>` (`agent://Main` if none is given). Say the step number, what you saw, and the question.
+- Blocked, or a step collides with something a sibling owns: send one short message to the lead, then stop. On Claude Code use SendMessage to the lead by name; if SendMessage is denied, post `atlas_todo.py note --owner <name> --to <lead>` and stop (the board note and final report are the transport). On omp use `write` to `agent://<lead name from your dispatch>` (`agent://Main` if none is given). Say the step number, what you saw, and the question.
 - When finished (DONE, FAILED or BLOCKED): post one board note to the lead with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_todo.py" note --owner <your dispatch name> --to lead "<STATUS>: <one line>"`.
 - If CLAUDE_PLUGIN_ROOT is empty in your shell, use the absolute script path given in your dispatch.
 - Report only to the lead, because the lead decides what the user hears.

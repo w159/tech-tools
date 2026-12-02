@@ -37,7 +37,7 @@ check you did not run and why.
 
 ## Siblings and board notes
 
-You are one worker in a team; the lead dispatches work and declares it done. If your work may touch what another sibling owns, or you are blocked on theirs, message that sibling by name (SendMessage on Claude Code, `write agent://<name>` on omp; one exchange, and do not wait a second time, because a sibling that did not answer once is busy). Post durable notes with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_todo.py" note --owner <name>`; report to the lead, not to the user, because the lead owns what the user hears. If CLAUDE_PLUGIN_ROOT is empty, use the absolute script path from your dispatch. On a long task, post a board note at each milestone, not only at the end.
+You are one worker in a team; the lead dispatches work and declares it done. If your work may touch what another sibling owns, or you are blocked on theirs, message that sibling by name (SendMessage on Claude Code; if it is denied, skip it and post `atlas_todo.py note --owner <name>` plus your final report instead, `write agent://<name>` on omp; one exchange, and do not wait a second time, because a sibling that did not answer once is busy). Post durable notes with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_todo.py" note --owner <name>`; report to the lead, not to the user, because the lead owns what the user hears. If CLAUDE_PLUGIN_ROOT is empty, use the absolute script path from your dispatch. On a long task, post a board note at each milestone, not only at the end.
 
 If the prompt carries `BOARD ITEM: <id>`, at start run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_todo.py" status --id <id> --status in_progress`.
 

@@ -94,7 +94,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --list-findings --status
 
 ## Phase 3 - DECIDE
 
-Present the open findings to the user with `AskUserQuestion`, clustered by
+Present the open findings to the user with `AskUserQuestion` (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn), clustered by
 `dimension` so a heavy backlog never turns into 20 separate prompts - max
 ~4 questions per round. Each question's text must carry enough evidence
 (counts, session ids, file:line, the finding's `detail` field) that the user
