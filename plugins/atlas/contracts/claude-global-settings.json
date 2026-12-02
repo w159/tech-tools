@@ -1,0 +1,27 @@
+{
+  "description": "Settings Atlas keeps in the user's global Claude Code settings (~/.claude/settings.json, or $CLAUDE_CONFIG_DIR/settings.json). `desired` is merged in: each list entry is added when absent (existing entries and their order stay), each scalar is set to the value here, every other key in the file is left alone. Edit `desired` to change what Atlas checks for; scripts/atlas_claude_settings.py reads it on every run.",
+  "desired": {
+    "permissions": {
+      "deny": [
+        "EnterPlanMode",
+        "ExitPlanMode",
+        "DesignSync",
+        "NotebookEdit",
+        "SendMessage",
+        "PushNotification",
+        "RemoteTrigger",
+        "ReportFindings",
+        "ScheduleWakeup",
+        "AskUserQuestion",
+        "CronCreate",
+        "CronDelete",
+        "CronList"
+      ]
+    },
+    "disableBundledSkills": true,
+    "disableWorkflows": true,
+    "disableRemoteControl": true,
+    "disableClaudeAiConnectors": true,
+    "disableArtifact": true
+  }
+}

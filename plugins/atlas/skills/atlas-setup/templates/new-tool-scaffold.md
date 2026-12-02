@@ -34,7 +34,7 @@ recommended: true | false
 - `context_cost` is rough and comparative. The point is to let the user
   weigh idle cost against value, not to produce an exact number.
 - `recommended: true` only for the top entries. The shortlist is a
-  multiSelect AskUserQuestion with recommended items first; everything
+  multiSelect AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) with recommended items first; everything
   else is `recommended: false` and presented unranked.
 
 ## Example

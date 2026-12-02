@@ -50,7 +50,7 @@ fi
 
 Bounded-question discipline mirrors `plugins/atlas/skills/atlas-prompt/SKILL.md` Step 1, tightened to CE's one-question rule:
 
-1. **One blocking question per turn.** AskUserQuestion (or numbered choices where the tool is absent), 2-4 concrete options with your recommended option first, plus "Other" for free text.
+1. **One blocking question per turn.** AskUserQuestion (or, where it is denied or absent, numbered choices under `DECISION NEEDED:` at the top of the reply, then end the turn), 2-4 concrete options with your recommended option first, plus "Other" for free text.
 2. **Only questions discovery cannot answer.** Repository facts come from grounding, not the user. Before each question, check: could the explorer dispatch, a read, or an existing plan answer this? If yes, answer it yourself and state the finding.
 3. **Broad to narrow.** Order: goal/actor ("what outcome counts as success, for whom") -> scope ("what's in bounds, what must not change") -> shape/design forks ("which of these behaviors matters") -> acceptance ("how will we know it works"). Only ask questions whose answer changes the requirements.
 4. **No second speculative round.** When a blocking gap no longer exists, STOP questioning. Whatever is still unknown becomes an explicit assumption in the artifact. (Atlas-prompt allows at most one round of up to three questions; brainstorm may take several single-question turns, but each must still be blocking - convenience questions are prohibited.)

@@ -4,6 +4,17 @@ Load from atlas-orchestrate when the matching trigger fires. Content is authorit
 
 Laws, decision gate, visible plan, steering
 
+## Contents
+
+- [The laws (procedural - each has a threshold and a counter)](#the-laws-procedural---each-has-a-threshold-and-a-counter)
+- [The decision gate (mechanical - run this FIRST, every task)](#the-decision-gate-mechanical---run-this-first-every-task)
+- [The visible plan (TodoWrite is not optional)](#the-visible-plan-todowrite-is-not-optional)
+- [Steering mid-run: classify, then act](#steering-mid-run-classify-then-act)
+- [Completion gate: contract-visibility conditions (n) status header, (o) phased todo, (p) colony channel, (s) team gate](#completion-gate-contract-visibility-conditions-n-status-header-o-phased-todo-p-colony-channel-s-team-gate)
+- [Team waits and brief size](#team-waits-and-brief-size)
+- [omp agent guard](#omp-agent-guard)
+- [Solo mode: what it does not relax](#solo-mode-what-it-does-not-relax)
+
 ## The laws (procedural - each has a threshold and a counter)
 
 1. **Delegate execution unless the task is simple.** A simple task is done inline: the resolved scope has one working seat or effort `low`, no team or crew was launched in the run, and `ATLAS_INLINE_SIMPLE` is not `off` (`_simple_task` in `hooks/dispatch_tripwire_core.py`). In every other run, discovery, every code edit, all bulk testing, and durable docs/ writes go to subagents; you write only ephemeral orchestration artifacts (see above). `ATLAS_MODE=solo` is the explicit opt-in for small direct changes. Outside those two paths, a quick fix still goes to a dispatched agent, because the completion gate checks for a delegated, verified change.
@@ -72,7 +83,7 @@ guessing wrong is expensive. Classify it in one line before you do anything else
 | **A process change** | "use more subagents", "run these in parallel", "be less verbose" | Change how you work for the rest of the run, not what you are building. Restate the new rule in one line so it is on the record, then apply it to the very next wave. |
 
 If the message is genuinely ambiguous between "correction" and "new scope", that is
-a decision, and decisions go to `AskUserQuestion` - not to a guess.
+a decision, and decisions go to `AskUserQuestion` - not to a guess. If it is denied or absent, put the question at the top of the reply under `DECISION NEEDED:` (numbered options, default named, at most three) and end the turn.
 
 
 ## Completion gate: contract-visibility conditions (n) status header, (o) phased todo, (p) colony channel, (s) team gate
@@ -97,3 +108,7 @@ Related switches: `ATLAS_GATE=off` disables the whole gate; `ATLAS_GATE_REPORT=o
 ## omp agent guard
 
 On omp, `omp/agent-guard.ts` blocks a subagent's file-editing tools when the matching Claude tool is in that agent's `disallowedTools` (read from `agents/<name>.md`; mapping in `contracts/tool-names.json` -> `agentGuard`). `write` is blocked only for non-`scheme://` paths, so `xd://`, `agent://` and `local://` writes still work. **Writes made through the `bash` tool (`sed -i`, `tee`, `>` redirects) are NOT covered**: omp has no per-agent shell policy, so the guard narrows the file-editing tools and is not a sandbox. It does not block the lead, because the lead owns the run; `ATLAS_TRIPWIRE_HARD=off` disables it.
+
+## Solo mode: what it does not relax
+
+**What it does NOT relax**: the DELIVERABLE/spec gate (`REQUIRED_SPEC_BLOCKS`), verification evidence itself - (a) evidence capture and (b) the verified findings entry are still required for shipped code - and every other delta gate letter ((a)-(l), (n)-(p)). Solo removes the *dispatch ceremony*, not the *proof of work*: run the test and stamp the finding.

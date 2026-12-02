@@ -132,7 +132,7 @@ Rules the pattern encodes:
 
 - Put the file where the project's existing structure puts components
   (see `docs/standards/design-system.md`). If the project has no
-  convention, ask the user with AskUserQuestion before choosing a layout.
+  convention, ask the user with AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) before choosing a layout.
 - Vendored primitive directories (for example a generated UI-kit
   directory) are not edited directly. Wrap and extend.
 

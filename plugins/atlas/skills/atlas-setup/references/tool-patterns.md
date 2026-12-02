@@ -47,7 +47,7 @@ build the ranked shortlist. Each shortlist entry states:
 - the exact install command
 - the context cost (rough: skill < plugin < MCP)
 
-Present the shortlist as one multiSelect AskUserQuestion with
+Present the shortlist as one multiSelect AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) with
 recommended items first. Install only what the user picks.
 
 ## The config schema

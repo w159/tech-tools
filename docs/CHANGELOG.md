@@ -1,5 +1,13 @@
 # Changelog
 
+## atlas 17.48.0 -- a check for the global Claude settings and fallbacks for denied tools
+- Added, `scripts/atlas_claude_settings.py` and `contracts/claude-global-settings.json`: `check` (exit 0, 1 or 2) and `ensure` (merge, timestamped backup, atomic write, refuses invalid JSON, idempotent, `--dry-run`) for the `permissions.deny` entries and `disable*` flags in the user's global Claude Code settings. Edit the data file to change what Atlas enforces.
+- Added, SessionStart reports drift (report only; `ATLAS_CLAUDE_SETTINGS=off` silences it) and adds an "Atlas fallbacks" line when those tools are denied. `atlas_doctor.py --fix` applies the merge; the doctor has a `claude-settings` warn row.
+- Changed, fallbacks for denied tools in skills, output style, references and agents: `DECISION NEEDED:` for AskUserQuestion, in-turn iteration or a `/loop` line for ScheduleWakeup and Cron, a tmux team for disableWorkflows, a board note plus the final report for SendMessage.
+- Note: DesignSync has no entry in the Claude Code docs; `disableArtifact` is documented as deprecated in favour of `enableArtifact`.
+- Fixed, before release: `ensure` no longer crashes on null `permissions` or `deny`, no longer overwrites a concurrent write (bytes re-compared before the replace), removes a backup when nothing was written, refuses a read-only file and NaN. The omp agent generator rewrites the new SendMessage fallback; `laws-and-gates.md` gets a `## Contents` list.
+- Audit: `docs/audits/2026-12-02_atlas-17.48.0-claude-settings.md`.
+
 ## atlas 17.47.0 -- the operating contract becomes a guardrail loop that learns from its own blocks
 - Added, `contracts/operating-contract.json` `rules`: the Stop gate's rules in one table (name, label, fix, lesson, door). The gate and the gates tab read it; a contract test pins one entry per letter the gate can emit.
 - Fixed, Stop gate (m): an allowed Stop records the accepted working tree, so code the gate accepted on one prompt is not blocked again on the next. A new inline edit still blocks.
@@ -18,7 +26,7 @@
 - Changed, mods: empty panels say `idle` plus live info (`PLAN  idle · 4 gates armed`, `TEAM  idle`, `◌ idle · up 12m ▸ details`) instead of `no tasks yet` / `none running yet` / `no runs yet` / `no agents yet`.
 - Fixed, tests: `mod/design/paint-cost.test.ts` bound raised from 100 ms to 500 ms; it failed at 110 and 112 ms while the gate ran suites in parallel, and 500 ms is still 12x under the uncached ~6000 ms.
 - Added, `scripts/replay_friction.py` and its test: a rerunnable before/after replay of scripted sessions through the real hooks. f0b5cab vs 17.46.0, two runs identical: Stop blocks 27 to 12, tripwire denials 9 to 6, injected hook tokens 6146 to 3891, hook wall time 9283 ms to 6730 ms; all four control scenarios still block.
-- Audit: `docs/audits/2026-12-01-atlas-17.46.0-friction-regressions.md`.
+- Audit: `docs/audits/2026-12-01_atlas-17.46.0-friction-regressions.md`.
 
 ## atlas 17.45.0, armada 2.6.0 -- prompts follow the current Claude prompting guides; repo clutter removed
 - Changed, atlas and armada prompts: every skill, agent and shared reference was checked against the Claude prompting guides (Fable 5.2, Opus 5/5.5, Sonnet 5.5, Haiku 5.5, Agent Skills). Hard rules give their reason, other rules state the condition or the ask, ALL-CAPS emphasis is gone, and every description says when to use it. Agents stop when the asked work passes a check that exercises it.

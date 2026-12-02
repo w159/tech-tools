@@ -4,7 +4,7 @@ Read `${CLAUDE_SKILL_DIR}/references/component-pattern.md` and follow the props,
 
 Build the single reusable component described in `$ARGUMENTS`, defining its contract first and proving every state renders.
 
-Inputs to read from `$ARGUMENTS`: the component (name and purpose), the props contract (props with types), and the backend contract it consumes (endpoints, payload shape, polling vs stream, cancel semantics). If a required input is missing or ambiguous, ask once for it with AskUserQuestion, then proceed.
+Inputs to read from `$ARGUMENTS`: the component (name and purpose), the props contract (props with types), and the backend contract it consumes (endpoints, payload shape, polling vs stream, cancel semantics). If a required input is missing or ambiguous, ask once for it with AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn), then proceed.
 
 ## Pre-flight
 - Read the existing component library structure and match its conventions (file layout, prop typing, token usage).

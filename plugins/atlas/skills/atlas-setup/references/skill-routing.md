@@ -27,7 +27,7 @@ When the user describes a task:
 1. **Match keywords** against the routing table above.
 2. **If exactly one skill matches with high confidence**: activate it directly.
 3. **If two or more skills could handle it**: present the candidates as an
-   AskUserQuestion (one round, recommendation first, each with a one-line
+   AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) (one round, recommendation first, each with a one-line
    reason).
 4. **If no skill matches**: present the menu below and ask the user to pick.
 
