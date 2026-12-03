@@ -97,3 +97,9 @@ User correction (tech-tools): with stdin closed from the start (no `input`). It 
 Assumption to avoid (tech-tools): - **Cause:** when a wait ends, its `finally` deletes the team's waiter file without checking whose file it is. [noted 2026-11-25]
 §
 Assumption to avoid (tech-tools): - I assumed `panel-layout.test.ts:150` (the 'team' tab) goes through `status-tab.ts` `teamRows`.
+§
+Assumption to avoid (tech-tools): The commands I tried this session were all denied or never ran.
+§
+Assumption to avoid (tech-tools): - I didn't try another way to apply the patch, such as `git am`, `patch`, or copying files from the main tree.
+§
+Assumption to avoid (tech-tools): I didn't try to rebuild the file from scratch, because that would diverge from your uncommitted work.
