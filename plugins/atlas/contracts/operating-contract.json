@@ -35,6 +35,7 @@
     "q": { "name": "unmerged worker branches", "label": "Worker branches merged", "fix": "unmerged worker branches; verify each, then atlas_wt.py merge <agent>", "lesson": "Verify and merge worker branches (atlas_wt.py merge) before you stop." },
     "r": { "name": "done claimed with running agents or open todos", "label": "Done claimed early", "fix": "done claimed too early; change the header phase or finish the open work", "lesson": "Use the done phase only when no agent runs and no todo is open.", "stopOnly": true },
     "s": { "name": "in-process workers without a tmux team", "label": "Team gate", "fix": "in-process workers without a tmux team: run atlas_mux.py spawn-team, or set ATLAS_TEAM_GATE=off", "lesson": "Run 2+ working roles as a tmux team (atlas_mux.py spawn-team), not in-process.", "door": "PreToolUse dispatch_tripwire" },
+    "t": { "name": "test ratchet", "label": "Tests kept", "fix": "fewer tests pass than the accepted baseline; restore them, or run atlas_quality.py rebaseline if the drop is intended", "lesson": "End with at least as many passing tests as the accepted baseline for the same test command.", "stopOnly": true },
     "w": { "name": "running team unwatched", "label": "Running team watched", "fix": "a tmux team is running with no watcher; start a Monitor on atlas_mux.py wait --team <T>", "lesson": "When you leave a tmux team running, start a Monitor on atlas_mux.py wait before you stop.", "stopOnly": true }
   },
   "switches": {
