@@ -1,5 +1,14 @@
 # Changelog
 
+## atlas 17.49.0 -- the run quality loop: measure every prompt, ratchet the tests, feed the result forward
+- Added, `scripts/atlas_quality.py`: each prompt is scored 0-100 at Stop from the transcript and a git working-tree snapshot (tests run, red runs, final result, untested code, gate blocks, wall time); rows in `.atlas/memory/quality.json`; `report`, `rebaseline`, `json` commands; `ATLAS_QUALITY=off`.
+- Added, contract rule `t` (test ratchet): the Stop gate blocks a run that ends with fewer passing tests than the accepted baseline for the same test command; the baseline only rises on an accepted green run.
+- Added, the next prompt gets at most 600 characters of measured facts (recent failing tests with their error line, untested code and the test command, the baseline); 0 bytes on a clean history.
+- Added, terminal line `atlas quality: this run N/100 (+d vs last run, best B)` on an accepted Stop, and `quality N (+d)` in the status line.
+- Fixed, before release: code changed through Bash (`printf >>`, `sed -i`) was not counted; found in a live run, fixed with the git snapshot. A command echoed in a (t) reason is clipped to 80 characters.
+- Measured live (3 prompts, 3 runs per arm, same fixture): prompt 3 scored 100 in 3 of 3 runs with the loop and 60 in 3 of 3 runs with memory reset; the loop runs ran the tests, the reset runs did not. Cost about $0.004 more per prompt.
+- Docs: `docs/architecture/quality-loop.md`. Audit: `docs/audits/2026-12-03_atlas-17.49.0-quality-loop.md`.
+
 ## atlas 17.48.0 -- a check for the global Claude settings and fallbacks for denied tools
 - Added, `scripts/atlas_claude_settings.py` and `contracts/claude-global-settings.json`: `check` (exit 0, 1 or 2) and `ensure` (merge, timestamped backup, atomic write, refuses invalid JSON, idempotent, `--dry-run`) for the `permissions.deny` entries and `disable*` flags in the user's global Claude Code settings. Edit the data file to change what Atlas enforces.
 - Added, SessionStart reports drift (report only; `ATLAS_CLAUDE_SETTINGS=off` silences it) and adds an "Atlas fallbacks" line when those tools are denied. `atlas_doctor.py --fix` applies the merge; the doctor has a `claude-settings` warn row.

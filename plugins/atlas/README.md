@@ -188,6 +188,29 @@ other rules state the condition or the ask, and no rule uses ALL-CAPS emphasis.
 regression; see
 [2026-11-30_atlas-armada-prompting-lessons.md](../../docs/audits/2026-11-30_atlas-armada-prompting-lessons.md).
 
+### Run quality loop (17.49.0)
+
+Atlas measures every prompt's work from the session transcript and the git
+working tree, with no model call (`scripts/atlas_quality.py`):
+
+- **Score** 0-100 per prompt: minus 40 for changed code with no test run, minus
+  40 for a red final run, minus 10 per earlier red run and per gate block,
+  minus 30 when the ratchet fired. Code changed through Edit, Write or Bash
+  (`sed -i`, `printf >>`) all counts.
+- **Ratchet**: the passing-test count per test command only rises. A Stop that
+  ends with fewer passing tests than the accepted baseline is blocked with
+  contract rule `t`; `atlas_quality.py rebaseline --root .` accepts an
+  intended drop.
+- **Feed**: the next prompt gets at most 600 characters of measured facts
+  (tests that failed recently with their error line, code left untested and
+  the test command, the baseline). A clean history adds nothing.
+- **Visible**: the Stop prints `atlas quality: this run 90/100 (+30 vs last
+  run) | ...`; the status line shows `quality 90 (+30)`;
+  `atlas_quality.py report --root .` prints the trend.
+
+Store: `.atlas/memory/quality.json`. Off: `ATLAS_QUALITY=off`. Design:
+`docs/architecture/quality-loop.md`.
+
 ### Global Claude settings check (17.48.0)
 
 Atlas expects some tools to be denied and some features to be off in your

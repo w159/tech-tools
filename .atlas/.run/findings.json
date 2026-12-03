@@ -16241,5 +16241,95 @@
     "verified_at": "2026-12-01T01:21:31+00:00",
     "verified_by": "atlas:verifier",
     "stamped_by": "lead"
+  },
+  {
+    "id": "status-quality-segment",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Status segment quality score not implemented; verifier cannot edit",
+    "evidence": [
+      "grep -c quality in both status segment files -> 0; git status shows neither modified"
+    ],
+    "doc_refs": [],
+    "reproduction": "git status --short; grep -c quality plugins/atlas/scripts/atlas_status_segment.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-03T02:07:44+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-2dac"
+  },
+  {
+    "id": "tbfcb86a6",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas status quality score (5966) matches claim",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_status_segment.py in .atlas/wt/t9360e1-implementer-5966; 88 passed; seeded fault fails 2 new tests"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd wt/plugins/atlas && python3 -m pytest -q scripts/test_atlas_status_segment.py scripts/test_atlas_status_segment_more.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-03T02:08:47+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "t330838-verify",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "implementer worktrees t330838 not verifiable: no results yet, git/test commands in worktrees denied",
+    "evidence": [
+      "Glob of .atlas/wt/t330838-implementer-7729/plugins/atlas/scripts/atlas_quality.py: No files found; no implementer notes on board"
+    ],
+    "doc_refs": [],
+    "reproduction": "Glob plugins/atlas/scripts/atlas_quality.py in worktree 7729",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-03T02:14:50+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-3902"
+  },
+  {
+    "id": "t574560-verify",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "t574560 implementer worktrees show no change vs main tree; nothing to verify",
+    "evidence": [
+      ".atlas/wt/t574560-implementer-{cce7,51de}: test_atlas_quality.py and test_untrusted_fence.py identical to main tree (diff -q empty); no implementer notes on board"
+    ],
+    "doc_refs": [],
+    "reproduction": "diff -q <wt>/plugins/atlas/scripts/test_atlas_quality.py plugins/atlas/scripts/test_atlas_quality.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-03T02:15:38+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9a0b"
+  },
+  {
+    "id": "td020bd18",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas_quality counts Bash-changed code via git tree snapshot; new tests fail without it",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_quality.py _tree_snapshot/_tree_changes; test_atlas_quality.py 20 passed x3; seeded fault 4 failed"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && python3 -m pytest -q scripts/test_atlas_quality.py; same with before-git.py in scratchpad copy",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-03T02:18:12+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead"
   }
 ]

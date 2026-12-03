@@ -64,6 +64,8 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-03 | td020bd18 | verified | atlas_quality counts Bash-changed code via git tree snapshot; new tests fail without it | [2026-12-03_td020bd18.md](2026-12-03_td020bd18.md) |
+| 2026-12-03 | tbfcb86a6 | verified | atlas status quality score (5966) matches claim | [2026-12-03_tbfcb86a6.md](2026-12-03_tbfcb86a6.md) |
 | 2026-12-01 | TRIP-1201 | verified | Tripwire read-only shell not counted; read-only classes in-process | [2026-12-01_trip-1201.md](2026-12-01_trip-1201.md) |
 | 2026-12-01 | t688eb889 | verified | paint-cost timing failure is a load-dependent flake, not caused by diff | [2026-12-01_t688eb889.md](2026-12-01_t688eb889.md) |
 | 2026-12-01 | ROADMAP-1201 | verified | atlas_roadmap.py reconcile moves done items | [2026-12-01_roadmap-1201.md](2026-12-01_roadmap-1201.md) |
