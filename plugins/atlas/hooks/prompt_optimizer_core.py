@@ -1492,6 +1492,30 @@ def contract_lessons(data: dict) -> dict:
         return {}
 
 
+def quality_feed(data: dict) -> dict:
+    """The run quality loop's feed half (scripts/atlas_quality.py): mark this prompt's
+    start and inject facts measured in the project's recent runs (recurring failing
+    tests, an untested change, the test baseline). {} when off, outside an atlas
+    project, or on any error."""
+    session = str(data.get("session_id") or "").strip()
+    if not session:
+        return {}
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+        import atlas_quality
+        import atlas_scope
+
+        from docs_drift import find_root
+
+        cwd = Path(str(data.get("cwd") or os.getcwd()))
+        root = find_root(cwd) or Path(atlas_scope.project_root(str(cwd)))  # the Stop gate's root rule
+        if not (root / ".atlas" / ".run").is_dir():
+            return {}
+        return atlas_quality.feed(root, session)
+    except Exception:  # noqa: BLE001 -- a measurement never blocks a prompt
+        return {}
+
+
 def _contract_notice(learned: dict) -> str:
     """One terminal line the first time a session is reminded, and when a rule graduates."""
     parts = []
@@ -1627,7 +1651,10 @@ def main() -> int:
     learned = contract_lessons(data)
     if learned.get("context"):
         frames.append(learned["context"])
-    notice = _contract_notice(learned)
+    quality = quality_feed(data)
+    if quality.get("context"):
+        frames.append(quality["context"])
+    notice = " | ".join(x for x in (_contract_notice(learned), quality.get("system") or "") if x)
     if frames or notice:
         emit_context(*frames, system_message=notice)
     if optimized:

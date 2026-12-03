@@ -232,6 +232,22 @@ def refresh_gates(root, session, home):
     _prune_caches(home, path)
 
 
+def _quality(path):
+    """(newest score, delta vs previous scored row, ok); never raises."""
+    d, ok = _read(path, dict)
+    runs = d.get("runs")
+    scores = [
+        r["score"]
+        for r in (runs if isinstance(runs, list) else [])
+        if isinstance(r, dict)
+        and isinstance(r.get("score"), int)
+        and not isinstance(r.get("score"), bool)
+    ]
+    if not scores:
+        return None, None, ok
+    return scores[-1], (scores[-1] - scores[-2] if len(scores) > 1 else None), ok
+
+
 def segment(root, now=None, session=None, home=None):
     """None when root has no .atlas; else the segment dict (cached 60 s)."""
     now = time.time() if now is None else now
@@ -244,7 +260,8 @@ def segment(root, now=None, session=None, home=None):
     session = session or todos.get("last_session_id")
     key = hashlib.sha256(("%s|%s" % (root, session)).encode()).hexdigest()[:12]
     cache = os.path.join(home, ".atlas", "status-segment-%s.json" % key)
-    sig = _sig(*files)
+    qpath = os.path.join(root, ".atlas", "memory", "quality.json")
+    sig = _sig(*files, qpath)
     c = _json(cache, {})
     if (
         now - float(c.get("at", 0)) < CACHE_S
@@ -291,6 +308,7 @@ def segment(root, now=None, session=None, home=None):
         if t
     ]
     state, detail = _scoring(home, now)
+    quality, quality_delta, ok_q = _quality(qpath)
     seg = dict(
         phase=phase,
         done=sum(1 for i in items if i.get("status") == "completed"),
@@ -300,8 +318,10 @@ def segment(root, now=None, session=None, home=None):
         last_verified_age_s=int(now - max(stamps)) if stamps else None,
         scoring=state,
         scoring_detail=detail,
+        quality=quality,
+        quality_delta=quality_delta,
     )
-    if ok_t and ok_c and ok_f:  # never cache a parse failure
+    if ok_t and ok_c and ok_f and ok_q:  # never cache a parse failure
         try:
             os.makedirs(os.path.dirname(cache), exist_ok=True)
             with open(cache, "w", encoding="utf-8") as f:
@@ -360,8 +380,17 @@ def render_text(seg, color=True):
         "%d live" % seg["live"],
         gates,
         "verified " + _age(seg["last_verified_age_s"]),
-        score,
     ]
+    q = seg.get("quality")
+    if q is not None:
+        d = seg.get("quality_delta")
+        parts.append(
+            c(
+                GREEN if q >= 80 else YELLOW if q >= 50 else RED,
+                "quality %d" % q + (" (%+d)" % d if d is not None else ""),
+            )
+        )
+    parts.append(score)
     return "atlas  " + (c(DIM, " · ") if color else " · ").join(parts)
 
 

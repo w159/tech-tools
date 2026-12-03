@@ -2333,6 +2333,8 @@ def main() -> int:
             )
             if _STOP.get("letters"):
                 _learn_contract(_STOP["session"], _STOP["cwd"], _STOP["letters"])
+            if not _STOP.get("quality_done"):
+                _measure_quality(_STOP["session"], _STOP["cwd"], _STOP.get("letters", []))
 
 
 def _learn_contract(session: str, cwd: Path, letters: list) -> None:
@@ -2345,6 +2347,60 @@ def _learn_contract(session: str, cwd: Path, letters: list) -> None:
         import atlas_lessons
 
         atlas_lessons.contract_blocked(root, session, letters)
+
+
+def _measure_quality(session: str, cwd: Path, letters: list) -> None:
+    """The quality loop's measure half for a Stop that did not accept the run
+    (a block, a yield, a silent in-flight pass): the prompt's row is updated,
+    the baseline is not raised. Fail-open (scripts/atlas_quality.py)."""
+    with contextlib.suppress(Exception):
+        root = _verdict_root(cwd)
+        if root is None or not (root / ".atlas" / ".run").is_dir():
+            return
+        import atlas_quality
+
+        atlas_quality.record_stop(
+            root, session, _STOP.get("transcript", ""), letters, False, ratchet=bool(_STOP.get("ratchet"))
+        )
+
+
+def _quality_ratchet_blocked(data: dict, root: Path, session: str, continuation: bool) -> bool:
+    """Rule (t), the test ratchet: block a Stop whose last run of a baselined test
+    command passes fewer tests than the project's accepted baseline. A reply that
+    asks the user something yields; the loop cap applies. True when it blocked."""
+    try:
+        import atlas_quality
+
+        reason = atlas_quality.ratchet_reason(root, session, str(data.get("transcript_path") or ""))
+    except Exception:  # noqa: BLE001 -- the ratchet fails open
+        return False
+    if not reason or _reply_awaits_user(data):
+        return False
+    _STOP["ratchet"] = True
+    count, exhausted = _block_loop_state(session, ["t"], continuation)
+    if exhausted:
+        _note_loop_allowed(count, ["t"])
+        return False
+    _record_gate_block(session, ["t"])
+    _STOP["letters"] = ["t"]
+    _record_analytics("gate.t.block")
+    notice = _block_loop_notice(count, ["t"])
+    _print_decision({"decision": "block", "reason": reason + ("\n" + notice if notice else "")})
+    return True
+
+
+def _quality_accept(data: dict, root: Path, session: str) -> str:
+    """The quality loop on an accepted Stop: record the row, raise the baseline
+    on a green final run, and return the one terminal line ("" when unscored)."""
+    _STOP["quality_done"] = True
+    with contextlib.suppress(Exception):
+        import atlas_quality
+
+        row = atlas_quality.record_stop(
+            root, session, str(data.get("transcript_path") or ""), [], True, ratchet=bool(_STOP.get("ratchet"))
+        )
+        return atlas_quality.stop_line(root, row)
+    return ""
 
 
 # Letters a green gate re-run (hooks/gate_rerun.py) satisfies; see evaluate().
@@ -2387,6 +2443,7 @@ def _main() -> int:
         _STOP.update(
             session=str(data.get("session_id") or ""),
             cwd=Path(data.get("cwd") or os.getcwd()),
+            transcript=str(data.get("transcript_path") or ""),
         )
         # The session circuit breaker. The breaker is a deliberate cap that
         # ends a runaway Stop loop: more than atlas_hook_guard.STOP_BURST_LIMIT
@@ -2461,9 +2518,14 @@ def _main() -> int:
                 if verify_reason:
                     _print_decision({"decision": "block", "reason": verify_reason})
                     return 0
+                if _quality_ratchet_blocked(data, root, session, continuation):
+                    return 0
                 _block_loop_reset(session)  # the cap counts consecutive blocks only
                 _record_pass()
                 _accept_ledger(root, session)
+                line = _quality_accept(data, root, session)
+                if line:
+                    _print_decision({"systemMessage": line})
             return 0  # only (m) applies to unflagged runs
         # (r) runs before the in-flight silence: a `done` header is a
         # completion claim even while agents run. Same loop cap as the rest.
@@ -2661,12 +2723,16 @@ def _main() -> int:
             if verify_reason:
                 _print_decision({"decision": "block", "reason": verify_reason})
                 return 0
+            if _quality_ratchet_blocked(data, root, session, continuation):
+                return 0
             fault_note = _faults_notice()
-            if fault_note:
-                print(json.dumps({"systemMessage": "atlas: " + fault_note}))
             _block_loop_reset(session, keep="" if _reply_has_header(data) else "n")
             _record_pass()
             _accept_ledger(root, session)
+            line = _quality_accept(data, root, session)
+            msg = " ".join(x for x in (("atlas: " + fault_note) if fault_note else "", line) if x)
+            if msg:
+                _print_decision({"systemMessage": msg})
             return 0
         if _reply_awaits_user(data) and _yield_to_user(failed) != failed:
             # The reply ends asking the user something; letters their answer
