@@ -81,12 +81,13 @@ describe('B2: at narrow widths the SUBAGENTS rows keep the name and NOW / RESULT
 });
 
 describe('B3: the SUBAGENTS block stays after a clean finish', () => {
-  test('three done agents, long after they ended: the block is still drawn (live-150-a4fad2f9-3/tab-team.png)', () => {
+  test('three done agents, long after they ended: the block is still drawn, the rows fold into the summary count (live-150-a4fad2f9-3/tab-team.png)', () => {
     const done = (n: string): HudAgent => ({ name: n, role: 'explorer', state: 'done', ui: 'done', model: 'haiku', since: NOW - 3_600_000, lastTool: 'Read' });
     const todos: TodoItem[] = [{ id: 'a', content: 'T1 read alpha.py (alpha-explorer)', status: 'completed', owner: 'alpha-explorer' } as unknown as TodoItem];
     const rows = hudLines({ todos, agents: ['alpha-explorer', 'beta-explorer', 'gamma-explorer'].map(done) }, { merge: false, cols: 150, maxRows: 30, ui, now: NOW }).map(runsString);
     expect(rows.some((r) => r.includes('SUBAGENTS'))).toBe(true);
-    expect(rows.filter((r) => /^[│▌] [✓◐◓◑◒] \w+-explorer\s+\S+\s+done/.test(r))).toHaveLength(3);
+    expect(rows.filter((r) => /^[│▌] [✓◐◓◑◒] \w+-explorer\s+\S+\s+done/.test(r))).toHaveLength(0); // finished an hour ago: past LINGER_MS, never its own row
+    expect(rows.some((r) => /^│ {2}✓ 3 done/.test(r)), rows.join('\n')).toBe(true); // the count rides the summary row
   });
 });
 

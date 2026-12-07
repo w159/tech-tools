@@ -139,6 +139,13 @@ CREATE TABLE IF NOT EXISTS turn_scores (
   confidence REAL, model TEXT, scored_at REAL, input_tokens INTEGER);
 CREATE UNIQUE INDEX IF NOT EXISTS ix_turn_scores_key ON turn_scores(session_id, message_uuid, judgment);
 CREATE INDEX IF NOT EXISTS ix_turn_scores_ts ON turn_scores(ts);
+
+-- Lookup indexes the dashboard, miners and prune scans were full-scanning.
+CREATE INDEX IF NOT EXISTS ix_events_run ON events(run_id);
+CREATE INDEX IF NOT EXISTS ix_runs_session_started ON runs(session_id, started_at);
+CREATE INDEX IF NOT EXISTS ix_messages_ts ON messages(ts);
+CREATE INDEX IF NOT EXISTS ix_dispatches_run ON dispatches(run_id);
+CREATE INDEX IF NOT EXISTS ix_tool_calls_ts ON tool_calls(ts);
 """
 
 
@@ -156,7 +163,7 @@ def db_path():
 # Bump when init() gains DDL or a migration. A DB whose PRAGMA user_version is
 # at least this skips all of it, so the per-tool-call hook pays one pragma read
 # instead of ~30 CREATE IF NOT EXISTS statements and a dozen failing ALTERs.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 5
 
 
 def connect(path=None):
@@ -202,6 +209,48 @@ def _migrate_wave_id_text(conn):
     )
 
 
+# (table, column, declaration) added after the table's first release. Fresh DBs
+# get them from SCHEMA. friction_events role/gate_letter/tool_name have no
+# DEFAULT, so pre-existing rows stay NULL.
+_ADDED_COLUMNS = (
+    ("runs", "kind", "TEXT DEFAULT 'orchestrator'"),
+    ("runs", "orchestrating", "INTEGER DEFAULT 0"),
+    ("runs", "used_worktrees", "INTEGER DEFAULT 0"),
+    ("session_logs", "agent", "TEXT DEFAULT 'claude'"),
+    ("tool_calls", "denied", "INTEGER DEFAULT 0"),
+    ("tool_calls", "error_snippet", "TEXT"),
+    ("improvements", "finding_id", "INTEGER"),
+    ("improvements", "metric", "TEXT"),
+    ("improvements", "baseline_value", "REAL"),
+    ("improvements", "target_value", "REAL"),
+    ("improvements", "measure_after_runs", "INTEGER"),
+    ("improvements", "remeasured_at", "REAL"),
+    ("improvements", "remeasured_value", "REAL"),
+    ("improvements", "verdict", "TEXT"),
+    ("findings", "fix_state", "TEXT DEFAULT 'none'"),
+    ("findings", "fix_branch", "TEXT"),
+    ("findings", "fix_worktree", "TEXT"),
+    ("findings", "fix_target", "TEXT"),
+    ("findings", "fix_log", "TEXT"),
+    ("findings", "fix_attempts", "INTEGER DEFAULT 0"),
+    ("findings", "fix_updated_at", "REAL"),
+    ("friction_events", "role", "TEXT"),
+    ("friction_events", "gate_letter", "TEXT"),
+    ("friction_events", "tool_name", "TEXT"),
+)
+
+
+def _add_column(conn, table, column, decl):
+    try:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+        conn.commit()
+    except sqlite3.OperationalError as exc:
+        # "duplicate column name" is the success path; anything else (e.g.
+        # "database is locked") must stop init before user_version is stamped.
+        if "duplicate column name" not in str(exc).lower():
+            raise
+
+
 def init(conn, backfill=True):
     """Create/migrate the schema. When PRAGMA user_version already matches, only
     the run-kind backfill can run (hooks that fire per tool call pass
@@ -212,96 +261,15 @@ def init(conn, backfill=True):
         return
     conn.executescript(SCHEMA)
     conn.commit()
-    # Idempotent migration: add kind column to pre-existing DBs. Fresh DBs
-    # already have it from the SCHEMA; the OperationalError is the success path
-    # for any DB initialized before this column was added.
-    try:
-        conn.execute("ALTER TABLE runs ADD COLUMN kind TEXT DEFAULT 'orchestrator'")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass  # column already present
-    try:
-        conn.execute("ALTER TABLE runs ADD COLUMN orchestrating INTEGER DEFAULT 0")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass  # column already present
-    # Idempotent migration: records whether this run dispatched an isolated
-    # writer, so the completion gate can demand worktree close-out WITHOUT
-    # firing on worktrees the user created themselves.
-    try:
-        conn.execute("ALTER TABLE runs ADD COLUMN used_worktrees INTEGER DEFAULT 0")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass  # column already present
-    # Idempotent migration: add the agent column to pre-existing DBs so the
-    # session_logs mirror can distinguish coding agents (claude, codex, ...).
-    # Fresh DBs already have it from the SCHEMA; the OperationalError is the
-    # success path for a DB initialized before this column existed. The DEFAULT
-    # 'claude' backfills every pre-existing row to the only agent ingested so far.
-    try:
-        conn.execute("ALTER TABLE session_logs ADD COLUMN agent TEXT DEFAULT 'claude'")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass  # column already present
-    # Idempotent migration: tool_calls.denied flags calls a hook/extension
-    # blocked (they never ran). Fresh DBs have it from the SCHEMA.
-    try:
-        conn.execute("ALTER TABLE tool_calls ADD COLUMN denied INTEGER DEFAULT 0")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass  # column already present
-    # Idempotent migration: tool_calls.error_snippet keeps the head of a failed
-    # call's result text so an error finding can name the failure, not just
-    # count it. Pre-existing rows stay NULL (their text was never stored).
-    try:
-        conn.execute("ALTER TABLE tool_calls ADD COLUMN error_snippet TEXT")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass  # column already present
-    # Idempotent migration: extend the pre-existing `improvements` table with
-    # finding-linkage and remeasure-tracking columns, additively. Existing rows
-    # (run_id, dimension, baseline, target, note) are untouched; ALTER TABLE
-    # ADD COLUMN only appends. The OperationalError is the success path once a
-    # column already exists.
-    for _col, _decl in (
-        ("finding_id", "INTEGER"),
-        ("metric", "TEXT"),
-        ("baseline_value", "REAL"),
-        ("target_value", "REAL"),
-        ("measure_after_runs", "INTEGER"),
-        ("remeasured_at", "REAL"),
-        ("remeasured_value", "REAL"),
-        ("verdict", "TEXT"),
-    ):
-        try:
-            conn.execute(f"ALTER TABLE improvements ADD COLUMN {_col} {_decl}")
-            conn.commit()
-        except sqlite3.OperationalError:
-            pass  # column already present
-    # Idempotent migration: self-fix state per finding (atlas_selffix.py).
-    for _col, _decl in (
-        ("fix_state", "TEXT DEFAULT 'none'"),
-        ("fix_branch", "TEXT"),
-        ("fix_worktree", "TEXT"),
-        ("fix_target", "TEXT"),
-        ("fix_log", "TEXT"),
-        ("fix_attempts", "INTEGER DEFAULT 0"),
-        ("fix_updated_at", "REAL"),
-    ):
-        try:
-            conn.execute(f"ALTER TABLE findings ADD COLUMN {_col} {_decl}")
-            conn.commit()
-        except sqlite3.OperationalError:
-            pass  # column already present
-    # Idempotent migration (v2): who/which gate/which tool a friction event
-    # belongs to. No DEFAULT, so pre-existing rows stay NULL.
-    for _col in ("role", "gate_letter", "tool_name"):
-        try:
-            conn.execute(f"ALTER TABLE friction_events ADD COLUMN {_col} TEXT")
-            conn.commit()
-        except sqlite3.OperationalError:
-            pass  # column already present
+    # Idempotent column migrations for DBs created before a column existed. Fresh
+    # DBs already have every column from SCHEMA. Only "duplicate column name" is
+    # the success path; any other error (a locked DB) propagates so user_version
+    # is never stamped over a half-applied migration.
+    for _table, _col, _decl in _ADDED_COLUMNS:
+        _add_column(conn, _table, _col, _decl)
     _migrate_wave_id_text(conn)
+    # the table rebuild above drops dispatches' indexes; recreate it
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_dispatches_run ON dispatches(run_id)")
     conn.execute(
         f"PRAGMA user_version={SCHEMA_VERSION}"
     )  # int literal: pragmas take no params
@@ -348,7 +316,23 @@ def backfill_run_kinds(conn, since=None):
     conn.commit()
 
 
-PRUNE_TABLES = ("messages", "tool_calls", "user_prompts", "turn_scores", "signals")
+# table -> its time column. Every unbounded table with a time column is here;
+# metrics (no time column; keyed by run) and findings (the user's triage ledger)
+# are kept. session_logs/ingest_files age on last activity, not session start.
+PRUNE_TABLES = {
+    "messages": "ts",
+    "tool_calls": "ts",
+    "user_prompts": "ts",
+    "turn_scores": "ts",
+    "signals": "ts",
+    "events": "ts",
+    "dispatches": "ts",
+    "friction_events": "ts",
+    "runs": "started_at",
+    "facets": "created_at",
+    "session_logs": "last_ingest_at",
+    "ingest_files": "updated_at",
+}
 PRUNE_BATCH = 20000
 
 
@@ -373,26 +357,26 @@ def prune_old(conn, days):
     cutoff = time.time() - days * 86400
     iso = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(cutoff))
     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    for t in PRUNE_TABLES:
+    for t, tcol in PRUNE_TABLES.items():
         if t not in have:
             continue
         cols = {r[1]: (r[2] or "").upper() for r in conn.execute("PRAGMA table_info(%s)" % t)}
-        if "ts" not in cols:
+        if tcol not in cols:
             continue
-        if cols["ts"] in ("TEXT", "VARCHAR", "DATETIME"):
+        if cols[tcol] in ("TEXT", "VARCHAR", "DATETIME"):
             cond = (
-                "CASE WHEN typeof(ts)='text' AND ts GLOB '[0-9][0-9][0-9][0-9]-*' "
-                "THEN ts < ? ELSE CAST(ts AS REAL) < ? END"
+                "CASE WHEN typeof(%s)='text' AND %s GLOB '[0-9][0-9][0-9][0-9]-*' "
+                "THEN %s < ? ELSE CAST(%s AS REAL) < ? END" % (tcol, tcol, tcol, tcol)
             )
             args = (iso, cutoff)
         else:
-            cond = "ts < ?"
+            cond = "%s < ?" % tcol
             args = (cutoff,)
         n = 0
         while True:
             cur = conn.execute(
                 "DELETE FROM %s WHERE rowid IN (SELECT rowid FROM %s "
-                "WHERE ts IS NOT NULL AND %s LIMIT %d)" % (t, t, cond, PRUNE_BATCH),
+                "WHERE %s IS NOT NULL AND %s LIMIT %d)" % (t, t, tcol, cond, PRUNE_BATCH),
                 args,
             )
             conn.commit()
@@ -660,11 +644,19 @@ def next_wave_id(conn, run_id, now=None):
     return f"w{n + 1}"
 
 
+def canonical_agent_type(agent_type):
+    """One spelling per role: claude reports `atlas:implementer`, omp reports
+    `implementer`. A leading `atlas:` is dropped; other plugin prefixes stay."""
+    t = (agent_type or "").strip()
+    return t[len("atlas:") :] if t.startswith("atlas:") else t
+
+
 def log_dispatch(conn, run_id, agent_type, model=None, wave_id=None):
     """Record one dispatch. A blank agent_type (an unnamed default Task) is
-    stored as DEFAULT_AGENT_TYPE, never ''. The model is stored as its alias
-    family (normalize_model)."""
-    agent_type = (agent_type or "").strip() or DEFAULT_AGENT_TYPE
+    stored as DEFAULT_AGENT_TYPE, never ''; `atlas:` is stripped
+    (canonical_agent_type). The model is stored as its alias family
+    (normalize_model)."""
+    agent_type = canonical_agent_type(agent_type) or DEFAULT_AGENT_TYPE
     conn.execute(
         "INSERT INTO dispatches(run_id,ts,agent_type,model,wave_id) VALUES(?,?,?,?,?)",
         (
@@ -840,31 +832,51 @@ def is_shipping_agent(agent_type):
     return t in {"general-purpose", "fork", "agent"}
 
 
+def _coverage_counts(agent_types):
+    """(implementers, verifiers) among agent_types (iterable of strings, one per
+    dispatch). Matching is case-insensitive on the canonical type:
+      implementer-class: contains 'implementer' (atlas:implementer and
+                         domain-prefixed specialists). Generalists (general-purpose,
+                         fork, Agent, Explore, Plan, ...) and read-only roles
+                         (explorer, planner, verifier, critics, docs-*) ship
+                         nothing the verifier gate can pair, so they stay out of
+                         the denominator.
+      verifier-class:    contains 'verifier' or 'validator'."""
+    impl = ver = 0
+    for a in agent_types:
+        t = canonical_agent_type(a).lower()
+        if "implementer" in t:
+            impl += 1
+        elif "verifier" in t or "validator" in t:
+            ver += 1
+    return impl, ver
+
+
 def _dispatch_coverage_counts(conn, run_id):
-    """Count implementer-type vs verifier-type dispatches for a run from the
+    """Implementer-class vs verifier-class dispatch counts for one run from the
     `dispatches` table, whose agent_type is recorded at dispatch time (the reliable
     source; tool_calls targets suffer a ~99% key-mismatch against real agent names).
-
-    Matching rule (case-insensitive on agent_type):
-      implementer-type: is_shipping_agent - contains 'implementer' (covers
-                        atlas:implementer and domain-prefixed specialists that
-                        ship changes) OR is exactly general-purpose/fork/Agent
-                        (generalist/bare types that also ship code).
-      verifier-type:    contains 'verifier' or 'validator' - covers atlas:verifier
-                        and secondary-expert-validator equivalents.
-    Read-only/analysis agent types (explorer, planner, docs-curator, Code
-    Reviewer, etc.) count as neither -- they ship nothing.
     Returns (implementers, verifiers)."""
-    rows = conn.execute(
-        "SELECT agent_type FROM dispatches WHERE run_id=?", (run_id,)
-    ).fetchall()
-    impl = sum(1 for (a,) in rows if is_shipping_agent(a))
-    ver = sum(
-        1
-        for (a,) in rows
-        if a and ("verifier" in a.lower() or "validator" in a.lower())
+    return _coverage_counts(
+        a
+        for (a,) in conn.execute(
+            "SELECT agent_type FROM dispatches WHERE run_id=?", (run_id,)
+        )
     )
-    return impl, ver
+
+
+def verifier_coverage(conn, runs_sql=None, args=()):
+    """THE verifier-coverage number: verifier-class dispatches / implementer-class
+    dispatches, pooled over the runs selected by `runs_sql` (a SELECT of run ids,
+    e.g. "SELECT id FROM runs WHERE ..."; None = every run), capped at 1.0.
+    None when there is no implementer-class dispatch (nothing shipped, coverage not
+    applicable). Computed from `dispatches` with the canonical agent_type, so rows
+    written before the `atlas:` prefix was stripped still count."""
+    where = " WHERE run_id IN (%s)" % runs_sql if runs_sql else ""
+    impl, ver = _coverage_counts(
+        a for (a,) in conn.execute("SELECT agent_type FROM dispatches" + where, args)
+    )
+    return min(1.0, ver / impl) if impl else None
 
 
 def run_started_at(conn, run_id):
@@ -883,9 +895,12 @@ def run_started_at(conn, run_id):
 def unpaired_implementer_dispatches(conn, run_id):
     """Implementer dispatches beyond the verifier dispatches available to check them
     for a run: max(0, implementers - verifiers). The completion gate consumes this to
-    flag shipping work that never got an independent verification pass. Uses the same
-    dispatches-table matching rule as verifier_coverage."""
-    impl, ver = _dispatch_coverage_counts(conn, run_id)
+    flag shipping work that never got an independent verification pass. Unlike the
+    coverage metric this still counts generalists (is_shipping_agent), so an
+    orchestrator cannot dodge the gate by dispatching general-purpose."""
+    rows = [a for (a,) in conn.execute("SELECT agent_type FROM dispatches WHERE run_id=?", (run_id,))]
+    impl = sum(1 for a in rows if is_shipping_agent(canonical_agent_type(a)))
+    _, ver = _coverage_counts(rows)
     return max(0, impl - ver)
 
 
@@ -976,7 +991,7 @@ def derive_run_metrics(conn, run_id, session_id, window_s=10.0):
         (session_id,),
     ).fetchone()[0]
     impl, ver = _dispatch_coverage_counts(conn, run_id)
-    coverage = min(1.0, ver / impl) if impl else None
+    coverage = min(1.0, ver / impl) if impl else None  # == verifier_coverage for one run
     ts = [
         r[0]
         for r in conn.execute(
@@ -1371,7 +1386,9 @@ def record_asset_verdicts(conn, project_id, assets):
         if a.get("verdict") == "keep":
             continue
         conn.execute(
-            "DELETE FROM asset_verdicts WHERE project_id=? AND kind=? AND key=? "
+            # IS, not =: register_project returns None for $HOME/temp roots, and
+            # `project_id=NULL` never matches, so those rows piled up unreplaced.
+            "DELETE FROM asset_verdicts WHERE project_id IS ? AND kind=? AND key=? "
             "AND applied=0 AND restored=0",
             (project_id, a["kind"], a["key"]),
         )
@@ -1558,9 +1575,21 @@ DENY_MARKERS = (
     # No verdict means the call never ran: a block, not a tool failure.
     "The server-side auto mode classifier gave no verdict",
     "fallow plugin gate: blocked",
+    # Claude Code's own pre-run permission checks: the command never ran.
+    "This command requires approval",
+    "This Bash command contains multiple operations. The following part",
+    "This command changes directory before running a version-control command",
+    "A variable in this command can't be checked before it runs",
+    "A variable in braces in this command can't be checked before it runs",
+    "Quoted text in this command can't be checked before it runs",
+    "A pipeline in this command can't be checked before it runs",
+    "Contains brace with quote character",
+    "Brace expansion",
 )
+# The bracket names the hook: "[command hook 2]:" or the hook's script path,
+# e.g. '["/x/fallow/1.3.4"/hooks/fallow-gate.sh]:'.
 _HOOK_ERROR_PREFIX = lre(
-    r"^\s*PreToolUse:\S+ hook error:\s*(?:\[command hook \d+\]:\s*)?"
+    r"^\s*PreToolUse:\S+ hook error:\s*(?:\[[^\]\n]*\]:\s*)?"
 )
 
 # error_snippet cap: long enough to carry a gate/exception reason, short enough
@@ -1790,7 +1819,7 @@ def refresh_session_aggregates(conn, session_id):
 def reset_session_rows(conn, session_id):
     """Drop a session's child rows so a from-scratch re-ingest is clean
     (used when a transcript was truncated/rewritten under the cursor)."""
-    for tbl in ("messages", "tool_calls", "user_prompts", "signals"):
+    for tbl in _SESSION_CHILD_TABLES:
         conn.execute(f"DELETE FROM {tbl} WHERE session_id=?", (session_id,))
     conn.commit()
 

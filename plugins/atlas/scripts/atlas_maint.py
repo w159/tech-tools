@@ -14,6 +14,7 @@ import stat
 import sqlite3
 import sys
 import time
+from typing import Any
 
 INTERVAL_S = 24 * 3600
 # Reclaim space automatically once the freelist is both big and a real share of the file.
@@ -120,7 +121,7 @@ def _denied_backfill_batched(conn, atlas_db):
         conn.commit()
 
 
-def _db_part(dry_run, vacuum, min_free_pages=None, min_free_ratio=None):
+def _db_part(dry_run, vacuum, min_free_pages=None, min_free_ratio=None) -> dict[str, Any]:
     min_free_pages = VACUUM_MIN_FREE_PAGES if min_free_pages is None else min_free_pages
     min_free_ratio = VACUUM_MIN_FREE_RATIO if min_free_ratio is None else min_free_ratio
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -131,7 +132,15 @@ def _db_part(dry_run, vacuum, min_free_pages=None, min_free_ratio=None):
     conn = atlas_db.connect()
     try:
         atlas_db.init(conn)
-        out = {"pruned": atlas_db.prune_old(conn, atlas_db.retention_days())}
+        out: dict[str, Any] = {"pruned": atlas_db.prune_old(conn, atlas_db.retention_days())}
+        # One-time, idempotent: facets written before the Stop hook learned to emit
+        # NULL carry fabricated 0s. message_count IS NULL marks a row never ingested.
+        out["facets_nulled"] = conn.execute(
+            "UPDATE facets SET edit_count=NULL, read_count=NULL, correction_count=NULL, "
+            "dispatch_count=NULL, gate_block_count=NULL WHERE message_count IS NULL AND "
+            "(edit_count=0 OR read_count=0 OR correction_count=0 OR dispatch_count=0 "
+            "OR gate_block_count=0)"
+        ).rowcount
         out["backfilled"] = _backfill_batched(conn)
         out["improvements_closed"] = atlas_db.close_unmeasurable_improvements(conn)
         conn.commit()
@@ -153,6 +162,27 @@ def _db_part(dry_run, vacuum, min_free_pages=None, min_free_ratio=None):
         return out
     finally:
         conn.close()
+
+
+def _record_fault(hook, exc):
+    """Make a detached run's failure visible in the fault log; never fails upkeep."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import atlas_faults
+
+        atlas_faults.record(hook, exc)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _prune_status_caches():
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import atlas_status_segment
+
+        return atlas_status_segment._prune_caches(None, atlas_dir=atlas_home())
+    except Exception:  # noqa: BLE001
+        return 0
 
 
 def _size(path):
@@ -250,7 +280,9 @@ def main(argv=None):
     try:
         now = time.time()
         stamp = load_stamp()
-        projects = stamp.get("projects") if isinstance(stamp.get("projects"), dict) else {}
+        projects = stamp.get("projects")
+        if not isinstance(projects, dict):
+            projects = {}
         stamp["projects"] = projects
         result = {"dry_run": args.dry_run}
         if args.force or due(stamp.get("db"), now):
@@ -260,8 +292,15 @@ def main(argv=None):
                     stamp["db"] = now
             except Exception as exc:  # noqa: BLE001
                 result["db"] = {"error": repr(exc)}
+                _record_fault("atlas_maint.db", exc)
         else:
             result["db"] = {"skipped": "fresh"}
+        if not args.dry_run:
+            result["caches_pruned"] = _prune_status_caches()
+            dead = [k for k in projects if not os.path.isdir(k)]
+            for k in dead:
+                del projects[k]
+            result["projects_dropped"] = len(dead)
         if args.project:
             key = os.path.realpath(args.project)
             if args.force or due(projects.get(key), now):

@@ -127,6 +127,12 @@ class SnippetMoreTest(unittest.TestCase):
         self.assertEqual(self._snip("a   b\n\n  MATCH   c.  z", "MATCH"), "a b MATCH c.")
 
 
+def _key_dict(keys):
+    out = si._key_json(keys)
+    assert out is not None
+    return json.loads(out)
+
+
 class KeysMoreTest(unittest.TestCase):
     def test_key_add_ignores_empty_and_records(self):
         k = {"m": [], "t": [], "full": False}
@@ -149,8 +155,8 @@ class KeysMoreTest(unittest.TestCase):
     def test_key_json(self):
         self.assertIsNone(si._key_json({"m": [], "t": [], "full": False}))
         self.assertIsNone(si._key_json({"m": ["a"], "t": [], "full": True}))
-        self.assertEqual(json.loads(si._key_json({"m": ["a"], "t": [], "full": False})), {"m": ["a"], "t": []})
-        self.assertEqual(json.loads(si._key_json({"m": [], "t": ["t"], "full": False})), {"m": [], "t": ["t"]})
+        self.assertEqual(_key_dict({"m": ["a"], "t": [], "full": False}), {"m": ["a"], "t": []})
+        self.assertEqual(_key_dict({"m": [], "t": ["t"], "full": False}), {"m": [], "t": ["t"]})
 
 
 class TranscriptFactsTest(Base):
@@ -495,7 +501,9 @@ class NormalizeAndEpochTest(unittest.TestCase):
     def test_normalize_edges(self):
         self.assertIsNone(si._normalize("  !!  "))
         self.assertEqual(si._normalize("Hello,   WORLD! 42"), "hello world 42")
-        self.assertEqual(len(si._normalize("a" * 300)), 120)
+        out = si._normalize("a" * 300)
+        assert out is not None
+        self.assertEqual(len(out), 120)
 
     def test_epoch_z_suffix_is_utc(self):
         self.assertEqual(si._epoch("1970-01-01T00:01:00Z"), 60.0)
@@ -572,6 +580,84 @@ class OmpSubagentHookIngestTest(Base):
         self.assertEqual(
             self._count("SELECT COUNT(*) FROM tool_calls WHERE session_id='lead-1' AND is_sidechain=0"), 1
         )
+
+
+class AuditBatch1IngestTest(Base):
+    """A-003, A-005, A-006, A-042, A-043 (audit 2026-12-07, batch 1)."""
+
+    def _one(self, sql, *args):
+        return self.conn.execute(sql, args).fetchone()[0]
+
+    def test_summarize_input_stays_valid_json_when_large(self):
+        for tinput in (
+            {"k%d" % i: "x" * 900 for i in range(12)},
+            {"a": "y" * 5000, "b": "z" * 5000, "c": "w" * 5000},
+            {"names": ["n" * 80] * 40},
+        ):
+            s, _ = si.summarize_input(tinput)
+            self.assertIsInstance(json.loads(s), dict)
+            self.assertLess(len(s), 1200)
+
+    def test_claude_sidechain_user_prompt_is_not_a_prompt(self):
+        sid = "sc-prompt"
+        side = json.loads(_msg("sp1", "user", "subagent brief text", sid=sid))
+        side["isSidechain"] = True
+        p = _w(
+            os.path.join(self.tmp, "sc.jsonl"),
+            [json.dumps(side), _msg("mp1", "user", "the real request", sid=sid)],
+        )
+        si.ingest_transcript(p, conn=self.conn)
+        self.assertEqual(self._one("SELECT COUNT(*) FROM user_prompts WHERE session_id=?", sid), 1)
+        self.assertEqual(self._one("SELECT uuid FROM user_prompts WHERE session_id=?", sid), "mp1")
+
+    def test_stale_temp_path_ingest_files_rows_are_dropped(self):
+        sid = "tmp-rows"
+        first = _w(os.path.join(self.tmp, "a", "copy1.jsonl"), [_msg("t1", "user", "one", sid=sid)])
+        second = _w(os.path.join(self.tmp, "b", "copy2.jsonl"), [_msg("t2", "user", "two", sid=sid)])
+        self.assertTrue(atlas_db.is_tmp_path(first))
+        si.ingest_transcript(first, conn=self.conn)
+        si.ingest_transcript(second, conn=self.conn)
+        paths = [r[0] for r in self.conn.execute("SELECT path FROM ingest_files WHERE session_id=?", (sid,))]
+        self.assertEqual(paths, [second])
+
+    def test_shrunk_file_is_reingested_even_when_still_past_cursor(self):
+        sid = "shrunk"
+        old = _msg("old1", "user", "first version", sid=sid) + "\n"
+        p = os.path.join(self.tmp, "shrunk.jsonl")
+        with open(p, "w") as f:
+            f.write(old + "x" * 400)  # trailing partial line: cursor stays at len(old)
+        si.ingest_transcript(p, conn=self.conn)
+        self.assertEqual(self._one("SELECT COUNT(*) FROM messages WHERE uuid='old1'"), 1)
+        new = _msg("new1", "user", "rewritten", sid=sid) + "\n"
+        with open(p, "w") as f:
+            f.write(new + "y" * 20)  # shorter than before, longer than the cursor
+        self.assertGreater(os.path.getsize(p), len(old))
+        si.ingest_transcript(p, conn=self.conn)
+        self.assertEqual(self._one("SELECT COUNT(*) FROM messages WHERE uuid='old1'"), 0)
+        self.assertEqual(self._one("SELECT COUNT(*) FROM messages WHERE uuid='new1'"), 1)
+
+    def test_facet_failure_is_recorded_not_swallowed(self):
+        boom = mock.Mock()
+        boom.execute.side_effect = RuntimeError("facet boom")
+        with mock.patch("atlas_faults.record") as rec:
+            self.assertEqual(si.facet_missing(boom), 0)
+        self.assertEqual(rec.call_args[0][0], "session_ingest.facet")
+
+    def test_backfill_failure_is_recorded_not_swallowed(self):
+        root = os.path.join(self.tmp, "proj")
+        _w(os.path.join(root, "x.jsonl"), [_msg("b1", "user", "hello", sid="bf")])
+        with mock.patch.object(si, "ingest_transcript", side_effect=RuntimeError("bf boom")), \
+                mock.patch("atlas_faults.record") as rec:
+            si.backfill(root=root, conn=self.conn)
+        self.assertIn("session_ingest.backfill", [c[0][0] for c in rec.call_args_list])
+
+    def test_derive_failure_is_recorded_not_swallowed(self):
+        p = _w(os.path.join(self.tmp, "d.jsonl"), [_msg("d1", "user", "hi", sid="dv")])
+        with mock.patch.object(atlas_db, "latest_run_id", return_value=1), \
+                mock.patch.object(atlas_db, "derive_run_metrics", side_effect=RuntimeError("dv boom")), \
+                mock.patch("atlas_faults.record") as rec:
+            si.ingest_transcript(p, conn=self.conn)
+        self.assertIn("session_ingest.derive", [c[0][0] for c in rec.call_args_list])
 
 
 if __name__ == "__main__":

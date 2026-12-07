@@ -1,7 +1,7 @@
 // slot.ts: the AbovePrompt slot as one pure plan. register.ts hands it the band builder, the HUD input and the row budget; it answers with the HUD rows, the band
 // model, the blank row between them and the rows the slot holds. Pure: nothing here reads the host or keeps state (the caller keeps `held`).
 import { bandKindOf, bandRowCount, bandSpareRows, type BandModel } from './band';
-import { hudBudget, hudCompactRows, hudFloorRows, hudHoldRows, hudListsAgents, hudRows, hudWantRows, isAlive, isRunning, namedAgents, reclaimBlanks, type HudInput, type HudOpts } from '../hud/hud';
+import { hudBudget, hudCompactRows, hudFloorRows, hudHoldRows, hudListsAgents, hudRows, hudWantRows, HUD_MAX_ROWS, isAlive, namedAgents, reclaimBlanks, type HudInput, type HudOpts } from '../hud/hud';
 import type { Segment } from '../../design/runs';
 
 /** The Mission Control band keeps at least this many rows; the HUD takes the rest of the budget. */
@@ -64,25 +64,41 @@ export type SlotInput = {
 	bandIn: (hudRowsDrawn: Segment[][], maxRows: number | undefined) => BandModel;
 	/** The slot height held so far (the caller keeps it between renders). */
 	held: number;
+	/** Epoch ms the slot last grew (the caller keeps it with `held`): a fall waits SLOT_FALL_HOLD_MS after it. */
+	riseAt?: number;
 	/** Wave 42: the expanded health card (hud-surface healthCardRows), drawn in the HUD's place while the band's `▾ health` button is open and nothing else would draw. */
 	healthCard?: Segment[][];
 };
 /** `lead`: empty host-coloured rows above the band that make up the budget (never filled bars); `held` is the content height (band area, blank, boxes) the run has reached. */
-export type SlotPlan = { hud: Segment[][]; band: BandModel; gap: number; pad: number; held: number; lead: number };
+export type SlotPlan = { hud: Segment[][]; band: BandModel; gap: number; pad: number; held: number; lead: number; riseAt: number };
+
+/** A slot that has just grown keeps its height this long before it may fall, so a row that appears and one that leaves in the same second do not make the band jump twice. */
+export const SLOT_FALL_HOLD_MS = 1000;
 
 /** The fixed shape (critique 31, 17.15.1): from the first working frame to idle the band is one row at the top of the slot and the HUD starts on the very next row in every state (the TODO box never moves
  * under the band). The slot is exactly the rows drawn: the band row and the HUD rows, with no spacer above or below. 17.15.0 padded the slot to the host's whole budget (half the screen less the rows
  * below it) with blank rows UNDER the HUD, which left an empty gap between the mod and the prompt and pushed the host's status line down; the host anchors the slot above the prompt, so a shorter slot
  * is a band that sits lower, never a hole. The HUD takes every row of the budget the band leaves and folds (hud-surface fitRows) when the plan is longer. */
-function composeFixed(i: SlotInput): SlotPlan {
+function fixedHud(i: SlotInput): Segment[][] {
 	const { budget, hudIn, hudView } = i;
 	// Wave 37 (110 columns: `1/5 · +3 more` with two rows drawn and blank rows under them): the HUD may use every row of the budget the band leaves, so a plan that fits is never folded.
-	const hudCap = Math.max(0, budget - BAND_KEEP_ROWS); // the band keeps its row; the HUD takes every other row it can use
+	const hudCap = Math.min(HUD_MAX_ROWS, Math.max(0, budget - BAND_KEEP_ROWS)); // the band keeps its row; the HUD takes every other row it can use
 	const kind = bandKindOf(i.bandIn([], 1));
-	const idle = kind === 'idle';
-	const hud = hudRows(hudIn, { ...hudView, maxRows: hudCap, reserve: true, settled: true, ...(idle ? { idle: true } : {}), ...(kind === 'working' ? { working: true } : {}) }) as Segment[][];
-	const band = i.bandIn(hud, 1);
-	return { hud, band, gap: 0, pad: 0, held: BAND_KEEP_ROWS + hud.length, lead: 0 };
+	const drawn = hudRows(hudIn, { ...hudView, maxRows: hudCap, reserve: true, settled: true, ...(kind === 'idle' ? { idle: true } : {}), ...(kind === 'working' ? { working: true } : {}) }) as Segment[][];
+	return drawn.length === 0 && i.healthCard?.length ? i.healthCard.slice(0, hudCap) : drawn; // A-028: the open health card stands in for an empty HUD here too, not only in the unfixed slot
+}
+
+/** The slot is exactly the rows drawn, so it falls as finished rows leave (once per row that left, never below what is drawn). It rises at once, and a fall within SLOT_FALL_HOLD_MS of a rise waits (blank rows under the HUD). */
+function fixedHeld(i: SlotInput, used: number): number {
+	const holding = i.runOn && i.held > used && i.now - (i.riseAt ?? 0) < SLOT_FALL_HOLD_MS;
+	return holding ? Math.min(i.held, i.budget) : used;
+}
+
+function composeFixed(i: SlotInput): SlotPlan {
+	const hud = fixedHud(i);
+	const used = BAND_KEEP_ROWS + hud.length;
+	const held = fixedHeld(i, used);
+	return { hud, band: i.bandIn(hud, 1), gap: 0, pad: Math.max(0, held - used), held, lead: 0, riseAt: used > i.held ? i.now : i.riseAt ?? 0 };
 }
 
 /** The band model with the HUD's own verdict on its agents: one the SUBAGENTS block draws running (listed, resumed or named by an open dispatch row) keeps the band working, so the band never reads `idle` beside a turning spinner (wave 33). */
@@ -94,14 +110,18 @@ const withAgents = (i: SlotInput): SlotInput => {
 export function composeSlot(input: SlotInput): SlotPlan {
 	const i = withAgents(input);
 	const fixed = i.hasSlot && i.hudOn && i.budget >= 1 && (i.runOn || i.agentsListed || i.hudIn.todos.length > 0);
-	if (fixed) return composeFixed(i);
+	if (fixed) {
+		const plan = composeFixed(i);
+		// A-028: todos that all went stale draw no HUD; with no run and no agent the slot is not held open for them (the unfixed path below sizes it and may show the card).
+		if (plan.hud.length > 0 || i.runOn || i.agentsListed) return plan;
+	}
 	const { budget, columns, hudIn, hudView } = i;
 	let showsCard = false; // set once the HUD proper turns out empty: the open health card then stands in its place, with the blank row a HUD block has under the band
 	const gapOf = (rows: readonly Segment[][]): number => hudGapRows(showsCard || hudListsAgents(rows as Segment[][]), rows.length, budget);
 	const bandFor = (rows: Segment[][]): BandModel => i.bandIn(rows, i.hasSlot ? budget - rows.length - gapOf(rows) : undefined);
 	const want = hudWantRows(hudIn, columns, i.now);
-	const hudCap = hudSlotCap(budget, hudCompactRows(hudIn, columns), hudFloorRows(hudIn, columns, i.now), BAND_MIN_ROWS, i.running, i.agentsListed, want);
-	const drawHud = (maxRows: number): Segment[][] => hudRows(hudIn, { ...hudView, maxRows });
+	const hudCap = Math.min(HUD_MAX_ROWS, hudSlotCap(budget, hudCompactRows(hudIn, columns), hudFloorRows(hudIn, columns, i.now), BAND_MIN_ROWS, i.running, i.agentsListed, want));
+	const drawHud = (maxRows: number): Segment[][] => hudRows(hudIn, { ...hudView, maxRows: Math.min(maxRows, HUD_MAX_ROWS) }); // reclaimBlanks draws at cap + spare: the cap binds that draw too
 	// The band's breathing blanks go to the plan before it is folded to "N more todos not shown".
 	const hudFull = i.hudOn ? (reclaimBlanks(drawHud(hudCap), hudCap, budget, (rows) => bandSpareRows(bandFor(rows as Segment[][])), drawHud) as Segment[][]) : [];
 	// The band row never goes: whatever the HUD drew, at least one row of the budget stays for the band (a frame with no band was the hole in the readout).
@@ -111,6 +131,6 @@ export function composeSlot(input: SlotInput): SlotPlan {
 	const gap = gapOf(hud);
 	// One slot height for the whole run: the band sits at the top of a bottom-anchored slot, so a HUD that grows (the SUBAGENTS block appearing) or an idle row that goes would move it on screen.
 	const used = bandRowCount(bandFor(hud), true) + gap + hud.length;
-	const held = i.hudOn && i.hasSlot ? slotHold(i.held, i.runOn, used, BAND_KEEP_ROWS + 1 + hudHoldRows(hudIn, columns, i.now, i.orchestrated), budget) : 0;
-	return { hud, band: bandFor(hud), gap, pad: Math.max(0, held - used), held, lead: 0 };
+	const held = i.hudOn && i.hasSlot ? slotHold(i.held, i.runOn, used, BAND_KEEP_ROWS + 1 + Math.min(HUD_MAX_ROWS, hudHoldRows(hudIn, columns, i.now, i.orchestrated)), budget) : 0;
+	return { hud, band: bandFor(hud), gap, pad: Math.max(0, held - used), held, lead: 0, riseAt: i.riseAt ?? 0 };
 }

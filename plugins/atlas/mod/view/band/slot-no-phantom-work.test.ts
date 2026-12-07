@@ -169,23 +169,28 @@ describe('2. the SUBAGENTS rule counts agents only; no spinner unless one runs',
 
 describe('3. dispatches fold into the plan: one row per plan item', () => {
   for (const [cols, screen, body] of SIZES) {
-    test(`${cols} columns: five plan items draw five rows and \`/5\` in the title and the band, three hash-named dispatches open`, () => {
+    // HUD_MAX_ROWS: six rows draw two of the five plan items; the other three are counted on the summary row (2 queued, 1 more running), so every item is a row or a count.
+    test(`${cols} columns: five plan items are two rows and a count of three, \`/5\` in the title and the band, three hash-named dispatches open`, () => {
       const f = frameOf(HASHED, body, screen);
-      expect(todoRowsOf(f)).toHaveLength(5);
+      expect(todoRowsOf(f)).toHaveLength(2);
+      expect(f.hud.join('\n')).toContain('○ 2 queued  ◒ 1 more running');
       expect(titleOf(f)).toMatch(/0\/5/);
       expect(f.band).toMatch(/todo 0\/5/);
       expect(f.hud.join('\n')).not.toMatch(/explorer-\d\daf|List the function/);
     });
-    test(`${cols} columns: a closed plan keeps five rows and the band's denominator`, () => {
+    test(`${cols} columns: a closed plan keeps the failed row, counts the finished ones and keeps the band's denominator`, () => {
       const f = frameOf(SUFFIXED, body, screen);
-      expect(todoRowsOf(f)).toHaveLength(5);
+      expect(todoRowsOf(f)).toHaveLength(2); // HUD_MAX_ROWS: the failed row and one done row; `✓ 3 done` on the summary row counts the rest (2 + 3 = 5)
+      expect(f.hud.join('\n')).toContain('✓ 3 done');
       expect(titleOf(f)).toMatch(/4\/5 · ✗1/); // wave 36: one failed row is counted apart from the done rows
       expect(f.band).toMatch(/(todo )?4\/5 ✗1/); // wave 37: the failed row rides the plan segment; the word `todo` goes first at 56 cells // wave 36: the failed row is not a done row
     });
   }
-  test('done rows keep their agent and time columns', () => {
+  test('the rows drawn keep their agent and time columns', () => {
     const f = frameOf(SUFFIXED, 93, 45);
-    for (const name of ['alpha-explorer', 'beta-explorer']) expect(todoRowsOf(f).find((r) => r.includes(name)), name).toMatch(/\d:\d\d/);
+    // HUD_MAX_ROWS: the done rows of alpha and beta are counted, not drawn; the failed row keeps its agent and clock
+    expect(todoRowsOf(f).find((r) => r.includes('T3')), 'T3').toMatch(/ghost-explorer\s+\d:\d\d/);
+    expect(f.hud.join('\n')).not.toMatch(/alpha-explorer|beta-explorer/);
   });
   test('an open dispatch no plan row owns hangs as one dim child line `└ explorer-4e2d queued 0:00` only while the turn is alive, never once it ended (wave 37)', () => {
     const f = frameOf(SUFFIXED, 93, 45); // the host turn is over and the earlier workers ended: no phantom `queued` child
@@ -206,7 +211,9 @@ describe('3. dispatches fold into the plan: one row per plan item', () => {
   test('a T row is never `running` once its agent finished; its neighbour still runs', () => {
     const done: Shape = { ...HASHED, agents: [{ name: NAMES[0]!, squad: 'finished', mood: 'done' }, HASHED.agents[1]!, HASHED.agents[2]!] };
     const f = frameOf(done, 93, 45);
-    expect(todoRowsOf(f).find((r) => r.includes('T1'))).not.toMatch(/running/);
+    // HUD_MAX_ROWS: the finished T1 is counted (`✓ 1 done`), not drawn, and no drawn row calls it running
+    expect(todoRowsOf(f).find((r) => r.includes('T1'))).toBeUndefined();
+    expect(f.hud.join('\n')).toContain('✓ 1 done');
     expect(todoRowsOf(f).find((r) => r.includes('T2'))).toMatch(/running/);
   });
 });
@@ -215,7 +222,7 @@ describe('4. geometry: the band keeps its row, the title takes the free cells', 
   test('110 columns: a title that does not fit the fixed grid ends in `…` on the cell (state 39: owner 12, then the title, shrink before a column drops)', () => {
     const titles = ['T1 read alpha.py (alpha-explorer)', 'T2 read beta.py (beta-explorer)', 'T3 read gamma.py (gamma-explorer)', 'T4 combine the three reports', 'T5 write the summary'];
     const f = frameOf({ ...DEFAULT, titles, noOwner: true }, 56, 40);
-    expect(todoRowsOf(f).find((r) => r.includes('T4'))).toContain('T4 combine the…');
+    expect(todoRowsOf(f).find((r) => r.includes('T1'))).toContain('T1 read alpha.…'); // HUD_MAX_ROWS: T4 is folded onto the summary row, so the first row shows the ellipsis
     for (const r of f.hud) expect([...r].length).toBeLessThanOrEqual(56);
   });
   test('the band is the first row of the slot in every state, within the width', () => {

@@ -5,6 +5,8 @@ declare module 'bun:test' {
 	export const expect: (actual: unknown) => Record<string, (...args: unknown[]) => unknown>;
 	export const test: ((name: string, body: (...args: unknown[]) => unknown) => void) & { skip(name: string, body: () => void): void };
 	export const mock: unknown;
+	export const beforeAll: (body: () => void | Promise<void>) => void;
+	export const afterAll: (body: () => void | Promise<void>) => void;
 }
 declare module 'bun' {
 	export interface PluginBuilder {
@@ -12,3 +14,5 @@ declare module 'bun' {
 	}
 	export function plugin(options: { name: string; setup(build: PluginBuilder): void }): void;
 }
+// The Node global the env-pinning tests read (the mod tsconfig pins `types` to claude-code only).
+declare const process: { env: Record<string, string | undefined> };

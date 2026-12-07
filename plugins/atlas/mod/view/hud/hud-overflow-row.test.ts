@@ -13,7 +13,7 @@ const ui: Ui = { theme: 'mocha', ascii: false, color: 'truecolor' };
 const NOW = 5_000_000;
 const text = (rows: readonly (readonly Run[])[]): string[] => rows.map((r) => runsString([...r]).trimEnd());
 const item = (i: number, status: string, content: string, owner?: string, extra: Record<string, unknown> = {}): TodoItem => ({ id: `t${i}`, content, status, ...(owner ? { owner } : {}), ...extra }) as unknown as TodoItem;
-const agent = (name: string, state: string, ui_: string, extra: Partial<HudAgent> = {}): HudAgent => ({ name, role: 'explorer', state, ui: ui_ as never, model: 'haiku', since: NOW - 20_000, ...extra }) as HudAgent;
+const agent = (name: string, state: string, ui_: string, extra: Partial<HudAgent> = {}): HudAgent => ({ name, role: 'explorer', state, ui: ui_ as never, model: 'haiku', since: NOW - 5_000, ...extra }) as HudAgent;
 const view = (cols: number, maxRows: number, extra: Record<string, unknown> = {}) => ({ cols, maxRows, ui, now: NOW, ...extra });
 const running3: HudInput = { todos: worldPlan(), agents: worldHudAgents().slice(0, 3).map((a) => ({ ...a, state: 'working' })), phases: worldPhases() };
 

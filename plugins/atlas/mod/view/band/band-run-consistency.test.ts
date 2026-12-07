@@ -55,7 +55,8 @@ function snapshotOf(sh: Shape): LiveSnapshot {
 }
 
 type Frame = { cells: Node[]; band: string; hud: string[]; hudSegs: Segment[][]; model: BandModel };
-function frameOf(sh: Shape, cols: number, screen: number, color: Ui['color'] = 'truecolor'): Frame {
+/** `wideRows`: draw the HUD view itself at that many rows instead of the slot's HUD_MAX_ROWS cap (the table's own shape: the cap binds composeSlot, not the view). */
+function frameOf(sh: Shape, cols: number, screen: number, color: Ui['color'] = 'truecolor', wideRows?: number): Frame {
   const u: Ui = { ...ui, color };
   const snapshot = snapshotOf(sh);
   const live = liveWorkers(snapshot, snapshot.now);
@@ -67,7 +68,8 @@ function frameOf(sh: Shape, cols: number, screen: number, color: Ui['color'] = '
   const tree = bandTree(els, plan.band, handlers) as unknown as Node;
   const band = rowsOf(tree)[0]!;
   const row0 = (tree.props.children as Node[])[0]!;
-  return { cells: row0.props.children as Node[], band, hud: plan.hud.map((r) => r.map((x) => x.t).join('')), hudSegs: plan.hud, model: plan.band };
+  const segs = wideRows === undefined ? plan.hud : (hud.hudRows(hudIn, { cols, tick: 3, ui: u, rich: false, now: snapshot.now, maxRows: wideRows, reserve: true, settled: true }) as Segment[][]);
+  return { cells: row0.props.children as Node[], band, hud: segs.map((r) => r.map((x) => x.t).join('')), hudSegs: segs, model: plan.band };
 }
 
 const RUNNING: Shape = { working: true, agents: NAMES.map((name) => ({ name, squad: 'running', mood: 'working', tool: 'Read' })), plan: ['in_progress', 'in_progress', 'in_progress', 'pending', 'pending'] };
@@ -199,7 +201,8 @@ describe('4. the TODO HUD', () => {
     for (const [, screen, body] of SIZES) {
       const f = frameOf(FINISHED, body, screen);
       const done = f.hudSegs.filter((r) => /^[│▌] ✓ T\d/.test(r.map((x) => x.t).join('')));
-      expect(done.length).toBe(5);
+      expect(done.length).toBe(2); // HUD_MAX_ROWS: two finished rows drawn, the other three counted on the summary row (`✓ 3 done`)
+      expect(f.hud.join('\n')).toContain('✓ 3 done');
       for (const r of done) expect(r.find((x) => /^T\d /.test(x.t))!.color).toBe("#767676");
     }
   });
@@ -209,7 +212,7 @@ describe('5. SUBAGENTS: one frozen schema', () => {
   const header = (f: Frame): string => f.hud.find((r) => /^│ {3}AGENT\s+(?:ROLE\s+)?STATE/.test(r))!;
   test('the header and its column positions are identical in every state, at 150 and 110 columns', () => {
     for (const [cols, screen, body] of SIZES) {
-      const heads = [RUNNING, FINISHED, IDLE, STOP].map((sh) => header(frameOf(sh, body, screen)));
+      const heads = [RUNNING, FINISHED, IDLE, STOP].map((sh) => header(frameOf(sh, body, screen, 'truecolor', 40)));
       expect(new Set(heads.map((h) => h.trimEnd())).size, `${cols}: ${heads.join('|')}`).toBe(1);
       const h = heads[0]!;
       expect(h).toMatch(/^│ {3}AGENT {1,}(?:ROLE {1,})?STATE {2,}NOW/); // state 40: one cell between the numeric columns under 80 cells
@@ -217,7 +220,7 @@ describe('5. SUBAGENTS: one frozen schema', () => {
   });
   test('TIME and CALLS end on one cell in every row; an unknown count reads `-`', () => {
     for (const [name, sh] of ALL.slice(0, 4)) for (const [, screen, body] of SIZES) {
-      const f = frameOf(sh, body, screen);
+      const f = frameOf(sh, body, screen, 'truecolor', 40);
       const h = header(f);
       const timeEnd = h.indexOf('TIME') + 4, callsEnd = h.indexOf('CALLS') + 5;
       const agents = f.hud.filter((r) => /^[│▌] \S (?:alpha|beta|gamma)-expl/.test(r)); // state 39: at 110 columns the name clips to 12 cells (`alpha-explo…`)
@@ -261,10 +264,10 @@ describe('6. the card and the HUD row flip on the same completion signal', () =>
     try {
       expect(notifiedEnds('<task-notification><task-id>gamma-explorer</task-id><status>completed</status></task-notification>')).toEqual([{ id: 'gamma-explorer', outcome: 'done' }]);
       expect(notifiedEnds('<task-id>x</task-id><status>killed</status>')).toEqual([{ id: 'x', outcome: 'failed' }]);
-      const before = frameOf(RUNNING, 93, 45);
+      const before = frameOf(RUNNING, 93, 45, 'truecolor', 40);
       expect(before.hud.some((r) => /^[│▌] [◐◓◑◒] gamma-explorer\s+(?:\S+\s+)?running/.test(r))).toBe(true);
       noteEnded('gamma-explorer', 'done', NOW);
-      const after = frameOf(RUNNING, 93, 45);
+      const after = frameOf(RUNNING, 93, 45, 'truecolor', 40);
       expect(after.hud.some((r) => /^[│▌] ✓ gamma-explorer\s+(?:\S+\s+)?done/.test(r)), after.hud.join('\n')).toBe(true);
       expect(after.band).toMatch(/2 running/);
       const live = liveWorkers(snapshotOf(RUNNING), NOW + 1);

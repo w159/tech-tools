@@ -594,6 +594,7 @@ class DurableTranscriptPathTest(_HookTestCase):
         spec = importlib.util.spec_from_file_location(
             "atlas_dashboard_durable", os.path.join(SCRIPTS_DIR, "atlas_dashboard.py")
         )
+        assert spec is not None and spec.loader is not None
         dash = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(dash)
         httpd = ThreadingHTTPServer((dash.LOOPBACK, 0), dash.Handler)

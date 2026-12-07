@@ -9,7 +9,7 @@ import { bandTree, type BandModel } from './band';
 import type { TodoItem, SquadAgent } from '../../contract';
 import { liveWorkers, queuedMembers } from '../../data/live';
 import { ownTodos } from '../../data/todos';
-import { hudAgents, hudListsAgents, isRunning, type HudInput } from '../hud/hud';
+import { HUD_MAX_ROWS, hudAgents, hudListsAgents, isRunning, type HudInput } from '../hud/hud';
 import { hudPhases } from './band';
 import { composeSlot, type SlotPlan } from './slot';
 import { busySnap, NOW } from '../../live_fixture';
@@ -135,30 +135,30 @@ describe('3. SUBAGENTS draws every running agent', () => {
       const f = frameOf({ running: 3, returned: 0, planned: true }, cols - 5, hostBudget(screen, 3), 0);
       const at = f.rows.findIndex((r) => r.includes('SUBAGENTS'));
       expect(at).toBeGreaterThan(-1);
-      const agentRows = f.rows.filter((r) => /^ {2}\S+-explorer +[◐◓◑◒] running/.test(r)); // wave 36: one table row per agent under the plan's closed box
-      const more = Number(f.rows.map((r) => /^ {2}(?:\+|\S )(\d+) more/.exec(r)).find((m) => m)?.[1] ?? 0); // wave 36: a slot too short for the table counts the agents it cannot draw on a `+N more` row (state 39: the one summary row, `2 more running`)
-      if (agentRows.length + more === 0) {
-        // Wave 38 (live-110 f0030-f0045): a slot too short for the plan's three running rows AND the table folds SUBAGENTS to its one closed title row; the running plan rows keep theirs.
-        expect(f.rows[at]!).toMatch(/3 running/);
-        expect(f.rows.filter((r) => /^[│▌] \S T\d.* running/.test(r)).length).toBeGreaterThanOrEqual(3);
-      } else expect(agentRows.length + more).toBe(3);
-      if (more === 0 && agentRows.length > 0) expect(agentRows).toHaveLength(3);
+      // HUD_MAX_ROWS: six rows hold the plan box and the title rule, so two running plan rows are drawn and the third is counted on the summary row; every running agent is a row or a count, and the title says 3.
+      const drawn = f.rows.filter((r) => /^[│▌] [◐◓◑◒] T\d.* running/.test(r)).length;
+      const more = Number(f.rows.map((r) => /(\d+) more running/.exec(r)).find((m) => m)?.[1] ?? 0);
+      expect(f.rows[at]!).toMatch(/3 running/);
+      expect(drawn + more).toBe(3);
+      expect(drawn).toBeGreaterThanOrEqual(2);
+      expect(f.plan.hud.length).toBeLessThanOrEqual(HUD_MAX_ROWS);
       expect(f.rows[at]!).not.toMatch(/\+\d+ more/);
     });
   }
-  test('56 columns (110 with the pane docked): all three rows, each with its clock', () => {
+  test('56 columns (110 with the pane docked): the rows drawn each carry their clock, and the rest are counted', () => {
     const f = frameOf({ running: 3, returned: 0, planned: true }, 56, hostBudget(40, 3), 0);
-    const agentRows = f.rows.filter((r) => /^ {2}\S+-explorer +[◐◓◑◒] running/.test(r));
-    if (agentRows.length === 0) { expect(f.rows.filter((r) => /running/.test(r)).length).toBeGreaterThanOrEqual(3); return; } // wave 38: the table folded to its title so the three running plan rows keep theirs
-    expect(agentRows).toHaveLength(3);
-    for (const r of agentRows) expect(r, r).toMatch(/\d+:\d\d/); // wave 36: each row carries its clock in the TIME column
+    const rows = f.rows.filter((r) => /^[│▌] [◐◓◑◒] T\d.* running/.test(r));
+    const more = Number(f.rows.map((r) => /(\d+) more running/.exec(r)).find((m) => m)?.[1] ?? 0);
+    expect(rows.length + more).toBe(3); // HUD_MAX_ROWS: two rows and `1 more running`
+    for (const r of rows) expect(r, r).toMatch(/\d+:\d\d/); // each row drawn carries its clock in the TIME column
   });
-  test('at rest the SUBAGENTS block is an AGENT STATE TIME table at every width (wave 36)', () => {
+  test('at rest the SUBAGENTS block is one title rule counting the done agents at every width (six rows leave no table)', () => {
     for (const cols of [56, 100, 145]) {
-      // wave 35: nothing runs, so the table sits under the closed plan box
+      // wave 35: nothing runs, so the rule sits under the closed plan box
       const f = frameOf({ running: 0, returned: 3, planned: true, doneTodos: 5, working: false } as Stage, cols, 18, 0);
-      expect(f.rows.some((r) => /^╭.*SUBAGENTS.*╮\s*$/.test(r)), `${cols}`).toBe(true);
-      expect(f.rows.some((r) => /^│ {3}AGENT\s+(?:ROLE\s+)?STATE\s+NOW\b/.test(r)), `${cols}`).toBe(true); // wave 36: AGENT STATE TIME (CALLS FN LAST as the width allows)
+      expect(f.rows.some((r) => /^── SUBAGENTS ─+ ✓ 3 done ──\s*$/.test(r)), `${cols}`).toBe(true);
+      expect(f.plan.hud.length, `${cols}`).toBeLessThanOrEqual(HUD_MAX_ROWS);
+      expect(f.rows.some((r) => /^│ {3}AGENT\s+(?:ROLE\s+)?STATE\s+NOW\b/.test(r)), `${cols}`).toBe(false);
     }
   });
 });

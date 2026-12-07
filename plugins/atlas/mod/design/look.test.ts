@@ -1,6 +1,8 @@
 import { describe, expect, test as bareTest } from 'claude-code/testing';
 import type { EngineInterface } from 'claude-code';
 import { clearLook, lookOf, lookRich, lookUi, readLook } from './look';
+// The atlas typecheck config carries no Node types, so declare the one global this file reads (the runtime provides it).
+declare const process: { env: Record<string, string | undefined> };
 
 const KEYS = ['NO_COLOR', 'ATLAS_ASCII', 'ATLAS_THEME', 'COLORTERM', 'TERM', 'ATLAS_BAND_RICH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'COLORFGBG'] as const;
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));

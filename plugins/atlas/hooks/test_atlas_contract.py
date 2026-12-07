@@ -468,6 +468,7 @@ class HeaderFirstLinePatternContract(unittest.TestCase):
             with self.subTest(line=line):
                 m = pattern.match(line)
                 self.assertTrue(m)
+                assert m is not None
                 self.assertEqual(m.group(1), phase)
         self.assertFalse(pattern.match("ATLAS | done | x"))
         self.assertFalse(pattern.match("ATLAS | done 🏁 |"))
@@ -1896,6 +1897,7 @@ class GateScopeContract(unittest.TestCase):
         text = (PLUGIN_ROOT / "omp" / "scope.ts").read_text(encoding="utf-8")
         m = re.search(r"export const %s = \[(.*?)\];" % name, text, re.S)
         self.assertIsNotNone(m, name)
+        assert m is not None
         return re.findall(r'"([^"]+)"', m.group(1))
 
     def test_scope_markers_match_between_python_and_omp(self):
@@ -2028,7 +2030,9 @@ class ReleaseVersionContractTests(unittest.TestCase):
 
     def test_changelog_top_version_not_behind_plugin_json(self):
         text = (PLUGIN_ROOT / "CHANGELOG.md").read_text("utf-8")
-        top = re.search(r"^##\s+(\d+\.\d+\.\d+)", text, re.M).group(1)
+        m = re.search(r"^##\s+(\d+\.\d+\.\d+)", text, re.M)
+        assert m is not None
+        top = m.group(1)
         self.assertGreaterEqual(self._vt(top), self._vt(self._plugin_version()))
 
     def test_all_plugin_versions_agree(self):
@@ -2036,6 +2040,7 @@ class ReleaseVersionContractTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location(
             "check_versions", REPO_ROOT / "scripts" / "check_versions.py"
         )
+        assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         errors, _warnings = mod.check(REPO_ROOT)
@@ -2248,7 +2253,9 @@ class HeaderCorpusContract(unittest.TestCase):
     def test_phase_table_has_fixed_case_label_and_distinct_known_tone(self) -> None:
         phases = json.loads((PLUGIN_ROOT / "contracts" / "operating-contract.json").read_text(encoding="utf-8"))["phases"]
         ui = (PLUGIN_ROOT / "mod" / "design" / "atlas-ui.ts").read_text(encoding="utf-8")
-        tokens = set(re.findall(r"'(\w+)'", re.search(r"export type Token = ([^;]+);", ui).group(1)))
+        token_def = re.search(r"export type Token = ([^;]+);", ui)
+        assert token_def is not None
+        tokens = set(re.findall(r"'(\w+)'", token_def.group(1)))
         for p in phases:
             with self.subTest(phase=p["id"]):
                 self.assertEqual(p["label"], p["label"].lower())

@@ -8,7 +8,7 @@ import type { AtlasSnapshot, SquadAgent, TodoItem } from '../contract';
 import * as runstate from '../data/runstate';
 import { liveWorkers, queuedMembers, resetWorkerFacts, workerFacts } from '../data/live';
 import { clipEvidence, ownTodos } from '../data/todos';
-import { hudAgents, hudLines, isRunning, outcomeOf, type HudAgent, type HudInput } from './hud/hud';
+import { HUD_MAX_ROWS, hudAgents, hudLines, hudRows, isRunning, outcomeOf, type HudAgent, type HudInput } from './hud/hud';
 import { busySnap, NOW } from '../live_fixture';
 import { blockedText, STOP_REFUSED } from '../data/runstate';
 import { bandFrame, forgetBandFrame, noteBandFrame } from '../motion/motion';
@@ -57,7 +57,8 @@ function snapshotOf(sh: Shape): LiveSnapshot {
 }
 
 type Frame = { band: string; hud: string[]; hudSegs: { t: string; bgHex?: string }[][]; model: BandModel };
-function frameOf(sh: Shape, cols: number, screen: number, extra: Partial<BandModel> = {}): Frame {
+/** `wideRows`: draw the HUD view itself at that many rows instead of the slot's HUD_MAX_ROWS cap (the table's own shape: the cap binds composeSlot, not the view). */
+function frameOf(sh: Shape, cols: number, screen: number, extra: Partial<BandModel> = {}, wideRows?: number): Frame {
   const snapshot = snapshotOf(sh);
   const live = liveWorkers(snapshot, snapshot.now);
   const agents = hudAgents(live, snapshot.squad, queuedMembers(snapshot));
@@ -66,7 +67,8 @@ function frameOf(sh: Shape, cols: number, screen: number, extra: Partial<BandMod
   const budget = Math.floor(screen / 2) - 4;
   const plan = composeSlot({ budget, hasSlot: true, hudOn: true, runOn: true, columns: cols, hudIn, hudView: { cols, tick: 3, ui, rich: false, now: snapshot.now }, running: agents.some(isRunning), agentsListed: agents.length > 0, orchestrated: true, now: snapshot.now, bandIn: bandIn as never, held: 0 } as never);
   const band = rowsOf(bandTree(els, plan.band, handlers) as unknown as Node)[0]!;
-  return { band, hud: plan.hud.map((r) => r.map((x) => x.t).join('')), hudSegs: plan.hud as never, model: plan.band };
+  const segs = wideRows === undefined ? plan.hud : hudRows(hudIn, { cols, tick: 3, ui, rich: false, now: snapshot.now, maxRows: wideRows, reserve: true, settled: true });
+  return { band, hud: segs.map((r) => r.map((x) => x.t).join('')), hudSegs: segs as never, model: plan.band };
 }
 
 const RUNNING: Shape = { working: true, agents: NAMES.map((name) => ({ name, squad: 'running', mood: 'working', tool: 'Read' })), plan: ['in_progress', 'in_progress', 'in_progress', 'pending', 'pending'] };
@@ -186,7 +188,7 @@ describe('step 5: workerFacts drives both the SUBAGENTS row and the worker card'
   const rowOf = (f: Frame, name: string): string => f.hud.find((r) => new RegExp(`^[│▌] \\S ${name}\\s`).test(r)) ?? "";
   test('the table notes its TIME and CALLS cells; the card prints exactly those', () => {
     resetWorkerFacts();
-    const f = frameOf(FINISHED, 93, 45);
+    const f = frameOf(FINISHED, 93, 45, {}, 40);
     const row = rowOf(f, 'alpha-explorer');
     const m = /alpha-explorer\s+\S+\s+done\s+.*?\s(\d+|-)\s+(\d+:\d\d)\s+│$/.exec(row); // the row ends CALLS then TIME
     expect(m, f.hud.join('\n')).not.toBeNull();
@@ -198,7 +200,7 @@ describe('step 5: workerFacts drives both the SUBAGENTS row and the worker card'
   test('a worker whose row cell is `-` has `-` on its card, and only then', () => {
     resetWorkerFacts();
     const sh: Shape = { ...FINISHED, agents: FINISHED.agents.map((a, i) => (i === 1 ? { ...a, noCalls: true } : a)) };
-    const f = frameOf(sh, 93, 45);
+    const f = frameOf(sh, 93, 45, {}, 40);
     expect(rowOf(f, 'beta-explorer')).toMatch(/beta-explorer\s+\S+\s+done\s+.*?\s-\s+\d+:\d\d\s+│$/);
     expect(workerFacts('beta-explorer')!.calls).toBe('-');
     expect(flat(notificationTree('beta-explorer', 'explorer', 'finished · 0:15', false, ui, false, { cols: 70, calls: 4 }))).toMatch(/\d:\d\d · -/);
@@ -222,19 +224,19 @@ describe('step 6: SUBAGENTS FN and LAST', () => {
     expect(outcomeOf(clipEvidence('Read `/p/a.py` -> first 3 lines: 1 def a():'))).toBe('1 function');
   });
   test('a finished row with a count: FN is the count and LAST is the last tool action, not the count again', () => {
-    const f = frameOf({ ...FINISHED, agents: FINISHED.agents.map((a) => ({ ...a, tool: null })), dispatch: [] }, 150, 45);
+    const f = frameOf({ ...FINISHED, agents: FINISHED.agents.map((a) => ({ ...a, tool: null })), dispatch: [] }, 150, 45, {}, 40);
     const rows = f.hud.filter((r) => /^[│▌] ✓ \w+-explorer\s+\S+\s+done/.test(r));
     expect(rows).toHaveLength(3);
     for (const r of rows) expect(r).not.toMatch(/(\d+) functions?\s*$|\s(\d+) (\d+) functions?/);
   });
   test('at 110 columns LAST has the width that is left: AGENT gives up two cells first', () => {
-    const f = frameOf(FINISHED, 56, 40);
+    const f = frameOf(FINISHED, 56, 40, {}, 40);
     const head = f.hud.find((l) => /AGENT\s+(?:ROLE\s+)?STATE/.test(l))!;
     expect(head, f.hud.join('\n')).toBeDefined();
     expect(head.lastIndexOf("│") - head.indexOf("NOW")).toBeGreaterThanOrEqual(14); // under 80 cells NOW / RESULT keeps 14 cells (ROLE goes first)
   });
   test('only the focus row of SUBAGENTS wears the 236 selection band', () => {
-    const f = frameOf(RUNNING, 93, 45);
+    const f = frameOf(RUNNING, 93, 45, {}, 40);
     const at = f.hud.findIndex((r) => r.includes('SUBAGENTS'));
     expect(at).toBeGreaterThan(0);
     expect(f.hudSegs.slice(at).filter((segs) => segs.some((x) => (x as { bg?: string }).bg === xtermHex(236))).length).toBe(1); // only the focus row wears the selection fill
@@ -303,20 +305,23 @@ describe('step 8: the band frame round trip', () => {
   });
 });
 
-describe('follow-up B: the 110-column HUD keeps every running plan row', () => {
+describe('follow-up B: the 110-column HUD keeps every running plan row or counts it', () => {
   // live-110-851e5b41-1 f0030-f0045: `0/5 · +4 more` over ONE drawn row for 7 s, three agents running, beside a full SUBAGENTS table (the slot's budget there was 10, the HUD's 9 rows).
   for (const screen of [26, 28]) {
     test(`110x${screen}: five plan rows, three running: all three running rows render and SUBAGENTS folds to its title`, () => {
       const f = frameOf(RUNNING, 110, screen);
       const hud = f.hud.map((l) => l.trimEnd());
-      expect(hud.filter((l) => /T[123] read (alpha|beta|gamma)\.py/.test(l)), hud.join('\n')).toHaveLength(3);
+      // HUD_MAX_ROWS: six rows hold two running plan rows; the third is counted on the summary row, never hidden, and SUBAGENTS folds to its title
+      expect(hud.filter((l) => /T[123] read (alpha|beta|gamma)\.py/.test(l)), hud.join('\n')).toHaveLength(2);
+      expect(hud.join('\n')).toContain('◒ 1 more running');
+      expect(hud.length).toBeLessThanOrEqual(HUD_MAX_ROWS);
       expect(hud.some((l) => /\+\d+ more/.test(l) && /TODO/.test(l)), hud.join('\n')).toBe(false);
       expect(hud.some((l) => /SUBAGENTS/.test(l) && /3 running/.test(l)), hud.join('\n')).toBe(true);
       expect(hud.some((l) => /^[│▌] \S alpha-explorer\s+\S+\s+running/.test(l)), hud.join('\n')).toBe(false); // the table gave way, not a running plan row
     });
   }
-  test('with room for both, SUBAGENTS keeps its table (screen 40)', () => {
-    const hud = frameOf(RUNNING, 110, 40).hud.map((l) => l.trimEnd());
+  test('with room for both (the view past the slot cap), SUBAGENTS keeps its table', () => {
+    const hud = frameOf(RUNNING, 110, 40, {}, 40).hud.map((l) => l.trimEnd());
     expect(hud.filter((l) => /^[│▌] \S \w+-explorer\s+\S+\s+running/.test(l))).toHaveLength(3);
   });
 });

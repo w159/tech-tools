@@ -36,6 +36,12 @@ def cli(*argv):
     return rc, json.loads(buf.getvalue())
 
 
+def members_of(root, name):
+    chan = todo.get_channel(root, name)
+    assert chan is not None, name
+    return chan["members"]
+
+
 class ChannelModel(unittest.TestCase):
     def setUp(self):
         env = mock.patch.dict(os.environ)
@@ -208,8 +214,8 @@ class ChannelModel(unittest.TestCase):
         self.assertEqual((out["reaped"], out["would_reap"]), (0, 1))
         self.assertIn(f"{self.main}/old", list(todo._reg_read(self.root)["channels"]))
         todo.reap_channels(self.root, now=time.time() + 90000)
-        mainc = todo.get_channel(self.root, self.main)
-        self.assertEqual([m["name"] for m in mainc["members"]], [])
+        members = members_of(self.root, self.main)
+        self.assertEqual([m["name"] for m in members], [])
 
     def test_mark_finished_works_in_either_order_with_leave(self):
         chan = todo.open_lead_channel(self.root, "L", ["A", "B"])["name"]
@@ -227,20 +233,20 @@ class ChannelModel(unittest.TestCase):
         gone = subprocess.Popen(["true"])
         gone.wait()
         todo.set_member_handles(self.root, "w1", chan, pid=gone.pid, pane_id="p-old")
-        m = {x["name"]: x for x in todo.get_channel(self.root, chan)["members"]}["w1"]
+        m = {x["name"]: x for x in members_of(self.root, chan)}["w1"]
         self.assertIsNone(m["pid_start"])  # reaped child: ps finds nothing
         todo.set_member_handles(self.root, "w1", chan, pid=os.getpid())
-        m = {x["name"]: x for x in todo.get_channel(self.root, chan)["members"]}["w1"]
+        m = {x["name"]: x for x in members_of(self.root, chan)}["w1"]
         self.assertTrue(todo.pid_matches(os.getpid(), m["pid_start"]))
         self.assertFalse(todo.pid_matches(os.getpid(), None))
         self.assertFalse(todo.pid_matches(os.getpid(), "Thu Jan  1 00:00:00 1970"))
         todo.mark_finished(self.root, "w1", 1)
         todo.leave(self.root, chan, "w1")
         todo.open_lead_channel(self.root, "lead-abc123", ["w1"])  # idempotent re-open
-        m = {x["name"]: x for x in todo.get_channel(self.root, chan)["members"]}["w1"]
+        m = {x["name"]: x for x in members_of(self.root, chan)}["w1"]
         self.assertEqual(m["exit_code"], 1)  # a plain re-open does not revive
         todo.register_member(self.root, "w1", chan)
-        m = {x["name"]: x for x in todo.get_channel(self.root, chan)["members"]}["w1"]
+        m = {x["name"]: x for x in members_of(self.root, chan)}["w1"]
         for key in ("exit_code", "ended_at", "pid", "pid_start", "pane_id"):
             self.assertNotIn(key, m)
         self.assertEqual(todo.set_member_handles(self.root, "w1", chan, pid=222), 1)
@@ -447,16 +453,29 @@ class ChannelModel(unittest.TestCase):
         chan = todo.open_lead_channel(self.root, "L", ["A"])["name"]
         for _ in range(2):  # idempotent
             self.assertEqual(todo.register_member(self.root, "W1", chan), chan)
-        members = todo.get_channel(self.root, chan)["members"]
+        members = members_of(self.root, chan)
         self.assertEqual([m["name"] for m in members].count("W1"), 1)
         self.assertEqual([m["parent"] for m in members if m["name"] == "W1"], ["L"])
+
+    def test_register_member_falls_back_when_the_lead_channel_is_reaped_mid_join(self):
+        chan = todo.open_lead_channel(self.root, "L", ["A"])["name"]
+        import atlas_faults
+
+        with mock.patch.object(todo, "join", side_effect=KeyError(chan)), mock.patch.object(
+            atlas_faults, "record"
+        ) as rec:
+            got = todo.register_member(self.root, "W1", chan)
+        self.assertEqual(got, f"{self.main}/lead")  # opened, not the dead name
+        self.assertNotEqual(got, chan)
+        self.assertIn("W1", [m["name"] for m in members_of(self.root, got)])
+        rec.assert_not_called()
 
     def test_register_member_without_a_channel_never_picks_the_newest_lead(self):
         todo.open_lead_channel(self.root, "lead-new", ["A"])
         self.assertEqual(todo.register_member(self.root, "W1"), f"{self.main}/lead")
         names = [
             m["name"]
-            for m in todo.get_channel(self.root, f"{self.main}/lead-new")["members"]
+            for m in members_of(self.root, f"{self.main}/lead-new")
         ]
         self.assertNotIn("W1", names)
 
@@ -470,7 +489,7 @@ class ChannelModel(unittest.TestCase):
         with mock.patch.dict(os.environ, env):
             got = todo.register_member(self.root, "child")
         self.assertEqual(got, f"{self.main}/W")  # W leads its own children
-        names = [m["name"] for m in todo.get_channel(self.root, chan)["members"]]
+        names = [m["name"] for m in members_of(self.root, chan)]
         self.assertNotIn("child", names)
         # the lead itself (no worker name in env) still enrols its workers
         with mock.patch.dict(os.environ, {**env, "ATLAS_WORKER_NAME": ""}):
@@ -490,7 +509,7 @@ class ChannelModel(unittest.TestCase):
             )
         for rec in (implicit, explicit):
             self.assertEqual(rec["channel"], self.main)
-        names = [m["name"] for m in todo.get_channel(self.root, chan)["members"]]
+        names = [m["name"] for m in members_of(self.root, chan)]
         self.assertNotIn("fix-1", names)
         # once the lead side registers it, the same env is honoured
         todo.register_member(self.root, "fix-1", chan)
@@ -622,6 +641,7 @@ class ChannelModel(unittest.TestCase):
 
 
 class OwnerTokens(unittest.TestCase):
+    root: str  # set by ChannelModel.setUp
     setUp = ChannelModel.setUp  # same env isolation and temp git root, none of its tests
 
     def post(self, owner, *extra):

@@ -553,8 +553,11 @@ def _write_answers(conn, session_id, ex, resp, only):
     return n
 
 
-def _write_metrics(conn, session_id, ex):
+def _write_metrics(conn, session_id, ex, have=()):
+    """Metrics are deterministic per exchange: write only the ones not stored yet."""
     for mid, val in ex["metrics"].items():
+        if mid in have:
+            continue
         atlas_db.upsert_turn_score(
             conn,
             session_id,
@@ -563,6 +566,19 @@ def _write_metrics(conn, session_id, ex):
             ts=ex["ts"],
             kind="metric",
             value=val,
+        )
+
+
+SKIP_PREFIX = "skip:"  # judgment name of a stored "nothing to score here" row
+
+
+def _write_skips(conn, session_id, ex, ids):
+    """Remember exchanges the API could not answer so the next run does not
+    pay for the same call again. One row per judgment keeps a late-arriving
+    judgment (next_turn_correction) scorable."""
+    for jid in ids:
+        atlas_db.upsert_turn_score(
+            conn, session_id, ex["message_uuid"], SKIP_PREFIX + jid, ts=ex["ts"], kind="skip"
         )
 
 
@@ -665,13 +681,13 @@ def score_session(
     # the miners care most about still get outcome/satisfaction filled in.
     reserve = 1 if max_calls > 1 and _facet_pending(conn, session_id) else 0
 
-    def fail(e):
+    def fail(e, uuid="_session"):
         summary["error"] = str(e)
         if not dry_run:
             atlas_db.upsert_turn_score(
                 conn,
                 session_id,
-                "_session",
+                uuid,
                 "scoring_error",
                 kind="error",
                 label=str(e)[:500],
@@ -690,10 +706,11 @@ def score_session(
         return resp
 
     for ex in exchanges:
+        got = have.get(ex["message_uuid"], set())
         if not dry_run:
-            _write_metrics(conn, session_id, ex)
+            _write_metrics(conn, session_id, ex, got)
         want = set(_stored_ids(ex["state"]))
-        missing = want - have.get(ex["message_uuid"], set())
+        missing = {j for j in want - got if SKIP_PREFIX + j not in got}
         if not missing:
             continue
         if summary["calls"] >= max_calls - reserve:
@@ -702,14 +719,19 @@ def score_session(
         try:
             resp = call(ex["state"], _questions_for(ex["state"], only=missing))
         except typesafe_client.TypeSafeError as e:
-            fail(e)
+            fail(e, ex["message_uuid"])
             if e.status == 422:
+                if not dry_run:
+                    _write_skips(conn, session_id, ex, missing)
                 continue
             summary["stopped"] = "error"
             return summary
         summary["scored"] += 1
         if resp:
-            summary["rows"] += _write_answers(conn, session_id, ex, resp, missing)
+            n = _write_answers(conn, session_id, ex, resp, missing)
+            summary["rows"] += n
+            if n == 0:  # no atomic answer came back: do not re-buy this call
+                _write_skips(conn, session_id, ex, missing)
 
     if summary["stopped"] in (None, "max_calls") and _facet_pending(conn, session_id):
         fstate = build_facet_state(conn, session_id)

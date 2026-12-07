@@ -33,6 +33,8 @@ def setUpModule():
     # Any test that reaches --fix/--hook resolves its project root from
     # CLAUDE_PROJECT_DIR or cwd, and its home from HOME. Point all three at a
     # temp dir for the whole module so no class can reach a real checkout.
+    # Restore in tearDownModule, not unittest.addModuleCleanup: pytest does not
+    # run module cleanups, so HOME and cwd leaked into every later test module.
     global _MODULE_ENV, _MODULE_CWD
     base = tempfile.mkdtemp()
     os.makedirs(os.path.join(base, "project"))
@@ -60,10 +62,8 @@ def write_json(path, data):
         json.dump(data, f)
 
 
-class AtlasDoctorTest(unittest.TestCase):
-    """Recreates the 2026-07-01 incident in a sandbox: marketplace pointed at
-    a stale fork, installed atlas rolled back to 1.0.1 while the canonical
-    repo ships 2.3.0."""
+class _SandboxTest(unittest.TestCase):
+    """Hermetic sandbox: marketplace clone, installed plugin cache and state paths."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -182,6 +182,12 @@ class AtlasDoctorTest(unittest.TestCase):
         else:
             os.environ["ATLAS_DB"] = db_prev
         shutil.rmtree(self.tmp)
+
+
+class AtlasDoctorTest(_SandboxTest):
+    """Recreates the 2026-07-01 incident in a sandbox: marketplace pointed at
+    a stale fork, installed atlas rolled back to 1.0.1 while the canonical
+    repo ships 2.3.0."""
 
     def by_check(self, results):
         return {r["check"]: r for r in results}
@@ -1554,14 +1560,12 @@ class AtlasDoctorTest(unittest.TestCase):
         self.assertFalse(row["ok"])
 
 
-class CloneFreshTest(unittest.TestCase):
+class CloneFreshTest(_SandboxTest):
     """clone-fresh: a marketplace clone behind GitHub makes `claude plugin update` say "already latest".
     git and the network are mocked; nothing here may reach the real network."""
 
-    tearDown = AtlasDoctorTest.tearDown
-
     def setUp(self):
-        AtlasDoctorTest.setUp(self)
+        super().setUp()
         env = mock.patch.dict(os.environ)  # hermetic: the host may disable auto-update
         env.start()
         self.addCleanup(env.stop)
@@ -1968,9 +1972,9 @@ class AtlasDoctorMiningTest(unittest.TestCase):
     def test_verifier_coverage_miner(self):
         rid = atlas_db.start_run(self.conn, self.pid, "s1")
         atlas_db.finalize_run(self.conn, rid)
-        self.conn.execute(
-            "UPDATE metrics SET verifier_coverage=? WHERE run_id=?", (0.1, rid)
-        )
+        # coverage is computed from dispatches: 1 implementer, 0 verifiers = 0.0
+        atlas_db.log_dispatch(self.conn, rid, "atlas:implementer")
+        atlas_db.log_dispatch(self.conn, rid, "general-purpose")  # not in the denominator
         self.conn.commit()
         found = atlas_doctor.mine_low_verifier_coverage(self.conn, self.root)
         self.assertEqual(len(found), 1)
@@ -2303,6 +2307,30 @@ class AtlasDoctorMiningTest(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(rows, 1)
 
+    def test_mine_reopens_only_stale_applied_findings(self):
+        import time as _time
+
+        for _ in range(4):
+            atlas_db.record_friction(self.conn, "s1", "user_correction")
+        atlas_doctor.mine(self.conn, self.root)
+        fp = "recurring_friction:user_correction"
+        day = 86400
+        for status, age_days, want in (
+            ("applied", 20, "open"),
+            ("applied", 2, "applied"),
+            ("rejected", 20, "rejected"),
+        ):
+            self.conn.execute(
+                "UPDATE findings SET status=?, applied_at=? WHERE fingerprint=?",
+                (status, _time.time() - age_days * day, fp),
+            )
+            self.conn.commit()
+            atlas_doctor.mine(self.conn, self.root)
+            got = self.conn.execute(
+                "SELECT status FROM findings WHERE fingerprint=?", (fp,)
+            ).fetchone()[0]
+            self.assertEqual(got, want, (status, age_days))
+
     # --- status transitions -------------------------------------------------
 
     def test_finding_status_transitions(self):
@@ -2318,10 +2346,12 @@ class AtlasDoctorMiningTest(unittest.TestCase):
         )
         atlas_db.set_finding_status(self.conn, fid, "accepted", decided_at=1.0)
         row = atlas_db.get_finding(self.conn, fid)
+        assert row is not None
         self.assertEqual(row["status"], "accepted")
         self.assertEqual(row["decided_at"], 1.0)
         atlas_db.set_finding_status(self.conn, fid, "applied", applied_at=2.0)
         row = atlas_db.get_finding(self.conn, fid)
+        assert row is not None
         self.assertEqual(row["status"], "applied")
         self.assertEqual(row["applied_at"], 2.0)
         # decided_at is untouched by a later transition that doesn't pass it
@@ -2334,12 +2364,14 @@ class AtlasDoctorMiningTest(unittest.TestCase):
         for _ in range(count):
             atlas_db.record_friction(self.conn, "s1", "user_correction")
         atlas_doctor.mine(self.conn, self.root)
-        return atlas_db.get_finding(
+        finding = atlas_db.get_finding(
             self.conn,
             self.conn.execute(
                 "SELECT id FROM findings WHERE fingerprint='recurring_friction:user_correction'"
             ).fetchone()[0],
         )
+        assert finding is not None
+        return finding
 
     def test_baseline_records_current_metric_value(self):
         finding = self._seed_friction_finding(5)
@@ -2694,9 +2726,9 @@ class RemeasureVerdictTest(unittest.TestCase):
     def _coverage_run(self, sid, cov):
         rid = atlas_db.start_run(self.conn, self.pid, sid)
         atlas_db.finalize_run(self.conn, rid)
-        self.conn.execute(
-            "UPDATE metrics SET verifier_coverage=? WHERE run_id=?", (cov, rid)
-        )
+        atlas_db.log_dispatch(self.conn, rid, "atlas:implementer")
+        if cov >= 1.0:
+            atlas_db.log_dispatch(self.conn, rid, "atlas:verifier")
         self.conn.commit()
 
     def test_verifier_coverage_recovery_is_improved_not_regressed(self):
@@ -3555,7 +3587,7 @@ class DisplayHelperSurvivorsTest(unittest.TestCase):
         )
         val, err = atlas_doctor._omp_todo_setting(os.path.join(self.tmp, "missing.yml"))
         self.assertIsNone(val)
-        self.assertIn("cannot read", err)
+        self.assertIn("cannot read", err or "")
 
     def test_renderer_state_reads_env_from_settings_file(self):
         off = atlas_doctor.RENDERER_OFF_ENV

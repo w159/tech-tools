@@ -9,7 +9,7 @@ import type { SquadAgent, TodoItem } from '../../contract';
 import { gateTally, stopRefusal } from '../../data/runstate';
 import { liveWorkers, queuedMembers } from '../../data/live';
 import { ownTodos } from '../../data/todos';
-import { hudAgents, hudLines, hudRows, isRunning, type HudInput } from '../hud/hud';
+import { HUD_MAX_ROWS, hudAgents, hudLines, hudRows, isRunning, type HudInput } from '../hud/hud';
 import { busySnap, NOW } from '../../live_fixture';
 import { bandLines } from './mission-layout';
 import { DONE_FADE, MOTION_STEP_MS, type MotionCtx } from '../../motion/motion';
@@ -120,9 +120,9 @@ describe('1. the Atlas region holds one height and the band one screen row for t
         expect(f.rows[1]!, st.name).toMatch(/^╭─ TODO /);
         const listed = st.running + st.returned > 0; // with any agent the squad is a table under the plan's closed box, running or not; before the first agent an empty box says so
         const title = f.rows.filter((r) => /^(╭─|──) SUBAGENTS /.test(r));
-        expect([st.name, title.length]).toEqual([st.name, 1]);
+        expect([st.name, title.length]).toEqual([st.name, listed ? 1 : 0]); // HUD_MAX_ROWS: no agent, no empty SUBAGENTS box
         const plans = f.rows.findIndex((r) => /^╰/.test(r)); // the plan box's own bottom rule
-        if (listed && /^╭/.test(title[0] ?? '')) expect(f.rows.indexOf(title[0]!), st.name).toBe(plans + 1);
+        if (listed) expect(f.rows.indexOf(title[0]!), st.name).toBe(plans + 1);
       }
     });
     test(`${cols} cells: the label is always todo n/m (never phase n/m), from the first frame`, () => {
@@ -136,18 +136,22 @@ describe('1. the Atlas region holds one height and the band one screen row for t
 
 describe('2. the SUBAGENTS title: the counts ride the right end of the rule, a table row per agent', () => {
   const rule = (f: Frame): Segment[] => f.hud.find((r) => /^(╭─|──) SUBAGENTS /.test(txt(r)))!;
-  test('working: `● 3 running` with the count in the accent (141), over a table row per agent', () => {
+  // HUD_MAX_ROWS: the six rows hold the plan box and the title rule, so the title carries the counts and the agent rides the plan rows; a running row past the cap is counted on the summary row.
+  test('working: `● 3 running` with the count in the accent (141); two running rows drawn, the third counted', () => {
     const f = frameOf(stage('3 running'), 150, hostBudget(45, 3) + 8, 0);
-    expect(txt(rule(f))).toMatch(/SUBAGENTS ─+ ● 3 running ─╮$/);
+    expect(txt(rule(f))).toMatch(/^── SUBAGENTS ─+ ● 3 running ──\s*$/);
     const count = rule(f).find((x) => x.t.includes('3 running'))!;
     expect(count.color).toBe(PALETTES.mocha.accent); // 141
-    expect(f.hud.map(txt).filter((r) => /^[│▌] [◐◓◑◒] \S+-explorer\s+(?:\S+\s+)?running\s+.*0:/.test(r)).length).toBe(3);
+    expect(f.hud.map(txt).filter((r) => /^[│▌] [◐◓◑◒] T\d.*running\s+\S+-explorer\s+.*0:/.test(r)).length).toBe(2);
+    expect(f.hud.map(txt).join('\n')).toContain('◒ 1 more running');
+    expect(f.hud.length).toBeLessThanOrEqual(HUD_MAX_ROWS);
   });
-  test('done and idle: `✓ 3 done` on the title, a table row per agent with its clock, no spinner', () => {
+  test('done and idle: `✓ 3 done` on the title, no table row and no spinner, six rows at most', () => {
     for (const name of ['done', 'idle']) {
       const f = frameOf(stage(name), 150, hostBudget(45, 0), 0);
-      expect(txt(rule(f)), name).toMatch(/SUBAGENTS ─+ ✓ 3 done ─╮$/);
-      expect(f.hud.map(txt).filter((r) => /^[│▌] ✓ \S+-explorer\s+(?:\S+\s+)?done\s+.*0:0\d/.test(r)).length, name).toBe(3);
+      expect(txt(rule(f)), name).toMatch(/^── SUBAGENTS ─+ ✓ 3 done ──\s*$/);
+      expect(f.hud.map(txt).filter((r) => /^[│▌] ✓ \S+-explorer\s/.test(r)).length, name).toBe(0);
+      expect(f.hud.length, name).toBeLessThanOrEqual(HUD_MAX_ROWS);
       expect(txt(rule(f)), name).not.toMatch(SPIN_MARK);
     }
   });
@@ -173,18 +177,20 @@ describe('4. the TODO rows are one fixed grid: the title, STATE, OWNER and TIME 
   const GRID = [[93, 45], [56, 40]] as const;
   // Every row (running, queued, done, failed, lead) has the same cells: the label from cell 4, STATE under its name, OWNER under its name, TIME right-aligned under its name.
   const headOf = (f: Frame): string | undefined => f.hud.map(txt).find((x) => /^│ {3}ITEM\s+STATE\s+OWNER/.test(x));
+  // HUD_MAX_ROWS: six rows leave no room for the column names, so the columns are read off the rows: the state word starts at one cell in every row of a frame, and TIME ends on one cell.
+  const WORD = /\s(running|queued|done|failed|blocked|waiting|returned|retried)\s/;
   for (const [cols, screen] of GRID) {
     test(`${cols} cells: the state, owner and time columns start at the same cell on every row`, () => {
       let seen = 0;
       for (const { st, f } of scenario(screen, cols)) {
-        const head = headOf(f);
-        if (head === undefined) continue; // a slot too short for the column names draws none
-        const at = { state: head.indexOf('STATE'), owner: head.indexOf('OWNER'), timeEnd: head.indexOf('TIME') + 4 };
-        for (const r of f.hud.map(txt).filter((x) => PLANROW.test(x))) {
+        const rows = f.hud.map(txt).filter((x) => PLANROW.test(x));
+        const word = rows.map((r) => (WORD.exec(r)?.index ?? -1) + 1);
+        const end = rows.map((r) => r.lastIndexOf('│'));
+        for (const [i, r] of rows.entries()) {
           seen++;
-          expect([st.name, [...r].length]).toEqual([st.name, cols]);
-          expect([st.name, r, /^(?:running|queued|done|failed|blocked|waiting|returned|retried)\s*$/.test(r.slice(at.state, at.owner))]).toEqual([st.name, r, true]);
-          if (head.includes('TIME')) expect([st.name, r, /^ *(?:\d+:\d\d|-)$/.test(r.slice(at.timeEnd - 5, at.timeEnd))]).toEqual([st.name, r, true]); // TIME is right-aligned under its name
+          expect([st.name, r, [...r].length]).toEqual([st.name, r, cols]);
+          expect([st.name, r, word[i]! > 0 && word[i] === word[0]]).toEqual([st.name, r, true]);
+          expect([st.name, r, /(?:\d+:\d\d|-)? *│$/.test(r), end[i] === end[0]]).toEqual([st.name, r, true, true]); // the box edge, and so the right-aligned TIME, sits on one cell (a running lead row has no clock)
         }
       }
       expect(seen).toBeGreaterThan(10);
@@ -207,7 +213,7 @@ describe('4. the TODO rows are one fixed grid: the title, STATE, OWNER and TIME 
     for (const [cols, screen] of GRID) {
       const f = frameOf(st, cols, hostBudget(screen, 3) + 6, 0);
       const rows = f.hud.map(txt).filter((x) => PLANROW.test(x) && /-explo/.test(x));
-      expect(rows.length).toBe(3);
+      expect(rows.length).toBe(2); // HUD_MAX_ROWS: two running rows drawn, the third on the summary row
       for (const r of rows) {
         expect(r, r).not.toMatch(/\(\w+-explo\w*…?\)/);
         expect((r.match(/-explo/g) ?? []).length, r).toBe(1);
@@ -221,7 +227,8 @@ describe('5. a done row: dim title, the `done` word in its state cell, the agent
     for (const name of ['done', 'idle']) {
       const f = frameOf(stage(name), 150, hostBudget(45, 0), 0);
       const rows = f.hud.filter((r) => /^[│▌] ✓ T\d/.test(txt(r)));
-      expect(rows.length, name).toBe(5);
+      expect(rows.length, name).toBe(2); // HUD_MAX_ROWS: two finished rows drawn; the other three are the `✓ 3 done` on the summary row (2 + 3 = the plan's 5)
+      expect(f.hud.map(txt).join('\n'), name).toContain('✓ 3 done');
       for (const r of rows) {
         const t = txt(r);
         expect(t, name).not.toMatch(/returned/);
@@ -229,7 +236,7 @@ describe('5. a done row: dim title, the `done` word in its state cell, the agent
         const title = r.find((x) => /^T\d /.test(x.t))!;
         expect([name, t, title.color]).toEqual([name, t, name === 'idle' ? PALETTE5.secondary : '#767676']); // the dim label of a finished row; at rest every word reads 245
       }
-      expect(txt(rows[0]!), name).toMatch(/alpha-explorer\s+0:04\s+│$/);
+      expect(txt(rows[0]!), name).toMatch(/lead\s+-\s+│$/);
     }
   });
   test('no frame of the run says `returned` or counts N returned', () => {
@@ -259,10 +266,11 @@ describe('7. same-frame truth: the row flips to done on the event that ends the 
   test('the HUD row is done and not `returned`; the plan header and the band both say 1/5', () => {
     for (const [cols, screen] of [[93, 45], [56, 40]] as const) {
       const f = frameOf(returned, cols, hostBudget(screen, 2) + 4, 0); // wave 36: the table under the plan needs the rows the squad rule used to
-      const row = f.hud.map(txt).find((r) => /T1 /.test(r))!;
-      expect(row, `${cols}`).toMatch(/^[│▌] ✓ T1/);
-      expect(row, `${cols}`).not.toMatch(/returned/);
-      expect(row, `${cols}`).toMatch(/ done /);
+      // HUD_MAX_ROWS: the two running rows take the six rows, so the handed-back T1 is counted done on the summary row (`✓ 1 done`) and no frame says `returned`.
+      const text = f.hud.map(txt).join('\n');
+      expect(text, `${cols}`).toContain('✓ 1 done');
+      expect(text, `${cols}`).not.toMatch(/returned/);
+      expect(f.hud.length, `${cols}`).toBeLessThanOrEqual(HUD_MAX_ROWS);
       expect(f.hud.map(txt)[0]!, `${cols}`).toMatch(/TODO ─+ 1\/5/);
       expect(f.rows[0]!, `${cols}`).toMatch(/todo (?:[▰▱]+ )?1\/5/);
     }

@@ -20,7 +20,7 @@ const plan = (): TodoItem[] => [
   item(4, 'pending', 'T4 combine the reports'),
   item(5, 'pending', 'T5 write the final summary'),
 ];
-const agent = (name: string, state: string, ui_: string): HudAgent => ({ name, role: 'explorer', state, ui: ui_ as never, model: 'haiku', since: NOW - 20_000, lastTool: 'Read', target: 'x.py' });
+const agent = (name: string, state: string, ui_: string): HudAgent => ({ name, role: 'explorer', state, ui: ui_ as never, model: 'haiku', since: NOW - 5_000, lastTool: 'Read', target: 'x.py' }); // inside LINGER_MS (15 s): a done row older than that folds into the summary count
 const agents = [agent(names[0]!, 'done', 'done'), agent(names[1]!, 'failed', 'failed'), agent(names[2]!, 'failed', 'failed')];
 const hud = (cols: number, maxRows: number, input: HudInput = { todos: plan(), agents }): string[] => hudLines(input, { cols, maxRows, ui, now: NOW, merge: false }).map(runsString); // wave 32: the at-rest rows these tests pin are the two-box shape (merge: false); the default is the one merged block
 

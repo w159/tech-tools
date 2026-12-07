@@ -2,10 +2,10 @@ import { sharedSpinFrame, type MotionCtx } from '../../motion/motion';
 import { DONE_RETRIED, planFigure, WORKER_DOWN } from '../board/board-model';
 import { COUNT_ORDER, LINGER_MS, PALETTE5, markOf, RETURNED, runsCells, spinClock, spinFrameOf, spinnerGlyph, stateRun, type MarkState, type Run, type Ui, type UiState } from '../../design/atlas-ui';
 
-export type TodoRow = { label: string; /** The plan item's id (T1): its spinner phase when no agent owns it, the same key the side panel turns. */ id?: string; /** The agent that owns the item: its spinner turns the owner's frame, as on the board. */ owner?: string; state: UiState; /** The state word as drawn when it differs from `state`'s own (`returned`: the owner agent ended, the store row is still open). */ word?: string; detail: string; focus: boolean; /** Motion key (hud.ts sets it); absent: the row never animates. */ key?: string; /** Epoch ms the item completed, when the board records it: a fresh one outranks the queue when rows fold. */ doneAt?: number; /** Merged block (wave 31): the agent that works the row and its clock (`alpha-explorer`, `0:08`), drawn right-aligned in 245. */ agent?: string; agentTime?: string; /** Wave 34: dispatches that fold under this plan row and have no row of their own (`explorer-f3da queued 0:00`), each drawn as one 240 child line while it is open. */ children?: readonly string[] };
+export type TodoRow = { label: string; /** The plan item's id (T1): its spinner phase when no agent owns it, the same key the side panel turns. */ id?: string; /** The agent that owns the item: its spinner turns the owner's frame, as on the board. */ owner?: string; state: UiState; /** The state word as drawn when it differs from `state`'s own (`returned`: the owner agent ended, the store row is still open). */ word?: string; detail: string; focus: boolean; /** Motion key (hud.ts sets it); absent: the row never animates. */ key?: string; /** Epoch ms the item completed, when the board records it: a fresh one outranks the queue when rows fold. */ doneAt?: number; /** Epoch ms of the first render that saw a done row with no `completed_at` (hud.ts stampFirstDone): it ages the row out past LINGER_MS but never ranks it fresh. */ seenAt?: number; /** Merged block (wave 31): the agent that works the row and its clock (`alpha-explorer`, `0:08`), drawn right-aligned in 245. */ agent?: string; agentTime?: string; /** Wave 34: dispatches that fold under this plan row and have no row of their own (`explorer-f3da queued 0:00`), each drawn as one 240 child line while it is open. */ children?: readonly string[] };
 
 /** `tasks`: the 1-based plan positions of every item the agent owns (`T1`, `T2`); none for an agent that owns no row. */
-export type AgentRow = { /** The worker's persona (`implementer`, `atlas:explorer`; tmux workers carry `unknown`): its role, else the name prefix decides (theme.ts roleOf). */ persona?: string; /** Dispatch order (wave 36): the agent's place in the order it was dispatched; the SUBAGENTS table sorts by it, so a row never moves. */ seq?: number; name: string; state: UiState; model: string; tasks: readonly number[]; tool: string; ctx: number | null; focus: boolean; key?: string; /** The squad name (the side panel's row id): its spinner phase, which the display `name` would change. */ id?: string; /** The agent's own task text (its dispatch description): the TASK column shows it when the agent owns no plan row. */ task?: string; /** What RESULT reads when the agent has no outcome or call to show (its last tool word): never the state word again. */ fallback?: string; /** State 38: the agent's last tool action in plain words (`read gamma.py`): the SUBAGENTS LAST column shows it when the outcome would only restate the FN count. */ action?: string; /** The LAST column: the elapsed clock since the agent started (`0:13`), frozen at its end. */ elapsed?: string; /** Tool calls the host counted for the agent (wave 35, the finish card's own figure): the CALLS column of the done table; absent when none were seen, never guessed. */ calls?: number; /** State 39: the functions the agent's whole report holds, counted over every evidence row and its closing line (hud.ts functionsIn), so the FN column never depends on which row stated the outcome. */ fn?: number; /** Tool calls per interval over the last minute, oldest first (hud.ts agentModel): the ACT sparkline of a live agent. */ act?: readonly number[] };
+export type AgentRow = { /** The worker's persona (`implementer`, `atlas:explorer`; tmux workers carry `unknown`): its role, else the name prefix decides (theme.ts roleOf). */ persona?: string; /** Dispatch order (wave 36): the agent's place in the order it was dispatched; the SUBAGENTS table sorts by it, so a row never moves. */ seq?: number; name: string; state: UiState; model: string; tasks: readonly number[]; tool: string; ctx: number | null; focus: boolean; key?: string; /** The squad name (the side panel's row id): its spinner phase, which the display `name` would change. */ id?: string; /** The agent's own task text (its dispatch description): the TASK column shows it when the agent owns no plan row. */ task?: string; /** What RESULT reads when the agent has no outcome or call to show (its last tool word): never the state word again. */ fallback?: string; /** State 38: the agent's last tool action in plain words (`read gamma.py`): the SUBAGENTS LAST column shows it when the outcome would only restate the FN count. */ action?: string; /** Epoch ms a finished agent ended: past LINGER_MS its row leaves the list and is counted on the summary row. */ doneAt?: number; /** The LAST column: the elapsed clock since the agent started (`0:13`), frozen at its end. */ elapsed?: string; /** Tool calls the host counted for the agent (wave 35, the finish card's own figure): the CALLS column of the done table; absent when none were seen, never guessed. */ calls?: number; /** State 39: the functions the agent's whole report holds, counted over every evidence row and its closing line (hud.ts functionsIn), so the FN column never depends on which row stated the outcome. */ fn?: number; /** Tool calls per interval over the last minute, oldest first (hud.ts agentModel): the ACT sparkline of a live agent. */ act?: readonly number[] };
 
 /** The one spinner frame of the HUD: the shared clock's frame (spinFrameOf of spinClock) when the snapshot's `now` is known, else the caller's tick.
  * Rev 5: ONE phase for every row and title in a frame (no per-row id: out-of-phase spinners read as noise, critique 17.13.0 problem 1). */
@@ -81,19 +81,29 @@ export const KILLED = 'failed';
 
 /** Row slots by priority when the rows do not all fit: open work first (running, blocked, failed, waiting), then queued, then the newest done.
  * A row that completed within LINGER_MS of `now` ranks with running rows, so a task that just finished is not hidden behind the queue. */
-const PRIORITY = Object.fromEntries(COUNT_ORDER.map((s, i) => [s, i])) as Record<UiState, number>;
+// Plan rows (`stuckFirst`): a blocked, failed or waiting row carries the reason the run is stuck, so it outranks a running row. Agent rows keep a running worker first. A fresh done row sits between running and queued (rank 4).
+const PRIORITY: Record<UiState, number> = { blocked: 0, failed: 1, waiting: 2, running: 3, queued: 5, done: 6 };
+const AGENT_PRIORITY: Record<UiState, number> = { running: 0, blocked: 1, failed: 2, waiting: 3, queued: 5, done: 6 };
+const STUCK = (st: UiState): boolean => st === 'blocked' || st === 'failed' || st === 'waiting';
 
 /** A done row that completed within LINGER_MS of `now`. */
 const isFresh = (r: { state: UiState; doneAt?: number }, now?: number): boolean => r.state === 'done' && now !== undefined && r.doneAt !== undefined && now - r.doneAt <= LINGER_MS;
 
+/** A finished row (never a failed one: a failure stays until the run ends) that completed more than LINGER_MS before `now`: it is no longer drawn as its own row, only counted on the summary row. */
+export const isStale = (r: { state: UiState; word?: string; doneAt?: number; seenAt?: number }, now?: number): boolean => { const at = r.doneAt ?? r.seenAt; return r.state === 'done' && !isFailedRow(r) && now !== undefined && at !== undefined && now - at > LINGER_MS; };
+
 /** The `slots` rows to draw, in their own order, and how many were left out. `slots` includes the overflow row when something is hidden. */
-export function windowRows<T extends { state: UiState; word?: string; doneAt?: number }>(rows: readonly T[], slots: number | undefined, now?: number, overflowRow = true): { shown: T[]; hidden: number } {
-  if (slots === undefined || slots >= rows.length) return { shown: [...rows], hidden: 0 };
+export function windowRows<T extends { state: UiState; word?: string; doneAt?: number }>(rows: readonly T[], slots: number | undefined, now?: number, overflowRow = true, stuckFirst = false): { shown: T[]; hidden: number } {
+  const live = rows.filter((r) => !isStale(r, now)); // a stale finished row is never drawn at any budget: it counts as hidden
+  const gone = rows.length - live.length;
+  if (slots === undefined || slots >= live.length) return { shown: live, hidden: gone };
+  const all = rows;
+  rows = live;
   const keep = overflowRow ? Math.max(0, slots - 1) : slots; // `overflowRow` false: the count of the rest rides the ribbon, so every slot holds a row
-  const rank = (r: T): number => (isFailedRow(r) ? PRIORITY.failed : isFresh(r, now) ? PRIORITY.queued - 0.5 : PRIORITY[r.state]); // state 40: a row closed over a failed worker ranks as failed, never as a finished one // state 39: a row that just finished ranks after every open row (a running row is never hidden behind it) and before the queue
-  const ranked = rows.map((row, i) => ({ row, i })).sort((a, b) => rank(a.row) - rank(b.row) || (a.row.state === 'done' && !isFailedRow(a.row) ? (b.row.doneAt ?? 0) - (a.row.doneAt ?? 0) || b.i - a.i : a.i - b.i));
+  const rank = (r: T): number => (isFailedRow(r) ? (stuckFirst ? PRIORITY : AGENT_PRIORITY).failed : isFresh(r, now) ? 4 : (stuckFirst ? PRIORITY : AGENT_PRIORITY)[r.state]); // state 40: a row closed over a failed worker ranks as failed, never as a finished one // state 39: a row that just finished ranks after every open row (a running row is never hidden behind it) and before the queue
+  const ranked = rows.map((row, i) => ({ row, i })).sort((a, b) => rank(a.row) - rank(b.row) || (a.row.state === 'done' && !isFailedRow(a.row) ? (b.row.doneAt ?? 0) - (a.row.doneAt ?? 0) || b.i - a.i : stuckFirst && (STUCK(a.row.state) || isFailedRow(a.row)) ? b.i - a.i : a.i - b.i)); // among stuck rows the newest stay
   const picked = new Set(ranked.slice(0, keep).map((x) => x.i));
-  return { shown: rows.filter((_, i) => picked.has(i)), hidden: rows.length - picked.size };
+  return { shown: rows.filter((_, i) => picked.has(i)), hidden: all.length - picked.size };
 }
 
 /** One overflow idiom for every block (state 39): the rows a block cannot draw are counted on ONE dim summary row, the last row inside its box, never on the title: `● 2 done  ■ 1 failed  ◇ 1 queued`, and a hidden open row is
@@ -137,6 +147,7 @@ export function planWindow<T extends { state: UiState; word?: string; doneAt?: n
   const idx = rows.map((r, i) => ({ r, i }));
   const finished = idx.filter((x) => x.r.state === 'done' && !isFailedRow(x.r)); // state 40: a row closed over a failed worker is open work to hide last, never one of the finished rows that go first
   if (fold && finished.length > 0 && finished.length < rows.length) for (const x of finished) if (!isFresh(x.r, now)) hide.add(x.i);
+  for (const x of finished) if (isStale(x.r, now)) hide.add(x.i); // a row finished more than LINGER_MS ago is counted, never drawn, at any budget
   const isSummed = (i: number): boolean => (rows[i]!.state === 'done' && !isFailedRow(rows[i]!)) || rows[i]!.state === 'queued';
   const slots = (): number => rows.length - hide.size + (hide.size > 0 ? 1 : 0);
   if (cap !== undefined && cap > 0 && slots() > cap) {
@@ -147,7 +158,7 @@ export function planWindow<T extends { state: UiState; word?: string; doneAt?: n
     for (const x of summed) { if (slots() <= cap) break; hide.add(x.i); }
     if (slots() > cap) {
       // The open rows alone fill the slots: the summary row still takes the last one and counts every row left out, the open ones by name.
-      const w = windowRows(rows, cap, now, true);
+      const w = windowRows(rows, cap, now, true, true);
       hide = new Set(idx.filter((x) => !w.shown.includes(x.r)).map((x) => x.i));
     }
   }

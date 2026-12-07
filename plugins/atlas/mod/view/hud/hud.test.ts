@@ -402,7 +402,7 @@ describe('hud fixes (round 3): canonical name, task text, finished wave', () => 
     expect(rows.find((r) => r.name === 'beta-explorer')!.tasks).toEqual([3]);
   });
   test('a finished wave lingers as one: the header count and the rows both list all three (110 f0086)', () => {
-    const ags = ['alpha', 'beta', 'gamma'].map((n, i): HudAgent => ({ name: `${n}-explorer`, role: 'explorer', state: 'done', ui: 'done', since: 1000 + i * 9000 }));
+    const ags = ['alpha', 'beta', 'gamma'].map((n, i): HudAgent => ({ name: `${n}-explorer`, role: 'explorer', state: 'done', ui: 'done', since: 14000 + i * 3000 }));
     const rows = hudLines({ todos: [], agents: ags }, { merge: false, cols: 110, maxRows: 10, ui, now: 1000 + 18000 + 5000 }).map((r) => r.map((x) => x.t).join(''));
     expect(rows[0]).toContain('3 done');
     expect(rows.filter((r) => /explorer\s+done/.test(r))).toHaveLength(3);

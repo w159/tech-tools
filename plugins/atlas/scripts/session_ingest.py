@@ -97,6 +97,10 @@ def summarize_input(tinput):
         ]
     ordered = [k for k in _IDENTITY_KEYS if k in items]
     ordered += [k for k in items if k not in _IDENTITY_KEYS]
+    # Truncate each field, never the serialized JSON: a mid-string cut leaves
+    # invalid JSON that the gate and role parsing cannot read (A-003). The
+    # per-field limit shrinks as fields grow so the total stays near 500 chars.
+    limit = max(40, min(200, 400 // max(1, len(ordered))))
     parts = {}
     for k in ordered:
         v = items[k]
@@ -104,8 +108,8 @@ def summarize_input(tinput):
             parts[k] = "[REDACTED]"
             continue
         sv = v if isinstance(v, str) else json.dumps(v, default=str)
-        parts[k] = redact_secrets(sv)[:200]
-    return json.dumps(parts, default=str)[:500], len(raw)
+        parts[k] = redact_secrets(sv)[:limit]
+    return json.dumps(parts, default=str), len(raw)
 
 
 # --- behavioral signal taggers ------------------------------------------------
@@ -572,9 +576,7 @@ def reconcile_task_dispatches(conn, session_id):
             )
         return max(missing, 0)
     except Exception as exc:  # derived accounting must never break ingest
-        import atlas_faults
-
-        atlas_faults.record("session_ingest.dispatches", exc)
+        _record_fault("session_ingest.dispatches", exc)
         return 0
 
 
@@ -634,12 +636,13 @@ def ingest_transcript(path, conn=None, session_id=None, force=False, sidechain=F
             and os.path.isfile(owner_path)
         )
         frow = conn.execute(
-            "SELECT cursor_bytes, row_keys FROM ingest_files "
+            "SELECT cursor_bytes, row_keys, size FROM ingest_files "
             "WHERE session_id=? AND path=?",
             (session_id, path),
         ).fetchone()
+        prev_size = None
         if frow is not None:
-            cursor, prev_keys = frow[0] or 0, frow[1]
+            cursor, prev_keys, prev_size = frow[0] or 0, frow[1], frow[2]
         else:
             # Sessions ingested before per-file cursors kept one cursor on the
             # session row, valid only for the file that owns it. Any other
@@ -650,7 +653,11 @@ def ingest_transcript(path, conn=None, session_id=None, force=False, sidechain=F
                 else 0
             )
             prev_keys = None
-        if force or cursor > size:  # truncated/rewritten/forced -> re-ingest
+        # A file that shrank since the last pass was rewritten even when the new
+        # size is still past the cursor (A-042). ponytail: an inode change is not
+        # detected; ingest_files has no inode column (schema lives in atlas_db).
+        shrank = prev_size is not None and size < prev_size
+        if force or cursor > size or shrank:  # truncated/rewritten/forced -> re-ingest
             _reset_file_rows(conn, session_id, path, prev_keys, owner_path)
             cursor = 0
         if cursor == size:
@@ -730,6 +737,23 @@ def ingest_transcript(path, conn=None, session_id=None, force=False, sidechain=F
             "VALUES(?,?,?,?,?,?)",
             (session_id, path, new_cursor, size, _key_json(keys), time.time()),
         )
+        # omp writes a fresh temp copy per ingest, so earlier temp-path rows
+        # (each carrying row_keys) can never be read again: drop them (A-005).
+        for (other,) in conn.execute(
+            "SELECT path FROM ingest_files WHERE session_id=? AND path<>?",
+            (session_id, path),
+        ).fetchall():
+            # sidecar files under subagents/ keep their own cursors
+            if (
+                atlas_db.is_tmp_path(other)
+                and atlas_db.is_tmp_path(path)
+                and "subagents" not in (os.path.basename(os.path.dirname(other)),
+                                        os.path.basename(os.path.dirname(path)))
+            ):
+                conn.execute(
+                    "DELETE FROM ingest_files WHERE session_id=? AND path=?",
+                    (session_id, other),
+                )
         reconcile_task_dispatches(conn, session_id)
         atlas_db.refresh_session_aggregates(conn, session_id)
         # The mirror is now current for this session, so the run-health columns
@@ -740,13 +764,23 @@ def ingest_transcript(path, conn=None, session_id=None, force=False, sidechain=F
             rid = atlas_db.latest_run_id(conn, session_id)
             if rid is not None:
                 atlas_db.derive_run_metrics(conn, rid, session_id)
-        except Exception:
-            pass  # derivation is best-effort; never break ingest
+        except Exception as exc:  # best-effort, but never silent (A-043)
+            _record_fault("session_ingest.derive", exc)
         conn.commit()
     finally:
         if own:
             conn.close()
     return stats
+
+
+def _record_fault(hook, exc):
+    """Log a swallowed failure to the fault log; recording itself never raises."""
+    try:
+        import atlas_faults
+
+        atlas_faults.record(hook, exc)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _read_session_id(path):
@@ -820,7 +854,13 @@ def _ingest_line(conn, session_id, obj, meta, stats, keys):
             },
         )
         stats["messages"] += 1
-    if role == "user" and _is_real_prompt(text, blocks):
+    # Same rule as the agent path: user_prompts has no sidechain column, so a
+    # subagent's prompt must not read as the user's own request (A-006).
+    if (
+        role == "user"
+        and not obj.get("isSidechain")
+        and _is_real_prompt(text, blocks)
+    ):
         atlas_db.insert_user_prompt(
             conn,
             session_id,
@@ -1467,7 +1507,8 @@ def facet_missing(conn):
             atlas_db.upsert_facet(conn, sid, **chronicle_facet._compute_facet_fields(conn, sid))
             chronicle_facet._sync_friction_events(conn, sid)
         return len(sids)
-    except Exception:
+    except Exception as exc:
+        _record_fault("session_ingest.facet", exc)
         return 0
 
 
@@ -1505,7 +1546,8 @@ def backfill_agent(agent, root=None, conn=None):
                     kwargs = {"session_id": parent, "sidechain": True}
                 try:
                     s = ingest_agent_session(p, adapter, conn=conn, **kwargs)
-                except Exception:
+                except Exception as exc:
+                    _record_fault("session_ingest.backfill", exc)
                     continue
                 totals["files"] += 1
                 for k in ("messages", "tools", "prompts", "signals"):
@@ -1539,7 +1581,8 @@ def backfill(root=None, conn=None):
                     continue  # observer mirrors, fixture cwds, empty files
                 try:
                     s = ingest_transcript(p, conn=conn)
-                except Exception:
+                except Exception as exc:
+                    _record_fault("session_ingest.backfill", exc)
                     continue
                 totals["files"] += 1
                 for k in ("messages", "tools", "prompts", "signals"):

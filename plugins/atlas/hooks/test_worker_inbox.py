@@ -26,7 +26,8 @@ sys.path.insert(0, HOOKS_DIR)
 sys.path.insert(0, os.path.join(HOOKS_DIR, "..", "scripts"))
 
 import atlas_todo  # noqa: E402
-import dispatch_tripwire  # noqa: E402
+import dispatch_tripwire  # noqa: F401,E402  (thin entry: applies the store env)
+import dispatch_tripwire_core as dispatch_tripwire  # noqa: E402  (what `dispatch_tripwire` resolves to at run time)
 import worker_inbox  # noqa: E402
 
 
@@ -200,7 +201,7 @@ class DrainTest(_Root):
             atlas_todo.note(
                 self.root, "W", "foreign", to="lead", channel="other@x/lead-bbbbbb"
             )
-            atlas_todo.note(self.root, "W", "ours", to="lead", channel=mine)
+            atlas_todo.note(self.root, "W", "ours", to="lead", channel=mine, kind="report")
             worker_inbox._write_cursor(
                 worker_inbox.cursor_path(self.root, lead), 0.0, 0
             )
@@ -208,6 +209,30 @@ class DrainTest(_Root):
         self.assertIn("ours", out)
         self.assertNotIn("foreign", out)
         self.assertNotIn("no channel", out)
+
+    def test_lead_context_gets_one_line_per_report_blocked_question_only(self):
+        lead = "lead-cccccc"
+        mine = atlas_todo.open_lead_channel(self.root, lead, ["W"])["name"]
+        with patch.dict(os.environ, {"ATLAS_CHANNEL": ""}):
+            for kind, text in (
+                ("report", "r" * 300 + "\nsecond line"),
+                ("blocked", "stuck"),
+                ("question", "which one?"),
+                ("note", "progress 40%"),
+                ("kickoff", "starting now"),
+            ):
+                atlas_todo.note(self.root, "W", text, to="lead", channel=mine, kind=kind)
+            worker_inbox._write_cursor(worker_inbox.cursor_path(self.root, lead), 0.0, 0)
+            out = worker_inbox.drain(self.root, lead, aliases=("lead",))
+            again = worker_inbox.drain(self.root, lead, aliases=("lead",))
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 4)  # header + 3 notes
+        self.assertTrue(all("W.jsonl" in ln or "W" + atlas_todo.NOTE_FILE_SUFFIX in ln for ln in lines[1:]))
+        self.assertNotIn("progress 40%", out)
+        self.assertNotIn("starting now", out)
+        self.assertNotIn("r" * 161, out)
+        self.assertNotIn("<board-message", out)
+        self.assertEqual(again, "")  # filtered notes are not re-sent either
 
     def test_fresh_lead_does_not_replay_history_but_fresh_worker_keeps_brief(self):
         self.note("human", "lead", "old news")
@@ -351,7 +376,9 @@ class DrainTest(_Root):
         while any(p.poll() is None for p in procs):
             drain_once()
         for p in procs:
-            self.assertEqual(p.wait(timeout=60), 0, p.stderr.read().decode())
+            rc = p.wait(timeout=60)
+            err = p.stderr.read() if p.stderr else b""
+            self.assertEqual(rc, 0, err.decode())
         while drain_once():
             pass
         want = {f"S{w}-{i:04d}" for w in range(writers) for i in range(each)}
@@ -687,7 +714,7 @@ class ReceiptTest(_Root):
         self.assertIn("ping", worker_inbox.context_for_post_tool_use(self.env))
         state, at = worker_inbox.delivery(self.root, "Alpha", rec)
         self.assertEqual(state, "delivered")
-        self.assertTrue(before - 1 <= at <= time.time() + 1)
+        self.assertTrue(at is not None and before - 1 <= at <= time.time() + 1)
 
     def test_note_the_cursor_passed_without_delivering_is_skipped(self):
         # another channel's note to Alpha: never wanted, yet a later delivered note moves the cursor past it

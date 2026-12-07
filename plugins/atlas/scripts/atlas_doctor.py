@@ -1034,6 +1034,8 @@ def fix_context_tooling(root_path=None):
         "scaffold_docs.py",
     )
     spec = importlib.util.spec_from_file_location("atlas_scaffold_docs", src)
+    if spec is None or spec.loader is None:
+        return f"cannot load {src}"
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.ensure_tooling_block(Path(path), mod.AGENTS_TOOLING_BLOCK)
@@ -1073,7 +1075,7 @@ def check_omp_bridge(plugin_name, version):
     if missing:
         return False, f"omp install {ip or '?'} unreachable: missing {missing}", "fail"
     if version and reg.get("version") != version:
-        mkt = key.split("@", 1)[1] if "@" in key else "<marketplace>"
+        mkt = key.split("@", 1)[1] if key and "@" in key else "<marketplace>"
         return False, (
             f"omp runs {reg.get('version')} but this plugin is {version}. If omp is behind: "
             f"omp plugin marketplace update {mkt} && omp plugin upgrade {plugin_name}@{mkt}, "
@@ -1473,7 +1475,7 @@ def display_checks(settings_path=None, env=None, plugin_root=None, plugin_name="
         add("display-todo-mirror", False, f"cannot read {hooks_file}: {e}")
 
     # 4. status line
-    if err:
+    if err or data is None:
         add("display-statusline", False, f"{err}; cannot check statusLine")
     else:
         cfg = data.get("statusLine")
@@ -1633,7 +1635,7 @@ def fix_display(settings_path=None, env=None, plugin_root=None, project_dir=None
     elif mode == "fullscreen" and why:
         notes.append(f"{why} forces the fullscreen renderer; unset it in your shell (left untouched)")
     data, err = _read_settings(path)
-    if err:
+    if err or data is None:
         return ["display: " + n for n in notes] + [f"SKIP display fixes: {err}; fix the JSON by hand"]
     senv, changed = data.get("env"), False
     user_set = dict(senv) if isinstance(senv, dict) else {}
@@ -2179,11 +2181,11 @@ def binding_problems(ip):
         names, remap = set(), {}
         for node in tree.body:
             target = getattr(node, "targets", [None])[0] if isinstance(node, ast.Assign) else None
-            if isinstance(target, ast.Name) and target.id == "BINDINGS":
+            if isinstance(node, ast.Assign) and isinstance(target, ast.Name) and target.id == "BINDINGS":
                 for sub in ast.walk(node.value):
                     if isinstance(sub, ast.Tuple) and sub.elts and isinstance(sub.elts[0], ast.Constant) and isinstance(sub.elts[0].value, str) and len(sub.elts) == 3:
                         names.add(sub.elts[0].value)
-            if isinstance(target, ast.Name) and target.id == "_MODULES":
+            if isinstance(node, ast.Assign) and isinstance(target, ast.Name) and target.id == "_MODULES":
                 remap = ast.literal_eval(node.value)
     except Exception as e:  # unreadable bindings must not read as healthy
         return [f"cannot read event_dispatch.py ({e})"]
@@ -2998,16 +3000,16 @@ def mine_low_verifier_coverage(conn, root, threshold=0.7, limit=50):
     """Behavioral check: average verifier_coverage across recent orchestrator
     runs. Below threshold means changes are shipping without an independent
     verifier checking them (engine law 5)."""
-    rows = conn.execute(
-        "SELECT m.verifier_coverage FROM metrics m JOIN runs r ON r.id = m.run_id "
-        "WHERE COALESCE(r.kind,'orchestrator')='orchestrator' "
-        "AND m.verifier_coverage IS NOT NULL ORDER BY r.id DESC LIMIT ?",
+    # Pooled over the last `limit` orchestrator runs by the one coverage function
+    # (generalists excluded; runs with no implementer dispatch add nothing).
+    avg = atlas_db.verifier_coverage(
+        conn,
+        "SELECT id FROM runs WHERE COALESCE(kind,'orchestrator')='orchestrator' "
+        "ORDER BY id DESC LIMIT ?",
         (limit,),
-    ).fetchall()
-    vals = [v[0] for v in rows]
-    if not vals:
+    )
+    if avg is None:
         return []
-    avg = sum(vals) / len(vals)
     if avg >= threshold:
         out = MinerResult()
         out.values["verifier_coverage_low"] = avg
@@ -3018,7 +3020,7 @@ def mine_low_verifier_coverage(conn, root, threshold=0.7, limit=50):
             severity="HIGH",
             title="low average verifier coverage across recent runs",
             detail=(
-                f"Average verifier_coverage over the last {len(vals)} "
+                f"Verifier coverage over the last {limit} "
                 f"orchestrator run(s) is {avg:.2f} (threshold {threshold})."
             ),
             proposed_action=(
@@ -4105,6 +4107,10 @@ MINERS = {
 }
 
 
+# Miners look back 14 days; after that long, every row they read postdates the fix.
+APPLIED_REOPEN_DAYS = 14
+
+
 def mine(conn, root=None):
     """Run every registered miner, upsert each finding (fingerprint =
     '<miner>:<key>', so re-running updates rather than duplicates), and
@@ -4142,6 +4148,14 @@ def mine(conn, root=None):
             conn.execute(
                 "UPDATE findings SET status='open' WHERE fingerprint=? AND status='resolved'",
                 (fp,),
+            )
+            # An applied fix that still fires once a whole miner window has passed
+            # since it landed did not work: reopen it so --list-findings stops
+            # reporting a false all-clear. applied_at is kept as history.
+            conn.execute(
+                "UPDATE findings SET status='open' WHERE fingerprint=? AND status='applied' "
+                "AND applied_at IS NOT NULL AND applied_at < ?",
+                (fp, time.time() - APPLIED_REOPEN_DAYS * 86400),
             )
         # Close only untriaged findings whose key the miner evaluated with
         # enough data and that no longer fire. Miners that do not report

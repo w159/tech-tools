@@ -1,5 +1,5 @@
 // The code copy of the contract stays equal to the contract file (the host cannot import the JSON itself), and the mod parser reads the shared header corpus the gate reads.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'claude-code/testing';
 import contract from '../contracts/operating-contract.json';
@@ -23,9 +23,11 @@ test('every phase has a fixed-case label and its own tone', () => {
 
 // Every non-test source under mod/ and omp/ except the table's own file. A copy is a file whose code lines (comments skipped) carry two or more distinct phase glyphs: a table, however it is keyed.
 const sourcesUnder = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? (e.name === 'node_modules' ? [] : sourcesUnder(join(dir, e.name))) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
-  );
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return name === 'node_modules' ? [] : sourcesUnder(p);
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [p] : [];
+  });
 const glyphsInCode = (src: string): string[] => {
   const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
   return PHASE_TABLE.map((p) => p.glyph).filter((g) => code.includes(g));
@@ -34,7 +36,7 @@ const glyphsInCode = (src: string): string[] => {
 test('no mod or omp source file other than contract-pattern.ts holds a phase glyph table of its own', () => {
   const offenders: string[] = [];
   for (const root of ['.', '../omp']) {
-    for (const f of sourcesUnder(new URL(root, import.meta.url).pathname)) {
+    for (const f of sourcesUnder(join(import.meta.dir, root))) {
       if (f.endsWith('/mod/contract-pattern.ts') || f.endsWith('/live_fixture.ts')) continue; // the table itself; a snapshot fixture (data, not a lookup)
       if (glyphsInCode(readFileSync(f, 'utf8')).length >= 2) offenders.push(f);
     }

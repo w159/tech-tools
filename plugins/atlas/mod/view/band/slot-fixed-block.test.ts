@@ -8,7 +8,7 @@ import type { SquadAgent, TodoItem } from '../../contract';
 import { gateTally, stopRefusal } from '../../data/runstate';
 import { liveWorkers, queuedMembers } from '../../data/live';
 import { ownTodos } from '../../data/todos';
-import { hudAgents, hudLines, hudRows, isRunning, type HudInput } from '../hud/hud';
+import { HUD_MAX_ROWS, hudAgents, hudLines, hudRows, isRunning, type HudInput } from '../hud/hud';
 import { busySnap, NOW } from '../../live_fixture';
 import { bandLines } from './mission-layout';
 import { DONE_FADE, MOTION_STEP_MS, type MotionCtx } from '../../motion/motion';
@@ -115,8 +115,13 @@ describe('1. one block, no hidden rows, no spacers', () => {
     test(`${cols} cells: the key hint row is not in the block`, () => {
       for (const { st, f } of scenario(screen, cols)) expect(f.rows.join('\n'), st.name).not.toMatch(/r: route|ctrl\+x tab/);
     });
-    test(`${cols} cells: the SUBAGENTS marker is on screen in every state`, () => {
-      for (const { st, f } of scenario(screen, cols)) expect(f.rows.join('\n'), st.name).toContain(MARKER);
+    // HUD_MAX_ROWS: a state with no agent draws no empty SUBAGENTS box (the cap goes to the plan rows); every state that lists an agent keeps the marker, as a title rule when the cap leaves no room for the table.
+    test(`${cols} cells: the SUBAGENTS marker is on screen in every state that lists an agent, and in none that lists none`, () => {
+      for (const { st, f } of scenario(screen, cols)) {
+        const text = f.rows.join('\n');
+        if (st.running + st.returned > 0) expect(text, st.name).toContain(MARKER);
+        else expect(text, st.name).not.toContain(MARKER);
+      }
     });
   }
 });
@@ -128,33 +133,37 @@ describe('2. agents ride their TODO rows in every state; SUBAGENTS is the lower 
     test(`${cols} cells: agent and clock are right-aligned on the row; the SUBAGENTS table exists in every state that has an agent (wave 36)`, () => {
       for (const { st, f } of scenario(screen, cols)) {
         const listed = st.running + st.returned > 0;
-        expect(f.rows.some((r) => /^╭.*SUBAGENTS/.test(r)), `${st.name}: a titled box in every state (an empty one before the first agent)`).toBe(true);
-        if (!listed) continue;
-        expect(f.rows.some((r) => /^╭.*SUBAGENTS.*╮\s*$/.test(r)), `${st.name}: the title rule`).toBe(true);
+        if (!listed) { expect(f.rows.some((r) => /SUBAGENTS/.test(r)), `${st.name}: no agent, no SUBAGENTS box (the six-row cap goes to the plan)`).toBe(false); continue; }
+        expect(f.rows.some((r) => /^(╭─|──) SUBAGENTS/.test(r)), `${st.name}: the title rule`).toBe(true);
       }
       const ownerW = 99; // the OWNER column holds a whole agent name at these widths
       for (const { st, f } of scenario(screen, cols)) {
+        // HUD_MAX_ROWS: a running row the six rows cannot hold is counted on the summary row (`◒ N more running`), never silently dropped; each one drawn keeps its agent and clock.
+        let hidden = 0;
         for (let i = st.returned; i < st.returned + st.running; i++) {
-          const row = f.rows.find((r) => r.includes(`T${i + 1} `))!;
+          const row = f.rows.find((r) => r.includes(`T${i + 1} `));
+          if (row === undefined) { hidden++; continue; }
           expect(row, `${st.name} T${i + 1}`).toMatch(/^[│▌] [◐◓◑◒] T\d/);
           expect(row.trimEnd(), `${st.name} T${i + 1}`).toMatch(new RegExp(`${(NAMES[i]!.length > ownerW ? `${NAMES[i]!.slice(0, ownerW - 1)}…` : NAMES[i])}\\s+(?:\\d+:\\d\\d\\s+)?│$`));
         }
+        if (hidden > 0) expect(f.rows.join('\n'), `${st.name}: the running rows left out are counted`).toContain(`◒ ${hidden} more running`);
       }
     });
-    test(`${cols} cells: at rest the title reads \`● N done\` over an AGENT STATE TIME table, and never the old STATE TASK header`, () => {
+    // HUD_MAX_ROWS: six rows hold the plan box and the SUBAGENTS title rule, so the finished agents are counted on that rule and the AGENT STATE TIME table is not drawn.
+    test(`${cols} cells: at rest the title reads \`✓ N done\` and the six-row cap draws no table, never the old STATE TASK header`, () => {
       for (const { st, f } of scenario(screen, cols)) {
         if (st.running !== 0 || st.returned === 0) continue;
-        const rule = f.rows.find((r) => /^╭.*SUBAGENTS/.test(r));
+        const rule = f.rows.find((r) => /^(╭─|──) SUBAGENTS/.test(r));
         expect(rule, st.name).toBeDefined();
         expect(rule!, st.name).toMatch(st.blocked ? /✗ \d+ failed|✓ \d+ done/ : /✓ \d+ done/);
-        expect(f.rows.some((r) => /^│ {3}AGENT\s+(?:ROLE\s+)?STATE\s+NOW\b/.test(r)), st.name).toBe(true);
-        expect(f.rows.some((r) => /AGENT\s+STATE\s+TASK/.test(r)), st.name).toBe(false);
+        expect(f.hud.length, st.name).toBeLessThanOrEqual(HUD_MAX_ROWS);
+        expect(f.rows.some((r) => /AGENT\s+STATE\s+(TASK|NOW|TIME)/.test(r)), st.name).toBe(false);
       }
     });
   }
   test('the SUBAGENTS rule is the same shape at 150 and 110 (docked and not)', () => {
-    const rule = (cols: number, screen: number): string => scenario(screen, cols).find((x) => x.st.name === 'idle')!.f.rows.find((r) => /^╭.*SUBAGENTS/.test(r))!;
-    for (const [c, sc] of [[93, 45], [56, 40]] as const) expect(rule(c, sc)).toMatch(/^╭─ SUBAGENTS ─+ ✓ 3 done ─╮\s*$/);
+    const rule = (cols: number, screen: number): string => scenario(screen, cols).find((x) => x.st.name === 'idle')!.f.rows.find((r) => /^(╭─|──) SUBAGENTS/.test(r))!;
+    for (const [c, sc] of [[93, 45], [56, 40]] as const) expect(rule(c, sc)).toMatch(/^── SUBAGENTS ─+ ✓ 3 done ──\s*$/);
   });
 });
 
@@ -172,8 +181,9 @@ describe('3. a queued TODO row whose agent runs shows running', () => {
 describe('4. accent motion and the done fade', () => {
   test('every running ◐◓◑◒ in the HUD is the accent', () => {
     const f = frameOf({ name: '3 running', running: 3, returned: 0 }, 93, hostBudget(45, 3), 0);
-    const glyphs = f.hud.flat().filter((s) => /^[◐◓◑◒]$/.test(s.t));
-    expect(glyphs.length).toBeGreaterThanOrEqual(3);
+    // HUD_MAX_ROWS: the third running row folds onto the dim summary row (`◒ 1 more running`), a count and not a state cell; the two drawn rows are the accent.
+    const glyphs = f.hud.filter((r) => !r.some((x) => /more running/.test(x.t))).flat().filter((s) => /^[◐◓◑◒]$/.test(s.t));
+    expect(glyphs.length).toBeGreaterThanOrEqual(2);
     for (const g of glyphs) expect(g.color).toBe(PALETTES.mocha.accent);
   });
   test('the SUBAGENTS rows at rest-with-running (a returned wave inside a running run) keep the accent too', () => {

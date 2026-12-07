@@ -257,6 +257,7 @@ class ChannelTest(Project):
     def test_leave_removes_unfinished_member_and_remembers_it_as_departed(self):
         T.join(self.root, self.chan, "w2")
         out = T.leave(self.root, self.chan, "w2")
+        assert out is not None
         self.assertNotIn("w2", [m["name"] for m in out["members"]])
         self.assertEqual(out["departed"]["w2"]["name"], "w2")
         self.assertIn("w1", [m["name"] for m in out["members"]])
@@ -265,6 +266,7 @@ class ChannelTest(Project):
         T.join(self.root, self.chan, "w3")
         T.mark_finished(self.root, "w3", 0)
         out = T.leave(self.root, self.chan, "w3")
+        assert out is not None
         self.assertIn("w3", [m["name"] for m in out["members"]])
         self.assertNotIn("w3", out.get("departed", {}))
 
@@ -418,7 +420,7 @@ class ReportHandbackTest(unittest.TestCase):
         self.assertTrue(text.endswith("exit 0"))
         self.assertLessEqual(len(text.encode()), 8192)
         m = re.search(r"\[truncated \d+ bytes; full report: ([^\]]+)\]", text)
-        self.assertIsNotNone(m, text[-200:])
+        assert m is not None, text[-200:]
         full = Path(m.group(1))
         self.assertEqual(full.read_text(encoding="utf-8"), body)
         self.assertEqual(full.stat().st_mode & 0o777, 0o600)

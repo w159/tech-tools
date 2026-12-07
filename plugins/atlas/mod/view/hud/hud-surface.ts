@@ -11,7 +11,7 @@ import { cells, CHIP_W, clipEll, ELL, ellOf, DONE_KILLED, COUNT_ORDER, GLYPH5, P
 import { type AgentRow, type BlockOpts, KILLED, NONE, REASON_MIN, RULE, STOPPED, type SurfaceOpts, type Surfaces, type TodoRow, bottomRule, detailOf, dimRun, flat, gridWord, isDoubt, isFailedRow, isMerged, markRun, mergedTodos, overflowRow, ownerBase, planWindow, reasonOf, resultOf, t, tallyStates, titleSpinOf, windowRows, actionOutcome, planCount } from './hud-model';
 import { agentBox, listedAgents, todoBox } from './hud-frame';
 export type { AgentRow, BlockOpts, SurfaceOpts, Surfaces, TodoRow } from './hud-model';
-export { bottomRule, isFailedRow, isMerged, mergedTodos, overflowRow, overflowText, planWindow, reasonOf, resultOf, rowSpinnerGlyph, windowRows } from './hud-model';
+export { bottomRule, isFailedRow, isMerged, isStale, mergedTodos, overflowRow, overflowText, planWindow, reasonOf, resultOf, rowSpinnerGlyph, windowRows } from './hud-model';
 
 // ---- rev 5 titles: a plain title, a thin rule, the meter on the right ------------------------------------------------------
 // File-local tokens until the shared set lands (names match slice A's GLYPH5): the meter marks, the rule.
@@ -306,7 +306,7 @@ export function agentRows(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpt
   // The working signal rides the title, inside the rule: the band lead's spinner (the shared clock and frame) before the counts while any agent runs.
   const spin: Run[] = rows.some((r) => r.state === 'running') ? [{ ...stateRun('running', ui, titleSpinOf(o)), ...(ui.ascii ? {} : { tone: 'accent' as const }) }, t(' ')] : []; // the band lead's frame on the same shared index, the glyph the rows turn: a title is no row the scorer reads by glyph
   // State 39: a row the cap leaves out is counted on ONE dim summary row inside the box (`◒ 2 more running`), never on the title.
-  const windowed = windowRows(rows, b.cap, undefined, false);
+  const windowed = windowRows(rows, b.cap, o.now, false);
   const rest = '';
   const failedN = rows.filter((r) => r.state === 'failed').length;
   const failedLead = spin.length === 0 && failedN > 0 && !rich; // nothing runs and some failed (wave 33): the title leads with `■ 2 failed`, static, in the error 203
@@ -329,11 +329,11 @@ export function agentRows(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpt
   const stateAt = NAME_AT + nameW + AGENT_GUTTER;
   const plan = agentCols(rows, o, rich, stateAt);
   if (b.header ?? b.spacers) out.push(agentHeader(o, rich, stateAt, plan)); // the column names: `stack` always asks for them (k9s), so every drawn HUD prints them; only a budget that cannot hold them asks for `header: false`
-  const { shown } = windowRows(rows, b.cap, undefined, false);
+  const { shown } = windowed;
   for (const r of shown) out.push(agentRow(r, o, rich, stateAt, nameW, plan));
   const left = windowed.hidden > 0 && b.quiet !== true ? tallyStates(rows.filter((r) => !shown.includes(r))) : {};
   if (Object.keys(left).length > 0) out.push(overflowRow(left, ui, cols, titleSpinOf(o)));
-  if (b.close === true && shown.length > 0) out.push(bottomRule(cols, ui));
+  if (b.close === true && (shown.length > 0 || Object.keys(left).length > 0)) out.push(bottomRule(cols, ui));
   return out;
 }
 
@@ -539,7 +539,7 @@ export function agentTable(s: Surfaces, o: SurfaceOpts, cap?: number, header = t
   const ell = ellOf(ui);
   const all = s.agents.filter((a) => a.state !== 'queued').map((a, i) => ({ a, i })).sort((x, y) => (x.a.seq ?? x.i) - (y.a.seq ?? y.i) || x.i - y.i).map((x) => x.a);
   if (all.length === 0) return null;
-  const { shown, hidden } = cap === 0 ? { shown: [], hidden: all.length } : cap === undefined || cap >= all.length ? { shown: all, hidden: 0 } : (() => { const w = windowRows(all, cap, o.now, false); return { shown: all.filter((a) => w.shown.includes(a)), hidden: w.hidden }; })();
+  const { shown, hidden } = cap === 0 ? { shown: [], hidden: all.length } : (() => { const w = windowRows(all, cap, o.now, false); return { shown: all.filter((a) => w.shown.includes(a)), hidden: w.hidden }; })(); // stale finished rows are windowed out at any cap
   const fnOf = (a: AgentRow): string => /^(\d+) fn$/.exec(resultOf(a))?.[1] ?? NONE;
   // State 38: LAST is the last tool action or the final one-line result, never a restatement of FN (`2 fn` beside `2 functions`): an outcome that is only the counted figure gives way to the agent's last action.
   // State 39: LAST is never blank. A done row without an outcome of its own shows its last tool action (`read alpha.py`), a failed row `stopped`, a live row its current call.
@@ -806,7 +806,8 @@ function tailTries(sh: FitShape): Try[] {
   if (n > 0 && m > 0) tries.push({ header: false, hideTodo: true, noReserve: true });
   if (m > 1) for (let ac = m - 1; ac >= 1; ac--) tries.push({ header: false, hideTodo: true, agentCap: ac, quiet: true, noReserve: true });
   if (!merged) tries.push(...windowAgentTries(sh), ...foldTries(sh));
-  for (let cap = keep - 1; cap >= 1; cap--) tries.push({ header: false, todoCap: cap, noReserve: true });
+  // The plan without the reserved box, from its roomiest fold down: a summary row never stands in for an open plan row that fits (`0 running`, six rows: the running row, then `4 queued`).
+  for (let cap = n - 1; cap >= 1; cap--) tries.push({ header: false, todoCap: cap, noReserve: true });
   tries.push({ header: false, todoCap: 0, agentCap: 0, noReserve: true });
   return tries;
 }

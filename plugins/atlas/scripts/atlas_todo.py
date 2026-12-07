@@ -1147,6 +1147,7 @@ def note(
     channel: Optional[str] = None,
     kind: str = "note",
     paths: Optional[List[str]] = None,
+    report_file: Optional[str] = None,
 ) -> dict:
     """Append one note to `<root>/.atlas/.run/board/<owner>.jsonl`.
 
@@ -1158,8 +1159,9 @@ def note(
     Returns the record as written."""
     name = _sanitize_owner(owner)
     text = str(text or "")
-    full_path = None
-    if kind in _NOTE_TRUNCATE_KINDS and len(text.encode("utf-8")) > note_max_bytes():
+    # report_file: the caller already saved the full body (run-worker always does); else save it only when truncating
+    full_path = report_file
+    if full_path is None and kind in _NOTE_TRUNCATE_KINDS and len(text.encode("utf-8")) > note_max_bytes():
         full_path = _save_full_report(root, name, text)
     text = _fit_note_text(text, kind, full_path)
     chan = (channel or "").strip()
@@ -1184,6 +1186,8 @@ def note(
         record["kind"] = kind
     if paths:
         record["paths"] = [str(p) for p in paths]
+    if full_path:
+        record["report_file"] = full_path
     if delivery:
         record["delivery"] = delivery
     with _file_lock(target / ".seq"):
@@ -1994,7 +1998,7 @@ def _pid_probe(pid):
 def pid_start(pid) -> Optional[str]:
     """Start-time string of `pid` (ps lstart, else /proc starttime), or None if gone or unknowable."""
     cur = _pid_probe(pid)
-    return None if cur is _UNKNOWN else cur
+    return cur if isinstance(cur, str) else None
 
 
 def pid_matches(pid, recorded_start) -> bool:
@@ -2260,16 +2264,21 @@ def register_member(
         chans = _reg_read(root)["channels"]
         chan = chans.get(chan_name)
         if chan is not None and chan.get("kind") == "lead":
-            join(
-                root,
-                chan_name,
-                worker,
-                "subagent",
-                chan.get("lead"),
-                timeout=CHANNEL_LOCK_TIMEOUT_S,
-                revive=True,
-            )
-            return chan_name
+            try:
+                join(
+                    root,
+                    chan_name,
+                    worker,
+                    "subagent",
+                    chan.get("lead"),
+                    timeout=CHANNEL_LOCK_TIMEOUT_S,
+                    revive=True,
+                )
+                return chan_name
+            except KeyError:
+                # another lead's reap_channels() deleted it after our unlocked read:
+                # fall through and open a live lead channel instead
+                pass
         lead_n = (lead or env_lead or "lead").strip()
         return open_lead_channel(
             root, lead_n, [worker], timeout=CHANNEL_LOCK_TIMEOUT_S, revive=True

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import Any, cast
 import unittest
 from unittest import mock
 
@@ -141,7 +142,7 @@ class BoardBasics(unittest.TestCase):
         self.assertEqual(second["status"], "completed")
         self.assertNotIn("details", second)
         self.assertFalse(
-            atlas_todo.upsert_work_state(self.root, "release", [], "s1")["ok"]
+            atlas_todo.upsert_work_state(self.root, "release", cast(Any, []), "s1")["ok"]
         )
 
     def test_mirror_replaces_session_items_and_keeps_manual(self):

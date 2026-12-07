@@ -493,6 +493,7 @@ def _scope_problem(tinput):
         )
     role = agent.split(":", 1)[1]
     errors, off_team = [], []
+    roles: list[str] = []
     for cls, effort in found:
         cls = class_alias.get(cls.lower(), cls)
         effort = effort_alias.get(effort.lower(), effort)
@@ -1779,7 +1780,7 @@ def _is_read_only_call(tool, tinput):
     # are never inline drift (atlas_scope.is_verification_command).
     import atlas_scope
 
-    return atlas_scope.is_verification_command(_unwrap_lean_ctx(command) if isinstance(command, str) else command)
+    return isinstance(command, str) and atlas_scope.is_verification_command(_unwrap_lean_ctx(command))
 
 
 _MUX_TEAM_VERBS = ("spawn-team", "wait", "reap")
@@ -2270,7 +2271,7 @@ def _pre_tool_use(
             and not scope_problem
             and _spec_advisory_claimed(root, session)
         )
-        if advisory:
+        if advisory and unbounded:
             # The one-time spec advisory lets this dispatch through: route it to a team first if it must.
             if _team_route(deny, tinput or {}, root, session, _run_key(conn, run_id), cwd):
                 return
@@ -3383,7 +3384,8 @@ def _run(payload):
         edit_to_target = tool in EDIT_TOOLS and not _is_orchestration_path(
             path, payload.get("cwd")
         )
-        if armed and (count >= _threshold() or edit_to_target):
+        # == not >=: the note fires once as the count crosses the threshold, not on every later call
+        if armed and (count == _threshold() or edit_to_target):
             if _is_worker() or not atlas_db.is_orchestrating(conn, session):
                 return  # WS1: non-orchestration sessions are logged but never nagged
             if _simple_task(

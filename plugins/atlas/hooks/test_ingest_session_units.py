@@ -159,7 +159,9 @@ class SpawnScoringTest(unittest.TestCase):
         self.assertIs(kw["start_new_session"], True)
         self.assertIs(kw["stdin"], ingest_session.subprocess.DEVNULL)
         self.assertIs(kw["stdout"], ingest_session.subprocess.DEVNULL)
-        self.assertIs(kw["stderr"], ingest_session.subprocess.DEVNULL)
+        # A-048: scorer stderr lands in the fault log, not DEVNULL
+        self.assertIsNot(kw["stderr"], ingest_session.subprocess.DEVNULL)
+        self.assertTrue(kw["stderr"].name.endswith("hook-faults.jsonl"))
 
     def test_only_session_end_with_a_session_id_scores(self):
         for payload in (

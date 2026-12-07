@@ -41,7 +41,7 @@ class InstallLayoutTarget(unittest.TestCase):
         self.assertEqual(why, "")
         self.assertEqual(tgt, os.path.join(self.src, STYLE))
         self.assertEqual(top, self.src)
-        self.assertNotIn("/plugins/cache/", tgt)
+        self.assertNotIn("/plugins/cache/", tgt or "")
 
     def test_no_checkout_has_distinct_reason(self):
         top, tgt, why = self.resolve("style: Length budget", self.bare)

@@ -39,6 +39,9 @@ DENIED = {
     "hook_n_fallow_plugin": "PreToolUse:Bash hook error: [command hook 7]: fallow plugin"
     " gate: blocked by fallow 3.26.0 verified: at /Users/jerry/.local/bin/fallow"
     ' {"kind":"audit","verdict":"fail"}',
+    "needs_approval": "This command requires approval",
+    "hook_bracket_path": 'PreToolUse:Bash hook error: ["/x/fallow/1.3.4"/hooks/fallow-gate.sh]:'
+    " fallow plugin gate: blocked by fallow 3.26.0",
     "hook_n_fallow": "PreToolUse:Bash hook error: [command hook 4]: fallow-gate: blocked"
     ' by fallow 3.26.0 verified: at /x/fallow {"kind":"audit"}',
 }
@@ -47,6 +50,7 @@ NOT_DENIED = {
     "traceback": "Traceback (most recent call last):\n  File \"x.py\", line 1\nValueError: denied",
     "exit": "Exit code 1\nfatal: bad revision 'x'",
     "exit137": "Exit code 137",
+    "exit1_boom": "Exit code 1 boom",
     "os": "PermissionError: [Errno 13] Permission denied: '/etc/shadow'",
     "shell_perm": "bash: ./run.sh: Permission denied",
     "enoent": "ENOENT: no such file or directory, open 'a.txt'",

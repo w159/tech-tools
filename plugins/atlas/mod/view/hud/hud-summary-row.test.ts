@@ -8,7 +8,7 @@ const ui: Ui = { theme: 'mocha', ascii: false, color: 'truecolor' };
 const NOW = 5_000_000;
 const text = (rows: readonly (readonly Run[])[]): string[] => rows.map((r) => runsString([...r]).trimEnd());
 const item = (i: number, status: string, content: string, owner?: string, extra: Record<string, unknown> = {}): TodoItem => ({ id: `t${i}`, content, status, ...(owner ? { owner } : {}), ...extra }) as unknown as TodoItem;
-const agent = (name: string, state: string, ui_: string, extra: Partial<HudAgent> = {}): HudAgent => ({ name, role: 'explorer', state, ui: ui_ as never, model: 'haiku', since: NOW - 20_000, ...extra }) as HudAgent;
+const agent = (name: string, state: string, ui_: string, extra: Partial<HudAgent> = {}): HudAgent => ({ name, role: 'explorer', state, ui: ui_ as never, model: 'haiku', since: NOW - 5_000, ...extra }) as HudAgent; // a done row older than LINGER_MS (15 s) folds into the summary count, so the default finish stamp is fresh
 const view = (cols: number, maxRows: number, extra: Record<string, unknown> = {}) => ({ cols, maxRows, ui, now: NOW, ...extra });
 
 describe('1. the summary row counts every hidden state apart', () => {

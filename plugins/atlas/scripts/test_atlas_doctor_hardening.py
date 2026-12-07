@@ -317,7 +317,8 @@ class ExceptionIsNotAPassTest(Tmp):
         with mock.patch.object(lint_docs_names, "all_artifact_paths", side_effect=RuntimeError("boom")):
             viol, err = doctor_layout.docs_naming_status(self.tmp)
         self.assertEqual(viol, [])
-        self.assertIn("boom", err)
+        self.assertIsNotNone(err)
+        self.assertIn("boom", err or "")
 
     def test_project_identity_exception_is_not_ok(self):
         db = os.path.join(self.tmp, "atlas.db")

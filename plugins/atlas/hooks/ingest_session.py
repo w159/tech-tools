@@ -56,6 +56,7 @@ def _detach_session_end():
             env=dict(os.environ, **{DETACHED_ENV: "1"}),
             start_new_session=True,
         )
+        assert child.stdin is not None  # stdin=PIPE above
         child.stdin.write(raw.encode("utf-8"))
         child.stdin.close()
         return True
@@ -83,13 +84,17 @@ def _spawn_scoring(payload):
         script = os.path.join(
             os.path.dirname(__file__), "..", "scripts", "turn_scoring.py"
         )
-        subprocess.Popen(
-            [sys.executable, script, "--session", sid],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        # stderr goes to the fault log so a crash or non-API fault is visible
+        fault_log = atlas_faults._path()
+        os.makedirs(os.path.dirname(fault_log), exist_ok=True)
+        with open(fault_log, "ab") as errlog:
+            subprocess.Popen(
+                [sys.executable, script, "--session", sid],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=errlog,
+                start_new_session=True,
+            )
     except Exception as exc:
         atlas_faults.record("ingest_session.scoring", exc)
 

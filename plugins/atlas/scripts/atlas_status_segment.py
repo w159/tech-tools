@@ -177,31 +177,41 @@ def _gates(home, root, session, now):
 
 
 CACHE_TTL_S = 7 * 86400
-_CACHE_RE = re.compile(r"^status-(?:gates|segment)-[0-9a-f]{12}\.json$")
+_CACHE_RE = re.compile(
+    r"^(?:status-(?:gates|segment)-[0-9a-f]{12}\.json"
+    r"|statusline-fallow-[0-9a-f]{12}\.cache(?:\.lock)?)$"
+)
 
 
-def _prune_caches(home, keep, now=None):
+def _prune_caches(home, keep=None, now=None, atlas_dir=None):
     """Delete per-session status caches in ~/.atlas untouched for 7 days.
 
-    Only status-gates-<key>.json / status-segment-<key>.json match; `keep` (the
-    file just written) is skipped. Called from the detached refresh, never the
-    statusline hot path. Races and permission errors are ignored.
+    Only status-gates/status-segment-<key>.json and statusline-fallow-<key>.cache
+    (and its .lock) match; `keep` (the file just written) is skipped. Called from
+    the detached refresh and from atlas_maint (the refresh only runs under omp, so
+    without maint nothing pruned Claude Code's caches); never the statusline hot
+    path. Races and permission errors are ignored. `atlas_dir` overrides
+    <home>/.atlas (ATLAS_HOME). Returns the number of files removed.
     """
     cutoff = (time.time() if now is None else now) - CACHE_TTL_S
     try:
-        entries = list(os.scandir(os.path.join(home, ".atlas")))
+        entries = list(os.scandir(atlas_dir or os.path.join(home, ".atlas")))
     except OSError:
-        return
+        return 0
+    keep_abs = None if keep is None else os.path.abspath(keep)
+    removed = 0
     for e in entries:
         try:
             if (
                 _CACHE_RE.match(e.name)
-                and os.path.abspath(e.path) != os.path.abspath(keep)
+                and os.path.abspath(e.path) != keep_abs
                 and e.stat(follow_symlinks=False).st_mtime < cutoff
             ):
                 os.remove(e.path)
+                removed += 1
         except OSError:
             pass
+    return removed
 
 
 def refresh_gates(root, session, home):
