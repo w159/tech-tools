@@ -33,6 +33,7 @@ import traceback
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any, Literal, TextIO, cast, overload
 from urllib.parse import parse_qs, urlparse, unquote
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -111,6 +112,10 @@ def _db():
     return conn, path
 
 
+@overload
+def _q(conn, sql, args=(), one: Literal[True] = ...) -> dict[str, Any] | None: ...
+@overload
+def _q(conn, sql, args=(), one: Literal[False] = ...) -> list[dict[str, Any]]: ...
 def _q(conn, sql, args=(), one=False):
     cur = conn.execute(sql, args)
     cols = [c[0] for c in cur.description] if cur.description else []
@@ -284,7 +289,8 @@ def _env_example_keys():
     """
     keys: list[str] = []
     seen: set[str] = set()
-    roots = [PLUGIN_ROOT] + ([_armada_root()] if _armada_root() else [])
+    armada = _armada_root()
+    roots = [PLUGIN_ROOT] + ([armada] if armada else [])
     candidates = []
     for root in roots:
         for name in (".env.example", ".env.template"):
@@ -1050,7 +1056,6 @@ def _run_health(conn, limit=20, project_id=None):
         SELECT
           COUNT(*) AS runs,
           SUM(CASE WHEN orchestrating=1 THEN 1 ELSE 0 END) AS orchestrating_runs,
-          AVG(m.verifier_coverage) AS avg_verifier_coverage,
           SUM(COALESCE(m.inline_ops,0)) AS sum_inline_ops,
           SUM(COALESCE(m.dispatches,0)) AS sum_dispatches,
           SUM(COALESCE(m.est_context_tokens,0)) AS sum_est_context_tokens
@@ -1061,6 +1066,7 @@ def _run_health(conn, limit=20, project_id=None):
         )
         or {}
     )
+    totals["avg_verifier_coverage"] = atlas_db.verifier_coverage(conn)
     open_findings = _q(
         conn, "SELECT COUNT(*) AS n FROM findings WHERE status='open'", one=True
     )
@@ -1103,8 +1109,7 @@ def _savings_estimate(conn):
           SUM(COALESCE(m.parallel_waves,0)) AS parallel_waves,
           SUM(COALESCE(m.est_context_tokens,0)) AS est_context_tokens,
           SUM(COALESCE(m.recall_hits,0)) AS recall_hits,
-          SUM(COALESCE(m.recall_misses,0)) AS recall_misses,
-          AVG(m.verifier_coverage) AS avg_verifier_coverage
+          SUM(COALESCE(m.recall_misses,0)) AS recall_misses
         FROM metrics m
         """,
             one=True,
@@ -1125,7 +1130,7 @@ def _savings_estimate(conn):
         "recall_hits": hits,
         "recall_misses": misses,
         "recall_hit_rate": (hits / (hits + misses)) if (hits + misses) else None,
-        "avg_verifier_coverage": row.get("avg_verifier_coverage"),
+        "avg_verifier_coverage": atlas_db.verifier_coverage(conn),
     }
 
 
@@ -1651,7 +1656,7 @@ def _throttle_auth_failure(line: str) -> str | None:
     return f"{line} (+{skipped} repeats suppressed)" if skipped else line
 
 
-def _open_log() -> "object":
+def _open_log() -> TextIO:
     """Append handle for the daemon log; a log past LOG_ROTATE_BYTES moves to dashboard.log.1 first."""
     with contextlib.suppress(OSError):
         if LOG_PATH.stat().st_size > LOG_ROTATE_BYTES:
@@ -2517,7 +2522,7 @@ class Handler(BaseHTTPRequestHandler):
     # -- central security guard (every route, every method) ------------------
 
     def _served_port(self) -> int:
-        return int(self.server.server_address[1])
+        return int(cast("tuple[str, int]", self.server.server_address)[1])
 
     def _deny(self, code: int, error: str, why: str, do: str):
         return self._json(code, {"ok": False, "error": error, "why": why, "do": do})

@@ -30,6 +30,7 @@ class AnswerFields(unittest.TestCase):
                                "confidence": 0.7})
         out = ts._answer_fields({"type": "score", "score": 2.4,
                                  "legend": {"2": "two", "3": "three"}})
+        assert out is not None
         self.assertEqual(out["label"], "two")
         self.assertIsNone(out["confidence"])
 
@@ -39,6 +40,7 @@ class AnswerFields(unittest.TestCase):
                                "confidence": None})
         out = ts._answer_fields({"type": "score", "score": None,
                                  "legend": {"0": "x"}})
+        assert out is not None
         self.assertEqual(out["kind"], "score")
         self.assertIsNone(out["value"])
         self.assertIsNone(out["label"])

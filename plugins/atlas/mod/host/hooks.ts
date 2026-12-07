@@ -14,9 +14,9 @@ import { noteBilling, noteMeasure, resetPulse } from '../data/pulse';
 import { healthStripRows, STRIP_ROWS, stripWanted } from '../view/hud/strip-frame';
 import { loadHistory } from '../data/history';
 import { easedNow, type GaugeMoves, newRunClock, stepKind } from '../view/band/band-motion';
-import { hudAgents, hudListsAgents, hudRows, isAlive, isRunning, namedAgents, segmentOf } from '../view/hud/hud';
+import { hudAgents, hudListsAgents, hudRows, isAlive, isRunning, namedAgents, resetFirstDone, segmentOf } from '../view/hud/hud';
 import { rowOf, type Segment } from '../design/runs';
-import { liveWorkers, queuedMembers, withOwnerStates, workerStates } from '../data/live';
+import { forgetEnded, liveWorkers, queuedMembers, resetWorkerFacts, withOwnerStates, workerStates } from '../data/live';
 import { sidebarTree } from '../view/panel/pane/sidebar';
 import { boardTree } from '../view/board/todo-panel';
 import { ownTodos } from '../data/todos';
@@ -28,6 +28,7 @@ import { registerCompletion, registerRouting } from '../input/routing';
 import { type DisciplineDeps, disciplinePrompt, registerDiscipline, reinforceLine } from './discipline';
 import { forgetDrawnHeaders, headerPhaseOf, registerRestyle } from '../view/transcript/restyle';
 import { registerNotify } from './notify';
+import { forgetRefusals } from '../data/channels';
 import { forgetPlaced, noteBlocked, noteRunFinal } from '../view/transcript/placed';
 import { holdSpinFrame, sharedSpinFrame } from '../design/atlas-ui';
 import { clearLook, lookOf } from '../design/look';
@@ -41,6 +42,9 @@ import { buildCore, coreTick, gateGroups, leadMessages, resetCore } from './core
 import { atlasSlot, bandHandlers, effectiveRows, healthInOf, publishHudState, readStatuslineRows, sidebarHandlers } from './handlers';
 import { armFrameLoop, armTick, easeTick, ensureFrameLoop, heldFinal, heldWork, hostTurnRunning, isWorkingNow, motionTick, originOf, runBandModel, STOP_SETTLE_MS, syncHistory, verdictFast, wakeLoops } from './frame';
 import { resetReads } from '../data/readinfo';
+
+/** Epoch ms the above-prompt slot last grew (slot.ts SLOT_FALL_HOLD_MS): kept beside `S.slotHeld`, which a reset zeroes. */
+let slotRiseAt = 0;
 
 const isModOn = atom({ plugin: 'atlas', key: 'isModOn' } as const, true); // ATLAS_MOD kill switch, set at session.start
 const isInteractive = atom({ plugin: 'atlas', key: 'isInteractive' } as const, false);
@@ -131,6 +135,7 @@ async function boot($: EngineInterface, cwd: string, interactive: boolean): Prom
 		resetPollIdle();
 		await update($, headerTallyState, () => ({ ok: 0, total: 0 }));
 		forgetDrawnHeaders(); // a new session starts its own tally
+		forgetEnded(); forgetRefusals(); resetWorkerFacts(); resetFirstDone(); // A-087: a new session starts with no remembered worker ends, Stop refusals, TIME/CALLS cells or first-seen done rows
 		const envRoot = await $.env.get('ATLAS_PROJECT_ROOT');
 		await S.builder.init(cwd, { ATLAS_PROJECT_ROOT: envRoot }, sessionId, folderOf(cwd), await gitBranch($, cwd));
 		await rebuild($);
@@ -393,8 +398,9 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const healthCard = health && healthIn.open ? healthCardRows(health, { cols: columns, ui: look.ui, ...(e.props.maxRows !== undefined && budget > 1 ? { maxRows: budget - 1 } : {}) }).map((row) => row.filter((x) => x.t !== '').map((x) => segmentOf(x, look.ui))) : undefined;
 		// Y1d: below the pane's rest width an idle session gets the two-row health strip above the band (never beside the open pane or the open card); it takes its rows off the budget first
 		const stripOn = health !== undefined && e.props.maxRows !== undefined && budget >= STRIP_ROWS + 2 && stripWanted({ cols: columns, kind: S.shownKind, panel: healthIn.panel === true, open: healthIn.open === true });
-		const plan = composeSlot({ budget: stripOn ? budget - STRIP_ROWS : budget, hasSlot: e.props.maxRows !== undefined, hudOn, runOn, columns, hudIn, hudView: { ...hudView, ...(healthLn ? { healthLine: healthLn } : {}) }, ...(healthCard ? { healthCard } : {}), running, agentsListed, orchestrated: snapshot.phaseSource === 'header' || hudIn.todos.length > 0 || agents.length > 0, now: snapshot.now, bandIn, held: S.slotHeld });
+		const plan = composeSlot({ budget: stripOn ? budget - STRIP_ROWS : budget, hasSlot: e.props.maxRows !== undefined, hudOn, runOn, columns, hudIn, hudView: { ...hudView, ...(healthLn ? { healthLine: healthLn } : {}) }, ...(healthCard ? { healthCard } : {}), running, agentsListed, orchestrated: snapshot.phaseSource === 'header' || hudIn.todos.length > 0 || agents.length > 0, now: snapshot.now, bandIn, held: S.slotHeld, riseAt: slotRiseAt });
 		S.slotHeld = plan.held;
+		slotRiseAt = plan.riseAt;
 		const hud = plan.hud;
 		const wanted = hudOn ? hudRows(hudIn, { ...hudView, maxRows: 1_000 }).length : 0;
 		void publishHudState($, snapshot.root, {

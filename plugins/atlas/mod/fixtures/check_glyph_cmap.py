@@ -21,8 +21,15 @@ def main() -> int:
     args = [a for a in sys.argv[1:] if a != "--write"]
     font = TTFont(args[0] if args else FONT)
     cmap = font.getBestCmap()
+    if cmap is None:
+        print("font has no Unicode cmap", file=sys.stderr)
+        return 2
     src = (HERE.parent / "design" / "atlas-ui.ts").read_text(encoding="utf-8")
-    glyphs = re.search(r"export const ATLAS_GLYPHS = '([^']+)';", src).group(1)
+    m = re.search(r"export const ATLAS_GLYPHS = '([^']+)';", src)
+    if m is None:
+        print("ATLAS_GLYPHS literal not found in mod/design/atlas-ui.ts", file=sys.stderr)
+        return 2
+    glyphs = m.group(1)
     missing = [c for c in glyphs if ord(c) not in cmap]
     if missing:
         print("missing from DejaVu Sans Mono:", "".join(missing))

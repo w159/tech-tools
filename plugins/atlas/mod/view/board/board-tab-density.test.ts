@@ -172,12 +172,12 @@ describe('step 3: the board footer and its height (critique 37: `● 2 ✗ 1 · 
 
 describe('step 4: agents while a run is live (critique 37: `no events yet · 0 messages` with three agents running)', () => {
   // redesign: the status tab has no event list; every worker is a TEAM row from its first frame, with its own clock, and the channel feed names each dispatch
-  const team = (s: never, run: Run): string[] => { const t = render(s, 'route', 57, 41, run); return t.slice(t.findIndex((l) => /^\s+TEAM\b/.test(l)) + 1).filter((l) => /-explorer/.test(l)).map((l) => l.trim()); };
+  const team = (s: never, run: Run): string[] => { const t = render(s, 'route', 57, 41, run); const after = t.slice(t.findIndex((l) => /^\s+TEAM\b/.test(l)) + 1); return after.slice(0, after.findIndex((l) => l.trim() === '')).filter((l) => /-explorer/.test(l)).map((l) => l.trim()); };
   test('every worker is a TEAM row from its first frame, and the empty line is gone', () => {
     forgetPhases();
     const t = render(live(), 'route', 57, 41, { kind: 'working', secs: 20, startMs: NOW - 20000 });
     expect(t.join('\n')).not.toMatch(/no events yet/);
-    for (const n of ['alpha-explorer', 'beta-explorer', 'gamma-explorer']) expect(t.some((l) => new RegExp(`^[▸ ] ◐ ${n}\\s+explorer\\s+read \\w+\\.py\\s+\\d:\\d\\d`).test(l))).toBe(true);
+    for (const n of ['alpha-explorer', 'beta-explorer', 'gamma-explorer']) expect(t.some((l) => new RegExp(`^[▸ ] ◐ ${n}\\s+(?:\u25CF\\s+)?explorer\\s+read \\w+\\.py\\s+\\d:\\d\\d`).test(l))).toBe(true);
     const chan = render(live(), 'channel', 57, 41, { kind: 'working', secs: 20, startMs: NOW - 20000 }).join('\n');
     for (const n of ['alpha-explorer', 'beta-explorer', 'gamma-explorer']) expect(chan).toContain(`lead dispatched ${n}`); // the channel's own feed: one dispatch line per worker
   });

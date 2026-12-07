@@ -799,12 +799,12 @@ def worker_plugin_dir(root: str | None = None) -> str | None:
     install counts as not installed."""
     if any(n.split("@", 1)[0] == "atlas" for n in _installed_plugin_names(root)):
         return None
-    root = Path(os.environ.get("CLAUDE_PLUGIN_ROOT") or Path(__file__).resolve().parent.parent)
-    if (root / ".claude-plugin" / "plugin.json").is_file():
-        return str(root)
+    plugin_root = Path(os.environ.get("CLAUDE_PLUGIN_ROOT") or Path(__file__).resolve().parent.parent)
+    if (plugin_root / ".claude-plugin" / "plugin.json").is_file():
+        return str(plugin_root)
     raise PluginNotLoadable(
         "claude workers cannot load atlas:<role>: atlas is not in installed_plugins.json and no plugin tree was "
-        f"found at {root}. Install the atlas plugin, or run from the plugin tree so spawn passes --plugin-dir."
+        f"found at {plugin_root}. Install the atlas plugin, or run from the plugin tree so spawn passes --plugin-dir."
     )
 
 
@@ -1456,9 +1456,9 @@ def _spawn_registered(args, root: str, chan) -> int:
     if tier_error:
         atlas_todo.leave(root, chan, args.name)
         return _emit({"ok": False, "error": tier_error}, 2)
-    on_ollama = bool(prov and prov["provider"] == "ollama")
-    if on_ollama:
-        model = prov["model"]
+    ollama = prov if prov and prov["provider"] == "ollama" else None
+    if ollama:
+        model = ollama["model"]
     use = spawn_transport()  # seats start on first use; tmux for this spawn if down
     if use == "claude-bg":
         if args.harness == "claude":
@@ -1518,12 +1518,12 @@ def _spawn_registered(args, root: str, chan) -> int:
     # ATLAS_GATE (a gate the lead switched off would come back on). An allowlist, never a copy of the lead's environment.
     forwarded = [f"{k}={os.environ[k]}" for k in FORWARDED_ENV if os.environ.get(k)]
     unset = []
-    if on_ollama:
+    if ollama:
         # a tmux pane inherits the tmux server's env, not this client's: the provider env travels in the pane
         # command, and the account token is removed so the CLI cannot silently fall back to it
         worker += ["--provider", "ollama"]
-        forwarded += [f"{k}={v}" for k, v in prov["env"].items()]
-        unset = [x for pair in (("-u", k) for k in prov["unset"]) for x in pair]
+        forwarded += [f"{k}={v}" for k, v in ollama["env"].items()]
+        unset = [x for pair in (("-u", k) for k in ollama["unset"]) for x in pair]
     pane = (
         "exec "
         + (shlex.join(["env", *unset, *forwarded]) + " " if forwarded or unset else "")
@@ -1536,11 +1536,11 @@ def _spawn_registered(args, root: str, chan) -> int:
         import atlas_seats
 
         pins = pane_env(root, args.name)
-        if on_ollama:
-            pins.update(prov["env"])
+        if ollama:
+            pins.update(ollama["env"])
         made = atlas_seats.create_pane(
             args.name,
-            pane_command(pins, worker, prov["unset"] if on_ollama else ()),
+            pane_command(pins, worker, ollama["unset"] if ollama else ()),
             cwd=os.path.abspath(args.cwd) if args.cwd else root,
             run=args.run,
             # the herdr socket env, not the typed command line, carries the token
@@ -1655,13 +1655,17 @@ def cmd_run_worker(args) -> int:
         """The ONE board note of this run: the report block + exit line (contract C2)."""
         feed.finish(code)
         exit_line = f"exit {code}" + (f" [failed: {reason}]" if reason else "")
+        body = f"{tail}\n{exit_line}" if tail else exit_line
+        # the full final message goes to board/reports/<worker>-<ns>.txt whatever its size and transport: the
+        # board row is cut at the note cap, the lead reads this one file
         rec = atlas_todo.note(
             root,
             args.name,
-            f"{tail}\n{exit_line}" if tail else exit_line,
+            body,
             to=lead,
             channel=channel or None,
             kind="report",
+            report_file=atlas_todo._save_full_report(root, args.name, body) if tail else None,
         )
         home = rec.get("channel") or channel
         if home:
@@ -2288,8 +2292,10 @@ def team_brief(rec: dict, member: dict, root: str, chan: str, lead: str) -> str:
         # report_missing_status error, where the worker meets it
         f"Post {cmd} note {flags} --owner {me} --to <who> '<text>'\n"
         f"Read {cmd} notes --to {me} {flags}\n"
-        f"Report (STATUS: DONE|FAILED|BLOCKED): {cmd} report {flags} --owner {me} --to {shlex.quote(lead or 'lead')} --file -\n"
-        f"Note {lead} 1st, peers last. End: STATUS/STEPS/FILES_CHANGED/EVIDENCE/DELIVERABLE/NEXT\n"
+        # the final message IS the report (run-worker posts it and saves it whole); a heredoc `report` call is
+        # denied by the approval prefix rule and the Bash parser, so workers are not told to run it
+        "Final message = your report, nothing before it: STATUS: DONE|FAILED|BLOCKED, then STEPS/FILES_CHANGED/EVIDENCE/DELIVERABLE/NEXT. Do not post it with atlas_todo.py.\n"
+        f"Note {lead} 1st, peers last (short progress notes only).\n"
         # no tool name: the callable name differs per harness, and a wrong one is worse than none
         "Read big files in ranges; use lean-ctx, not shell, to read."
         + (
@@ -2838,7 +2844,11 @@ def _wait_outcome(members: list, finished: bool, timed_out: bool) -> str:
     if timed_out:
         return "timeout"
     bad = any(
-        m.get("exit") not in (0, None) or m.get("never_launched") or m.get("dead_without_report")
+        m.get("exit") not in (0, None)
+        or m.get("never_launched")
+        or m.get("dead_without_report")
+        # exit 0 with STATUS: BLOCKED/FAILED is not success (audit A-031)
+        or re.match(r"STATUS:\s*(BLOCKED|FAILED)\b", str(m.get("last_status") or ""))
         for m in members
     )
     return "done" if finished and not bad else "failed"
@@ -3244,6 +3254,7 @@ def _wait_team(args, root: str, rec: dict) -> int:
         text = str(mine[-1].get("text") or "") if mine else ""
         found = EXIT_NOTE_RE.search(text)
         status = next((l for l in text.splitlines() if l.startswith("STATUS:")), None)
+        report_file = next((r.get("report_file") for r in reversed(mine) if r.get("report_file")), None)
         w2w += sum(1 for r in mine if r.get("to") in names and r.get("to") != n)
         members.append(
             {
@@ -3254,6 +3265,7 @@ def _wait_team(args, root: str, rec: dict) -> int:
                 **({"never_launched": True, "launch_error": rec["failed_members"][n]} if n in never_launched else {}),
                 "duration_s": _duration(mine[-1].get("ts"), started) if found else None,
                 "last_status": status,
+                **({"report_file": report_file} if report_file else {}),
                 **({"failure": why.group(1)} if found and (why := _EXIT_REASON_RE.search(found.group(0))) else {}),
                 **({"failure": f"over budget ({budget_min} min)"} if n in over_budget and not found else {}),
             }

@@ -389,7 +389,7 @@ export function agentBox(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpts
   const flatTop = b.close === false || b.cap === 0; // a title alone has no box to close
   const top = boxTop(cols, 'SUBAGENTS', [agentCounts(all, ui, false), agentCounts(all, ui, true)], ui, flatTop);
   if (b.cap === 0) return [top];
-  const w = b.cap === undefined || b.cap >= all.length ? { shown: all, hidden: 0 } : windowRows(all, b.cap, o.now, false);
+  const w = windowRows(all, b.cap, o.now, false);
   const shown = all.filter((a) => w.shown.includes(a));
   const facts = factsOf(all, o);
   const lay = agentCols(facts, cols);
@@ -398,6 +398,6 @@ export function agentBox(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpts
   for (const f of facts) if (shown.includes(f.a)) out.push(agentRow(f, o, lay));
   const gone = w.hidden > 0 && b.quiet !== true ? tallyStates(all.filter((a) => !shown.includes(a))) : {};
   if (Object.keys(gone).length > 0) out.push(framed(overflowRow(gone, ui, cols - 1, titleSpinOf(o)), cols, ui));
-  if (b.close === true && shown.length > 0) out.push(bottomRule(cols, ui));
+  if (b.close === true && (shown.length > 0 || Object.keys(gone).length > 0)) out.push(bottomRule(cols, ui));
   return out;
 }

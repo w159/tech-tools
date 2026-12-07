@@ -56,7 +56,9 @@ class Base(unittest.TestCase):
             k: v for k, v in fields.items() if k != "fingerprint"})
 
     def row(self, fid):
-        return atlas_db.get_finding(self.conn, fid)
+        row = atlas_db.get_finding(self.conn, fid)
+        assert row is not None, fid
+        return row
 
     def set_state(self, fid, state, log=None, **cols):
         sf._set(self.conn, fid, state, log, **cols)
@@ -510,6 +512,7 @@ class ResolveTarget(GitBase):
         with mock.patch.object(sf, "_toplevel", return_value="/top"):
             top, tgt, why = sf.resolve_target({"target_path": "style: Length budget"})
         self.assertEqual(top, "/top")
+        assert tgt is not None
         self.assertTrue(tgt.endswith("output-styles/atlas-orchestrator.md"))
 
 
@@ -984,7 +987,9 @@ class CheckRunning(GitBase):
         f["fix_updated_at"] = None
         with mock.patch.object(sf, "_is_live", lambda t: True), mock.patch.object(sf, "_worker_done", lambda f, t: False), \
                 mock.patch.object(sf, "_tmux_kill"):
-            self.assertIn("worker timed out", sf._check_running(self.conn, f, self.repo))
+            result = sf._check_running(self.conn, f, self.repo)
+            assert result is not None
+            self.assertIn("worker timed out", result)
 
     def test_dead_pane_gone_branch_reconciles(self):
         fid, f = self.row_for(fix_target="s:w", fix_branch="atlas/none")
@@ -1278,9 +1283,11 @@ class SnapshotAndDryRun(GitBase):
         self.assertEqual((first["title"], first["target"]), ("t1", os.path.join(self.repo, "src", "a.py")))
 
     def test_candidates_default_limit(self):
+        defaults = sf.candidates.__defaults__
+        assert defaults is not None
         self.conn.executemany(
             "INSERT INTO findings (fingerprint, severity, status, created_at) VALUES (?, 'LOW', 'open', 0)",
-            [(f"bulk:{i}",) for i in range(sf.candidates.__defaults__[0] + 1)])
+            [(f"bulk:{i}",) for i in range(defaults[0] + 1)])
         self.conn.commit()
         self.assertEqual(len(sf.candidates(self.conn)), 200)
 

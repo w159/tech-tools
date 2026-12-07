@@ -16056,5 +16056,337 @@
     "verified_at": "2026-11-25T18:28:18+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "gate-concede-letters",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stop gate stops re-blocking letters the loop cap already allowed this session",
+    "evidence": [
+      ".atlas/evidence/2026-11-25_gate-friction.txt; hooks/test_gate_friction_2026_11_25.py ConcededLettersTest; test_completion_gate 826 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && ../../.venv/bin/python -m pytest -q hooks/test_gate_friction_2026_11_25.py hooks/test_completion_gate.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-11-26T02:00:51+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "tripwire-atlas-test-shapes",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Tripwire no longer counts atlas script and test-runner commands of any shell shape",
+    "evidence": [
+      ".atlas/evidence/2026-11-25_gate-friction.txt; hooks/test_gate_friction_2026_11_25.py ShellShapeTest; test_dispatch_tripwire 385 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && ../../.venv/bin/python -m pytest -q hooks/test_gate_friction_2026_11_25.py hooks/test_dispatch_tripwire.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-11-26T02:00:51+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "ta3e29a-slotA",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Slot slice (implementer-8241): self-reported BLOCKED, 81 band/hud tests fail in its worktree",
+    "evidence": [
+      ".atlas/wt/ta3e29a-implementer-8241: bun test mod/view/band mod/view/hud => 1403 pass, 81 fail"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd .atlas/wt/ta3e29a-implementer-8241/plugins/atlas && bun test mod/view/band mod/view/hud",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-02T08:34:18+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9011"
+  },
+  {
+    "id": "ta3e29a-designB",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Design slice (implementer-2632): no worktree, branch or report on ta3e29a; seeded-fault check not run",
+    "evidence": [
+      "git worktree list and .atlas/wt show only implementer-8241"
+    ],
+    "doc_refs": [],
+    "reproduction": "git worktree list; ls .atlas/wt; atlas_todo.py notes",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-02T08:34:18+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9011"
+  },
+  {
+    "id": "ta3e29a-statusC",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Status tab slice (implementer-1f52): no worktree, branch or report on ta3e29a; seeded-fault check not run",
+    "evidence": [
+      "git worktree list and .atlas/wt show only implementer-8241"
+    ],
+    "doc_refs": [],
+    "reproduction": "git worktree list; ls .atlas/wt; atlas_todo.py notes",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-02T08:34:18+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9011"
+  },
+  {
+    "id": "slot-ui-designB",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "design/category.ts and design/gantt.ts: one colour per category, gantt row primitive",
+    "evidence": [
+      "plugins/atlas/mod/design/category.test.ts",
+      "plugins/atlas/mod/design/gantt.test.ts"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod  # 3977 pass, 31 skip, 0 fail, 4008 tests across 248 files (lead run, main tree, after the palette landed)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-02T08:43:21+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "slot-ui-palette",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Seven dedicated cat_* palette tokens: 7:1 on the Mocha panel, 4.5:1 on Latte, distinct from states and roles, exact 256 indices",
+    "evidence": [
+      "plugins/atlas/mod/design/category.test.ts",
+      "plugins/atlas/mod/design/atlas-ui.ts"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod  # 3977 pass, 31 skip, 0 fail, 4008 tests across 248 files (lead run, main tree, after the palette landed)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-02T08:43:21+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "slot-ui-statusC",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Status tab graphics: category heads, per-task plan bar, role chip, braille ACTIVITY chart, TIMELINE gantt",
+    "evidence": [
+      "plugins/atlas/mod/view/panel/status-graphics.test.ts",
+      "plugins/atlas/mod/view/panel/status-tab.ts"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod  # 3977 pass, 31 skip, 0 fail, 4008 tests across 248 files (lead run, main tree, after the palette landed)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-02T08:43:21+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "ta3e29a-slotA",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Slot above the prompt: finished rows clear after 15 s into the done count, HUD capped at 6 rows in composeSlot, slot height falls as rows leave, blocked and failed rows kept first",
+    "evidence": [
+      "plugins/atlas/mod/view/hud/hud-clearing.test.ts",
+      "plugins/atlas/mod/view/band/slot-clearing.test.ts",
+      ".atlas/.run/briefs/2026-12-02_slot-slice.patch"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod  # 3989 pass, 31 skip, 0 fail, 4020 tests across 250 files (lead run, main tree, after merging worker/ta3e29a-implementer-8241); seeded faults by implementer-66b9: isStale forced false, HUD_MAX_ROWS 600, slot never falls each fail a new test",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-02T09:31:07+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "slot-autoclear-status-graphics",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Slot auto-clear with 6-row cap, category palette, gantt primitive and status tab graphics: full mod suite green after merge",
+    "evidence": [
+      ".atlas/evidence/2026-12-02_slot-autoclear-status-graphics.md",
+      "plugins/atlas/mod/view/hud/hud-clearing.test.ts",
+      "plugins/atlas/mod/view/band/slot-clearing.test.ts"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod  # 3989 pass, 31 skip, 0 fail, Ran 4020 tests across 250 files",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-02T09:32:51+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-2a4e72-1796203993",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas && bun test mod 2>&1 | tail -6`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-02_093313_gate-rerun_2a4e72.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-02T09:33:13+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "gate-rerun-2a4e72-1796242319",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd plugins/atlas && bun test mod 2>&1 | tail -5`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-02_201159_gate-rerun_2a4e72.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-02T20:11:59+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "DOC-2026-12-07-reopen",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "doctor reopens applied findings still firing after 14 days",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_doctor.py::test_mine_reopens_only_stale_applied_findings",
+      "live: open findings 0 -> 10"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/scripts && python3 -m unittest test_atlas_doctor",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T08:14:48+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "DOC-2026-12-07-denied",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "harness permission blocks and bracketed hook errors classified as denied",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_db_denied.py",
+      "live: Bash error rate 23% -> 7.3%, 1088 rows reclassified"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/scripts && python3 -m unittest test_atlas_db_denied",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T08:14:48+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "DOC-2026-12-07-maint",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "maint: facets backfill, db fault record, cache prune, dead stamp keys",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_maint.py",
+      "live: facets_nulled 159, caches_pruned 378, projects_dropped 12"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/scripts && python3 -m unittest test_atlas_maint",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T08:14:48+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "DOC-2026-12-07-regrace",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "register_member falls back when lead channel reaped mid-join",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_channels.py::test_register_member_falls_back_when_the_lead_channel_is_reaped_mid_join"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/scripts && python3 -m unittest test_atlas_channels",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T08:14:48+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-d1084f-1796631408",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas/scripts && python3 -m unittest test_atlas_doctor test_atlas_db_denied test_atlas_db test_atlas_maint test_atlas_maint_denied_backfill test_atlas_maint_lock test_atlas_status_segment test_atlas_status_segment_more test_atlas_channels test_atlas_todo test_atlas_todo_more 2>&1 | tail -3`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_081648_gate-rerun_d1084f.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-07T08:16:48+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "mod-clearing-header-b0a2",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "mod clearing: A-028/A-087 verified, A-029 test weak, status header + launch card not fixed",
+    "evidence": [
+      "bun test mod 3994 pass 0 fail; old slot.ts -> 1 fail; old hooks.ts -> session-reset fails; old hud-model.ts -> import error only; header/card cause not found"
+    ],
+    "doc_refs": [],
+    "reproduction": "rsync plugins/atlas to /tmp/vb/atlas, swap HEAD slot.ts/hooks.ts/hud-model.ts, bun test clearing tests",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-07T09:42:23+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-b0a2"
+  },
+  {
+    "id": "gate-rerun-d1084f-1796636681",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest --version 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_094441_gate-rerun_d1084f.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-07T09:44:41+00:00",
+    "verified_by": "completion-gate"
   }
 ]

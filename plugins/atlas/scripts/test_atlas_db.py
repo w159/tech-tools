@@ -218,8 +218,9 @@ class AtlasDbTest(unittest.TestCase):
         atlas_db.log_dispatch(self.conn, rid, "general-purpose")
         self.conn.commit()
         d = atlas_db.derive_run_metrics(self.conn, rid, "sess-cov-gp")
-        self.assertIsNotNone(d["verifier_coverage"])
-        self.assertLess(d["verifier_coverage"], 1.0)
+        # A-001: generalists are not in the coverage denominator (NULL, not 0.0),
+        # but the completion gate still counts them as unpaired shippers.
+        self.assertIsNone(d["verifier_coverage"])
         self.assertGreater(atlas_db.unpaired_implementer_dispatches(self.conn, rid), 0)
 
     def test_finalize_defaults_wall_clock_from_started_at(self):
@@ -1261,7 +1262,7 @@ class ChronicleInsightsTest(unittest.TestCase):
         old.close()
         conn = atlas_db.connect(path)
         atlas_db.init(conn)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], atlas_db.SCHEMA_VERSION)
         cols = [r[1] for r in conn.execute("PRAGMA table_info(friction_events)")]
         self.assertEqual(cols[-3:], ["role", "gate_letter", "tool_name"])
         self.assertEqual(
@@ -2069,3 +2070,88 @@ class ReapStaleWorkerRunsTest(unittest.TestCase):
         rows = dict(c.execute("SELECT id, ended_at FROM runs"))
         self.assertEqual(rows, {1: now - 8000, 2: None, 3: None})
         self.assertEqual(atlas_db.reap_stale_worker_runs(c, now=now), 0)
+
+
+class BatchOneTelemetryTest(unittest.TestCase):
+    def setUp(self):
+        import sqlite3
+
+        self.c = sqlite3.connect(":memory:")
+        atlas_db.init(self.c, backfill=False)
+
+    def _run(self, rid, *types):
+        self.c.execute("INSERT INTO runs(id,project_id,session_id,started_at) VALUES(?,1,?,1)", (rid, f"s{rid}"))
+        for t in types:
+            atlas_db.log_dispatch(self.c, rid, t)
+
+    def test_coverage_excludes_generalists_and_readonly_roles(self):  # A-001/A-041
+        self._run(1, "atlas:implementer", "general-purpose", "fork", "Agent", "explorer", "planner", "atlas:verifier")
+        self.assertEqual(atlas_db.verifier_coverage(self.c), 1.0)
+        self._run(2, "implementer", "implementer", "general-purpose")
+        # pooled: 3 implementers, 1 verifier
+        self.assertAlmostEqual(atlas_db.verifier_coverage(self.c), 1 / 3)
+
+    def test_coverage_is_none_without_implementers(self):  # A-001
+        self._run(1, "general-purpose", "explorer")
+        self.assertIsNone(atlas_db.verifier_coverage(self.c))
+
+    def test_coverage_counts_legacy_prefixed_rows(self):  # A-002
+        self._run(1)
+        self.c.execute("INSERT INTO dispatches(run_id,ts,agent_type) VALUES(1,1,'atlas:implementer')")
+        self.assertEqual(atlas_db.verifier_coverage(self.c, "SELECT id FROM runs"), 0.0)
+
+    def test_log_dispatch_strips_atlas_prefix_only(self):  # A-002
+        self._run(1, "atlas:implementer", "implementer", "armada:helpdesk")
+        got = [r[0] for r in self.c.execute("SELECT agent_type FROM dispatches ORDER BY id")]
+        self.assertEqual(got, ["implementer", "implementer", "armada:helpdesk"])
+
+    def test_indexes_present(self):  # A-004
+        names = {r[0] for r in self.c.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        self.assertTrue(
+            {"ix_events_run", "ix_runs_session_started", "ix_messages_ts", "ix_dispatches_run", "ix_tool_calls_ts"} <= names
+        )
+
+    def test_prune_covers_unbounded_tables(self):  # A-005
+        old = time.time() - 200 * 86400
+        self.c.execute("INSERT INTO runs(id,project_id,session_id,started_at) VALUES(1,1,'s',?)", (old,))
+        self.c.execute("INSERT INTO events(run_id,ts) VALUES(1,?)", (old,))
+        self.c.execute("INSERT INTO dispatches(run_id,ts,agent_type) VALUES(1,?,'x')", (old,))
+        self.c.execute("INSERT INTO ingest_files(session_id,path,updated_at) VALUES('s','p',?)", (old,))
+        self.c.execute("INSERT INTO session_logs(session_id,last_ingest_at) VALUES('s',?)", (old,))
+        res = atlas_db.prune_old(self.c, 90)
+        for t in ("runs", "events", "dispatches", "ingest_files", "session_logs"):
+            self.assertEqual(res[t], 1, t)
+
+    def test_asset_verdicts_without_project_replace_not_pile_up(self):  # A-007
+        a = [{"kind": "skill", "key": "k", "tags": [], "verdict": "disable"}]
+        atlas_db.record_asset_verdicts(self.c, None, a)
+        atlas_db.record_asset_verdicts(self.c, None, a)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM asset_verdicts").fetchone()[0], 1)
+
+    def test_init_does_not_stamp_version_when_alter_fails(self):  # A-042
+        import sqlite3
+
+        class Locked:
+            def __init__(self, real):
+                self.real = real
+
+            def execute(self, sql, *a):
+                if sql.startswith("ALTER TABLE"):
+                    raise sqlite3.OperationalError("database is locked")
+                return self.real.execute(sql, *a)
+
+            def __getattr__(self, n):
+                return getattr(self.real, n)
+
+        d = sqlite3.connect(":memory:")
+        with self.assertRaises(sqlite3.OperationalError):
+            atlas_db.init(Locked(d), backfill=False)
+        self.assertEqual(d.execute("PRAGMA user_version").fetchone()[0], 0)
+
+    def test_reset_session_rows_clears_every_child_table(self):  # A-042
+        self.c.execute("INSERT INTO turn_scores(session_id,message_uuid,judgment) VALUES('s','m','j')")
+        self.c.execute("INSERT INTO friction_events(session_id,category) VALUES('s','c')")
+        self.c.execute("INSERT INTO ingest_files(session_id,path) VALUES('s','p')")
+        atlas_db.reset_session_rows(self.c, "s")
+        for t in ("turn_scores", "friction_events", "ingest_files"):
+            self.assertEqual(self.c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0], 0, t)

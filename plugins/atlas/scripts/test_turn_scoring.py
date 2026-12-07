@@ -266,6 +266,56 @@ class ScoreTests(Base):
         self.assertIn("bad key", row[2])
 
 
+class IngestCostTests(Base):
+    """A-048: metrics once, skip rows, per-exchange scoring_error."""
+
+    def test_metrics_written_once_across_runs(self):
+        self.seed()
+        turn_scoring.score_session(self.conn, SID, client=FakeClient(), max_calls=10)
+        seen = []
+        real = atlas_db.upsert_turn_score
+        atlas_db.upsert_turn_score = lambda *a, **k: (seen.append(k.get("kind")), real(*a, **k))
+        try:
+            turn_scoring.score_session(self.conn, SID, client=FakeClient(), max_calls=10)
+        finally:
+            atlas_db.upsert_turn_score = real
+        self.assertNotIn("metric", seen)
+
+    def test_unanswered_exchange_is_not_rebought(self):
+        self.seed()
+
+        class Empty:
+            calls = 0
+
+            def evaluate(self, state, questions, **k):
+                Empty.calls += 1
+                return {"model": "m", "answers": {}, "usage": {}}
+
+        turn_scoring.score_session(self.conn, SID, client=Empty(), max_calls=10)
+        first = Empty.calls
+        self.assertGreater(first, 0)
+        turn_scoring.score_session(self.conn, SID, client=Empty(), max_calls=10)
+        # only the facet call (a different path) may repeat; exchanges must not
+        self.assertLessEqual(Empty.calls - first, 1)
+
+    def test_scoring_error_keyed_per_exchange(self):
+        last1, _ = self.seed()
+
+        class Boom:
+            def evaluate(self, *a, **k):
+                raise turn_scoring.typesafe_client.TypeSafeError(422, "bad")
+
+        turn_scoring.score_session(self.conn, SID, client=Boom())
+        uuids = {
+            r[0]
+            for r in self.conn.execute(
+                "SELECT message_uuid FROM turn_scores WHERE judgment='scoring_error'"
+            )
+        }
+        self.assertIn(last1, uuids)
+        self.assertNotIn("_session", uuids)
+
+
 class FacetTests(Base):
     def test_enrichment_writes_expected_columns_only(self):
         self.seed()

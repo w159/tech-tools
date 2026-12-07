@@ -13,6 +13,7 @@ SCRIPTS = Path(__file__).resolve().parent
 def _load():
     path = SCRIPTS / "atlas_dashboard.py"
     spec = importlib.util.spec_from_file_location("atlas_dashboard", path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -1561,7 +1562,7 @@ class OwnerUrlAndTokenFileTest(unittest.TestCase):
 
     def test_ensure_reports_the_launch_url(self):
         ver = json.loads(
-            (Path(self.mod.__file__).resolve().parent.parent / ".claude-plugin" / "plugin.json").read_text()
+            (SCRIPTS.parent / ".claude-plugin" / "plugin.json").read_text()
         )["version"]
         (self.home / "dashboard-17499.token").write_text("tok-xyz")
         with (
@@ -1753,8 +1754,10 @@ class TestSelfHeal(unittest.TestCase):
     def test_semver_ordering(self):
         d = self.d
         self.assertIsNone(d._version_tuple("not-a-version"))
-        self.assertGreater(d._version_tuple("1.10.0"), d._version_tuple("1.9"))
-        self.assertGreater(d._version_tuple("1.10"), d._version_tuple("1.9"))
+        for a, b in (("1.10.0", "1.9"), ("1.10", "1.9")):
+            new, old = d._version_tuple(a), d._version_tuple(b)
+            assert new is not None and old is not None
+            self.assertGreater(new, old)
 
     def test_omp_layout_picks_newest_semver(self):
         d = self.d
@@ -1800,9 +1803,9 @@ class TestSelfHeal(unittest.TestCase):
             # real tree's UI deleted under the running daemon: heal
             (real.parent / "dashboard_ui" / "index.html").unlink()
             got = d._self_heal_target([link_root], self_scripts)
-            self.assertEqual(
-                os.path.realpath(got), os.path.realpath(s110)
-            )  # same file; spelled via the resolved root when only it has siblings
+            assert got is not None
+            # same file; spelled via the resolved root when only it has siblings
+            self.assertEqual(os.path.realpath(got), os.path.realpath(s110))
 
     def test_unqualified_siblings_are_never_chosen(self):
         d = self.d

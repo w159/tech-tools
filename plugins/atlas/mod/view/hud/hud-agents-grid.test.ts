@@ -35,7 +35,7 @@ describe('B1: LAST is an outcome only', () => {
     expect(lastOf({ ...none, tool: 'Read', target: 'alpha.py' }, 'running', [])).toBe('read alpha.py');
   });
   test('the same words at 110 (61 cells) and 150', () => {
-    const agent = (name: string): HudAgent => ({ name, role: 'explorer', state: 'done', ui: 'done', model: 'haiku', since: 1, lastTool: 'Read' });
+    const agent = (name: string): HudAgent => ({ name, role: 'explorer', state: 'done', ui: 'done', model: 'haiku', since: NOW - 1000, lastTool: 'Read' });
     const dispatch = (owner: string, evidence: string): TodoItem => ({ id: `d-${owner}`, content: `Read ${owner}`, status: 'completed', owner, origin: 'dispatch', session_id: '', evidence }) as unknown as TodoItem;
     const plan: TodoItem[] = [{ id: 'p1', content: 'T1 read beta.py (beta-explorer)', status: 'completed', owner: 'beta-explorer' } as unknown as TodoItem];
     const lastCol = (cols: number): string => {

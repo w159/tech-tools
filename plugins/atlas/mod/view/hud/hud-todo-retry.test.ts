@@ -13,14 +13,14 @@ const ui: Ui = { theme: 'mocha', ascii: false, color: 'truecolor' };
 const NOW = 1_794_458_960_000;
 const names = ['alpha-explorer', 'ghost-explorer', 'beta-explorer'];
 const item = (i: number, status: string, content: string, owner?: string, extra: object = {}): TodoItem => ({ id: `t${i}`, content, status, ...(owner ? { owner } : {}), ...extra }) as unknown as TodoItem;
-const agent = (name: string, state: string, ui_: UiState): HudAgent => ({ name, role: 'explorer', state, ui: ui_, model: 'haiku', since: NOW - 20_000, lastTool: 'Read', target: 'x.py' });
+const agent = (name: string, state: string, ui_: UiState): HudAgent => ({ name, role: 'explorer', state, ui: ui_, model: 'haiku', since: NOW - 5_000, lastTool: 'Read', target: 'x.py' });
 const hud = (input: HudInput, cols: number, maxRows: number): string[] => hudLines(input, { merge: false, cols, maxRows, ui, now: NOW }).map(runsString);
 const rowOf = (rows: string[], key: string): string => rows.find((r) => r.includes(key)) ?? '';
 
-/** f0104: T1 completed 20 s ago (past the linger), T2 blocked, T3 pending; alpha done, ghost and beta killed, beta-explorer #2 running. */
+/** f0104: T1 completed 5 s ago (inside the linger), T2 blocked, T3 pending; alpha done, ghost and beta killed, beta-explorer #2 running. */
 const f0104 = (): HudInput => ({
   todos: [
-    item(1, 'completed', 'T1 read alpha.py (alpha-explorer)', names[0], { completed_at: Math.floor(NOW / 1000) - 20 }),
+    item(1, 'completed', 'T1 read alpha.py (alpha-explorer)', names[0], { completed_at: Math.floor(NOW / 1000) - 5 }),
     item(2, 'blocked', 'T2 read ghost.py (ghost-explorer)', names[1]),
     item(3, 'pending', 'T3 read beta.py (beta-explorer)', names[2]),
     item(4, 'pending', 'T4 combine the reports'),

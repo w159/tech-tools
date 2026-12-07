@@ -63,6 +63,31 @@ class VacuumTest(unittest.TestCase):
         self.assertEqual(out, {"skipped": "dry-run"})
         self.assertEqual(os.path.getsize(self.dbp), before)
 
+    def test_facets_backfill_nulls_fabricated_zeros_only(self):
+        import atlas_db
+
+        conn = atlas_db.connect(self.dbp)
+        conn.execute(
+            "INSERT INTO facets(session_id, message_count, edit_count, read_count) "
+            "VALUES('zero', NULL, 0, 0)"
+        )
+        conn.execute(
+            "INSERT INTO facets(session_id, message_count, edit_count, read_count) "
+            "VALUES('real', 5, 0, 0)"
+        )
+        conn.commit()
+        conn.close()
+        out = atlas_maint._db_part(False, False, min_free_pages=10**9)
+        self.assertEqual(out["facets_nulled"], 1)
+        conn = atlas_db.connect(self.dbp)
+        rows = dict(
+            (r[0], (r[1], r[2]))
+            for r in conn.execute("SELECT session_id, edit_count, read_count FROM facets")
+        )
+        conn.close()
+        self.assertEqual(rows["zero"], (None, None))
+        self.assertEqual(rows["real"], (0, 0))
+
     def test_vacuum_error_is_recorded_not_raised(self):
         import sqlite3
 
@@ -80,8 +105,8 @@ class MaintTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.home = os.path.join(self.tmp.name, "home")
         self.root = os.path.join(self.tmp.name, "proj")
-        self.run = os.path.join(self.root, ".atlas", ".run")
-        os.makedirs(self.run)
+        self.run_dir = os.path.join(self.root, ".atlas", ".run")
+        os.makedirs(self.run_dir)
         os.makedirs(self.home)
         env = mock.patch.dict(
             os.environ,
@@ -91,45 +116,45 @@ class MaintTest(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def test_old_deleted_new_kept(self):
-        _touch(os.path.join(self.run, "logs", "old.log"), OLD)
-        _touch(os.path.join(self.run, "logs", "new.log"))
-        _touch(os.path.join(self.run, "inbox", "a", "old"), OLD)
-        _touch(os.path.join(self.run, "evidence", "old"), OLD)
-        _touch(os.path.join(self.run, "todos.json"), OLD)
+        _touch(os.path.join(self.run_dir, "logs", "old.log"), OLD)
+        _touch(os.path.join(self.run_dir, "logs", "new.log"))
+        _touch(os.path.join(self.run_dir, "inbox", "a", "old"), OLD)
+        _touch(os.path.join(self.run_dir, "evidence", "old"), OLD)
+        _touch(os.path.join(self.run_dir, "todos.json"), OLD)
         s = atlas_maint.clean_project(self.root)
         self.assertEqual(s["files"], 2)
-        self.assertFalse(os.path.exists(os.path.join(self.run, "logs", "old.log")))
-        self.assertTrue(os.path.exists(os.path.join(self.run, "logs", "new.log")))
-        self.assertTrue(os.path.exists(os.path.join(self.run, "evidence", "old")))
-        self.assertTrue(os.path.exists(os.path.join(self.run, "todos.json")))
+        self.assertFalse(os.path.exists(os.path.join(self.run_dir, "logs", "old.log")))
+        self.assertTrue(os.path.exists(os.path.join(self.run_dir, "logs", "new.log")))
+        self.assertTrue(os.path.exists(os.path.join(self.run_dir, "evidence", "old")))
+        self.assertTrue(os.path.exists(os.path.join(self.run_dir, "todos.json")))
 
     def test_crew_dir_with_recent_file_kept(self):
-        _touch(os.path.join(self.run, "crew", "keep", "a"), OLD)
-        _touch(os.path.join(self.run, "crew", "keep", "sub", "b"))
-        _touch(os.path.join(self.run, "crew", "gone", "a"), OLD)
+        _touch(os.path.join(self.run_dir, "crew", "keep", "a"), OLD)
+        _touch(os.path.join(self.run_dir, "crew", "keep", "sub", "b"))
+        _touch(os.path.join(self.run_dir, "crew", "gone", "a"), OLD)
         s = atlas_maint.clean_project(self.root)
         self.assertEqual(s["crew_dirs"], 1)
-        self.assertTrue(os.path.isdir(os.path.join(self.run, "crew", "keep")))
-        self.assertFalse(os.path.exists(os.path.join(self.run, "crew", "gone")))
+        self.assertTrue(os.path.isdir(os.path.join(self.run_dir, "crew", "keep")))
+        self.assertFalse(os.path.exists(os.path.join(self.run_dir, "crew", "gone")))
 
     def test_symlink_not_followed(self):
         outside = os.path.join(self.tmp.name, "outside")
         _touch(os.path.join(outside, "old"), OLD)
-        os.makedirs(os.path.join(self.run, "logs"))
-        os.symlink(outside, os.path.join(self.run, "logs", "link"))
-        os.makedirs(os.path.join(self.run, "crew"))
-        os.symlink(outside, os.path.join(self.run, "crew", "lnk"))
+        os.makedirs(os.path.join(self.run_dir, "logs"))
+        os.symlink(outside, os.path.join(self.run_dir, "logs", "link"))
+        os.makedirs(os.path.join(self.run_dir, "crew"))
+        os.symlink(outside, os.path.join(self.run_dir, "crew", "lnk"))
         atlas_maint.clean_project(self.root)
         self.assertTrue(os.path.exists(os.path.join(outside, "old")))
 
     def test_dry_run_deletes_nothing(self):
-        p = os.path.join(self.run, "logs", "old.log")
+        p = os.path.join(self.run_dir, "logs", "old.log")
         _touch(p, OLD)
-        _touch(os.path.join(self.run, "crew", "c", "a"), OLD)
+        _touch(os.path.join(self.run_dir, "crew", "c", "a"), OLD)
         s = atlas_maint.clean_project(self.root, dry_run=True)
         self.assertEqual((s["files"], s["crew_dirs"]), (1, 1))
         self.assertTrue(os.path.exists(p))
-        self.assertTrue(os.path.isdir(os.path.join(self.run, "crew", "c")))
+        self.assertTrue(os.path.isdir(os.path.join(self.run_dir, "crew", "c")))
 
     def test_refuses_home_and_missing_run(self):
         self.assertIn("refused", atlas_maint.clean_project(self.tmp.name))
@@ -137,10 +162,10 @@ class MaintTest(unittest.TestCase):
         self.assertIn("refused", atlas_maint.clean_project("/"))
 
     def test_retention_off(self):
-        _touch(os.path.join(self.run, "logs", "old.log"), OLD)
+        _touch(os.path.join(self.run_dir, "logs", "old.log"), OLD)
         with mock.patch.dict(os.environ, {"ATLAS_RUN_RETENTION_DAYS": "0"}):
             self.assertIn("skipped", atlas_maint.clean_project(self.root))
-        self.assertTrue(os.path.exists(os.path.join(self.run, "logs", "old.log")))
+        self.assertTrue(os.path.exists(os.path.join(self.run_dir, "logs", "old.log")))
 
     def test_lock_held_exits_zero(self):
         fh = open(os.path.join(self.home, "maint.lock"), "w")
@@ -160,6 +185,31 @@ class MaintTest(unittest.TestCase):
         stamp = json.load(open(os.path.join(self.home, "maint-stamp.json")))
         self.assertIn("db", stamp)
         self.assertIn(os.path.realpath(self.root), stamp["projects"])
+
+    def test_main_prunes_stale_caches_and_dead_projects(self):
+        old = time.time() - 8 * 86400
+        stale = ["status-gates-0123456789ab.json", "statusline-fallow-0123456789ab.cache"]
+        for name in stale:
+            _touch(os.path.join(self.home, name), old)
+        _touch(os.path.join(self.home, "statusline-fallow-ba9876543210.cache"))
+        dead = os.path.join(self.tmp.name, "gone")
+        with open(os.path.join(self.home, "maint-stamp.json"), "w") as fh:
+            json.dump({"projects": {dead: 1.0, self.root: 1.0}}, fh)
+        with mock.patch.object(atlas_maint, "_db_part", return_value={}):
+            atlas_maint.main(["--project", self.root])
+        for name in stale:
+            self.assertFalse(os.path.exists(os.path.join(self.home, name)), name)
+        self.assertTrue(os.path.exists(os.path.join(self.home, "statusline-fallow-ba9876543210.cache")))
+        projects = json.load(open(os.path.join(self.home, "maint-stamp.json")))["projects"]
+        self.assertNotIn(dead, projects)
+        self.assertIn(os.path.realpath(self.root), projects)
+
+    def test_db_failure_is_recorded_as_fault(self):
+        with mock.patch.object(atlas_maint, "_db_part", side_effect=RuntimeError("boom")):
+            with mock.patch("atlas_faults.record") as rec:
+                atlas_maint.main([])
+        rec.assert_called_once()
+        self.assertEqual(rec.call_args[0][0], "atlas_maint.db")
 
     def test_main_dry_run_writes_no_stamp(self):
         with mock.patch.object(atlas_maint, "_db_part", return_value={}):

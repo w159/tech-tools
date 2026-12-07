@@ -17,7 +17,7 @@ const ascii: Ui = { theme: 'mocha', ascii: true, color: 'truecolor' };
 describe('tokens', () => {
   test('Mocha and Latte carry every token as #rrggbb, with the rev 4 values', () => {
     for (const theme of ['mocha', 'latte'] as const) {
-      expect(Object.keys(PALETTES[theme]).sort()).toEqual(['accent', 'bad', 'base', 'block', 'blue', 'cyan', 'info', 'ink', 'line', 'muted', 'ok', 'panel', 'queued_fill', 'run', 'sub', 'text', 'warn', 'white']);
+      expect(Object.keys(PALETTES[theme]).sort()).toEqual(['accent', 'bad', 'base', 'block', 'blue', 'cat_agent', 'cat_calls', 'cat_context', 'cat_gate', 'cat_phase', 'cat_plan', 'cat_time', 'cyan', 'info', 'ink', 'line', 'muted', 'ok', 'panel', 'queued_fill', 'run', 'sub', 'text', 'warn', 'white']);
       for (const hex of Object.values(PALETTES[theme])) expect(hex).toMatch(/^#[0-9a-f]{6}$/);
     }
     expect(PALETTES.mocha).toMatchObject({ panel: '#181825', text: '#d0d0d0', run: '#d0d0d0', accent: '#af87ff', ok: '#87d787', warn: '#d7af5f', bad: '#ff5f5f', block: '#ff5f5f', ink: '#1c1c1c', line: '#585858' }); // round 3: 252, 141, 114, 179, 203, 234; the rule is the one dim grey (240)
@@ -383,8 +383,8 @@ describe('256-colour mode keeps each token its hue (Latte included)', () => {
 describe('256-colour mapping: the exact xterm index of each token', () => {
   // Pinned, not derived: a palette edit that moves a token to another index must fail here, not slip through the hue-class test above.
   const WANT = {
-    mocha: { base: 235, panel: 234, text: 252, sub: 245, muted: 245, line: 240, ok: 114, run: 252, warn: 179, bad: 203, block: 203, info: 141, accent: 141, queued_fill: 245, ink: 234, white: 231, cyan: 74, blue: 68 },
-    latte: { base: 255, panel: 254, text: 240, sub: 60, muted: 60, line: 243, ok: 28, run: 27, warn: 172, bad: 125, block: 125, info: 24, accent: 93, queued_fill: 250, ink: 233, white: 231, cyan: 25, blue: 62 },
+    mocha: { base: 235, panel: 234, text: 252, sub: 245, muted: 245, line: 240, ok: 114, run: 252, warn: 179, bad: 203, block: 203, info: 141, accent: 141, queued_fill: 245, ink: 234, white: 231, cyan: 74, blue: 68, cat_phase: 183, cat_plan: 111, cat_agent: 80, cat_gate: 212, cat_context: 215, cat_calls: 155, cat_time: 85 },
+    latte: { base: 255, panel: 254, text: 240, sub: 60, muted: 60, line: 243, ok: 28, run: 27, warn: 172, bad: 125, block: 125, info: 24, accent: 93, queued_fill: 250, ink: 233, white: 231, cyan: 25, blue: 62, cat_phase: 92, cat_plan: 26, cat_agent: 23, cat_gate: 126, cat_context: 94, cat_calls: 58, cat_time: 22 },
   } as const;
   for (const theme of ['mocha', 'latte'] as const) {
     test(`${theme}: every token paints as its pinned index`, () => {

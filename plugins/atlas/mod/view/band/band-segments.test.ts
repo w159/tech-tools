@@ -9,7 +9,7 @@ import * as runstate from '../../data/runstate';
 import { liveWorkers, queuedMembers } from '../../data/live';
 import { ownTodos } from '../../data/todos';
 import * as hud from '../hud/hud';
-import { hudAgents, isRunning, type HudInput } from '../hud/hud';
+import { HUD_MAX_ROWS, hudAgents, isRunning, type HudInput } from '../hud/hud';
 import { busySnap, NOW } from '../../live_fixture';
 import { bandLines } from './mission-layout';
 import type { LiveSnapshot } from '../../orchestra-types';
@@ -175,7 +175,9 @@ describe('4. one count: the band `todo n/m` is the TODO HUD title figure', () =>
 });
 
 describe('5. one state per item: a row whose worker died is `✗ failed` from the first frame', () => {
-  const dead: Shape = { working: true, agents: [{ name: NAMES[0]!, squad: 'running', mood: 'working', tool: 'Read' }, { name: NAMES[1]!, squad: 'failed', mood: 'failed' }, { name: NAMES[2]!, squad: 'running', mood: 'working', tool: 'Read' }], plan: ['in_progress', 'in_progress', 'in_progress', 'pending', 'pending'] };
+  // HUD_MAX_ROWS: two running rows and a failed one do not fit six rows with the SUBAGENTS rule, so the fixture is one running worker and one dead one (both plan rows drawn).
+  const dead: Shape = { working: true, agents: [{ name: NAMES[0]!, squad: 'running', mood: 'working', tool: 'Read' }, { name: NAMES[1]!, squad: 'failed', mood: 'failed' }], plan: ['in_progress', 'in_progress', 'pending', 'pending', 'pending'] };
+  const ONE: Shape = { working: true, agents: [RUNNING.agents[0]!], plan: ['in_progress', 'pending', 'pending', 'pending', 'pending'] };
   for (const [cols, screen, body] of SIZES) {
     test(`${cols} columns: T2 (its worker failed) reads \`✗ ... failed\` in 203, not running, queued or done`, () => {
       const f = frameOf(dead, body, screen);
@@ -185,10 +187,10 @@ describe('5. one state per item: a row whose worker died is `✗ failed` from th
       expect(glyph?.color).toBe(PALETTES.mocha.bad);
     });
     test(`${cols} columns: a pending row with no worker is queued, never a green disc`, () => {
-      const f = frameOf(RUNNING, body, screen);
-      const row = f.hud.find((r) => /T4 /.test(r))!;
-      expect(row).toMatch(/○ T4/);
-      expect(row).not.toMatch(/● T4/);
+      const f = frameOf(ONE, body, screen);
+      const row = f.hud.find((r) => /T2 /.test(r))!;
+      expect(row).toMatch(/○ T2/);
+      expect(row).not.toMatch(/● T2/);
     });
   }
 });
@@ -199,24 +201,23 @@ describe('6. SUBAGENTS: one rule while they run, a k9s-style table once they hav
       const f = frameOf(RUNNING, body, screen);
       const marks = f.hud.filter((r) => r.includes('SUBAGENTS'));
       expect(marks).toHaveLength(1);
-      expect(marks[0]).toMatch(/^╭.*● 3 running/);
-      expect(f.hud.some((r) => /^│\s+AGENT\s+(ROLE\s+)?STATE\s+NOW/.test(r)), 'wave 36: the table header shows while they run too').toBe(true);
+      expect(marks[0]).toMatch(/^── SUBAGENTS ─+ ● 3 running ──/);
+      // HUD_MAX_ROWS: six rows hold the plan box and the title rule; the third running row is counted, and no table header is drawn
+      expect(f.hud.length).toBeLessThanOrEqual(HUD_MAX_ROWS);
+      expect(f.hud.join('\n')).toContain('◒ 1 more running');
+      expect(f.hud.some((r) => /^│\s+AGENT\s+(ROLE\s+)?STATE\s+NOW/.test(r))).toBe(false);
     });
-    test(`${cols} columns: at done the table is AGENT STATE TIME, one row per agent with the name, the state and the clock`, () => {
+    // HUD_MAX_ROWS: the finished agents are one title rule (`✓ 3 done`) under the closed plan box; their table rows are not drawn, and the plan rows left are the unfinished ones.
+    test(`${cols} columns: at done the title rule counts the three agents and the HUD holds at most HUD_MAX_ROWS rows`, () => {
       const f = frameOf(FINISHED, body, screen);
-      const head = f.hud.findIndex((r) => /^│\s+AGENT\s+(ROLE\s+)?STATE\s+NOW( \/ RESULT)?\s+(?:\S+\s+)*TIME/.test(r));
-      expect(head).toBeGreaterThan(0);
-      expect(f.hud[head - 1]).toMatch(/^╭─ SUBAGENTS ─+ ✓ 3 done/);
-      const header = f.hudSegs[head]!.find((x) => x.t.includes('AGENT'))!;
-      expect(header.color).toBe('#767676'); // the dim column names
-      NAMES.forEach((n, i) => {
-        const row = f.hud[head + 1 + i]!;
-        expect(row, n).toMatch(new RegExp(`^│ ✓ ${nameAt(n, body)}\\s+(?:\\S+\\s+)?done\\s+.*\\d+:\\d\\d`));
-      });
+      const rule = f.hud.findIndex((r) => /^── SUBAGENTS ─+ ✓ 3 done ──/.test(r));
+      expect(rule).toBe(f.hud.length - 1);
+      expect(f.hud.length).toBeLessThanOrEqual(HUD_MAX_ROWS);
+      expect(f.hud.some((r) => /^│\s+AGENT\s+(ROLE\s+)?STATE\s+NOW/.test(r))).toBe(false);
     });
     test(`${cols} columns: a failed agent's row is \`✗\` in 203`, () => {
       const f = frameOf(STOP, body, screen);
-      const at = f.hud.findIndex((r) => new RegExp(`^[│▌] ✗ ${nameAt('gamma-explorer', body)}`).test(r) && /\sfailed/.test(r));
+      const at = f.hud.findIndex((r) => /^[│▌] ✗ T3 /.test(r) && /\sfailed/.test(r)); // the failed plan row (its agent rides the OWNER cell)
       expect(at).toBeGreaterThan(0);
       const segs = f.hudSegs[at]!;
       expect(segs.find((x) => x.t === '✗')?.color).toBe(PALETTES.mocha.bad);
@@ -224,13 +225,13 @@ describe('6. SUBAGENTS: one rule while they run, a k9s-style table once they hav
     });
   }
   test('at 110 columns the narrow table keeps the names and the times', () => {
-    const f = frameOf(FINISHED, 56, 40);
-    for (const n of NAMES) expect(f.hud.join('\n')).toMatch(new RegExp(`${nameAt(n, 56)}\\s+.*\\d+:\\d\\d`));
+    const f = frameOf(RUNNING, 56, 40); // running: the two drawn rows carry the agent and its clock (a finished plan row has no clock to show)
+    for (const n of NAMES.slice(0, 2)) expect(f.hud.join('\n')).toMatch(new RegExp(`${nameAt(n, 56)}\\s+.*\\d+:\\d\\d`));
   });
   test('the TODO HUD rows for the same input are unchanged by the table (the table is a separate box under the closed plan box)', () => {
     const f = frameOf(FINISHED, 93, 45);
     expect(f.hud[0]).toMatch(/^╭─ TODO /);
-    expect(f.hud.filter((r) => /^╰/.test(r))).toHaveLength(2);
+    expect(f.hud.filter((r) => /^╰/.test(r))).toHaveLength(1); // HUD_MAX_ROWS: the SUBAGENTS box folds to its title rule under the closed plan box
   });
 });
 

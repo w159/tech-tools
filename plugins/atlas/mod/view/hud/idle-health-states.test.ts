@@ -6,7 +6,7 @@ import { bandHealth, bandTree, type BandHandlers, type BandModel } from '../band
 import { busySnap, NOW } from '../../live_fixture';
 import { uiFromEnv } from '../../design/atlas-ui';
 import { healthCardRows, padRows } from './hud-surface';
-import { bodyLines, lineText, type PanelModel } from '../panel/panel-layout';
+import { bodyLines, lineText, type PanelModel, type PanelTab } from '../panel/panel-layout';
 import { panelWorld } from '../../../contracts/panel-world';
 import { textWidth } from '../../design/theme';
 import { composeSlot } from '../band/slot';
@@ -42,7 +42,7 @@ const h: Health = {
   hooks: HOOKS,
   last: { secs: 2, done: 0, total: 0, agents: 2, failed: 0, endedAgo: 600, workers: [{ name: 'alpha', state: 'done', secs: 42 }, { name: 'beta', state: 'failed', secs: 7 }] },
 };
-const world = (cols: number, over: Partial<PanelModel> = {}, tab: 'route' | 'team' = 'route'): PanelModel => panelWorld(tab, cols, ui, { rows: 40, todos: [], workers: [], gates: [], notes: [], run: { kind: 'idle', secs: 0, startMs: NOW }, health: h, ...over } as never);
+const world = (cols: number, over: Partial<PanelModel> = {}, tab: PanelTab = 'route'): PanelModel => panelWorld(tab, cols, ui, { rows: 40, todos: [], workers: [], gates: [], notes: [], run: { kind: 'idle', secs: 0, startMs: NOW }, health: h, ...over } as never);
 const body = (m: PanelModel): string[] => bodyLines(m).map(lineText);
 
 describe('1: the checks row never repeats the gates figure', () => {

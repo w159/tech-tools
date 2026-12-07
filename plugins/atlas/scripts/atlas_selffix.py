@@ -302,7 +302,7 @@ def candidates(conn, limit=200) -> list[dict]:
         "AND COALESCE(fix_state,'none')='none' LIMIT ?",
         (limit,),
     ).fetchall()
-    fs = [_row(conn, r[0]) for r in rows]
+    fs = [f for f in (_row(conn, r[0]) for r in rows) if f]
     fs.sort(
         key=lambda f: (
             0,
@@ -513,7 +513,7 @@ def _record_launch(fid, target, branch, attempts) -> None:
 
 
 def _fail(conn, fid, reason, attempts=None) -> str:
-    f = _row(conn, fid)
+    f = _row(conn, fid) or {}
     attempts = f.get("fix_attempts") or 0 if attempts is None else attempts
     if (
         attempts < MAX_ATTEMPTS
@@ -557,7 +557,7 @@ def _infra_paths(top, wt, branch) -> list[str]:
     rc, out = _git(["diff", "--name-only", f"HEAD...{branch}"], top)
     if rc:  # cannot enumerate the change: never auto-verify blind
         return [f"(diff failed: {out[:120]})"]
-    dirs = list(TEST_INFRA_DIRS)
+    dirs: list[str] = list(TEST_INFRA_DIRS)
     rc, hooks = _git(["config", "core.hooksPath"], wt)
     hooks = hooks.strip().strip("/")
     if rc == 0 and hooks and not os.path.isabs(hooks):
@@ -816,6 +816,8 @@ def tick(conn=None) -> dict:
             "SELECT id FROM findings WHERE fix_state IN ('ready','running','verifying','merged')"
         ).fetchall():
             f = _row(conn, r[0])
+            if not f:
+                continue
             if f["fix_state"] == "ready":
                 top = _top_of(f)
                 if top and _branch_state(top, f["fix_branch"]) != "live":
@@ -955,6 +957,8 @@ def snapshot(conn) -> dict:
             f"SELECT id FROM findings WHERE fix_state IN ({q})", states
         ):
             f = _row(conn, r[0])
+            if not f:
+                continue
             out.append(
                 {
                     "id": f"doctor:{f['id']}",

@@ -1711,12 +1711,25 @@ class RunWorkerTests(Base):
         for rec in lines:
             # atlas_todo.note records: base keys plus the channel stamp (channel work)
             self.assertEqual(
-                {"ts", "seq", "owner", "to", "item", "text", "channel", "kind"},
+                {"ts", "seq", "owner", "to", "item", "text", "channel", "kind", "report_file"},
                 set(rec),
             )
             self.assertEqual("Zeta", rec["owner"])
             self.assertEqual("lead", rec["to"])
         self.assertEqual("one\nexit 0", lines[-1]["text"])
+        # the full final message is also saved whole, short or long, under board/reports
+        self.assertEqual("one\nexit 0", pathlib.Path(lines[-1]["report_file"]).read_text())
+        self.assertEqual("reports", pathlib.Path(lines[-1]["report_file"]).parent.name)
+
+    def test_long_final_message_is_saved_whole_and_the_board_row_names_the_file(self):
+        big = "STATUS: DONE\\n" + "x" * 20000 + "\\nEND-MARK"
+        rc, _, err = self.run_worker("--command-override", f"printf '{big}\\n'")
+        self.assertEqual(0, rc, err)
+        row = [r for r in _read_board(self.board_file("Zeta")) if r.get("kind") == "report"][-1]
+        self.assertIn("truncated", row["text"])
+        self.assertIn(row["report_file"], row["text"])
+        self.assertIn("END-MARK", pathlib.Path(row["report_file"]).read_text())
+        self.assertNotIn("END-MARK", row["text"])
 
     def test_exit0_harness_failures_are_classified_failed(self):
         # omp -p exits 0 on these, so the output must decide
@@ -2964,7 +2977,7 @@ class OrphanSweepTests(unittest.TestCase):
 
     def test_a_live_pane_refuses_and_names_reap(self):
         err, calls = self.sweep([{"name": "a", "dead": 1, "pid": "1"}, {"name": "b", "dead": 0, "pid": "2"}])
-        self.assertIn("atlas_mux.py reap --team t9", err)
+        self.assertIn("atlas_mux.py reap --team t9", err or "")
         self.assertFalse([c for c in calls if c[0] == "kill-session"])
 
 
@@ -3225,6 +3238,7 @@ class TeamHardeningTests(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         self.sock = f"atlas-test-{os.getpid()}"
         real = shutil.which("tmux")
+        assert real is not None
         wrapper = pathlib.Path(self.bin, "tmux")
         wrapper.write_text(f'#!/bin/sh\nexec {real} -L {self.sock} "$@"\n')
         wrapper.chmod(0o755)
@@ -3432,8 +3446,8 @@ class DefaultTransportAndMemberTaskTests(unittest.TestCase):
     def test_unset_and_tmux_pass_off_refuses(self):
         self.assertIsNone(self._validate(None))
         self.assertIsNone(self._validate("tmux"))
-        self.assertIn("ATLAS_MUX=off", self._validate("off"))
-        self.assertIn("ATLAS_MUX=off", self._validate(" OFF "))
+        self.assertIn("ATLAS_MUX=off", self._validate("off") or "")
+        self.assertIn("ATLAS_MUX=off", self._validate(" OFF ") or "")
 
     def test_default_transport_tmux_present_absent(self):
         import atlas_mux
@@ -3714,7 +3728,9 @@ class TeamFlowFixTests(unittest.TestCase):
         self.assertEqual("0", m and m.group(1))
         m = atlas_mux.EXIT_NOTE_RE.search("exit 1 [failed]\nretry\nexit 0 in 3s\nSTATUS: DONE\n")
         self.assertEqual("0", m and m.group(1))  # the last exit line wins
-        self.assertEqual("137", atlas_mux.EXIT_NOTE_RE.search("exit 137").group(1))
+        m = atlas_mux.EXIT_NOTE_RE.search("exit 137")
+        assert m is not None
+        self.assertEqual("137", m.group(1))
         self.assertIsNone(atlas_mux.EXIT_NOTE_RE.search("STATUS: DONE\nnot an exit 0 line"))
 
 
@@ -4242,7 +4258,7 @@ class WorktreeReapTests(unittest.TestCase):
             self.git("commit", "-q", "--allow-empty", "-m", "work", cwd=plan["implementer-1"]["path"])
             err = atlas_mux.add_worktree(self.repo, plan["implementer-2"])
         self.assertIsInstance(err, str)
-        self.assertIn("cap 1", err)
+        self.assertIn("cap 1", err or "")
         self.assertFalse(os.path.exists(plan["implementer-2"]["path"]))
         self.assertNotIn(plan["implementer-2"]["branch"], self.git("branch", "--format=%(refname:short)").split())
 
@@ -4646,7 +4662,7 @@ class ReliabilityBaselineTests(unittest.TestCase):
         todo = str(atlas_mux._todo_script())
         cmds = [ln.split(": ", 1)[1] if ": " in ln else ln for ln in brief.splitlines() if f"python3 {todo} " in ln]
         cmds = [c[c.index("python3 "):].replace("<who>", "lead").replace("'<text>'", "'x'") for c in cmds]
-        self.assertEqual({"note", "notes", "report"}, {c.split(todo + " ", 1)[1].split()[0] for c in cmds}, cmds)
+        self.assertEqual({"note", "notes"}, {c.split(todo + " ", 1)[1].split()[0] for c in cmds}, cmds)
         for profile in (None, "read", "edit", "exec"):
             rules = [r[5:-1] for r in atlas_mux.worker_allow(profile) if r.startswith("Bash(python3 ")]
             for c in cmds:
@@ -4701,8 +4717,8 @@ class ReliabilityBaselineTests(unittest.TestCase):
 
         code, reason = atlas_mux._classify("error: --agent 'atlas:explorer' not found", 1)
         self.assertEqual(1, code)
-        self.assertIn("atlas:explorer", reason)
-        self.assertIn("plugin", reason)
+        self.assertIn("atlas:explorer", reason or "")
+        self.assertIn("plugin", reason or "")
 
 
 _GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")

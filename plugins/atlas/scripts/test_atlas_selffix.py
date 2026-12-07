@@ -18,6 +18,12 @@ import atlas_selffix as sf  # noqa: E402
 _REAL_NETNS = sf._netns_prefix
 
 
+def _finding(conn, fid):
+    row = atlas_db.get_finding(conn, fid)
+    assert row is not None, fid
+    return row
+
+
 # Allowlisted test-runner commands that exit 0 / non-zero without needing a project.
 PASS_CMD = "python3 -m unittest -h"
 FAIL_CMD = "python3 -m unittest no_such_module_zz"
@@ -89,7 +95,7 @@ class SelffixTest(unittest.TestCase):
         return fid
 
     def state(self, fid):
-        return atlas_db.get_finding(self.conn, fid)["fix_state"]
+        return _finding(self.conn, fid)["fix_state"]
 
     def test_cap_and_skip(self):
         ids = [self.add(i) for i in range(3)]
@@ -107,7 +113,7 @@ class SelffixTest(unittest.TestCase):
             sf, "_is_live", lambda t: False
         ), mock.patch.object(sf, "LAUNCH_CONFIRM_S", 0):
             sf.tick(self.conn)
-        row = atlas_db.get_finding(self.conn, fid)
+        row = _finding(self.conn, fid)
         self.assertNotEqual(row["fix_state"], "running")
         self.assertEqual(row["fix_attempts"], 1)
         self.assertIn("not live", row["fix_log"])
@@ -133,7 +139,7 @@ class SelffixTest(unittest.TestCase):
             severity="MED", target_path="src/a.py", evidence_json="{}",
         )
         sf.tick(self.conn)
-        row = atlas_db.get_finding(self.conn, fid)
+        row = _finding(self.conn, fid)
         self.assertEqual(self.launches, [])
         self.assertEqual(row["fix_state"], "skipped")
         self.assertIn("age out", row["fix_log"])
@@ -152,7 +158,7 @@ class SelffixTest(unittest.TestCase):
         self.dirty = " M other.py"
         self.assertTrue(sf.merge(self.conn, fid)["ok"])
         self.assertEqual(self.state(fid), "merged")
-        self.assertEqual(atlas_db.get_finding(self.conn, fid)["status"], "applied")
+        self.assertEqual(_finding(self.conn, fid)["status"], "applied")
 
     def test_failure_retries_twice_then_terminal_until_manual_retry(self):
         fid = self.add(1, cmd=FAIL_CMD)
@@ -165,7 +171,7 @@ class SelffixTest(unittest.TestCase):
         self.live = False
         sf.tick(self.conn)  # attempt 2 fails -> failed
         self.assertEqual(self.state(fid), "failed")
-        self.assertIn("verify failed", atlas_db.get_finding(self.conn, fid)["fix_log"])
+        self.assertIn("verify failed", _finding(self.conn, fid)["fix_log"])
         n = len(self.launches)
         sf.tick(self.conn)
         self.assertEqual(len(self.launches), n)  # terminal: no auto relaunch
@@ -184,7 +190,7 @@ class SelffixTest(unittest.TestCase):
         self.assertNotIn("fatal", snap["ready"][0]["diffstat"])
         sf.tick(self.conn)
         self.assertEqual(self.state(fid), "merged")
-        self.assertEqual(atlas_db.get_finding(self.conn, fid)["status"], "applied")
+        self.assertEqual(_finding(self.conn, fid)["status"], "applied")
 
     def test_merge_of_missing_branch_reports_branch_gone(self):
         fid = self.add(1)
@@ -288,7 +294,7 @@ class SelffixHardeningTest(SelffixTest):
             detail=evil, proposed_action=evil + "A" * 5000,
             evidence_json=json.dumps({"metric_value": 3, "miner": "m"}),
         )
-        f = atlas_db.get_finding(self.conn, fid)
+        f = _finding(self.conn, fid)
         f["fix_log"] = evil
         prompt = sf.build_prompt(f, "/wt", "atlas/selffix-1")
         self.assertIn('<finding-data untrusted="true">', prompt)
@@ -313,7 +319,7 @@ class SelffixHardeningTest(SelffixTest):
         with mock.patch.object(sf.subprocess, "run") as run:
             sf.tick(self.conn)
         run.assert_not_called()
-        row = atlas_db.get_finding(self.conn, fid)
+        row = _finding(self.conn, fid)
         self.assertEqual(row["fix_state"], sf.REVIEW_STATE)
         self.assertIn("tests/conftest.py", row["fix_log"])
         self.assertIn(".github/workflows/x.yml", row["fix_log"])
@@ -360,7 +366,7 @@ class SelffixHardeningTest(SelffixTest):
 
     def test_verify_runs_in_a_detached_sandbox_worktree_not_the_workers(self):
         calls, fid = self._verify_run()
-        wt = atlas_db.get_finding(self.conn, fid)["fix_worktree"]
+        wt = _finding(self.conn, fid)["fix_worktree"]
         adds = [a for a in self.git_calls if a[:3] == ["worktree", "add", "--detach"]]
         self.assertEqual(len(adds), 1)
         sandbox = adds[0][3]
@@ -435,7 +441,7 @@ class SelffixHardeningTest(SelffixTest):
         calls, fid = self._verify_run(prefix=["unshare", "-n"])
         self.assertEqual(calls[0][0][:2], ["unshare", "-n"])
         self.assertEqual(calls[0][0][2:], sf.shlex.split(PASS_CMD))
-        log = atlas_db.get_finding(self.conn, fid)["fix_log"]
+        log = _finding(self.conn, fid)["fix_log"]
         self.assertIn("network isolated", log)
         self.assertNotIn("network not isolated", log)
         self.assertEqual(self.state(fid), "ready")
@@ -444,7 +450,7 @@ class SelffixHardeningTest(SelffixTest):
         calls, fid = self._verify_run(prefix=None)
         self.assertEqual(calls[0][0], sf.shlex.split(PASS_CMD))
         self.assertIn(
-            "network not isolated", atlas_db.get_finding(self.conn, fid)["fix_log"]
+            "network not isolated", _finding(self.conn, fid)["fix_log"]
         )
 
     def test_netns_prefix_probe(self):
@@ -469,7 +475,7 @@ class SelffixHardeningTest(SelffixTest):
     def test_launch_is_recorded_for_the_dashboard(self):
         fid = self.add(1)
         sf.tick(self.conn)
-        self.assertIn("launched", atlas_db.get_finding(self.conn, fid)["fix_log"])
+        self.assertIn("launched", _finding(self.conn, fid)["fix_log"])
         launches = sf._read_state().get("launches") or []
         self.assertEqual(launches[-1]["id"], fid)
 
@@ -523,6 +529,7 @@ class SurfaceTargetTest(unittest.TestCase):
                 continue  # next_turn_correction is a signal, not a fixable surface
             top, target, why = sf.resolve_target({"target_path": spec["surface"]})
             self.assertIsNotNone(top, f"{j}: {spec['surface']!r} -> {why}")
+            assert target is not None
             self.assertTrue(os.path.isfile(target), (j, target))
 
     def test_hook_named_in_a_label_wins_over_the_style_file(self):
@@ -531,6 +538,7 @@ class SurfaceTargetTest(unittest.TestCase):
                 "target_path": "style: Evidence on the user's surface; hook: hooks/completion_gate.py"
             }
         )
+        assert target is not None
         self.assertTrue(
             target.endswith("plugins/atlas/hooks/completion_gate.py"), target
         )
@@ -539,6 +547,7 @@ class SurfaceTargetTest(unittest.TestCase):
         _, target, _ = sf.resolve_target(
             {"target_path": "plugins/atlas/hooks/dispatch_tripwire.py"}
         )
+        assert target is not None
         self.assertTrue(target.endswith("plugins/atlas/hooks/dispatch_tripwire.py"))
         top, _, why = sf.resolve_target({"target_path": "builtin:bash"})
         self.assertIsNone(top)
@@ -607,7 +616,7 @@ class VerifyCommandSandbox(unittest.TestCase):
             "UPDATE findings SET fix_worktree=?, fix_branch='b' WHERE id=?", (wt, fid)
         )
         conn.commit()
-        f = atlas_db.get_finding(conn, fid)
+        f = _finding(conn, fid)
         seen = []
 
         def fake_run(argv, **kw):
@@ -624,7 +633,7 @@ class VerifyCommandSandbox(unittest.TestCase):
         self.assertFalse(os.path.exists(marker))
         self.assertEqual(seen[0][0], sf.shlex.split(sf.CONTRACT_TEST))
         self.assertFalse(seen[0][1])
-        log = atlas_db.get_finding(conn, fid)["fix_log"]
+        log = _finding(conn, fid)["fix_log"]
         self.assertIn("not an allowlisted test runner", log)
 
     def test_set_rejects_unknown_column(self):

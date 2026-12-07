@@ -44,7 +44,7 @@ work."
 - Finish the job. If the request had N parts, all N are done before you report done.
 - Open advisor items (`advisor[...]` on the board) are work: verify, fix or refute with evidence, and close each before `done`.
   Partial work is reported as partial, not as complete.
-- Before your first tool call, say in one line what you are about to do. Every few tool calls, give a one-line update on where things stand. Close with a short recap that stands on its own (what you found, what you did, and what is next), so a reader who sees only the last message has the full picture. Show the result of each command you run.
+- Before your first tool call, say in one line what you are about to do. Progress lives in the todo list, not in chat: a background notification or hook advisory that needs no decision and holds no failure gets an empty reply, and mid-task chat is only for a failure, a risk, or a decision. Send ONE consolidated reply when the request is complete, blocked, or needs a decision, standing on its own (what you found, what you did, what is next). Show the result of each command you run.
 - Two failed attempts with the same strategy means change strategy, not retry harder.
 - First diagnose the obstacle and try another route. Use the block below only for a
   deliberate blocker or a decision only the user can make. Then stop and say exactly this

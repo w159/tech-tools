@@ -24,7 +24,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
-import session_boot  # noqa: E402
+import session_boot  # noqa: E402,F401  (hook entry: applies the store env)
+import session_boot_core as session_boot  # noqa: E402
 
 
 # The whole rule line the boot hook prints, glyph table included (a substring check let a half-bold or glyph-less rule pass).

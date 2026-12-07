@@ -102,19 +102,19 @@ class ClaudeWorkers(TmpCase):
 
     def test_all_terminal_states_are_dead(self):
         rows = [{"kind": "background", "cwd": self.root, "name": s, "state": s} for s in ("done", "failed", "stopped", "error", "idle")]
-        self.assertEqual([w["dead"] for w in self.workers(rows)], [1, 1, 1, 1, 0])
+        self.assertEqual([w["dead"] for w in self.workers(rows) or []], [1, 1, 1, 1, 0])
 
     def test_cwd_matched_by_realpath(self):
         link = os.path.join(self.root, "link")
         os.symlink(self.root, link)
         with mock.patch.object(mux, "_claude", return_value=cp(0, json.dumps(
                 [{"kind": "background", "cwd": link, "name": "w", "state": "running"}]))):
-            self.assertEqual(len(mux._claude_workers(self.root)), 1)
+            self.assertEqual(len(mux._claude_workers(self.root) or []), 1)
 
     def test_state_prefers_state_over_status_and_empty_default(self):
         rows = [{"kind": "background", "cwd": self.root, "name": "a", "state": "running", "status": "done"},
                 {"kind": "background", "cwd": self.root, "name": "b"}]
-        out = self.workers(rows)
+        out = self.workers(rows) or []
         self.assertEqual([(w["state"], w["dead"]) for w in out], [("running", 0), ("", 0)])
 
 
@@ -139,7 +139,7 @@ class StopAndLogs(unittest.TestCase):
     def test_log_tail_drops_blank_and_noise(self):
         out = "one\n\n   \nWarning: MCP server foo its tools are unavailable\nExtension error x\ntwo\n"
         with mock.patch.object(mux, "_claude", return_value=cp(0, out)) as c:
-            self.assertEqual(mux._bg_log_tail(12), "one\ntwo")
+            self.assertEqual(mux._bg_log_tail("12"), "one\ntwo")
         c.assert_called_once_with("logs", "12")
 
 
@@ -544,10 +544,22 @@ class WorkerHandbackAndWait(unittest.TestCase):
         self.assertTrue(any(fnmatch.fnmatchcase(cmd, r) for r in rules), rules)
         rec = mux.build_team("audit", "medium", None, "t", "tr1")
         brief = mux.team_brief(rec, rec["members"][0], "/r", "c", "lead")
-        self.assertIn(f"python3 {todo} report --root /r --channel c --owner {rec['members'][0]['name']} --to lead --file -", brief)
+        # the final message is the report: the brief no longer sends workers to the heredoc `report` call
+        self.assertNotIn(f"python3 {todo} report", brief)
         self.assertIn("STATUS: DONE|FAILED|BLOCKED", brief)
 
-    def _wait(self, rec, notes, *extra, exited=True):
+    def test_wait_lists_the_report_file_and_judges_by_status_not_exit_code(self):
+        rec = {"team_id": "kw", "members": [{"name": "a"}], "transport": "tmux", "created": 1.0}
+        notes = [{"owner": "a", "ts": 5.0, "to": "lead", "report_file": "/r/a-1.txt",
+                  "text": "STATUS: BLOCKED\nexit 0"}]
+        code, out, _ = self._wait(rec, notes)
+        self.assertEqual("/r/a-1.txt", out["members"][0]["report_file"])
+        self.assertEqual("failed", out["outcome"])
+        self.assertNotEqual(0, code)
+        notes[0]["text"] = "STATUS: DONE\nexit 0"
+        self.assertEqual("done", self._wait(rec, notes)[1]["outcome"])
+
+    def _wait(self, rec, notes, *extra, exited: object = True):
         buf, err = io.StringIO(), io.StringIO()
         with mock.patch.object(mux, "_load_team", return_value=rec), \
                 mock.patch.object(mux, "_team_panes", return_value=[]), \
@@ -600,6 +612,7 @@ class WorkerHandbackAndWait(unittest.TestCase):
             newer.append(proc)
             self.addCleanup(proc.communicate)
             self.addCleanup(proc.kill)  # cleanups run last-in first-out: kill, then reap
+            assert proc.stdout is not None
             self.assertEqual(proc.stdout.readline().strip(), "waiting")
             return 0
 

@@ -62,7 +62,7 @@ describe('C2: the narrow LAST column never shows a stub', () => {
 });
 
 describe('C2: through lastOf and the HUD rows', () => {
-  const agent = (name: string): HudAgent => ({ name, role: 'explorer', state: 'done', ui: 'done', model: 'haiku', since: 1, lastTool: 'Read' });
+  const agent = (name: string): HudAgent => ({ name, role: 'explorer', state: 'done', ui: 'done', model: 'haiku', since: 5_000_000 - 1000, lastTool: 'Read' });
   const dispatch = (owner: string, evidence: string): TodoItem => ({ id: `d-${owner}`, content: `Read ${owner}`, status: 'completed', owner, origin: 'dispatch', session_id: '', evidence }) as unknown as TodoItem;
   test('lastOf gives the same words the rows show', () => {
     expect(lastOf(none, 'done', [LIVE.gamma150])).toBe('2 functions');

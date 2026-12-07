@@ -102,7 +102,7 @@ test('spinner suffix names working workers, blocked first, and is empty when idl
 test('deployment card for atlas persona Task rows', () => {
   const s = snap()
   const agents: AgentInfo[] = [
-    { id: 'a1', type: 'atlas:implementer', description: 'One bounded implementation', status: 'running', name: 'impl-auth' },
+    { id: 'a1', type: 'atlas:implementer', description: 'One bounded implementation', status: 'running', name: 'impl-auth' } as AgentInfo,
   ]
   const tree = toolUseTree(
     s,
@@ -371,7 +371,7 @@ const taskProps = (over: Record<string, unknown> = {}) => ({
 })
 const withActivity = (a: Record<string, unknown>, now = 73_500) =>
   snap({ now, ...({ activity: { 'impl-auth': a } } as object) })
-const runAgent: AgentInfo[] = [{ id: 'a1', type: 'atlas:implementer', description: '', status: 'running', name: 'impl-auth' }]
+const runAgent: AgentInfo[] = [{ id: 'a1', type: 'atlas:implementer', description: '', status: 'running', name: 'impl-auth' } as AgentInfo]
 
 test('running worker card shows what it is doing: tool (mcp prefix cut), target, age, tool count', () => {
   const s = withActivity({ tool: 'mcp__lean-ctx__ctx_read', target: 'register.ts', since: 1000, startedAt: 500, toolCount: 9 })
@@ -399,7 +399,7 @@ test('with no listed agent the card status falls back from the call flags', () =
 })
 
 test('a listed agent is found by name, and its status wins over the call flags', () => {
-  const agents: AgentInfo[] = [{ id: 'z', type: 'atlas:implementer', description: '', status: 'completed', name: 'impl-auth' }]
+  const agents: AgentInfo[] = [{ id: 'z', type: 'atlas:implementer', description: '', status: 'completed', name: 'impl-auth' } as AgentInfo]
   const text = stringsOf(toolUseTree(snap(), taskProps({ isRunning: true }), agents))
   expect(text).toContain('completed')
   expect(text).toContain('impl-auth')

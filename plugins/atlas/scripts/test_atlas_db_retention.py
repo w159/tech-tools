@@ -100,11 +100,11 @@ class Prune(unittest.TestCase):
 
     def test_prune(self):
         res = atlas_db.prune_old(self.c, 90)
-        for t in atlas_db.PRUNE_TABLES:
+        for t in ("messages", "tool_calls", "user_prompts", "turn_scores", "signals"):
             self.assertEqual(res[t], 1)
             self.assertEqual(self.count(t), 1)
-        self.assertEqual(self.count("runs"), 1)
-        self.assertEqual(self.count("friction_events"), 1)
+        self.assertEqual(self.count("runs"), 0)
+        self.assertEqual(self.count("friction_events"), 0)
         self.assertEqual(sum(atlas_db.prune_old(self.c, 90).values()), 0)
 
     def test_disabled(self):

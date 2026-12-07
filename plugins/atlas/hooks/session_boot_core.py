@@ -75,9 +75,9 @@ def ensure_dashboard():
         for r in roots
     ):
         return None
-    try:
-        import subprocess
+    import subprocess
 
+    try:
         scripts = os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "..", "scripts"
         )
@@ -467,9 +467,10 @@ def status_contract_lines(active_style=""):
     if not style or style == ATLAS_OUTPUT_STYLE:
         return [
             f"Every user-visible reply opens {_header_rule()}. "
-            "Say in a line what you are about to do before the first tool call, give a one-line update every few tool calls, "
-            "and close with a recap that stands on its own. Work through ordinary obstacles (errors, timeouts, failing tools); "
-            "stop only for a deliberate blocker or a decision that is the user's."
+            "Say in a line what you are about to do before the first tool call, then stay quiet: progress lives in the todo list, "
+            "and a notification or hook advisory that needs no decision and holds no failure gets an empty reply. "
+            "Send one consolidated reply when the request is complete, blocked, or needs a decision. Work through ordinary obstacles "
+            "(errors, timeouts, failing tools); stop only for a deliberate blocker or a decision that is the user's."
         ]
     return [
         f"STYLE OVERRIDE: outputStyle is {style!r}, not {ATLAS_OUTPUT_STYLE!r}; it may suppress the atlas style. "
@@ -1318,7 +1319,8 @@ def maybe_spawn_maint(root, now=None, popen=None):
             stamp = {}
         if not isinstance(stamp, dict):
             stamp = {}
-        projects = stamp.get("projects") if isinstance(stamp.get("projects"), dict) else {}
+        raw_projects = stamp.get("projects")
+        projects = raw_projects if isinstance(raw_projects, dict) else {}
 
         def is_due(last):
             try:

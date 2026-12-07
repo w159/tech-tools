@@ -54,7 +54,8 @@ function snapshotOf(sh: Shape): LiveSnapshot {
 }
 
 type Frame = { band: string; hud: string[]; hudSegs: Segment[][]; model: BandModel };
-function frameOf(sh: Shape, cols: number, screen: number, color: Ui['color'] = 'truecolor'): Frame {
+/** `wideRows`: draw the HUD view itself at that many rows instead of the slot's HUD_MAX_ROWS cap (the table's own shape: the cap binds composeSlot, not the view). */
+function frameOf(sh: Shape, cols: number, screen: number, color: Ui['color'] = 'truecolor', wideRows?: number): Frame {
   const u: Ui = { ...ui, color };
   const snapshot = snapshotOf(sh);
   const live = liveWorkers(snapshot, snapshot.now);
@@ -64,7 +65,8 @@ function frameOf(sh: Shape, cols: number, screen: number, color: Ui['color'] = '
   const budget = Math.floor(screen / 2) - 4;
   const plan = composeSlot({ budget, hasSlot: true, hudOn: true, runOn: true, columns: cols, hudIn, hudView: { cols, tick: 3, ui: u, rich: false, now: snapshot.now }, running: agents.some(isRunning), agentsListed: agents.length > 0, orchestrated: true, now: snapshot.now, bandIn, held: 0 });
   const band = rowsOf(bandTree(els, plan.band, handlers) as unknown as Node)[0]!;
-  return { band, hud: plan.hud.map((r) => r.map((x) => x.t).join('')), hudSegs: plan.hud, model: plan.band };
+  const segs = wideRows === undefined ? plan.hud : (hud.hudRows(hudIn, { cols, tick: 3, ui: u, rich: false, now: snapshot.now, maxRows: wideRows, reserve: true, settled: true }) as Segment[][]);
+  return { band, hud: segs.map((r) => r.map((x) => x.t).join('')), hudSegs: segs, model: plan.band };
 }
 
 const RUNNING: Shape = { working: true, agents: NAMES.map((name) => ({ name, squad: 'running', mood: 'working', tool: 'Read' })), plan: ['in_progress', 'in_progress', 'in_progress', 'pending', 'pending'] };
@@ -200,12 +202,14 @@ describe('4. the TODO HUD: one state per failed row, one count, one anchored chi
       expect(f.hud[at]).toMatch(/^[│▌] ✗ T3/);
       expect(f.hudSegs[at]!.find((x) => x.t === '✗')?.color).toBe(bad);
       expect(f.hud.filter((x) => /^[│▌] ✓ T3/.test(x)), 'T3 is never a green mark').toHaveLength(0);
-      expect(f.hud.filter((x) => /^[│▌] ✓ T\d/.test(x)).map((x) => /T(\d)/.exec(x)![1]), 'the green discs are the completed rows').toEqual(['1', '2', '4', '5']);
+      // HUD_MAX_ROWS: finished rows past the cap are counted on the summary row; the drawn green discs are completed rows and the count is the figure
+      expect(f.hud.filter((x) => /^[│▌] ✓ T\d/.test(x)).map((x) => /T(\d)/.exec(x)![1]), 'the green discs are the completed rows').toEqual(['5']);
+      expect(f.hud.join('\n')).toContain('✓ 3 done');
     });
     test(`${cols} columns: a row the lead owns shows \`lead\` in 245 where an agent's name would be`, () => {
-      const lead: Shape = { ...RUNNING, plan: ['in_progress', 'in_progress', 'in_progress', 'in_progress', 'pending'] };
+      const lead: Shape = { ...RUNNING, agents: [RUNNING.agents[0]!], plan: ['in_progress', 'in_progress', 'pending', 'pending', 'pending'] }; // HUD_MAX_ROWS: one agent, so the lead's row T2 is drawn
       const f = frameOf(lead, body, screen);
-      const at = f.hud.findIndex((r) => /T4 /.test(r));
+      const at = f.hud.findIndex((r) => /T2 /.test(r));
       expect(f.hud[at]).toMatch(/\blead\b/);
       expect(f.hudSegs[at]!.find((x) => x.t.trim() === 'lead')?.color).toBe(sub);
     });
@@ -230,7 +234,7 @@ describe('5. SUBAGENTS is a full-width table in every state', () => {
   for (const [cols, screen, body] of SIZES) {
     test(`${cols} columns: running, done and failed all draw a title, bold 245 dim headers AGENT ROLE STATE NOW TIME, one row per agent in dispatch order, a closing rule`, () => {
       for (const sh of [RUNNING, FINISHED, STOP]) {
-        const f = frameOf(sh, body, screen);
+        const f = frameOf(sh, body, screen, 'truecolor', 40); // the table is the view's own shape; the slot's six-row cap folds it to a title rule (see the slot tests)
         const t = tableOf(f);
         expect(t[0]).toMatch(/^╭─ SUBAGENTS /);
         expect(t[1]).toMatch(/^│ {3}AGENT\s+(ROLE\s+)?STATE\s+NOW\b/);
@@ -241,20 +245,20 @@ describe('5. SUBAGENTS is a full-width table in every state', () => {
       }
     });
     test(`${cols} columns: STATE is a 141 spinner and \`running\`, \`✓ done\` in 114, \`■ failed\` in 203; TIME is a clock; no row is a bare list of times`, () => {
-      const run = frameOf(RUNNING, body, screen);
+      const run = frameOf(RUNNING, body, screen, 'truecolor', 40);
       const rr = run.hud.findIndex((r) => new RegExp(`^[│▌] [◐◓◑◒] ${nameAt('alpha-explorer', body)}`).test(r) && /\srunning\s+.*\d+:\d\d/.test(r));
       expect(rr).toBeGreaterThan(0);
       expect(run.hudSegs[rr]!.find((x) => SPIN_MARK.test(x.t) && x.t.trim().length === 1)?.color).toBe(PALETTES.mocha.accent);
-      const stop = frameOf(STOP, body, screen);
+      const stop = frameOf(STOP, body, screen, 'truecolor', 40);
       const ds = stop.hud.findIndex((r) => new RegExp(`^[│▌] ✓ ${nameAt('alpha-explorer', body)}`).test(r) && /\sdone/.test(r));
       expect(stop.hudSegs[ds]!.find((x) => x.t === '✓')?.color).toBe(ok);
       const fs = stop.hud.findIndex((r) => new RegExp(`^[│▌] ✗ ${nameAt('gamma-explorer', body)}`).test(r) && /\sfailed/.test(r));
       expect(stop.hudSegs[fs]!.find((x) => x.t === '✗')?.color).toBe(bad);
-      for (const f of [run, stop, frameOf(FINISHED, body, screen)]) for (const r of f.hud) expect(r, 'never a bare list of clocks').not.toMatch(/^[\s│]*(?:\d+:\d\d\s+)+\d+:\d\d\s*$/);
+      for (const f of [run, stop, frameOf(FINISHED, body, screen, 'truecolor', 40)]) for (const r of f.hud) expect(r, 'never a bare list of clocks').not.toMatch(/^[\s│]*(?:\d+:\d\d\s+)+\d+:\d\d\s*$/);
     });
   }
   test('TIME is a right-aligned column and the frozen header always carries FN (`-` for an unknown count)', () => {
-    const f = frameOf(RUNNING, 93, 45);
+    const f = frameOf(RUNNING, 93, 45, 'truecolor', 40);
     const head = f.hud.find((r) => /^│ {3}AGENT\s/.test(r))!;
     expect(head).toMatch(/AGENT {2,}ROLE {2,}STATE {2,}NOW( \/ RESULT)? {2,}(?:\S+ +)*TIME/); // one header in every state and width: CALLS and FN come only when a row has a figure
     const rows = f.hud.filter((r) => /^[│▌] [◐◓◑◒] \S+-explorer\s+(?:\S+\s+)?running/.test(r));

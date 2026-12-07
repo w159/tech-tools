@@ -8,7 +8,7 @@ import { FN_TAIL, isPlanItem } from '../../data/todos';
 import { todoState } from '../../data/todos';
 import { ownerOutcome } from '../board/board-model';
 import { DONE_DOUBT, RETURNED, cells, elapsedClock, motionState, fillHex, type Run, type Ui, type UiState, runHex } from '../../design/atlas-ui'; import { lookUi, lookRich } from '../../design/look';
-import { fitStack, isFailedRow, padRows, sortAgents, stack, type AgentRow, type SurfaceOpts, type TodoRow } from './hud-surface';
+import { fitStack, isFailedRow, isStale, padRows, sortAgents, stack, type AgentRow, type SurfaceOpts, type TodoRow } from './hud-surface';
 import { keysOf, type MotionCtx, type MotionItem } from '../../motion/motion';
 import type { Segment } from '../../design/runs';
 
@@ -353,7 +353,7 @@ export function agentModel(agents: readonly HudAgent[], todos: readonly TodoItem
     const fn = state === 'done' ? functionsIn([...owned.map((t) => t.evidence), a.lastLine]) : 0; // state 39: the whole report's count, whichever row states the outcome
     const fallback = lastFallback(a);
     const task = taskOf(a.task) || taskOf(owned.find((t) => (t as { origin?: string }).origin === 'dispatch')?.content); // the dispatch row's text when the squad has none
-    return { ...(a.role ? { persona: a.role } : {}), seq: seqFor(a.key ?? shown), name: shown, id: a.key ?? shown, state, model: shortModel(a.model) || '-' /* critique 18: MODEL is never blank; a dispatch that named none reads `-` */, tasks, tool: last, ctx: a.ctx ?? null, focus: false, elapsed: elapsedOf(a, state, now), ...(lastAction(a, root) ? { action: lastAction(a, root) } : {}), ...(a.calls ? { calls: a.calls } : {}), ...(now !== undefined && a.callTimes && (state === 'running' || state === 'blocked' || state === 'waiting') ? { act: callBuckets(a.callTimes, now, 8, 7500) } : {}), ...(fn > 0 ? { fn } : {}), ...(task ? { task } : {}), ...(fallback ? { fallback } : {}) };
+    return { ...(a.role ? { persona: a.role } : {}), seq: seqFor(a.key ?? shown), name: shown, id: a.key ?? shown, state, model: shortModel(a.model) || '-' /* critique 18: MODEL is never blank; a dispatch that named none reads `-` */, tasks, tool: last, ctx: a.ctx ?? null, focus: false, elapsed: elapsedOf(a, state, now), ...(state === 'done' && typeof a.since === 'number' && a.since > (a.startedAt ?? 0) && (now === undefined || a.since <= now) ? { doneAt: a.since } : {}) /* the finish stamp only (elapsedOf's rule): a `since` at or before the start is no end time, so the row has no age and never goes stale */, ...(lastAction(a, root) ? { action: lastAction(a, root) } : {}), ...(a.calls ? { calls: a.calls } : {}), ...(now !== undefined && a.callTimes && (state === 'running' || state === 'blocked' || state === 'waiting') ? { act: callBuckets(a.callTimes, now, 8, 7500) } : {}), ...(fn > 0 ? { fn } : {}), ...(task ? { task } : {}), ...(fallback ? { fallback } : {}) };
   });
   const sorted = sortAgents(rows);
   const at = sorted.findIndex((r) => r.state === 'running');
@@ -379,17 +379,34 @@ export function shownAgents(agents: readonly HudAgent[], todos: readonly TodoIte
 /** The agent tally the SUBAGENTS title prints (queued are child lines of the plan, not agents): `tallyOf` over the listed agents' state words. */
 export const agentTally = (agents: readonly HudAgent[], todos: readonly TodoItem[]): Tally => tallyOf(shownAgents(agents, todos).filter((a) => a.state !== 'queued' && a.ui !== 'queued').map((a) => a.ui ?? workerUiState(a.state)));
 
+/** A done row the store gave no `completed_at` has no age: it takes the time of the first render that saw it done (`seenAt`), so it is drawn LINGER_MS and then clears. Keyed by id (else label); forgotten once the row is gone or open again. */
+const firstDoneAt = new Map<string, number>();
+export const resetFirstDone = (): void => firstDoneAt.clear();
+function stampFirstDone(rows: TodoRow[], now: number): TodoRow[] {
+  const seen = new Set<string>();
+  const out = rows.map((r) => {
+    if (r.state !== 'done' || r.doneAt !== undefined) return r;
+    const k = r.id ?? r.label;
+    seen.add(k);
+    if (!firstDoneAt.has(k)) firstDoneAt.set(k, now);
+    return { ...r, seenAt: firstDoneAt.get(k)! };
+  });
+  for (const k of [...firstDoneAt.keys()]) if (!seen.has(k)) firstDoneAt.delete(k);
+  return out;
+}
+
 function surfaces(input: HudInput, opts: HudOpts): { s: { todos: TodoRow[]; agents: AgentRow[] }; o: SurfaceOpts } {
   const plan = input.todos.filter(isPlanItem);
   // The block stays after the wave: a clean finish keeps its done rows as a stop run keeps its failed one, until the roster is cleared (critique 17: live-150-a4fad2f9-3/tab-team.png
   // lost the block after DONE while the stop runs kept all three rows). Only an agent that is neither running, done nor failed (parked) is left out.
   const shown = shownAgents(input.agents, input.todos);
-  const agents = shown.length > 0 ? agentModel(shown, input.todos, input.root, opts.clock !== undefined && opts.now !== undefined ? Math.max(opts.clock, opts.now) : opts.clock ?? opts.now) : (resetAgentSeq(), []); // no agent listed: the dispatch order starts over with the next run
+  const drawNow = opts.clock !== undefined && opts.now !== undefined ? Math.max(opts.clock, opts.now) : opts.clock ?? opts.now; // the render clock: rows age by it, not by the snapshot's (which only moves when a new snapshot arrives)
+  const agents = shown.length > 0 ? agentModel(shown, input.todos, input.root, drawNow) : (resetAgentSeq(), []); // no agent listed: the dispatch order starts over with the next run
   const ui = opts.ui ?? lookUi();
   const keyed = <R extends { key?: string }>(surface: string, rows: R[], name: (r: R) => string): R[] => { const k = keysOf(surface, rows.map(name)); return rows.map((r, i) => ({ ...r, key: k[i]! })); };
   return {
-    s: { todos: keyed('todo', todoModel(plan, opts.now ?? Date.now(), ownerStatesOf(input.agents), opts.settled === true && opts.merge !== false, opts.working === true), (r) => r.label), agents: keyed('agent', agents, (r) => r.name) },
-    o: { cols: Math.max(1, opts.cols), ui, rich: opts.rich ?? lookRich(), tick: opts.tick ?? 0, ...(input.phases ? { phases: input.phases } : {}), ...(opts.now !== undefined ? { now: opts.now } : {}), ...(opts.motion ? { motion: opts.motion } : {}), ...(opts.reserve ? { reserve: true } : {}), ...(opts.healthLine ? { healthLine: opts.healthLine } : {}), ...(opts.merge === false ? { merge: false } : {}) },
+    s: { todos: keyed('todo', stampFirstDone(todoModel(plan, opts.now ?? Date.now(), ownerStatesOf(input.agents), opts.settled === true && opts.merge !== false, opts.working === true), drawNow ?? Date.now()), (r) => r.label), agents: keyed('agent', agents, (r) => r.name) },
+    o: { cols: Math.max(1, opts.cols), ui, rich: opts.rich ?? lookRich(), tick: opts.tick ?? 0, ...(input.phases ? { phases: input.phases } : {}), ...(drawNow !== undefined ? { now: drawNow } : {}), ...(opts.motion ? { motion: opts.motion } : {}), ...(opts.reserve ? { reserve: true } : {}), ...(opts.healthLine ? { healthLine: opts.healthLine } : {}), ...(opts.merge === false ? { merge: false } : {}) },
   };
 }
 
@@ -404,9 +421,11 @@ export function hudMotionItems(input: HudInput, opts: { now: number }): { todos:
 /** The HUD as design Runs, each row padded to the width: [] when there is nothing to show. */
 export function hudLines(input: HudInput, opts: HudOpts): Run[][] {
   const { s, o } = surfaces(input, opts);
+  // Nothing open and nothing fresh (every row finished more than LINGER_MS ago): no box at all, the band row alone. A failed row is never stale, so it keeps the box.
+  if ([...s.todos, ...s.agents].length > 0 && [...s.todos, ...s.agents].every((r) => isStale(r, o.now))) return [];
   // Round 2 (D9): the TODO and SUBAGENTS ribbons draw only when a plan row or an agent exists; with neither the block is empty (no `no plan yet · 0 agents` row) while the health band is up.
   if (opts.maxRows <= 0 || (s.todos.length === 0 && s.agents.length === 0 && (!opts.reserve || !!o.healthLine))) return [];
-  const rows = padRows(fitStack(s, o, opts.maxRows), o.cols);
+  const rows = padRows(fitStack(s, o, opts.maxRows), o.cols); // the HUD_MAX_ROWS cap binds composeSlot (the only path that draws above the prompt), not this view
   return opts.idle === true ? rows.map(idleRow) : rows;
 }
 
@@ -443,6 +462,9 @@ export const hudFloorRows = (input: HudInput, cols = 120, now?: number): number 
   const m = s.agents.length;
   return stack({ todos: s.todos, agents: m > 0 ? s.agents : [] }, o, { spacers: true, extras: false, todoCap: s.todos.length > 5 ? 5 : undefined, agentCap: m > 3 ? 3 : undefined, header: true, close: true }).length;
 };
+
+/** The most rows the slot gives the HUD (TODO and SUBAGENTS, rules and summary rows included): the block above the prompt must leave the transcript visible. Open rows past it fold into the summary row (slot.ts caps `maxRows` and the hold with it). */
+export const HUD_MAX_ROWS = 6;
 
 /** Rows of the roomy form: every plan row and every agent row, the blank between the blocks, the column names and both closing rules (no rail). What the HUD asks of the slot: the register gives it
  * this many whenever the band can keep its title row, so a slot that fits the plan never prints `N more todos not shown` (critique 23: `live-150-1/f0060:24`). `now`: the draw's clock. */

@@ -147,9 +147,12 @@ function owned(rows: readonly string[]): Record<string, string> {
   return Object.fromEntries(Object.entries(out).map(([k2, v]) => [k2, v.join(',')]));
 }
 
+/** The world's done rows carry synthetic stamps (seconds after 1970), which the HUD rightly counts as finished long ago and leaves off its rows. This test compares what every surface says about the same items, so the HUD reads the world as just finished (the stale rule has its own tests in hud-clearing). */
+const justDone = (todos: LiveSnapshot['todos'], now: number): LiveSnapshot['todos'] => todos.map((t) => (t.status === 'completed' ? { ...t, completed_at: Math.floor(now / 1000) } : t)) as LiveSnapshot['todos'];
+
 function hudFacts(s: LiveSnapshot, host: 'cc' | 'omp', rich = false): Facts {
   const live = liveWorkers(s, s.now);
-  const input = { todos: s.todos, agents: hudAgents(live, s.squad, queuedMembers(s)), root: s.root, phases: hudPhases(s) };
+  const input = { todos: justDone(s.todos, s.now), agents: hudAgents(live, s.squad, queuedMembers(s)), root: s.root, phases: hudPhases(s) };
   const opts = { cols: 120, maxRows: 60, ui, now: s.now, rich };
   const rows = host === 'cc' ? hudLines(input, opts).map((r) => r.map((x) => x.t).join('').trimEnd()) : ompHudText(input, opts);
   // wave 31: in the one-block shape the agents ride the TODO rows, so the per-worker facts (state, task ids) are read from the two-box shape of the same input
@@ -265,7 +268,7 @@ function check(over: Partial<Inputs> = {}): string[] {
   bad.push(...owed('omp band', ompBand(), { attention: true }));
   bad.push(...owed('cc hud', hudFacts(inp.hud, 'cc')));
   bad.push(...owed('omp hud', hudFacts(inp.hud, 'omp')));
-  bad.push(...owed('cc hud rich', richRail(hudLines({ todos: inp.hud.todos, agents: hudAgents(liveWorkers(inp.hud, inp.hud.now), inp.hud.squad, queuedMembers(inp.hud)), root: inp.hud.root, phases: hudPhases(inp.hud) }, { cols: 120, maxRows: 60, ui, now: inp.hud.now, rich: true }).map((r) => r.map((x) => x.t).join(''))) ));
+  bad.push(...owed('cc hud rich', richRail(hudLines({ todos: justDone(inp.hud.todos, inp.hud.now), agents: hudAgents(liveWorkers(inp.hud, inp.hud.now), inp.hud.squad, queuedMembers(inp.hud)), root: inp.hud.root, phases: hudPhases(inp.hud) }, { cols: 120, maxRows: 60, ui, now: inp.hud.now, rich: true }).map((r) => r.map((x) => x.t).join(''))) ));
   bad.push(...owed('cc board', boardFacts(inp.board, 'cc')));
   bad.push(...owed('omp board', boardFacts(inp.board, 'omp')));
   for (const tab of ['route', 'channel', 'gates', 'core'] as const) { // the team view is the status tab's TEAM section

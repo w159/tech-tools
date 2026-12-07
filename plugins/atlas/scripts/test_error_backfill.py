@@ -412,7 +412,7 @@ class DispatchAgentTypeTests(unittest.TestCase):
             r[0] for r in conn.execute("SELECT agent_type FROM dispatches ORDER BY id")
         ]
         self.assertEqual(
-            got, ["general-purpose", "general-purpose", "atlas:implementer"]
+            got, ["general-purpose", "general-purpose", "implementer"]  # `atlas:` is stripped
         )
 
 

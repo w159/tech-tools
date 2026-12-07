@@ -13,13 +13,14 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 
-def _load(name: str):
+def _load(name: str) -> Any:
     # Reuse the module another test file already imported from the same path. Re-executing it and overwriting
     # sys.modules[name] leaves every earlier importer holding a different atlas_db object than the one lazy
     # `import atlas_db` calls inside hooks resolve, so mock.patch.object(atlas_db, ...) there patches the wrong copy.

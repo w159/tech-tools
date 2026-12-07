@@ -180,9 +180,12 @@ describe('row budget never hides rows silently', () => {
     const NOW = 1_000_000;
     const row = (label: string, state: TodoRow['state'], doneAt?: number): TodoRow => ({ label, state, detail: '', focus: false, ...(doneAt !== undefined ? { doneAt } : {}) });
     const rows = [row('old done', 'done', NOW - 90_000), row('q1', 'queued'), row('fresh done', 'done', NOW - 5_000), row('q2', 'queued')];
-    expect(windowRows(rows, 3, NOW).shown.map((r) => r.label)).toContain('fresh done'); // keep 2: the fresh done row and one queued row
-    expect(windowRows(rows, 3, NOW).shown.map((r) => r.label)).toEqual(['q1', 'fresh done']);
-    const dones = [row('d1', 'done', NOW - 90_000), row('d2', 'done', NOW - 60_000), row('d3', 'done', NOW - 80_000)];
+    const three = windowRows(rows, 3, NOW);
+    expect(three.shown.map((r) => r.label)).toContain('fresh done');
+    expect(three.shown.map((r) => r.label)).not.toContain('old done'); // finished past LINGER_MS: counted, never drawn, even when the budget has room
+    expect(three.hidden).toBe(1);
+    expect(windowRows(rows, 2, NOW).shown.map((r) => r.label)).toEqual(['fresh done']); // one slot for the row, one for the summary: the fresh done row beats both queued rows
+    const dones = [row('d1', 'done', NOW - 14_000), row('d2', 'done', NOW - 6_000), row('d3', 'done', NOW - 10_000)]; // all inside LINGER_MS
     expect(windowRows(dones, 2, NOW).shown.map((r) => r.label)).toEqual(['d2']); // newest completion first, not plan order
   });
   test('a running agent keeps its row before the plan keeps its last row', () => {
@@ -439,14 +442,16 @@ const fxRows = (n: FxNode): string[] => { const kids = (n.props.children ?? []) 
 const PLAIN: Ui = { theme: 'mocha', ascii: false, color: 'none' };
 const FX_NAMES = ['alpha', 'beta', 'gamma'].map((n) => `${n}-explorer`);
 const BLOCK_WHY = 'needs your approval on the schema change';
-function fxSnap(o: { phase?: string; agents?: boolean; titles?: readonly string[] } = {}): LiveSnapshot {
+function fxSnap(o: { phase?: string; agents?: boolean; titles?: readonly string[]; keep?: readonly number[] } = {}): LiveSnapshot {
   const agents = o.agents !== false;
   const squad: SquadAgent[] = agents ? FX_NAMES.map((name) => ({ name, persona: 'explorer', state: 'running', source: 'task', task: `${name}: read` }) as SquadAgent) : [];
   const act = agents ? Object.fromEntries(FX_NAMES.map((n, i) => [n, { tool: 'Read', since: NOW - 4000, startedAt: NOW - 14_000 - i * 1000, toolCount: 1, tokens: 100, mood: 'working', lastLine: '', calls: [NOW - 9000] }])) : {};
   const titles = o.titles ?? ['T1 map the schema', 'T2 read alpha.py', 'T3 read beta.py', 'T4 read gamma.py', 'T5 migrate the schema', 'T6 write the summary'];
   const status = ['completed', 'in_progress', 'in_progress', 'in_progress', 'blocked', 'pending'];
-  const todos = titles.map((content, i) => ({ id: `t${i + 1}`, content, status: agents || i < 1 || i > 3 ? status[i] : 'completed', ...(agents && i >= 1 && i <= 3 ? { owner: FX_NAMES[i - 1] } : {}), ...(i === 4 ? { evidence: BLOCK_WHY } : {}) }) as TodoItem);
-  return busySnap({ sessionId: 's', phase: (o.phase ?? 'research') as never, phaseSource: 'header', contextPct: 7, squad, comms: [], activity: { lead: { tool: null, since: NOW, toolCount: 1, tokens: null, mood: agents ? 'working' : 'idle', lastLine: '' }, ...act } as never, todos, counts: { done: 1, total: titles.length, byPhase: {} }, todoGroups: [] });
+  const all = titles.map((content, i) => ({ id: `t${i + 1}`, content, status: agents || i < 1 || i > 3 ? status[i] : 'completed', ...(agents && i >= 1 && i <= 3 ? { owner: FX_NAMES[i - 1] } : {}), ...(i === 4 ? { evidence: BLOCK_WHY } : {}) }) as TodoItem);
+  // keep: plan rows (0-based) to keep, so a frame can be small enough that the capped slot draws every one of them
+  const todos = o.keep ? all.filter((_, i) => o.keep!.includes(i)) : all;
+  return busySnap({ sessionId: 's', phase: (o.phase ?? 'research') as never, phaseSource: 'header', contextPct: 7, squad, comms: [], activity: { lead: { tool: null, since: NOW, toolCount: 1, tokens: null, mood: agents ? 'working' : 'idle', lastLine: '' }, ...act } as never, todos, counts: { done: o.keep ? 0 : 1, total: todos.length, byPhase: {} }, todoGroups: [] });
 }
 function fxFrame(cols: number, o: Parameters<typeof fxSnap>[0] = {}, budget = 18): { band: string; hud: string[] } {
   const snapshot = fxSnap(o);
@@ -479,9 +484,11 @@ describe('fix 1: a blocked row says why', () => {
     }
   });
   test('running and queued rows draw no detail text', () => {
-    const { hud } = fxFrame(110);
-    expect(hud.find((r) => r.includes('T2 read alpha.py'))!.trimEnd()).toMatch(/0:\d\d\s+│$/);
-    expect(hud.find((r) => r.includes('T6 write the summary'))!.trimEnd()).toMatch(/ -\s+│$/);
+    // The slot is capped at 6 rows (4 fixed), so the frame keeps one running (T2), one blocked (T5) and one queued (T6) row: all three are drawn.
+    const { hud } = fxFrame(110, { keep: [1, 4, 5] });
+    expect(hud.find((r) => r.includes('T5 migrate the schema'))!, hud.join('\n')).toContain('needs your approval');
+    expect(hud.find((r) => r.includes('T2 read alpha.py'))!.trimEnd(), hud.join('\n')).toMatch(/0:\d\d\s+│$/);
+    expect(hud.find((r) => r.includes('T6 write the summary'))!.trimEnd(), hud.join('\n')).toMatch(/ -\s+│$/);
   });
   test('a lead-declared block names the blocked row reason on the band, not a bare `blocked 1:12`', () => {
     const { band } = fxFrame(150, { phase: 'blocked', agents: false });

@@ -18,6 +18,7 @@ import io
 import json
 import os
 import re
+from types import ModuleType
 import shutil
 import subprocess
 import sys
@@ -1150,7 +1151,7 @@ class InProcessTest(unittest.TestCase):
         sys.path.insert(0, cls.hooks_dir)
         sys.path.insert(0, os.path.join(cls.hooks_dir, "..", "scripts"))
         import atlas_db
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         cls.atlas_db = atlas_db
         cls.dt = dispatch_tripwire
@@ -2198,7 +2199,7 @@ class NativeToolPolicyTest(unittest.TestCase):
     expectation; deny does not consume a nudge marker, nudge does."""
 
     def setUp(self):
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         self.tmp = tempfile.TemporaryDirectory()
@@ -2434,7 +2435,7 @@ class ExplorationShellDenyTest(unittest.TestCase):
     contracts/native-tools.json explorationShell.cases."""
 
     def setUp(self):
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         self.tmp = tempfile.TemporaryDirectory()
@@ -2923,7 +2924,7 @@ class ColonyDenyTest(unittest.TestCase):
         line = core.DEFAULT_REPORT_LINE
         self.assertIn("STATUS", line)
         self.assertLess(line.index("STATUS"), line.index("findings"))
-        with open(gate.CONTRACT_PATH if hasattr(gate, "CONTRACT_PATH") else os.path.join(
+        with open(os.path.join(
             os.path.dirname(os.path.abspath(gate.__file__)), "..", "contracts", "worker-protocol.json"
         )) as f:
             report = json.load(f)["report"]
@@ -3127,7 +3128,7 @@ class ColonyGuardUnitTest(unittest.TestCase):
         self.hooks_dir = os.path.dirname(__file__)
         sys.path.insert(0, self.hooks_dir)
         sys.path.insert(0, os.path.join(self.hooks_dir, "..", "scripts"))
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
 
@@ -3198,7 +3199,7 @@ class ToolkitGapOmpTest(unittest.TestCase):
 
     def setUp(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         reach = patch.object(self.dt, "_lean_ctx_reachable", return_value=True)
@@ -3473,7 +3474,7 @@ class FootprintArmingTest(unittest.TestCase):
     def test_arming_failure_emits_no_advisory(self):
         """The advisory claims tripwires are armed: if the arm write fails it must not be said."""
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         conn = self.atlas_db.connect(self.env["ATLAS_DB"])
         try:
@@ -3500,7 +3501,7 @@ class FootprintArmingTest(unittest.TestCase):
 
     def test_below_threshold_returns_false_and_stays_unarmed(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         conn = self.atlas_db.connect(self.env["ATLAS_DB"])
         try:
@@ -3628,7 +3629,7 @@ class ModelPinRepresentationTest(unittest.TestCase):
 
     def test_omp_pin_helper_reads_the_generated_frontmatter(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         self.assertEqual(
             dt._omp_pinned_models("implementer"),
@@ -3814,7 +3815,7 @@ class ReadOnlyInvestigationTest(unittest.TestCase):
 
     def test_classifier_unit_cases(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         for tool, tinput in self.READ_ONLY:
             self.assertTrue(dt._is_read_only_call(tool, tinput), (tool, tinput))
@@ -3918,7 +3919,7 @@ class ReadOnlyInvestigationTest(unittest.TestCase):
 
     def test_read_only_classifier_fails_closed_on_hidden_mutations(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         for command, read_only, exploration in self.HARDENING_CASES:
             self.assertIs(dt._is_read_only_bash(command), read_only, command)
@@ -4125,7 +4126,7 @@ class AtlasAgentDefinitionTest(unittest.TestCase):
 
     def test_exploration_deny_is_short_and_keeps_its_classifier_marker(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         reason = dt._exploration_deny("cat src/a.py", "lean-ctx")
         assert reason is not None
@@ -4136,9 +4137,9 @@ class AtlasAgentDefinitionTest(unittest.TestCase):
 
     def test_exploration_deny_rewrites_common_commands(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
-        deny = lambda c: dt._exploration_deny(c, "lean-ctx")  # noqa: E731
+        deny = lambda c: dt._exploration_deny(c, "lean-ctx") or ""  # noqa: E731
         self.assertIn("ctx_read path=Y", deny("cd X && cat Y"))
         self.assertIn("ctx_search pattern=P path=D", deny("grep -rn P D"))
         self.assertIn("ctx_tree path=.", deny("ls -la"))
@@ -4146,7 +4147,7 @@ class AtlasAgentDefinitionTest(unittest.TestCase):
 
     def test_exploration_deny_allows_listing_wholly_outside_project(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         deny = lambda c: dt._exploration_deny(c, "lean-ctx", "/repo")  # noqa: E731
         self.assertIsNone(deny("ls -la /private/tmp/x | head -50"))
@@ -4165,7 +4166,7 @@ class AtlasAgentDefinitionTest(unittest.TestCase):
         import io
 
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         raw = '{"hook_event_name": "Noop", "x": "a\tb"}'  # raw TAB inside a string
         with (
@@ -4181,7 +4182,7 @@ class NameRequirementTmuxTest(unittest.TestCase):
 
     def _gap(self, **env):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         base = {"TMUX": "", "TMUX_PANE": "", "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": ""}
         with patch.dict(os.environ, {**base, **env}):
@@ -4266,7 +4267,7 @@ class ModelAutofillPinTest(unittest.TestCase):
 
     def setUp(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         self.dt = dt
 
@@ -4327,7 +4328,7 @@ class PinTierDefaultsTwinTest(unittest.TestCase):
 
     def setUp(self):
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         self.dt = dt
         ts = (
@@ -4513,6 +4514,8 @@ class SpecAdvisoryFirstOffenseTest(unittest.TestCase):
 class HookPathMatchesSpecCheckTest(unittest.TestCase):
     """Whatever _unbounded_dispatch flags, the full PreToolUse path must deny from the second offense:
     a prose 'the goal:' label and a GOAL: label with no body are not finish lines."""
+    root: str
+    env: dict[str, str]
 
     FULL = (
         "SCOPE: implement/low\nGOAL: do x\nDELIVERABLE: y\nSUCCESS CRITERIA: z\n"
@@ -4571,7 +4574,7 @@ class VerifierWatchSlotTest(unittest.TestCase):
         self.root = Path(self.tmp)
         (self.root / ".atlas" / ".run").mkdir(parents=True)
         sys.path.insert(0, os.path.dirname(__file__))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         self.dt = dt
 
@@ -4616,6 +4619,8 @@ class VerifierWatchSlotTest(unittest.TestCase):
 class ScopeGateTest(unittest.TestCase):
     """SCOPE: <class>/<effort> is required on atlas:* dispatches; the resolver owns the team.
     Payloads are built raw (not through _named's SCOPE fixture injection) so the gate sees exactly them."""
+    tmp: str
+    env: dict[str, str]
 
     setUp = TripwireTest.setUp
 
@@ -4914,7 +4919,7 @@ class BurstNoteUnitTest(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, os.path.dirname(__file__))
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         reach = patch.object(self.dt, "_lean_ctx_reachable", return_value=True)
@@ -4947,7 +4952,7 @@ class RoleBlockAndIsDenyUnitTest(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, os.path.dirname(__file__))
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         reach = patch.object(self.dt, "_lean_ctx_reachable", return_value=True)
@@ -4996,6 +5001,8 @@ class TeamGateTest(unittest.TestCase):
     """dispatch_denied:team: with tmux on PATH every in-process working-role dispatch is denied, the first one
     and a one-seat scope too. Closing roles are exempt; no tmux, omp or ATLAS_TEAM_GATE=off keeps the
     advisory path."""
+    tmp: str
+    env: dict[str, str]
 
     setUp = TripwireTest.setUp
     _decision = ScopeGateTest._decision
@@ -5046,7 +5053,7 @@ class TeamGateTest(unittest.TestCase):
         # 17.28.0 ROUTE wording: the command carries the class, effort and a real --task-file brief.
         self.assertTrue(reason.startswith("ROUTE - this work goes to a tmux team: run the command below"), reason)
         m = re.search(r"atlas_mux\.py\" spawn-team --class fix --effort medium --task-file (\S+)", reason)
-        self.assertIsNotNone(m, reason)
+        assert m is not None, reason
         self.assertTrue(os.path.isfile(m.group(1)), m.group(1))
         with open(m.group(1), encoding="utf-8") as fh:
             self.assertIn("SCOPE: fix/medium", fh.read())
@@ -5133,7 +5140,7 @@ class TeamGateUnitTest(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, os.path.dirname(__file__))
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         self._tmp = tempfile.TemporaryDirectory()
@@ -5145,7 +5152,7 @@ class TeamGateUnitTest(unittest.TestCase):
         self.addCleanup(p.stop)
         self.denied = []
 
-    def _gate(self, now, agent="atlas:implementer", scope="fix/medium", tmux="/usr/bin/tmux"):
+    def _gate(self, now, agent="atlas:implementer", scope="fix/medium", tmux: str | None = "/usr/bin/tmux"):
         tinput = {"subagent_type": agent, "prompt": f"SCOPE: {scope}\n"}
         self.denied = []
         with patch("time.time", return_value=now), patch("shutil.which", return_value=tmux), \
@@ -5234,7 +5241,7 @@ class MutationSurvivorKillTest(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, os.path.dirname(__file__))
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         self._tmp = tempfile.TemporaryDirectory()
@@ -5343,7 +5350,7 @@ class ToolReachabilityTest(unittest.TestCase):
     BARE = {"subagent_type": "atlas:implementer", "prompt": "GOAL: do it\n"}
 
     def setUp(self):
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         self.tmp = tempfile.TemporaryDirectory()
@@ -5507,7 +5514,7 @@ class CloseDispatchSlotTest(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, os.path.dirname(__file__))
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         tmp = tempfile.TemporaryDirectory()
@@ -5562,7 +5569,7 @@ class ParallelReadOnlyExemptionTest(unittest.TestCase):
     lead that passes no `model` (as the docs tell it) still gets it for explorer and db-prober."""
 
     def setUp(self):
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
 
@@ -5658,7 +5665,7 @@ class ToolkitLineForSessionTest(unittest.TestCase):
     never asked for it (a line naming the native tools passes)."""
 
     def setUp(self):
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         p = patch.dict(os.environ, {"ATLAS_TOOLKIT_LOAD": ""})
@@ -5687,6 +5694,8 @@ class ToolkitLineForSessionTest(unittest.TestCase):
 class RunOutputIsNotInlineWorkTest(unittest.TestCase):
     """G6: collecting worker output (.atlas/.run/board/, briefs/) and the lead's docs/ edits are not inline ops,
     for the PostToolUse nudge and the PreToolUse deny alike: both read the unsanctioned count."""
+    atlas_db: ModuleType
+    env: dict[str, str]
 
     setUp = ReadOnlyInvestigationTest.setUp
     tearDown = ReadOnlyInvestigationTest.tearDown
@@ -5733,7 +5742,7 @@ class RunOutputIsNotInlineWorkTest(unittest.TestCase):
 
     @property
     def dt(self):
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         return dispatch_tripwire
 
@@ -5742,7 +5751,7 @@ class FailLoudProbeTest(unittest.TestCase):
     """S2: the lean-ctx probe and the verifier-baseline stash still fail open, but record the fault."""
 
     def setUp(self):
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.dt = dispatch_tripwire
         p = patch.dict(os.environ, {"ATLAS_TOOLKIT_LOAD": ""})
@@ -5798,7 +5807,7 @@ class DispatchDenyCounterTest(unittest.TestCase):
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import atlas_analytics
         import atlas_db
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         self.A, self.atlas_db, self.dt = atlas_analytics, atlas_db, dispatch_tripwire
         self.tmp = tempfile.mkdtemp()
@@ -5942,7 +5951,7 @@ class InlineOpRuleTest(unittest.TestCase):
     simple task, read-only/collection calls, bookkeeping, team calls, docs/.atlas edits and scratch writes."""
 
     def test_deny_threshold_is_six_prior_ops(self):
-        import dispatch_tripwire as d
+        import dispatch_tripwire_core as d
 
         self.assertEqual(d.DENY_THRESHOLD, 6)
 
@@ -5961,7 +5970,8 @@ class InlineOpRuleTest(unittest.TestCase):
         for r in posts:
             self.assertFalse(self._is_deny(r), r.stdout)  # PostToolUse only ever nudges
         self.assertEqual(self._count(), 6)
-        self.assertIn("Routing note", posts[-1].stdout)  # the nudge
+        # the nudge fires once, as the count crosses the threshold (4), not on every later call
+        self.assertEqual(["Routing note" in r.stdout for r in posts], [False] * 3 + [True] + [False] * 2)
         pre = self._call("PreToolUse", "Bash", self.OP)
         self.assertTrue(self._is_deny(pre), pre.stdout)
         self.assertIn("6 inline ops since your last dispatch", pre.stdout)
@@ -6050,7 +6060,7 @@ class IntegrationCommandsTest(unittest.TestCase):
 
     @property
     def dt(self):
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         return dispatch_tripwire
 

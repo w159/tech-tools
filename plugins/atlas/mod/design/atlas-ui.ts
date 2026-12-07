@@ -13,7 +13,7 @@ import { DONE_GLYPH, ROLE_COLOUR, ROLE_TOKEN, textWidth } from './theme';
 
 export type ThemeName = 'mocha' | 'latte';
 /** Design tokens (rev 4 section 3). `panel` is the surface every pair is measured against. */
-export type Token = 'base' | 'panel' | 'text' | 'sub' | 'muted' | 'line' | 'ok' | 'run' | 'warn' | 'bad' | 'block' | 'info' | 'accent' | 'queued_fill' | 'ink' | 'white' | 'cyan' | 'blue';
+export type Token = 'base' | 'panel' | 'text' | 'sub' | 'muted' | 'line' | 'ok' | 'run' | 'warn' | 'bad' | 'block' | 'info' | 'accent' | 'queued_fill' | 'ink' | 'white' | 'cyan' | 'blue' | 'cat_phase' | 'cat_plan' | 'cat_agent' | 'cat_gate' | 'cat_context' | 'cat_calls' | 'cat_time';
 /** A run's role. `dim` is the legacy tone (mission-layout TONE_HEX before rev 4); it has no token and paints as `line`. */
 export type Tone = Token | 'dim';
 /** One styled piece of a row. `bg` overrides the row surface (chips, the capsule); `chip` marks a fill (one per row). */
@@ -25,10 +25,14 @@ export const PALETTES: Record<ThemeName, Record<Token, string>> = {
     // Round 3 palette (showcase brief): accent 141, ok 114, warn 179, error 203 (failed and blocked share it), neutrals 252 (body) and 245 (secondary and muted; 240 fails 4.5:1 as text); running reads in body text.
     base: '#1e1e2e', panel: '#181825', text: '#d0d0d0', sub: '#8a8a8a', muted: '#8a8a8a', line: '#585858', ok: '#87d787', run: '#d0d0d0',
     warn: '#d7af5f', bad: '#ff5f5f', block: '#ff5f5f', info: '#af87ff', accent: '#af87ff', queued_fill: '#8a8a8a', ink: '#1c1c1c', white: '#ffffff', cyan: '#5fafd7', blue: '#5f87d7',
+    // Category colours (category.ts): one bright, exact xterm index each (183 111 80 212 215 155 85), 8:1 or better on the panel; phase stays in the accent's violet family.
+    cat_phase: '#d7afff', cat_plan: '#87afff', cat_agent: '#5fd7d7', cat_gate: '#ff87d7', cat_context: '#ffaf5f', cat_calls: '#d7ff5f', cat_time: '#5fffaf',
   },
   latte: {
     base: '#eff1f5', panel: '#e6e9ef', text: '#4c4f69', sub: '#5c5f77', muted: '#5c5f77', line: '#7c7f93', ok: '#40a02b', run: '#1e66f5',
     warn: '#df8e1d', bad: '#d20f39', block: '#d20f39', info: '#179299', accent: '#8534ee', queued_fill: '#bcc0cc', ink: '#11111b', white: '#ffffff', cyan: '#0a7ea4', blue: '#4a5fd6',
+    // Category colours: deeper exact xterm indices (92 26 23 126 94 58 22), 4.5:1 or better on the Latte panel.
+    cat_phase: '#8700d7', cat_plan: '#005fd7', cat_agent: '#005f5f', cat_gate: '#af0087', cat_context: '#875f00', cat_calls: '#5f5f00', cat_time: '#005f00',
   },
 };
 
@@ -107,7 +111,10 @@ const CUBE_LEVELS = [0, 95, 135, 175, 215, 255] as const;
  * to the index (sgrColor). 141 accent, 203 error, 179 warn, 114 ok, 252 body, 245 secondary, 240 dim. */
 const EXACT_256: Readonly<Record<string, number>> = { '#af87ff': 141, '#ff5f5f': 203, '#d7af5f': 179, '#87d787': 114, '#d0d0d0': 252, '#8a8a8a': 245, '#585858': 240, '#5fafd7': 74, '#5f87d7': 68,
   // Latte: the same rule, so a 256-colour terminal keeps each token its hue (a nearest-stable match turned ok green and warn amber into greys and the panel into lavender 189).
-  '#eff1f5': 255, '#e6e9ef': 254, '#4c4f69': 240, '#5c5f77': 60, '#7c7f93': 243, '#40a02b': 28, '#1e66f5': 27, '#df8e1d': 172, '#d20f39': 125, '#179299': 24, '#8534ee': 93, '#bcc0cc': 250, '#11111b': 233, '#0a7ea4': 25, '#4a5fd6': 62 };
+  '#eff1f5': 255, '#e6e9ef': 254, '#4c4f69': 240, '#5c5f77': 60, '#7c7f93': 243, '#40a02b': 28, '#1e66f5': 27, '#df8e1d': 172, '#d20f39': 125, '#179299': 24, '#8534ee': 93, '#bcc0cc': 250, '#11111b': 233, '#0a7ea4': 25, '#4a5fd6': 62,
+  // Category colours (cat_* tokens): each is an exact index in both themes, so the seven stay seven in 256 colours.
+  '#d7afff': 183, '#87afff': 111, '#5fd7d7': 80, '#ff87d7': 212, '#ffaf5f': 215, '#d7ff5f': 155, '#5fffaf': 85,
+  '#8700d7': 92, '#005fd7': 26, '#005f5f': 23, '#af0087': 126, '#875f00': 94, '#5f5f00': 58, '#005f00': 22 };
 /** The exact xterm index the brief names for a palette hex, if it names one. */
 export const exactIndex = (hex: string): number | undefined => EXACT_256[hex];
 export const preImage = (i: number): string => {

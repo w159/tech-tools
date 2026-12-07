@@ -5,6 +5,7 @@ scope and ATLAS_INLINE_SIMPLE=off keep the old gates."""
 import json
 import os
 import sys
+import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, "..", "scripts"))
@@ -68,12 +69,15 @@ class SimpleInlineTest(unittest.TestCase):
         return T.run_hook(self._p("PreToolUse", "Edit", {"file_path": "src/app.py"}), env or self.env)
 
     def _shell_burst(self, n, env=None):
-        """n inline shell calls (Pre then Post each); returns the 10th Pre and the last Post output."""
-        pre = post = None
+        """n inline shell calls (Pre then Post each); returns the last Pre and every Post's stdout joined
+        (the routing note fires once, at the threshold crossing, not on the last call)."""
+        pre = None
+        posts = []
         for _ in range(n):
             pre = T.run_hook(self._p("PreToolUse", "Bash", {"command": "touch a.txt"}), env or self.env)
-            post = T.run_hook(self._p("PostToolUse", "Bash", {"command": "touch a.txt"}), env or self.env)
-        return pre, post
+            posts.append(T.run_hook(self._p("PostToolUse", "Bash", {"command": "touch a.txt"}), env or self.env))
+        assert pre is not None
+        return pre, types.SimpleNamespace(stdout="".join(p.stdout for p in posts))
 
     def test_simple_scope_allows_inline_edit_and_shell_burst(self):
         self._scope("fix", "low", 1)
