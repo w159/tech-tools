@@ -114,7 +114,8 @@ For how to slice work into stages and when to fan out at all, see `multi-stage-p
   hits a genuinely user-owned decision (destructive action, scope fork, missing
   credential) STOPS and returns a `DECISION NEEDED: <question + options>` line in its
   report instead of guessing. The orchestrator collects these and asks the user itself
-  via AskUserQuestion - batching related decisions into one round where possible.
+  via AskUserQuestion - batching related decisions into one round where possible
+  (denied or absent: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn).
 
 ## Companion agents (this skill's core squad)
 
@@ -151,7 +152,7 @@ Route by whether the dispatch's value comes from everything already said this se
 | `atlas:verifier` | never | law 5 independence requires a fresh context carrying none of the orchestrator's assumptions |
 | `atlas:explorer` | never | cheap read-only lookup with no history dependency - forking defeats the point of a light dispatch |
 
-**Fallback:** if fork is unavailable (env var unset, older CLI), dispatch the same role as a normal fresh subagent with a fuller brief - restate the relevant history in `CONTEXT` - and keep going. A missing fork never fails the wave.
+**Fallback:** if fork is unavailable (env var unset, older CLI), dispatch the same role as a normal fresh subagent with a fuller brief - restate the relevant history in `CONTEXT` - and keep going. A missing fork does not fail the wave.
 
 **Cost caution:** a fork inherits the parent's model and effort, so the agent file's `model: sonnet` /
 `effort: low` do NOT apply - a fork off an opus orchestrator runs on opus. Fork only when inheriting
@@ -245,7 +246,7 @@ effort/model tier and guardrails.
   sibling by roster name (Claude Code: `SendMessage`; on omp: `write` to
   `agent://<name>`) - one exchange, then move on; never wait twice on the
   same sibling.
-- Quick coordination goes by `SendMessage`; durable state goes on the board:
+- Quick coordination goes by `SendMessage` (denied: skip it; the board note below and the final report are the transport); durable state goes on the board:
     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_todo.py" note --owner <name> [--to <name-or-all>] [--item <id>] "<text>"
 - The sibling roster is a snapshot taken when you start [harness fact, unverified here]: a sibling spawned after
   you is not on it. Missing an expected sibling -> read `atlas_todo.py notes`
@@ -253,7 +254,7 @@ effort/model tier and guardrails.
 - Touch the board only through `atlas_todo.py`. Do not edit `todos.json` or
   `board/*.jsonl` directly, because direct writes skip the lock and can erase a sibling's claim.
 - The lead alone dispatches and declares done. Siblings report to the lead,
-  never to the user, and never dispatch other subagents.
+  not to the user, and do not dispatch other subagents, because only the lead tracks the whole run.
 
 ## Colony mux mode (on by default, tmux default transport)
 
@@ -297,7 +298,7 @@ SessionStart.
   `atlas_todo.py report --owner <Name>` (needs a `STATUS:` line; see "Claim before work").
 - claude-bg workers have no run-worker wrapper: the brief itself carries the note command,
   and - only when the lead exports `ATLAS_LEAD_AGENT` (its lead session name) - a best-effort
-  native wake: send the same report text via `SendMessage` to that session right after
+  native wake: send the same report text via `SendMessage` (skip when denied) to that session right after
   posting the note (no retries; skip when unset or the session is not listed). The board
   note is the transport of record.
 - The lead needs nothing beyond `atlas_todo.py notes --channel <its lead subchannel>`; no
@@ -312,7 +313,7 @@ SessionStart.
 
 ## Shared TOOLS and NON-INTERACTIVE blocks (inlined at dispatch)
 
-The single source for these two blocks is the dispatch spec template above ("The dispatch spec"): the TOOLS block runs from the `TOOLS:` line through the line ending `to prevent.`, and the NON-INTERACTIVE block is the paragraph from `NON-INTERACTIVE (required, verbatim)` through `return the deliverable."` plus its parenthetical. Briefs kept in other skill files never copy them. They carry one placeholder line each, `{{TOOLS_BLOCK}}` and `{{NON_INTERACTIVE}}`, and the dispatcher substitutes the template's text verbatim before dispatch (read only those template lines, e.g. with `sed -n`, not the whole kit). For a read-only role delete the `Edits:` line from the TOOLS block. A brief may add role-specific lines after the placeholder (for example `(no Write/Edit tools - read-only role)`). Briefs that need a narrower ToolSearch list keep only that list and use `{{NON_INTERACTIVE}}`. `skills/` files outside this kit must contain neither block (pinned by `scripts/test_skill_agent_conformance.py`).
+The single source for these two blocks is the dispatch spec template above ("The dispatch spec"): the TOOLS block runs from the `TOOLS:` line through the line ending `to prevent.`, and the NON-INTERACTIVE block is the paragraph from `NON-INTERACTIVE (required, verbatim)` through `return the deliverable."` plus its parenthetical. Briefs kept in other skill files do not copy them; they carry one placeholder line each, `{{TOOLS_BLOCK}}` and `{{NON_INTERACTIVE}}`, and the dispatcher substitutes the template's text verbatim before dispatch (read only those template lines, e.g. with `sed -n`, not the whole kit). For a read-only role delete the `Edits:` line from the TOOLS block. A brief may add role-specific lines after the placeholder (for example `(no Write/Edit tools - read-only role)`). Briefs that need a narrower ToolSearch list keep only that list and use `{{NON_INTERACTIVE}}`. `skills/` files outside this kit must contain neither block (pinned by `scripts/test_skill_agent_conformance.py`).
 
 ## Anti-patterns
 

@@ -165,6 +165,9 @@ def db_path():
 # instead of ~30 CREATE IF NOT EXISTS statements and a dozen failing ALTERs.
 SCHEMA_VERSION = 5
 
+# Length of an improvement's before and after measurement windows (days).
+IMPROVEMENT_WINDOW_DAYS = 14
+
 
 def connect(path=None):
     path = path or db_path()
@@ -227,6 +230,12 @@ _ADDED_COLUMNS = (
     ("improvements", "remeasured_at", "REAL"),
     ("improvements", "remeasured_value", "REAL"),
     ("improvements", "verdict", "TEXT"),
+    ("improvements", "baseline_window_start", "REAL"),
+    ("improvements", "baseline_window_end", "REAL"),
+    ("improvements", "measurable_at", "REAL"),
+    ("improvements", "remeasure_window_start", "REAL"),
+    ("improvements", "remeasure_window_end", "REAL"),
+    ("improvements", "verdict_reason", "TEXT"),
     ("findings", "fix_state", "TEXT DEFAULT 'none'"),
     ("findings", "fix_branch", "TEXT"),
     ("findings", "fix_worktree", "TEXT"),
@@ -261,12 +270,28 @@ def init(conn, backfill=True):
         return
     conn.executescript(SCHEMA)
     conn.commit()
+    # Rows written before fixed windows were stored: the baseline was a sliding
+    # window ending when it was recorded, so recompute the fixed window from that
+    # recorded time (rows with a verdict are history). Runs once, in the call that
+    # adds the columns.
+    windows_missing = "baseline_window_start" not in {
+        r[1] for r in conn.execute("PRAGMA table_info(improvements)")
+    }
     # Idempotent column migrations for DBs created before a column existed. Fresh
     # DBs already have every column from SCHEMA. Only "duplicate column name" is
     # the success path; any other error (a locked DB) propagates so user_version
     # is never stamped over a half-applied migration.
     for _table, _col, _decl in _ADDED_COLUMNS:
         _add_column(conn, _table, _col, _decl)
+    if windows_missing:
+        conn.execute(
+            "UPDATE improvements SET baseline_window_start=ts-?, "
+            "baseline_window_end=ts, measurable_at=ts+? "
+            "WHERE verdict IS NULL AND baseline_value IS NOT NULL "
+            "AND ts IS NOT NULL",
+            (IMPROVEMENT_WINDOW_DAYS * 86400, IMPROVEMENT_WINDOW_DAYS * 86400),
+        )
+        conn.commit()
     _migrate_wave_id_text(conn)
     # the table rebuild above drops dispatches' indexes; recreate it
     conn.execute("CREATE INDEX IF NOT EXISTS ix_dispatches_run ON dispatches(run_id)")
@@ -1078,6 +1103,12 @@ IMPROVEMENT_REMEASURE_COLUMNS = (
     "remeasured_at",
     "remeasured_value",
     "verdict",
+    "baseline_window_start",
+    "baseline_window_end",
+    "measurable_at",
+    "remeasure_window_start",
+    "remeasure_window_end",
+    "verdict_reason",
 )
 
 
@@ -1093,7 +1124,15 @@ def record_improvement(conn, run_id, dimension, baseline, target, note, **fields
         + ") VALUES(?,?,?,?,?,?,"
         + ",".join("?" for _ in IMPROVEMENT_REMEASURE_COLUMNS)
         + ")",
-        (run_id, time.time(), dimension, baseline, target, note, *extra_vals),
+        (
+            run_id,
+            fields["ts"] if fields.get("ts") is not None else time.time(),
+            dimension,
+            baseline,
+            target,
+            note,
+            *extra_vals,
+        ),
     )
     conn.commit()
     return cur.lastrowid
@@ -1127,18 +1166,30 @@ def close_unmeasurable_improvements(conn, older_than_days=30, now=None):
 
 
 def set_improvement_remeasure(
-    conn, improvement_id, remeasured_value, verdict, remeasured_at=None
+    conn,
+    improvement_id,
+    remeasured_value,
+    verdict,
+    remeasured_at=None,
+    window_start=None,
+    window_end=None,
+    reason=None,
 ):
     """Record a remeasurement's result: the fresh metric value, the
     improved|no_change|regressed verdict, and when it was taken (defaults to
-    now). This is what turns a baseline into an actually-measured outcome."""
+    now). This is what turns a baseline into an actually-measured outcome.
+    `window_start`/`window_end` record the after-window the value came from."""
     conn.execute(
-        "UPDATE improvements SET remeasured_value=?, verdict=?, remeasured_at=? "
-        "WHERE id=?",
+        "UPDATE improvements SET remeasured_value=?, verdict=?, remeasured_at=?, "
+        "remeasure_window_start=?, remeasure_window_end=?, "
+        "verdict_reason=COALESCE(?, verdict_reason) WHERE id=?",
         (
             remeasured_value,
             verdict,
             remeasured_at if remeasured_at is not None else time.time(),
+            window_start,
+            window_end,
+            reason,
             improvement_id,
         ),
     )
@@ -1994,7 +2045,9 @@ def _rows(cur):
     return [dict(zip(cols, r)) for r in cur.fetchall()]
 
 
-def tool_usage(conn, kind=None, project_id=None, since=None, exclude_tmp=False):
+def tool_usage(
+    conn, kind=None, project_id=None, since=None, exclude_tmp=False, until=None
+):
     """Per-target usage rollup: calls, errors, sessions touched, total input
     bytes. Filter by kind (builtin|skill|mcp|agent|command) and/or project.
 
@@ -2024,6 +2077,9 @@ def tool_usage(conn, kind=None, project_id=None, since=None, exclude_tmp=False):
     if since is not None:
         where.append("t.ts >= ?")
         args.append(since)
+    if until is not None:
+        where.append("t.ts < ?")
+        args.append(until)
     if exclude_tmp:
         # test/benchmark sessions (transcript under the OS temp dir) are not usage
         likes = [
@@ -2043,7 +2099,7 @@ def tool_usage(conn, kind=None, project_id=None, since=None, exclude_tmp=False):
     return _rows(conn.execute(q, args))
 
 
-def top_error_snippets(conn, kind, target, limit=3, since=None):
+def top_error_snippets(conn, kind, target, limit=3, since=None, until=None):
     """Most frequent error texts for one tool target (gate denials excluded),
     as [{"snippet", "count"}]. Rows ingested before error_snippet existed have
     no text and are skipped, so an empty list means "no text captured", not
@@ -2053,9 +2109,9 @@ def top_error_snippets(conn, kind, target, limit=3, since=None):
             "SELECT error_snippet AS snippet, COUNT(*) AS count FROM tool_calls "
             "WHERE kind IS ? AND target IS ? AND COALESCE(is_error,0)=1 "
             "AND COALESCE(denied,0)=0 AND error_snippet IS NOT NULL "
-            "AND (? IS NULL OR ts >= ?) "
+            "AND (? IS NULL OR ts >= ?) AND (? IS NULL OR ts < ?) "
             "GROUP BY error_snippet ORDER BY count DESC, error_snippet LIMIT ?",
-            (kind, target, since, since, limit),
+            (kind, target, since, since, until, until, limit),
         )
     )
 

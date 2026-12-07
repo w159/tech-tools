@@ -44,7 +44,7 @@ Severity and autofix class are orthogonal: a P0 with a `protected_subject` tag i
 | 75 | Strong evidence, reviewer verified the motivating line but not the full path | **actionable** - validated for P0/P1 |
 | 100 | Fully traced: read every path, reproduced or mechanically confirmed | **actionable** - validated for P0/P1 |
 
-**Evidence gate:** any 75/100-confidence finding MUST quote the exact motivating line of code as its first evidence item, verbatim, with file:line. A confidence claim without the quote is downgraded to 50 by synthesis, silently and by rule - no reviewer negotiation. History-dependent claims ("this regressed commit X," "this was handled elsewhere before") additionally require provenance evidence (the commit/file showing the prior state).
+**Evidence gate:** any 75/100-confidence finding must quote the exact motivating line of code as its first evidence item, verbatim, with file:line. A confidence claim without the quote is downgraded to 50 by synthesis, silently and by rule - no reviewer negotiation. History-dependent claims ("this regressed commit X," "this was handled elsewhere before") additionally require provenance evidence (the commit/file showing the prior state).
 
 ## Suppression hierarchy (every persona applies these before returning)
 
@@ -58,4 +58,4 @@ A suppressed finding is deleted, not downgraded. Suppression keeps the report lo
 
 ## Finding IDs
 
-Reviewers use per-persona local ids (`security-1`, `perf-2`). Global stable IDs (`R-001`, `R-002`, ...) are assigned exactly once, at synthesis (`synthesis-and-verdicts.md`), in severity-then-confidence order. IDs are never reused or renumbered after first publication in the report.
+Reviewers use per-persona local ids (`security-1`, `perf-2`). Global stable IDs (`R-001`, `R-002`, ...) are assigned exactly once, at synthesis (`synthesis-and-verdicts.md`), in severity-then-confidence order. IDs stay fixed after first publication in the report, so later references to an ID stay valid.

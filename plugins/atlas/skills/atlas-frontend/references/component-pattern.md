@@ -39,8 +39,8 @@ every screen that uses it.
   class-merge helper (the one its existing components use), never
   string-concatenated. If the project has no styling class prop, follow
   its existing convention.
-- Remaining props are spread to the root element. Never pick and
-  choose which DOM props to forward.
+- Spread all remaining props to the root element, not a hand-picked
+  subset, so callers can set any DOM attribute.
 - The component's own classes are stable; the caller's `className`
   is appended, not replaced.
 
@@ -51,7 +51,7 @@ Every interactive element defines all six. Missing one is a defect.
 | State | Treatment |
 |---|---|
 | Default | Base styling. |
-| Hover | Visible change using the project's hover treatment. Never change layout. |
+| Hover | Visible change using the project's hover treatment. Keep layout unchanged. |
 | Focus | Visible focus indicator from the project's focus-ring token (for example `var(--focus-ring)`), meeting the 3:1 contrast minimum. Obvious for keyboard users. |
 | Active | The project's pressed-state treatment. |
 | Disabled | The project's disabled treatment, still distinguishable and not relying on color alone. No hover effects. |
@@ -66,7 +66,7 @@ state is incomplete.
 For components that call a backend (progress modal, upload widget,
 job panel), each backend behavior gets an explicit visual state.
 
-- Slow response: skeleton or spinner. Never a frozen screen.
+- Slow response: skeleton or spinner, so the screen does not look frozen.
 - Mid-flight cancellation: the cancel button is never hidden, only
   disabled while the cancellation is in flight. On 5s timeout with no
   backend ack, show an error and re-enable cancel.
@@ -83,7 +83,7 @@ Cancellation contract:
 6. Modal unmounts.
 7. On 5s timeout: show error, re-enable Cancel.
 
-The modal never self-closes. It defers to the caller via `onCancel`.
+The modal does not close itself; it defers to the caller via `onCancel`.
 
 ## Accessibility
 
@@ -132,7 +132,7 @@ Rules the pattern encodes:
 
 - Put the file where the project's existing structure puts components
   (see `docs/standards/design-system.md`). If the project has no
-  convention, ask the user with AskUserQuestion before choosing a layout.
+  convention, ask the user with AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) before choosing a layout.
 - Vendored primitive directories (for example a generated UI-kit
   directory) are not edited directly. Wrap and extend.
 

@@ -35,7 +35,7 @@ For component or polish mode, read the named reference and follow it; the build 
 
 Build or refactor the UI described in `$ARGUMENTS` on one design system, then prove it works in the browser.
 
-Inputs to read from `$ARGUMENTS`: the project (name, what it is), scope (screens, flows, or components to build or refactor), and design intent (tone, density, brand). Pull brand colors and fonts from the project's own design token file; never hardcode them. If a required input is missing or ambiguous, ask once for it with AskUserQuestion, then proceed.
+Inputs to read from `$ARGUMENTS`: the project (name, what it is), scope (screens, flows, or components to build or refactor), and design intent (tone, density, brand). Pull brand colors and fonts from the project's own design token file; never hardcode them. If a required input is missing or ambiguous, ask once for it with AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn), then proceed.
 
 ## Pre-flight
 - Read the existing component structure, the central token file, and the routing setup, and match the conventions already in use.
@@ -52,7 +52,7 @@ Dispatch all independent jobs in ONE message (multiple Agent calls in a single m
 - atlas:verifier: independently confirm the claims hold.
 
 ## Build rules
-- Use the project's own design system as recorded in `docs/standards/design-system.md`. If none exists, run `atlas-taste` init first. Never introduce a component or icon library the project does not already use without asking.
+- Use the project's own design system as recorded in `docs/standards/design-system.md`. If none exists, run `atlas-taste` init first. Ask the user before you add a component or icon library the project does not already use.
 - Central tokens for color, spacing, and typography. No magic values scattered in components.
 - Every async surface handles loading, empty, error, and success. No dead screen during latency.
 - Inline validation on inputs. Responsive per the project's breakpoint tokens or recorded decision; verify at a narrow width.

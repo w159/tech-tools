@@ -2,7 +2,7 @@
 name: document-analysis
 description: >
   Analyzes brand documents to extract voice attributes, messaging, terminology,
-  and examples. Use this agent when processing multiple brand documents or
+  and examples. Use it when processing multiple brand documents or
   performing cross-document pattern recognition.
 
   <example>

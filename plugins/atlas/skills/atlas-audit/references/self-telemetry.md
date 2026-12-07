@@ -16,7 +16,7 @@ skill reads those signals, surfaces the run's health scores, and proposes
 improvements that carry explicit baselines and targets -- no qualitative-only
 entries accepted.
 
-**Elicitation:** when invoked without a clear lens, ask ONE AskUserQuestion - run
+**Elicitation:** when invoked without a clear lens, ask ONE AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) - run
 health (recommended after an orchestration run), asset/context audit, session
 forensics, or cross-run trends - instead of guessing or running all three at full
 depth. When the asset audit proposes disabling/relocating assets, present the verdicts
@@ -27,7 +27,8 @@ silently; the learn-from-restores rule depends on explicit user choices.
 
 The global SQLite DB at `~/.atlas/atlas.db` (env `ATLAS_DB`), populated by the
 hooks and read via `scripts/atlas_db.py`. Access it through the public functions
-below -- never parse raw files or rely on memory alone.
+below, not raw files or memory alone, because the functions stay stable when
+the schema changes.
 
 The three lenses (run health, asset/context audit, session forensics) each own
 distinct sources, drivers, and outputs. The per-lens `atlas_db.py` functions,
@@ -113,7 +114,7 @@ reading the messages when it audits a run.
 
 ## Measurable improvements
 
-Every proposed improvement MUST carry an explicit `baseline -> target` and be
+Every proposed improvement carries an explicit `baseline -> target` and is
 persisted via `record_improvement(conn, run_id, dimension, baseline, target, note)`.
 No qualitative-only entries.
 
@@ -234,7 +235,7 @@ Use these; do not re-parse transcripts.
 - `tool_usage(conn, kind=None, project_id=None)` - per-target rollup: calls,
   errors, sessions, input_bytes.
 - `idle_assets(conn, kind, known_keys)` - of the assets present in this
-  environment, which were NEVER invoked in any session (the unused set).
+  environment, which were not invoked in any session (the unused set).
 - `context_tool_health(conn)` - cache-hit ratio plus call/error counts for
   context-mode, claude-mem, and ponytail.
 - `signal_counts(conn)` / `signal_rollup(conn, signal_type=None)` - the
@@ -282,7 +283,7 @@ history on demand: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session_ingest.py" --
 [~/.claude/projects]` (idempotent), or one session: `python3
 "${CLAUDE_PLUGIN_ROOT}/scripts/session_ingest.py" <transcript.jsonl>`.
 
-Codex sessions are never picked up by the claude Stop/SessionEnd hook path -
+The claude Stop/SessionEnd hook path does not pick up Codex sessions, so
 backfill them explicitly: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session_ingest.py" --backfill-agent
 codex [root]` (root defaults to `~/.codex/sessions`). Caveat when comparing
 agents: codex's `token_count` events are per-event deltas that sum to

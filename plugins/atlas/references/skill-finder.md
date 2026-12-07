@@ -4,7 +4,7 @@ Plain-language map from "the thing I want" to the skill that does it. One row pe
 
 **Trigger** means:
 - **Auto** - the agent starts the skill itself when your request matches that row's phrasing. You don't need to remember its name.
-- **Manual** - you invoke it by name (type the skill name, e.g. `atlas-setup`). It never fires on its own.
+- **Manual** - you invoke it by name (type the skill name, e.g. `atlas-setup`). It does not start on its own.
 
 Every skill's full contract lives in its own `SKILL.md` under `plugins/atlas/skills/`, and its `description:` frontmatter is what an agent reads when deciding to fire - treat this sheet as the index, not the rules.
 

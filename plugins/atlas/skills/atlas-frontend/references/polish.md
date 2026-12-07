@@ -17,7 +17,7 @@ The user ends the polish loop, every requested fix is reflected in the live feat
 
 ## Boundaries
 
-- **The user drives.** Never invent an autonomous polish checklist or expand into general QA. Do not start a review pass while they browse.
+- **The user drives.** Work only on the changes the user asks for; do not invent an autonomous polish checklist or expand into general QA. Do not start a review pass while they browse.
 - **No default branch.** Never work on the repository's default branch (see `references/live-session.md`).
 - **Local only.** This skill edits and locally commits polish changes; it never pushes and never opens a PR. Anything beyond a local commit is `atlas-ship`'s job.
 - **Small and reversible.** One bounded change per implementer dispatch; the user sees before/after evidence before it counts as accepted.

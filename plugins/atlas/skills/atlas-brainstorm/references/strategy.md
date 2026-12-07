@@ -24,7 +24,7 @@ Reference map (read each when its phase says so):
 The strategy doc is **living state**, so per the docs-ssot naming rules (enforced by `${CLAUDE_PLUGIN_ROOT}/scripts/lint_docs_names.py`) it takes a bare slug, not a date prefix - the revision date lives in the doc's frontmatter (`last_updated`):
 
 - **Default target:** `docs/architecture/product-strategy.md`.
-- If the target project already carries strategy at a **repo-root `STRATEGY.md`** (or legacy sibling `VISION.md`/`PRODUCT.md`): do NOT duplicate it. Follow `references/grounding.md` - either adapt that file in its own shape (respecting the ownership test) or write the atlas doc as a separate file that links to it. Never edit a doc the user does not own.
+- If the target project already carries strategy at a **repo-root `STRATEGY.md`** (or legacy sibling `VISION.md`/`PRODUCT.md`): do NOT duplicate it. Follow `references/grounding.md` - either adapt that file in its own shape (respecting the ownership test) or write the atlas doc as a separate file that links to it. Never edit a doc the user does not own, because that change belongs to its owner.
 - A doc solely authored by this skill is maintained in house format (`references/strategy-template.md`) on every write.
 
 ## Phase 0 - Ground and route

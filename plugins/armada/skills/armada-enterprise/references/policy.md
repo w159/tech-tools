@@ -31,4 +31,4 @@ To add or remove a role, or change its groups, edit `answers.yaml` and rerun `pl
 7. On yes, store the new version (the old one stays as the rollback): `az keyvault secret set --vault-name <vault> --name policy-yaml --file policy.next.yaml --encoding utf-8 >/dev/null`. Restart the gateway so it reloads (policy is read at startup): `az containerapp revision restart -g <rg> -n <prefix>-gateway --revision <name>`. Confirm the logs show no `PolicyError` and `gateway_access_report` matches the matrix shown.
 8. Rollback: set the secret again from `policy.current.yaml` and restart.
 
-Never edit the deployed policy without steps 3 to 6. Never put credentials in `policy.yaml`.
+Change the deployed policy only through steps 3 to 6, because they show the admin the access change before it goes live. Never put credentials in `policy.yaml`, because it is printed in diffs and copied to working files.

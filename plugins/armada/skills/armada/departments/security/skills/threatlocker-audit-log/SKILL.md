@@ -1,7 +1,7 @@
 ---
 name: threatlocker-audit-log
 description: >
-  Use this skill when investigating events in the ThreatLocker Action Log
+  Use when investigating events in the ThreatLocker Action Log
   (the API name is "audit") - building incident timelines, tracing a file's
   history across endpoints, identifying repeated denials, and correlating
   policy bypasses or audit-only matches with user/computer context.

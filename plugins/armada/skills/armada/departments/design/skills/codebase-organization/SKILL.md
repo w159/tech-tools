@@ -27,7 +27,7 @@ A complete methodology for auditing, refactoring, and reorganizing codebases. Ev
 - **Separation of Concerns**: Each layer, module, and function should address one concern. If removing one concern would require rewriting a module, the concerns are too entangled.
 - **Composition Over Inheritance**: Build complex behavior by combining simple, independent pieces rather than extending deep class hierarchies.
 - **Principle of Least Surprise**: Code should behave the way a reasonable developer would expect from reading its name and signature.
-- **Fail Fast, Fail Loud**: Detect errors at the earliest possible point and surface them immediately. Never let invalid state propagate silently.
+- **Fail Fast, Fail Loud**: Detect errors at the earliest possible point and surface them immediately. Never let invalid state propagate silently, because the failure then shows far from its cause.
 - **Convention Over Configuration**: Establish clear patterns and follow them everywhere.
 - **Boy Scout Rule**: Leave every file you touch cleaner than you found it.
 
@@ -135,7 +135,7 @@ Shared types between frontend and backend must live in `shared/types/`. Pure uti
 - One component does one thing (SRP)
 - Separate presentational components (rendering) from containers (data fetching, state)
 - Extract business logic into custom hooks or service modules - components are thin wrappers
-- Configuration and feature flags are externalized, never hardcoded
+- Configuration and feature flags are externalized, not hardcoded, so they change without a code release
 
 ### Backend
 
@@ -183,8 +183,7 @@ async function performOperation():
 
 ### Rules
 
-- Never use bare `try/catch` that swallows errors. Every catch must: log + rethrow, log + return fallback, or log + return typed error
-- Never `catch (e) {}` - this is a silent failure
+- Never use bare `try/catch` or `catch (e) {}` that swallows errors, because that is a silent failure. Every catch must: log + rethrow, log + return fallback, or log + return typed error
 - All Promises must be handled. No fire-and-forget async calls
 - Timeouts are mandatory on all external calls
 - Circuit breakers for dependencies that can go down

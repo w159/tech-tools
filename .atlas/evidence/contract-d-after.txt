@@ -1,0 +1,5 @@
+test_atlas_contract.py:2237: AssertionError
+=========================== short test summary info ============================
+FAILED test_atlas_contract.py::TestIsolationContract::test_every_test_module_imports_isolation_helper
+FAILED test_atlas_contract.py::DocsTellTheTruthContract::test_reference_counts_and_tables_match_disk
+2 failed, 129 passed, 3 skipped, 197 subtests passed in 12.34s

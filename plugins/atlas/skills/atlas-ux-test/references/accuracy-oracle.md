@@ -8,8 +8,8 @@ is a Blocker.
 
 ## The pseudo-oracle rule (non-negotiable)
 
-NEVER read the app's calculator source to derive an expected value. Recomputing from the code
-under test verifies the code against itself and proves nothing. Expected values come only from:
+Never read the app's calculator source to derive an expected value, because recomputing from the
+code under test verifies the code against itself and proves nothing. Expected values come only from:
 - the persona's submitted inputs,
 - published reference facts: `/api/pension-calculator/resolve-plan` payloads,
   `/api/reference/tax-brackets`, department config,
@@ -40,7 +40,7 @@ follow-up run instead of an absolute value:
 
 ## Decimal and rounding rules
 
-- Use Python `Decimal` with an explicit context. Never binary float for money.
+- Use Python `Decimal` with an explicit context. Do not use binary float for money, because it cannot store cents exactly.
 - Final cent values: `quantize(Decimal('.01'), rounding=ROUND_HALF_EVEN)`.
 - Currency tolerance is exact to the cent after quantize. The pass band is 1 cent (rounding
   noise); anything larger is a Blocker.

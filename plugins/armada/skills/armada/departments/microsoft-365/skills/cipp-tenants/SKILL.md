@@ -42,7 +42,7 @@ Most CIPP tools accept any of these in `tenantFilter`:
 | Tenant GUID | `00000000-0000-0000-0000-000000000000` | Most stable but opaque |
 | `allTenants` | `allTenants` | Portfolio-wide; only some tools support it |
 
-When a user says "Acme", always run `cipp_list_tenants` first and resolve to the canonical `defaultDomainName` before calling other tools. Never guess the tenant identifier.
+When a user says "Acme", always run `cipp_list_tenants` first and resolve to the canonical `defaultDomainName` before calling other tools, because a guessed tenant identifier can target the wrong tenant.
 
 ## Common patterns
 

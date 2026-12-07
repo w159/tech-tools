@@ -9,10 +9,10 @@
 - [Reference](#reference)
 
 Canonical ordered API contract for the scripted-persona role.
-It MUST obey this contract exactly. Any deviation is a driver defect, not a
+It follows this contract exactly. Any deviation is a driver defect, not a
 test finding.
 
-IMPORTANT: The exact endpoints, HTTP methods, and payload field names below come from
+The exact endpoints, HTTP methods, and payload field names below come from
 `RUN_DIR/coverage/contract-snapshot.json` (written by phase 0 discovery). Read that
 file first and substitute its discovered values wherever this document shows generic
 placeholders like `<primary_write_endpoint>` or `<primary_field>`.

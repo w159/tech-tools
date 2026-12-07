@@ -1,7 +1,7 @@
 ---
 name: threatlocker-approval-requests
 description: >
-  Use this skill when triaging ThreatLocker application approval
+  Use when triaging ThreatLocker application approval
   requests - the heart of day-to-day ThreatLocker operations. Covers
   pulling the pending queue, grouping requests by application/hash,
   applying signed-publisher heuristics, and recommending approve/deny

@@ -34,7 +34,7 @@ recommended: true | false
 - `context_cost` is rough and comparative. The point is to let the user
   weigh idle cost against value, not to produce an exact number.
 - `recommended: true` only for the top entries. The shortlist is a
-  multiSelect AskUserQuestion with recommended items first; everything
+  multiSelect AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) with recommended items first; everything
   else is `recommended: false` and presented unranked.
 
 ## Example
@@ -55,4 +55,4 @@ recommended: true
 Install only what the user picks. After install, record the asset id
 in `.claude/atlas.local.md` under `capabilities_installed` (if
 accepted) or `capabilities_declined` (if skipped). Show the config
-diff and confirm before writing. Never install silently.
+diff and confirm before writing.

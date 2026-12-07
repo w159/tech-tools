@@ -24,7 +24,7 @@ Key behaviors (so you interpret its output correctly when it fires):
   or `++`) are optimized; the optimizer is slow, so untriggered prompts pass through instantly.
   `ATLAS_OPTIMIZE=always` no longer auto-runs it; only a trigger prefix (or `ATLAS_OPTIMIZE_TRIGGER`)
   starts the optimizer. The atlas-prompt skill is separate: it rewrites in the session itself.
-- It **augments, never replaces**. You receive the original prompt PLUS an `OPTIMIZED SPEC`
+- It **augments, and does not replace**. You receive the original prompt PLUS an `OPTIMIZED SPEC`
   block. Treat the optimized spec as the working task definition, but where it conflicts with
   the user's evident intent, the **user's original wins** - the optimizer can over-reach.
 - It **never blocks**: if the optimizer is down or slow, the prompt goes through unchanged.
@@ -41,7 +41,7 @@ contract, not a paragraph of hope. The mechanics live in `references/subagent-ki
 
 - **Specify the deliverable and the evidence**, not the vibe. "Return a findings entry with
   `file:line` + the failing test output" beats "look into the bug."
-- **Pass paths and symbol names, never file bodies.** Every byte you paste is context the
+- **Pass paths and symbol names, not file bodies.** Every byte you paste is context the
   subagent spends before it starts. Hand it lean-ctx/LSP entry points and let it pull what it
   needs.
 - **Cut everything the agent can derive itself.** Its prompt is its entire system prompt; trim

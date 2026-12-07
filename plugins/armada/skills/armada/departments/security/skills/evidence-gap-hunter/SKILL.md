@@ -27,5 +27,5 @@ allowed-tools: Read, Glob, Grep, Bash, mcp__vanta__*, mcp__plugin_context-mode_c
 
 ## Rules
 
-- NEVER imply something is fine just because status=CURRENT -- flag stale-but-current as a soft warning.
+- Flag stale-but-current evidence as a soft warning, because status=CURRENT does not prove the evidence is still valid.
 - If `statusMatchesAny` returns 0 results, double-check with a fresh list (might be a filter-name mismatch in this workspace).

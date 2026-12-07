@@ -28,6 +28,6 @@ allowed-tools: Read, Glob, Grep, Bash, mcp__vanta__*, mcp__plugin_context-mode_c
 
 ## Rules
 
-- Never auto-remediate. Output is a triage report, not actions.
+- Leave remediation to the user. Output is a triage report, not actions.
 - Always include the framework ID and a link-friendly slug in the header so the user can deep-link in the Vanta UI.
 - If pagination yields >500 tests, sample the first 200 NEEDS_ATTENTION and note that more exist.

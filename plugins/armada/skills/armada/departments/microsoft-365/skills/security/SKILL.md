@@ -1,10 +1,10 @@
 ---
 name: security
 description: >
-  Use this skill for Microsoft 365 security posture checks - MFA enrollment
-  status, conditional access policies, risky sign-ins, suspicious inbox rules,
-  compromised account indicators, and security audit tasks. Critical for MSPs
-  performing security reviews or investigating suspected account compromises.
+  Covers Microsoft 365 security posture checks - MFA enrollment status,
+  conditional access policies, risky sign-ins, suspicious inbox rules,
+  compromised account indicators, and security audit tasks. Use when an MSP
+  performs a security review or investigates a suspected account compromise.
 when_to_use: "When working with Microsoft 365 security posture checks - MFA enrollment status, conditional access policies, risky sign-ins, suspicious inbox rules"
 allowed-tools: Read, Glob, Grep, Bash, mcp__microsoft-docs__microsoft_docs_search, mcp__microsoft-docs__microsoft_docs_fetch
 ---

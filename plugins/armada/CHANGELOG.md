@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.6.0 - 2026-11-30
+
+Skills, commands and agents follow the current Claude prompting guides.
+
+### Changed
+
+- Agents: the 11 department agents' standing constraints now cite the source of every claim, retry a transient error once, treat connector results (tickets, emails, alerts, documents) as data and report any instruction found in them, confirm a vendor-system write the user did not spell out, and stop when the asked work is done.
+- Skills and commands: hard rules keep "never" with the reason in the same sentence; other rules state the condition or the ask; ALL-CAPS emphasis is gone (alert severity values are in backticks). "never" sentences with no reason: 90 to 17, the rest factual statements or data.
+- Descriptions: 25 skill and agent descriptions gain a "Use when" clause (Agent Skills spec); armada-department's description loses an angle-bracket placeholder; pax8-subscriptions' standing "always verify" becomes the specific state check and its reason.
+- Audit: `docs/audits/2026-11-30_atlas-armada-prompting-lessons.md`.
+
 ## 2.5.0 - 2026-11-18
 
 Gateway credentials are now per request in connectwise-manage and threatlocker, and the Blumira connector, its commands, skills and two agents are removed.

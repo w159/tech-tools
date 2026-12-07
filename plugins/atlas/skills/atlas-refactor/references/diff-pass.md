@@ -24,7 +24,7 @@ Resolve the simplification scope in this order; user-named scope is authoritativ
 3. Staged and unstaged changes (`git diff HEAD`).
 4. Outside git or no diff: files the user named or that were edited earlier in this conversation.
 
-If none of these yields a non-empty scope, ask ONE AskUserQuestion (what to simplify) rather than guessing.
+If none of these yields a non-empty scope, ask ONE AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) (what to simplify) rather than guessing.
 
 **Preflight - kind of change, never size.** Drop documentation, generated or vendored files, dependencies and lockfiles, and mechanical-only churn from the scope; for mixed scopes keep only the code. Explicit small scopes still run. If nothing substantive human-authored remains, report that there is nothing to simplify and stop - no reviewers.
 
@@ -42,7 +42,7 @@ Before dispatch, replace the `{{TOOLS_BLOCK}}` and `{{NON_INTERACTIVE}}` lines i
 
 - **Envelope.** Each persona file already embeds the required dispatch shape (GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS) per `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`; fill the placeholder and dispatch as-is.
 - **Read-only.** Reviewers get no Write/Edit/Agent/Task tools.
-- **Independence.** Reviewers share the scope but never see each other's findings.
+- **Independence.** Reviewers share the scope but do not see each other's findings, so each review stays independent.
 - **Bounded dispatch.** Launch all three in one message. A concurrency-limit error means the harness is full, not that the reviewer failed: queue and retry after a slot frees. If a dispatch cannot recover, run that persona inline with the same prompt content and disclose the substitution.
 - **Tier.** Sonnet / low effort - the read-only reviewer tier per subagent-kit's companion table.
 
@@ -52,7 +52,7 @@ Read `${CLAUDE_SKILL_DIR}/references/diff-pass-apply-and-verify.md` and apply it
 
 ## Step 4 - Apply via atlas:implementer
 
-Group accepted findings by file and dispatch `atlas:implementer` - one dispatch per independent file group, all groups in ONE message when independent, `isolation: "worktree"` only when groups truly collide on the same files (capped by `max_worktrees`, `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`) (per subagent-kit's conflict-check). Each implementer receives its files' exact findings (location, evidence, fix, autofix class) and edits only inside the mutation boundary. The orchestrator never edits target code directly. Done when every accepted finding is applied or reverted.
+Group accepted findings by file and dispatch `atlas:implementer` - one dispatch per independent file group, all groups in ONE message when independent, `isolation: "worktree"` only when groups truly collide on the same files (capped by `max_worktrees`, `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`) (per subagent-kit's conflict-check). Each implementer receives its files' exact findings (location, evidence, fix, autofix class) and edits only inside the mutation boundary. The orchestrator does not edit target code directly; implementers make every edit. Done when every accepted finding is applied or reverted.
 
 ## Step 5 - Verify via atlas:verifier (gate re-run)
 
@@ -60,4 +60,4 @@ Dispatch `atlas:verifier` in a FRESH context (never a fork) to re-run the projec
 
 ## Step 6 - Report
 
-Read the report format in `${CLAUDE_SKILL_DIR}/references/diff-pass-apply-and-verify.md`. Report what was already sound and what improved; applied counts by category (reuse / quality / efficiency), skipped count with reasons, gate commands with actual output, and the verifier verdict with its findings.json row id. If nothing changed, say so. Net lines removed is never the success metric.
+Read the report format in `${CLAUDE_SKILL_DIR}/references/diff-pass-apply-and-verify.md`. Report what was already sound and what improved; applied counts by category (reuse / quality / efficiency), skipped count with reasons, gate commands with actual output, and the verifier verdict with its findings.json row id. If nothing changed, say so. Net lines removed is not the success metric.

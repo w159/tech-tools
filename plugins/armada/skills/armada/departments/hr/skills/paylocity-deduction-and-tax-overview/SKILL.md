@@ -34,8 +34,8 @@ Per-employee deep dive. Caller must supply `employeeId` (or a name to look up fi
 
 ## Rules
 
-- ALWAYS mask account numbers - only show the last 4 digits.
-- Read-only. Surface findings, never propose writes.
+- Mask account numbers to the last 4 digits, because full numbers are NPI.
+- Read-only. Surface findings only, without proposed writes.
 - If employee status is terminated, banner that at the top.
 
 ## Reference

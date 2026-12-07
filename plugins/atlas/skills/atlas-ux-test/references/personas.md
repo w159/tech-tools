@@ -79,7 +79,7 @@ must honor this contract so the skill can drive it:
 - Writes output to:         RUN_DIR/generated-personas.csv (one row per persona, columns
   matching the field ids from the discovered matrix, plus persona_id and expected_signal).
 - expected_signal is a hypothesis column -- a plain-English string describing the outcome
-  the persona is designed to trigger. It is a hypothesis to confirm or refute, never
+  the persona is designed to trigger. It is a hypothesis to confirm or refute, not
   ground truth.
 - Accepts CLI flags: --count N, --seed N, --profile valid|boundary|mixed,
   --ids "P01 P02 ...", --out <path>.

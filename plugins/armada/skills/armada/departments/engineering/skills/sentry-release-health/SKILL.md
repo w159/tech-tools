@@ -30,7 +30,7 @@ A release health brief containing:
 
 ## Rules and Guardrails
 
-- Read-only. Never call `update_issue`. update_issue is VISIBLE-TO-OTHERS and mutates team-visible state; rollback or resolve decisions are proposed here, applied by a human.
+- Read-only. Never call `update_issue`, because it is VISIBLE-TO-OTHERS and mutates team-visible state; rollback or resolve decisions are proposed here, applied by a human.
 - A crash-free rate is meaningless without a baseline. Always report the delta against the prior release.
 - Do not fabricate adoption or crash-free numbers. If session data is missing (release health not enabled, no sessions yet), say so and report only the issue-level signals.
 - Always state the org slug, project slug, release version, and the time window used.

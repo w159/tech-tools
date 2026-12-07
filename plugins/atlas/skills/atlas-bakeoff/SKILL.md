@@ -75,7 +75,7 @@ Announce before dispatching: "**Bake-off** running on <subject> - N candidates, 
 - Every runtime claim in the winning approach is either proven by a spike (evidence path recorded) or explicitly labeled an evidence need the caller must resolve - never asserted as if tested.
 - The independent judgment (Phase 4) ran in a fresh context that saw the candidates and criteria but not your draft reasoning; material disagreements were reconciled against evidence, not vote counts.
 - Any claim of "recommended/done" is stamped into `.atlas/.run/findings.json` via `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_finding.py"` exactly as `plugins/atlas/agents/verifier.md` requires.
-- Spikes left NO residue: scratch files deleted, throwaway branches deleted, no production code touched. Spikes never push, never open PRs, never merge.
+- Spikes left NO residue: scratch files deleted, throwaway branches deleted, no production code touched. Spikes do not push, open PRs, or merge, because a spike is throwaway evidence, not work to ship.
 
 ## REPORT
 

@@ -50,7 +50,7 @@ off-palette value.
 
 - **Model/effort:** Claude Code `model: haiku`, `effort: low` (`tier_allow: [haiku, sonnet]`). On omp the roles are `[@atlas-mechanic, @smol]` with thinking off.
 - **Fit:** at most 7 steps on at most 5 named files. Anything larger or needing a judgment call goes to `implementer` (standard tier) or `verifier`/audit agents (judgment tier).
-- **Dispatch:** besides the five required spec blocks, a runner dispatch MUST carry a `STEPS:` block (required and capped by `dispatch_tripwire.py`).
+- **Dispatch:** besides the five required spec blocks, a runner dispatch carries a `STEPS:` block (required and capped by `dispatch_tripwire.py`).
 - **Report:** like every atlas worker it returns the `REPORT:` container (`STATUS`, `STEPS`, `FILES_CHANGED`, `EVIDENCE`, `DELIVERABLE`, `NEXT`; `STATUS` is DONE, FAILED or BLOCKED). See `references/subagent-kit.md`.
 - **Source of truth:** `plugins/atlas/contracts/worker-protocol.json` and `plugins/atlas/agents/runner.md`.
 
@@ -65,7 +65,7 @@ Dispatch when a role's work is needed. Three complementary sets:
 - **Atlas meta-skills** (broader-scope orchestration companions): loop mode, `references/loop.md` (loop-library matcher; recurring/iterative work), `atlas-setup` (onboarding, install, connectors, repair), `atlas-audit` (code/security audit swarm; architecture map; atlas self-telemetry from the observability DB), `atlas-ux-test` (UX runtime swarm; app-discovering).
 - **Domain specialists already installed** (route here for depth): `backend-architect`, `frontend-developer`, `security-engineer`, `debugger`, `devops-automator`, `code-reviewer`, `test-engineer`, `test-executor`, `secondary-expert-validator`, `codebase-explorer`. Plus built-ins `Explore`/`Plan`/`general-purpose`.
 
-**Fork a dispatch when the subagent needs this session's history.** `planner`, `completeness-critic`, `docs-curator`, and synthesis dispatches SHOULD use `subagent_type: "fork"` (it inherits this session's history) - `atlas:verifier` and `atlas:explorer` must NEVER fork (they need fresh, uncontaminated context). See `references/subagent-kit.md`.
+**Fork a dispatch when the subagent needs this session's history.** `planner`, `completeness-critic`, `docs-curator`, and synthesis dispatches use `subagent_type: "fork"` (it inherits this session's history) - `atlas:verifier` and `atlas:explorer` never fork, because they need fresh, uncontaminated context. See `references/subagent-kit.md`.
 
 `references/capability-routing.md` maps task signals -> the right agent + skill + MCP + model.
 

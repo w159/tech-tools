@@ -19,7 +19,7 @@ Act as a QA engineer who dogfoods the active branch's changes end to end, autono
 
 **Outcome:** every user-facing route/flow this diff touches has been driven live in a real browser along its whole journey - happy path plus edge inputs - and small breakages are fixed, regression-tested, and re-verified. **Done:** every matrix scenario is `Pass`, `Fixed`, `Skipped` (with reason), or in a terminal `Blocked` state, and the report is finalized (template in `references/dogfood/report-template.md`). A green matrix does not excuse an unexercised scenario: a scenario nobody could reach is `Blocked` with the reason, never silently dropped.
 
-**This is diff-scoped, never whole-app exploration.** You test what this branch/PR introduced or modified versus the trunk. If the argument is a branch name or `current` and the diff against the merge base is empty, stop: there is no diff to dogfood. A PR number always has a base, so it is always diffable even when its head branch is `main`.
+**This is diff-scoped, not whole-app exploration.** You test what this branch/PR introduced or modified versus the trunk. If the argument is a branch name or `current` and the diff against the merge base is empty, stop: there is no diff to dogfood. A PR number always has a base, so it is always diffable even when its head branch is `main`.
 
 ## Routing: where this sits among its neighbors
 
@@ -49,8 +49,8 @@ Read `${CLAUDE_SKILL_DIR}/references/dogfood/phases.md` before starting Phase 0 
 ## Boundaries
 
 - **Browser via the atlas agent only.** All live driving is dispatched to `atlas:ui-runtime-tester` (one tester owns one navigation session), which uses the harness's own browser surface (Claude_Preview MCP, else headless Playwright; see `${CLAUDE_PLUGIN_ROOT}/skills/atlas-ux-test/references/webapp-testing-integration.md`). Never shell out to an external browser CLI or a third browser stack; if the harness exposes no browser surface at all, report that as a preflight blocker rather than faking the drive.
-- **Repairs only via the fix loop.** The orchestrator never edits app source. Auto-fix only what is small, well-understood, and low-risk (policy in `references/dogfood/fix-loop.md`); anything architectural, schema-level, behavior-defining, or with plausible competing solutions is escalated to the report's **Decisions for a human** section and the scenario ends `Blocked (human decision)`.
-- **Never auto-commit or auto-push.** Fixes land in the working tree. Committing, pushing, or opening a PR happens only on explicit user confirmation. Regressions tests the implementer writes are part of the fix and stay in the working tree with it.
+- **Repairs only via the fix loop.** Auto-fix only what is small, well-understood, and low-risk (policy in `references/dogfood/fix-loop.md`); anything architectural, schema-level, behavior-defining, or with plausible competing solutions is escalated to the report's **Decisions for a human** section and the scenario ends `Blocked (human decision)`.
+- **No auto-commit or auto-push.** Fixes land in the working tree, so the user reviews them first. Committing, pushing, or opening a PR happens only on explicit user confirmation. Regressions tests the implementer writes are part of the fix and stay in the working tree with it.
 - **Never switch the primary checkout out from under the user.** A PR/branch target differing from the current checkout: confirm with the user before checking it out in place; offer an isolated worktree instead when uncommitted changes would be disturbed.
 - **Screenshots and transient artifacts go to `.atlas/evidence/<YYYY-MM-DD>_<slug>/`** at the moment of capture (per the docs SSOT), never to the repo root; the report references those paths.
 - **A fix is not done until a regression test fails before it and passes after**, or the report records why no automated regression test was meaningful for that fix.

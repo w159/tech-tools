@@ -58,8 +58,8 @@ degrade atlas.
 ## Manual skill
 
 The atlas plugin has two manual skills (`atlas-setup`, `atlas-ship`)
-(`disable-model-invocation: true`, `user-invocable: true`). It never
-auto-triggers from a description match; the user must invoke them
+(`disable-model-invocation: true`, `user-invocable: true`). They do not
+auto-trigger from a description match; the user must invoke them
 explicitly. Doctor (`atlas_doctor.py`) is not a skill itself - it is the
 script that atlas-setup's repair mode invokes (`--fix`), plus a separate
 SessionStart hook invocation (warn-only). This is intentional: a broken

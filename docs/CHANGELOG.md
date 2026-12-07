@@ -21,6 +21,62 @@
 - Fixed, completion gate loop cap: once a letter set has run the full cap (3 identical blocks, then allowed) in a session, a later Stop whose open letters are all among those is allowed at once instead of blocking 3 more times. Before, a turn that dispatched any work reset the count, so pre-existing debt (open ROADMAP items, old todos, stale `worker/*` branches) cost 3 extra model round-trips on every turn: session 440e15dc paid `hiq` x3 on 8 turns, 729d1015 paid `bg` x3 on 4. A new letter still blocks. (`hooks/completion_gate_core.py` `_conceded`, `_block_loop_state(concede=)`; test `hooks/test_gate_friction_2026_11_25.py`.)
 - Fixed, dispatch tripwire inline-op deny: a shell call that runs an atlas team/bookkeeping script (`atlas_mux`, `atlas_crew`, `atlas_todo`, `atlas_finding`, `atlas_resolve`, `atlas_irc`, `atlas_git`, `atlas_wt`) or a test/lint/type-check runner is never counted, whatever its shell shape (variables like `M=.../atlas_mux.py; python3 $M`, `$(...)`, loops, `> /tmp/...`, `atlas_mux.py kill`), as long as it writes no project file (`sed -i`, `mv`/`cp`/`rm`, `tee` or `>` outside `/tmp` and `.atlas/` stay counted). The exact-shape parsers missed 50 of the 53 inline-op denials in the window, so the gate denied the commands the Stop gate demands. (`hooks/dispatch_tripwire_core.py` `_runs_atlas_or_tests`.)
 
+## atlas 17.49.0 -- the run quality loop: measure every prompt, ratchet the tests, feed the result forward
+- Added, `scripts/atlas_quality.py`: each prompt is scored 0-100 at Stop from the transcript and a git working-tree snapshot (tests run, red runs, final result, untested code, gate blocks, wall time); rows in `.atlas/memory/quality.json`; `report`, `rebaseline`, `json` commands; `ATLAS_QUALITY=off`.
+- Added, contract rule `t` (test ratchet): the Stop gate blocks a run that ends with fewer passing tests than the accepted baseline for the same test command; the baseline only rises on an accepted green run.
+- Added, the next prompt gets at most 600 characters of measured facts (recent failing tests with their error line, untested code and the test command, the baseline); 0 bytes on a clean history.
+- Added, terminal line `atlas quality: this run N/100 (+d vs last run, best B)` on an accepted Stop, and `quality N (+d)` in the status line.
+- Fixed, before release: code changed through Bash (`printf >>`, `sed -i`) was not counted; found in a live run, fixed with the git snapshot. A command echoed in a (t) reason is clipped to 80 characters.
+- Measured live (3 prompts, 3 runs per arm, same fixture): prompt 3 scored 100 in 3 of 3 runs with the loop and 60 in 3 of 3 runs with memory reset; the loop runs ran the tests, the reset runs did not. Cost about $0.004 more per prompt.
+- Docs: `docs/architecture/quality-loop.md`. Audit: `docs/audits/2026-12-03_atlas-17.49.0-quality-loop.md`.
+
+## atlas 17.48.0 -- a check for the global Claude settings and fallbacks for denied tools
+- Added, `scripts/atlas_claude_settings.py` and `contracts/claude-global-settings.json`: `check` (exit 0, 1 or 2) and `ensure` (merge, timestamped backup, atomic write, refuses invalid JSON, idempotent, `--dry-run`) for the `permissions.deny` entries and `disable*` flags in the user's global Claude Code settings. Edit the data file to change what Atlas enforces.
+- Added, SessionStart reports drift (report only; `ATLAS_CLAUDE_SETTINGS=off` silences it) and adds an "Atlas fallbacks" line when those tools are denied. `atlas_doctor.py --fix` applies the merge; the doctor has a `claude-settings` warn row.
+- Changed, fallbacks for denied tools in skills, output style, references and agents: `DECISION NEEDED:` for AskUserQuestion, in-turn iteration or a `/loop` line for ScheduleWakeup and Cron, a tmux team for disableWorkflows, a board note plus the final report for SendMessage.
+- Note: DesignSync has no entry in the Claude Code docs; `disableArtifact` is documented as deprecated in favour of `enableArtifact`.
+- Fixed, before release: `ensure` no longer crashes on null `permissions` or `deny`, no longer overwrites a concurrent write (bytes re-compared before the replace), removes a backup when nothing was written, refuses a read-only file and NaN. The omp agent generator rewrites the new SendMessage fallback; `laws-and-gates.md` gets a `## Contents` list.
+- Audit: `docs/audits/2026-12-02_atlas-17.48.0-claude-settings.md`.
+
+## atlas 17.47.0 -- the operating contract becomes a guardrail loop that learns from its own blocks
+- Added, `contracts/operating-contract.json` `rules`: the Stop gate's rules in one table (name, label, fix, lesson, door). The gate and the gates tab read it; a contract test pins one entry per letter the gate can emit.
+- Fixed, Stop gate (m): an allowed Stop records the accepted working tree, so code the gate accepted on one prompt is not blocked again on the next. A new inline edit still blocks.
+- Added, contract lessons (`scripts/atlas_lessons.py`, `hooks/prompt_optimizer_core.py`): blocked rules are reminded at the next prompt (at most 3, 520 chars, 0 bytes when none blocked), scored win or repeat, and graduate after 5 wins. `atlas_lessons.py contract`; off with `ATLAS_CONTRACT_LEARN=off`.
+- Added, `scripts/replay_friction.py` scenarios F6 and control C5, and ops run, end_run, snapshot, proof. F6 3 blocks to 0; C5 still 3.
+- Measured live: false (m) block on prompt 3 in 2 of 2 base runs, 0 of 4 new runs. Based on the ledger and checkpoint ideas in Frank Coyle's ontology-guardrails talk; the YouTube transcript could not be read here, so the published transcript of the earlier recording was used.
+- Audit: `docs/audits/2026-12-01_atlas-17.47.0-contract-guardrail-loop.md`.
+
+## atlas 17.46.0 -- gates block only on this run's work; read-only commands stop counting; empty mods say idle
+- Fixed, Stop gate (`hooks/completion_gate_core.py`): (h) ROADMAP and (q) worker-branch checks look only at this run's items and branches; a reply that ends in a question to the user or a `DECISION NEEDED:` line yields h, i, j and q; a block chain no longer restarts its count when only dispatches happened between Stops. Traced to cc65b58e (17.7.0), 05eebc24 (16.0.0), 67b1a5b9 (marketplace 3.7.0) and f9e3f945 (17.28.0).
+- Added, `scripts/atlas_roadmap.py reconcile`: moves done ROADMAP items to the CHANGELOG; the (h) message and docs-curator step 0 name it.
+- Fixed, dispatch tripwire: read-only shell (jq, diff, wc, sort, read-only gh, `gh api` GET, `make -n`, redirects to /dev/null, /tmp or `.atlas/.run`) no longer counts toward the inline-op limit. Prompt optimizer: read-only classes get the in-process parallel nudge again (team routing came in 047f9a1, 17.35.0).
+- Fixed, `session_ingest.py`, `turn_scoring.py`, `atlas_todo.py`: machine turns are not counted as prompts, wider correction detection, the scorer keeps head and tail of a long reply, the closing tally comes from DB dispatches; the scorer's two format criteria are one.
+- Fixed, `atlas_doctor.py` improvement ledger: fixed non-overlapping baseline and re-measure windows, `not-measured` verdict, `--ledger`.
+- Fixed, `hooks/test_atlas_contract.py` from an installed copy: 9 failures to 0 (repo-level tests skip outside the source tree; a guard test catches a broken source tree).
+- Changed, mods: empty panels say `idle` plus live info (`PLAN  idle · 4 gates armed`, `TEAM  idle`, `◌ idle · up 12m ▸ details`) instead of `no tasks yet` / `none running yet` / `no runs yet` / `no agents yet`.
+- Fixed, tests: `mod/design/paint-cost.test.ts` bound raised from 100 ms to 500 ms; it failed at 110 and 112 ms while the gate ran suites in parallel, and 500 ms is still 12x under the uncached ~6000 ms.
+- Added, `scripts/replay_friction.py` and its test: a rerunnable before/after replay of scripted sessions through the real hooks. f0b5cab vs 17.46.0, two runs identical: Stop blocks 27 to 12, tripwire denials 9 to 6, injected hook tokens 6146 to 3891, hook wall time 9283 ms to 6730 ms; all four control scenarios still block.
+- Audit: `docs/audits/2026-12-01_atlas-17.46.0-friction-regressions.md`.
+
+## atlas 17.45.0, armada 2.6.0 -- prompts follow the current Claude prompting guides; repo clutter removed
+- Changed, atlas and armada prompts: every skill, agent and shared reference was checked against the Claude prompting guides (Fable 5.2, Opus 5/5.5, Sonnet 5.5, Haiku 5.5, Agent Skills). Hard rules give their reason, other rules state the condition or the ask, ALL-CAPS emphasis is gone, and every description says when to use it. Agents stop when the asked work passes a check that exercises it.
+- Added, `scripts/check_prompt_lessons.py` and `scripts/test_check_prompt_lessons.py`: a lint for the mechanical rules (description what/when, length and tags, skill name, ALL-CAPS emphasis, reasoning-in-reply asks, think-less lines, standing verify orders, "if in doubt" over-prompting). `scripts/gate.sh` runs it on commit (when plugin markdown is staged), push and full. Findings on `HEAD` 53, now 0 over 256 files.
+- Changed, `plugins/_templates`: the skill template and the skill-generation prompt start with a valid name, a what-and-when description and the reason-with-rule guidance.
+- Changed, root `AGENTS.md` and `CLAUDE.md`: the install/cache rule headings are in normal case.
+- Removed, 16 images under `img/` that nothing references (2.4 MB; listed with reasons in the audit).
+- Fixed, `.gitignore`: the carve-out for `read-only-catalog-queries.sql` named the old `atlas-db-audit` path; it now names `atlas-audit`, where the tracked file lives.
+- Audit: `docs/audits/2026-11-30_atlas-armada-prompting-lessons.md` (trends, lesson-to-file matrix, before/after numbers, removals).
+
+## atlas 17.44.1 -- the Stop gate stops re-blocking every turn; the tripwire stops denying test and team commands
+- Fixed, completion gate loop cap: once a letter set has run the full cap (3 identical blocks, then allowed) in a session, a later Stop whose open letters are all among those is allowed at once instead of blocking 3 more times. Before, a turn that dispatched any work reset the count, so pre-existing debt (open ROADMAP items, old todos, stale `worker/*` branches) cost 3 extra model round-trips on every turn: session 440e15dc paid `hiq` x3 on 8 turns, 729d1015 paid `bg` x3 on 4. A new letter still blocks. (`hooks/completion_gate_core.py` `_conceded`, `_block_loop_state(concede=)`; test `hooks/test_gate_friction_2026_11_25.py`.)
+- Fixed, dispatch tripwire inline-op deny: a shell call that runs an atlas team/bookkeeping script (`atlas_mux`, `atlas_crew`, `atlas_todo`, `atlas_finding`, `atlas_resolve`, `atlas_irc`, `atlas_git`, `atlas_wt`) or a test/lint/type-check runner is never counted, whatever its shell shape (variables like `M=.../atlas_mux.py; python3 $M`, `$(...)`, loops, `> /tmp/...`, `atlas_mux.py kill`), as long as it writes no project file (`sed -i`, `mv`/`cp`/`rm`, `tee` or `>` outside `/tmp` and `.atlas/` stay counted). The exact-shape parsers missed 50 of the 53 inline-op denials in the window, so the gate denied the commands the Stop gate demands. (`hooks/dispatch_tripwire_core.py` `_runs_atlas_or_tests`.)
+
+## atlas 17.44.0 -- crews learn from their own verified check failures
+
+- Added, atlas crew lesson loop (`scripts/atlas_lessons.py`): failures a check printed become lessons, the next run's matching workers see them, and the checks score each one. Runs with lessons used 74% fewer worker tokens on the benchmark fixture (n=8 against n=6, no overlap, 8 of 8 green against 2 of 6). Off with `ATLAS_CREW_LEARN=off`. Audit: `docs/audits/2026-11-25_atlas-17.44.0-crew-lesson-loop.md`.
+- Changed, atlas crew: a failing check shard keeps 24,000 chars of output (was 6,000).
+- Fixed, atlas `reap`: worktree merge-back works on git before 2.45 (the lead snapshot is a commit, not a bare tree), so a clean merge is no longer reported as a conflict (`scripts/atlas_mux.py`).
+
 ## atlas 17.43.1 -- the band and side panel are back to 17.42.0
 - Reverted, atlas mod: the 17.43.0 band and side-panel redesign is rolled back to the 17.42.0 mod (TODO rows, subagent and worker lanes, gates tab, phase and gate headers). The bored tab goes with it. The Stop-gate fixes from 17.43.0 stay (`hooks/completion_gate_core.py`, `scripts/atlas_mux.py`).
 

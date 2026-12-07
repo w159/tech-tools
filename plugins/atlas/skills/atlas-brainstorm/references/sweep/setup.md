@@ -29,7 +29,7 @@ Use the host's blocking question tool already in the current tool list
 (match by capability, not name). If none exists, the run behaves as
 non-interactive - stop and tell the user to run setup interactively. Ask one
 question at a time. Every question with a default states the default; the
-user accepts or overrides, you never pick silently.
+user accepts or overrides it, so the config records the user's choice.
 
 ## 1. Sources (repeatable loop)
 
@@ -72,7 +72,7 @@ Two source-side actions plus the approval that governs them:
   Record the literal answer as `approved: true|false`. A "no" is not a
   failure; it is a supported, normal configuration.
 
-- **Closing or replying is never covered by approval.** State it when
+- **Approval does not cover closing or replying.** State it when
   capturing approval: closing an issue or commenting requires explicit
   per-item confirmation every time, approval or not.
 

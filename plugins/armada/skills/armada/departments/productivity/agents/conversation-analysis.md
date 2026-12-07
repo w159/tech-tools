@@ -2,7 +2,7 @@
 name: conversation-analysis
 description: >
   Analyzes sales call transcripts to extract brand voice patterns, messaging
-  effectiveness, and tone variations. Use this agent when processing multiple
+  effectiveness, and tone variations. Use it when processing multiple
   transcripts or performing deep pattern recognition across conversations.
 
   <example>

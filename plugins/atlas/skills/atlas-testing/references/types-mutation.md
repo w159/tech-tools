@@ -107,7 +107,7 @@ Common across tools: integer/float literals +/-1; `<` <-> `<=`, `>` <-> `>=`, `=
 
 ## Equivalent mutants and survivor triage
 
-An **equivalent mutant** changes text but not observable behavior (e.g. `<` to `<=` where the boundary is unreachable). It can never be killed and artificially lowers the score. Mitigations: mark/ignore the mutant, exclude the pattern (`do_not_mutate_patterns`, `#[mutants::skip]`, `// Stryker disable next-line`), or refactor so the equivalent case disappears.
+An **equivalent mutant** changes text but not observable behavior (e.g. `<` to `<=` where the boundary is unreachable). No test can kill it, so it lowers the score artificially. Mitigations: mark/ignore the mutant, exclude the pattern (`do_not_mutate_patterns`, `#[mutants::skip]`, `// Stryker disable next-line`), or refactor so the equivalent case disappears.
 
 Survivor triage workflow (every survivor gets one of four verdicts):
 

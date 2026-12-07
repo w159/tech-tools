@@ -8,8 +8,8 @@ This procedure is interactive. Ask the admin one question at a time and wait for
 
 1. Dry run first. `provision` without `--apply` prints the Graph writes it would make. Show that output, then ask: "Apply these changes? Reply yes." Run `--apply` only after an explicit yes in the admin's own words. A yes covers the plan shown; if `answers.yaml` or the plan changes, show it again.
 2. Before asking for the infrastructure yes, name every billable resource (below) and say that the gateway costs money, including while idle.
-3. Never print, echo, log or store a secret. Never ask for one in chat. Secrets go to Key Vault through a hidden prompt or a temp file deleted immediately.
-4. Never put a `.env` file in an image build context.
+3. Never print, echo, log or store a secret, or ask for one in chat, because chat, logs and files are kept. Secrets go to Key Vault through a hidden prompt or a temp file deleted immediately.
+4. Never put a `.env` file in an image build context, because the image layers keep it for anyone who pulls the image.
 5. No real tenant ids, hosts, group ids or organization names in tracked files. `org-model.json`, `answers.yaml` and `plan.json` stay in the admin's working directory outside the repo.
 
 ## Step 0: prerequisites

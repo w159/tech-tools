@@ -31,5 +31,5 @@ A synthesis with 5-8 key findings, supporting quotes, a frequency/impact priorit
 ## Rules
 
 - Read-only. Pull source material; do not write to any connector.
-- Quote verbatim and attribute by source or segment. Never fabricate a quote, a participant, or a count.
+- Quote verbatim and attribute by source or segment. Never fabricate a quote, a participant, or a count, because the synthesis is used as evidence.
 - Separate what users said from what they did. Note contradictions and surprises rather than smoothing them over.

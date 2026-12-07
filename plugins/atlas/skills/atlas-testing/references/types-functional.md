@@ -31,7 +31,7 @@ Layering defaults by stack the skill detects:
 | Microservices / event pipelines | Honeycomb | Pairwise integration + contract tests are the cheapest real signal |
 | iOS/Android app | Modified pyramid: unit (Swift Testing/JUnit), component-ish UI harnesses, few Appium/XCUITest flows | Native UI automation is slow; keep it to money-movement and auth flows |
 
-Regulated priority: under FTC Safeguards Rule / SEC Reg S-P / GLBA, whichever shape you pick must include (1) unit/property tests over every money-math module, (2) integration or contract tests over every authz boundary and client-data API, (3) a small e2e/smoke set that proves login, data access rules, and the top client-facing transfer flows. The suite shape never removes those three obligations.
+Regulated priority: under FTC Safeguards Rule / SEC Reg S-P / GLBA, whichever shape you pick must include (1) unit/property tests over every money-math module, (2) integration or contract tests over every authz boundary and client-data API, (3) a small e2e/smoke set that proves login, data access rules, and the top client-facing transfer flows. These three obligations apply to every suite shape.
 
 ## 2. Type catalogue
 

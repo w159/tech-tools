@@ -768,9 +768,12 @@ class RouteScopeTest(unittest.TestCase):
         self.assertEqual(self._arm("rep2", prompt), first)
         self.assertTrue(self._arm("rep1", "audit every hook across the whole repo for leaks"))
 
-    def test_read_only_team_uses_spawn_team(self):
+    def test_read_only_team_runs_in_process_in_parallel(self):
+        # 17.35.0 sent read-only classes to spawn-team; explorers are read-only roles the team gate skips.
         nudge = self._arm("r1", "audit every hook across the whole repo for leaks")
-        self.assertIn('atlas_mux.py" spawn-team --class audit --effort high', nudge)
+        self.assertNotIn("spawn-team", nudge)
+        self.assertIn("parallel in-process atlas:* Agent calls", nudge)
+        self.assertIn("SCOPE: audit/high", nudge)
         self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", nudge)
         self.assertLess(len(nudge.encode()), 700)
 

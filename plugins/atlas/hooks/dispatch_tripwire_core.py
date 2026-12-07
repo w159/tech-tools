@@ -843,6 +843,43 @@ def _simple_task(conn, root, session, run_id):
         return False
 
 
+def _not_simple_note(conn, root, session, run_id):
+    """Why this session is not classed as simple, naming only the reasons that apply (the inverse of
+    _simple_task) and, for an unresolved scope, how a scope really gets resolved: atlas_resolve.py only
+    looks a team up and stores nothing, the session scope is set when the user's prompt is routed."""
+    reasons = []
+    if os.environ.get("ATLAS_INLINE_SIMPLE", "on").strip().lower() == "off":
+        reasons.append("ATLAS_INLINE_SIMPLE is off")
+    scope = None
+    try:
+        scope = _working_seats({}, root, session)
+    except Exception as exc:
+        _record_fault(exc)
+    fix = ""
+    if not scope:
+        reasons.append("no scope is resolved")
+        fix = (
+            " atlas_resolve.py does not classify the run (it only looks a team up). The scope is set when "
+            "your prompt is routed: if this is one file, name the file in the next prompt and it is classed "
+            "as one seat; otherwise route the edit as above."
+        )
+    else:
+        cls, effort, seats = scope
+        if not (int(seats) == 1 or str(effort).lower() == "low"):
+            reasons.append(f"the resolved scope {cls}/{effort} has {seats} working seats")
+    try:
+        launched = conn.execute(
+            "SELECT 1 FROM events WHERE run_id=? AND tool=? LIMIT 1",
+            (run_id, "atlas_mux:spawn-team"),
+        ).fetchone()
+        if launched is not None:
+            reasons.append("a team or crew was launched in this run")
+    except Exception as exc:
+        _record_fault(exc)
+    why = "; ".join(reasons) or "its scope could not be read"
+    return f"(Simple tasks (one seat or effort low) are exempt; this session is not classed as simple: {why}.{fix})"
+
+
 def _mark_team_launched(root, session, run_key):
     """Record that this run launched a tmux team or crew, so _team_note stops counting. Fail-open."""
     if not run_key:
@@ -1708,6 +1745,70 @@ def _unwrap_lean_ctx(command):
     return command
 
 
+# A redirect into scratch space (/tmp, .atlas/.run/) writes no project file. `..` never qualifies.
+_SCRATCH_REDIRECT = lre(
+    r"\d*>>?\s*(?:/tmp/|/private/tmp/|(?:\S*/)?\.atlas/\.run/)(?!\S*\.\.)\S*"
+)
+# Binaries that only read or print (the segment is still judged for flags that write).
+_READ_ONLY_BINARIES = frozenset(
+    (
+        "jq", "diff", "cmp", "sort", "uniq", "wc", "file", "stat", "du", "df", "which", "date", "env",
+        "printenv", "echo", "printf", "true", "test", "basename", "dirname", "realpath", "column",
+    )
+)
+_GH_READ_ONLY = {
+    "pr": frozenset(("view", "list", "diff", "checks", "status")),
+    "issue": frozenset(("view", "list")),
+    "run": frozenset(("view", "list")),
+    "repo": frozenset(("view",)),
+}
+_GH_API_WRITE_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
+
+
+def _gh_api_read_only(args):
+    """`gh api` args are read-only with no body flag and a GET (or no) method."""
+    for i, tok in enumerate(args):
+        if tok.startswith(_GH_API_WRITE_FLAGS):
+            return False
+        method = None
+        if tok in ("-X", "--method"):
+            method = args[i + 1] if i + 1 < len(args) else ""
+        elif tok.startswith("--method="):
+            method = tok[len("--method=") :]
+        elif tok.startswith("-X"):
+            method = tok[2:]
+        if method is not None and method.upper() != "GET":
+            return False
+    return True
+
+
+def _is_read_only_segment(tokens):
+    """True for one shell segment whose binary only reads (see _READ_ONLY_BINARIES, read-only `gh`
+    verbs, `make -n`). Flags that write or run another program (`sort -o`, `date -s`, `env CMD`,
+    `uniq IN OUT`) keep it counted. Redirects were already judged by the caller."""
+    binary = tokens[0].rsplit("/", 1)[-1]
+    args = tokens[1:]
+    if binary == "gh":
+        if len(args) >= 2 and args[0] in _GH_READ_ONLY:
+            return args[1] in _GH_READ_ONLY[args[0]]
+        return bool(args) and args[0] == "api" and _gh_api_read_only(args[1:])
+    if binary == "make":
+        return any(a in ("-n", "--dry-run", "--just-print", "--recon") for a in args)
+    if binary not in _READ_ONLY_BINARIES:
+        return False
+    if binary == "env":
+        return not args  # `env CMD ...` runs CMD
+    if binary == "sort":
+        return not any(a == "--output" or a.startswith(("-o", "--output=")) for a in args)
+    if binary == "date":
+        return not any(a.startswith(("-s", "--set")) for a in args)
+    if binary == "file":
+        return not any(a.startswith("-C") for a in args)
+    if binary == "uniq":
+        return len([a for a in args if not a.startswith("-")]) <= 1  # a 2nd operand is the output file
+    return True
+
+
 def _is_read_only_bash(command):
     """True when a Bash command only reads: exploration-only (cat/ls/rg/find...,
     the same classifier the native-tool deny uses) or a chain of read-only git
@@ -1720,7 +1821,7 @@ def _is_read_only_bash(command):
         return True
     if _SHELL_SUBSTITUTION.search(command):
         return False
-    stripped = _HARMLESS_REDIRECT.sub(" ", command)
+    stripped = _SCRATCH_REDIRECT.sub(" ", _HARMLESS_REDIRECT.sub(" ", command))
     if ">" in stripped:
         return False
     segments = [s.split() for s in _SEGMENT_SPLIT.split(stripped)]
@@ -1729,7 +1830,16 @@ def _is_read_only_bash(command):
         segments.pop(0)
     if not segments:
         return False
+    import shlex
+
+    try:
+        shlex.split(command)
+        balanced = True
+    except ValueError:  # an unterminated quote: the text is ambiguous, so keep it counted
+        balanced = False
     for tokens in segments:
+        if balanced and _is_read_only_segment(tokens):
+            continue
         if tokens[0].rsplit("/", 1)[-1] != "git" or len(tokens) < 2:
             return False
         if tokens[1] not in _READ_ONLY_GIT or any(t in _WRITE_TOKENS for t in tokens):
@@ -1817,18 +1927,18 @@ def _is_bookkeeping_call(tool, tinput):
 # The exact-shape parsers above miss real lead commands (`M=.../atlas_mux.py; python3 $M spawn-team`,
 # `T=$(... spawn-team ...)`, `pytest > /tmp/out; tail /tmp/out`, `atlas_mux.py kill`): 50 of 53 inline-op
 # denials on 2026-11-21..25 were of that shape, so the gate denied the very commands it demands.
-_ATLAS_OR_TEST_RE = re.compile(
+_ATLAS_OR_TEST_RE = lre(
     r"\batlas_(?:mux|crew|todo|finding|resolve|irc|git|wt)\.py\b"
     r"|\b(?:pytest|vitest|jest|mypy|pyright|ruff|eslint|tsc)\b"
     r"|\b(?:bun|npm|pnpm|yarn|go|cargo|swift|deno)\s+(?:run\s+)?test\b"
 )
 # In-place edits and writes outside scratch space keep the command counted.
-_INLINE_WRITE_RE = re.compile(
+_INLINE_WRITE_RE = lre(
     r"\bsed\s+(?:-\S*\s+)*-i|\bperl\s+-\S*i|\b(?:mv|cp|rm|touch|truncate|patch)\s"
     r"|\btee\s+(?!-a\s+/tmp/|/tmp/|/private/tmp/|\S*\.atlas/)"
     r"|(?<![0-9&>])>>?(?![>&])(?!\s*(?:/dev/null|/tmp/|/private/tmp/|\$?\S*\.atlas/))"
 )
-_QUOTED_RE = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
+_QUOTED_RE = lre(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
 
 
 def _runs_atlas_or_tests(tool, tinput):
@@ -2341,8 +2451,7 @@ def _pre_tool_use(
             "DENY - in this run, target code is edited by a dispatched agent, because "
             "the completion gate checks for a delegated, verified change. "
             f"Route this {tool} of {path}: {_inline_route('edit')}. "
-            "(Simple tasks are exempt; this session is not classed as simple: a team or crew "
-            "was launched, no scope is resolved, or ATLAS_INLINE_SIMPLE is off.)"
+            + _not_simple_note(conn, root, session, run_id)
         )
         return
     # (a) Too many inline ops with no intervening dispatch. Read-only investigation

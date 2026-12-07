@@ -37,7 +37,7 @@ REVIEW RUBRIC (apply to every change in scope):
 
 **Never simplify away a safety check.** Trust-boundary validation, data-loss protection, security checks, and accessibility affordances are out of bounds: skip any finding that would thin or remove one.
 
-**Suppression rules.** No style or linter complaints. No pre-existing issues outside the scope. No speculative concerns. Findings at confidence 0 or 25 are suppressed: do not report them. Confidence 50 is soft unless the evidence is strong. A confidence 75 or 100 finding MUST quote the exact motivating line as its first evidence item. A zero-finding result is valid and expected when the change is already clean.
+**Suppression rules.** No style or linter complaints. No pre-existing issues outside the scope. No speculative concerns. Findings at confidence 0 or 25 are suppressed: do not report them. Confidence 50 is soft unless the evidence is strong. A confidence 75 or 100 finding quotes the exact motivating line as its first evidence item. A zero-finding result is valid and expected when the change is already clean.
 
 {{TOOLS_BLOCK}}
 {{NON_INTERACTIVE}}

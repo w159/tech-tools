@@ -10,15 +10,15 @@
 The architect makes a project ready for atlas: the project's stack detected, the
 tooling that fits that stack recommended and activated, memory on, context
 protection on, hooks wired and confirmed active, config written, docs/ seeded. It
-never installs or writes outside `docs/` and `.claude/` without explicit
-confirmation. "Activated" means installed, wired into `hooks.json` or the
+asks for explicit confirmation before it installs or writes outside `docs/` and
+`.claude/`. "Activated" means installed, wired into `hooks.json` or the
 project's config, and verified live - not merely present on disk.
 
 The full canonical project structure this mode configures against is defined once
 in `atlas-orchestrate/references/docs-ssot.md` ("## Tooling activation"); that file is the
 structure authority for anything install.md scaffolds or verifies.
 
-**Elicitation:** consent decisions go through the **AskUserQuestion tool**, not prose
+**Elicitation:** consent decisions go through the **AskUserQuestion tool** (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn), not prose
 offers the user must parse. Recommend-then-confirm means: present the install shortlist
 (skills/plugins/MCP) as one multiSelect question with recommended items first; when
 docs/ lacks the SSOT scaffold, ask one question - seed full scaffold (recommended),
@@ -104,7 +104,7 @@ the reference before building the recommend-then-confirm shortlist in Stage 2.
 6. Docs seed and tracking. If `docs/` lacks the SSOT scaffold, offer to seed it per
    `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/docs-ssot.md`. Confirm first. Then ensure docs/ is
    git-tracked: atlas maintains docs/ as the project SSOT, so a deny-by-default
-   `.gitignore` MUST allowlist the SSOT subtree (root `*.md` plus architecture/,
+   `.gitignore` must allowlist the SSOT subtree (root `*.md` plus architecture/,
    features/, specs/, audits/, lessons/, wiki/, plans/, evidence/, reference_files/),
    keep `.atlas/.run/` ignored, and never blanket-allow `docs/**` (that would try to
    commit vendored doc clones that carry their own nested .git). Verify with

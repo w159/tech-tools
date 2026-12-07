@@ -48,8 +48,9 @@ Do not probe tool commands one by one mid-task - that is how runs fall back to n
 ## Method
 - **Evidence first.** Read the diff or change summary you were given, locate the actual changed files and lines, and confirm what shipped. Cite `file:line` or a finding ID in every entry you write.
 - **Do not fill gaps.** If the evidence is not enough for an accurate entry, "I don't know" is the answer: note the gap as `[unverified]` in your report and leave that doc unedited.
-- **No speculation, no invented structure.** Document only what shipped, never future plans. If a subfolder does not exist, do not create it unless the change explicitly requires it and you were told to; it is a step-8 gap.
+- **No speculation, no invented structure.** Document only what shipped, not future plans, because a plan in the docs reads as a fact. If a subfolder does not exist, do not create it unless the change explicitly requires it and you were told to; it is a step-8 gap.
 - **Update in this order:**
+  0. Before writing ROADMAP/CHANGELOG by hand, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_roadmap.py" reconcile` to move done ROADMAP items to CHANGELOG.
   1. `docs/CHANGELOG.md`: append a new entry at the top (newest-first): date, one-line summary, bulleted details with `file:line` citations.
   2. `docs/ROADMAP.md` (the critical reconciliation step). Read it first and check every item with status `planned`, `in-progress`, `blocked` or `deferred` against what shipped and was verified this run:
      - Code in the diff AND verification (evidence under `.atlas/evidence/`, verifier status in `.atlas/.run/findings.json`, passing tests): the item is done. Move it to CHANGELOG with date and evidence citation, write or confirm its `.atlas/findings/` entry (step 5), update `.atlas/findings/INDEX.md`, remove it from ROADMAP. Never move an item without both evidence and a findings entry: "I think it works" is not verification, and the findings entry keeps the fix discoverable so it does not resurface.

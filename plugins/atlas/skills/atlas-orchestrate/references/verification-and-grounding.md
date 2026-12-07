@@ -67,7 +67,7 @@ Its findings are not commentary. They become the next wave of work.
 
 ## Mark unverified, visibly
 
-`unverified` is a flag, never a completion state. You do not finish a task as "unverified." You either produce the artifact that proves it, or you stop and report blocked:
+`unverified` is a flag, not a completion state. You do not finish a task as "unverified." You either produce the artifact that proves it, or you stop and report blocked:
 
 ```
 BLOCKED: [specific blocker]

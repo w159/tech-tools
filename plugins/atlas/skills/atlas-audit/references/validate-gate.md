@@ -46,7 +46,8 @@ independent pass in a fresh context. The independent verifier:
 - Re-reads the diff or the artifact.
 - Returns an evidence-backed verdict: CONFIRMED or REFUTED.
 
-The verifier never fixes. It only confirms or refutes. If the
+The verifier never fixes, because a fix by the grader is ungraded work.
+It only confirms or refutes. If the
 verifier refutes a PASS, that check is FAIL, and the report must
 say so.
 

@@ -1,6 +1,6 @@
 ---
 name: pandadoc-documents
-description: Create, send, and track PandaDoc documents (proposals, quotes, contracts, SOWs, MSAs) from templates, manage e-signature workflows, check document status, and download signed copies.
+description: Create, send, and track PandaDoc documents (proposals, quotes, contracts, SOWs, MSAs) from templates, manage e-signature workflows, check document status, and download signed copies. Use when creating, sending, or tracking a PandaDoc document.
 when_to_use:
   - Creating proposals, quotes, contracts, SOWs, or MSAs from PandaDoc templates
   - Sending documents for e-signature and checking document status

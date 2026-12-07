@@ -183,7 +183,7 @@ Retry policy (recommended, opinionated): at most 1 automatic retry in CI for kno
 1. A test that flips results on main within a 24h window is auto-quarantined (excluded from merge-blocking, still runs in a non-blocking job) and auto-files an issue with the seed, run links, and traces.
 2. Quarantine SLA: fix or delete within 15 business days. Quarantined tests still count against the team's flake budget, so hiding from them costs the team.
 3. Pool cap: if more than 1 percent of the e2e suite is quarantined, freeze the quarantine list and fix before new e2e work merges.
-4. Never re-enable without a green 50-loop local run plus a stated root cause.
+4. Re-enable a quarantined test only after a green 50-loop local run plus a stated root cause, because one green run does not prove the flake is gone.
 
 ## 6. Test impact analysis / selective runs
 

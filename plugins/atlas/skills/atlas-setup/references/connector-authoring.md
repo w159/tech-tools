@@ -76,14 +76,14 @@ them directly, never from memory:
 3. Point at dashboard Credentials or `/plugin config` on the **armada** plugin.
 4. Re-read effective config to confirm; never ask the user to paste secret values.
 
-## What the connectors mode never does
+## Limits of the connectors mode
 
-- Never invent credential values.
-- Never direct credentials at a domain plugin's config.
-- Never echo credential values back.
-- Never collect more keys than the chosen connector needs.
-- Never push the user to fill an optional base-url key.
-- Never implement connector changes under install/cache paths.
+- Never invent credential values, because an invented value fails at the vendor and hides the real gap.
+- Direct credentials only at the **armada** plugin's config, not at a domain plugin's config.
+- Never echo credential values back, because echoed secrets stay in the transcript.
+- Collect only the keys the chosen connector needs.
+- Leave an optional base-url key to the user's choice.
+- Make connector changes in the source tree, not under install/cache paths, because a plugin update overwrites those paths.
 
 ## Seed manifest
 

@@ -94,7 +94,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --list-findings --status
 
 ## Phase 3 - DECIDE
 
-Present the open findings to the user with `AskUserQuestion`, clustered by
+Present the open findings to the user with `AskUserQuestion` (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn), clustered by
 `dimension` so a heavy backlog never turns into 20 separate prompts - max
 ~4 questions per round. Each question's text must carry enough evidence
 (counts, session ids, file:line, the finding's `detail` field) that the user
@@ -133,8 +133,8 @@ already be captured at DECIDE time - before this edit lands. No baseline, no
 edit.
 
 If a finding cannot be safely auto-applied (the edit is ambiguous, touches
-something outside this repo, or needs a human call), never claim `applied`.
-Instead:
+something outside this repo, or needs a human call), do not mark it `applied`,
+because nothing was applied. Instead:
 
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --set-status <finding_id> accepted
@@ -184,16 +184,16 @@ Audit `docs/lessons/*.md` (excluding `README.md`) against the current tree, in t
 session after MEASURE, at least every few runs: a lesson's cited `file:line` evidence goes
 stale after refactors and the store starts lying. Read
 `${CLAUDE_SKILL_DIR}/references/refresh-lessons.md` for the procedure (candidates, evidence
-extraction, HOLD / DRIFTED / GONE verification, Apply / Skip / Modify decision). Never edit
-the product code a lesson points at to make a citation true; a contradiction is its own
-finding for Phase 3.
+extraction, HOLD / DRIFTED / GONE verification, Apply / Skip / Modify decision). Do not edit
+the product code a lesson points at to make a citation true, because that hides the drift;
+report the contradiction as its own finding for Phase 3.
 
 ## Layout: report at session start, move only on --fix
 
 The SessionStart hook (`--hook`) reports misplaced `.atlas` paths (strays below
 the project root, nested `.atlas`, container `.atlas`, project files in
-`~/.atlas/.run`) as one line naming up to 5 paths, and never moves, renames or
-deletes a file. It skips HOME and other non-project roots entirely. Only an
+`~/.atlas/.run`) as one line naming up to 5 paths, and does not move, rename or
+delete a file. It skips HOME and other non-project roots entirely. Only an
 explicit `atlas_doctor.py --fix` archives them, printing each move as
 `FIX: layout moved: <source> -> <destination>`. The report lists project paths
 first and writes the home directory as `~/`. `--fix` also refuses a non-project

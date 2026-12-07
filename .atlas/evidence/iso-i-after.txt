@@ -1,0 +1,6 @@
+$ cd plugins/atlas/hooks && python3 -m pytest -q -p no:cacheprovider test_atlas_contract.py -k Isolation
+...                                                                      [100%]
+3 passed, 131 deselected in 0.05s
+$ cd plugins/atlas/scripts && python3 -m pytest -q -p no:cacheprovider test_atlas_roadmap.py
+......                                                                   [100%]
+6 passed in 0.41s

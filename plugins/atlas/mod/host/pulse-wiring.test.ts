@@ -208,11 +208,12 @@ describe('y1-live: the history file (Y1a)', () => {
     expect(card).toMatch(/── RUNS ─+ .*prev/);
   });
 
-  test('a corrupt history file reads as an empty history: the strip says `no runs yet`', async () => {
+  test('a corrupt history file reads as an empty history: the strip says idle, not a placeholder', async () => {
     const corrupt = await boot({ [HIST]: '{"runs": [' });
     await corrupt.rest();
     const t = textOf(await corrupt.band(110));
     expect(hasStrip(t)).toBe(true);
-    expect(t).toContain('no runs yet');
+    expect(t).toContain('◌ idle');
+    expect(t).not.toContain('no runs yet');
   });
 });

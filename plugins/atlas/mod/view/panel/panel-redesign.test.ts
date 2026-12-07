@@ -169,7 +169,7 @@ describe('health', () => {
     expect(rows.find((l) => l.startsWith(' context'))).toMatch(/—$/);
     expect(rows.find((l) => l.includes('hook p50'))).toContain('—');
     expect(rows.find((l) => l.includes('tools/min'))).toContain('—');
-    expect(rows.find((l) => l.includes('RUNS'))).toContain('no runs yet');
+    expect(rows.find((l) => l.includes('RUNS'))).toContain('idle · 0 gates armed');
   });
   test('RUNS: the summary line and the bar chart, ok green and failed red, y axis max and 0, oldest / newest', () => {
     const m = live('core', 62);

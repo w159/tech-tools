@@ -159,7 +159,7 @@ Present the top 3-5 as a numbered list: skill, one-sentence reason, confidence, 
 The user can pick a recommendation ("run #2"), name a goal ("audit my
 security" -> atlas-audit), name a skill, ask for a menu, or describe a
 task. When routing is ambiguous, present the candidates as one
-AskUserQuestion, recommendation first. See `references/skill-routing.md`
+AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn), recommendation first. See `references/skill-routing.md`
 for the full task-to-skill mapping.
 
 ## The skill inventory

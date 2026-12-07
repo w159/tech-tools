@@ -32,7 +32,7 @@ distinct purposes:
 - **`.atlas/`** - atlas's own auditable operational state, driving self-improvement
   and cross-session learning: execution evidence, run state, a dated findings ledger,
   audits, decisions, archived state, self-improvement tracking, persistent memory, and
-  the working data for the understand-anything and graphify skills. Never contains
+  the working data for the understand-anything and graphify skills. It holds no
   project wiki content (architecture, plans, specs, features) or a `docs/` subdirectory.
 
 - **Root files** - `README.md`, `AGENTS.md`, `CLAUDE.md` at the project root. The
@@ -168,7 +168,7 @@ the re-exclusion block comes last and wins.
 | `.gitignore` | `atlas-setup` skill (gitignore mode) / `atlas:docs-curator` maintenance | Kept zero-trust and current as new tracked paths appear. |
 
 Hard boundaries:
-- The orchestrator never edits target source code.
+- The orchestrator never edits target source code, because implementers author it and a separate verifier checks it.
 - `atlas:docs-curator` is write-capable but confined to `docs/`, `.atlas/` durable
   subfolders, the root entry files, and `.gitignore`: it never touches source.
 - `atlas:docs-auditor` is **read-only**; it independently audits `docs/`, the `.atlas/`
@@ -203,7 +203,7 @@ Hard boundaries:
   - Features (living): `docs/features/<slug>.md`.
   - Wiki (living, graphify): `docs/wiki/<slug>.md`.
 
-  The date goes **first**, never trailing and never behind a prefix. A trailing date
+  The date goes **first**, not trailing and not behind a prefix. A trailing date
   (`atlas-security-2026-06-15/`) or a leading sequence number (`00-master-plan.md`)
   sorts by subject instead of by time, which is what made the order of an existing
   plan set unreadable. A sequence number is still fine *after* the date

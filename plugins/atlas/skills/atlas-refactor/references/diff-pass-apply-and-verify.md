@@ -29,7 +29,7 @@ Apply a finding only when ALL of these hold:
   style move. Fewer lines is not the goal.
 - **Within the mutation boundary** (below).
 - **Not a safety-check removal.** Trust-boundary validation, data-loss protection,
-  security checks, and accessibility affordances are never thinned or removed. A
+  security checks, and accessibility affordances stay whole, because removing one changes behavior. A
   finding with a `protected_subject` gets a second look for exactly this before
   acceptance.
 - **Confidence 75/100** (50 is acceptable only when you can personally verify the
@@ -77,11 +77,11 @@ Exactly like `atlas-refactor`'s VERIFY phase, run the project's real gate:
 2. **Tests matched to blast radius**: scoped tests for local changes, broader tests
    for shared or wide-reach changes, and the full suite when the runner cannot scope
    tests.
-3. **No gate configured?** State that explicitly in the summary. Never silently skip
-   verification.
+3. **No gate configured?** State that explicitly in the summary, so no one reads the
+   result as verified.
 
 On failure: fix the simplification-caused failure or revert the responsible change.
-**Never relax assertions, weaken types, or skip tests to make a simplification pass.**
+**Never relax assertions, weaken types, or skip tests to make a simplification pass, because that hides the regression instead of fixing it.**
 
 ## Verifying via atlas:verifier
 
@@ -122,4 +122,4 @@ Gate:     typecheck <cmd/result> - lint <cmd/result> - tests <cmd/result, scope>
 Verifier: <verdict + findings.json row id>
 ```
 
-Net lines removed is never the success metric. If nothing changed, say so.
+Net lines removed is not the success metric. If nothing changed, say so.

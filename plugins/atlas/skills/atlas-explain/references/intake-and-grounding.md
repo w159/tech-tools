@@ -17,7 +17,7 @@ Read before classifying the request or grounding any claim. The skill body owns 
 
 `diff:<ref>` and `since:<window>` force their mode when they read as flags. **A `word:value` pair is a flag only when it reads as one:** it leads the request or stands alone, carries no space after the colon, and - the decisive test - **the request still makes sense with it removed.** If stripping it would garble the sentence, it was prose.
 
-- "walk me through the diff: why did we split the parser" - stripping `diff:why` garbles the sentence; this is prose. Classify by meaning, and never let the bogus ref `why` outrank it.
+- "walk me through the diff: why did we split the parser" - stripping `diff:why` garbles the sentence; this is prose. Classify by meaning, not by the bogus ref `why`.
 - `diff:main..HEAD` leading a request is a genuine flag: nothing is left to garble.
 - A token with an empty value, or an unrecognized `word:word` token (including conventional-commit prefixes like `feat:`), passes through verbatim as request text.
 
@@ -29,7 +29,7 @@ Read before classifying the request or grounding any claim. The skill body owns 
 
 ## Grounding rules
 
-**Never answer from memory.** Trace the actual path in this run. What you know about this codebase or framework from training is a hypothesis to check, not evidence.
+**Trace the actual path in this run instead of answering from memory.** What you know about this codebase or framework from training is a hypothesis to check, not evidence.
 
 ### Concept: trace behavior
 

@@ -212,7 +212,7 @@ Remove constraints in this order:
 
 ## Parallel Execution
 
-Always execute searches across sources in parallel, never sequentially. The total search time should be roughly equal to the slowest single source, not the sum of all sources.
+Run searches across sources in parallel, so the total search time is roughly that of the slowest single source, not the sum of all sources.
 
 ```
 [User query]

@@ -1,6 +1,6 @@
 ---
 name: pandadoc-api-patterns
-description: "Work with PandaDoc MCP tools: available tools, API key authentication, the hosted MCP server connection, documentation search, rate limiting, and error handling for the PandaDoc API."
+description: "Work with PandaDoc MCP tools: available tools, API key authentication, the hosted MCP server connection, documentation search, rate limiting, and error handling for the PandaDoc API. Use when connecting to or debugging the PandaDoc MCP server."
 when_to_use:
   - Connecting to the PandaDoc hosted MCP server and authenticating with an API key
   - Looking up available PandaDoc MCP tools and parameters

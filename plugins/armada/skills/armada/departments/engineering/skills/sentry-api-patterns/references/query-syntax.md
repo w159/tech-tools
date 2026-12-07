@@ -16,7 +16,7 @@ events are always scoped to an organization and a project.
    project slug.
 3. Pass the resolved org slug and project slug into `search_issues`,
    `search_events`, `analyze_issue_with_seer`, and `update_issue`.
-   Never guess a slug.
+   Never guess a slug, because a wrong slug queries the wrong project.
 4. When you have an unfamiliar tool name or capability, use
    `search_sentry_tools` to find the right tool, and
    `execute_sentry_tool` to run a tool the higher-level wrappers do not

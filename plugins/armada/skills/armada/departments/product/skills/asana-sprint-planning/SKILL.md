@@ -42,7 +42,7 @@ Sprint: [start] to [end] | Capacity: [stated] | Open tasks: [N] | Blocked: [N]
 ## Rules and Guardrails
 
 - Reads are unrestricted. Writes are not.
-- VISIBLE-TO-OTHERS: `asana_create_task` creates work that teammates and watchers can see. Never call it from the proposal step. Present the "Proposed New Tasks" list, then require an explicit "yes, create these" from the user before calling `asana_create_task` for each item.
+- VISIBLE-TO-OTHERS: `asana_create_task` creates work that teammates and watchers can see, so do not call it from the proposal step. Present the "Proposed New Tasks" list, then require an explicit "yes, create these" from the user before calling `asana_create_task` for each item.
 - VISIBLE-TO-OTHERS: `asana_update_task` (moving a task into a sprint section, changing assignee or due date) and `asana_set_task_dependencies` are mutations visible to others. Restate the exact change and require explicit confirmation before calling either.
 - After any confirmed create or update, read the result back (`asana_get_task`) and report the new gid and state; do not claim success without the read-back.
 - Do not fabricate capacity, velocity, or section names. Ask when the input is missing.

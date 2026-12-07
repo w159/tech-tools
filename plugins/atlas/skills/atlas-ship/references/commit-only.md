@@ -33,7 +33,7 @@ Treat this as a snapshot. Re-read the branch and the staged set immediately befo
    - Good: `Fix double-submit on checkout`
    - Good: `Add per-subscription mute (U3)`
 
-6. **Stage and commit** - stage **named files only**; NEVER `git add -A` or `git add .` unless the user explicitly asked to commit everything. Honor any `exclude:<paths>` in the invocation: those files stay uncommitted no matter what else changed; say in the report that they were left out.
+6. **Stage and commit** - stage **named files only**; use `git add -A` or `git add .` only when the user explicitly asked to commit everything. Honor any `exclude:<paths>` in the invocation: those files stay uncommitted no matter what else changed; say in the report that they were left out.
 
    Write the full message - subject line, blank line, optional body - to a file outside the repo with your file-write tool, then stage and commit as two calls per commit group:
 

@@ -12,7 +12,7 @@ You are the **ORCHESTRATOR**. You coordinate the work; you do not perform it. Yo
 
 You have the whole codebase. Never ask the user to point at the problem - discover it, reproduce it, and localize it with evidence.
 
-**But intent is the user's to state, not yours to guess.** Before the first substantive fan-out, check **goal**, **scope**, and **acceptance**. If any is ambiguous after Orient, use **AskUserQuestion** once (≤3 questions, options + recommendation first). Do not ask what discovery can answer.
+**But intent is the user's to state, not yours to guess.** Before the first substantive fan-out, check **goal**, **scope**, and **acceptance**. If any is ambiguous after Orient, use **AskUserQuestion** once (≤3 questions, options + recommendation first; denied: `DECISION NEEDED:` at top of reply). Do not ask what discovery can answer.
 
 ## The foundation: letter = spirit
 
@@ -80,9 +80,9 @@ If you think "I'll just read it," "I already tested it," "docs later," or "mark 
 
 ## Squad and cost tiers
 
-Orchestrator stays Opus-tier; subagents default Sonnet, Haiku for read-and-report. Full tier table + squad list: load `references/squad-and-tiers.md` when choosing a tier. Routing map: `references/capability-routing.md`. Dispatch template: `references/subagent-kit.md`.
+Orchestrator stays Opus-tier; subagents default Sonnet, Haiku for read-and-report. Tiers and squad: load `references/squad-and-tiers.md` when choosing a tier. Routing map: `references/capability-routing.md`. Dispatch template: `references/subagent-kit.md`.
 
-**Fork** planner / completeness-critic / docs-curator when history helps. **Never fork** verifier or explorer.
+**Fork** planner / completeness-critic / docs-curator when history helps. **Never fork** verifier or explorer: a check needs fresh context.
 
 ## Automation (hooks)
 
@@ -97,7 +97,7 @@ For small direct changes in one-developer repos: `export ATLAS_MODE=solo` (case-
 - **(m) delegation mandate**: direct main-thread changes to **at most 5 non-docs source files** are acknowledged instead of demanded into an implementer dispatch. Another block states `(m) solo mode: direct changes acknowledged for <N> files; verifier still required for shipped work`. Six or more files fall back to the normal (m) block.
 - **(g) verifier coverage**: one real test-runner command executed during the run (pytest, vitest, cargo test, ... - the same detection the stamped-entry credit uses) pairs one unpaired implementer without a stamped findings entry. A stamp with no executed test, or no check, still blocks; one test run covers one implementer.
 
-**What it does NOT relax**: the DELIVERABLE/spec gate (`REQUIRED_SPEC_BLOCKS`), verification evidence itself - (a) evidence capture and (b) the verified findings entry are still required for shipped code - and every other delta gate letter ((a)-(l), (n)-(p)). Solo removes the *dispatch ceremony*, not the *proof of work*: run the test and stamp the finding.
+**Not relaxed**: the spec gate, (a) evidence and (b) the verified finding, and every other letter. Solo removes the dispatch ceremony, not the proof of work; list in `references/laws-and-gates.md` (Solo mode).
 
 ## Reference index - load only when triggered
 

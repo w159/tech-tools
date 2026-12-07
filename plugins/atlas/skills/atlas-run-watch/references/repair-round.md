@@ -74,7 +74,7 @@ Track per run: `rounds_used`, `rounds_budget`, per-round `{check, root cause, fi
 
 ## Escalation and early stop
 
-- **Budget exhausted with CI still red:** stop, report out-of-budget with the full round ledger and the still-red checks. Never keep looping "one more round".
+- **Budget exhausted with CI still red:** stop, report out-of-budget with the full round ledger and the still-red checks.
 - **Oscillation:** the same check failing under two different fixes → stop early, report the two attempts and the conflicting evidence. A third round on an oscillating check is burning budget on a wrong approach.
 - **Verifier rejected twice:** treat as `needs-human`, not as round 3 fuel.
 - **Wrong-approach signal:** the fix would contradict posted review feedback, revert a reviewer-requested change, or require weakening a test → stop immediately with a `DECISION NEEDED` line in the report; this does not consume a round.
