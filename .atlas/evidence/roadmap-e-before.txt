@@ -1,0 +1,7 @@
+FAILED test_atlas_roadmap.py::ReconcileTest::test_creates_missing_changelog
+FAILED ...::test_dry_run_writes_nothing
+FAILED ...::test_idempotent
+FAILED ...::test_json
+FAILED ...::test_missing_roadmap
+FAILED ...::test_moves_done_items
+6 failed in 0.18s  (atlas_roadmap.py does not exist yet)

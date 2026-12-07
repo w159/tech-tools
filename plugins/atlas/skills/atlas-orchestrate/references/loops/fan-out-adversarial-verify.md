@@ -12,14 +12,14 @@ inputs:
 
 # fan-out-adversarial-verify
 
-Review breadth-first in parallel, then trust nothing until a separate agent has tried to refute it. One reviewer per lens runs concurrently; their findings are pooled; then an adversarial verifier re-derives each finding from scratch and votes confirm or reject. The author never grades its own finding, and you never rubber-stamp it.
+Review breadth-first in parallel, then trust nothing until a separate agent has tried to refute it. One reviewer per lens runs concurrently; their findings are pooled; then an adversarial verifier re-derives each finding from scratch and votes confirm or reject. The author never grades its own finding, and you never rubber-stamp it, because both of you share the assumptions the check must test.
 
 ## Steps
 
 1. **Split into lenses.** Turn `lenses` into N independent review jobs over the same `artifact`. Each lens is one subagent with its own narrow brief.
 2. **Fan out (one message).** Dispatch all lens reviewers concurrently (~4-6 in flight). Each returns a short grounded list: finding, `file:line` evidence, proposed severity, and the lens it came from. No fixes.
 3. **Pool and dedupe.** Merge the lists; collapse duplicates that different lenses surfaced.
-4. **Adversarial verify pass.** Dispatch `atlas:verifier` agents in a fresh context, one per finding (or batched). Give each the artifact and the symptom, never the reviewer's conclusion. It re-derives its own check and votes confirm or reject against `refute_bar`.
+4. **Adversarial verify pass.** Dispatch `atlas:verifier` agents in a fresh context, one per finding (or batched). Give each the artifact and the symptom, not the reviewer's conclusion, so it judges without bias. It re-derives its own check and votes confirm or reject against `refute_bar`.
 5. **Synthesize.** Keep only confirmed findings, ranked by `severity_scale`. Report rejected ones separately with the refutation so they are not re-raised. Repeat the wave only if new artifact arrived.
 
 ## Stop condition

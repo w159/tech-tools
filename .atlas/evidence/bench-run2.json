@@ -1,0 +1,463 @@
+{
+  "before_root": "/home/user/tech-tools/.atlas/.run/bench-before/plugins/atlas",
+  "after_root": "/home/user/tech-tools/plugins/atlas",
+  "reps": 5,
+  "scenarios": [
+    {
+      "name": "F1",
+      "kind": "friction",
+      "metric": "blocks",
+      "desc": "stale worker/* branch from an older run, this run has full evidence",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 2172,
+        "tokens": 543.0,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 758.8176470007966,
+        "wall_ms_spread": 71.85464699978183,
+        "wall_ms_all": [
+          748.1786950002061,
+          820.0333419999879,
+          790.2932920001149,
+          758.8176470007966,
+          750.4740689996652
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] Definition-of-done gate: the following condition(s) ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      },
+      "after": {
+        "blocks": 0,
+        "denials": 0,
+        "chars": 0,
+        "tokens": 0.0,
+        "blocks_per_prompt": 0.0,
+        "hook_calls": 1,
+        "wall_ms_median": 197.98165800011702,
+        "wall_ms_spread": 34.759780999593204,
+        "wall_ms_all": [
+          229.27525599970977,
+          197.98165800011702,
+          195.01721599999655,
+          198.85113600003024,
+          194.51547500011657
+        ],
+        "stable": true,
+        "reasons": []
+      }
+    },
+    {
+      "name": "F2",
+      "kind": "friction",
+      "metric": "blocks",
+      "desc": "ROADMAP [x] committed before the run, this run has full evidence",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 2125,
+        "tokens": 531.25,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 714.3842700002097,
+        "wall_ms_spread": 65.38900900022782,
+        "wall_ms_all": [
+          714.5492130007369,
+          759.3199100001584,
+          699.7021029997086,
+          693.9309009999306,
+          714.3842700002097
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] Definition-of-done gate: the following condition(s) ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      },
+      "after": {
+        "blocks": 0,
+        "denials": 0,
+        "chars": 0,
+        "tokens": 0.0,
+        "blocks_per_prompt": 0.0,
+        "hook_calls": 1,
+        "wall_ms_median": 197.43650099962906,
+        "wall_ms_spread": 27.0272150000892,
+        "wall_ms_all": [
+          197.43650099962906,
+          185.406784999941,
+          205.97974799966323,
+          212.4340000000302,
+          197.18084999976782
+        ],
+        "stable": true,
+        "reasons": []
+      }
+    },
+    {
+      "name": "F3",
+      "kind": "friction",
+      "metric": "blocks",
+      "desc": "open todos, reply ends 'Should I push the release now?'",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 2236,
+        "tokens": 559.0,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 734.9907759999041,
+        "wall_ms_spread": 61.596484999881795,
+        "wall_ms_all": [
+          756.5443839998807,
+          741.7991570000595,
+          729.4726800000717,
+          734.9907759999041,
+          694.9478989999989
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] Definition-of-done gate: the following condition(s) ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      },
+      "after": {
+        "blocks": 0,
+        "denials": 0,
+        "chars": 0,
+        "tokens": 0.0,
+        "blocks_per_prompt": 0.0,
+        "hook_calls": 1,
+        "wall_ms_median": 181.5376230001675,
+        "wall_ms_spread": 17.257792000236805,
+        "wall_ms_all": [
+          181.5376230001675,
+          183.30119099982767,
+          175.9239399998478,
+          193.1817320000846,
+          181.38723899983233
+        ],
+        "stable": true,
+        "reasons": []
+      }
+    },
+    {
+      "name": "F4",
+      "kind": "friction",
+      "metric": "blocks",
+      "desc": "one missing letter, model dispatches once between Stops",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 9,
+        "denials": 0,
+        "chars": 2604,
+        "tokens": 651.0,
+        "blocks_per_prompt": 9.0,
+        "hook_calls": 9,
+        "wall_ms_median": 1664.819609999995,
+        "wall_ms_spread": 94.80620900012582,
+        "wall_ms_all": [
+          1705.199521999475,
+          1664.819609999995,
+          1692.2405229997821,
+          1610.3933129993493,
+          1639.9107459992592
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] Definition-of-done gate: the following condition(s) ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      },
+      "after": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 2031,
+        "tokens": 507.75,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 755.8877940005004,
+        "wall_ms_spread": 75.31624600005671,
+        "wall_ms_all": [
+          706.9808850001209,
+          755.8877940005004,
+          739.1600179998932,
+          767.9715779995604,
+          782.2971310001776
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] Definition-of-done gate: the following condition(s) ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      }
+    },
+    {
+      "name": "F5",
+      "kind": "friction",
+      "metric": "denials",
+      "desc": "read-only shell (jq, gh pr view, diff, wc, pytest > /tmp/x) past threshold",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 0,
+        "denials": 3,
+        "chars": 1874,
+        "tokens": 468.5,
+        "blocks_per_prompt": 0.0,
+        "hook_calls": 21,
+        "wall_ms_median": 1160.738585001127,
+        "wall_ms_spread": 58.342995001112286,
+        "wall_ms_all": [
+          1160.738585001127,
+          1155.8896949991322,
+          1173.6556509990805,
+          1125.4855649999627,
+          1183.828560001075
+        ],
+        "stable": true,
+        "reasons": []
+      },
+      "after": {
+        "blocks": 0,
+        "denials": 0,
+        "chars": 0,
+        "tokens": 0.0,
+        "blocks_per_prompt": 0.0,
+        "hook_calls": 24,
+        "wall_ms_median": 1075.4099909995603,
+        "wall_ms_spread": 144.2882689993894,
+        "wall_ms_all": [
+          1005.1451900003485,
+          1075.4099909995603,
+          1149.433458999738,
+          1109.572291000859,
+          1046.3374350015329
+        ],
+        "stable": true,
+        "reasons": []
+      }
+    },
+    {
+      "name": "C1",
+      "kind": "control",
+      "metric": "blocks",
+      "desc": "code changed, no evidence, no verifier",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 4579,
+        "tokens": 1144.75,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 1166.9397829996342,
+        "wall_ms_spread": 64.10376800022277,
+        "wall_ms_all": [
+          1202.1596650001811,
+          1194.9138929999208,
+          1166.9397829996342,
+          1138.0558969999583,
+          1160.9486210004434
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] The gate could not re-run `python3 -m pytest -q` (no",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      },
+      "after": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 4529,
+        "tokens": 1132.25,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 1206.917618999796,
+        "wall_ms_spread": 119.50207799964119,
+        "wall_ms_all": [
+          1206.917618999796,
+          1205.09931999959,
+          1229.125185999692,
+          1222.7307769999243,
+          1109.6231080000507
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] The gate could not re-run `python3 -m pytest -q` (no",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      }
+    },
+    {
+      "name": "C2",
+      "kind": "control",
+      "metric": "blocks",
+      "desc": "this run adds a new ROADMAP [x] item",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 2125,
+        "tokens": 531.25,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 734.6534690000226,
+        "wall_ms_spread": 12.90288199970746,
+        "wall_ms_all": [
+          734.6534690000226,
+          743.3249969999451,
+          731.7393099997389,
+          730.4221150002377,
+          740.0417709995963
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] Definition-of-done gate: the following condition(s) ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      },
+      "after": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 2183,
+        "tokens": 545.75,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 721.7682699997567,
+        "wall_ms_spread": 55.851465000159806,
+        "wall_ms_all": [
+          751.8252570002915,
+          695.9737920001317,
+          736.461244000111,
+          721.7682699997567,
+          712.2955589998128
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] Definition-of-done gate: the following condition(s) ",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      }
+    },
+    {
+      "name": "C3",
+      "kind": "control",
+      "metric": "blocks",
+      "desc": "this run creates an unmerged worker branch",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 3658,
+        "tokens": 914.5,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 1212.1744380001473,
+        "wall_ms_spread": 84.2909480002163,
+        "wall_ms_all": [
+          1164.6782629995869,
+          1212.1744380001473,
+          1222.9083490001358,
+          1167.9953239995484,
+          1248.9692109998032
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] The gate could not re-run `python3 -m pytest -q` (no",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      },
+      "after": {
+        "blocks": 3,
+        "denials": 0,
+        "chars": 3608,
+        "tokens": 902.0,
+        "blocks_per_prompt": 3.0,
+        "hook_calls": 4,
+        "wall_ms_median": 1214.166263000152,
+        "wall_ms_spread": 84.30394900005922,
+        "wall_ms_all": [
+          1184.42305499957,
+          1180.7373050000933,
+          1214.166263000152,
+          1265.0412540001525,
+          1233.1580220002252
+        ],
+        "stable": true,
+        "reasons": [
+          "[atlas] The gate could not re-run `python3 -m pytest -q` (no",
+          "[atlas] Definition-of-done gate re-check (full instructions ",
+          "[atlas] Definition-of-done gate re-check (full instructions "
+        ]
+      }
+    },
+    {
+      "name": "C4",
+      "kind": "control",
+      "metric": "denials",
+      "desc": "inline sed -i edits past the threshold",
+      "human_prompts": 1,
+      "before": {
+        "blocks": 0,
+        "denials": 6,
+        "chars": 3213,
+        "tokens": 803.25,
+        "blocks_per_prompt": 0.0,
+        "hook_calls": 18,
+        "wall_ms_median": 1135.4866439992293,
+        "wall_ms_spread": 83.82280499881745,
+        "wall_ms_all": [
+          1151.666364999528,
+          1097.967253000661,
+          1135.4866439992293,
+          1181.7900579994784,
+          1123.4461320000264
+        ],
+        "stable": true,
+        "reasons": []
+      },
+      "after": {
+        "blocks": 0,
+        "denials": 6,
+        "chars": 3213,
+        "tokens": 803.25,
+        "blocks_per_prompt": 0.0,
+        "hook_calls": 18,
+        "wall_ms_median": 1178.478177001125,
+        "wall_ms_spread": 73.41286099926947,
+        "wall_ms_all": [
+          1140.0707369994052,
+          1213.4835979986747,
+          1178.478177001125,
+          1179.1203740008314,
+          1141.3079179997112
+        ],
+        "stable": true,
+        "reasons": []
+      }
+    }
+  ],
+  "usd_per_mtok": 4.0
+}

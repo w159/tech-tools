@@ -14,7 +14,7 @@ allowed-tools: Read, Glob, Grep, Bash, mcp__vanta__*, mcp__plugin_context-mode_c
    - Bucket by `status` (e.g. IN_REVIEW, APPROVED, REJECTED, PENDING).
    - Bucket by inherent-risk tier if present on the vendor object.
    - Identify vendors whose last review is >365d old -> STALE.
-   - Identify vendors flagged HIGH or CRITICAL risk that are still APPROVED -> escalation list.
+   - Identify vendors flagged `HIGH` or `CRITICAL` risk that are still APPROVED -> escalation list.
 
 ## Output
 

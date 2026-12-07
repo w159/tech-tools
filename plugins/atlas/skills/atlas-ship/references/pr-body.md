@@ -50,7 +50,7 @@ Prefer the shortest description that still lets a reviewer decide. A project PR-
 
 ## Step C - Title
 
-`type: description` or `type(scope): description`. Type by intent, same default as the commit: `fix:` over `feat:` when ambiguous, `feat:` only for capabilities the user could not previously accomplish; user override wins. Description from the scope map's umbrella, imperative, lowercase, under 72 chars, no trailing period, matching recent-commit conventions. Never use `!` or `BREAKING CHANGE:` without explicit user confirmation.
+`type: description` or `type(scope): description`. Type by intent, same default as the commit: `fix:` over `feat:` when ambiguous, `feat:` only for capabilities the user could not previously accomplish; user override wins. Description from the scope map's umbrella, imperative, lowercase, under 72 chars, no trailing period, matching recent-commit conventions. Use `!` or `BREAKING CHANGE:` only after the user confirms the change breaks compatibility.
 
 ## Step D - Related work references
 
@@ -66,7 +66,7 @@ Gather candidate work-item references from the user prompt, the caller handoff, 
 2. **Body sections** - each answers one remaining reviewer question; a bullet is one clause. Design decisions state the reasoning and the alternative rejected. Deliberately deferred scope is stated once.
 3. **Related references** - when they need their own block (per Step D).
 4. **Verification** - one short, concrete block: what was run and what it showed (the verifier's gate commands and results from Step 2, and the `.atlas/.run/findings.json` verdict path). Stated results, not "tests passed". Never label validation output "Demo" or "Screenshots"; a caller-passed capture splices in as `## Demo`.
-5. **Session-settled provenance** - only when a plan with `session-settled:` labeled decisions is already in hand: one static sentence naming them. Never hunt for plans.
+5. **Session-settled provenance** - only when a plan with `session-settled:` labeled decisions is already in hand: one static sentence naming them. Do not search for plans that are not already in hand.
 6. **Visual aids** - a diagram or table only when faster than prose; a navigation hint only when the reviewer would start in the wrong place. Never a list of changed files (the diff shows that), never hand-drawn box-drawing. GitHub list items are never prefixed with `#` (auto-links as issues) - use `org/repo#123` or a full URL for real refs.
 
 No CE branding badge - that block was deliberately not ported. No model/harness attribution section unless the project's own PR-body contract requires one.

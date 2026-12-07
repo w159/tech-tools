@@ -27,7 +27,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_security.py" alerts --json
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_security.py" plan --json
 ```
 
-Each kind reports `ok` with a count or `unavailable` with a reason. An unavailable kind is never "0 alerts". Done when both outputs are read and every kind has a status. The secret value is never in the output; never go fetch it.
+Each kind reports `ok` with a count or `unavailable` with a reason. Report an unavailable kind as unavailable, not as "0 alerts", because the kind was not read. Done when both outputs are read and every kind has a status. The output leaves out the secret value; do not fetch it, because triage needs only the alert, not the secret.
 
 ## Step 2 - Triage in one table
 

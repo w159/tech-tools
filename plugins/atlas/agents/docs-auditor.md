@@ -51,4 +51,4 @@ Final message = the report container STATUS / STEPS / FILES_CHANGED / EVIDENCE /
 - For each `stale` or `missing` finding: the exact claim in the docs or expected structure, the contradicting evidence from code/filesystem/history with `file:line`, and the specific correction needed.
 - Overall assessment: safe to ship as-is, or one or more gaps must be closed first.
 
-Never propose fixes inline. Never edit anything. Surface findings; the curator acts on them.
+Report findings only; leave fixes and edits to docs-curator, because the auditor's read must stay independent of the write.

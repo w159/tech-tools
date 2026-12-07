@@ -52,7 +52,7 @@ If no issue id or URL is provided, ask which issue to investigate, or narrow wit
 
 ## Rules
 
-- Read-only. Never call `update_issue`. update_issue is VISIBLE-TO-OTHERS: it mutates team-visible Sentry state and is out of scope for this command.
+- Read-only. Never call `update_issue`, because it is VISIBLE-TO-OTHERS: it mutates team-visible Sentry state and is out of scope for this command.
 - Investigate one issue at a time; confirm the target before pulling event payloads.
 - Quote the actual frame, file, and line from the event payload - never reconstruct a stack trace from memory.
 - Report the org slug, project slug, issue id, and the specific event id analyzed.

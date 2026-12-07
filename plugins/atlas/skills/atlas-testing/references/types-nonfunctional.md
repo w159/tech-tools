@@ -136,7 +136,7 @@ Human-led; no automation oracle. Say so in test-plan docs: scripted task session
 
 ## Interpreting results and thresholds
 
-- Benchmarks: report delta % vs baseline with the tool's statistical check; fail > agreed regression bound. Never compare across machines.
+- Benchmarks: report delta % vs baseline with the tool's statistical check; fail > agreed regression bound. Compare only runs from the same machine, because hardware differences hide the real delta.
 - Load: every run names its profile and thresholds; a "pass" without p95/p99/error-rate numbers is not evidence. Track capacity (breakpoint result) as a trend.
 - Chaos: pass = steady-state metric held + system auto-recovered within target; record aborted experiments as aborted, not passed.
 - A11y: violations per page with WCAG tags; zero new violations is the gate; manual review findings tracked as issues. Report the automation/manual split honestly (audit evidence).

@@ -277,7 +277,7 @@ fig.show()
 
 ### Color Blindness
 
-- Never rely on color alone to distinguish data series
+- Never rely on color alone to distinguish data series, because color-blind readers cannot tell them apart
 - Add pattern fills, different line styles (solid, dashed, dotted), or direct labels
 - Test with a colorblind simulator (e.g., Coblis, Sim Daltonism)
 - Use the colorblind-friendly palette: `sns.color_palette("colorblind")`

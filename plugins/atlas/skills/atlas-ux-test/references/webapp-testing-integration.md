@@ -13,8 +13,8 @@ where the boundary sits. Everything this skill needs ships inside
 
 ## Boundary
 
-atlas-ux-test orchestrates and verifies. It never navigates the app or enters
-data itself. The browser-walk and fuzz phases dispatch one
+atlas-ux-test orchestrates and verifies. It does not navigate the app or enter
+data itself, so the evidence trail stays with the tester agents. The browser-walk and fuzz phases dispatch one
 `atlas:ui-runtime-tester` agent per persona or route, in one parallel message.
 
 atlas-ux-test supplies: the run directory, the contract snapshot from phase 0,
@@ -40,11 +40,11 @@ When dispatching a ui-runtime-tester agent, the brief includes:
 - the evidence directory: `RUN_DIR/evidence/<persona-id>/`
 - the required evidence shape (see `references/evidence-severity.md`)
 
-## What atlas-ux-test never delegates
+## What atlas-ux-test keeps in the main context
 
 - The three hard gates (G1 client-surface success, G2 evidence-complete, G3
-  accuracy). Synthesis-reporter enforces these in the main context, never in a
-  delegated agent.
+  accuracy). Synthesis-reporter enforces these in the main context, not in a
+  delegated agent, because the gates judge the agents' own work.
 - Phase 0 discovery (the cartographer agent, not a browser walk).
 - The final verdict and completion-rate headline.
 

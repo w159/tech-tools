@@ -4122,7 +4122,7 @@ class AtlasAgentDefinitionTest(unittest.TestCase):
         self.assertTrue({"Write", "Edit"} <= self._disallowed(verifier))
         body = verifier.read_text(encoding="utf-8")
         self.assertIn("atlas_finding.py", body)
-        self.assertIn("NEVER `Write`", body)
+        self.assertIn("Do not `Write`", body)
 
     def test_exploration_deny_is_short_and_keeps_its_classifier_marker(self):
         sys.path.insert(0, os.path.dirname(__file__))

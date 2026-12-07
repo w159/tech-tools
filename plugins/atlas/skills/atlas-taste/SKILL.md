@@ -26,9 +26,9 @@ Builds and enforces the project's own design system. atlas-taste ships no palett
 ## Core law
 
 1. Every visual decision comes from `docs/standards/design-system.md` and its token file.
-2. When a decision is absent, ask the user with AskUserQuestion (batch up to 3 questions per call), then record the answer and its date in the standard's Decision log. Never choose a palette, font, icon set, radius, density or voice yourself, and never offer your own taste as a default.
-3. Never import a library the project does not already use without asking.
-4. A value that is not a token is added to the token file first (after asking), then used. Never edit `allow_raw_values_in` to hide a finding.
+2. When a decision is absent, ask the user with AskUserQuestion (batch up to 3 questions per call; denied: `DECISION NEEDED:` at the top of the reply, then end the turn), then record the answer and its date in the standard's Decision log. Do not choose a palette, font, icon set, radius, density or voice yourself or offer your own taste as a default, because these are the user's decisions.
+3. Ask the user before importing a library the project does not already use.
+4. A value that is not a token is added to the token file first (after asking), then used. Do not edit `allow_raw_values_in` to hide a finding, because that turns the check off instead of fixing the value.
 
 This builds on atlas standards: `docs/standards/*.md` with `applies_to` globs, injected before edits by `hooks/standards_nudge.py`. atlas-taste writes standards of that shape; it does not add a second injection path.
 
@@ -58,7 +58,7 @@ Exit 1 on any FAIL, 0 otherwise, 2 when no standard exists. SwiftUI, Android and
 
 ## Finish gate
 
-The skill's Stop hook runs `taste_check.py --gate`. It does nothing unless `.atlas/.run/taste/armed.json` exists, which `gate` mode writes at the start of a UI task. While armed and FAILs remain, it blocks the stop with the FAIL list and counts the round. After the max rounds (default 5) it disarms and prints "gate gave up: N FAILs open"; tell the user which remain. It disarms silently once the check is clean. It never starts a browser. Self-tests for the check and the gate: `scripts/test_taste_check.py`.
+The skill's Stop hook runs `taste_check.py --gate`. It does nothing unless `.atlas/.run/taste/armed.json` exists, which `gate` mode writes at the start of a UI task. While armed and FAILs remain, it blocks the stop with the FAIL list and counts the round. After the max rounds (default 5) it disarms and prints "gate gave up: N FAILs open"; tell the user which remain. It disarms silently once the check is clean. It does not start a browser. Self-tests for the check and the gate: `scripts/test_taste_check.py`.
 
 ## Browser check (optional, needs permission every time)
 

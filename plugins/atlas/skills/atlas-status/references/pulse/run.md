@@ -22,7 +22,7 @@ Pick the best read-only path that exists **in this session**, in this order:
 2. The provider's **documented HTTP API** via the session's fetch/browser capability, with credentials from the user's own environment (env vars, stored CLI auth). Read-only endpoints only.
 3. The provider's **CLI**, if the user's environment already has it installed and authenticated.
 
-Never hardcode a dependency on one specific external binary or vendor CLI - a missing one degrades gracefully to the next path. A source with no working path this run renders `no access this run` in the report. It is never estimated, interpolated, or carried forward from a previous pulse.
+Never hardcode a dependency on one specific external binary or vendor CLI - a missing one degrades gracefully to the next path. A source with no working path this run renders `no access this run` in the report. Do not estimate, interpolate, or carry it forward from a previous pulse, because that number would be fabricated.
 
 All credentials handling: read what the environment already exposes; never print, store, or transmit a secret value; never ask the user to paste a key into chat. If no credential for a configured source is reachable, that source is `no access this run` and the user is told which credential to expose next run.
 

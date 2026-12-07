@@ -25,7 +25,7 @@ On session boot or resume, before planning or dispatching any new work:
 3. **Correct what is now wrong.** For each drifted doc, fix it and cite the evidence
    (a `mem-search` hit, a `ctx_search` chunk, or a `file:line` / command result) that
    proves the correction. Do not assert a correction you cannot ground.
-4. **Archive, never delete, the outdated.** Move a superseded doc to
+4. **Archive the outdated instead of deleting it.** Move a superseded doc to
    `docs/archive/<area>/`, or mark it `superseded YYYY-MM-DD` in place with a pointer to
    what replaced it. History is preserved; the active tree tells the truth.
 5. **Confirm ROADMAP and CHANGELOG reflect reality.** Anything already done but still

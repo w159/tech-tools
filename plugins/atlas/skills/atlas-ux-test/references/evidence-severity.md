@@ -14,8 +14,8 @@ synthesis-reporter rejects the entry and flags the run.
   before the action, `NN-after-<desc>.png` immediately after. The pair is the proof the action
   changed state. A mutating step with no pair is not evidence.
 - Evidence chain per finding: the exact route, the selector acted on, the exact value shown on
-  screen, and the screenshot file(s) that show it. "Route visited" is never proof of correct
-  data; only a screenshot of the displayed value is.
+  screen, and the screenshot file(s) that show it. "Route visited" is not proof of correct
+  data, because a page can load with wrong values; only a screenshot of the displayed value is.
 
 ## Nielsen 0-4 severity
 

@@ -127,7 +127,7 @@ workflows in terms of categories rather than specific products.
 
 ### ${CLAUDE_PLUGIN_ROOT} Variable
 
-Use `${CLAUDE_PLUGIN_ROOT}` for all intra-plugin path references in hooks and MCP configs. Never hardcode absolute paths.
+Use `${CLAUDE_PLUGIN_ROOT}` for all intra-plugin path references in hooks and MCP configs. Never hardcode absolute paths, because they break when the plugin is installed in another place.
 
 ## Guided Workflow
 

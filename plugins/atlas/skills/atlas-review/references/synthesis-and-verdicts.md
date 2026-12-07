@@ -7,19 +7,19 @@ Phases 5-7 of `atlas-review`. Synthesis and the report are orchestrator-only - n
 1. **Hydrate.** Read every reviewer artifact from `.atlas/.run/review/<run-id>/`. A reviewer with prose-only output gets its artifact written by you, marked as hydrated.
 2. **Apply the mechanics gates** (`findings-envelope.md`): drop 0/25-confidence findings; downgrade 75/100 findings missing their motivating-line quote to 50; drop style-only and speculative residue that slipped through.
 3. **Deduplicate semantically, not textually.** Two findings from different reviewers describing the same defect at the same location merge into one, keeping the highest severity, the highest confidence, and the union of evidence. Disagreements about severity on the same defect are noted in the finding's rationale, not resolved by averaging. Same-location-but-different-defect findings stay separate.
-4. **Assign stable IDs** `R-001`... in severity order (P0 -> P3), confidence-descending within severity. Published IDs never change.
+4. **Assign stable IDs** `R-001`... in severity order (P0 -> P3), confidence-descending within severity. Published IDs stay fixed, so later references stay valid.
 5. **Partition:** actionable (75/100, not pre-existing) / advisory (50, non-P0) / pre-existing / triage-unclear (anything not fitting cleanly - list it, don't bury it).
 
 ## Phase 6: Validation (atlas:verifier)
 
 Every **P0 and P1 actionable finding** is validated by `atlas:verifier` in a fresh context before the report may call it actionable. Optionally also validate any 75-confidence P2 whose evidence is non-mechanical. This is where CE's validator maps onto atlas's existing verifier - same job: re-open the cited lines, re-derive the claim, try to refute it, default to needs-evidence when uncertain.
 
-Dispatch shape - one verifier per finding, batched (~8 in flight; all P0/P1 always run even if that means an extra batch). A verifier CANNOT be the reviewer that found the thing, and never sees the synthesis. Required elements per the subagent-kit contract:
+Dispatch shape - one verifier per finding, batched (~8 in flight; all P0/P1 always run even if that means an extra batch). A verifier is not the reviewer that found the thing and does not see the synthesis, so its check stays independent. Required elements per the subagent-kit contract:
 
 - `GOAL: independently verify or refute finding R-00N (<title>) at <file:line>`
 - The finding's full object (rationale, evidence, confidence) - this is the claim under test, not shared conclusions.
 - Verdict contract: `verified | rejected | needs-evidence`, with personally gathered evidence.
-- MANDATORY final action, per `agents/verifier.md`: stamp the verdict into the ledger  -
+- Required final action, per `agents/verifier.md`: stamp the verdict into the ledger  -
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_finding.py" \
@@ -51,7 +51,7 @@ Compute from actionable findings only (post-validation, pre-existing excluded):
 | No open P0; ≥1 open P1 with a stated fix owner | **Ready-with-fixes** |
 | No open P0, no open P1 | **Ready-to-merge** |
 
-"Owner" is credible when the finding's `verification_requirement` names a check someone can actually run. Advisory findings never move the verdict in either direction.
+"Owner" is credible when the finding's `verification_requirement` names a check someone can actually run. Advisory findings do not move the verdict in either direction, because their confidence is too low to act on.
 
 ## Report format
 
@@ -65,7 +65,7 @@ Render the skeleton from SKILL.md. Non-negotiables:
 
 ## `apply:local`
 
-Only on the explicit flag, only after the report is delivered. Follow the SKILL.md protocol exactly: filter to verified `gated_auto|manual` findings owned by `downstream-resolver`, `protected_subject` findings are `manual` regardless of declared class, require a clean pre-review tree, dispatch `atlas:implementer` per fix group with a minimal-diff brief and a named verification command, then one isolated `fix(review): ...` commit. Never push, never mix with reviewed work, never apply during the review pass.
+Only on the explicit flag, only after the report is delivered. Follow the SKILL.md protocol exactly: filter to verified `gated_auto|manual` findings owned by `downstream-resolver`, `protected_subject` findings are `manual` regardless of declared class, require a clean pre-review tree, dispatch `atlas:implementer` per fix group with a minimal-diff brief and a named verification command, then one isolated `fix(review): ...` commit. Do not push, because push consent belongs to `atlas-orchestrate`; keep fixes out of the reviewed work's commits and out of the review pass.
 
 ## After the report
 

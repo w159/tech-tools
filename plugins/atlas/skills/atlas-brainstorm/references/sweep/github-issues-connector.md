@@ -8,8 +8,8 @@ CONDITIONS blocks below ARE that shape; the TOOLS line and non-interactive
 note come from the kit. The connector reports facts only. The state engine
 and the orchestrator make every correctness-critical decision: what is
 already acknowledged, whether a fix merged, when a cursor moves. The
-connector never advances a cursor, never acks, and never takes any action
-the source's config did not approve.
+connector does not advance a cursor, ack, or take any action the source's
+config did not approve, because those decisions belong to them.
 
 ```
 ROLE: GitHub Issues extraction connector for one configured feedback source
@@ -79,6 +79,6 @@ The `github` tool command exposes reads (`search_issues`, `search_prs`) but
 no label-write op. Source-side ack/close-out label writes therefore happen
 in the orchestrator's phase 2d - via `gh issue edit <number> --add-label
 <label>` where the `gh` CLI is available and the source is `approved: true`
- -  never in this connector. When neither write path exists, phase 2d records
+ -  not in this connector. When neither write path exists, phase 2d records
 `ack_deferred` and holds the cursor; nothing is lost, the ack happens on a
 later run when a write path or approval exists.

@@ -1,6 +1,6 @@
 ---
 name: armada
-description: 'Organizational deployment status and router for the atlas fleet. Reports what is configured (branding, active departments, connectors) and routes to the skill that fixes what is missing. Setup itself lives in armada-brand (branding, run first), armada-department (activate a department), and armada-connect (vendor connectors). Enterprise mode (the org MCP gateway) lives in armada-enterprise.'
+description: 'Organizational deployment status and router for the atlas fleet. Reports what is configured (branding, active departments, connectors) and routes to the skill that fixes what is missing. Setup itself lives in armada-brand (branding, run first), armada-department (activate a department), and armada-connect (vendor connectors). Enterprise mode (the org MCP gateway) lives in armada-enterprise. Use when checking an org''s atlas deployment state or finding the right armada setup skill.'
 when_to_use: checking an org's atlas deployment state, or finding the right armada setup command
 allowed-tools: Read, Glob, Grep, Bash
 argument-hint: '[blank for status]'

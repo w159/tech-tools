@@ -39,7 +39,7 @@ Inputs to read from `$ARGUMENTS`: the specific objective (for example, enforce a
 ## Requirements
 - Idempotency: detect current state before changing anything, and report explicitly whether it modified a setting or found the system already compliant.
 - Error handling: robust paths for missing keys, access denied, and unexpected current values. Exit with a clear exit code and a logged reason for every outcome.
-- Safety: no destructive change without first capturing the before-state in the script's output. Never silently overwrite.
+- Safety: no destructive change without first capturing the before-state in the script's output. Report every overwrite in the output, so each change can be traced and rolled back.
 - Documentation: section-divider comments per logical block; comments explain the why (intent), not the what.
 - Structure: CHECK then SET then VERIFY. Exit 0 for compliant or successfully remediated; nonzero for failure.
 

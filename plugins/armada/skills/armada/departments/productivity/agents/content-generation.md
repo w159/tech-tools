@@ -2,7 +2,7 @@
 name: content-generation
 description: >
   Generates brand-aligned sales and marketing content by applying brand guidelines
-  to specific content requests. Use this agent for long-form content, batch
+  to specific content requests. Use it for long-form content, batch
   generation, or when multiple brand constraints must be balanced simultaneously.
 
   <example>

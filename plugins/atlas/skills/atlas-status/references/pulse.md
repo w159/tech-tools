@@ -20,7 +20,7 @@ Queries the product's real telemetry sources for a time window and produces a co
 ## Hard rules (non-negotiable)
 
 1. **Zero telemetry = plain statement, hard stop.** If discovery (Phase 1) finds no analytics, tracing, or payments wiring of any kind, say so plainly in one short message - "this project has no telemetry sources wired; a pulse would be fabricated numbers, so I stopped" - name what WOULD qualify (an SDK dependency, an env var, a track() call), and stop. No report file. No interview. No estimates or "approximate" numbers. Ever.
-2. **Read-only, everywhere.** The skill never mutates the product, its database, or any external system. Every source query is read-only; a tool offering write modes is not used; a database source must be a verified read-only connection - refuse read-write credentials under any framing. The skill's only writes are the config artifact (Phase 1), the report file, and evidence files.
+2. **Read-only, everywhere.** The skill reads the product, its database, and external systems, and changes none of them. Every source query is read-only; a tool offering write modes is not used; a database source must be a verified read-only connection - refuse read-write credentials under any framing. The skill's only writes are the config artifact (Phase 1), the report file, and evidence files.
 3. **No PII in saved reports or evidence summaries.** No user emails, account IDs, message content, or request bodies in anything written to disk.
 4. **Read it like a founder.** No hardcoded thresholds, no default good/bad labels, no alerting. Present the numbers; let the reader judge. If a section is thin, leave it thin - never pad to fill the template.
 5. **Single page.** Target 30-40 lines. If the report is getting long, cut.
@@ -42,7 +42,7 @@ Dispatch **one** `atlas:explorer` (read-only) per the dispatch shape in `${CLAUD
 
 - **Zero sources found** -> HARD STOP per hard rule 1. State it plainly and end.
 - **Sources found, event names extractable** -> derive primary/value/completion candidates from actual `track()` callsites and confirm them with the user in one message before querying.
-- **Sources found, events genuinely undiscoverable** (SDK wired, no named events visible) -> run the interview in `references/pulse/interview.md` (at most one pushback round per question), then persist the answers to `.atlas/memory/product-pulse-config.md` per `references/pulse/config.md`. Never invent an event name that no callsite or user statement supports.
+- **Sources found, events genuinely undiscoverable** (SDK wired, no named events visible) -> run the interview in `references/pulse/interview.md` (at most one pushback round per question), then persist the answers to `.atlas/memory/product-pulse-config.md` per `references/pulse/config.md`. Use only event names that a callsite or a user statement supports, because an invented name produces fabricated numbers.
 
 ### Phase 2 - Run the pulse
 

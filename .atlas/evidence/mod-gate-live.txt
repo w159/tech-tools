@@ -1,0 +1,5 @@
+PASS modules-exist: 1 module(s): ../mod/register.ts
+PASS smoke bundle register.ts: bun build exit 0, 627695 bytes
+PASS smoke load+render register.ts: {"handlers":29,"rows":5,"first":"◆ ATLAS  ◒ working 0:42 ▌ todo ▰▰▰▱▱▱▱▱▱▱ 1/4 ✗1 ▌ ◒ 1 running · ✗1"}
+PASS live claude plugin test: 1 probe(s),  2 pass |  0 fail | Ran 2 tests across 1 file. [1.32s]
+mod gate: PASS (offline checks are smoke only; 4 pass, 0 fail, 0 skip)

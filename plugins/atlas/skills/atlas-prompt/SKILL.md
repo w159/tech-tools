@@ -34,7 +34,7 @@ keep the user's name and say it was not found.
 ## 3. Ask only what you cannot infer
 
 If the goal, the scope or the standard of done is ambiguous and a wrong guess would change the result,
-ask one round of at most three questions with AskUserQuestion, options first, your pick marked.
+ask one round of at most three questions with AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn), options first, your pick marked.
 Otherwise state the assumption in the prompt, labelled as an assumption and never as one of the
 user's limits, and move on. Never a second round; stop there.
 

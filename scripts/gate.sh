@@ -111,6 +111,7 @@ finish() { # wait for every bg step, print results in start order, exit non-zero
 }
 
 versions() { "$PY" scripts/check_versions.py; }
+prompt_lessons() { "$PY" scripts/check_prompt_lessons.py; }
 root_pytest() { "$PY" -m pytest -q -p no:cacheprovider scripts plugins/armada/tests plugins/programmer/tests; }
 atlas_run() { python3 "$ATLAS/scripts/atlas_test.py" run "$@"; }
 leftover_pytest() {
@@ -236,8 +237,11 @@ if [ "$mode" = commit ]; then
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
   [ "${#staged[@]}" -gt 0 ] || finish
 
-  atlas_paths=() root_hit=0 omp=0 mod=0 colony=0 bscripts=0 telemetry=0
+  atlas_paths=() root_hit=0 omp=0 mod=0 colony=0 bscripts=0 telemetry=0 prompts=0
   for f in "${staged[@]}"; do
+    case "$f" in
+      plugins/*.md | scripts/check_prompt_lessons.py) prompts=1 ;;
+    esac
     case "$f" in
       "$ATLAS"/*) atlas_paths+=("$f") ;;
     esac
@@ -257,6 +261,7 @@ if [ "$mode" = commit ]; then
     bg atlas-py py_fast < "$OUT/sel"
   fi
   [ "$root_hit" -eq 0 ] || bg root-pytest root_pytest
+  [ "$prompts" -eq 0 ] || bg prompt-lessons prompt_lessons
   [ "$omp" -eq 0 ] || bg bun-omp bun_fast omp
   [ "$mod" -eq 0 ] || bg bun-mod bun_fast mod
   [ "$colony" -eq 0 ] || bg bun-colony bun_fast colony
@@ -275,6 +280,7 @@ if [ "$mode" = push ]; then
   bg root-pytest root_pytest
   bg leftover-pytest leftover_pytest
   bg versions versions
+  bg prompt-lessons prompt_lessons
   bg attribution attribution
   bg telemetry-node node_test
   bg mod-gate-live mod_gate
@@ -283,6 +289,7 @@ fi
 
 # full: cheapest first, every file, nothing skipped
 step versions versions
+step prompt-lessons prompt_lessons
 step attribution attribution
 step root-pytest root_pytest
 step telemetry-node node_test

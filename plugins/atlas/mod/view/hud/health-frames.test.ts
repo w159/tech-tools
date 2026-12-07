@@ -421,13 +421,13 @@ describe('Y1d: the narrow idle health strip', () => {
     expect(strip(idle)[1]!.find((x) => x.t === 'gates ')!.fg).toBe(k.dim);
   });
 
-  test('a run of an earlier session and the earlier context are labelled prev; a first-ever session says `no runs yet`', () => {
+  test('a run of an earlier session and the earlier context are labelled prev; a first-ever session says `ready`, not a placeholder', () => {
     const prev = rowsText(strip(health({ ctxPct: undefined, hist: { runs: [{ secs: 5, ok: true, tools: 2, at: 1 }], minutes: [], ctx: { at: 1, pcts: [9] } }, pulse: { events: [], ctx: [], runs: [] } })));
     expect(prev[0]).toContain('prev run 0:05 ok · 1 run');
     expect(prev[0]).not.toContain('med'); // Z2: one run is not a median
     expect(prev[1]).toContain('ctx 9% prev');
     const first = rowsText(strip(health()));
-    expect(first[0]).toContain('◌ idle · no runs yet');
+    expect(first[0]).toContain('◌ idle · ready');
     expect(first[0]).not.toMatch(/\d+ runs?/);
     expect(first[1]).toContain('gates 4 armed');
     expect(first[1]).toContain('hooks 6 armed');

@@ -1,6 +1,6 @@
 ---
 name: pandadoc-templates
-description: Browse the PandaDoc template library, find the right template for a document type, and use template fields and tokens to create new documents, including MSP templates for MSAs, SOWs, proposals, quotes, and contracts.
+description: Browse the PandaDoc template library, find the right template for a document type, and use template fields and tokens to create new documents, including MSP templates for MSAs, SOWs, proposals, quotes, and contracts. Use when picking or filling a PandaDoc template.
 when_to_use:
   - Browsing the PandaDoc template library and finding a template by document type
   - Understanding template fields, tokens, and blueprints

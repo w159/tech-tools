@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'claude-code/testing';
 import { contrast, exactIndex, fitHex, hexTo256, hostTo256, NEED, PALETTES, paintAnsi, preImage, runHex, stable256, surfaceHex, xtermHex, type ThemeName, type Token } from './atlas-ui';
 
-const BOUND_MS = 100;
+const BOUND_MS = 500; // the gate runs suites in parallel; 500 ms is still 12x under the uncached ~6000 ms, so a lost cache still fails
 
 const rgb = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const dist2 = (a: string, b: string): number => rgb(a).reduce((n, v, i) => n + (v - rgb(b)[i]!) ** 2, 0);

@@ -28,7 +28,7 @@ corresponding phase. Do not substitute remembered tool names for them:**
 
 `$ARGUMENTS` is a scheme name, or `current` (default) for the default/last-used scheme.
 An empty argument behaves as `current`. Scope for phase 2 (which screens/flows to
-exercise) comes from the user's request and the changed iOS surface, never invented here.
+exercise) comes only from the user's request and the changed iOS surface.
 
 ## Availability gate (before any other step)
 
@@ -41,8 +41,8 @@ uname -s && xcodebuild -version && xcrun simctl help >/dev/null 2>&1 && echo SIM
 If the host is not Darwin, or `xcodebuild`/`xcrun simctl` are missing or error (including
 the "command line tools are not installed" prompt), STOP. Report exactly what is missing
 with the failing command output, and state the fix (install Xcode / `xcode-select --install`)
-as a setup blocker. Never degrade to "assuming it would pass". Testing never authorizes
-installing the toolchain for the user.
+as a setup blocker. Do not report "assuming it would pass", because no test ran. Ask the user
+before installing the toolchain; a test request does not authorize it.
 
 ## What this skill owns vs. delegates
 
@@ -64,13 +64,13 @@ installing the toolchain for the user.
 
 ## Boundaries
 
-This skill tests and reports. It never edits app source. Diagnosis and a user-approved fix
+This skill tests and reports; it does not edit app source. Diagnosis and a user-approved fix
 belong to `atlas-debug`, invoked with the failure evidence; only an applied fix triggers a
 rebuild + retest, and the replacement status is derived from that completed retest's evidence.
 This skill has no commit/push/PR authority: it writes evidence under `.atlas/evidence/` and,
 at most, appends a dated entry under `docs/` (CHANGELOG line + lessons) per the docs SSOT
-(`${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/docs-ssot.md`). It never touches git remote
-state.
+(`${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/docs-ssot.md`). It leaves git remote
+state unchanged.
 
 ## Hard rules
 

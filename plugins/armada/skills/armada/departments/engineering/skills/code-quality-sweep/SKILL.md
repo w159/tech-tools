@@ -7,7 +7,7 @@ allowed-tools: Read, Glob, Grep, Bash
 
 # Code Quality Sweep
 
-Drive the `fallow` skill over a JavaScript or TypeScript repo and turn its raw static-layer output into a single ranked findings list that the existing `code-review` and `tech-debt` skills can consume. This skill is read-only. It never edits, deletes, or commits.
+Drive the `fallow` skill over a JavaScript or TypeScript repo and turn its raw static-layer output into a single ranked findings list that the existing `code-review` and `tech-debt` skills can consume. This skill is read-only.
 
 ## Pipeline
 
@@ -32,7 +32,7 @@ Close with a one-paragraph summary: total findings by category, the top three to
 
 ## Rules and Guardrails
 
-- Read-only and advisory. This skill never edits files, never deletes, never commits, and never runs build or install commands.
+- Read-only and advisory: report findings and leave every change to the user. Do not edit files, delete, commit, or run build or install commands.
 - Ground every finding in fallow output. Do not invent metrics, file paths, or severities that fallow did not report.
 - If fallow reports nothing for a category, say so explicitly rather than padding the list.
 - If the target is not JavaScript or TypeScript, stop and tell the user fallow does not cover it; do not fabricate a sweep.

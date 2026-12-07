@@ -187,7 +187,8 @@ describe('11: the team tab has no orphan time axis when nothing ran', () => {
     const lead = { name: 'lead', state: 'waiting', detail: '', secs: 0 } as never;
     const t = body(world(57, { lead, workers: [], mates: [] }, 'team'));
     expect(t.join('\n')).not.toMatch(/^\s*\d+:\d\d\s+\d+:\d\d\s*$/m);
-    expect(t.join('\n')).toMatch(/no agents/);
+    expect(t.join('\n')).toMatch(/^\s*TEAM\s+idle\s*$/m);
+    expect(t.join('\n')).not.toMatch(/no agents/);
     expect(t.join('\n')).not.toContain('0 running');
   });
 });

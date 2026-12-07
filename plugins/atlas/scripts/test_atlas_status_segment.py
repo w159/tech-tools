@@ -139,6 +139,31 @@ class StatusSegment(unittest.TestCase):
         print("cached segment() %.2f ms" % ms)
         self.assertLess(ms, 50)
 
+    def _line(self, quality):
+        root, home = build(self.tmp)
+        if quality is not None:
+            mem = Path(root, ".atlas", "memory")
+            mem.mkdir(parents=True)
+            (mem / "quality.json").write_text(
+                quality if isinstance(quality, str) else json.dumps(quality))
+        return seg_mod.render_text(seg_mod.segment(root, NOW, home=home), color=False)
+
+    def test_quality_absent(self):
+        self.assertNotIn("quality", self._line(None))
+
+    def test_quality_single_row_no_delta(self):
+        line = self._line({"runs": [{"score": 100}]})
+        self.assertIn("quality 100 ·", line)
+        self.assertNotIn("(", line.split("quality")[1].split("·")[0])
+
+    def test_quality_delta_skips_null_rows(self):
+        line = self._line({"runs": [{"score": 80}, {"score": None}, {"score": 90}]})
+        print(line)
+        self.assertIn("verified 4m · quality 90 (+10) · scoring ok", line)
+
+    def test_quality_corrupt(self):
+        self.assertNotIn("quality", self._line("{not json"))
+
     def test_cold_call_under_50ms(self):
         root, home = build(self.tmp)
         t = time.perf_counter()

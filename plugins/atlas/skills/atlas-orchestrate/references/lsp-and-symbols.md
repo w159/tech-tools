@@ -1,6 +1,6 @@
 # LSP & Symbol Intelligence
 
-The single biggest token lever in a long run is **never reading a file you can query**. A
+The single biggest token lever in a long run is **querying a file instead of reading it**. A
 language server (or lean-ctx's shaped reads) answers "where is this defined / who calls it /
 what's the signature / does this edit type-check" with one structured call that replaces 3-10
 full-file reads - and the bytes never enter context. This is law 1 (protect your context) made

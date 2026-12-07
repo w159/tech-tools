@@ -2,7 +2,7 @@
 name: spanning-api-patterns
 when_to_use: "When working with the Spanning Cloud Backup REST API  -  auth, user/license queries, backup status, restore operations, audit retrieval"
 description: >
-  Use this skill when integrating with Spanning Cloud Backup. Covers admin email + API
+  Use when integrating with Spanning Cloud Backup. Covers admin email + API
   token auth, the per-platform endpoint surface (M365, Google Workspace, Salesforce),
   user/license model, backup status queries, restore operations, and audit logs.
 allowed-tools: Read, Glob, Grep, Bash, mcp__spanning__*

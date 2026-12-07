@@ -77,7 +77,7 @@ For `js_ts` projects, `discover_capabilities.py` recommends:
 - `claude mcp add fallow -- fallow-mcp`
 - `/plugin marketplace add fallow-rs/fallow-skills` then install the skill pack
 
-Confirm each install with the user. Never install silently.
+Confirm each install with the user before you run it.
 
 ## Relation to atlas gates
 

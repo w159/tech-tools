@@ -1,12 +1,12 @@
 # Event interview (only when discovery cannot name the events)
 
-Required read when Phase 1 finds wired sources but no extractable event names. Runs in the main context (this skill can talk to the user; dispatched subagents never do). Ask one question at a time, using the host's blocking question tool when available, numbered options in chat otherwise. Never silently skip a question.
+Required read when Phase 1 finds wired sources but no extractable event names. Runs in the main context (this skill can talk to the user; dispatched subagents never do). Ask one question at a time, using the host's blocking question tool when available, numbered options in chat otherwise. Ask every question, or tell the user which one you skip and why.
 
 ## Overall rules
 
 1. **Push back, but don't spiral.** One pushback round per question. If the second answer is still unusable, capture it, flag `needs-review` in the config artifact, move on.
 2. **Capture names verbatim.** Use the terms the user actually uses; the literal event string must be repeatable later.
-3. **Never ask for credentials.** Tools and query shapes only. Keys live in the user's environment.
+3. **Never ask for credentials,** because keys stay in the user's environment. Ask only for tools and query shapes.
 4. **Every proposed event faces five plain-English checks** - do not use the acronym with the user: *specific* (a named event, not a category - `message_sent` passes, "engagement" does not); *measurable* (point to the tool and query that returns a number); *actionable* (if it moved, the team knows what to do); *relevant* (ties to what the product is for); *timely* (reads cleanly in the pulse window). When an answer fails one, name it: "if that number swings, what do we do? Is there a tighter signal that would drive a decision?"
 
 ## Q1 - Primary engagement event
@@ -41,7 +41,7 @@ Anti-patterns and pushback:
 
 If two discovered sources can answer the same signal (e.g. PostHog and a read-only DB replica both see search events): "Both can cover this - which is the source of truth? The pulse queries one per signal so numbers stay consistent." Record the canonical source in the config prose; the other stays available for ad-hoc work only.
 
-If the user says a metric they care about is **not instrumented**: offer exactly two off-ramps - *defer* (add to `pending_metrics`; renders `no data` until wired) or *exclude* (add to `excluded_metrics`; omitted). Every named-but-uninstrumented metric lands in exactly one. Never silently skip.
+If the user says a metric they care about is **not instrumented**: offer exactly two off-ramps - *defer* (add to `pending_metrics`; renders `no data` until wired) or *exclude* (add to `excluded_metrics`; omitted). Every named-but-uninstrumented metric lands in exactly one.
 
 ## Q5 - Quality scoring (AI products only, opt-in)
 

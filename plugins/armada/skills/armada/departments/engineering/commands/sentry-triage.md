@@ -48,7 +48,7 @@ If no scope is given, resolve the default org and project through discovery and 
 
 ## Rules
 
-- Read-only. Never call `update_issue`. update_issue is VISIBLE-TO-OTHERS: it mutates team-visible Sentry state, so this command only proposes status changes for a human to apply.
+- Read-only. Never call `update_issue`, because it is VISIBLE-TO-OTHERS: it mutates team-visible Sentry state, so this command only proposes status changes for a human to apply.
 - Always report the org slug, project slug, and time window so the ranking is reproducible.
 - Do not fabricate event or user counts; if `search_events` returns nothing for an issue, report "no events in window".
 - See the **sentry-issue-triage** skill for the full scoring method and the **sentry-api-patterns** skill for query syntax.

@@ -30,4 +30,4 @@ A day plan with Overdue, Due Today, Due This Week, Later, and Blocked sections, 
 
 - Read-only. Do not call any Asana write tool.
 - VISIBLE-TO-OTHERS: if the user asks to reassign, reschedule, or comment, restate the exact change and require explicit confirmation before `asana_update_task` or `asana_create_task_story`.
-- Compute overdue and due-today against the actual current date. Never invent due dates, projects, or blocking relationships.
+- Compute overdue and due-today against the actual current date. Use only the due dates, projects, and blocking relationships that Asana returns.

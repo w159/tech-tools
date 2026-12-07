@@ -166,7 +166,7 @@ applies whenever Atlas is enabled.
 short:
 
 - The loop is research, document, implement, verify, report, in that order.
-- APIs are looked up (Context7, Microsoft Learn) before they are used, never
+- APIs are looked up (Context7, Microsoft Learn) before they are used, not
   rebuilt from memory.
 - A claim without evidence is marked `[unverified]` with the command that
   would test it.
@@ -174,7 +174,101 @@ short:
   strategy means changing strategy.
 - A blocked task stops with a fixed `BLOCKED: / Tried: / Need:` block. A
   dispatched worker uses the fixed report container instead.
+- A check counts only when it exercises the change; a syntax-only check or one
+  that failed to start does not. Versions, prices and limits are looked up, not
+  recalled.
+- When the asked work is done and its checks pass, the model stops: no extra
+  features, tests or review rounds that were not asked for.
 - Prose is U.S.-keyboard ASCII with no promotional language.
+
+Since 17.45.0 every skill, agent and reference follows the current Claude
+prompting guides: a hard rule keeps "never" with its reason in the same sentence,
+other rules state the condition or the ask, and no rule uses ALL-CAPS emphasis.
+`scripts/check_prompt_lessons.py` (run by `scripts/gate.sh`) fails on a
+regression; see
+[2026-11-30_atlas-armada-prompting-lessons.md](../../docs/audits/2026-11-30_atlas-armada-prompting-lessons.md).
+
+### Run quality loop (17.49.0)
+
+Atlas measures every prompt's work from the session transcript and the git
+working tree, with no model call (`scripts/atlas_quality.py`):
+
+- **Score** 0-100 per prompt: minus 40 for changed code with no test run, minus
+  40 for a red final run, minus 10 per earlier red run and per gate block,
+  minus 30 when the ratchet fired. Code changed through Edit, Write or Bash
+  (`sed -i`, `printf >>`) all counts.
+- **Ratchet**: the passing-test count per test command only rises. A Stop that
+  ends with fewer passing tests than the accepted baseline is blocked with
+  contract rule `t`; `atlas_quality.py rebaseline --root .` accepts an
+  intended drop.
+- **Feed**: the next prompt gets at most 600 characters of measured facts
+  (tests that failed recently with their error line, code left untested and
+  the test command, the baseline). A clean history adds nothing.
+- **Visible**: the Stop prints `atlas quality: this run 90/100 (+30 vs last
+  run) | ...`; the status line shows `quality 90 (+30)`;
+  `atlas_quality.py report --root .` prints the trend.
+
+Store: `.atlas/memory/quality.json`. Off: `ATLAS_QUALITY=off`. Design:
+`docs/architecture/quality-loop.md`.
+
+### Global Claude settings check (17.48.0)
+
+Atlas expects some tools to be denied and some features to be off in your
+global Claude Code settings (`~/.claude/settings.json`, or
+`$CLAUDE_CONFIG_DIR/settings.json`). `contracts/claude-global-settings.json`
+lists them; edit that file to change what Atlas enforces.
+
+- `permissions.deny`: EnterPlanMode, ExitPlanMode, DesignSync, NotebookEdit,
+  SendMessage, PushNotification, RemoteTrigger, ReportFindings, ScheduleWakeup,
+  AskUserQuestion, CronCreate, CronDelete, CronList.
+- Flags set to `true`: disableBundledSkills, disableWorkflows,
+  disableRemoteControl, disableClaudeAiConnectors, disableArtifact
+  (documented as deprecated in favour of `enableArtifact`).
+
+`python3 scripts/atlas_claude_settings.py check` exits 0 when the settings match,
+1 on drift and 2 on an error. `ensure` merges: it appends missing list entries,
+sets the flags, keeps every other key and its order, writes a timestamped backup
+first, writes atomically (through symlinks), refuses invalid JSON and is
+idempotent; `--dry-run` shows the change without writing. `atlas_doctor.py --fix`
+(and `/atlas:atlas-setup` repair `--fix`) runs `ensure`; the doctor shows a
+`claude-settings` row. SessionStart reports drift only; `ATLAS_CLAUDE_SETTINGS=off`
+silences it.
+
+When a tool is denied, skills use a fallback: AskUserQuestion denied puts
+`DECISION NEEDED:` at the top of the reply and ends the turn; ScheduleWakeup or
+Cron denied (or no `/loop`) means iterating in the turn or handing you the
+`/loop` line; disableWorkflows means a tmux team (`spawn-team`); SendMessage
+denied means a board note plus the final report.
+
+### The contract as a guardrail loop (17.47.0)
+
+The Stop gate's rules live in one table, `rules` in
+`contracts/operating-contract.json`: one entry per gate letter with its name,
+gates-tab label, one-line fix, the hook that checks it earlier (if any) and a
+short lesson. The gate and the gates tab read that table; a contract test fails
+when the gate can emit a letter the table does not declare.
+
+The loop has three parts:
+
+- Guardrail: the Stop gate still checks every rule on every stop. A block sends
+  the fix back to the model, the loop cap (`ATLAS_GATE_BLOCK_LOOP`) bounds the
+  retries, and a question to the user yields.
+- Accepted-state ledger: when a Stop is allowed, the gate records the working
+  tree it accepted (`.atlas/.run/dirty-snapshot-<session>.accepted.json`). The next prompt's
+  delegation check (m) compares against that, so code the gate already accepted
+  is not blocked again on a later prompt. New edits still block.
+- Learning: a block records its letters in `.atlas/memory/lessons.json`
+  (`kind: contract`). A rule that blocked in this session, or in 2 or more
+  sessions, is injected at the next prompt as a before-you-act reminder: at
+  most 3 rules and 520 characters, nothing when no rule has blocked. A shown
+  rule that does not block again counts a win; after 5 wins it graduates and
+  stops being injected, and it comes back if it blocks again. The terminal
+  shows one line the first time a reminder is sent and when a rule graduates.
+
+`python3 scripts/atlas_lessons.py contract` prints the table (rule, blocks,
+sessions, wins, repeats, status). `ATLAS_CONTRACT_LEARN=off` turns the learning
+part off. Design and measurements:
+[2026-12-01_atlas-17.47.0-contract-guardrail-loop.md](../../docs/audits/2026-12-01_atlas-17.47.0-contract-guardrail-loop.md).
 
 The contract ships neutral. Put your stack, brand tokens and compliance rules in
 your project `CLAUDE.md` or `AGENTS.md`; the skills follow them.
@@ -196,6 +290,11 @@ blocks, it names the letters:
 | i      | open todos                                       | r      | `done` header while work is open           |
 |        |                                                  | s      | 2+ in-process working dispatches in a run, no tmux team or crew (with tmux on PATH the tripwire routes each one) |
 |        |                                                  | v      | done claim contradicted by this turn's tool results (records findings by default; blocks only with `ATLAS_DONE_CLAIM=block`) |
+
+(h) and (q) look only at this run's ROADMAP items and worker branches. A reply that
+ends in a question to the user, or carries a `DECISION NEEDED:` line, yields instead of
+being blocked on h, i, j or q. The (h) fix is `scripts/atlas_roadmap.py reconcile`, which
+moves done ROADMAP items to the CHANGELOG.
 
 The gate checks the work itself before it asks for paperwork. When (a), (b),
 (g), (k), (m) or (o) would block, it re-runs the session's last plain test
@@ -369,6 +468,17 @@ tmux attach -t atlas-<run>          # watch: one window per worker, plus the cha
 - Workers are lean: their own session id, no MCP servers, project settings
   only, tools `Bash,Edit`, a short system prompt. The lead's context gets one
   JSON summary (tokens, cost, wall time, gate refusals, channel counts).
+- Crews learn from their own failures (17.44.0, `scripts/atlas_lessons.py`).
+  A failure that a check printed (worker `irc check` or the global check) is
+  parsed into a lesson with no model call; the next run's workers whose files
+  or tests match get those lessons in their prompt (untrusted notes, at most
+  1,600 chars, nothing when none match), and the checks score each one after
+  the verdict. The lead sees only counts. Store:
+  `.atlas/memory/lessons.json`; `atlas_lessons.py list|forget`; off with
+  `ATLAS_CREW_LEARN=off`. On a fixture with hidden convention tests, runs with
+  lessons used 74% fewer worker tokens (n=8, all green) than runs without (n=6,
+  2 green), with no overlap. One fixture, one model: see
+  [2026-11-25_atlas-17.44.0-crew-lesson-loop.md](../../docs/audits/2026-11-25_atlas-17.44.0-crew-lesson-loop.md).
 
 Latest measured figures (Atlas 17.21.0, n=3 per cell, claude-sonnet-5-5 at effort medium on the same
 harness, 4 CPUs, spec-driven module fixtures with 434 and 869 tests, every run green). Percentages are of

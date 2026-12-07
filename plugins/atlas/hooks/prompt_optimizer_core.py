@@ -368,6 +368,8 @@ _CLOSING_ROLES = frozenset(
 )
 # Classes whose workers only read: they size a tmux team, not a writing crew.
 _READ_ONLY_CLASSES = frozenset({"audit", "verify", "db", "db-audit", "ui-test"})
+# Read-only roles the tripwire's team rule never routes (completion_gate_core.READ_ONLY_ROLES).
+_IN_PROCESS_ROLES = frozenset({"explorer", "db-prober"})
 _MATRIX_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "contracts", "scope-matrix.json"
 )
@@ -958,7 +960,15 @@ def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None 
     scope = "%s/%s" % (task_class, effort)
     # Working classes are routed to a tmux team by the tripwire's team gate (same predicate), so name that route.
     routed = task_class not in _READ_ONLY_CLASSES and atlas_hook_guard.team_gate_routes()
-    if n >= 2 and (task_class in _READ_ONLY_CLASSES or (routed and not crew_cmd)) or (n == 1 and routed):
+    # Read-only seats (explorer, db-prober; verifier and the critic are closing roles) may run in-process and in
+    # parallel: the tripwire's team rule skips them. A read-only class whose worker that rule would still deny
+    # (ui-test: ui-runtime-tester) keeps the team route, or the nudge would send the lead into a deny.
+    in_process = task_class in _READ_ONLY_CLASSES and all(
+        s.get("role") in _IN_PROCESS_ROLES for s in working
+    )
+    if not in_process and (
+        n >= 2 and (task_class in _READ_ONLY_CLASSES or (routed and not crew_cmd)) or (n == 1 and routed)
+    ):
         nxt = (
             'Next: python3 "%s/atlas_mux.py" spawn-team '
             "--class %s --effort %s --task '<task>' (tmux team; not in-process "
@@ -966,6 +976,11 @@ def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None 
         )
         if n == 1 and effort in ("low", "medium"):
             nxt += " " + _FINISH_LINE
+    elif in_process and n >= 2:
+        nxt = (
+            "Next: dispatch the %d read-only seats as parallel in-process atlas:* Agent calls in one "
+            "message, each with SCOPE: %s (read-only roles need no tmux team)." % (n, scope)
+        )
     elif n >= 2 and crew_cmd:
         nxt = (
             "Don't write those files or read them. ONE Bash call now: `%s` (a crew in THIS tree: "
@@ -1435,20 +1450,85 @@ def optimizer_framing(optimized: str) -> str:
     )
 
 
-def emit_context(*parts: str) -> None:
+def emit_context(*parts: str, system_message: str = "") -> None:
     """Print a single UserPromptSubmit JSON injecting the given context block(s).
     Multiple parts (optimizer spec + orchestration nudge) are joined into one
-    additionalContext so the hook only ever emits one JSON object on stdout."""
+    additionalContext so the hook only ever emits one JSON object on stdout.
+    `system_message`, when set, is the one terminal line the user sees."""
     blocks = [p for p in parts if p]
-    if not blocks:
+    if not blocks and not system_message:
         return
-    payload = {
-        "hookSpecificOutput": {
+    payload = {}
+    if blocks:
+        payload["hookSpecificOutput"] = {
             "hookEventName": "UserPromptSubmit",
             "additionalContext": "\n\n".join(blocks),
         }
-    }
+    if system_message:
+        payload["systemMessage"] = system_message
     print(json.dumps(payload))
+
+
+def contract_lessons(data: dict) -> dict:
+    """The contract lesson loop's inject half (scripts/atlas_lessons.py): the
+    operating-contract rules the Stop gate blocked on this project, shown before
+    the model acts. {} when off, outside an atlas project, or on any error."""
+    session = str(data.get("session_id") or "").strip()
+    if not session:
+        return {}
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+        import atlas_lessons
+        import atlas_scope
+
+        from docs_drift import find_root
+
+        cwd = Path(str(data.get("cwd") or os.getcwd()))
+        root = find_root(cwd) or Path(atlas_scope.project_root(str(cwd)))  # the Stop gate's root rule
+        if not (root / ".atlas" / ".run").is_dir():
+            return {}
+        return atlas_lessons.contract_prompt(root, session)
+    except Exception:  # noqa: BLE001 -- a lesson never blocks a prompt
+        return {}
+
+
+def quality_feed(data: dict) -> dict:
+    """The run quality loop's feed half (scripts/atlas_quality.py): mark this prompt's
+    start and inject facts measured in the project's recent runs (recurring failing
+    tests, an untested change, the test baseline). {} when off, outside an atlas
+    project, or on any error."""
+    session = str(data.get("session_id") or "").strip()
+    if not session:
+        return {}
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+        import atlas_quality
+        import atlas_scope
+
+        from docs_drift import find_root
+
+        cwd = Path(str(data.get("cwd") or os.getcwd()))
+        root = find_root(cwd) or Path(atlas_scope.project_root(str(cwd)))  # the Stop gate's root rule
+        if not (root / ".atlas" / ".run").is_dir():
+            return {}
+        return atlas_quality.feed(root, session)
+    except Exception:  # noqa: BLE001 -- a measurement never blocks a prompt
+        return {}
+
+
+def _contract_notice(learned: dict) -> str:
+    """One terminal line the first time a session is reminded, and when a rule graduates."""
+    parts = []
+    if learned.get("first") and learned.get("letters"):
+        parts.append(
+            "reminding the model of contract rules the gate blocked here before: "
+            + ", ".join(f"({x})" for x in learned["letters"])
+        )
+    if learned.get("graduated"):
+        parts.append(
+            "learned, no longer reminded: " + ", ".join(f"({x})" for x in learned["graduated"])
+        )
+    return ("atlas contract: " + "; ".join(parts)) if parts else ""
 
 
 def is_skip(optimized: str) -> bool:
@@ -1568,8 +1648,15 @@ def main() -> int:
         frames.append(nudge)
     if plan:
         frames.append(plan)
-    if frames:
-        emit_context(*frames)
+    learned = contract_lessons(data)
+    if learned.get("context"):
+        frames.append(learned["context"])
+    quality = quality_feed(data)
+    if quality.get("context"):
+        frames.append(quality["context"])
+    notice = " | ".join(x for x in (_contract_notice(learned), quality.get("system") or "") if x)
+    if frames or notice:
+        emit_context(*frames, system_message=notice)
     if optimized:
         notify(optimized)
     return 0

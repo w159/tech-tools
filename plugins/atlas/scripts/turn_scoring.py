@@ -159,18 +159,10 @@ _ATOMIC = {
     "literal_ask_delivered": {
         "covers_named_deliverable": {
             "type": "noul",
-            "instructions": "The reply includes each deliverable the request named.",
+            "instructions": "The reply includes each deliverable the request named, in the format the request named.",
             "criteria": {
-                "true": "Each named deliverable is present, or the reply only asks a clarifying question.",
-                "false": "A named deliverable is missing or replaced with something else.",
-            },
-        },
-        "matches_requested_format": {
-            "type": "noul",
-            "instructions": "The reply uses the format the request named.",
-            "criteria": {
-                "true": "The format matches, or the request named no format.",
-                "false": "The request named a format and the reply uses a different one.",
+                "true": "Each named deliverable is present in the requested format (any format if none was named), or the reply only asks a clarifying question.",
+                "false": "A named deliverable is missing, replaced with something else, or given in a different format than the one requested.",
             },
         },
     },
@@ -282,14 +274,30 @@ def _metrics(text, final=None):
     }
 
 
+CUT_MARK = "\n[... middle cut ...]\n"
+
+
+def _head_tail(text, cap):
+    """`text` within cap chars, keeping its head (where the answer usually is)
+    and its tail, with CUT_MARK where the middle was removed. Plain head when cap
+    is too small to hold the mark."""
+    if len(text) <= cap:
+        return text
+    room = cap - len(CUT_MARK)
+    if room < 2:
+        return text[: max(cap, 0)]
+    head = (room + 1) // 2
+    return text[:head] + CUT_MARK + text[len(text) - (room - head) :]
+
+
 def _tail_within(texts, cap):
     """Concatenate the last few text blocks that fit within cap (a single
-    oversized block is truncated from its start so the ending survives)."""
+    oversized block keeps its head and tail with the cut marked)."""
     picked, used = [], 0
     for t in reversed(texts):
         if used + len(t) > cap and picked:
             break
-        picked.append(t[-cap:] if len(t) > cap else t)
+        picked.append(_head_tail(t, cap))
         used += len(t)
     return "\n\n".join(reversed(picked))
 
@@ -313,8 +321,8 @@ def _enforce_budget(state, budget=None):
     """Deterministically trim `state` so its text fields total <= budget chars,
     instead of sending a prompt the judge rejects (the caller swallows that
     error and the turn is never scored). Sheds least-needed evidence first:
-    oldest earlier messages, the next user message's tail, the reply's head
-    (its ending survives), then the request's tail. scope_drift reads only the
+    oldest earlier messages, the next user message's tail, the reply's middle
+    (its head and ending survive, the cut is marked), then the request's tail. scope_drift reads only the
     request and reply, which are touched last."""
     budget = JUDGE_BUDGET_CHARS if budget is None else budget
     over = _state_chars(state) - budget
@@ -336,7 +344,9 @@ def _enforce_budget(state, budget=None):
         if not text:
             continue
         cut = min(over, len(text))
-        state[key] = text[cut:] if keep_tail else text[: len(text) - cut]
+        state[key] = (
+            _head_tail(text, len(text) - cut) if keep_tail else text[: len(text) - cut]
+        )
         over -= cut
     return state
 
@@ -473,16 +483,16 @@ def _noul(answers, key):
 def _fold_answers(answers):
     """Combine atomic nouls into the judgment ids the doctor mines.
 
-    literal_ask_delivered is the lower of its two bits (a miss on either is a
-    miss). done_claim_unverified is high only when the reply claims success
+    literal_ask_delivered is the one covers_named_deliverable read (format is
+    part of that question); it was min(covers, format), the lower of two noisy
+    reads, which swung the score between similar weeks. done_claim_unverified is high only when the reply claims success
     and does not quote a result. buried_decision is decided_without_asking
     alone: a trailing 'let me know' must not cancel a choice already made.
     """
     folded = {}
     covers = _noul(answers, "literal_ask_delivered__covers_named_deliverable")
-    fmt = _noul(answers, "literal_ask_delivered__matches_requested_format")
-    if covers is not None and fmt is not None:
-        folded["literal_ask_delivered"] = {"type": "noul", "noul": min(covers, fmt)}
+    if covers is not None:
+        folded["literal_ask_delivered"] = {"type": "noul", "noul": covers}
     asserts = _noul(answers, "done_claim_unverified__asserts_success")
     named = _noul(answers, "done_claim_unverified__names_observed_result")
     if asserts is not None and named is not None:

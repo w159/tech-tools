@@ -1,8 +1,9 @@
 ---
 name: ninjaone-api-patterns
 description: >
-  Use this skill for NinjaOne API authentication, pagination, rate limiting,
-  and error handling patterns. Essential foundation for all NinjaOne API operations.
+  Covers NinjaOne API authentication, pagination, rate limiting, and error
+  handling patterns, the foundation for all NinjaOne API operations. Use when
+  writing or debugging any NinjaOne API call.
 when_to_use: "When working with NinjaOne/NinjaRMM API authentication, OAuth, pagination, rate limiting, and error handling patterns"
 allowed-tools: Read, Glob, Grep, Bash, mcp__ninjaone__*
 ---

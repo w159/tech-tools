@@ -37,7 +37,7 @@ Runtime / non-product paths (not edit targets for feature work unless the user e
 - **Retain and update** documentation under `docs/`. Do not delete, hollow out, or gitignore docs content as "junk," "unused," or "cleanup."
 - When behavior changes, prefer updating the relevant `docs/` pages (and plugin references under `plugins/*/references/` when those ship with the plugin).
 
-### NEVER edit the local Claude install/cache (hard rule)
+### Do not edit the local Claude install or cache (hard rule)
 
 This repository is **marketplace source code**, not a place to patch a live install.
 

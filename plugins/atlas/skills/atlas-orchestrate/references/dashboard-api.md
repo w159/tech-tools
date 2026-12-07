@@ -67,7 +67,7 @@ Every route and every method passes `Handler._guard` first. Order and failure co
 - Mutating bodies must be a JSON object, at most 4 MiB (`413 body_too_large`), else `400 invalid_json` / `400 bad_length`.
 - Error envelope for guard and v2 failures: `{"ok": false, "error": "<code>", "why": "<reason>", "do": "<next step>"}`. v2 success bodies from mutations carry `ok: true` plus `state` (refreshed counts or board) and `next` (human hint).
 - Static responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
-- Loopback bind only. GET responses never echo secret values.
+- Loopback bind only. GET responses never echo secret values, because a page or log can leak them.
 
 ## Static UI routes
 
@@ -308,10 +308,10 @@ The credential and agent-override APIs below are unchanged and still enforced by
 - **Agents editor**: pick a registered project and an agent; **Save override** and **Reset** call `POST /api/agents` (`action` `save`/`reset`). The legacy agent routes take the numeric `projects.id` from `GET /api/projects`, not the v2 root path.
 - The same routes stay callable directly (the caller must hold the token from the served page) and `/plugin config` still works.
 - `POST /api/connectors/env` body `{"updates": {"auvik_api_key": "..."}}` (userConfig keys or UPPER env keys). The connectors belong to armada, so it writes, in order: `~/.claude/settings.json` `pluginConfigs["armada@tech-tools"].options`; the armada plugin root's `.env` (found by `armada_root.py`; atlas's own root if armada is not installed); `~/.atlas/credential_marks.json` set-markers (key names and timestamps, never values).
-- Allowlist: keys from armada's plugin `userConfig` (the connectors), atlas's own `userConfig`, and `.env.example`. When reading, values saved under atlas (`atlas`, `atlas@tech-tools`) are still honored, and armada's saved value wins. GET routes report set/missing and source only, never values.
+- Allowlist: keys from armada's plugin `userConfig` (the connectors), atlas's own `userConfig`, and `.env.example`. When reading, values saved under atlas (`atlas`, `atlas@tech-tools`) are still honored, and armada's saved value wins. GET routes report set/missing and source only, not values.
 - Reload Claude Code after saving so MCP servers re-read credentials.
 - **Test** starts the connector's own entry point (`mcp/<name>/server.mjs` under node, or the vendored Python project under `uv run`) with its resolved `${user_config.*}` environment and completes an MCP `initialize` + `tools/list`. It proves the connector runs; vendor credentials are proven only by a live call to the connector's `*_status` tool.
-- Bulk export marks a set secret on its own comment line, never inline.
+- Bulk export marks a set secret on its own comment line, not inline, so the value never appears in the export.
 - Full flow and E2E matrix: `references/connector-config-flow.md`.
 - Behavior writes go to the atlas store `<ATLAS_HOME or ~/.atlas>/settings.json` and to `~/.claude/settings.json` `"env"` (where Claude hooks read); omp sessions get the store through the hook bridge. Atlas refuses to disable itself; use `claude plugin disable atlas` from a terminal.
 - Daemon isolation: `ensure`/`serve` refuse a temp env on the shared port 7421 (`temp_env_on_shared_port`); a healthy daemon on a different DB is never replaced (`port_held_by_other_db`); `stop_daemon` kills only its own pidfile pid or a same-DB listener; `session_boot` skips under a temp HOME.
@@ -320,7 +320,7 @@ The credential and agent-override APIs below are unchanged and still enforced by
 
 ## Daemon and DB pinning
 
-- The dashboard serves `ATLAS_DASHBOARD_DB` or `~/.atlas/atlas.db`, never an ambient pytest `ATLAS_DB`.
+- The dashboard serves `ATLAS_DASHBOARD_DB` or `~/.atlas/atlas.db`, not an ambient pytest `ATLAS_DB`, so a test run cannot swap the live data.
 - `ensure` restarts the daemon if health or status reports a different `db_path`.
 - It does **not** re-ingest transcripts on every request (avoids locking hooks out of the DB).
 - v2 insight routes never run `atlas_db.init` per request; missing tables degrade to empty data.

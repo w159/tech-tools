@@ -31,7 +31,7 @@ For act mode, read `${CLAUDE_SKILL_DIR}/references/act-on-finding.md` and follow
 
 Discovery-first, comprehensive audit swarm. You supply no arguments. The survey builds a knowledge graph of the codebase, aims every dimension reviewer at the hottest nodes that graph surfaces, verifies every finding adversarially, and delivers a prioritized, file:line-anchored report under docs/audits/atlas-audit-<date>/.
 
-**Elicitation:** before building the graph, if the user's ask did not fix the tier, ask ONE AskUserQuestion: audit depth - comprehensive sweep (recommended for "audit this"), hotspot-only quick pass, or a named-dimension focus (security/OWASP only, correctness only). Depth changes swarm size and wall-clock materially, so it is the user's call; which files are hot is discovery's call, never a question. Then, optionally: if the audit may be handed to compliance, an examiner, or a control-mapped report, ask ONE more AskUserQuestion - which compliance frameworks apply: FTC Safeguards, GLBA (16 CFR 314), SOC 2 CC, OWASP ASVS, any combination, or none (default). Framework selection only adds tags to the output; it never changes which findings are surfaced or verified.
+**Elicitation:** before building the graph, if the user's ask did not fix the tier, ask ONE AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn): audit depth - comprehensive sweep (recommended for "audit this"), hotspot-only quick pass, or a named-dimension focus (security/OWASP only, correctness only). Depth changes swarm size and wall-clock materially, so it is the user's call; which files are hot is discovery's call, never a question. Then, optionally: if the audit may be handed to compliance, an examiner, or a control-mapped report, ask ONE more AskUserQuestion - which compliance frameworks apply: FTC Safeguards, GLBA (16 CFR 314), SOC 2 CC, OWASP ASVS, any combination, or none (default). Framework selection only adds tags to the output; it never changes which findings are surfaced or verified.
 
 ## Zero-arg discovery
 
@@ -80,7 +80,7 @@ atlas-audit owns:
 
 CODE mode does NOT own structural or architectural duplication. That means: parallel subsystems across features doing the same structural job (two auth middlewares, two independent retry loops, two identical pipeline stages in separate features). That belongs to ARCHITECTURE mode.
 
-The boundary is symmetric by design. If a survey dimension reviewer surfaces a structural duplication finding (same pattern appearing in two separate features), the reviewer notes it as out-of-scope and excludes it from its structured return. The orchestrator writes a single line to the output referencing atlas-audit for that class of finding. The two skills never re-audit the same concern.
+The boundary is symmetric by design. If a survey dimension reviewer surfaces a structural duplication finding (same pattern appearing in two separate features), the reviewer notes it as out-of-scope and excludes it from its structured return. The orchestrator writes a single line to the output referencing atlas-audit for that class of finding. The two skills do not re-audit the same concern, so no finding is reported twice.
 
 ## Output
 
@@ -109,7 +109,7 @@ Fan-in: use lean-ctx `ctx_callgraph` call edges into the top churn files (native
 where a language server is wired, for symbol-level fan-in); fallow `get_hot_paths` stays JS/TS only (when the
 fallow MCP is present). Record the top-N as
 file:line in graph-summary.md, and runs `build_hub.py` with no graph.json (node_id null,
-file-granular hub). The audit never stalls on a missing graphify. It merges each root's hot-spot nodes into a single top-N list and reads docs/ for
+file-granular hub). A missing graphify does not stop the audit; this fallback replaces it. It merges each root's hot-spot nodes into a single top-N list and reads docs/ for
 the intended-behavior baseline. This phase completes before any dimension fans out. The orchestrator
 records the merged top-N hot spot nodes (file:line) and the docs baseline to disk before dispatching
 Phase 2.
@@ -122,11 +122,11 @@ The correctness reviewer works independently. The security reviewer composes `se
 
 ### Phase 3 - Adversarial verify (pipeline, per finding)
 
-As each dimension reviewer completes, its findings flow into a per-finding verify wave. One `atlas:verifier` per finding, dispatched via pipeline(). Each verifier re-opens the cited lines, re-runs the relevant check, and returns "verified" or "rejected" with evidence. Rejected findings are discarded immediately. The orchestrator never waits for all seven dimensions before starting verification.
+As each dimension reviewer completes, its findings flow into a per-finding verify wave. One `atlas:verifier` per finding, dispatched via pipeline(). Each verifier re-opens the cited lines, re-runs the relevant check, and returns "verified" or "rejected" with evidence. Rejected findings are discarded immediately. The orchestrator starts verification as each dimension returns, not after all seven, so verification overlaps the survey.
 
 ### Phase 4 - Synthesize and output (orchestrator only)
 
-The orchestrator collects all verified findings, assigns final severity ordering (HIGH first), writes report.md, and generates handoff prompts for accepted findings. Synthesis is never delegated. If atlas:docs-curator is available, the orchestrator dispatches it to record the audit run in docs/CHANGELOG.md and under docs/audits/; if it is not available, the orchestrator writes those entries itself. (atlas:docs-curator is the only writer of durable docs/ content when present.)
+The orchestrator collects all verified findings, assigns final severity ordering (HIGH first), writes report.md, and generates handoff prompts for accepted findings. The orchestrator does synthesis itself, because it alone holds every verified finding. If atlas:docs-curator is available, the orchestrator dispatches it to record the audit run in docs/CHANGELOG.md and under docs/audits/; if it is not available, the orchestrator writes those entries itself. (atlas:docs-curator is the only writer of durable docs/ content when present.)
 
 ## Additional references
 

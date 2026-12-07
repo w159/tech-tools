@@ -78,8 +78,7 @@ judgment, not to block payroll.
 
 ## Read-only rule
 
-The audit never proposes rate changes inline. Every anomaly is a flag
-for the HR lead. Do not include "suggested new rate" columns or
+The audit only flags anomalies and leaves rate changes to the HR lead. Do not include "suggested new rate" columns or
 "adjust to $X" language anywhere in the output.
 
 ## Edge cases

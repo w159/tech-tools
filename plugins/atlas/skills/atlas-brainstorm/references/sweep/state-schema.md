@@ -60,8 +60,8 @@ manual-recovery incident, not a silent clobber.
 ## Compatibility rule
 
 Additive-safe: unknown top-level keys, unknown fields on items or sources,
-and unknown `status` values are preserved on every write-back, never
-dropped. The status enum below is documentation, not a whitelist.
+and unknown `status` values are preserved on every write-back, so data
+from a newer writer survives. The status enum below is documentation, not a whitelist.
 
 ## Status enum
 
@@ -97,7 +97,7 @@ closed item missing one back to `fix_pending` and returns the downgraded ids.
 - `lease-release` clears only the caller's own lease; releasing another
   writer's is `LEASE-LOST`.
 - Staleness is asserted only when provable: an unparseable lease timestamp is
-  live and never stomped.
+  treated as live and is not taken over.
 - **Scope:** the state file is under gitignored `.atlas/.run/`, so the lease
   serializes overlapping sweeps *per checkout* (cron + manual in one tree).
   It is not a cross-machine mutex.
@@ -116,7 +116,7 @@ The lease decides *which writer is running the sweep*. The flock on
 `<state>.lock` decides *which process is writing the file right now*: every
 subcommand holds it across its whole load-modify-write, so concurrent
 invocations serialize regardless of lease ownership. The `.lock` file is
-ephemeral and never committed.
+ephemeral and stays out of git.
 
 ## Sensitive semantics
 

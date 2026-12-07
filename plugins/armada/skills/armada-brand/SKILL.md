@@ -1,6 +1,6 @@
 ---
 name: armada-brand
-description: 'Set up or update the organization''s branding so every agent output carries it: org name, voice and tone, colors, commit style, doc template. Writes the org and branding blocks of .atlas/org-config.yaml. Run this first, before onboarding any department.'
+description: 'Set up or update the organization''s branding so every agent output carries it: org name, voice and tone, colors, commit style, doc template. Writes the org and branding blocks of .atlas/org-config.yaml. Run this first, before onboarding any department. Use when setting up an org for the first time or changing or auditing its branding.'
 when_to_use: first-time org setup, changing org name/voice/colors/commit style, or auditing whether agent outputs are carrying org branding
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write, AskUserQuestion
 paths: [".atlas/org-config.yaml"]
@@ -14,7 +14,7 @@ so run this before `armada-department`.
 
 ## Detect before you ask
 
-Never ask for something the repo already tells you. Gather all of this in one
+Ask only for what the repo does not already tell you. Gather all of this in one
 pass, in parallel, before opening your mouth:
 
 | Fact | Where to look |
@@ -29,7 +29,7 @@ pass, in parallel, before opening your mouth:
 | doc_template | `docs/templates/*.md` |
 
 If `.atlas/org-config.yaml` already exists, load it and treat its values as the
-current state. This skill merges, it never truncates a config it did not write.
+current state. This skill merges and keeps every key it did not write, because other skills own those keys.
 
 ## Ask at most once
 
@@ -46,8 +46,8 @@ Everything else (logo path, website, colors you found, doc template) goes in
 without asking. If you detected every field, write the config and skip the
 question entirely: say what you detected and what you wrote.
 
-Never ask about departments, connectors, or compliance frameworks here. Those
-belong to `armada-department` and `armada-connect`.
+Leave departments, connectors, and compliance frameworks out of this question,
+because they belong to `armada-department` and `armada-connect`.
 
 ## Write
 

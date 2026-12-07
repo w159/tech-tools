@@ -279,7 +279,7 @@ To have the daemon run automatically on any platform, point your preferred sched
 - **Linux**: same cron entry, or a systemd user timer
 - **Any OS**: run `~/scripts/nudge.sh` manually or from a terminal multiplexer loop
 
-Nudge works without a scheduler -- `/nudge kick`, `/nudge eval`, and `/nudge status` all operate on-demand and never require a background process.
+Nudge works without a scheduler -- `/nudge kick`, `/nudge eval`, and `/nudge status` all operate on-demand and need no background process.
 
 ### `/nudge uninstall`
 

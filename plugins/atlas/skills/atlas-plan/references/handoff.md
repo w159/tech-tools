@@ -75,4 +75,4 @@ All of the following, confirmed before any handoff message:
 
 ## Boundary reminder
 
-atlas-plan ends at the artifact. It never executes units, never runs the Verification Contract itself, never commits, never pushes, never opens a PR. Execution belongs to `atlas-orchestrate`; git actions require explicit user confirmation there and are impossible here.
+atlas-plan ends at the artifact. It does not execute units, run the Verification Contract, commit, push, or open a PR. Execution belongs to `atlas-orchestrate`; git actions require explicit user confirmation there and are impossible here.

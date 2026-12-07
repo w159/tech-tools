@@ -13,12 +13,12 @@ Generate enterprise-grade, contributor-ready README.md files by analyzing every 
 
 - **Analyze first, write second** - Never summarize superficially. Understand the architecture before documenting it.
 - **Progressive disclosure** - Keep the top level scannable. Hide deep technical detail inside collapsible `<details>` sections.
-- **Link to authority** - Every external dependency gets a link to its official docs. Never invent references.
+- **Link to authority** - Every external dependency gets a link to its official docs. Never invent references, because a false link misleads the reader.
 - **Stay current** - When updating, diff against reality. Don't preserve stale docs.
 
 ## Required Sections
 
-Adapt section depth to the project's complexity, but never omit critical areas.
+Adapt section depth to the project's complexity, but cover every critical area.
 
 ### 1. Project Header
 - Project name and badges (build, coverage, license, version)

@@ -101,36 +101,36 @@ Useful for dashboards and morning briefings to understand the overall alert post
 
 | Condition | Typical Threshold | Severity |
 |-----------|-------------------|----------|
-| Disk space low | < 10% free | CRITICAL |
-| Disk space warning | < 20% free | MAJOR |
-| Memory pressure | > 90% used | MAJOR |
-| CPU sustained high | > 95% for 15 min | MODERATE |
-| SMART disk warning | Any SMART error | MAJOR |
+| Disk space low | < 10% free | `CRITICAL` |
+| Disk space warning | < 20% free | `MAJOR` |
+| Memory pressure | > 90% used | `MAJOR` |
+| CPU sustained high | > 95% for 15 min | `MODERATE` |
+| SMART disk warning | Any SMART error | `MAJOR` |
 
 ### Service Alerts
 
 | Condition | Description | Severity |
 |-----------|-------------|----------|
-| Service stopped | Critical service not running | CRITICAL |
-| Service restart loop | Multiple restarts detected | MAJOR |
-| Service degraded | Running but errors detected | MODERATE |
+| Service stopped | Critical service not running | `CRITICAL` |
+| Service restart loop | Multiple restarts detected | `MAJOR` |
+| Service degraded | Running but errors detected | `MODERATE` |
 
 ### Security Alerts
 
 | Condition | Description | Severity |
 |-----------|-------------|----------|
-| Antivirus disabled | Protection not running | CRITICAL |
-| Definitions outdated | AV definitions old | MAJOR |
-| Failed login attempts | Multiple failures | MODERATE |
-| Firewall disabled | Windows firewall off | MAJOR |
+| Antivirus disabled | Protection not running | `CRITICAL` |
+| Definitions outdated | AV definitions old | `MAJOR` |
+| Failed login attempts | Multiple failures | `MODERATE` |
+| Firewall disabled | Windows firewall off | `MAJOR` |
 
 ### Connectivity Alerts
 
 | Condition | Description | Severity |
 |-----------|-------------|----------|
-| Device offline | No agent contact | CRITICAL |
-| Intermittent connection | Frequent reconnects | MODERATE |
-| High latency | Network performance issues | MINOR |
+| Device offline | No agent contact | `CRITICAL` |
+| Intermittent connection | Frequent reconnects | `MODERATE` |
+| High latency | Network performance issues | `MINOR` |
 
 ## Webhooks for Alerts
 
@@ -181,7 +181,7 @@ DELETE /api/v2/webhook
 ### Daily Alert Review
 
 1. Query alerts across all devices
-2. Filter by severity (CRITICAL first)
+2. Filter by severity (`CRITICAL` first)
 3. Review each alert context
 4. Take action or dismiss
 5. Document resolution

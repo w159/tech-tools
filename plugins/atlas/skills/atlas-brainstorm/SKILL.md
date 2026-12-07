@@ -77,7 +77,7 @@ Then dialogue, broad to narrow, until exit criteria in the reference are met: on
 
 ## Phase 2 - Approaches
 
-Read `references/approaches.md`. Elevate to a stated model of the user's actual goal, then synthesize **2-3 concrete approaches** for satisfying the requirements - one of which MUST be non-obvious (a different decomposition, a deliberate simplification, or an inverted assumption), not three flavors of the same idea. Present alternatives before the recommendation. Deep tier runs a synthesis-confirmation question before writing; Lightweight/Standard write once no blocking question remains.
+Read `references/approaches.md`. Elevate to a stated model of the user's actual goal, then synthesize **2-3 concrete approaches** for satisfying the requirements - one of which is non-obvious (a different decomposition, a deliberate simplification, or an inverted assumption), not three flavors of the same idea. Present alternatives before the recommendation. Deep tier runs a synthesis-confirmation question before writing; Lightweight/Standard write once no blocking question remains.
 
 ## Phase 3 - Write the requirements plan
 

@@ -1,0 +1,13 @@
+versions                        0s
+prompt-lessons                  1s
+attribution                     0s
+root-pytest                    15s
+telemetry-node                  1s
+bun-omp-mod                    68s
+tsc-relative-imports            7s
+bun-colony-scripts             16s
+leftover-pytest                 2s
+atlas-py                      329s
+herdr-web-ui                    0s
+missing tool on PATH: herdr
+gate: step 'herdr-web-ui' failed (exit 1)

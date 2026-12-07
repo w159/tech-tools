@@ -28,9 +28,9 @@ allowed-tools: Read, Glob, Grep, Bash, mcp__threatlocker__*, mcp__plugin_context
 
 ## Rules
 
-- NEVER auto-approve. Output verdicts only. For each approve verdict,
-  wait for explicit per-request user confirmation before calling
-  `threatlocker_approvals_approve` (DESTRUCTIVE: creates a permanent
-  allow policy). Deny verdicts cannot be executed via API -- direct
+- Output verdicts only. For each approve verdict, wait for explicit
+  per-request user confirmation before calling
+  `threatlocker_approvals_approve`, because each approval creates a
+  permanent allow policy. Deny verdicts cannot be executed via API -- direct
   the user to the ThreatLocker Portal UI for those.
 - Always include the audit/file-history evidence summary inline.

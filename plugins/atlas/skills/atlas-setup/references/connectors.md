@@ -27,8 +27,8 @@ After any of the above: **reload Claude Code**. Full verified flow + E2E matrix:
 `../../references/connector-config-flow.md`.
 
 **Elicitation:** when the user has not named a vendor, ask ONE multiSelect of the
-twelve connectors with enabled/disabled state (detected, not guessed). Never
-collect secrets in free-text chat.
+twelve connectors with enabled/disabled state (detected, not guessed).
+Never collect secrets in free-text chat, because chat text stays in the transcript.
 
 Per-vendor keys: `vendors.md` next to this file.
 

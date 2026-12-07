@@ -6,7 +6,7 @@ Read-only. Nothing here changes cloud state.
 
 One JSON line per event on stdout, schema `mcp-gw.audit/1`: `schema`, `ts`, `request_id`, `event` (`auth_failed`, `token_issued`, `tools_listed`, `tool_call`), `actor.sub`, `actor.email`, `actor.idp`, `actor.tenant`, `client_id`, `roles`, `connector`, `tool`, `effect` (`read`, `write`, `destructive`), `decision` (`allow`, `deny`), `reason`, `outcome` (`ok`, `tool_error`, `backend_error`, `timeout`), `duration_ms`, `args_hmac`.
 
-Tool arguments, tool results and tokens are never logged. `args_hmac` is a keyed hash showing two calls had identical arguments without revealing them.
+The gateway does not log tool arguments, tool results or tokens. `args_hmac` is a keyed hash showing two calls had identical arguments without revealing them.
 
 ## Inputs
 

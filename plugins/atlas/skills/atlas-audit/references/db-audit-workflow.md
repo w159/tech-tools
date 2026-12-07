@@ -56,7 +56,7 @@ report verbatim to its file under `.audit/`, so the main context stays lean.
 Read-only PostgreSQL catalog inventory. Enumerates tables, columns, types,
 constraints, indexes, sequences, functions, and RLS flags from the live
 database via `information_schema` and catalog tables. Returns a full catalog
-snapshot with evidence (catalog query results). Never writes to the DB.
+snapshot with evidence (catalog query results). Read-only: it does not write to the DB.
 
 One agent, one mode per dispatch: name `MODE: inventory|privileges|naming` in the
 prompt and run the three in parallel as separate dispatches. Each mode has its own
@@ -67,14 +67,14 @@ return block (see `agents/db-prober.md`).
 Read-only PostgreSQL security audit of row-level security, table grants, and
 roles against least privilege. Measures who can read/write what, and where the
 runtime role has more than it needs. Returns findings with evidence (catalog
-query results). Never writes, never grants, never revokes.
+query results). Read-only: it does not write, grant or revoke.
 
 ### atlas:db-prober `MODE: naming` (role 4)
 
 Read-only audit of table and column names against the project glossary and the
 user-supplied naming-convention notes. Flags drift and mismatches (e.g. an old
-prefix that should become a new prefix). Returns findings with evidence. Never
-writes.
+prefix that should become a new prefix). Returns findings with evidence.
+Read-only: it does not write.
 
 ### atlas:explorer (role 2)
 

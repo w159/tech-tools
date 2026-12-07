@@ -192,9 +192,8 @@ these triggers fires:
   (destructive side effects, security-sensitive, irreversible).
 
 Skip it for a one-off logic error with no realistic recurrence path.
-Defense-in-depth is a response to an observed failure mode, never a
-generic code-hygiene practice, and never a default addition to a
-debug fix.
+Defense-in-depth is a response to an observed failure mode, not a
+generic code-hygiene practice or a default addition to a debug fix.
 
 When triggered, add layered hardening on top of the minimal stage 3
 fix so the bug becomes structurally harder to re-create through other
@@ -217,7 +216,7 @@ Rules:
   just repeats layer 1, the second one is noise.
 - Test each guard independently: construct a case that bypasses
   layer 1 and verify layer 2 still catches it.
-- Never leave layer 4 out when layers 1-3 apply. Layers 1-3 will
+- Add layer 4 whenever layers 1-3 apply. Layers 1-3 will
   eventually be bypassed, and the breadcrumb is what makes the next
   failure debuggable.
 
@@ -250,4 +249,4 @@ Every atlas-debug report carries gates 1-5 below; gate 6 is conditional:
    skipped, in one line.
 
 A report missing gates 1-5 is incomplete. The verifier will refuse
-it. Gate 6 is conditional and is never a default requirement.
+it. Gate 6 is conditional, not a default requirement.

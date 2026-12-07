@@ -27,7 +27,7 @@ verbatim. State plainly that anonymous usage counts are on by default and that
 `references/telemetry.md` lists every counter. Name the four ways to turn it off:
 `DO_NOT_TRACK=1`, `ATLAS_ANALYTICS=off` (environment or `~/.atlas/settings.json`), the
 "Anonymous usage counters" settings knob, and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_analytics.py" disable`.
-Then AskUserQuestion: "Keep anonymous Atlas usage counts on?" with options "Yes, keep
+Then AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn): "Keep anonymous Atlas usage counts on?" with options "Yes, keep
 them on" (default, listed first) and "No, turn them off". On yes run
 `atlas_analytics.py enable` (it records the choice and ends the first-run notice); on no run
 `atlas_analytics.py disable`; on no answer change nothing, since the default already

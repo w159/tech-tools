@@ -108,7 +108,7 @@ const emptyBox = (o: SurfaceOpts, title: string, text: string): Run[][] => [titl
 
 export function todoRows(rows: readonly TodoRow[], o: SurfaceOpts, b: BlockOpts): Run[][] {
   if (!isRich(o)) return todoBox(rows, o, b);
-  if (rows.length === 0) return o.reserve ? emptyBox(o, 'TODO', o.healthLine ? 'plan rows appear here' : 'no tasks yet') : []; // the gates figure is the band's: a box that waits for data does not say it again
+  if (rows.length === 0) return o.reserve ? emptyBox(o, 'TODO', 'idle') : []; // the gates figure is the band's: a box that waits for data does not say it again
   const { ui, cols } = o;
   const tier = tierOf(cols);
   const rich = isRich(o);
@@ -298,7 +298,7 @@ export const sortAgents = <T extends { tasks?: readonly number[] }>(rows: readon
 /** The Subagents block at every width: a docked side pane leaves the transcript about 61 cells at 110 columns, and the block still shows there with its ribbon and a row per agent (the columns drop first). */
 export function agentRows(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpts): Run[][] {
   if (!isRich(o)) return agentBox(rows, o, b);
-  if (rows.length === 0) return o.reserve ? emptyBox(o, 'SUBAGENTS', o.healthLine ? 'agents appear here' : 'none running yet') : [];
+  if (rows.length === 0) return o.reserve ? emptyBox(o, 'SUBAGENTS', 'idle') : [];
   const { ui, cols } = o;
   const rich = isRich(o);
   // The counts give way to the running count, then to nothing, where the full line would overflow the row (a narrow transcript beside the docked pane).
@@ -504,9 +504,9 @@ function shortTally(states: readonly UiState[], ui: Ui, o: SurfaceOpts): Run[] {
  * `╰─ ◖ ◆ ATLAS ◗ ▸ SUBAGENTS ● 3 done · 0:04 0:01 0:02 · 5 fn ───╯` once none does (the mark of the worst state, each agent's clock, the count of what they found). */
 function mergedCloser(s: Surfaces, o: SurfaceOpts): Run[] {
   const { ui, cols } = o;
-  if (s.agents.length === 0) return titleRow(cols, 'SUBAGENTS', '', [t(o.healthLine ? 'agents appear here' : 'none running yet', 'sub')], ui, false, true); // the run's block before its first agent: the same closing rule, nothing listed yet
+  if (s.agents.length === 0) return titleRow(cols, 'SUBAGENTS', '', [t('idle', 'sub')], ui, false, true); // the run's block before its first agent: the same closing rule, nothing listed yet
   const agents = s.agents.filter((a) => a.state !== 'queued'); // wave 34: the rule counts agents only; a queued dispatch is a child line of the plan, not an agent (`3 running · 3 queued` beside three agents)
-  if (agents.length === 0) return titleRow(cols, 'SUBAGENTS', '', [t(o.healthLine ? 'agents appear here' : 'none running yet', 'sub')], ui, false, true);
+  if (agents.length === 0) return titleRow(cols, 'SUBAGENTS', '', [t('idle', 'sub')], ui, false, true);
   const states = agents.map((r) => r.state);
   const counts = stateCounts(states);
   const live = agents.some(isLive);

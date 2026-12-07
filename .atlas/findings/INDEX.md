@@ -64,6 +64,17 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-03 | td020bd18 | verified | atlas_quality counts Bash-changed code via git tree snapshot; new tests fail without it | [2026-12-03_td020bd18.md](2026-12-03_td020bd18.md) |
+| 2026-12-03 | tbfcb86a6 | verified | atlas status quality score (5966) matches claim | [2026-12-03_tbfcb86a6.md](2026-12-03_tbfcb86a6.md) |
+| 2026-12-01 | TRIP-1201 | verified | Tripwire read-only shell not counted; read-only classes in-process | [2026-12-01_trip-1201.md](2026-12-01_trip-1201.md) |
+| 2026-12-01 | t688eb889 | verified | paint-cost timing failure is a load-dependent flake, not caused by diff | [2026-12-01_t688eb889.md](2026-12-01_t688eb889.md) |
+| 2026-12-01 | ROADMAP-1201 | verified | atlas_roadmap.py reconcile moves done items | [2026-12-01_roadmap-1201.md](2026-12-01_roadmap-1201.md) |
+| 2026-12-01 | MODS-1201 | verified | Empty mods say idle plus live info | [2026-12-01_mods-1201.md](2026-12-01_mods-1201.md) |
+| 2026-12-01 | INGEST-1201 | verified | Ingest prompt count, corrections, scorer head+tail, tally | [2026-12-01_ingest-1201.md](2026-12-01_ingest-1201.md) |
+| 2026-12-01 | GATE-1201 | verified | Stop gate h/q run-scoped, question yield, no chain restart | [2026-12-01_gate-1201.md](2026-12-01_gate-1201.md) |
+| 2026-12-01 | DOCTOR-1201 | verified | Doctor ledger fixed windows and not-measured verdict | [2026-12-01_doctor-1201.md](2026-12-01_doctor-1201.md) |
+| 2026-12-01 | CONTRACT-1201 | verified | Contract tests pass from an installed copy (9 fail -> 0) | [2026-12-01_contract-1201.md](2026-12-01_contract-1201.md) |
+| 2026-12-01 | BENCH-1201 | verified | replay_friction before/after harness | [2026-12-01_bench-1201.md](2026-12-01_bench-1201.md) |
 | 2026-11-25 | worker-budget-unsplit | verified | atlas_mux: refuse unsplit multi-editor teams; worker wall-clock budget enforced by wait | [2026-11-25_worker-budget-unsplit.md](2026-11-25_worker-budget-unsplit.md) |
 | 2026-11-25 | tf5fc3b0c | rejected | Deleted tests mostly removed-by-design; 2 still-live behaviours now untested | [2026-11-25_tf5fc3b0c.md](2026-11-25_tf5fc3b0c.md) |
 | 2026-11-25 | team-launch-card | verified | mod: atlas_mux spawn-team draws a team card (role colour, name, role, state, own todos) | [2026-11-25_team-launch-card.md](2026-11-25_team-launch-card.md) |

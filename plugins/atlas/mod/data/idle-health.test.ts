@@ -149,7 +149,7 @@ describe('the expanded health card (HUD)', () => {
   });
 });
 
-describe('empty HUD boxes say what will appear, never the gates figure again', () => {
+describe('empty HUD boxes say idle, never the gates figure again', () => {
   const o = { cols: 110, ui, reserve: true, healthLine: '✓ gates ok · ctx 18%' };
   test('TODO and SUBAGENTS', () => {
     const todo = todoRows([], o as never, { spacers: false, extras: false }).map((r) => r.map((x) => x.t).join('')).join('\n');
@@ -158,8 +158,8 @@ describe('empty HUD boxes say what will appear, never the gates figure again', (
       expect(s).not.toMatch(/no tasks yet|none running yet/);
       expect(s).not.toContain('gates ok'); // round 2: the band says it once
     }
-    expect(todo).toContain('plan rows appear here');
-    expect(subs).toContain('agents appear here');
+    expect(todo).toContain('idle');
+    expect(subs).toContain('idle');
   });
 });
 

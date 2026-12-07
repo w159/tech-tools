@@ -1,7 +1,7 @@
 ---
 name: licensing
 description: >
-  Use this skill when managing Microsoft 365 licenses - checking available seats,
+  Use when managing Microsoft 365 licenses - checking available seats,
   assigning or removing licenses, auditing license usage, finding unused licenses,
   or planning license optimization for a customer tenant. Covers SKUs, service
   plans, and license cost efficiency for MSP account management.

@@ -8,8 +8,8 @@
 
 Required read before Phase 2 of `atlas-brainstorm`. `SKILL.md` carries the ordering
 invariant and the boundaries; this file carries the detail of each phase.
-The boundaries in `SKILL.md` (untrusted input, `approved: false`, never
-auto-close/auto-reply, never push, fix-ref shape validation, sensitive
+The boundaries in `SKILL.md` (untrusted input, `approved: false`, no
+auto-close/auto-reply, no push, fix-ref shape validation, sensitive
 redaction) apply to every phase below.
 
 ## Config keys (`.atlas/sweep.yaml`)
@@ -36,7 +36,7 @@ sweep_lease_ttl_minutes: 60    # single-writer lease staleness threshold
   the sweep from one checkout.
 - A source whose `type` is anything other than `github-issues` (slack, email,
   ...) is **manual-input-only** until a connector exists: the sweep does not
-  fetch from it, never writes to it, and ingests items only when the user
+  fetch from it or write to it, and ingests items only when the user
   pastes them in or points at a file of items. Record its items with the
   source's id, mark them `ack_deferred` (no source-side ack is possible), and
   list the source under "manual-input-only" in the summary every run so the
@@ -97,7 +97,7 @@ For each configured source, in config order:
   marker; nothing is ever skipped automatically.
 
 Dedupe is by item id in state (`<source-id>:<item-id>`): a re-reported item
-whose state record already exists is an upsert no-op, never a duplicate ack.
+whose state record already exists is an upsert no-op, not a duplicate ack.
 When unsure whether an item is new, include it - a duplicate is cheap, a
 dropped report is lost feedback.
 
@@ -111,7 +111,7 @@ Count new unacknowledged items per source. If the count exceeds
 
 #### 2d. Acknowledge each item
 
-Work one item at a time in cursor order. Never batch across the read-back.
+Work one item at a time in cursor order, and finish each item's read-back before the next ack, so a failed ack affects one item only.
 
 1. If the source's config entry has `approved: false`, skip any source-side
    write and upsert as `ack_deferred`. Otherwise, if the item's
@@ -125,8 +125,8 @@ Work one item at a time in cursor order. Never batch across the read-back.
 3. `upsert-item --source <source-id> --id <id> --json <item-json>` - include
    `"sensitive": true` when the source's config entry is sensitive.
 4. `cursor-advance --source <source-id> --to <item cursor value> --past-item <id>`,
-   only after the item is durably in state. Never advance past an item not
-   yet upserted; a `REFUSED` means fix the input, never force it.
+   only after the item is durably in state, so a crash cannot skip an item.
+   A `REFUSED` means fix the input, not force it.
 
 A failed ack -> upsert as `ack_deferred`, hold the cursor. Any `LEASE-LOST`
 -> stop writing, record `partial` at wrap-up, exit.
@@ -166,7 +166,7 @@ fix ref and verify it merged to the default branch.
 - Verified -> perform the source's configured **close-out label** only when
   the source is `approved: true`; then `upsert-item` with `status: closed`
   carrying all three evidence fields: `fix_ref`, `verified_merge_sha`,
-  `verified_at`. Closing the issue or replying is NEVER part of close-out  -
+  `verified_at`. Closing the issue or replying is not part of close-out  -
   those need explicit per-item user confirmation (2h or a later run).
 - Unverified -> stays open; record the claim, do not close.
 - Item deleted at source -> `source_gone`.

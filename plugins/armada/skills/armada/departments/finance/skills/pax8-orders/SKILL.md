@@ -1,6 +1,6 @@
 ---
 name: pax8-orders
-description: View Pax8 orders, track provisioning status, understand order line items, and manage the order-to-subscription workflow including provisioning timelines.
+description: View Pax8 orders, track provisioning status, understand order line items, and manage the order-to-subscription workflow including provisioning timelines. Use when checking a Pax8 order or its provisioning status.
 when_to_use:
   - Viewing Pax8 orders and order line items
   - Tracking order provisioning status and timelines

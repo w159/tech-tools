@@ -1145,6 +1145,47 @@ def _claude_settings_path():
     )
 
 
+def claude_settings_check():
+    """Warn row: the global Claude settings carry what contracts/claude-global-settings.json wants. Fail-open."""
+    row = {"check": "claude-settings", "ok": True, "detail": "", "severity": "warn"}
+    try:
+        import atlas_claude_settings as acs
+
+        r = acs.check(_claude_settings_path())
+        row["ok"] = r["status"] == "ok"
+        if r["status"] == "invalid":
+            row["detail"] = f"{r['error']} - fix the JSON by hand, then run atlas_doctor.py --fix"
+        elif not row["ok"]:
+            row["detail"] = f"{r['path']}: {acs.summary(r)} - run atlas_doctor.py --fix"
+        else:
+            row["detail"] = f"{r['path']} has every Atlas setting"
+    except Exception as e:  # noqa: BLE001 -- a settings problem never breaks doctor
+        row.update(ok=True, detail=f"claude-settings check skipped: {e}")
+        import atlas_faults
+
+        atlas_faults.record("atlas_doctor", e)
+    return row
+
+
+def fix_claude_settings():
+    """`atlas_doctor.py --fix` half: merge the wanted settings (backup first, other keys kept). Returns FIX lines."""
+    try:
+        import atlas_claude_settings as acs
+
+        r = acs.ensure(_claude_settings_path())
+        if r["status"] == "invalid":
+            return [f"claude-settings SKIP: {r['error']}"]
+        lines = [f"claude-settings: {c}" for c in r["changes"]]
+        if r["backup"]:
+            lines.append(f"claude-settings: backup {r['backup']}")
+        return lines
+    except Exception as e:  # noqa: BLE001
+        import atlas_faults
+
+        atlas_faults.record("atlas_doctor", e)
+        return []
+
+
 def _display_plugin_root(plugin_root=None):
     return plugin_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -2162,6 +2203,7 @@ def run_checks(plugin_name="atlas"):
         version,
     )
     results.extend(display_checks(plugin_name=plugin_name, version=version))
+    results.append(claude_settings_check())
     return results, ctx
 
 
@@ -3096,7 +3138,7 @@ def mine_tool_error_rate(
     agg = {}
     # Recent window, test sessions excluded: an all-time rate barely moves when a
     # tool is fixed, so improvement was unmeasurable (and tmp sessions skewed it).
-    since = time.time() - (window_days or RECENT_WINDOW_DAYS) * 86400
+    since, until = _window_bounds(window_days)
     # The user's own failing code, calls that recovered (claude-mem falling back
     # when Chroma is down) and MCP server outages are not defects of the tool.
     tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
@@ -3104,9 +3146,9 @@ def mine_tool_error_rate(
     err_sessions = {}
     for kind, tgt, tool, snip, sid, n in conn.execute(
         "SELECT kind, target, tool_name, error_snippet, session_id, COUNT(*) FROM tool_calls "
-        "WHERE COALESCE(is_error,0)=1 AND COALESCE(denied,0)=0 AND ts >= ? "
+        "WHERE COALESCE(is_error,0)=1 AND COALESCE(denied,0)=0 AND ts >= ? AND ts < ? "
         f"AND COALESCE(session_id,'') NOT IN ({tmp_sql}) GROUP BY 1,2,3,4,5",
-        (since, *tmp_args),
+        (since, until, *tmp_args),
     ):
         cls = atlas_db.classify_error(tool, snip, False)
         key = (kind, _norm_tool_target(tgt))
@@ -3118,7 +3160,7 @@ def mine_tool_error_rate(
             excluded[key] = excluded.get(key, 0) + n
         else:
             err_sessions.setdefault(key, set()).add(sid)
-    for r in atlas_db.tool_usage(conn, since=since, exclude_tmp=True):
+    for r in atlas_db.tool_usage(conn, since=since, until=until, exclude_tmp=True):
         target = _norm_tool_target(r.get("target"))
         if r.get("kind") == "mcp" and _UUID_RE.match(target.split(".", 1)[0]):
             continue
@@ -3154,7 +3196,7 @@ def mine_tool_error_rate(
             continue
         snippets = []
         for raw in a["raw"]:
-            snippets += atlas_db.top_error_snippets(conn, kind, raw, since=since)
+            snippets += atlas_db.top_error_snippets(conn, kind, raw, since=since, until=until)
         snippets = sorted(snippets, key=lambda s: -s["count"])[:3]
         detail = (
             f"{errors}/{calls} executed calls to {target} errored "
@@ -3273,23 +3315,23 @@ def mine_recurring_friction(conn, root, min_count=3):
     underlying behavior improves - the same defect the missing-facets miner
     had. Recent recurrence is the actionable signal; history stays in the DB.
     """
-    window = "-%d days" % RECENT_WINDOW_DAYS
+    w_start, w_end = _window_bounds()
     tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
     rows = conn.execute(
         "SELECT category, COUNT(*) AS n FROM friction_events "
-        "WHERE ts > strftime('%s','now', ?) "
+        "WHERE ts >= ? AND ts < ? "
         f"AND COALESCE(session_id,'') NOT IN ({tmp_sql}) "
         "GROUP BY category ORDER BY n DESC",
-        (window, *tmp_args),
+        (w_start, w_end, *tmp_args),
     ).fetchall()
     # Raw sliding-window counts track activity volume, not behaviour (a burst of
     # sessions inflated one 55 -> 97). Metric = events per 100 user-driven
     # sessions (subagent/bridge transcripts have no user prompt and are not
     # the sessions these gates fire in).
     sessions = conn.execute(
-        "SELECT COUNT(*) FROM session_logs WHERE started_at > strftime('%s','now', ?) "
+        "SELECT COUNT(*) FROM session_logs WHERE started_at >= ? AND started_at < ? "
         f"AND session_id NOT IN ({tmp_sql}) AND COALESCE(user_prompt_count,0) > 0",
-        (window, *tmp_args),
+        (w_start, w_end, *tmp_args),
     ).fetchone()[0]
 
     def per100(n):
@@ -4077,6 +4119,21 @@ def mine_turn_quality(conn, root, window_days=None, min_turns=20):
 # one can never be met however well the behavior improves.
 RECENT_WINDOW_DAYS = 14
 
+# A fixed (start, end) epoch window forced onto the windowed miners while a
+# baseline or remeasure runs; None means "the last RECENT_WINDOW_DAYS up to now".
+_MEASURE_WINDOW = None
+_FAR_FUTURE = 4e12
+# Miners whose metric honors _MEASURE_WINDOW. Others keep a sliding window, so
+# no fixed window is stored for them.
+WINDOWED_MINERS = {"recurring_friction", "tool_error_rate_high"}
+
+
+def _window_bounds(window_days=None):
+    """(start, end) epoch bounds, half-open [start, end), for a windowed miner."""
+    if _MEASURE_WINDOW is not None:
+        return _MEASURE_WINDOW
+    return time.time() - (window_days or RECENT_WINDOW_DAYS) * 86400, _FAR_FUTURE
+
 
 class MinerResult(list):
     """Findings list that also carries `evaluated`: the keys the miner had
@@ -4187,13 +4244,29 @@ def mine(conn, root=None):
 
 
 NOT_REPRODUCED = "not_reproduced"
+NOT_MEASURED = "not_measured"
 
 
-def _measure(conn, finding, root=None):
+def _finding_miner(finding):
+    """Miner name recorded on a finding, or the fingerprint prefix."""
+    try:
+        evidence = json.loads(finding.get("evidence_json") or "{}")
+    except (TypeError, ValueError):
+        evidence = {}
+    return evidence.get("miner") or (finding.get("fingerprint") or "").split(":", 1)[0]
+
+
+def has_miner(finding):
+    return _finding_miner(finding) in MINERS
+
+
+def _measure(conn, finding, root=None, window=None):
     """(state, value). state: 'measured' (value is the miner's current number,
     whether or not it still fires), 'not_reproduced' (the miner ran clean but
     exposes no current value for this key -- below its min-data/threshold gate),
-    or 'unknown' (miner unknown/errored: skip, never guess)."""
+    or 'unknown' (miner unknown/errored: skip, never guess). `window` is a
+    (start, end) epoch pair forced onto windowed miners."""
+    global _MEASURE_WINDOW
     try:
         evidence = json.loads(finding.get("evidence_json") or "{}")
     except (TypeError, ValueError):
@@ -4203,6 +4276,8 @@ def _measure(conn, finding, root=None):
     if not fn or ":" not in fingerprint:
         return "unknown", None
     key = fingerprint.split(":", 1)[1]
+    prev = _MEASURE_WINDOW
+    _MEASURE_WINDOW = window
     try:
         found = fn(conn, root or self_manifest()[0])
     except Exception as e:
@@ -4210,6 +4285,8 @@ def _measure(conn, finding, root=None):
 
         atlas_faults.record(f"miner:{evidence.get('miner')}", e)
         return "unknown", None
+    finally:
+        _MEASURE_WINDOW = prev
     for f in found:
         if f["key"] == key:
             return "measured", f["metric_value"]
@@ -4221,11 +4298,11 @@ def _measure(conn, finding, root=None):
     return NOT_REPRODUCED, None
 
 
-def measure_finding_metric(conn, finding, root=None):
+def measure_finding_metric(conn, finding, root=None, window=None):
     """Current headline metric of a finding, or None when it cannot be measured
     now (unknown/errored miner, or the miner no longer reports the key). A
     non-reproduction is NEVER scored 0.0: that read as 'improved'."""
-    state, value = _measure(conn, finding, root)
+    state, value = _measure(conn, finding, root, window)
     return value if state == "measured" else None
 
 
@@ -4339,25 +4416,91 @@ def remeasure_verdict(baseline, value, higher=False):
     return "improved" if (value > baseline) == bool(higher) else "regressed"
 
 
-def remeasure(conn, root=None):
-    """For every improvement due for remeasurement (measure_after_runs runs
-    have elapsed since baseline), recompute its metric and record
-    improved|no_change|regressed|not_reproduced|no_baseline. A finding the
-    miner can no longer measure is 'not_reproduced' with a NULL value (never a
-    fabricated 0.0). Direction: HIGHER_IS_BETTER_* improve by increasing."""
+def record_baseline(
+    conn, finding_id, metric, target, run_id=0, after=DEFAULT_MEASURE_AFTER,
+    note=None, root=None, now=None,
+):
+    """Record an improvement baseline for a finding. Returns (id, state):
+    'baseline' (a measured baseline row, with its fixed before-window stored for
+    windowed miners), 'not_measured' (the finding's metric has no miner: the row
+    is recorded as not_measured at once, never left pending), or
+    (None, 'not_reproducible') when the miner cannot reproduce a value now."""
+    now = time.time() if now is None else now
+    finding = atlas_db.get_finding(conn, finding_id)
+    if finding is None:
+        return None, "no_finding"
+    if not has_miner(finding):
+        imp_id = atlas_db.record_improvement(
+            conn, run_id, finding["dimension"], None, str(target), note,
+            finding_id=finding_id, metric=metric, target_value=target,
+            ts=now, remeasured_at=now, verdict=NOT_MEASURED,
+            verdict_reason=f"no miner for {metric}",
+        )
+        return imp_id, NOT_MEASURED
+    win_len = atlas_db.IMPROVEMENT_WINDOW_DAYS * 86400
+    windowed = _finding_miner(finding) in WINDOWED_MINERS
+    window = (now - win_len, now) if windowed else None
+    value = measure_finding_metric(conn, finding, root or self_manifest()[0], window)
+    if value is None:
+        return None, "not_reproducible"
+    imp_id = atlas_db.record_improvement(
+        conn, run_id, finding["dimension"], str(value), str(target),
+        with_unit(note, metric_unit(finding.get("fingerprint"))),
+        finding_id=finding_id, metric=metric, baseline_value=value,
+        target_value=target, measure_after_runs=after, ts=now,
+        baseline_window_start=window[0] if window else None,
+        baseline_window_end=window[1] if window else None,
+        measurable_at=now + win_len if window else None,
+    )
+    return imp_id, "baseline"
+
+
+def remeasure(conn, root=None, now=None):
+    """For every improvement due for remeasurement, recompute its metric and
+    record improved|no_change|regressed|not_reproduced|no_baseline|not_measured.
+    A row with a stored baseline window is measured against the window of the
+    same length that starts where the baseline window ended, and only once that
+    after-window has fully elapsed (before that it stays pending). Rows without
+    a window keep the old rule (measure_after_runs runs elapsed). A finding
+    the miner can no longer measure is 'not_reproduced' with a NULL value
+    (never a fabricated 0.0); one with no miner at all is 'not_measured'.
+    Direction: HIGHER_IS_BETTER_* improve by increasing."""
+    now = time.time() if now is None else now
     updated = _supersede_stale_units(conn, root)
     for imp in atlas_db.pending_remeasures(conn):
-        runs_since = conn.execute(
-            "SELECT COUNT(*) FROM runs WHERE started_at > ?", (imp["ts"],)
-        ).fetchone()[0]
-        if runs_since < (imp["measure_after_runs"] or 0):
-            continue  # not due yet
         finding = (
             atlas_db.get_finding(conn, imp["finding_id"]) if imp["finding_id"] else None
         )
         if finding is None:
             continue  # nothing to remeasure against
-        state, value = _measure(conn, finding, root=root)
+        if not has_miner(finding):
+            reason = f"no miner for {imp.get('metric') or _finding_miner(finding)}"
+            atlas_db.set_improvement_remeasure(
+                conn, imp["id"], None, NOT_MEASURED, now, reason=reason
+            )
+            updated.append(
+                dict(imp, remeasured_value=None, verdict=NOT_MEASURED,
+                     remeasured_at=now, verdict_reason=reason)
+            )
+            continue
+        window = None
+        b_start, b_end = imp.get("baseline_window_start"), imp.get("baseline_window_end")
+        if (
+            b_start is not None
+            and b_end is not None
+            and _finding_miner(finding) in WINDOWED_MINERS
+        ):
+            length = b_end - b_start
+            if now < (imp.get("measurable_at") or b_end + length):
+                continue  # after-window has not fully elapsed: pending
+            window = (b_end, b_end + length)
+        else:
+            runs_since = conn.execute(
+                "SELECT COUNT(*) FROM runs WHERE started_at > ?", (imp["ts"],)
+            ).fetchone()[0]
+            if runs_since < (imp["measure_after_runs"] or 0):
+                continue  # not due yet
+        state, value = _measure(conn, finding, root=root, window=window)
         if state == "unknown":
             continue  # leave pending rather than guess
         if state == NOT_REPRODUCED:
@@ -4368,15 +4511,60 @@ def remeasure(conn, root=None):
                 key in HIGHER_IS_BETTER_KEYS
             )
             verdict = remeasure_verdict(imp.get("baseline_value"), value, higher)
-        remeasured_at = time.time()
+        remeasured_at = now
         atlas_db.set_improvement_remeasure(
-            conn, imp["id"], value, verdict, remeasured_at
+            conn, imp["id"], value, verdict, remeasured_at,
+            window_start=window[0] if window else None,
+            window_end=window[1] if window else None,
         )
         imp = dict(
             imp, remeasured_value=value, verdict=verdict, remeasured_at=remeasured_at
         )
         updated.append(imp)
     return updated
+
+
+def _day(ts):
+    return time.strftime("%Y-%m-%d", time.gmtime(ts)) if ts is not None else "?"
+
+
+def ledger_counts(conn):
+    """Verdict counts of the improvement ledger. Rows still waiting on a window
+    or run count are `pending`; not_measured is never folded into the others."""
+    c = dict(improved=0, regressed=0, no_change=0, unmeasurable=0, not_measured=0, pending=0, other=0)
+    for (v,) in conn.execute("SELECT verdict FROM improvements"):
+        if v is None:
+            c["pending"] += 1
+        elif v in c:
+            c[v] += 1
+        else:
+            c["other"] += 1
+    return c
+
+
+def format_ledger(conn):
+    """Summary line plus, per regressed row, the metric, both windows and both
+    values so a reader can check the verdict."""
+    c = ledger_counts(conn)
+    lines = [
+        f"ledger: improved {c['improved']} / regressed {c['regressed']} / "
+        f"no change {c['no_change']} / unmeasurable {c['unmeasurable']} / "
+        f"not-measured {c['not_measured']} (pending {c['pending']})"
+    ]
+    for r in atlas_db._rows(
+        conn.execute("SELECT * FROM improvements WHERE verdict='regressed' ORDER BY id")
+    ):
+        def win(a, b):
+            return f"{_day(a)}..{_day(b)}" if a is not None else "sliding (not stored)"
+
+        lines.append(
+            f"  regressed #{r['id']} {r.get('metric')}: "
+            f"before {win(r.get('baseline_window_start'), r.get('baseline_window_end'))} "
+            f"= {r.get('baseline_value')}; "
+            f"after {win(r.get('remeasure_window_start'), r.get('remeasure_window_end'))} "
+            f"= {r.get('remeasured_value')}"
+        )
+    return "\n".join(lines)
 
 
 def _project_dir():
@@ -4765,6 +4953,11 @@ def main(argv=None):
         help="remeasure every improvement due (measure_after_runs elapsed)",
     )
     ap.add_argument(
+        "--ledger",
+        action="store_true",
+        help="print the improvement ledger counts and each regressed row's windows",
+    )
+    ap.add_argument(
         "--pending-facets",
         type=int,
         nargs="?",
@@ -4892,37 +5085,51 @@ def main(argv=None):
             print(f"no finding with id {args.baseline}")
             conn.close()
             return 2
-        baseline_value = measure_finding_metric(conn, finding, self_manifest()[0])
-        if baseline_value is None:
+        imp_id, state = record_baseline(
+            conn, args.baseline, args.metric, args.target, run_id=args.run_id,
+            after=args.after, note=args.note, root=self_manifest()[0],
+        )
+        if state == "not_reproducible":
             print(
                 f"finding {args.baseline}: metric not reproducible now; no baseline recorded"
             )
             conn.close()
             return 2
-        imp_id = atlas_db.record_improvement(
-            conn,
-            args.run_id,
-            finding["dimension"],
-            str(baseline_value),
-            str(args.target),
-            with_unit(args.note, metric_unit(finding.get("fingerprint"))),
-            finding_id=args.baseline,
-            metric=args.metric,
-            baseline_value=baseline_value,
-            target_value=args.target,
-            measure_after_runs=args.after,
-        )
+        row = atlas_db._rows(
+            conn.execute("SELECT * FROM improvements WHERE id=?", (imp_id,))
+        )[0]
         conn.close()
-        print(
-            f"improvement {imp_id}: finding {args.baseline} baseline={baseline_value} "
-            f"target={args.target} (remeasure after {args.after} runs)"
+        if state == NOT_MEASURED:
+            print(
+                f"improvement {imp_id}: finding {args.baseline} not-measured "
+                f"({row['verdict_reason']})"
+            )
+            return 0
+        when = (
+            f", measurable {_day(row['measurable_at'])} (before-window "
+            f"{_day(row['baseline_window_start'])}..{_day(row['baseline_window_end'])})"
+            if row.get("measurable_at") is not None
+            else ""
         )
+        print(
+            f"improvement {imp_id}: finding {args.baseline} "
+            f"baseline={row['baseline_value']} target={args.target} "
+            f"(remeasure after {args.after} runs{when})"
+        )
+        return 0
+
+    if args.ledger:
+        conn = atlas_db.connect()
+        atlas_db.init(conn)
+        print(format_ledger(conn))
+        conn.close()
         return 0
 
     if args.remeasure:
         conn = atlas_db.connect()
         atlas_db.init(conn)
         updated = remeasure(conn, self_manifest()[0])
+        ledger_text = format_ledger(conn)
         conn.close()
         if args.json:
             print(json.dumps(updated, indent=2))
@@ -4943,6 +5150,7 @@ def main(argv=None):
                 )
             if not updated:
                 print("no improvements due for remeasurement")
+            print(ledger_text)
         return 0
 
     if args.pending_facets is not None:
@@ -5009,6 +5217,10 @@ def main(argv=None):
             print(f"FIX: {line}")
         results = [r for r in results if not r["check"].startswith("display-")]
         results += display_checks(plugin_name=args.plugin)  # VERIFY the display fixes
+        for line in fix_claude_settings():
+            print(f"FIX: {line}")
+        results = [r for r in results if r["check"] != "claude-settings"]
+        results.append(claude_settings_check())  # VERIFY the settings merge
         fix_layout_all(_project_dir())
 
     if not args.hook:

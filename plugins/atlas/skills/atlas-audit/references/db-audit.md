@@ -14,7 +14,7 @@ This is READ-ONLY. Nothing here may change the database or the code. The only ou
 
 ENFORCE READ-ONLY:
 - Install the bundled guard at `${CLAUDE_PLUGIN_ROOT}/hooks/validate-readonly-query.sh` as a PreToolUse(Bash) hook on every audit subagent. The guard is a coarse denylist, NOT a "blocks any non-SELECT" guarantee. It matches a fixed set of SQL write/DDL/privilege structures: `DELETE FROM`, `INSERT INTO`, `REPLACE INTO`, `MERGE INTO`, `UPDATE <table> SET`, `TRUNCATE[ TABLE]`, `DROP|CREATE|ALTER` against `TABLE|DATABASE|SCHEMA|INDEX|VIEW|MATERIALIZED|SEQUENCE|TRIGGER|FUNCTION|ROLE|USER|EXTENSION|POLICY|PUBLICATION`, `GRANT|REVOKE ... ON`, and `COPY ... FROM|TO`; the `DROP|CREATE|ALTER` check also covers `OR REPLACE`, `TEMPORARY`, `UNLOGGED`, `GLOBAL|LOCAL` forms and `AGGREGATE`, and SQL comments are stripped before matching, so `UPDATE/**/t/**/SET` is caught. It also blocks state-changing statements outside that list: `ALTER SYSTEM|TYPE|SERVER|...`, `CREATE|DROP SUBSCRIPTION|FOREIGN|SERVER|EVENT|OPERATOR|TYPE|DOMAIN|...`, `DO` blocks, `SELECT ... INTO <name>`, `INTO OUTFILE|DUMPFILE`, `LOAD DATA`, `LOCK TABLE`, `COMMENT ON`, `SECURITY LABEL`, `REFRESH MATERIALIZED`, `IMPORT FOREIGN`, `ATTACH DATABASE`, `PRAGMA x =`, `VACUUM INTO`, `SET [SESSION|LOCAL] ROLE|AUTHORIZATION|GLOBAL|PERSIST|transaction_read_only`, `BEGIN|START|SET TRANSACTION ... READ WRITE`, and calls to `nextval(`, `setval(`, `set_config(`, `lo_import|export|create|unlink|...(`, `dblink*(` and the `pg_terminate_backend`, `pg_reload_conf`, `pg_file_write`, `pg_stat_reset*` family (matched as `name(`, so a column named `nextval_count` passes). It is still a denylist, not a "blocks any non-SELECT" guarantee. Enforce read-only at the database level (a read-only role or a replica) and treat the guard as defense-in-depth, not the boundary.
-- Subagents query the catalog and read code. They never mutate.
+- Subagents query the catalog and read code. They never mutate data, because the audit must leave the database as it found it.
 - Manual-only: the guard ships unwired (hooks.json does not load it); wiring it per-audit as above is the only enforcement path.
 
 Dispatch four investigations IN PARALLEL, each in a fresh context, each given only the inputs it needs. These agents are read-only (no Write access): each returns its full report as its final message, led by a short structured summary, and the orchestrator persists that report verbatim to its file under `.audit/` so the main context stays lean:
@@ -30,7 +30,7 @@ SYNTHESIS (main context, after all four return):
 - Objects the code references but absent from the database are drift or bugs; rank these high.
 - Fold in the privilege and naming findings.
 - Produce one report ranked by severity: privilege and isolation gaps first, then missing or expected-but-absent objects, then nomenclature, then dead candidates. Each item carries its evidence and a specific recommendation.
-- Build a remediation plan (rename map, grant changes, drop candidates) but DO NOT execute it. Renames, grants, and drops are destructive and irreversible. STOP and hand the plan to the user for approval.
+- Build a remediation plan (rename map, grant changes, drop candidates) but do not execute it, because renames, grants, and drops are destructive and irreversible. Stop and hand the plan to the user for approval.
 
 VERIFY:
 - Run a fresh-context atlas:verifier pass that re-checks the consolidated findings against the live catalog and the code, and flags any claim it cannot reproduce.

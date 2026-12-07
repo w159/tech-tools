@@ -5768,12 +5768,13 @@ class BlockLoopCapTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_new_dispatches_between_blocks_are_not_a_loop(self):
-        """Self-inflicted pattern: each Stop follows a wave of dispatches (parallel exploration team)."""
+        """Self-inflicted pattern: each Stop follows a wave of dispatches (parallel exploration team).
+        Fresh turns only: inside one block chain (continuation) an identical set keeps counting (2026-12-01)."""
         self._loop_env()
         lim = completion_gate.BLOCK_LOOP_LIMIT
         for wave in range(1, 2 * lim + 3):
             count, exhausted = completion_gate._block_loop_state(
-                "s-wave", ["m"], True, progress=wave
+                "s-wave", ["m"], False, progress=wave
             )
             self.assertEqual((count, exhausted), (1, False))
 
@@ -6355,6 +6356,60 @@ class StopGateArmingTest(unittest.TestCase):
         self.sed_edit()
         self.assertIn("(m) Delegation mandate", self.gate())
 
+    def _accept_run_by_proof(self):
+        """Run 1: a shell edit the gate's own green re-run proof clears, then a
+        new prompt (run 2) that writes nothing."""
+        import gate_rerun
+
+        self.repo()
+        self.start()
+        self.snapshot()
+        self.sed_edit()
+        gate_rerun.write_proof(
+            self.root,
+            self.SESSION,
+            {"cwd": str(self.root), "command": "python3 -m pytest", "exit": 0, "seconds": 1, "tail": "1 passed"},
+        )
+        self.assertEqual(self.gate(), "")  # run 1 accepted on the proof
+        self.conn.execute("UPDATE runs SET ended_at=? WHERE id=?", (time.time(), self.rid))
+        self.conn.commit()
+        time.sleep(0.01)
+        self.start()
+
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_accepted_work_is_not_reblocked_on_the_next_prompt(self):
+        """Live 17.46.0 (2 of 2 three-prompt sessions): 'what's left?' was blocked
+        on (m) for code an earlier Stop had already accepted, because shell dirt
+        is diffed against SessionStart, not against the last accepted Stop."""
+        self._accept_run_by_proof()
+        self.assertEqual(self.gate(), "")
+
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_new_edit_after_acceptance_still_blocks_on_m(self):
+        self._accept_run_by_proof()
+        calc = self.root / "src/calc.py"
+        calc.write_text(calc.read_text() + "\ndef sub(a, b):\n    return a - b\n")
+        self.assertIn("(m)", self.gate())
+
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_a_block_teaches_the_contract_lesson_loop(self):
+        import atlas_lessons
+
+        self.repo()
+        self.start()
+        self.snapshot()
+        self.sed_edit()
+        self.assertIn("(m)", self.gate())
+        rows = {r["test"]: r for r in atlas_lessons.load(self.root)}
+        self.assertEqual(rows["contract:m"]["blocks"], 1)
+        self.assertEqual(rows["contract:m"]["text"], atlas_lessons.contract_rules()["m"]["lesson"])
+
     def test_dispatch_clears_m_in_docless_armed_project(self):
         self.repo()
         self.start()
@@ -6429,6 +6484,92 @@ class StopGateArmingTest(unittest.TestCase):
         out = self.gate()
         self.assertIn("(m) Delegation mandate", out)
         self.assertNotIn("FAIL-OPEN", out)
+
+
+
+class QualityRatchetGateTest(unittest.TestCase):
+    """The run quality loop at Stop (scripts/atlas_quality.py): an accepted run
+    raises the test baseline and prints its score line; a later run whose last
+    test run passes fewer tests than the baseline is blocked on rule (t)."""
+
+    SESSION = "quality-sess"
+    setUp = StopGateArmingTest.setUp
+    vcs = StopGateArmingTest.vcs
+    put = StopGateArmingTest.put
+    repo = StopGateArmingTest.repo
+    start = StopGateArmingTest.start
+
+    def _prompt(self):
+        import atlas_quality
+
+        (self.root / ".atlas" / ".run").mkdir(parents=True, exist_ok=True)
+        atlas_quality.feed(self.root, self.SESSION)
+        self.transcript = self.root / ".atlas" / ".run" / f"t{time.time_ns()}.jsonl"
+        self.transcript.write_text("")
+        self.n = 0
+
+    def _pytest(self, output, exit_code=0):
+        self.n += 1
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        tid = f"q{self.n}"
+        with self.transcript.open("a") as fh:
+            fh.write(json.dumps({"type": "assistant", "timestamp": now, "message": {"content": [
+                {"type": "tool_use", "id": tid, "name": "Bash", "input": {"command": "python3 -m pytest -q"}}]}}) + "\n")
+            fh.write(json.dumps({"type": "user", "timestamp": now, "message": {"content": [
+                {"type": "tool_result", "tool_use_id": tid, "is_error": bool(exit_code),
+                 "content": (f"Exit code {exit_code}\n" if exit_code else "") + output}]}}) + "\n")
+
+    def gate(self, reply=""):
+        payload = dict(session_id=self.SESSION, cwd=str(self.root), transcript_path=str(self.transcript))
+        if reply:
+            payload["last_assistant_message"] = reply
+        return _run_gate(payload, self.env).stdout
+
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_accept_scores_raises_baseline_then_ratchet_blocks_a_drop(self):
+        import atlas_quality
+
+        self.repo()
+        self.start()
+        self._prompt()
+        self._pytest("6 passed in 0.03s\n")
+        out = self.gate()
+        self.assertIn("atlas quality: this run 100/100", json.loads(out)["systemMessage"])
+        self.assertEqual(atlas_quality.load(self.root)["baseline"]["python3 -m pytest -q"]["passed"], 6)
+        self._prompt()
+        self._pytest("4 passed in 0.03s\n")
+        out = self.gate()
+        doc = json.loads(out)
+        self.assertEqual(doc.get("decision"), "block")
+        self.assertIn("(t) test ratchet", doc["reason"])
+        row = atlas_quality.load(self.root)["runs"][-1]
+        self.assertEqual((row["blocks"], row["letters"], row["ratchet"]), (1, ["t"], True))
+        self.assertEqual(atlas_quality.load(self.root)["baseline"]["python3 -m pytest -q"]["passed"], 6)
+        self._pytest("6 passed in 0.03s\n")  # restored in the same prompt
+        out = self.gate()
+        self.assertNotIn('"decision"', out)
+        self.assertIn("1 gate block", json.loads(out)["systemMessage"])
+
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_ratchet_off_switch_and_rebaseline_allow_the_drop(self):
+        import atlas_quality
+
+        self.repo()
+        self.start()
+        self._prompt()
+        self._pytest("6 passed in 0.03s\n")
+        self.gate()
+        self._prompt()
+        self._pytest("4 passed in 0.03s\n")
+        self.env["ATLAS_QUALITY"] = "off"
+        self.assertEqual(self.gate(), "")
+        self.env.pop("ATLAS_QUALITY")
+        atlas_quality.rebaseline(self.root)
+        self.assertNotIn('"decision"', self.gate())
 
 
 class RoadmapReconciledStatusTest(unittest.TestCase):
@@ -6845,6 +6986,9 @@ class DoneClaimGateTest(unittest.TestCase):
             ATLAS_DECISION="on",
             ATLAS_DECISION_URL="http://127.0.0.1:%d"
             % free_port(),  # nothing listens: no model runs
+            # These tests assert the done-claim verdict alone; the quality line a scored
+            # pass prints is covered by QualityRatchetGateTest.
+            ATLAS_QUALITY="off",
         )
         for k in ("ATLAS_DECISION_VERIFY", "ATLAS_DONE_CLAIM"):
             self.env.pop(k, None)

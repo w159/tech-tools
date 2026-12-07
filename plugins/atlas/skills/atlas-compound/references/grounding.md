@@ -1,16 +1,16 @@
 # Grounding-Claims Check (mechanical)
 
-This check runs on the FULL assembled draft (frontmatter + body) in Phase 5, before the docs-curator dispatch. It is mechanical: each step either passes with counted evidence or fails with a named claim. A draft that cannot be grounded is skipped, never written on faith.
+This check runs on the FULL assembled draft (frontmatter + body) in Phase 5, before the docs-curator dispatch. It is mechanical: each step either passes with counted evidence or fails with a named claim. A draft that cannot be grounded is skipped, not written on faith.
 
 ## 1. Re-verify every file:line citation against CURRENT source
 
 For each `file:line` citation and each quoted snippet in the draft:
 
 - Re-open the file at the cited lines NOW (fresh read; the working tree may have moved since you last looked). The cited symbol/behavior/error must actually be there at those lines.
-- A citation that no longer matches is corrected to the current location, or the claim is deleted. Never adjust the draft to "what the file used to say."
+- A citation that no longer matches is corrected to the current location, or the claim is deleted. Ground the draft in the current file, not in what the file used to say.
 - Count verified citations for the terminal signal's `grounding` field.
 
-This is the core mechanic and is never reduced in Lightweight mode.
+This is the core mechanic, so Lightweight mode runs it in full.
 
 ## 2. Merge-state claims cite remote truth, not local state
 

@@ -1,6 +1,6 @@
 ---
 name: pax8-invoices
-description: Retrieve and analyze Pax8 invoices and billing, reconcile costs with client charges, review usage summaries, and understand the MSP billing cycle and usage-based billing workflows.
+description: Retrieve and analyze Pax8 invoices and billing, reconcile costs with client charges, review usage summaries, and understand the MSP billing cycle and usage-based billing workflows. Use when reviewing Pax8 invoices or reconciling billing.
 when_to_use:
   - Retrieving Pax8 invoices and analyzing billing data
   - Reconciling Pax8 costs with client charges

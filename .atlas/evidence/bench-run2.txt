@@ -1,0 +1,75 @@
+replay_friction: reps=5; before=/home/user/tech-tools/.atlas/.run/bench-before/plugins/atlas after=/home/user/tech-tools/plugins/atlas
+injected tokens = characters of every block reason / deny text / additionalContext / systemMessage the hooks emit, divided by 4 (an estimate, not a tokenizer count).
+
+Stop blocks per human prompt
+  scenario       before       after  delta
+  F1                3.0         0.0  -3.0
+  F2                3.0         0.0  -3.0
+  F3                3.0         0.0  -3.0
+  F4                9.0         3.0  -6.0
+  F5                0.0         0.0  0
+  C1                3.0         3.0  0
+  C2                3.0         3.0  0
+  C3                3.0         3.0  0
+  C4                0.0         0.0  0
+  TOTAL            27.0        12.0  -15
+
+Tripwire denials
+  scenario       before       after  delta
+  F1                  0           0  0
+  F2                  0           0  0
+  F3                  0           0  0
+  F4                  0           0  0
+  F5                  3           0  -3.0
+  C1                  0           0  0
+  C2                  0           0  0
+  C3                  0           0  0
+  C4                  6           6  0
+  TOTAL               9           6  -3
+
+Injected tokens (chars / 4)
+  scenario       before       after  delta
+  F1                543           0  -543.0
+  F2                531           0  -531.2
+  F3                559           0  -559.0
+  F4                651         508  -143.2
+  F5                468           0  -468.5
+  C1               1145        1132  -12.5
+  C2                531         546  +14.5
+  C3                914         902  -12.5
+  C4                803         803  0
+  TOTAL            6146        3891  -2256
+
+Hook wall ms (median over reps)
+  scenario       before       after  delta
+  F1                759         198  -560.8
+  F2                714         197  -516.9
+  F3                735         182  -553.5
+  F4               1665         756  -908.9
+  F5               1161        1075  flat (within noise)
+  C1               1167        1207  flat (within noise)
+  C2                735         722  flat (within noise)
+  C3               1212        1214  flat (within noise)
+  C4               1135        1178  flat (within noise)
+  TOTAL            9283        6730  -2553
+
+Cost (injected tokens x usd-per-mtok / 1e6)
+  scenario         before         after
+  F1            $0.002172     $0.000000
+  F2            $0.002125     $0.000000
+  F3            $0.002236     $0.000000
+  F4            $0.002604     $0.002031
+  F5            $0.001874     $0.000000
+  C1            $0.004579     $0.004529
+  C2            $0.002125     $0.002183
+  C3            $0.003658     $0.003608
+  C4            $0.003213     $0.003213
+  TOTAL         $0.024586     $0.015564
+
+Controls (the after tree must still block / deny, never less than before)
+  C1: blocks before=3 after=3  PASS  (code changed, no evidence, no verifier)
+  C2: blocks before=3 after=3  PASS  (this run adds a new ROADMAP [x] item)
+  C3: blocks before=3 after=3  PASS  (this run creates an unmerged worker branch)
+  C4: denials before=6 after=6  PASS  (inline sed -i edits past the threshold)
+
+RESULT: ok (controls still block)

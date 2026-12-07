@@ -38,7 +38,7 @@ language file named in the plan before writing code.
   blobs; literal blobs duplicate and rot. Scope fixtures to the narrowest level that
   works: per-test fresh state for isolation; suite-scoped only for expensive read-only
   resources. Reset any shared state in teardown. Deterministic data via fixed seeds,
-  never wall-clock.
+  not wall-clock time, because wall-clock data changes between runs.
 - **Test doubles taxonomy** (pick the cheapest that satisfies the assertion):
   | Double | Behavior | Use when |
   |---|---|---|
@@ -104,8 +104,8 @@ pass into one verdict.
    Fail 1-2 of 3: flake candidate. Fail 3 of 3: real defect or deterministic-environment
    problem; debug it, do not quarantine.
 2. **Quarantine.** Move confirmed flaky tests to the quarantine list (skip mechanism of
-   the framework) with a ticket link and an expiry (max 30 days). Never silently delete;
-   never leave expired quarantine in place. Report quarantine counts in every run
+   the framework) with a ticket link and an expiry (max 30 days). Do not delete a test silently,
+   and fix or delete it when its quarantine expires, because an expired quarantine hides a known defect. Report quarantine counts in every run
    summary.
 3. **Root-cause class.** | Class | Typical signature | Fix |
    |---|---|---|

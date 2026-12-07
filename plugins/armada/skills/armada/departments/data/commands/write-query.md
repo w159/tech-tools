@@ -64,7 +64,7 @@ Follow these best practices:
 - Name CTEs descriptively (e.g., `daily_signups`, `active_users`, `revenue_by_product`)
 
 **Performance:**
-- Never use `SELECT *` in production queries -- specify only needed columns
+- Never use `SELECT *` in production queries, because it scans columns you do not need -- specify only needed columns
 - Filter early (push WHERE clauses as close to the base tables as possible)
 - Use partition filters when available (especially date partitions)
 - Prefer `EXISTS` over `IN` for subqueries with large result sets

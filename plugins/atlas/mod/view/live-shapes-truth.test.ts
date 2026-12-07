@@ -93,9 +93,10 @@ describe('C3: the core tab and the gates tab say one thing', () => {
 });
 
 describe('C5: plain words and one count', () => {
-  test('f0017: the route tab with no plan says `no tasks yet` once', () => {
+  test('f0017: the route tab with no plan says `idle` once on the PLAN row', () => {
     const rows = bodyLines(panelWorld('route', 150, mocha, { todos: [], workers: [], rows: 40 })).map((l) => lineText(l));
-    expect(rows.join('\n').match(/no tasks yet/g)?.length).toBe(1);
+    expect(rows.join('\n')).not.toContain('no tasks yet');
+    expect(rows.filter((l) => /^\s*PLAN\s+idle/.test(l)).length).toBe(1);
   });
   test('the team tab states its worker tally once (`3 done`), at 38 and at 150', () => {
     const w = (n: string) => ({ name: n, role: 'explorer', state: 'done' as const, detail: 'read x.py' });

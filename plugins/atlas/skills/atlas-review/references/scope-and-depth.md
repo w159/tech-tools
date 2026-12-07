@@ -29,7 +29,7 @@ Record an immutable scope line for the report: `base..head`, head SHA, file coun
 - `depth:auto` (default): the roster and per-reviewer effort scale with risk. Small mechanical diffs (config, docs, generated code, lockfiles) get correctness-only at low effort. High-risk signals (see `persona-selection.md`) get the full roster.
 - `depth:full`: every triggered persona runs at full effort regardless of diff size; use when the change rides on a high-consequence surface (payments, auth, data migration) even if the diff is small.
 
-Depth never widens scope. A `depth:full` review of a 10-line diff is 10 deep lines, not a repo audit.
+Depth changes effort, not scope. A `depth:full` review of a 10-line diff is 10 deep lines, not a repo audit.
 
 ## Exclusions (both depths)
 

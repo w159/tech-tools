@@ -1677,6 +1677,11 @@ def main():
         hygiene = git_hygiene_boot(_cwd)
         if hygiene:
             lines.append(hygiene)
+    # Claude Code only (omp has its own settings): how to work without the tools the user's settings deny
+    if os.environ.get("ATLAS_HARNESS") != "omp":
+        adapt = _optional_boot_text("atlas_claude_settings", "adapt_line", None, _cwd)
+        if adapt:
+            lines.append(adapt)
     with contextlib.suppress(Exception):  # best-effort; never block boot
         prune_boot(_cwd)
     # claude-mem recall mandate: armed only when the claude-mem plugin (its MCP
@@ -1701,6 +1706,10 @@ def main():
         lines.append(
             f"Setup gap: {', '.join(absent)} absent - ask the user to run /atlas:atlas-setup to install."
         )
+    if os.environ.get("ATLAS_HARNESS") != "omp":  # report only; the repair is `atlas_doctor.py --fix`
+        settings_gap = _optional_boot_text("atlas_claude_settings", "boot_line")
+        if settings_gap:
+            lines.append(settings_gap)
     if fallow:
         lines.append(
             "fallow: CLI on PATH; fallow_gate audits git commit/push (ATLAS_FALLOW=off disables)."

@@ -9,7 +9,7 @@ Loaded by `SKILL.md` after the interview is complete. Fill it in using the captu
 - Write the sections below in this order. Optional sections (Milestones, Brand): delete entirely if unused. Do not leave empty headers. Boundaries is always present.
 - Set `last_updated` in the YAML frontmatter to today's ISO date (YYYY-MM-DD). Do not duplicate the date in prose - the doc is a living artifact under `docs/architecture/` (bare slug per the docs-ssot naming rules; the linter rejects date-first names for living docs).
 - Set `product` in the frontmatter to the product or initiative name (the same value used in the H1 title).
-- A section written from repo+market grounding without a user answer MUST carry the label `_Repo-derived - needs owner review._` directly under its heading.
+- A section written from repo+market grounding without a user answer carries the label `_Repo-derived - needs owner review._` directly under its heading.
 
 ## Template
 

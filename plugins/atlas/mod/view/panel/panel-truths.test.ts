@@ -313,8 +313,8 @@ describe('the status tab, the rest of what it still says', () => {
     expect(tall).not.toMatch(/\+\d+ more/);
     expect(tall.match(/item \d+/g)).toHaveLength(30);
   });
-  test('no workers reads `no agents yet`; the team tally counts exactly the rows listed', () => {
-    expect(body(live('route', 62, { workers: [] })).join('\n')).toMatch(/TEAM +no agents yet/);
+  test('no workers reads `idle`; the team tally counts exactly the rows listed', () => {
+    expect(body(live('route', 62, { workers: [] })).join('\n')).toMatch(/TEAM +idle/);
     const m = live('route', 62);
     const tally = lineText(bodyLines(m).find((l) => lineText(l).includes(' TEAM'))!);
     const counted = [...tally.matchAll(/[◐○✓✗▲] (\d+)/g)].reduce((n, x) => n + Number(x[1]), 0);

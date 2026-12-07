@@ -67,7 +67,7 @@ atlas-orchestrate and every sibling skill - read it before creating anything.
 
 - `branch` is `null` for a detached (spike) worktree; `head_sha` records where it points.
 - Only the orchestrator (or the single skill instance that owns the wave) writes the ledger;
-  dispatched workers never write it. Concurrent waves on one tree serialize through their owner.
+  dispatched workers do not write it. Concurrent waves on one tree serialize through their owner.
 - Status: `active` → `merged` or `removed` on teardown. On teardown the entry is dropped or the
   status updated in the same step - the ledger never lists a tree that no longer exists.
 
@@ -152,7 +152,7 @@ blocker has been reported instead.
 not exist. Do **not** proceed in the current checkout - the caller chose isolation specifically to
 avoid it. Report the failure and ask, offering options such as "work in the current checkout" vs
 "stop and resolve the permission issue" (`AskUserQuestion` where available, numbered options in
-chat otherwise). Never skip the confirmation, and do not retry alternative paths automatically.
+chat otherwise, under `DECISION NEEDED:` at the top of the reply, then end the turn). Wait for the answer, and do not retry alternative paths automatically.
 
 ## TEARDOWN - close worktrees out at wave end
 
@@ -166,9 +166,9 @@ tree, in dependency order:
 2. **Dirty-state protection:** **refuse to remove a worktree with uncommitted changes without
    explicit confirmation.** Present what is dirty and offer: commit it inside the worktree
    (unit-scoped staging only - never `git add .`), stash it, or explicitly discard with the
-   caller's confirmation. Never silently discard, and never reach for `git worktree remove
-   --force` to bypass this step - `--force` on a dirty tree requires the caller's explicit yes at
-   the point of risk, per change.
+   caller's confirmation. Do not discard silently or use `git worktree remove
+   --force` to bypass this step, because it deletes uncommitted work for good -
+   `--force` on a dirty tree requires the caller's explicit yes at the point of risk, per change.
 3. **Land the work.** Branched tree: merge its branch into the local branch
    (`atlas_wt.py merge <name>`, `--no-ff`, one branch at a time), revalidating remaining wave results against the advancing
    tree (implementation-units §3 integration steps). Detached spike: diff against `base_sha` and
@@ -179,9 +179,9 @@ tree, in dependency order:
 5. **Branch disposition.** A branch this skill created (`worker/` prefix) whose work merged in
    step 3: `atlas_git.py clean` (or `git branch -d worker/<name>`) - safe delete, which refuses unmerged branches. If it
    refuses, leave the branch in place and report that its committed work is still reachable
-   there. Never `git branch -D` from this skill. Unmerged or dirty work is never deleted without asking the user. Detached spikes have no branch to delete.
-6. **Never push.** Offering the push is the completion gate's and user's decision, never this
-   skill's.
+   there. Never `git branch -D` from this skill, because it deletes unmerged commits. Ask the user before deleting unmerged or dirty work. Detached spikes have no branch to delete.
+6. **Do not push from this skill**, because offering the push is the completion gate's and the
+   user's decision.
 
 A run that opened worktrees is not finished until every one is merged (or reported as a spike
 diff) and removed, and the ledger agrees with `git worktree list --porcelain`.

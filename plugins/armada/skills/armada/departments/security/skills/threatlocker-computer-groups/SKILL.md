@@ -12,7 +12,7 @@ allowed-tools: Read, Glob, Grep, Bash, mcp__threatlocker__*
 # ThreatLocker Computer Groups
 
 Computer groups are the policy-scoping unit in ThreatLocker. Policies
-are applied at the group level, never at the individual computer level.
+are applied at the group level, not at the individual computer level.
 A computer must belong to exactly one group, and moving a computer
 between groups changes which policy set applies to it. Groups can be
 **global** (visible across all child organizations) or **org-specific**.

@@ -47,9 +47,8 @@ build the ranked shortlist. Each shortlist entry states:
 - the exact install command
 - the context cost (rough: skill < plugin < MCP)
 
-Present the shortlist as one multiSelect AskUserQuestion with
-recommended items first. Install only what the user picks. Never
-install silently.
+Present the shortlist as one multiSelect AskUserQuestion (denied: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) with
+recommended items first. Install only what the user picks.
 
 ## The config schema
 
@@ -74,7 +73,7 @@ confirm before writing.
 
 If `docs/` lacks the SSOT scaffold, offer to seed it per
 `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/docs-ssot.md`. Confirm first. Then ensure
-`docs/` is git-tracked: a deny-by-default `.gitignore` MUST
+`docs/` is git-tracked: a deny-by-default `.gitignore` must
 allowlist the SSOT subtree (root `*.md` plus `architecture/`,
 `features/`, `specs/`, `audits/`, `lessons/`, `wiki/`, `plans/`,
 `evidence/`, `reference_files/`), keep `.atlas/.run/` ignored,
@@ -93,8 +92,6 @@ documented in `../atlas-orchestrate/references/hooks-automation.md`.
 
 ## Boundaries
 
-the install mode boots and configures only. It never runs scoped
-build/fix/audit/refactor work; that routes to atlas-orchestrate. It never
-installs or writes outside `docs/` and `.claude/` without
-explicit confirmation. Every install and every write outside those two
+the install mode boots and configures only. It does not run scoped
+build/fix/audit/refactor work; that routes to atlas-orchestrate. Every install and every write outside those two
 trees is gated on the user's explicit OK.
