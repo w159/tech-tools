@@ -14,7 +14,6 @@ sys.path.insert(0, HERE)
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 import atlas_done_claim_positives as P  # noqa: E402
 
-
 def _rec(typ, content, ts=None, sid="s"):
     r = {"type": typ, "sessionId": sid, "message": {"role": typ, "content": content}}
     if ts:

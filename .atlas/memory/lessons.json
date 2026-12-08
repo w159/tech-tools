@@ -8,16 +8,16 @@
    "files": [],
    "first_seen": "2026-12-07T08:15:11Z",
    "shown": 10,
-   "wins": 5,
+   "wins": 0,
    "losses": 0,
-   "blocks": 4,
+   "blocks": 5,
    "sessions": [
     "e25c798824",
     "2ce285412b"
    ],
-   "status": "graduated",
+   "status": "candidate",
    "text": "When you ship code, end with a green test run in this prompt; the gate re-runs it as the proof.",
-   "last_seen": "2026-12-08T13:27:23Z"
+   "last_seen": "2026-12-08T16:07:29Z"
   },
   {
    "id": "16c3c303cb3e",
@@ -62,16 +62,16 @@
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
    "shown": 5,
-   "wins": 5,
+   "wins": 0,
    "losses": 0,
-   "blocks": 3,
+   "blocks": 4,
    "sessions": [
     "e25c798824",
     "2ce285412b"
    ],
-   "status": "graduated",
+   "status": "candidate",
    "text": "Pair every implementer dispatch with a green test run or an atlas:verifier dispatch before you stop.",
-   "last_seen": "2026-12-08T13:27:23Z"
+   "last_seen": "2026-12-08T16:07:29Z"
   },
   {
    "id": "e3f799072c66",
@@ -80,16 +80,16 @@
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
    "shown": 5,
-   "wins": 5,
+   "wins": 0,
    "losses": 0,
-   "blocks": 3,
+   "blocks": 5,
    "sessions": [
     "e25c798824",
     "2ce285412b"
    ],
-   "status": "graduated",
+   "status": "candidate",
    "text": "Before you stop, complete or drop every open todo; a todo left open blocks the stop.",
-   "last_seen": "2026-12-08T13:27:23Z"
+   "last_seen": "2026-12-08T16:08:03Z"
   },
   {
    "id": "dd2ecdc42600",
@@ -97,17 +97,17 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T13:19:52Z",
-   "shown": 5,
-   "wins": 5,
+   "shown": 7,
+   "wins": 2,
    "losses": 0,
-   "blocks": 4,
+   "blocks": 5,
    "sessions": [
     "e25c798824",
     "2ce285412b"
    ],
-   "status": "graduated",
+   "status": "proven",
    "text": "When you leave a tmux team running, start a Monitor on atlas_mux.py wait before you stop.",
-   "last_seen": "2026-12-08T13:40:56Z"
+   "last_seen": "2026-12-08T16:01:01Z"
   }
  ]
 }

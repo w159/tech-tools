@@ -5,7 +5,8 @@
 # Checks the load-bearing invariants of the deny-all-then-allowlist
 # methodology:
 #   1. Section 1 (deny-all) precedes every '!' allow rule.
-#   2. Every '!path/' has a paired '!path/**'.
+#   2. Every '!path/' has something re-included under it ('!path/**' or
+#      any '!path/<child>'); a bare '!path/' tracks nothing below it.
 #   3. No '!*.env' or '!**/.env' rule exists anywhere (secret leak).
 #   4. Banned Unicode absent (plain ASCII only).
 #   5. Runtime allowlist outcomes match docs-ssot.md (docs/ + .atlas/
@@ -76,9 +77,9 @@ if [[ "$first_allow_line" -le "$deny_line" ]]; then
   exit 1
 fi
 
-# 2. Every '!path/' must have a paired '!path/**'.
-# Collect every directory allow rule of the form '!<name>/' (no trailing
-# glob) and confirm a matching '!<name>/**' exists.
+# 2. Every '!path/' must have at least one re-include under it: '!path/**'
+# or a selective '!path/<child>' (the correct way to track only chosen
+# files). Only a bare '!path/' with nothing under it is broken.
 errors=0
 while IFS= read -r line; do
   # Strip leading whitespace and the leading '!'.
@@ -86,9 +87,9 @@ while IFS= read -r line; do
   rule="${rule#"!"}"
   # Only check rules ending in '/' that are directory includes.
   if [[ "$rule" == */ ]]; then
-    pair="!${rule}**"
-    if ! grep -qxF "$pair" "$target"; then
-      echo "FAIL: '$line' lacks paired '$pair'" >&2
+    prefix="!${rule}"
+    if ! awk -v p="$prefix" 'index($0, p) == 1 && length($0) > length(p) { f = 1 } END { exit !f }' "$target"; then
+      echo "FAIL: '$line' has no '${prefix}**' or '${prefix}<child>' re-include under it" >&2
       errors=1
     fi
   fi
@@ -99,8 +100,11 @@ if [[ $errors -ne 0 ]]; then
 fi
 
 # 3. No '!*.env' or '!**/.env' rule anywhere (secret leak).
-if grep -nE '^\s*!\*\.env' "$target" || grep -nE '^\s*!\*\*/\.env' "$target"; then
-  echo "FAIL: found a '!*.env' or '!**/.env' rule that would leak secrets" >&2
+# Any re-include whose last path segment contains '.env' leaks, except the
+# explicit template names .env.template|.env.example|.env.sample (any dir prefix).
+if grep -nE '^\s*!([^[:space:]]*/)?[^/[:space:]]*\.env' "$target" |
+  grep -vE '^[0-9]+:\s*!([^[:space:]]*/)?\.env\.(template|example|sample)\s*$'; then
+  echo "FAIL: found a re-include of .env files ('!*.env', '!**/.env', '!.env.*', ...) that would leak secrets" >&2
   exit 1
 fi
 

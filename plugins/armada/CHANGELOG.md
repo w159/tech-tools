@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.1 - 2026-12-08
+
+- Fixed, MCP server typecheck: `scripts/rebuild_armada_bundles.mjs` built each local `mcp_node` lib in place with `tsup --no-dts`, and the libs' `tsup.config.ts` sets `clean: true`, so every bundle rebuild deleted the `dist/*.d.ts` the servers' `tsc` reads (TS7016 on `node-<svc>` imports, then TS7006 in `ninjaone-mcp/src/domains/devices.ts`). The rebuild now passes `--no-clean`; bundle bytes and `bundles.lock.json` are unchanged. New `scripts/mcp_typecheck.sh` typechecks every `mcp_servers/*-mcp` (`--build-libs` builds each lib's declarations first, for a fresh clone) and runs as the `mcp-tsc` step of the push and full gates. It lives in `scripts/`, not as a `package.json` script, because each bundle embeds its server's `package.json`.
+
 ## 2.7.0 - 2026-12-08
 
 - Changed, cipp connector: runs as a local stdio server (`mcp/cipp/server.mjs`). With `cipp_mcp_url` set it proxies the remote CIPP MCP endpoint (`mcp_servers/cipp-mcp/src/remote/`: OAuth, URL validation, an error stub for a bad URL); without one it runs the REST server as before.

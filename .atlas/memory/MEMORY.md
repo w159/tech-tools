@@ -127,3 +127,9 @@ User correction (tech-tools): GOAL: Fix audit batch 4 hook-wiring items so Codex
 Assumption to avoid (tech-tools): I didn't check them against HEAD. [noted 2026-12-07]
 §
 Assumption to avoid (tech-tools): The script didn't run, so I'll run it by itself. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): The design check never ran, and every stop after the skill loaded was blocked. [noted 2026-12-08]
+§
+Assumption to avoid (tech-tools): I didn't run them through it; the brief gives their failure on this repo's `.gitignore` as fact. [noted 2026-12-08]
+§
+Assumption to avoid (tech-tools): - I never ran the full file under pytest directly because pytest isn't installed for this python3. [noted 2026-12-08]

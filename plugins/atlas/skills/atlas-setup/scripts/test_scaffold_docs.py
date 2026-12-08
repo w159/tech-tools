@@ -222,6 +222,7 @@ class GitignoreTest(unittest.TestCase):
             gi = root / ".gitignore"
             self.assertTrue(gi.is_file())
             self.assertGreater(gi.stat().st_size, 0)
+            gi.read_bytes().decode("ascii")  # banned Unicode in generated gitignore text fails here
 
     def test_leaves_existing_gitignore_untouched(self):
         with TempRepo() as root:
