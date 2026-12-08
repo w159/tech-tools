@@ -2492,8 +2492,8 @@
    "sid": "2ce285412b",
    "prompt": 2,
    "started": 1796740941.235,
-   "ended": 1796746092.561,
-   "wall_s": 5151.3,
+   "ended": 1796746337.978,
+   "wall_s": 5396.7,
    "code": [
     ".claude-plugin/marketplace.json",
     ".gitignore",
@@ -2528,7 +2528,7 @@
     "w"
    ],
    "ratchet": false,
-   "accepted": false,
+   "accepted": true,
    "failing": [],
    "score": 70
   },
@@ -3191,6 +3191,151 @@
    "accepted": true,
    "failing": [],
    "score": 100
+  },
+  {
+   "sid": "2ce285412b",
+   "prompt": 3,
+   "started": 1796746460.471,
+   "ended": 1796746803.14,
+   "wall_s": 342.7,
+   "code": [
+    ".claude-plugin/marketplace.json",
+    ".gitignore",
+    "plugins/atlas/.claude-plugin/plugin.json",
+    "plugins/atlas/.codex-plugin/plugin.json",
+    "plugins/atlas/hooks/test_atlas_contract.py",
+    "plugins/atlas/skills/atlas-setup/scripts/test_validate_gitignore.py",
+    "plugins/atlas/skills/atlas-setup/templates/gitignore.seed"
+   ],
+   "runs": 0,
+   "red_before": 0,
+   "final_red": false,
+   "final_cmd": null,
+   "passed": null,
+   "failed": null,
+   "blocks": 0,
+   "letters": [],
+   "ratchet": false,
+   "accepted": false,
+   "failing": [],
+   "score": 60
+  },
+  {
+   "sid": "95d823504a",
+   "prompt": 1,
+   "started": 1796746510.079,
+   "ended": 1796746573.393,
+   "wall_s": 63.3,
+   "code": [
+    ".gitignore",
+    "plugins/atlas/hooks/test_atlas_contract.py",
+    "plugins/atlas/skills/atlas-setup/scripts/test_validate_gitignore.py",
+    "plugins/atlas/skills/atlas-setup/templates/gitignore.seed"
+   ],
+   "runs": 2,
+   "red_before": 1,
+   "final_red": false,
+   "final_cmd": "cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/skills/atlas-setup/scripts plugins/atlas/hooks/test_atlas_contract.py",
+   "passed": 197,
+   "failed": 0,
+   "blocks": 0,
+   "letters": [],
+   "ratchet": false,
+   "accepted": true,
+   "failing": [
+    "plugins/atlas/skills/atlas-setup/scripts/test_validate_gitignore.py::ValidateGitignoreTests::test_seed_ignores_atlas_locks_but_not_package_lockfiles"
+   ],
+   "score": 90
+  },
+  {
+   "sid": "4287f74aa6",
+   "prompt": 1,
+   "started": 1796746509.779,
+   "ended": 1796746589.969,
+   "wall_s": 80.2,
+   "code": [
+    ".gitignore",
+    "plugins/atlas/hooks/test_atlas_contract.py",
+    "plugins/atlas/skills/atlas-setup/scripts/test_validate_gitignore.py",
+    "plugins/atlas/skills/atlas-setup/templates/gitignore.seed"
+   ],
+   "runs": 0,
+   "red_before": 0,
+   "final_red": false,
+   "final_cmd": null,
+   "passed": null,
+   "failed": null,
+   "blocks": 0,
+   "letters": [],
+   "ratchet": false,
+   "accepted": true,
+   "failing": [],
+   "score": 60
+  },
+  {
+   "sid": "d4f35f7e5f",
+   "prompt": 1,
+   "started": 1796746616.427,
+   "ended": 1796746658.48,
+   "wall_s": 42.1,
+   "code": [
+    ".claude-plugin/marketplace.json",
+    "plugins/atlas/.claude-plugin/plugin.json",
+    "plugins/atlas/.codex-plugin/plugin.json"
+   ],
+   "runs": 1,
+   "red_before": 0,
+   "final_red": false,
+   "final_cmd": "cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py plugins/armada/tests plugins/atlas/skills/atlas-setup/scripts",
+   "passed": 244,
+   "failed": 0,
+   "blocks": 0,
+   "letters": [],
+   "ratchet": false,
+   "accepted": true,
+   "failing": [],
+   "score": 100
+  },
+  {
+   "sid": "a0f1490a20",
+   "prompt": 81,
+   "started": 1796745983.898,
+   "ended": 1796746780.471,
+   "wall_s": 796.6,
+   "code": [
+    ".claude-plugin/marketplace.json",
+    ".gitignore",
+    "plugins/armada/.claude-plugin/plugin.json",
+    "plugins/atlas/.claude-plugin/plugin.json",
+    "plugins/atlas/.codex-plugin/plugin.json",
+    "plugins/atlas/conftest.py",
+    "plugins/atlas/hooks/test_atlas_contract.py",
+    "plugins/atlas/scripts/_test_isolation.py",
+    "plugins/atlas/scripts/atlas_crew.py",
+    "plugins/atlas/scripts/atlas_memory.py",
+    "plugins/atlas/scripts/test_atlas_crew.py",
+    "plugins/atlas/scripts/test_atlas_done_claim_positives.py",
+    "plugins/atlas/scripts/test_atlas_memory_more.py",
+    "plugins/atlas/skills/atlas-setup/scripts/test_scaffold_docs.py",
+    "plugins/atlas/skills/atlas-setup/scripts/test_validate_gitignore.py",
+    "plugins/atlas/skills/atlas-setup/scripts/validate_gitignore.sh",
+    "plugins/atlas/skills/atlas-setup/templates/gitignore.seed",
+    "scripts/gate.sh",
+    "scripts/mcp_typecheck.sh",
+    "scripts/rebuild_armada_bundles.mjs"
+   ],
+   "runs": 0,
+   "red_before": 0,
+   "final_red": false,
+   "final_cmd": null,
+   "passed": null,
+   "failed": null,
+   "blocks": 0,
+   "letters": [],
+   "ratchet": false,
+   "accepted": true,
+   "failing": [],
+   "score": 60
   }
  ],
  "baseline": {
@@ -3203,8 +3348,8 @@
    "at": 1796740342.167
   },
   "cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/skills/atlas-setup/scripts plugins/atlas/hooks/test_atlas_contract.py": {
-   "passed": 195,
-   "at": 1796741868.495
+   "passed": 197,
+   "at": 1796746573.393
   },
   "cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py": {
    "passed": 255,
@@ -3217,6 +3362,14 @@
   "cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py plugins/armada/tests": {
    "passed": 186,
    "at": 1796746038.532
+  },
+  ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/armada/tests plugins/atlas/hooks/test_atlas_contract.py": {
+   "passed": 186,
+   "at": 1796746337.978
+  },
+  "cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py plugins/armada/tests plugins/atlas/skills/atlas-setup/scripts": {
+   "passed": 244,
+   "at": 1796746658.48
   }
  },
  "tests": {
@@ -3331,6 +3484,14 @@
    ],
    "text": "failed",
    "last": 1796741799.773
+  },
+  "plugins/atlas/skills/atlas-setup/scripts/test_validate_gitignore.py::ValidateGitignoreTests::test_seed_ignores_atlas_locks_but_not_package_lockfiles": {
+   "fails": 1,
+   "runs": [
+    "95d823504a:1"
+   ],
+   "text": "failed",
+   "last": 1796746573.393
   }
  }
 }

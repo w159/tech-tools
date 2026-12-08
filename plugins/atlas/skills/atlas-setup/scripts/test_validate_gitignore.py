@@ -57,6 +57,23 @@ class ValidateGitignoreTests(unittest.TestCase):
                 self.assertEqual(r.returncode, 1)
                 self.assertIn("leak secrets", r.stderr)
 
+    def test_seed_ignores_atlas_locks_but_not_package_lockfiles(self):
+        seed = SCRIPT.parent.parent / "templates" / "gitignore.seed"
+        self.assertIn(".atlas/**/*.lock", seed.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            Path(tmp, ".gitignore").write_text(seed.read_text(encoding="utf-8"), encoding="utf-8")
+
+            def rule(p):
+                # The seed's top-level deny-all may still ignore a root lockfile; only the .lock rule matters here.
+                r = subprocess.run(["git", "-C", tmp, "check-ignore", "-v", p], capture_output=True, text=True)
+                return r.stdout
+
+            self.assertIn(".atlas/**/*.lock", rule(".atlas/memory/x.json.lock"))
+            self.assertIn(".atlas/**/*.lock", rule(".atlas/memory/MEMORY.md.lock"))
+            for p in ("package-lock.json", "mcp_servers/cipp-mcp/package-lock.json", "bun.lock", "uv.lock"):
+                self.assertNotIn(".atlas/**/*.lock", rule(p))
+
     def test_help_prints_usage_and_exits_zero(self):
         for flag in ("-h", "--help"):
             r = run(flag)

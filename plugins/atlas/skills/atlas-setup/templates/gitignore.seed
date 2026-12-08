@@ -141,6 +141,8 @@ firebase-adminsdk*.json
 !.atlas/.run
 .atlas/.run/*
 !.atlas/.run/findings.json
+# atlas lock files are runtime state (atlas <= 17.50 wrote them beside durable files).
+.atlas/**/*.lock
 
 # ---------------------------------------------------------------
 # 5. Re-exclude generated artifacts (MUST come after allowlist)

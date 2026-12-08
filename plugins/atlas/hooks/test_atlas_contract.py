@@ -2426,6 +2426,35 @@ class HeaderCorpusContract(unittest.TestCase):
         self.assertFalse(pattern.match("**ATLAS** | implement | x"))
 
 
+class ChangelogTypographyContract(unittest.TestCase):
+    """Changelogs use U.S. keyboard punctuation only (writing-style rule): no en/em dash, curly quotes, ellipsis."""
+
+    BANNED = re.compile("[–—‘’“”…]")
+    INLINE_CODE = re.compile(r"`[^`]*`")
+
+    @_needs_source_tree
+    def test_tracked_changelogs_have_no_banned_typography(self) -> None:
+        out = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "ls-files", "-z"], check=True, capture_output=True, text=True
+        ).stdout
+        paths = [
+            p for p in out.split("\0")
+            if p.lower().endswith(".md") and "changelog" in Path(p).name.lower()
+        ]
+        self.assertTrue(paths, "git ls-files found no changelogs")
+        hits = []
+        for rel in paths:
+            fenced = False
+            for n, line in enumerate((REPO_ROOT / rel).read_text(encoding="utf-8").splitlines(), 1):
+                if line.lstrip().startswith("```"):
+                    fenced = not fenced
+                    continue
+                # Fenced blocks and inline code spans quote literals from code or output, so they are exempt.
+                if not fenced and self.BANNED.search(self.INLINE_CODE.sub("", line)):
+                    hits.append("%s:%d" % (rel, n))
+        self.assertEqual(hits, [], "banned typography in changelog (use - , ' \" ...): %s" % ", ".join(hits[:20]))
+
+
 class SourceTreeSkipContract(unittest.TestCase):
     """Tests that read repo-level files skip, not fail, when the suite runs from an installed copy."""
 

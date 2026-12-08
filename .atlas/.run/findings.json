@@ -17204,5 +17204,36 @@
     "verified_at": "2026-12-08T16:09:51+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-f6b13c-1796746802",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider plugins/armada/tests plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-08_162002_gate-rerun_f6b13c.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-08T16:20:02+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "changelog-ascii-and-locks",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "changelogs ASCII + contract test; .atlas/**/*.lock ignored (seed, repo); archived locks untracked",
+    "evidence": [
+      ".atlas/evidence/2026-12-08_changelog-locks.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full; pytest plugins/atlas/hooks/test_atlas_contract.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T16:22:23+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]

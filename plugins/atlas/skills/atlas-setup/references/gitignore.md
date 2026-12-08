@@ -33,6 +33,8 @@ The file must:
 - `templates/gitignore.seed` already bakes in the full `docs/` + `.atlas/` allowlist mandated by `docs-ssot.md` (the SSOT for atlas project structure - if any other reference disagrees with it, it wins): `!docs/` + `!docs/**` for the project wiki, a paired `!dir/` + `!dir/**` for every committed `.atlas/` subfolder (`evidence/`, `findings/`, `audits/`, `decisions/`, `archive/`, `understand-anything/`, `graphify/`, `self-improvement/`, `memory/`) plus `!.atlas/CLAUDE.md` and `!.atlas/AGENTS.md`, and the traversal-enabling `!.atlas` entry the parent-exclusion rule requires. `.atlas/` holds no `docs/` subdirectory. These are fixed, not project-specific - do not remove or reinvent them; only add the named stack's entries into the "project-specific allowlist entries go here" placeholder.
 - `.atlas/.run/` is the one ephemeral subtree: the seed re-excludes it after the allowlist (`.atlas/.run/*`, preceded by the traversal-enabling `!.atlas/.run`) and re-includes only the durable ledger, `!.atlas/.run/findings.json`. Git cannot re-include a file whose parent directory stays excluded, so both traversal-enabling entries above are load-bearing, not decorative.
 
+When repairing an existing .gitignore, make sure it also carries the seed's `.atlas/**/*.lock` rule after the allowlist (stale lock files from atlas <= 17.50 must stay untracked; package-lock.json and other lockfiles stay trackable).
+
 Do not invent ignore rules for tools that are not in the named stack.
 
 VERIFY before reporting:

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - OAuth 2.0 client-credentials auth against Entra ID. CIPP's "API Clients"
-  integration page issues a client ID + secret — the server now exchanges
+  integration page issues a client ID + secret - the server now exchanges
   those for a short-lived access token per request and caches it until expiry.
   Configure via `CIPP_TENANT_ID`, `CIPP_CLIENT_ID`, `CIPP_CLIENT_SECRET`
   (optional: `CIPP_TOKEN_SCOPE`, `CIPP_TOKEN_URL`).
@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   alignment. This lets a standards baseline be managed as code.
 
 ### Fixed
-- `cipp_list_domain_health` returned no data — it called CIPP's
+- `cipp_list_domain_health` returned no data - it called CIPP's
   `ListDomainHealth` function with only `tenantFilter`. That function is a
   per-domain DNS helper requiring `Action` + `Domain` query parameters and
   ignores `tenantFilter`; called without them it returns HTTP 200 with an

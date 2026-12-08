@@ -7,15 +7,15 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T08:15:11Z",
-   "shown": 10,
-   "wins": 0,
+   "shown": 12,
+   "wins": 2,
    "losses": 0,
    "blocks": 5,
    "sessions": [
     "e25c798824",
     "2ce285412b"
    ],
-   "status": "candidate",
+   "status": "proven",
    "text": "When you ship code, end with a green test run in this prompt; the gate re-runs it as the proof.",
    "last_seen": "2026-12-08T16:07:29Z"
   },
@@ -79,24 +79,6 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
-   "shown": 5,
-   "wins": 0,
-   "losses": 0,
-   "blocks": 5,
-   "sessions": [
-    "e25c798824",
-    "2ce285412b"
-   ],
-   "status": "candidate",
-   "text": "Before you stop, complete or drop every open todo; a todo left open blocks the stop.",
-   "last_seen": "2026-12-08T16:08:03Z"
-  },
-  {
-   "id": "dd2ecdc42600",
-   "test": "contract:w",
-   "kind": "contract",
-   "files": [],
-   "first_seen": "2026-12-07T13:19:52Z",
    "shown": 7,
    "wins": 2,
    "losses": 0,
@@ -106,6 +88,24 @@
     "2ce285412b"
    ],
    "status": "proven",
+   "text": "Before you stop, complete or drop every open todo; a todo left open blocks the stop.",
+   "last_seen": "2026-12-08T16:08:03Z"
+  },
+  {
+   "id": "dd2ecdc42600",
+   "test": "contract:w",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-07T13:19:52Z",
+   "shown": 10,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 5,
+   "sessions": [
+    "e25c798824",
+    "2ce285412b"
+   ],
+   "status": "graduated",
    "text": "When you leave a tmux team running, start a Monitor on atlas_mux.py wait before you stop.",
    "last_seen": "2026-12-08T16:01:01Z"
   }
