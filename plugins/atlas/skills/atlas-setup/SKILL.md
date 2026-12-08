@@ -5,7 +5,7 @@ when_to_use: "set up atlas, onboard this repo to atlas, first run, atlas menu, a
 disable-model-invocation: true
 user-invocable: true
 argument-hint: "[onboard | install | connectors | repair [--fix] | tour | task description | menu [need]]"
-allowed-tools: Read, Glob, Grep, Bash(python3:*), Write(docs/**), Write(.atlas/evidence/**), Write(docs/audits/**), Write(.claude/atlas.local.md), AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash(python3:*), Write(docs/**), Write(.atlas/evidence/**), Write(docs/audits/**), Write(.claude/atlas.local.md), Edit(docs/**), ToolSearch, AskUserQuestion
 ---
 
 # atlas-setup - onboarding, install, connectors, repair
@@ -110,7 +110,7 @@ When `docs/` does not exist:
 6. **Run the freshness gate** - wiki fresh, stale, missing, or N/A per
    `${CLAUDE_PLUGIN_ROOT}/skills/atlas-wiki/references/graphify-wiring.md`.
 7. **Deploy self-improvement** - read `references/onboard-steps.md` (Step 7): verify
-   `atlas_memory.py`, `atlas_curator.py`, `atlas_context_optimizer.py`, the Stop-tail hooks and a
+   `atlas_memory.py`, `atlas_context_optimizer.py`, the Stop-tail hooks and a
    writable `~/.atlas/memory/`, run `atlas_context_optimizer.py optimize --dry-run`, present the
    savings and confirm before applying.
 8. **Compound Pack health check** - see the "Compound Pack health check"
@@ -133,7 +133,7 @@ Run the Compound Pack health check on request. Read `${CLAUDE_SKILL_DIR}/referen
 The "what should I run next" mode. The analysis checks, in priority order:
 
 1. **Setup gaps** - hooks, claude-mem or context-mode missing: run install mode.
-2. **Self-improvement deployed?** - atlas_memory, atlas_curator,
+2. **Self-improvement deployed?** - atlas_memory and
    atlas_context_optimizer present and `~/.atlas/memory/` writable? Run
    `atlas_context_optimizer.py status`; if >15 skills are enabled,
    recommend the optimizer.
@@ -200,4 +200,4 @@ skill, asking one question if ambiguous.
 
 ## Merged mode: gitignore
 
-Generates a zero-trust, deny-by-default .gitignore for a named stack, secrets re-excluded last (arg: languages, frameworks, package managers, build tools, OS, editors). Onboard calls it. Procedure: `references/gitignore.md`; seed `templates/gitignore.seed`; validator `scripts/validate_gitignore.sh`.
+Generates a zero-trust, deny-by-default .gitignore for a named stack, secrets re-excluded last (arg: languages, frameworks, package managers, build tools, OS, editors). Onboard calls it. Procedure: `references/gitignore.md`; seed `templates/gitignore.seed`; validator `scripts/validate_gitignore.sh`; self-test `scripts/test_validate_gitignore.py`.

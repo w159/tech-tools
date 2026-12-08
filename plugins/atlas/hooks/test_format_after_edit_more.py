@@ -110,5 +110,25 @@ class PyConfigWalkTest(unittest.TestCase):
         )
 
 
+class PrettierConfigRootTest(unittest.TestCase):
+    def test_config_above_the_repo_root_is_not_an_opt_in(self):
+        outer = tempfile.mkdtemp()
+        with open(os.path.join(outer, ".prettierrc"), "w") as fh:
+            fh.write("{}")
+        repo = os.path.join(outer, "repo")
+        os.makedirs(os.path.join(repo, ".git"))
+        src = os.path.join(repo, "src")
+        os.makedirs(src)
+        target = os.path.join(src, "a.ts")
+        self.assertFalse(format_after_edit._has_prettier_config(target, repo))
+
+    def test_config_at_the_repo_root_still_counts(self):
+        repo = tempfile.mkdtemp()
+        os.makedirs(os.path.join(repo, ".git"))
+        with open(os.path.join(repo, ".prettierrc"), "w") as fh:
+            fh.write("{}")
+        self.assertTrue(format_after_edit._has_prettier_config(os.path.join(repo, "a.ts"), repo))
+
+
 if __name__ == "__main__":
     unittest.main()

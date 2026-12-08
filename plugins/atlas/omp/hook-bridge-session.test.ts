@@ -71,10 +71,11 @@ test("PostToolUse carries the stringified result as tool_response, plus transcri
 	expect(h.payloads[0].payload).toMatchObject({ transcript_path: "/t/x.jsonl", is_error: false, hook_event_name: "PostToolUse", tool_name: "Edit" });
 });
 
-test("an errored result runs no PostToolUse hook, as before", async () => {
+test("an errored result runs PostToolUse hooks with is_error true", async () => {
 	const h = harness([hook("PostToolUse", "docs_drift_watch.py")]);
 	expect(await h.handlers.tool_result({ toolName: "edit", input: {}, content: "boom", isError: true }, h.ctx())).toBeUndefined();
-	expect(h.payloads).toEqual([]);
+	expect(h.payloads).toHaveLength(1);
+	expect(h.payloads[0].payload).toMatchObject({ hook_event_name: "PostToolUse", is_error: true, tool_response: "boom" });
 });
 
 test("toolResponseText never throws on hostile content", () => {

@@ -24,9 +24,9 @@ import * as nodePath from "node:path";
 import { runCaptureSync } from "./proc";
 import { pluginScript } from "./plugin-path";
 import { isRecord } from "./workers";
-import { atlasKnob } from "./knobs";
+import { knobOff } from "./knobs";
+import { stopBlockCap } from "./stop-bridge";
 
-const MAX_STOP_BLOCKS = 3;
 const NOTE_PREFIX_LIMIT = 200;
 const CLI_TIMEOUT_MS = 10_000;
 const SEVERITIES: Record<string, true> = { nit: true, concern: true, blocker: true };
@@ -118,7 +118,7 @@ const stopReason = (items: OpenItem[]) =>
 export function registerAdvisorGate(pi: Pick<ExtensionAPI, "on">, deps: AdvisorDeps = defaultAdvisorDeps()): void {
 	const seen = new Set<string>();
 	let blocks = 0;
-	const off = () => atlasKnob("ATLAS_ADVISOR_GATE", deps.env ?? process.env) === "off";
+	const off = () => knobOff("ATLAS_ADVISOR_GATE", deps.env ?? process.env);
 	/** This session's board coordinates, or undefined when the gate must stay out of the way. */
 	const scope = (ctx: { cwd: string; agent: { kind: string }; sessionManager?: { getSessionId?: () => unknown } }) => {
 		if (ctx.agent.kind !== "main" || off()) return undefined;
@@ -180,7 +180,7 @@ export function registerAdvisorGate(pi: Pick<ExtensionAPI, "on">, deps: AdvisorD
 	pi.on("session_stop", (_event, ctx) => {
 		try {
 			const where = scope(ctx);
-			if (!where || blocks >= MAX_STOP_BLOCKS) return undefined;
+			if (!where || blocks >= stopBlockCap()) return undefined;
 			const open = deps.openAdvisorItems(where.sessionId, where.root);
 			if (open.length === 0) return undefined;
 			blocks += 1;

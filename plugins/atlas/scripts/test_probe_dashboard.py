@@ -1,11 +1,12 @@
 """probe_dashboard: the Dash HTTP client/starter runs for real against an in-process stub HTTP server
 (the dashboard process itself, `ps` and the seeded DB are the external pieces and are stubbed);
-probe_dashboard_api and probe_herd run their metric logic against a scripted Dash / ps table."""
+probe_dashboard_api runs its metric logic against a scripted Dash."""
 
 import http.server
 import sys
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -41,7 +42,7 @@ class Stub:
         stub = self
 
         class H(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
+            def log_message(self, format, *args):
                 pass
 
             def _do(self):
@@ -223,16 +224,16 @@ def test_start_without_token_file_fails(ctx, monkeypatch):
 def test_stop_terminates_running_proc_and_kills_on_timeout(ctx):
     d = pd.Dash(ctx)
     d.stop()  # no proc: no error
-    p = FakeProc()
+    p: Any = FakeProc()
     d.proc = p
     d.stop()
     assert p.terminated and p.waited == 5 and not p.killed
-    p2 = FakeProc()
+    p2: Any = FakeProc()
     p2.wait_raises = True
     d.proc = p2
     d.stop()
     assert p2.terminated and p2.killed
-    p3 = FakeProc(exit_code=0)
+    p3: Any = FakeProc(exit_code=0)
     d.proc = p3
     d.stop()
     assert not p3.terminated  # already exited
@@ -348,16 +349,16 @@ def test_api_concurrency_samples_and_throughput(ctx, fake):
 
 
 def test_api_non_200_route_is_skipped_triplet_and_excluded_from_aggregates(ctx, fake):
-    fake.statuses = {"herd": 404, "overview": 404}
+    fake.statuses = {"prefs": 404, "overview": 404}
     m = byname(pd.probe_dashboard_api(ctx))
     for sfx in ("p50_ms", "p95_ms", "bytes"):
-        s = m[f"dashboard_herd_{sfx}"]
+        s = m[f"dashboard_prefs_{sfx}"]
         assert s["state"] == "skipped" and s["reason"] == "HTTP 404: route not served by this tree"
-    assert m["dashboard_herd_bytes"]["unit"] == "bytes"
+    assert m["dashboard_prefs_bytes"]["unit"] == "bytes"
     assert "dashboard_overview_bytes" in m and m["dashboard_overview_bytes"]["state"] == "skipped"
     # payload max now comes from health (4096), not the skipped overview
     assert m["dashboard_payload_max_kb"]["value"] == 4.0
-    # skipped routes contribute nothing to the SSE sum (herd is not an SSE topic): still 5 topics
+    # skipped routes contribute nothing to the SSE sum (prefs is not an SSE topic): still 5 topics
     assert m["dashboard_sse_tick_cost_ms"]["value"] == 50.0
 
 
@@ -396,75 +397,9 @@ def test_api_tokenless_open_routes_are_informational(ctx, fake):
     assert t["value"] == 3 and t["unit"] == f"of {len(pd.ROUTES)}" and t["direction"] == "info"
 
 
-# --- probe_herd -----------------------------------------------------------------------------
-
-
-def ps_table(*cmds):
-    return {"rc": 0, "out": "".join(f"{100 + i} {c}\n" for i, c in enumerate(cmds)), "err": "", "ms": 1}
-
-
-@pytest.fixture
-def herd_ctx(ctx):
-    (ctx.scripts / "atlas_dash_herd.py").write_text("")
-    return ctx
-
-
-def test_herd_absent_feature_skips_both(ctx):
-    out = pd.probe_herd(ctx)
-    assert [o["name"] for o in out] == ["herd_managed_instances", "herd_extra_instances"]
-    assert all(o["state"] == "skipped" and "feature absent" in o["reason"] for o in out)
-
-
-def test_herd_ps_failure_skips(herd_ctx, monkeypatch):
-    monkeypatch.setattr(pd, "run", lambda *a, **k: {"rc": 1, "out": "", "err": "", "ms": 1})
-    out = pd.probe_herd(herd_ctx)
-    assert {o["reason"] for o in out} == {"ps failed"}
-
-
-def test_herd_counts_only_bun_or_node_running_managed_ts(herd_ctx, monkeypatch):
-    table = ps_table(
-        "/usr/bin/bun run /x/managed.ts",
-        "node --flag /y/managed.ts arg",
-        "bun x managed.ts",
-        "bun a b c managed.ts",          # managed.ts beyond argv[1:3]: not counted
-        "python /z/managed.ts",          # wrong interpreter
-        "bun managed.ts",                # argv[1] is managed.ts: counted
-        "bun",                           # no args
-        "vim managed.ts",
-        "node /y/other.ts",
-    )
-    monkeypatch.setattr(pd, "run", lambda argv, **k: table if argv[0] == "ps" else None)
-    m = byname(pd.probe_herd(herd_ctx))
-    assert m["herd_managed_instances"]["value"] == 4
-    assert m["herd_managed_instances"]["direction"] == "info"
-    assert m["herd_extra_instances"]["value"] == 3
-    assert m["herd_extra_instances"]["direction"] == "lower"
-
-
-def test_herd_ps_blank_lines_are_skipped(herd_ctx, monkeypatch):
-    monkeypatch.setattr(pd, "run", lambda *a, **k: {"rc": 0, "out": "1 bun /m/managed.ts\n\n   \n2 bash\n", "err": "", "ms": 1})
-    assert byname(pd.probe_herd(herd_ctx))["herd_managed_instances"]["value"] == 1
-
-
-def test_herd_zero_and_one_instance_have_no_extras(herd_ctx, monkeypatch):
-    monkeypatch.setattr(pd, "run", lambda *a, **k: ps_table("bash"))
-    assert byname(pd.probe_herd(herd_ctx))["herd_extra_instances"]["value"] == 0
-    monkeypatch.setattr(pd, "run", lambda *a, **k: ps_table("bun /m/managed.ts"))
-    m = byname(pd.probe_herd(herd_ctx))
-    assert (m["herd_managed_instances"]["value"], m["herd_extra_instances"]["value"]) == (1, 0)
-
-
-def test_herd_runs_ps_read_only(herd_ctx, monkeypatch):
-    seen = {}
-    monkeypatch.setattr(pd, "run", lambda argv, **k: seen.update(argv=argv, **k) or ps_table())
-    pd.probe_herd(herd_ctx)
-    assert seen["argv"] == ["ps", "-axo", "pid=,command="]
-    assert seen["timeout"] == 10
-
-
 def test_registry():
-    assert [p[0] for p in pd.PROBES] == ["dashboard_api", "herd"]
-    assert [p[3] for p in pd.PROBES] == [False, False]
-    assert pd.ROUTES[0] == "overview" and len(pd.ROUTES) == 10
+    assert [p[0] for p in pd.PROBES] == ["dashboard_api"]
+    assert [p[3] for p in pd.PROBES] == [False]
+    assert pd.ROUTES[0] == "overview" and len(pd.ROUTES) == 9
     assert pd.SSE_TOPICS == ("colony", "todos", "irc", "health", "improve")
     assert all(t in pd.ROUTES for t in pd.SSE_TOPICS)

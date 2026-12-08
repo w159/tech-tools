@@ -1,12 +1,13 @@
-"""Dashboard + herd probes: an isolated dashboard on a free loopback port over a COPY /
+"""Dashboard probes: an isolated dashboard on a free loopback port over a COPY /
 synthetic DB. Measures every /api/v2 GET route, 8-client concurrency, auth guards, SSE
-tick cost and herd endpoint latency. Only the dashboard we start is ever stopped."""
+tick cost and endpoint latency. Only the dashboard we start is ever stopped."""
 
 import http.client
 import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from . import core
 from .core import metric, run, skipped, timing
@@ -21,7 +22,6 @@ ROUTES = [
     "todos",
     "irc",
     "colony",
-    "herd",
     "prefs",
 ]
 SSE_TOPICS = ("colony", "todos", "irc", "health", "improve")
@@ -36,7 +36,7 @@ class Dash:
         self.port = core.free_port()
         self.proc = None
         self.token = None
-        self.db_info = None
+        self.db_info: dict = {}
 
     def start(self):
         self.db_info = core.seed_db(self.ctx, self.atlas / "atlas.db", self.root)
@@ -141,7 +141,7 @@ def probe_dashboard_api(ctx):
         p95s, sizes, p50 = [], [], {}
         for route in ROUTES:
             path = f"/api/v2/{route}{q}"
-            samples, status = [], None
+            samples, status, body = [], None, b""
             for _ in range(n):
                 status, body, ms = d.get(path)
                 samples.append(ms)
@@ -230,7 +230,7 @@ def probe_dashboard_api(ctx):
         )
         # auth guards. By design only mutations and sensitive GETs (irc, colony capture/agent,
         # stream, transcripts) need the token; Host and Origin are checked on everything.
-        guards = (
+        guards: tuple[tuple[str, str, dict[str, Any]], ...] = (
             ("GET", "/api/v2/overview" + q, {"host": "evil.example.com"}),
             ("GET", "/api/v2/overview" + q, {"origin": "http://evil.example.com"}),
             ("GET", "/api/v2/irc" + q, {"token": False}),
@@ -273,56 +273,6 @@ def probe_dashboard_api(ctx):
         d.stop()
 
 
-def probe_herd(ctx):
-    cmd = CMD + "herd"
-    names = ["herd_managed_instances", "herd_extra_instances"]
-    if not (ctx.scripts / "atlas_dash_herd.py").exists():
-        return [
-            skipped(
-                n,
-                "feature absent: scripts/atlas_dash_herd.py (n/a for this tree)",
-                "processes",
-                group="herd",
-            )
-            for n in names
-        ]
-    # read-only look at the process table: how many herdr web-ui managed.ts instances exist.
-    ps = run(["ps", "-axo", "pid=,command="], timeout=10)
-    if ps["rc"] != 0:
-        return [skipped(n, "ps failed", "processes", group="herd") for n in names]
-    count = 0
-    for ln in ps["out"].splitlines():
-        if not ln.strip():
-            continue
-        argv = (ln.strip().split(None, 1) + [""])[1].split()
-        if (
-            len(argv) > 1
-            and argv[0].rsplit("/", 1)[-1] in ("bun", "node")
-            and any(a.endswith("managed.ts") for a in argv[1:3])
-        ):
-            count += 1
-    out = [
-        metric(
-            "herd_managed_instances",
-            count,
-            "processes",
-            "info",
-            cmd=cmd,
-            group="herd",
-            note="read-only ps count of live `bun|node ...managed.ts`; nothing is started or killed",
-        ),
-        metric(
-            "herd_extra_instances",
-            max(0, count - 1),
-            "processes",
-            "lower",
-            cmd=cmd,
-            group="herd",
-        ),
-    ]
-    return out
-
-
 PROBES = [
     (
         "dashboard_api",
@@ -330,5 +280,4 @@ PROBES = [
         ["dashboard_up", "dashboard_api_worst_p95_ms"],
         False,
     ),
-    ("herd", probe_herd, ["herd_managed_instances"], False),
 ]

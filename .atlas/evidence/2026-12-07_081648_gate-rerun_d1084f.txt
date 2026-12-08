@@ -1,0 +1,25 @@
+completion-gate re-run (independent of the model)
+cwd: /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas/scripts
+command: cd /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas/scripts && python3 -m unittest test_atlas_doctor test_atlas_db_denied test_atlas_db test_atlas_maint test_atlas_maint_denied_backfill test_atlas_maint_lock test_atlas_status_segment test_atlas_status_segment_more test_atlas_channels test_atlas_todo test_atlas_todo_more 2>&1 | tail -3
+exit: 0
+seconds: 28.2
+--- output tail ---
+ct allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/subprocess.py:1313: ResourceWarning: subprocess 24347 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/subprocess.py:1313: ResourceWarning: subprocess 24349 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.............../opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/subprocess.py:1313: ResourceWarning: subprocess 24485 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...................../opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/subprocess.py:1313: ResourceWarning: subprocess 24881 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..........................................................................................................................................................
+----------------------------------------------------------------------
+Ran 634 tests in 28.110s
+
+OK
+

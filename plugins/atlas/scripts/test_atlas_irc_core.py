@@ -75,8 +75,8 @@ def test_post_fields_and_seq(bus):
     assert irc.history(bus) == [r1, r2]
 
 
-def test_post_kind_via_extra_and_none_text(bus):
-    r = irc.post(bus, "a", "#t", None, kind="done", via="irc", extra={"digest": "d", "seq": 99})
+def test_post_kind_via_extra_and_empty_text(bus):
+    r = irc.post(bus, "a", "#t", "", kind="done", via="irc", extra={"digest": "d", "seq": 99})
     assert r["text"] == "" and r["kind"] == "done" and r["via"] == "irc" and r["digest"] == "d"
     assert r["seq"] == 99
     r = irc.post(bus, "a", "#t", "x", extra={})
@@ -361,8 +361,15 @@ def gw(bus):
     return irc.Gateway(bus)
 
 
+def _authed_client(sock, addr):
+    """A client that already sent the right PASS (the gateway refuses everything else; see the PASS tests)."""
+    c = irc._Client(sock, addr)
+    c.authed = True
+    return c
+
+
 def mk(gw, nick=None, user=None, chans=()):
-    c = irc._Client(FakeSock(), ("9.9.9.9", 1))
+    c = _authed_client(FakeSock(), ("9.9.9.9", 1))
     c.nick, c.user = nick, user
     c.channels = set(chans)
     gw.clients.append(c)
@@ -519,7 +526,7 @@ def test_handle_ping_pong_cap_pass(gw):
     gw._handle(c, "PING token")
     gw._handle(c, "PING")
     gw._handle(c, "PONG x")
-    gw._handle(c, "PASS secret")
+    gw._handle(c, f"PASS {gw.token}")
     gw._handle(c, "CAP LS 302")
     gw._handle(c, "cap ls")
     gw._handle(c, "CAP REQ :multi")
@@ -646,7 +653,7 @@ def test_handle_names_topic_who_mode(gw):
 
 def test_client_loop_reads_lines_and_quits(gw):
     s = FakeSock([b"NICK ann\r\nUSER ann 0 * :x\r\nPI", b"NG t\r\n\r\nQUIT\r\nNICK later\r\n"])
-    c = irc._Client(s, ("1.1.1.1", 2))
+    c = _authed_client(s, ("1.1.1.1", 2))
     gw.clients.append(c)
     gw._client_loop(c)
     out = lines(c)
@@ -659,7 +666,7 @@ def test_client_loop_reads_lines_and_quits(gw):
 def test_client_loop_eof_and_oserror_clean_up(gw):
     for chunk in ([], [OSError("reset")]):
         s = FakeSock(chunk)
-        c = irc._Client(s, ("1.1.1.1", 2))
+        c = _authed_client(s, ("1.1.1.1", 2))
         gw.clients.append(c)
         gw._client_loop(c)
         assert c not in gw.clients and s.closed
@@ -667,7 +674,7 @@ def test_client_loop_eof_and_oserror_clean_up(gw):
 
 def test_client_loop_decodes_invalid_utf8(gw):
     s = FakeSock([b"NICK ann\n", b"USER u\n", b"PRIVMSG #t :caf\xe9\n"])
-    c = irc._Client(s, ("1.1.1.1", 2))
+    c = _authed_client(s, ("1.1.1.1", 2))
     gw.clients.append(c)
     gw._client_loop(c)
     assert irc.history(gw.d)[-1]["text"] == "caf\ufffd"
@@ -676,7 +683,7 @@ def test_client_loop_decodes_invalid_utf8(gw):
 def test_client_loop_stops_when_stopped(gw):
     gw.stop.set()
     s = FakeSock([b"NICK ann\n"])
-    c = irc._Client(s, ("1.1.1.1", 2))
+    c = _authed_client(s, ("1.1.1.1", 2))
     gw.clients.append(c)
     gw._client_loop(c)
     assert c.nick is None and s.closed
@@ -688,9 +695,8 @@ def test_serve_forever_end_to_end_on_loopback(bus):
     th.start()
     port = irc.read_port(bus, timeout=5.0)
     assert port and port == g.port
-    time.sleep_real = None
     s = socket.create_connection(("127.0.0.1", port), timeout=5)
-    s.sendall(b"NICK carl\r\nUSER carl 0 * :c\r\nJOIN #t\r\n")
+    s.sendall(b"PASS " + irc.gateway_token(bus).encode() + b"\r\nNICK carl\r\nUSER carl 0 * :c\r\nJOIN #t\r\n")
     buf = b""
     deadline = time.monotonic() + 5
     while b"366" not in buf and time.monotonic() < deadline:
@@ -952,11 +958,13 @@ def test_has_done_and_latest_done(bus):
     irc.post(bus, "a", "#t", "DONE", kind="done", extra={"digest": "d1"})
     irc.post(bus, "b", "#t", "DONE", kind="done")
     assert irc.has_done(bus, "a") and irc.has_done(bus, "b")
-    assert irc.latest_done_record(bus, "a")["digest"] == "d1"
+    rec = irc.latest_done_record(bus, "a")
+    assert rec is not None and rec["digest"] == "d1"
     irc.post(bus, "a", "a", "bad", kind="unverified")
     assert not irc.has_done(bus, "a") and irc.latest_done_record(bus, "a") is None
     irc.post(bus, "a", "#t", "DONE", kind="done", extra={"digest": "d2"})
-    assert irc.latest_done_record(bus, "a")["digest"] == "d2"
+    rec = irc.latest_done_record(bus, "a")
+    assert rec is not None and rec["digest"] == "d2"
     irc.post(bus, "a", "#t", "GAVE UP", kind="failed")
     assert not irc.has_done(bus, "a")
     assert irc.latest_done_record(bus, "nobody") is None
@@ -1026,3 +1034,65 @@ def test_say_falls_back_to_env_channel_when_bus_has_no_members(tmp_path, monkeyp
     assert irc.cmd_say(a) == 0
     rec = json.loads((d / "log.jsonl").read_text(encoding="utf-8").splitlines()[-1])
     assert rec["to"] == "#envchan"
+
+
+# --- A-058 / A-059 / A-060 ---------------------------------------------------
+
+
+def test_gateway_refuses_nick_and_privmsg_without_the_token(gw):
+    c = irc._Client(FakeSock(), ("6.6.6.6", 1))
+    assert gw._handle(c, "NICK evil") == "quit"
+    assert c.nick is None and "464" in lines(c)[0]
+    c2 = irc._Client(FakeSock(), ("6.6.6.6", 2))
+    assert gw._handle(c2, "PASS wrong") == "quit"
+    assert not c2.authed and irc.history(gw.d) == []
+    c3 = irc._Client(FakeSock(), ("6.6.6.6", 3))
+    assert gw._handle(c3, "PRIVMSG a :hi") == "quit"
+    assert irc.history(gw.d) == []
+
+
+def test_gateway_accepts_the_token_and_it_is_private(gw):
+    c = irc._Client(FakeSock(), ("6.6.6.6", 1))
+    assert gw._handle(c, f"PASS {gw.token}") is None and c.authed
+    gw._handle(c, "NICK ok")
+    assert c.nick == "ok"
+    assert (gw.d / irc.TOKEN_FILE).stat().st_mode & 0o777 == 0o600
+    assert irc.gateway_token(gw.d) == gw.token  # stable across restarts
+
+
+def test_need_ignores_a_failure_the_peer_later_recovered_from(bus):
+    irc.post(bus, "a", "#t", "GAVE UP a: x", kind="failed")
+    irc.post(bus, "a", "#t", "DONE a", kind="done")
+    a = argparse.Namespace(dir=str(bus), as_="b", peers=["a"], done=True, timeout=1)
+    assert irc.cmd_need(a) == 0
+    irc.post(bus, "a", "#t", "GAVE UP a: y", kind="failed")
+    assert irc.cmd_need(a) == 4
+
+
+def test_post_survives_a_non_dict_line_and_reads_only_the_tail(bus):
+    log = bus / "log.jsonl"
+    irc.post(bus, "a", "#t", "one")
+    with open(log, "a") as fh:
+        fh.write("[1, 2]\n42\nnot json\n")
+    assert irc.post(bus, "a", "#t", "two")["seq"] == 2
+    assert [r["seq"] for r in irc.history(bus)] == [1, 2]
+    # a log far larger than one tail block: the last seq is still found
+    with open(log, "a") as fh:
+        fh.write(("x" * 200 + "\n") * 2000)
+    assert irc.post(bus, "a", "#t", "three")["seq"] == 3
+
+
+def test_post_times_out_instead_of_blocking_on_a_held_lock(bus, monkeypatch):
+    import fcntl
+
+    monkeypatch.setattr(irc, "LOCK_WAIT_S", 0.2)
+    monkeypatch.setattr(irc._lock_nb, "__defaults__", (0.2,))
+    holder = open(bus / "log.jsonl", "a+")
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    try:
+        t0 = time.monotonic()
+        with pytest.raises(TimeoutError):
+            irc.post(bus, "a", "#t", "blocked")
+        assert time.monotonic() - t0 < 3
+    finally:
+        holder.close()

@@ -1,0 +1,2 @@
+.venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_{todo,channels,herdr,irc,ollama,provider,warm_lead,colony,dash,crew,mux}*.py plugins/atlas/hooks/test_crew_worker*.py plugins/atlas/hooks/test_atlas_contract.py
+2137 passed, 3 skipped, 276 subtests passed in 405.25s

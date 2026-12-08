@@ -1,13 +1,15 @@
 # Atlas Command Center: design system (MASTER)
 
+> Update 2026-12-07: the runtime layer this document was drafted around is gone. The dashboard has no Fleet or Herd lens, no fleet strip, no inspector drawer, no Launch agent action, no runtime degraded state and no `agents`/`herd` SSE topics or `/api/v2/herd/*`, `/api/v2/agents*`, `/api/v2/projects/hp*` routes. tmux (and claude-bg) is the only pane transport. Agents shows Roster, Supervise and Board lenses from `/api/v2/colony`, `/api/v2/todos` and `/api/v2/irc`. Sections below that describe the removed surfaces are kept as design history only (see DECISIONS 23).
+
 Status: design direction, ready to implement. Vanilla CSS + ES modules, no build step, no network at runtime.
 Companions: `PAGES.md` (per-page wireframes and data contracts), `REFERENCES.md` (Mobbin evidence and skill decisions),
 `contrast.py` (the palette source of truth; every ratio below is its output).
 
 Direction changes that supersede earlier drafts (from the user, 2026-10-07):
-1. ONE shell. The product is the Atlas Command Center. The herdr-web-ui host rail (workspace list, a second ATLAS nav, Install app) is removed; nothing in this design assumes it exists.
-2. Atlas's own sidebar is the single navigation, and it now also carries the live herdr tree (workspaces, agents, subagents).
-3. A herdr terminal or chat for a pane opens as a drawer inside the Command Center. It is never a second app chrome.
+1. ONE shell. The product is the Atlas Command Center. The host rail (workspace list, a second ATLAS nav, Install app) is removed; nothing in this design assumes it exists.
+2. Atlas's own sidebar is the single navigation, and it also carries the machine colony tree (colonies, leads, subagents).
+3. A terminal for a seat opens inside the Command Center (Terminal page). It is never a second app chrome.
 4. Degraded states are honest and calm: one cause, one sentence, one primary action (section 9.14).
 
 ---
@@ -143,7 +145,7 @@ Rules:
 
 ### 5.3 Typography
 
-Two families, clearly distinct, both **vendored locally** (OFL 1.1; ship the license text next to the files). Nothing is fetched from a network. Files already exist in this repo at `plugins/atlas/colony/herdr-web-ui/src/fonts/` (to be copied, not linked, because that tree may go away):
+Two families, clearly distinct, both **vendored locally** (OFL 1.1; ship the license text next to the files). Nothing is fetched from a network. Font files live next to the dashboard bundle:
 
 | Role | Family | Files to vendor under `dashboard_ui/fonts/` | Weights |
 |---|---|---|---|
@@ -301,7 +303,7 @@ Clean cutover: rename in one change across `css/*.css` and `js/**` (usage counts
 ```
 
 - **Rail** (`nav`, `--chrome` background, `--rail-w`): header (mark, "Atlas", "Command Center"), project switcher (native `<select>` styled; keyboard `p`), groups with sentence-case titles weight 550 `--text-dim`: Observe (Overview, Activity, Health), Agents (Fleet, Board, Channel, Colony, then the live tree), Improve, Configure (Projects, Settings). Selected item: 2px `--accent` bar at the left edge, `--surface-3` background, text `--text`. A collapse button reduces it to 56px icons; collapsed state persists in `localStorage` key `atlas.rail`.
-- **Live tree** (inside the Agents group; replaces the herdr host rail): host row (machine label, `Host` word, reachability dot), under it each herdr workspace (label, pane count, roll-up mini hex), under each workspace its agents: mini hex + kind icon + title (ellipsis) + age; subagents indented one level, 12 x 14 hex. Rows are `role="treeitem"`; Up/Down move, Right/Left expand/collapse, Enter selects the agent (opens inspector, sets `#/agents?agent=<pane_id>`), `Shift+Enter` opens the Terminal tab. Roll-up order matches the Fleet Strip. Max height: fills remaining rail space and scrolls; the tree is the only scrolling region of the rail. If more than 40 agents: workspace rows collapse by default except the one with the selected agent.
+- **Live tree** (inside the Agents group; the rail's colony tree): host row (machine label, `Host` word, reachability dot), under it each colony session (label, pane count, roll-up mini hex), under each workspace its agents: mini hex + kind icon + title (ellipsis) + age; subagents indented one level, 12 x 14 hex. Rows are `role="treeitem"`; Up/Down move, Right/Left expand/collapse, Enter selects the agent (opens inspector, sets `#/agents?agent=<pane_id>`), `Shift+Enter` opens the Terminal tab. Roll-up order matches the Fleet Strip. Max height: fills remaining rail space and scrolls; the tree is the only scrolling region of the rail. If more than 40 agents: workspace rows collapse by default except the one with the selected agent.
 - **Top bar** (`--topbar-h`, `--chrome`): left: command palette trigger (`/` or Mod+K). Center-left: Fleet Strip. Right: version chip (`Atlas 10.3.1`, from `GET /api/health` `version`), live pill, attention pill, theme toggle, density toggle. All five are tab stops in that order.
 - **Live pill:** `● Live` (SSE connected, `--st-ok`) or `◌ Polling 8s` (fallback, `--st-idle`) or `● Reconnecting` (`--st-input`) or `● Offline` (`--st-fail`, with Retry). Text always visible at >=768; glyph only below. `role="status"`.
 - **Attention pill:** `All clear` (`--st-ok` outline, check glyph) or `N need you` (`--st-input` fill-tint, count) where N = agents in `input` + overview `attention[]` of severity fail/warn. Click opens a popover list of those items (agent rows first, then attention items with their `action.target`).
@@ -366,7 +368,7 @@ Border color stays `--border` except needs-input/failed: 1px `--st-input`/`--st-
 
 ### 9.4 Pane terminal tile
 
-The real terminal is herdr-web-ui's pane view and only exists in the inspector's Terminal tab or the "Pane" full view (`?tab=terminal&agent=<pane>`), never as grid thumbnails (a live xterm per tile does not scale). Tile (in the Map and Colony lenses) is a static summary: 280 x 168, header (hex, name), body in `--font-mono` 12px showing the last known output lines if the peek endpoint exists (gap G1 in PAGES.md) else the title and cwd, footer buttons Open terminal, Prompt. Terminal tab body: one lazy `<iframe>` of `agents[].deep_link` (`herd.web_ui.url`), `sandbox="allow-scripts allow-same-origin allow-forms"`, `title`, `loading="lazy"`, 100% of the drawer body, mounted on first open, kept alive while the drawer is open, removed when it closes. Chat/Terminal switch is the iframe's own; the Command Center adds nothing around it except the tab bar and the composer below (9.12). This is the single permitted iframe in the product; if `web_ui.healthy` is false the tab shows the degraded state (9.14) instead.
+The real terminal is the Terminal page's pane view and only exists in the inspector's Terminal tab or the "Pane" full view (`?tab=terminal&agent=<pane>`), never as grid thumbnails (a live xterm per tile does not scale). Tile (in the Map and Colony lenses) is a static summary: 280 x 168, header (hex, name), body in `--font-mono` 12px showing the last known output lines if the peek endpoint exists (gap G1 in PAGES.md) else the title and cwd, footer buttons Open terminal, Prompt. Terminal tab body: one lazy `<iframe>` of `agents[].deep_link` (the terminal service URL), `sandbox="allow-scripts allow-same-origin allow-forms"`, `title`, `loading="lazy"`, 100% of the drawer body, mounted on first open, kept alive while the drawer is open, removed when it closes. Chat/Terminal switch is the iframe's own; the Command Center adds nothing around it except the tab bar and the composer below (9.12). This is the single permitted iframe in the product; if the service is down the tab shows the degraded state (9.14) instead.
 
 ### 9.5 Timeline / activity feed item
 
@@ -412,20 +414,18 @@ Pinned at the bottom of the inspector and of the Channel lens. Height 56 growing
 ### 9.13 Empty, loading, error states
 
 One component, `State`, 3 variants. Never an illustration. Left-aligned inside the container, max 56ch:
-- **Empty:** title (16/650) states what is absent in the user's terms, one line of why/how it fills, one primary button or link. Example: "No agents running" / "Agents appear here when you start one in herdr or launch one from Atlas." / [Launch agent].
+- **Empty:** title (16/650) states what is absent in the user's terms, one line of why/how it fills, one primary button or link. Example: "No agents running" / "Agents appear here when you launch one from Atlas." / [Launch agent].
 - **Loading:** structural skeleton of the real layout (static `--surface-2` blocks); `aria-busy`. If a first load exceeds 600ms the page title row shows "Loading Overview". After 8s: converts to error with Retry.
 - **Error (a request failed):** title = `error` field humanised; line = `why`; second line = `do`; buttons: Retry (primary), Copy details (ghost). Never red-box full-width blocks with raw ids; the raw code goes in a `details` disclosure labelled "Technical details".
 - **Stale:** keep old data, dim 20%, banner row "Showing data from 14:02. Reconnecting." with the live pill state.
 
-### 9.14 Honest degraded states (herdr and daemon)
+### 9.14 Honest degraded states (daemon)
 
-There are three independent layers; the UI names the first one that is down and nothing else:
+The UI names the layer that is down and nothing else:
 
 1. **Atlas daemon** (this page's origin). If requests fail with network error: full-page State "Atlas isn't responding" / "The dashboard process stopped or restarted." / [Retry] and the command to start it in a copyable code block. This is the only case where the whole page is replaced.
-2. **herdr server** (socket). `GET /api/v2/herd/agents` -> `herdr.reachable:false`, `reason`. Agents canvas and rail tree show State: "herdr isn't running" / "Atlas can't list agents without it. Atlas never starts herdr itself." / [Recheck]. Everything not agent-related (Overview, Activity, Health, Improve, Projects, Settings, Board, Channel) keeps working and shows no herdr message.
-3. **herdr web UI** (terminal and chat service; optional). `web_ui.healthy:false`. The agent list is NOT affected and must render. Only the Terminal tab and the "Open terminal" actions show the inline state: "The terminal service isn't running. The agent list is live; terminals need it." / [Start terminal service] (`POST /api/v2/herd/ensure`) / secondary Recheck. No page-level banner, no red.
 
-Rules: at most one status banner per page; severity color = `--st-input` (amber) for "can't do X right now", `--st-fail` only for data loss or a failed user action; no contradictory sentences (a layer that is up is never described as unavailable); technical ids such as `atlas_dashboard_unreachable` appear only inside "Technical details". The messages from the screenshot ("Agent list unavailable" + "herdr is running, but its web UI is not" + the red `atlas_dashboard_unreachable` block) are replaced by layer 3 alone.
+Rules: at most one status banner per page; severity color = `--st-input` (amber) for "can't do X right now", `--st-fail` only for data loss or a failed user action; no contradictory sentences (a layer that is up is never described as unavailable); technical ids such as `atlas_dashboard_unreachable` appear only inside "Technical details".
 
 ### 9.15 Toast
 
@@ -478,7 +478,7 @@ SSE `/api/v2/stream` events: `herd`, `agents`, `todos`, `irc`, `health`, `improv
 ## 11. Offline and asset rules
 
 - No CDN, no web font service, no remote images, no analytics. Everything under `/ui/` (fonts under `/ui/fonts/`).
-- Icons: inline SVG via the existing `icon()` helper in `dom.js`, 16px grid, stroke 1.75, round caps/joins, `currentColor`. Source paths may be copied from Lucide (ISC license, same set the herdr-web-ui uses). Set: overview(grid), agents(hex), activity(pulse), health(heart-pulse), improve(sparkles), projects(folder-kanban), settings(gear), terminal, message-square, check, x, alert-triangle, clock, chevron-right/down, search, sun, moon, rows(density), panel-left(rail), copy, external-link, play, square(stop), send, filter, refresh, kind icons omp/claude/codex/shell/unknown (simple 16px monograms, not brand logos).
+- Icons: inline SVG via the existing `icon()` helper in `dom.js`, 16px grid, stroke 1.75, round caps/joins, `currentColor`. Source paths may be copied from Lucide (ISC license). Set: overview(grid), agents(hex), activity(pulse), health(heart-pulse), improve(sparkles), projects(folder-kanban), settings(gear), terminal, message-square, check, x, alert-triangle, clock, chevron-right/down, search, sun, moon, rows(density), panel-left(rail), copy, external-link, play, square(stop), send, filter, refresh, kind icons omp/claude/codex/shell/unknown (simple 16px monograms, not brand logos).
 - Charts: hand-rolled SVG (sparkline polyline, bar series, stacked state bar). No chart library. Every chart has a text summary and a table fallback (`<details>` "Show data").
 - `index.html`: no `document.write`-driven CSS list growth beyond adding `fonts` to the existing array.
 

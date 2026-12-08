@@ -2,7 +2,6 @@ import { cells, clipEll, ellOf, markOf, PALETTE5, PALETTES, RETURNED, runsCells,
 import { roleOf } from '../../design/theme';
 import { blockSpark } from '../../design/chart';
 import { noteWorkerFacts } from '../../data/live';
-import { planFigure } from '../board/board-model';
 import { animateBandRow, breathHex, flashFrame, sweepRuns } from '../../motion/rows';
 import { calmRun, mixHex } from '../../motion/motion';
 import { bottomRule, flat, gridWord, isFailedRow, markRun, NONE, overflowRow, planWindow, reasonOf, resultOf, KILLED, STOPPED, REASON_MIN, tallyStates, titleSpinOf, windowRows, type AgentRow, type BlockOpts, type SurfaceOpts, type TodoRow, actionOutcome, planCount } from './hud-model';
@@ -240,7 +239,7 @@ const FN_W = 4;
 /** What one agent row says, before layout. */
 type Facts = { a: AgentRow; name: string; role: string; state: string; now: string; act: string; calls: string; fn: string; time: string };
 
-const fnOf = (a: AgentRow): string => /^(\d+) fn$/.exec(resultOf(a))?.[1] ?? NONE;
+export const fnOf = (a: AgentRow): string => /^(\d+) fn$/.exec(resultOf(a))?.[1] ?? NONE;
 /** NOW / RESULT: the current call of a live agent, the outcome of a finished one (never a restatement of its FN figure), `stopped` for a failed one with nothing to say. */
 function nowOf(a: AgentRow): string {
   const { action, outcome } = actionOutcome(a);

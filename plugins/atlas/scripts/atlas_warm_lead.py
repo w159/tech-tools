@@ -118,6 +118,30 @@ def proc_state(pid) -> str | None:
     return f[0][:1] if f else None
 
 
+LOG_CAP_BYTES = 8 * 1024 * 1024
+START_TOLERANCE_S = 30.0  # the state records `started` after the process began; ps etime is whole seconds
+
+
+def same_process(pid, recorded_start) -> bool:
+    """True when `pid` started at the time recorded at launch. A reused pid starts later (or earlier) and fails.
+
+    No recorded time or an unreadable etime keeps the old behavior (trust the pid)."""
+    if not recorded_start:
+        return True
+    f = _ps(pid, "etime=")
+    if not f:
+        return True
+    try:
+        began = time.time() - _ps_seconds(f[0])
+        return abs(began - float(recorded_start)) <= START_TOLERANCE_S
+    except ValueError:
+        return True
+
+
+# only these lead lines change host state; every other stdout line (assistant text, tool use) is just logged
+STATE_MARKERS = ('"autocompact_state"', '"task_started"', '"task_notification"', '"result"')
+
+
 def event_dict(line: str) -> dict:
     try:
         ev = json.loads(line)
@@ -195,24 +219,43 @@ class Host:
         threading.Thread(target=self.read_lead, args=(self.proc,), daemon=True).start()
 
     def read_lead(self, proc: subprocess.Popen) -> None:
+        assert proc.stdout is not None
         for line in proc.stdout:
             # State flips BEFORE the line is logged, so a sender that sees the result also sees idle/recycling.
-            ev = event_dict(line) if proc is self.proc else {}
+            is_state_line = proc is self.proc and any(m in line for m in STATE_MARKERS)
+            ev = event_dict(line) if is_state_line else {}
             with self.lock:
                 self.last_line = time.time()
-                status = (read_state(self.rd) or {}).get("status")
-                if ev.get("type") == "autocompact_state":
-                    if status == "starting":
-                        write_state(self.rd, status="idle", ready=time.time())
-                elif status == "busy":
-                    self.on_event(ev)
-            self.log.write(line if line.endswith("\n") else line + "\n")
+                if ev:  # one state.json read and one parse per state line, not per stdout line
+                    status = (read_state(self.rd) or {}).get("status")
+                    if ev.get("type") == "autocompact_state":
+                        if status == "starting":
+                            write_state(self.rd, status="idle", ready=time.time())
+                    elif status == "busy":
+                        self.on_event(ev)
+                self.log.write(line if line.endswith("\n") else line + "\n")
+
+    def rotate_log(self) -> None:
+        """Move lead.log aside once it passes LOG_CAP_BYTES; call with self.lock held and the lead idle.
+
+        cmd_send restarts its read offset when the log is shorter than the offset it took."""
+        log = self.rd / "lead.log"
+        try:
+            if log.stat().st_size <= LOG_CAP_BYTES:
+                return
+            self.log.close()
+            os.replace(log, self.rd / "lead.log.1")
+        except OSError:
+            pass
+        if self.log.closed:
+            self.log = open(log, "a", buffering=1)
 
     def close_lead(self, grace: float = 15.0) -> None:
         proc = self.proc
         if proc is None:
             return
         try:
+            assert proc.stdin is not None
             proc.stdin.close()
         except OSError:
             pass
@@ -247,9 +290,11 @@ class Host:
                     if st.get("status") != "idle" or self.proc is None or self.proc.poll() is not None:
                         self.log.write(json.dumps({"type": "warm_rejected", "status": st.get("status")}) + "\n")
                         continue
+                    self.rotate_log()
                     self.reset_task()
                     write_state(self.rd, status="busy", tasks=int(st.get("tasks", 0)) + 1, last_send=time.time(), results=0)
                     try:
+                        assert self.proc.stdin is not None
                         self.proc.stdin.write(line + "\n")
                         self.proc.stdin.flush()
                     except OSError as e:
@@ -273,7 +318,7 @@ class Host:
                     self.close_lead()
                     if not self.stopping.is_set():  # a stop that came while the old lead closed: start no new one
                         self.spawn()
-            elif self.proc.poll() is not None:
+            elif self.proc is not None and self.proc.poll() is not None:
                 reason = f"lead exited with {self.proc.returncode}"
                 break
         self.close_lead(grace=5.0)
@@ -379,10 +424,11 @@ def stop_lead(root, name: str) -> dict:
     st = read_state(rd)
     if not st:
         return {"stopped": True, "note": "not running"}
-    host = st.get("host_pid")
+    host = st.get("host_pid") or 0
     # The host can exit between pid_alive and the signal; already gone is the goal.
+    # A recycled pid belongs to someone else: signal only a process whose start time matches the one recorded.
     try:
-        if pid_alive(host):
+        if pid_alive(host) and same_process(host, st.get("started")):
             os.kill(int(host), signal.SIGTERM)
             for _ in range(200):
                 if not pid_alive(host):
@@ -393,8 +439,12 @@ def stop_lead(root, name: str) -> dict:
     except ProcessLookupError:
         pass
     # the host died before it could close its lead; it may have started a new one since `st` was read
-    for lead in {st.get("lead_pid"), (read_state(rd) or {}).get("lead_pid")}:
-        if pid_alive(lead):
+    now_st = read_state(rd) or {}
+    for lead, lead_started in {
+        (st.get("lead_pid") or 0, st.get("lead_started")),
+        (now_st.get("lead_pid") or 0, now_st.get("lead_started")),
+    }:
+        if pid_alive(lead) and same_process(lead, lead_started):
             try:
                 os.killpg(int(lead), signal.SIGKILL)
             except OSError:
@@ -463,6 +513,11 @@ def cmd_send(a) -> int:
     deadline = t0 + a.timeout
     results: list[dict] = []
     while True:
+        try:
+            if log.stat().st_size < off:  # the host rotated lead.log: the new file holds only this task
+                off = 0
+        except OSError:
+            pass
         lines, off = new_lines(log, off)
         for ln in lines:
             ev = event_dict(ln)
@@ -490,10 +545,10 @@ def cmd_send(a) -> int:
 
 def proc_usage(pid) -> dict:
     if not Path("/proc/self").exists():  # no procfs (macOS): rss (KB, as VmRSS) and cpu time via one ps call
-        f = _ps(pid, "rss=,time=")
+        f = _ps(pid, "rss=,time=") or []
         try:
             return {"rss_kb": int(f[0]), "cpu_s": round(_ps_seconds(f[1]), 2)}
-        except (TypeError, ValueError, IndexError):
+        except (ValueError, IndexError):
             return {"rss_kb": None, "cpu_s": None}
     try:
         rss = next(int(x.split()[1]) for x in Path(f"/proc/{pid}/status").read_text().splitlines() if x.startswith("VmRSS:"))

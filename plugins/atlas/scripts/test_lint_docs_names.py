@@ -530,6 +530,8 @@ class Structure(unittest.TestCase):
             / "scaffold_docs.py"
         )
         spec = importlib.util.spec_from_file_location("_scaffold_probe", scaffold)
+        if spec is None or spec.loader is None:
+            self.fail(f"cannot load {scaffold}")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         self.assertEqual(
@@ -600,9 +602,16 @@ class PureHelperBoundaries(unittest.TestCase):
 
     def test_name_date_two_digit_and_century_edges(self):
         nd = lint_docs_names._name_date
-        self.assertEqual(nd("a-1-2-26")[0], "2026-01-02")
-        self.assertEqual(nd("1-2-0100")[0], "0100-01-02")
-        self.assertEqual(nd("x-20260102-y")[0], "2026-01-02")
+
+        def iso(s):
+            got = nd(s)
+            if got is None:
+                self.fail(f"no date parsed from {s!r}")
+            return got[0]
+
+        self.assertEqual(iso("a-1-2-26"), "2026-01-02")
+        self.assertEqual(iso("1-2-0100"), "0100-01-02")
+        self.assertEqual(iso("x-20260102-y"), "2026-01-02")
         self.assertIsNone(nd("nothing"))
 
     def test_norm_strips_prefix_and_backslashes(self):

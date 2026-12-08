@@ -17,7 +17,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import atlas_db  # noqa: E402
 import atlas_todo  # noqa: E402
 import session_ingest  # noqa: E402
-import turn_scoring  # noqa: E402
 
 SID = "ingest-c-sess"
 
@@ -129,49 +128,6 @@ class CorrectionDetector(unittest.TestCase):
         tp = sum(_is_correction(t) for t in POSITIVE)
         fp = sum(_is_correction(t) for t in NEGATIVE)
         self.assertEqual((tp, fp), (len(POSITIVE), 0))
-
-
-class ScorerTrim(unittest.TestCase):
-    def test_long_reply_keeps_first_and_last_line(self):
-        lines = ["FIRST answer line"] + [f"filler line {i} " * 8 for i in range(400)] + ["LAST line"]
-        reply = "\n".join(lines)
-        state = {
-            "request": "do it",
-            "reply": reply,
-            "earlier_user_messages": [],
-        }
-        out = turn_scoring._enforce_budget(state, 2000)
-        self.assertLessEqual(turn_scoring._state_chars(out), 2000)
-        self.assertTrue(out["reply"].startswith("FIRST answer line"))
-        self.assertTrue(out["reply"].endswith("LAST line"))
-        self.assertIn(turn_scoring.CUT_MARK, out["reply"])
-
-    def test_tail_within_keeps_head_of_an_oversized_block(self):
-        block = "HEAD\n" + "x" * 5000 + "\nTAIL"
-        out = turn_scoring._tail_within([block], 500)
-        self.assertLessEqual(len(out), 500)
-        self.assertTrue(out.startswith("HEAD"))
-        self.assertTrue(out.endswith("TAIL"))
-        self.assertIn(turn_scoring.CUT_MARK, out)
-
-    def test_short_reply_is_untouched(self):
-        self.assertEqual(turn_scoring._tail_within(["a", "b"], 500), "a\n\nb")
-
-    def test_literal_ask_is_the_single_covers_read_and_stable(self):
-        def fold(covers):
-            return turn_scoring._fold_answers(
-                {
-                    "literal_ask_delivered__covers_named_deliverable": {
-                        "type": "noul",
-                        "noul": covers,
-                    }
-                }
-            )["literal_ask_delivered"]["noul"]
-
-        self.assertEqual(fold(0.93), 0.93)
-        self.assertEqual(fold(0.93), fold(0.93))
-        qs = turn_scoring._questions_for({"request": "r", "reply": "p"})
-        self.assertFalse([q for q in qs if q.startswith("literal_ask_delivered__")][1:])
 
 
 class ClosingTally(unittest.TestCase):

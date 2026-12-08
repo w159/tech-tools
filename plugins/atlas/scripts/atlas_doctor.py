@@ -12,6 +12,7 @@ Exit 0: healthy or remediated. Exit 1: problems remain. Exit 2: internal error.
 is safe to wire into SessionStart.
 """
 
+import contextlib
 import json
 import os
 import sys
@@ -39,9 +40,9 @@ STATE_PATH = os.environ.get("ATLAS_DOCTOR_STATE") or os.path.join(
 # minutes per (plugin install, project) so back-to-back sessions skip the full
 # check; an unhealthy verdict is never reused, so its warning repeats. 0 disables.
 HOOK_TTL_MIN_DEFAULT = 30
-# True only inside the --hook run: the WARN-only TypeSafe scoring-error query is
-# invisible there (hook output lists failing non-warn checks only) but costs
-# ~35ms of imports, so it is skipped. The explicit CLI keeps it.
+# True only inside the --hook run: WARN-only checks are invisible there (hook
+# output lists failing non-warn checks only), so run_checks skips them. The
+# explicit CLI keeps them.
 HOOK_MODE = False
 
 
@@ -811,65 +812,6 @@ def check_omp_model_roles(config_path=None):
 ATLAS_TOOLING_MARKER = "<!-- atlas-tooling -->"
 
 
-def check_typesafe_scoring(now=None):
-    """(ok, detail) for the optional TypeSafe turn-scoring loop: key present
-    (name only, never the value), turn_scores rows in the last 7 days, and the
-    last scored_at. Never creates or writes the DB."""
-    has_key = bool(os.environ.get("TYPESAFE_API_KEY"))
-    off = os.environ.get("ATLAS_TYPESAFE_SCORING") == "off"
-    path = atlas_db.db_path()
-    rows, last, errs, last_err, ctx_errs = 0, None, 0, None, 0
-    if os.path.exists(path):
-        try:
-            conn = atlas_db.connect(path)
-            try:
-                rows, last = conn.execute(
-                    "SELECT COUNT(*), MAX(scored_at) FROM turn_scores "
-                    "WHERE scored_at > ? AND judgment != 'scoring_error'",
-                    ((now or time.time()) - 7 * 86400,),
-                ).fetchone()
-                last = conn.execute(
-                    "SELECT MAX(scored_at) FROM turn_scores"
-                ).fetchone()[0]
-                ctx_errs = doctor_layout.context_limit_errors(conn, now)
-                if not HOOK_MODE:
-                    import turn_scoring  # lazy: pulls in the ingest/client modules
-
-                    errs, last_err = turn_scoring.recent_errors(conn, now)
-            finally:
-                conn.close()
-        except Exception:
-            rows, last = 0, None
-    last_s = (
-        datetime.fromtimestamp(last, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-        if last
-        else "never"
-    )
-    detail = (
-        f"TYPESAFE_API_KEY {'set' if has_key else 'not set'}; "
-        f"ATLAS_TYPESAFE_SCORING={'off' if off else 'on'}; "
-        f"{rows or 0} turn_scores row(s) in last 7d; last scored {last_s}"
-    )
-    if errs:
-        detail += (
-            f"; {errs} scoring error(s) in last 7d, latest: {(last_err or '')[:200]}"
-        )
-    if ctx_errs:
-        detail += (
-            f"; {ctx_errs} of them hit the local model's 2048-token context limit "
-            "(prompt too long for the Ollama model; count only, not fixed here)"
-        )
-    hosted = doctor_layout.hosted_scoring_url()
-    if hosted:
-        detail += (
-            f"; ATLAS_TYPESAFE_URL={hosted} is not loopback: hosted scoring sends "
-            "prompt excerpts to a third party (GLBA/Reg S-P disclosure risk); "
-            "use http://127.0.0.1:11434 to score locally"
-        )
-    ok = has_key and not off and bool(rows) and not errs
-    return (ok and not hosted), detail
-
-
 def _repo_root(cwd):
     """git toplevel of cwd, or cwd itself outside a work tree."""
     try:
@@ -1054,18 +996,18 @@ def _omp_plugins_dir():
 
 def check_omp_bridge(plugin_name, version):
     """(ok, detail, severity): can omp actually reach this plugin's bridge, and is it the
-    same version? n/a (ok) when omp does not carry the plugin at all. A version skew with a
+    same version? Pass rows carry severity "info" (severity only ranks failures). n/a (ok) when omp does not carry the plugin at all. A version skew with a
     reachable install is only a warning (a restart or upgrade fixes it); an unreadable
     registry or missing bridge files are failures."""
     reg_path = os.path.join(_omp_plugins_dir(), "installed_plugins.json")
     if not os.path.exists(reg_path):
-        return True, "omp not installed (n/a)", "fail"
+        return True, "omp not installed (n/a)", "info"
     try:
         key, reg = find_registration(_load_json(reg_path), plugin_name)
     except Exception as e:
         return False, f"cannot read {reg_path}: {e}", "fail"
     if not reg:
-        return True, f"{plugin_name} not registered with omp (n/a)", "fail"
+        return True, f"{plugin_name} not registered with omp (n/a)", "info"
     ip = reg.get("installPath", "")
     missing = [
         rel
@@ -1081,7 +1023,7 @@ def check_omp_bridge(plugin_name, version):
             f"omp plugin marketplace update {mkt} && omp plugin upgrade {plugin_name}@{mkt}, "
             "then restart omp sessions (running sessions keep the old code)"
         ), "warn"
-    return True, f"omp bridge {reg.get('version')} at {ip}", "fail"
+    return True, f"omp bridge {reg.get('version')} at {ip}", "info"
 
 
 def omp_orphan_dirs(plugin_name):
@@ -1636,15 +1578,20 @@ def fix_display(settings_path=None, env=None, plugin_root=None, project_dir=None
     proj, omp_dir = _display_dirs(settings_path, env, project_dir, omp_agent_dir)
     ahome = _atlas_home_dir(env, atlas_home)
     notes = []
-    backed = []
+    backed = set()
 
     def pre_write(fp):
-        """Back the user settings file up once, before the first --fix write to it."""
-        if backed or os.path.abspath(fp) != os.path.abspath(path):
+        """Back every file up once, before the first --fix write to it. An existing file that
+        cannot be backed up raises, so the caller skips the write instead of losing the original."""
+        key = os.path.abspath(fp)
+        if key in backed:
             return
-        backed.append(_backup_settings(path))
-        if backed[0]:
-            notes.append(f"backed up {path} to {backed[0]}")
+        bak = _backup_settings(fp)
+        if bak is None and os.path.isfile(fp):
+            raise OSError(f"could not back up {fp}; left unchanged")
+        backed.add(key)
+        if bak:
+            notes.append(f"backed up {fp} to {bak}")
 
     for fp in _omp_settings_files(omp_dir, proj):
         try:
@@ -1715,8 +1662,11 @@ def fix_display(settings_path=None, env=None, plugin_root=None, project_dir=None
     elif cfg not in (None, {}, "") and not script:
         notes.append("statusLine is another tool's command; left untouched")
     if changed:
-        pre_write(path)
-        _atomic_write_json(path, data)
+        try:
+            pre_write(path)
+            _atomic_write_json(path, data)
+        except OSError as e:
+            notes.append(f"SKIP {path}: {e}")
     return ["display: " + n for n in notes] or ["display settings already correct"]
 
 
@@ -2349,6 +2299,11 @@ def _content_checks(add, ctx, ip, clone, plugin_name):
     style_ok, style_detail = check_output_style()
     add("output-style", style_ok, style_detail)
 
+    # Everything below is WARN-only and --hook prints failing non-warn checks only, so
+    # the hook computes none of it (cmux subprocess, transcript glob, config reads).
+    if HOOK_MODE:
+        return
+
     # H5: WARN-only; a surface property, not an install fault.
     mod_ok, mod_detail = check_mod_surface()
     add("mod-surface", mod_ok, mod_detail, severity="warn")
@@ -2369,10 +2324,6 @@ def _content_checks(add, ctx, ip, clone, plugin_name):
     # C11b: omp cheap-tier roles; WARN-severity (omp-only, user config).
     mr_ok, mr_detail = check_omp_model_roles()
     add("omp-model-roles", mr_ok, mr_detail, severity="warn")
-
-    # C12: TypeSafe turn scoring is optional; WARN-severity, never a failure.
-    ts_ok, ts_detail = check_typesafe_scoring()
-    add("typesafe-scoring", ts_ok, ts_detail, severity="warn")
 
     # C13: cmux browser toolkit is optional (macOS + cmux); WARN-severity.
     cs_ok, cs_detail = check_cmux_socket()
@@ -2624,6 +2575,9 @@ def record_hook_verdict(plugin_name, failed, root_path=None):
     than growing unbounded across sessions.
 
     Fast + fail-open: any error here must never block a SessionStart hook."""
+    import sqlite3
+
+    conn = None
     try:
         conn = atlas_db.connect()
         atlas_db.init(conn)
@@ -2643,23 +2597,60 @@ def record_hook_verdict(plugin_name, failed, root_path=None):
                 }
             ],
         )
-        conn.close()
-    except Exception:
-        pass  # fail-open
+    except (sqlite3.Error, OSError, ValueError) as e:  # fail-open, but leave a trace
+        _record_fault("record_hook_verdict", e)
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _record_fault(hook, err):
+    try:
+        import atlas_faults
+
+        atlas_faults.record(hook, err)
+    except Exception:  # the fault log is best effort; it must not break the caller
+        pass
+
+
+@contextlib.contextmanager
+def _state_lock():
+    """Exclusive advisory lock around a doctor-state.json read-modify-write.
+    ponytail: POSIX flock only; without fcntl (Windows) the write stays unlocked."""
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
+    with open(STATE_PATH + ".lock", "a") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lf, fcntl.LOCK_UN)
 
 
 def record_maintenance(action, details=None):
-    """Append a maintenance log entry to doctor-state.json.
+    """Append a maintenance log entry to doctor-state.json under a lock.
 
     The entry always carries a UTC timestamp and `action`; callers pass any
-    before/after sizes or row counts in `details`."""
-    state = _load_json(STATE_PATH) if os.path.exists(STATE_PATH) else {}
-    log = state.setdefault("maintenance_log", [])
+    before/after sizes or row counts in `details`. A corrupt state file is a
+    fault: it is left untouched (not overwritten) and the entry is returned
+    unsaved, so a purge or fix that already ran does not crash on bookkeeping."""
     entry = {"timestamp": datetime.now(timezone.utc).isoformat(), "action": action}
     if details:
         entry.update(details)
-    log.append(entry)
-    _save_json(STATE_PATH, state)
+    with _state_lock():
+        try:
+            state = _load_json(STATE_PATH) if os.path.exists(STATE_PATH) else {}
+            if not isinstance(state, dict):
+                raise ValueError("doctor-state.json is not an object")
+        except (ValueError, OSError) as e:
+            _record_fault("record_maintenance", e)
+            return entry
+        state.setdefault("maintenance_log", []).append(entry)
+        _save_json(STATE_PATH, state)
     return entry
 
 
@@ -2676,26 +2667,36 @@ def apply_fixes(ctx, plugin_name="atlas", trash_stamp=None):
     markets_path = os.path.join(PLUGINS_DIR, "known_marketplaces.json")
     markets = _load_json(markets_path)
     # Also handle the "repo" format used by Claude Code's known_marketplaces.json
-    if (
-        norm_repo(
-            markets[mkt_name]["source"].get("url", "")
-            or markets[mkt_name]["source"].get("repo", "")
-        )
-        != expected
-    ):
-        markets[mkt_name]["source"]["url"] = url
+    # Claude Code resolves a marketplace by its "repo" field, so compare and write that field
+    # first; "url" is only used for a source that has no repo field.
+    src = markets[mkt_name]["source"]
+    field = "repo" if (src.get("repo") or not src.get("url")) else "url"
+    if norm_repo(src.get(field, "")) != expected:
+        src[field] = expected if field == "repo" else url
         _save_json(markets_path, markets)
-        actions.append(f"repointed marketplace source to {url}")
+        actions.append(f"repointed marketplace source {field} to {src[field]}")
 
     clone = ctx.get("clone")
     if clone and os.path.isdir(os.path.join(clone, ".git")):
-        _git(["remote", "set-url", "origin", url], clone)
-        _git(["fetch", "origin"], clone)
+        def git_step(args):
+            r = _git(args, clone)
+            if r.returncode != 0:
+                actions.append(
+                    f"git {' '.join(args[:2])} failed in {clone}: "
+                    f"{(r.stderr or r.stdout or '').strip()[:200]}; marketplace repair stopped"
+                )
+            return r.returncode == 0
+
+        if not (
+            git_step(["remote", "set-url", "origin", url]) and git_step(["fetch", "origin"])
+        ):
+            return actions
         branch = "main"
         r = _git(["symbolic-ref", "refs/remotes/origin/HEAD"], clone)
         if r.returncode == 0:
             branch = r.stdout.strip().rsplit("/", 1)[-1]
-        _git(["reset", "--hard", f"origin/{branch}"], clone)
+        if not git_step(["reset", "--hard", f"origin/{branch}"]):
+            return actions
         actions.append(f"reset marketplace clone to origin/{branch}")
 
     mkt_ver = marketplace_plugin_version(clone, plugin_name)
@@ -3281,11 +3282,12 @@ def mine_low_cache_hit(conn, root):
 
 
 def gate_block_spike(conn, now=None):
-    """Read-only: gate_block friction in the last 24h vs the prior 7-day daily
-    mean. Spike = at least 2x that mean AND at least 5 rows. Printed by --mine
-    only; never part of mine() findings or counts. SELECTs only."""
-    # ponytail: fixed 2x/5 thresholds and one 24h window for gate_block only,
-    # no per-category windows or auto-tuning; add them if a second category needs it
+    """Read-only: gate_block friction in the last 24h vs the prior daily mean.
+    One spike rule, shared with mine_gate_block_spike: more than GATE_SPIKE_RATIO (1.5x)
+    the GATE_SPIKE_HISTORY_DAYS (14-day) daily mean AND at least GATE_SPIKE_MIN_COUNT
+    (5) rows. Printed by --mine only; never part of mine() findings or counts. SELECTs only."""
+    # ponytail: one 24h window for gate_block only, no per-category windows
+    # or auto-tuning; add them if a second category needs it
     now = time.time() if now is None else now
     tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
 
@@ -3297,11 +3299,12 @@ def gate_block_spike(conn, now=None):
         ).fetchone()[0]
 
     last = count(now - 86400, now)
-    mean = count(now - 8 * 86400, now - 86400) / 7.0
+    days = GATE_SPIKE_HISTORY_DAYS
+    mean = count(now - (days + 1) * 86400, now - 86400) / float(days)
     return {
         "last_24h": last,
         "prior_daily_mean": mean,
-        "spike": last >= 5 and last >= 2 * mean,
+        "spike": last >= GATE_SPIKE_MIN_COUNT and last > GATE_SPIKE_RATIO * mean,
     }
 
 
@@ -3825,295 +3828,6 @@ def mine_colony_adherence(conn, root, window_days=None, min_sessions=None):
     return out
 
 
-# --- turn quality (TypeSafe-scored replies; see docs/architecture/atlas-turn-scoring.md) ---
-# Tunable: fraction of scored turns that must hit a failure before a finding
-# is emitted. Conservative on purpose; raise to quiet a noisy judgment.
-TURN_QUALITY_DEFAULT_THRESHOLD = 0.25
-TURN_QUALITY_THRESHOLDS = {}  # judgment id -> override of the default
-NOUL_HIGH = 0.7  # noul probability counted as "yes" (hit=high judgments)
-NOUL_LOW = 0.35  # noul probability counted as "no" (hit=low judgments)
-HEADER_RATE_MIN = 0.8  # header_present rate below this -> finding
-BANNED_PUNCT_RATE_MAX = 0.10  # share of replies with banned glyphs
-# Agents whose sessions are shown the atlas output style, i.e. the ones the
-# deterministic header_present / banned_punct metrics can fairly be held to.
-HEADER_SCORED_AGENTS = frozenset({"claude", "omp"})
-
-
-def _turn_hit(spec, row):
-    """Did this scored row hit its judgment's failure direction? Score levels
-    are 0-based and the stored value is probability-weighted, so the top level
-    is round(value) == len(criteria) - 1."""
-    value = row["value"]
-    if value is None:
-        return False
-    if spec["type"] == "score":
-        return round(value) >= len(spec["criteria"]) - 1
-    if spec.get("hit") == "low":
-        return value <= NOUL_LOW
-    return value >= NOUL_HIGH
-
-
-def mine_turn_quality(conn, root, window_days=None, min_turns=20):
-    """Behavioral check: model-scored reply failures from turn_scores.
-
-    One finding per (judgment[, project]) whose hit rate exceeds its
-    threshold, each naming the atlas surface to fix (JUDGMENTS[j]['surface']).
-    Predictive value -- P(next_turn_correction | hit) vs P(... | not hit) --
-    rides in the detail so noise judgments are visible. Deterministic metrics
-    (header_present, banned_punct) yield style-compliance findings. metric_value
-    is always a rate where lower is better, so remeasure() needs no special
-    casing. Judgments need min_turns scored turns in the window (per scope)."""
-    import turn_scoring
-
-    window_days = window_days or RECENT_WINDOW_DAYS
-    cur = conn.execute(
-        "SELECT t.session_id, t.message_uuid, t.judgment, t.kind, t.value, "
-        "t.label, COALESCE(p.name, p.root_path, '(unknown)'), "
-        "COALESCE(s.agent, 'claude'), t.ts "
-        "FROM turn_scores t "
-        "LEFT JOIN session_logs s ON s.session_id = t.session_id "
-        "LEFT JOIN projects p ON p.id = s.project_id "
-        "WHERE t.ts > strftime('%s','now', ?) ORDER BY t.ts",
-        ("-%d days" % window_days,),
-    )
-    rows = [
-        dict(
-            zip(
-                (
-                    "sid",
-                    "uuid",
-                    "j",
-                    "kind",
-                    "value",
-                    "label",
-                    "project",
-                    "agent",
-                    "ts",
-                ),
-                r,
-            )
-        )
-        for r in cur.fetchall()
-    ]
-    by_j = {}
-    for r in rows:
-        # header_present / banned_punct measure compliance with the atlas
-        # output style, so they are only meaningful for a harness that
-        # delivers it: Claude Code (force-for-plugin output style) and omp
-        # (omp/style.ts renders the same output-styles/atlas-orchestrator.md
-        # into the main session's system prompt). Codex sessions are mirrored
-        # by the codex adapter but this plugin has no codex surface, so no
-        # style ever reaches them and every codex reply would read as 100%
-        # non-compliant. Any harness not listed in HEADER_SCORED_AGENTS is
-        # skipped for the same reason: no proof the style reaches it.
-        if (
-            r["j"] in ("header_present", "banned_punct")
-            and r["agent"] not in HEADER_SCORED_AGENTS
-        ):
-            continue
-        by_j.setdefault(r["j"], []).append(r)
-
-    ntc = {
-        (r["sid"], r["uuid"]): _turn_hit(
-            turn_scoring.JUDGMENTS["next_turn_correction"], r
-        )
-        for r in by_j.get("next_turn_correction", [])
-        if "next_turn_correction" in turn_scoring.JUDGMENTS
-    }
-
-    # Deterministic ground truth, independent of Jev: the next real user prompt
-    # after a scored reply carries a regex `user_correction` signal. Comparing a
-    # Jev judgment only against Jev's own next_turn_correction is circular.
-    gt = {}
-    sids = {r["sid"] for r in rows}
-    for sid in sids:
-        prompts = conn.execute(
-            "SELECT uuid, ts FROM user_prompts WHERE session_id=? AND ts IS NOT NULL "
-            "ORDER BY ts",
-            (sid,),
-        ).fetchall()
-        corrected = {
-            u
-            for (u,) in conn.execute(
-                "SELECT message_uuid FROM signals WHERE session_id=? "
-                "AND signal_type='user_correction'",
-                (sid,),
-            )
-        }
-        for r in rows:
-            if r["sid"] != sid or (sid, r["uuid"]) in gt or r["ts"] is None:
-                continue
-            nxt = next((u for u, ts in prompts if ts > r["ts"]), None)
-            if nxt is not None:
-                gt[(sid, r["uuid"])] = nxt in corrected
-
-    def split(truth, hits):
-        """(P(corr|hit), n_hit, P(corr|not hit), n_not) over turns that have a
-        verdict in `truth`; None where a side is empty."""
-        a = [truth[k] for k, h in hits.items() if h and k in truth]
-        b = [truth[k] for k, h in hits.items() if not h and k in truth]
-        return (
-            sum(a) / len(a) if a else None,
-            len(a),
-            sum(b) / len(b) if b else None,
-            len(b),
-        )
-
-    def predictive(j, hits):
-        return split(ntc, hits)
-
-    def fmt(p):
-        return "n/a" if p is None else f"{p:.0%}"
-
-    out = MinerResult()
-    for j, spec in turn_scoring.JUDGMENTS.items():
-        jr = by_j.get(j, [])
-        hits = {(r["sid"], r["uuid"]): _turn_hit(spec, r) for r in jr}
-        pred = predictive(j, hits) if j != "next_turn_correction" else None
-        pred_gt = split(gt, hits)
-
-        # Zero validity: the next-turn ground truth is measured on both sides and
-        # hit turns are no likelier to be corrected, and Jev's own agreement shows
-        # no lift either. Such a judgment cannot be told apart from noise.
-        def _lift(p):
-            return p[1] > 0 and p[3] > 0 and p[0] > p[2]
-
-        zero_validity = (
-            pred_gt[1] > 0
-            and pred_gt[3] > 0
-            and not _lift(pred_gt)
-            and not (pred and _lift(pred))
-        )
-        scopes = [(None, jr)]
-        for proj in sorted({r["project"] for r in jr}):
-            scopes.append((proj, [r for r in jr if r["project"] == proj]))
-        for proj, sub in scopes:
-            n = len(sub)
-            if n < min_turns:
-                continue  # not measured: too little data is not "fixed"
-            out.evaluated.add(f"{j}:{proj}" if proj else j)
-            hit_rows = [r for r in sub if hits[(r["sid"], r["uuid"])]]
-            rate = len(hit_rows) / n
-            if zero_validity:
-                continue  # no finding and no remeasurable value: never a regression
-            out.values[f"{j}:{proj}" if proj else j] = rate
-            if not spec.get("validated", True):
-                continue  # scored and stored, but shown not to measure what it names
-            threshold = TURN_QUALITY_THRESHOLDS.get(j, TURN_QUALITY_DEFAULT_THRESHOLD)
-            if rate <= threshold:
-                continue
-            examples = [[r["sid"], r["uuid"]] for r in hit_rows[:3]]
-            scope = f" in {proj}" if proj else ""
-            detail = (
-                f"{len(hit_rows)}/{n} scored replies{scope} hit '{j}' "
-                f"({rate:.0%}, threshold {threshold:.0%}) in the last "
-                f"{window_days} days."
-            )
-            if pred:
-                detail += (
-                    f" Predictive value (window-wide): P(next-turn correction | hit)="
-                    f"{fmt(pred[0])} (n={pred[1]}) vs | not hit={fmt(pred[2])} "
-                    f"(n={pred[3]}) per Jev's next_turn_correction (model agreement)."
-                )
-            detail += (
-                f" Ground truth (regex user_correction on the next prompt): "
-                f"P(corr | hit)={fmt(pred_gt[0])} (n={pred_gt[1]}) vs | not hit="
-                f"{fmt(pred_gt[2])} (n={pred_gt[3]}). A judgment that predicts "
-                "neither is noise."
-            )
-            out.append(
-                _finding(
-                    dimension="reply quality",
-                    severity="MED" if rate >= 2 * threshold else "LOW",
-                    title=f"{j} hit in {rate:.0%} of replies{scope}",
-                    detail=detail,
-                    proposed_action=(
-                        f"Read the example turns, then tighten the surface: "
-                        f"{spec['surface']}. Baseline with --baseline after the "
-                        "change and --remeasure later."
-                    ),
-                    target_path=spec["surface"],
-                    key=f"{j}:{proj}" if proj else j,
-                    metric_value=rate,
-                    rate=rate,
-                    n=n,
-                    project=proj,
-                    examples=examples,
-                    predictive={
-                        "p_corr_given_hit": pred[0],
-                        "n_hit": pred[1],
-                        "p_corr_given_not_hit": pred[2],
-                        "n_not_hit": pred[3],
-                    }
-                    if pred
-                    else None,
-                    ground_truth={
-                        "p_corr_given_hit": pred_gt[0],
-                        "n_hit": pred_gt[1],
-                        "p_corr_given_not_hit": pred_gt[2],
-                        "n_not_hit": pred_gt[3],
-                    },
-                )
-            )
-
-    hdr = by_j.get("header_present", [])
-    if len(hdr) >= min_turns:
-        out.evaluated.add("metric:header_present")
-        missing = [r for r in hdr if not r["value"]]
-        miss_rate = len(missing) / len(hdr)
-        out.values["metric:header_present"] = miss_rate
-        if 1 - miss_rate < HEADER_RATE_MIN:
-            out.append(
-                _finding(
-                    dimension="reply quality",
-                    severity="MED",
-                    title=f"status header missing in {miss_rate:.0%} of replies",
-                    detail=(
-                        f"header_present rate {1 - miss_rate:.0%} over {len(hdr)} "
-                        f"replies in {window_days}d (min {HEADER_RATE_MIN:.0%}). "
-                        "metric_value is the missing rate (lower is better)."
-                    ),
-                    proposed_action=(
-                        "Check the header is injected and the output style is "
-                        "active: style: Status header / hooks/session_boot.py"
-                    ),
-                    target_path="style: Status header / hooks/session_boot.py",
-                    key="metric:header_present",
-                    metric_value=miss_rate,
-                    rate=miss_rate,
-                    n=len(hdr),
-                    examples=[[r["sid"], r["uuid"]] for r in missing[:3]],
-                )
-            )
-    bp = by_j.get("banned_punct", [])
-    if len(bp) >= min_turns:
-        out.evaluated.add("metric:banned_punct")
-        bad = [r for r in bp if (r["value"] or 0) > 0]
-        rate = len(bad) / len(bp)
-        out.values["metric:banned_punct"] = rate
-        if rate > BANNED_PUNCT_RATE_MAX:
-            out.append(
-                _finding(
-                    dimension="reply quality",
-                    severity="LOW",
-                    title=f"banned punctuation in {rate:.0%} of replies",
-                    detail=(
-                        f"{len(bad)}/{len(bp)} replies in {window_days}d contain "
-                        "em/en dashes, curly quotes or the ellipsis glyph "
-                        f"(max {BANNED_PUNCT_RATE_MAX:.0%})."
-                    ),
-                    proposed_action="Tighten the style: Characters",
-                    target_path="style: Characters",
-                    key="metric:banned_punct",
-                    metric_value=rate,
-                    rate=rate,
-                    n=len(bp),
-                    examples=[[r["sid"], r["uuid"]] for r in bad[:3]],
-                )
-            )
-    return out
-
-
 # How far back the recency-windowed miners look (missing-facets backlog,
 # recurring friction). Lifetime counts can only grow, so a baseline taken from
 # one can never be met however well the behavior improves.
@@ -4160,7 +3874,6 @@ MINERS = {
     "recurring_friction": mine_recurring_friction,
     "gate_block_spike": mine_gate_block_spike,
     "colony_adherence": mine_colony_adherence,
-    "turn_quality": mine_turn_quality,
 }
 
 
@@ -4260,6 +3973,10 @@ def has_miner(finding):
     return _finding_miner(finding) in MINERS
 
 
+# (miner, root, window) -> miner result, live only while remeasure() runs.
+_MINER_RUNS = None
+
+
 def _measure(conn, finding, root=None, window=None):
     """(state, value). state: 'measured' (value is the miner's current number,
     whether or not it still fires), 'not_reproduced' (the miner ran clean but
@@ -4278,8 +3995,16 @@ def _measure(conn, finding, root=None, window=None):
     key = fingerprint.split(":", 1)[1]
     prev = _MEASURE_WINDOW
     _MEASURE_WINDOW = window
+    cache_key = (evidence.get("miner"), root, window)
     try:
-        found = fn(conn, root or self_manifest()[0])
+        # Inside remeasure() every finding of one miner shares a single run (the
+        # memory_capture miner reads and scans a source file per call).
+        if _MINER_RUNS is not None and cache_key in _MINER_RUNS:
+            found = _MINER_RUNS[cache_key]
+        else:
+            found = fn(conn, root or self_manifest()[0])
+            if _MINER_RUNS is not None:
+                _MINER_RUNS[cache_key] = found
     except Exception as e:
         import atlas_faults
 
@@ -4465,7 +4190,16 @@ def remeasure(conn, root=None, now=None):
     the miner can no longer measure is 'not_reproduced' with a NULL value
     (never a fabricated 0.0); one with no miner at all is 'not_measured'.
     Direction: HIGHER_IS_BETTER_* improve by increasing."""
+    global _MINER_RUNS
     now = time.time() if now is None else now
+    _MINER_RUNS = {}
+    try:
+        return _remeasure_pending(conn, root, now)
+    finally:
+        _MINER_RUNS = None
+
+
+def _remeasure_pending(conn, root, now):
     updated = _supersede_stale_units(conn, root)
     for imp in atlas_db.pending_remeasures(conn):
         finding = (
@@ -4557,12 +4291,16 @@ def format_ledger(conn):
         def win(a, b):
             return f"{_day(a)}..{_day(b)}" if a is not None else "sliding (not stored)"
 
+        def num(v):
+            # raw floats read as 0.35454545454545455; 3 significant digits is enough to check a verdict
+            return f"{v:.3g}" if isinstance(v, float) else v
+
         lines.append(
             f"  regressed #{r['id']} {r.get('metric')}: "
             f"before {win(r.get('baseline_window_start'), r.get('baseline_window_end'))} "
-            f"= {r.get('baseline_value')}; "
+            f"= {num(r.get('baseline_value'))}; "
             f"after {win(r.get('remeasure_window_start'), r.get('remeasure_window_end'))} "
-            f"= {r.get('remeasured_value')}"
+            f"= {num(r.get('remeasured_value'))}"
         )
     return "\n".join(lines)
 

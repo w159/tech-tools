@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.6 - 2026-12-08
+
+### Fixed
+
+- `scripts/principles/rules_file.py`, `rules_repo.py`: AST helpers take the precise node types (`FunctionDef | AsyncFunctionDef`, `ast.expr`) and guard with `isinstance` before use, so the type checker passes and non-function nodes are skipped instead of misread.
+
 ## 1.0.5 - 2026-11-14
 
 ### Fixed

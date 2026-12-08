@@ -4,6 +4,7 @@ usage: hook_probe.py <plugin_root> <config_dir> <out.json>
 Pass = exits 0 or 2 (2 is a documented block) within its timeout, and stdout is empty, plain text, or valid JSON.
 """
 import json, os, subprocess, sys, tempfile, time
+from typing import Any
 
 root, cfgdir, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), sys.argv[3]
 hooks = json.load(open(os.path.join(root, "hooks", "hooks.json"))).get("hooks", {})
@@ -23,8 +24,8 @@ def tool_input(tool):
     return {"Bash": {"command": "ls"}, "Read": {"file_path": f}, "Edit": {"file_path": f, "old_string": "a", "new_string": "b"},
             "Write": {"file_path": f, "content": "x = 1\n"}, "TodoWrite": {"todos": []}, "Agent": {"prompt": "x", "subagent_type": "Explore", "description": "x"}}.get(tool, {})
 
-def payload(ev, matcher):
-    p = dict(base, hook_event_name=ev)
+def payload(ev, matcher) -> dict[str, Any]:
+    p: dict[str, Any] = dict(base, hook_event_name=ev)
     if ev == "SessionStart": p["source"] = "startup"
     if ev == "UserPromptSubmit": p["prompt"] = "fix the failing test in a.py"
     if ev in ("PreToolUse", "PostToolUse"):

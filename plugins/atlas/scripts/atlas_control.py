@@ -29,6 +29,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 PLUGIN_ROOT = SCRIPTS_DIR.parent
@@ -143,7 +144,6 @@ GROUP_INTROS = {
     "omp extension": "Read by the omp extension and its bridged hooks. Saved values also go to omp's config and ~/.atlas/env.sh.",
     "Prompt optimizer": "Rewrites your prompt with a local Ollama model before the agent sees it. By default it only runs when the prompt starts with a trigger prefix such as `opt:`.",
     "Decision model": "A local model that classifies each prompt so atlas can decide whether to arm orchestration.",
-    "Turn scoring": "Optional model scoring of finished replies. Nothing is sent unless TYPESAFE_API_KEY (or a loopback ATLAS_TYPESAFE_URL) is set.",
 }
 SAVE_NOTE = "Saved values reach running sessions on their next hook run."
 KIND_SET = {"toggle", "select", "number", "model", "url", "command", "text"}
@@ -193,7 +193,7 @@ def _k(
     )
 
 
-_SA, _GR, _COL, _OMP, _PO, _DM, _TS = tuple(GROUP_INTROS)
+_SA, _GR, _COL, _OMP, _PO, _DM = tuple(GROUP_INTROS)
 _k(
     "ATLAS_DASHBOARD",
     _SA,
@@ -352,30 +352,6 @@ _k(
     "",
 )
 _k(
-    "ATLAS_TYPESAFE_SCORING",
-    _TS,
-    "Score finished replies",
-    "Model-score recent assistant replies via api.typesafe.ai. Transcript excerpts leave this machine (secrets scrubbed).",
-    default="on",
-    details="Needs TYPESAFE_API_KEY in the environment; with no key nothing is scored or sent, whatever this says. Off disables scoring even with a key.",
-)
-_k(
-    "ATLAS_TYPESAFE_MODEL",
-    _TS,
-    "Scoring model",
-    "Model id sent with every scoring request.",
-    "text",
-    "jev-latest",
-)
-_k(
-    "ATLAS_TYPESAFE_MAX_CALLS",
-    _TS,
-    "Scoring calls per run",
-    "Upper bound on scoring requests one scoring pass may make.",
-    "number",
-    "200",
-)
-_k(
     "ATLAS_HOOK_BRIDGE",
     _OMP,
     "Run atlas hooks inside omp",
@@ -413,7 +389,6 @@ _k(
 # Session automation
 _k("ATLAS_TODO", _SA, "Mirror session todos to the board", "Copy the session's todo list onto the atlas board.", default="on", details="Off stops the copy. Read at hooks/session_boot_core.py:1097.")
 _k("ATLAS_DOCS_REPAIR", _SA, "Check for a missing docs/ tree", "At session start, notice a project that has no docs/ tree.", default="on", details="Off skips the check and its notice. Read at hooks/session_boot_core.py:1146.")
-_k("ATLAS_HERDR_AUTOSTART", _SA, "Start the herdr server at session start", "Start the herdr server when a session begins and none is running.", default="on", details="Off, 0, false or no leaves it stopped. Read at hooks/session_boot_core.py:178.")
 _k("ATLAS_DOCTOR_HOOK_TTL_MIN", _SA, "Doctor hook recheck (minutes)", "Minutes a healthy atlas-doctor result is trusted before the session-start hook runs it again. 0 reruns every time.", "number", "30", scope="shell", details="Read at scripts/atlas_doctor.py:55; default HOOK_TTL_MIN_DEFAULT = 30.")
 _k("ATLAS_SELFFIX", _SA, "Dashboard self-fix scheduler", "Let the dashboard schedule its own self-fix runs.", default="1", on="1", off="0", scope="shell", details="Only the exact value 0 disables it. Read at scripts/atlas_selffix.py:768.")
 
@@ -435,20 +410,18 @@ _k("ATLAS_QUIET", _GR, "Quiet Claude Code", "Print only what needs the user: the
 _k("ATLAS_GIT_AUTOCLEAN", _GR, "Auto git clean at session start", "Let session start launch a detached local git clean when the last clean is older than the policy auto_clean_hours. It never runs git itself and never cleans remotes.", default="on", details="Off disables only that boot-time clean; ATLAS_GIT_GUARD=off is the separate guard switch. Read at hooks/session_boot_core.py:1041.")
 
 # Colony
-_k("ATLAS_COLONY", _COL, "Start the colony at session start", "Start the herdr colony when a session begins.", default="on", details="Off, 0, false or no skips it. Read at hooks/session_boot_core.py:221.")
 _k("ATLAS_CHANNELS", _COL, "Steer dispatches onto a channel", "Steer subagent dispatches onto a colony channel.", default="on", details="Read at hooks/dispatch_tripwire_core.py:2116.")
 _k("ATLAS_GATE_COLONY", _COL, "Gate: colony channel used", "Require a run with two or more workers to have used its colony channel.", default="on", details="Off skips that one completion-gate check. Read at hooks/completion_gate_core.py:2012.")
 _k("ATLAS_GATE_DONE", _GR, "Gate: done claim", "Block a reply headed `done` while a dispatched agent is running or a todo is open.", default="on", details="Off skips that one completion-gate check. Read at hooks/completion_gate_core.py (_done_claim_reason).")
-_k("ATLAS_COLONY_TRANSPORT", _COL, "Worker transport", "How colony workers are launched. The default is tmux when installed, else claude-bg.", "select", "tmux", scope="shell", options=["herdr", "tmux", "claude-bg"], details="Read at scripts/atlas_mux.py:257.")
+_k("ATLAS_COLONY_TRANSPORT", _COL, "Worker transport", "How colony workers are launched. The default is tmux when installed, else claude-bg.", "select", "tmux", scope="shell", options=["tmux", "claude-bg"], details="Read at scripts/atlas_mux.py:257.")
 _k("ATLAS_MUX", _COL, "Run teams as tmux panes", "Multi-worker teams run through atlas_mux spawn-team (tmux panes, one task per member) by default; the in-process Agent panel is for one bounded worker. off disables mux and turns the concurrent-dispatch deny into advice.", "select", "on", scope="shell", options=["on", "tmux", "off"], details="Only off is special. Without tmux the workers fall back to claude-bg. Read at scripts/atlas_mux.py:586 and hooks/dispatch_tripwire_core.py (_burst_note).")
 _k("ATLAS_COLONY_LIVE_WINDOW", _COL, "Live window (seconds)", "Seconds an agent counts as live in the colony roster after its last activity.", "number", "1800", details="Read at scripts/atlas_colony_model.py:48.")
-_k("ATLAS_SEAT_BACKEND", _COL, "Seat backend", "Which backend holds worker seats: rig, herdr, or off for none. auto prefers rig when available.", "select", "auto", scope="shell", options=["auto", "rig", "herdr", "off"], details="Any other value behaves as auto. Read at scripts/atlas_seats.py:42.")
+_k("ATLAS_SEAT_BACKEND", _COL, "Seat backend", "Which backend holds worker seats: rig, or off for none. auto prefers rig when available.", "select", "auto", scope="shell", options=["auto", "rig", "off"], details="Any other value behaves as auto. Read at scripts/atlas_seats.py:42.")
 _k("ATLAS_TASKS_MIRROR", _COL, "Mirror board items to TaskCreate", "Tell workers to mirror the board item they claim into the session task list.", default="off", scope="shell", details="Read at scripts/atlas_mux.py:973. The board stays the source of truth.")
 _k("ATLAS_LEAD_IDLE_TTL", _COL, "Idle lead timeout (seconds)", "A lead channel with no exit code and no activity for this long is treated as a crashed session.", "number", "7200", scope="shell", details="Read at scripts/atlas_todo.py:1245; default LEAD_IDLE_TTL_S = 7200.")
 _k("ATLAS_TERM_IDLE_S", _COL, "Dashboard terminal idle limit (seconds)", "The dashboard closes a terminal session after this long with no client.", "number", "900", scope="shell", details="Read each loop at scripts/atlas_dash_term.py:532.")
 _k("ATLAS_MUX_OMP_CONFIG", _COL, "omp config for colony roles", "omp config file the colony reads model roles from.", "text", "~/.omp/agent/config.yml", scope="shell", details="Read at scripts/atlas_mux.py:378.")
 _k("ATLAS_MUX_OMP_EXTENSION", _COL, "omp extension for workers", "omp extension path passed to colony workers. Blank passes none.", "text", "", scope="shell", details="Read at scripts/atlas_mux.py:1135.")
-_k("ATLAS_REMOTE_PORT", _COL, "Remote colony port", "Tailnet port for remote colony access.", "number", "8443", scope="shell", details="Read at scripts/atlas_remote.py:46.")
 _k("ATLAS_PACKS_CACHE_ROOT", _COL, "Packs cache directory", "Where the packs git cache lives. Blank uses <repo>/.atlas/.run/packs-cache.", "text", "", scope="shell", details="Read at scripts/atlas_packs.py:230.")
 _k("ATLAS_PACKS_GIT_TIMEOUT", _COL, "Packs git timeout (seconds)", "Seconds before a packs git operation is abandoned.", "number", "60", scope="shell", details="Read at scripts/atlas_packs.py:60.")
 
@@ -461,9 +434,6 @@ _k("ATLAS_STYLE", _OMP, "Inject the atlas output style", "omp injects the atlas 
 _k("ATLAS_DECISION", _DM, "Classify prompts with a model", "Ask a local model to classify each prompt. Off keeps the regex result.", default="on", details="Read at hooks/prompt_decision.py:56.")
 _k("ATLAS_DECISION_MODEL", _DM, "Classifier model", "Ollama model the prompt classifier asks.", "model", "nimble", details="Read at hooks/prompt_decision.py:66.")
 _k("ATLAS_DECISION_URL", _DM, "Classifier address", "Loopback endpoint for the prompt classifier. Blank uses Ollama on 127.0.0.1:11434.", "url", "", details="Read at hooks/prompt_decision.py:53.")
-
-# Turn scoring
-_k("ATLAS_TYPESAFE_URL", _TS, "Scoring endpoint", "Base URL of the scoring service; atlas appends /v1/systemone, and a pasted full URL also works. A loopback URL (http://127.0.0.1:11434) scores locally with Ollama and sends nothing off this machine. A hosted URL sends prompt excerpts to TypeSafe, a third-party disclosure.", "url", "https://api.typesafe.ai", details="Read at scripts/typesafe_client.py:58.")
 
 # Telemetry (kept in Session automation: the weekly send starts at session boot)
 _k(
@@ -482,7 +452,6 @@ _k(
 _OPT = _norm_options
 _KIND = {
     "ATLAS_OPTIMIZER_MODEL": "model",
-    "ATLAS_TYPESAFE_MODEL": "model",
     "ATLAS_OLLAMA_URL": "url",
     "ATLAS_OPTIMIZE_CMD": "command",
     "ATLAS_OPTIMIZE_TRIGGER": "select",
@@ -505,7 +474,6 @@ _RANGE = {
     "ATLAS_TRIPWIRE_THRESHOLD": {"min": 1, "max": 50, "step": 1},
     "ATLAS_OPTIMIZE_MINLEN": {"min": 0, "max": 500, "step": 1},
     "ATLAS_OPTIMIZE_TIMEOUT": {"min": 1, "max": 115, "step": 1},
-    "ATLAS_TYPESAFE_MAX_CALLS": {"min": 1, "max": 5000, "step": 1},
     "ATLAS_BRIDGE_HOOK_TIMEOUT_S": {"min": 1, "max": 30, "step": 1},
     "ATLAS_WORKER_MAX_TOKENS": {"min": 1000, "max": 200000, "step": 1000},
     "ATLAS_DOCTOR_HOOK_TTL_MIN": {"min": 0, "max": 1440, "step": 1},
@@ -515,10 +483,9 @@ _RANGE = {
     "ATLAS_COLONY_LIVE_WINDOW": {"min": 60, "max": 86400, "step": 60},
     "ATLAS_LEAD_IDLE_TTL": {"min": 60, "max": 604800, "step": 60},
     "ATLAS_TERM_IDLE_S": {"min": 30, "max": 86400, "step": 30},
-    "ATLAS_REMOTE_PORT": {"min": 1024, "max": 65535, "step": 1},
     "ATLAS_PACKS_GIT_TIMEOUT": {"min": 1, "max": 3600, "step": 1},
 }
-# Model knobs whose value must be an installed Ollama model (the typesafe model is a hosted id).
+# Model knobs whose value must be an installed Ollama model.
 _OLLAMA_VALIDATED = {"ATLAS_OPTIMIZER_MODEL", "ATLAS_DECISION_MODEL"}
 _EFFECT = {
     "ATLAS_DASHBOARD": "New sessions start, or stop starting, the Command Center.",
@@ -541,9 +508,6 @@ _EFFECT = {
     "ATLAS_OPTIMIZE_CMD": "A shell command replaces Ollama for rewriting prompts; it runs with your prompt on every optimized prompt.",
     "ATLAS_OPTIMIZE_VERBOSE": "A banner is, or is not, printed when a prompt is rewritten.",
     "ATLAS_OPTIMIZE_LOG": "Each rewrite is appended to this file; blank keeps no log.",
-    "ATLAS_TYPESAFE_SCORING": "Replies are, or are not, scored by the typesafe service (needs TYPESAFE_API_KEY).",
-    "ATLAS_TYPESAFE_MODEL": "Scoring requests name this model. A local Ollama tag (name:tag) needs a loopback URL; a hosted URL needs a hosted model name such as jev-latest.",
-    "ATLAS_TYPESAFE_MAX_CALLS": "A scoring pass makes at most this many requests.",
     "ATLAS_HOOK_BRIDGE": "omp runs, or skips, atlas's bridged Claude hooks.",
     "ATLAS_BRIDGE_HOOK_TIMEOUT_S": "Each bridged hook is cut off after this many seconds.",
     "ATLAS_WORKER_MAX_TOKENS": "Larger worker max_tokens requests are lowered to this.",
@@ -961,14 +925,14 @@ def behavior_state() -> dict:
 
 def _check_value(key: str, value: str, confirm: bool):
     """None when the value may be saved, else the error dict (with its HTTP `status`)."""
-    knob = _KNOBS_BY_KEY.get(key) or {}
-    meta = _finish_knob(dict(knob)) if knob else {"kind": "text"}
+    knob: dict[str, Any] = _KNOBS_BY_KEY.get(key) or {}
+    meta: dict[str, Any] = _finish_knob(dict(knob)) if knob else {"kind": "text"}
     kind = meta["kind"]
     if kind == "select" and meta.get("options"):
         allowed = [o["value"] for o in meta["options"]]
         if value not in allowed:
             return {"error": "bad_option", "key": key, "options": allowed, "status": 400}
-    r = _RANGE.get(key) or meta.get("range")
+    r: dict[str, Any] | None = _RANGE.get(key) or meta.get("range")
     if r:
         try:
             n = float(value)

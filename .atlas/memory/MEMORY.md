@@ -103,3 +103,27 @@ Assumption to avoid (tech-tools): The commands I tried this session were all den
 Assumption to avoid (tech-tools): - I didn't try another way to apply the patch, such as `git am`, `patch`, or copying files from the main tree.
 §
 Assumption to avoid (tech-tools): I didn't try to rebuild the file from scratch, because that would diverge from your uncommitted work.
+§
+Assumption to avoid (tech-tools): Every slice only emits existing text runs, so I assumed no new element or prop is needed. [noted 2026-12-02]
+§
+Assumption to avoid (tech-tools): The edit didn't run. [noted 2026-12-02]
+§
+Assumption to avoid (tech-tools): "I assumed" admissions: 30 in 14 days. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): **"I assumed" admissions:** 30 in 14 days. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): The worktree cleanup force-deletes branches (`branch -D`) without checking that the branch belongs to that run. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): pytest 9.2.0 never ran those cleanups, so `setUpModule`'s patched `HOME`, `CLAUDE_PROJECT_DIR` and cwd stayed in place for every later module. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): - I didn't run the whole suite. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): The script didn't run, so I'll apply the three edits with Edit. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): That command never ran `git commit`; the words only appeared inside a here-document. [noted 2026-12-07]
+§
+User correction (tech-tools): GOAL: Fix audit batch 4 hook-wiring items so Codex and Claude hook files agree, a corrected worker report is judged on its own text, and the Stop and prompt hooks stop doing the same work twice. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): I didn't check them against HEAD. [noted 2026-12-07]
+§
+Assumption to avoid (tech-tools): The script didn't run, so I'll run it by itself. [noted 2026-12-07]

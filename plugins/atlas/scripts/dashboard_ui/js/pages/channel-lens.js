@@ -5,7 +5,6 @@
 // Send goes through the single send path (js/send-path.js). Data: GET /api/v2/channels, GET /api/v2/channels/<name>?limit=, POST /api/v2/channels. Mounted by pages/channels.js (#/channels).
 
 import { h, replace, icon, fmtRelative } from "../dom.js";
-import { agentsStore } from "../agents-store.js";
 import { chanInfo, presenceWord, memberState, memberBoard, todoSummary } from "../chan-names.js";
 import { sendToMember, sendToMembers } from "../send-path.js";
 import { Button, State, ChannelList, Composer, HexGlyph, toast } from "../components.js";
@@ -14,16 +13,12 @@ const LIMIT = 100;
 const ITEM_MAX = 8;
 const ITEM_WORD = { open: "open", in_progress: "active", blocked: "blocked", done: "done" };
 
-// The live agent record for a channel member (by name, else pane id).
-export const recOfMember = (m) => agentsStore.getState().agents.find((a) => a.name === m.name || (m.pane_id && a.key === m.pane_id));
-
-// MemberBoard({ rows, to, onTo(name), onOpen(rec), nested }) -> ul of one row per member: role, presence, todo counts, the
+// MemberBoard({ rows, to, onTo(name), nested }) -> ul of one row per member: role, presence, todo counts, the
 // in-progress item, every item, the last note with its age. nested indents non-lead rows under the lead (supervision tree).
-export function MemberBoard({ rows, to, onTo, onOpen, nested } = {}) {
+export function MemberBoard({ rows, to, onTo, nested } = {}) {
   if (!rows.length) return h("p", { class: "dim chan-empty" }, "No members yet. Subagents join when a lead dispatches them.");
   return h("ul", { class: "mb-list", "aria-label": "Member boards" }, rows.map((r) => {
-    const rec = recOfMember(r);
-    const state = memberState(r, rec);
+    const state = memberState(r);
     const on = to === r.name;
     const shown = r.items.slice(0, ITEM_MAX);
     return h("li", { class: "mb-row", "data-role": r.role, "data-state": state, "data-nested": nested && r.role !== "lead" ? "true" : null, "data-on": on ? "true" : null },
@@ -34,8 +29,7 @@ export function MemberBoard({ rows, to, onTo, onOpen, nested } = {}) {
         h("span", { class: "dim mb-presence" }, presenceWord(state)),
         h("span", { class: "dim mb-counts", title: "Todos" }, todoSummary(r.counts)),
         h("span", { class: "grow" }),
-        onTo ? Button({ label: on ? "Clear" : "Message", size: "sm", ariaLabel: (on ? "Stop messaging " : "Message ") + r.name, onClick: () => onTo(r.name) }) : null,
-        rec && onOpen ? Button({ label: "Open", size: "sm", ariaLabel: "Open " + r.name, onClick: () => onOpen(rec) }) : null),
+        onTo ? Button({ label: on ? "Clear" : "Message", size: "sm", ariaLabel: (on ? "Stop messaging " : "Message ") + r.name, onClick: () => onTo(r.name) }) : null),
       h("div", { class: "mb-now" }, h("span", { class: "agent-now-label" }, "Now"), h("span", { class: r.current ? "" : "dim" }, r.current || "No item in progress")),
       shown.length ? h("ul", { class: "mb-items", "aria-label": r.name + " todos" }, shown.map((i) => h("li", { "data-status": i.status }, h("span", { class: "mb-item-st" }, ITEM_WORD[i.status] || i.status), h("span", { class: "truncate", title: i.content }, i.content))), r.items.length > shown.length ? h("li", { class: "dim" }, "+" + (r.items.length - shown.length) + " more") : null) : null,
       r.note ? h("div", { class: "mb-note", title: r.note.text }, h("span", { class: "agent-now-label" }, "Note"), h("span", { class: "truncate" }, r.note.text), r.note.ts ? h("span", { class: "dim num" }, fmtRelative(r.note.ts * 1000)) : null) : h("div", { class: "mb-note dim" }, "No notes yet"));
@@ -55,7 +49,6 @@ export function mountChannelLens(ctx, body) {
   const chans = () => (S.data && S.data.channels) || [];
   const metaNow = () => chans().find((c) => c.name === S.active);
   const defaultChan = () => { const all = chans(); return all.find((c) => c.name === S.data.current) || all.find((c) => !c.parent) || all[0]; };
-  const recOf = recOfMember;
 
   async function loadChannels() {
     try {
@@ -109,16 +102,14 @@ export function mountChannelLens(ctx, body) {
     const mem = meta.members || [];
     if (!mem.length) return h("p", { class: "dim chan-empty" }, "No members yet. Subagents join when a lead dispatches them.");
     return h("ul", { class: "chan-chips", "aria-label": "Members" }, mem.map((m) => {
-      const rec = recOf(m);
-      const state = m.parked ? "parked" : m.live_state ? m.state : memberState(m, rec);
+      const state = m.parked ? "parked" : m.live_state ? m.state : memberState(m);
       const on = S.to === m.name;
       const ok = reachable(m);
       const seen = m.last_seen ? ", last seen " + fmtRelative(Date.parse(m.last_seen)) : "";
       const why = ok ? (on ? ". Click to message everyone instead." : ". Click to message it.") : ". " + ((m.deliver && m.deliver.reason) || "Cannot receive messages.");
       return h("li", { class: "chan-chip", "data-state": state, "data-on": on ? "true" : null },
         h("button", { class: "chan-chip-main", type: "button", disabled: !ok, "aria-pressed": on ? "true" : "false", title: m.name + ", " + presenceWord(state) + seen + why, onClick: () => pickTo(m.name) },
-          HexGlyph(state === "parked" ? "idle" : state, { size: "mini" }), h("span", { class: "truncate" }, m.name), h("span", { class: "dim" }, presenceWord(state) + (m.last_seen ? " \u00B7 " + (state === "parked" ? "last seen " : "") + fmtRelative(Date.parse(m.last_seen)) : ""))),
-        rec ? h("button", { class: "chan-chip-open", type: "button", "aria-label": "Open " + m.name, title: "Open " + m.name, onClick: () => ctx.openAgent(rec) }, icon("external-link")) : null);
+          HexGlyph(state === "parked" ? "idle" : state, { size: "mini" }), h("span", { class: "truncate" }, m.name), h("span", { class: "dim" }, presenceWord(state) + (m.last_seen ? " \u00B7 " + (state === "parked" ? "last seen " : "") + fmtRelative(Date.parse(m.last_seen)) : ""))));
     }));
   }
 
@@ -208,7 +199,7 @@ export function mountChannelLens(ctx, body) {
     }
     if (d && d.error) return replace(log, State({ variant: "error", error: d.error, inline: true, onRetry: refresh }));
     const msgs = ((d && d.messages) || []).slice(-LIMIT);
-    if (!list) list = ChannelList({ messages: msgs, empty: "No messages in this channel yet.", onPane: (id) => ctx.openAgent(id), plain: true });
+    if (!list) list = ChannelList({ messages: msgs, empty: "No messages in this channel yet.", plain: true });
     else list.update(msgs);
     if (list.parentNode !== log) replace(log, list);
   }

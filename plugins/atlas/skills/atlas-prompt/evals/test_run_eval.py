@@ -15,6 +15,7 @@ from unittest import mock
 
 _SRC = Path(__file__).resolve().parent / "run_eval.py"
 _spec = importlib.util.spec_from_file_location("run_eval_under_test", _SRC)
+assert _spec is not None and _spec.loader is not None
 ev = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ev)
 

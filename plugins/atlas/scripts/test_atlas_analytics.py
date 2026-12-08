@@ -10,6 +10,7 @@ from __future__ import annotations
 import _test_isolation  # noqa: F401  (must be first: redirects ATLAS_HOME)
 
 import datetime
+import email.message
 import io
 import json
 import os
@@ -971,7 +972,7 @@ class FakeNet:
                 (req.full_url, body, req.get_method(), req.get_header("Content-type"))
             )
             try:
-                self.had_it.append(body in self.sent_path.read_text())
+                self.had_it.append(self.sent_path is not None and body in self.sent_path.read_text())
             except Exception:
                 self.had_it.append(False)
             status = self.statuses.pop(0) if self.statuses else 200
@@ -979,12 +980,12 @@ class FakeNet:
                 raise status
             if status >= 400:
                 raise urllib.error.HTTPError(
-                    req.full_url, status, "x", {}, io.BytesIO(b"")
+                    req.full_url, status, "x", email.message.Message(), io.BytesIO(b"")
                 )
             return _Resp(status)
 
         class _Opener:
-            def open(self_inner, req, timeout=None):
+            def open(_self, req, timeout=None):
                 return answer(req, timeout)
 
         monkeypatch.setattr(urllib.request, "urlopen", answer)
@@ -1432,7 +1433,7 @@ def test_post_ssl_failure_without_curl_is_a_send_error(monkeypatch):
 
 
 def test_post_returns_the_http_error_code(monkeypatch):
-    err = urllib.error.HTTPError(ENDPOINT, 409, "x", {}, io.BytesIO(b""))
+    err = urllib.error.HTTPError(ENDPOINT, 409, "x", email.message.Message(), io.BytesIO(b""))
     _opener_raising(monkeypatch, err)
     assert A._post(ENDPOINT, "{}") == (409, "urllib")
 
@@ -1636,9 +1637,12 @@ def test_four_processes_settle_on_one_nonce_per_week(home):
 
 
 def test_nonce_and_gate_still_work_when_no_lock_module_imports(home, monkeypatch):
-    monkeypatch.setattr(A, "_fcntl", None)
-    monkeypatch.setattr(A, "_msvcrt", None)
-    n = A.nonce_for("2026-W44", persist=True)
+    # _lock_fh replaced the _fcntl/_msvcrt module attrs: a lock that cannot be taken must proceed unlocked
+    def no_lock(fh, lock):
+        raise OSError("no lock available")
+
+    monkeypatch.setattr(A, "_lock_fh", no_lock)
+    n =A.nonce_for("2026-W44", persist=True)
     assert A.nonce_for("2026-W44", persist=True) == n
 
 
@@ -1731,7 +1735,7 @@ class _Redirector(http.server.BaseHTTPRequestHandler):
 
     do_GET = do_POST
 
-    def log_message(self, *a):
+    def log_message(self, format, *args):
         pass
 
 
@@ -1869,6 +1873,7 @@ def test_fold_deletes_v2_deltas_uncounted_when_analytics_is_off(home):
 def test_snapshot_timing_wording_says_session_start_not_while_atlas_runs(home, capsys):
     notice = A.notice_text()
     assert "at session start, at most once an hour" in notice and "while Atlas runs" not in notice
+    assert A.__doc__ is not None
     assert "at session start, at most once an hour" in " ".join(A.__doc__.split())
     assert "while Atlas runs" not in A.__doc__
     A.main(["explain"])

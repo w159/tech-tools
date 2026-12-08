@@ -69,11 +69,9 @@ beforeAll(async () => {
   api.stream = (opts) => { streamOpts = opts; return { close() {} }; };
 
   // everything the app registers on the shared store is recorded so it can be removed afterwards
-  saved.store = { subscribe: agentsStore.subscribe, onEvent: agentsStore.onEvent, watchColony: agentsStore.watchColony };
+  saved.store = { subscribe: agentsStore.subscribe, onEvent: agentsStore.onEvent };
   agentsStore.subscribe = (fn) => { const off = saved.store.subscribe.call(agentsStore, fn); undo.push(off); return off; };
   agentsStore.onEvent = (fn) => { const off = saved.store.onEvent.call(agentsStore, fn); undo.push(off); return off; };
-  agentsStore.watchColony = () => { const rel = saved.store.watchColony.call(agentsStore); undo.push(rel); return rel; };
-  saved.agents = agentsStore.getState().agents;
 
   await import("./app.js?shell");
   await until(() => root().querySelector("#overview-root"), "overview rendered");
@@ -116,7 +114,6 @@ afterAll(() => {
   for (const f of undo) { try { f(); } catch (_e) { /* already gone */ } }
   agentsStore.subscribe = saved.store.subscribe;
   agentsStore.onEvent = saved.store.onEvent;
-  agentsStore.watchColony = saved.store.watchColony;
   agentsStore.stop();
   Object.assign(api, saved.api);
   closeModal(); closeDrawer(); closePopover(); closePalette();
@@ -166,9 +163,6 @@ describe("shell boot", () => {
     expect($("toggle-density").getAttribute("aria-label")).toBe("Use compact density");
     expect($("toggle-density").getAttribute("aria-pressed")).toBe("false");
     expect(document.querySelector(".mobile-brand").hasAttribute("style")).toBe(false);
-  });
-  test("the fleet strip is placed in the top bar on desktop", () => {
-    expect($("strip-host").querySelector(".fleet-strip")).not.toBeNull();
   });
   test("the rail carries the machine colony tree", () => {
     expect($("rail-tree-host").querySelector(".machine-colonies")).not.toBeNull();
@@ -435,7 +429,6 @@ describe("keyboard", () => {
 describe("attention pills and the live indicator", () => {
   const withAgents = (agents) => { agentsStore.getState().agents = agents; };
   test("agents needing input and failed agents get their own pills, and the title carries the count", async () => {
-    streamOpts.onEvent("herd", { agents: [] });
     answers.overview = { kpis: [], attention: [{ title: "Hook broke", severity: "fail", action: { target: "health", label: "Open health" } }, { title: "Note", severity: "info" }], recent_runs: [] };
     calls.length = 0;
     key("r");
@@ -458,12 +451,12 @@ describe("attention pills and the live indicator", () => {
     await goto("#/overview");
     answers.overview = { kpis: [], attention: [], recent_runs: [] };
   });
-  test("with no items and no agents the popover says nobody is waiting", async () => {
+  test("with no items the popover offers only the Overview link", async () => {
     key("r");
     await until(() => $("attention").querySelector('[data-level="ok"]'), "all clear");
     fire($("attention").querySelector("button.attn"), "click", {});
     await until(() => hasOpenPopover());
-    expect(document.querySelector(".attn-pop-empty").textContent).toBe("No agent is waiting for you.");
+    expect([...document.querySelectorAll(".attn-pop-row")].map((r) => r.textContent)).toEqual(["Open Needs attention on Overview"]);
     closePopover();
   });
   test("the live pill follows the connection mode", async () => {
@@ -521,48 +514,6 @@ describe("framed host messages", () => {
     document.documentElement.setAttribute("data-theme", "dark");
     document.documentElement.setAttribute("data-density", "comfortable");
   });
-  test("a pane selection from the same origin opens the terminal on it", async () => {
-    win.dispatchEvent({ type: "message", origin: "http://127.0.0.1:7421", source: {}, data: { type: "select-pane", pane_id: "w1:p2" } });
-    await settle();
-    expect(hash()).toBe("#/terminal?pane=w1%3Ap2");
-    win.dispatchEvent({ type: "message", origin: "http://127.0.0.1:7421", source: {}, data: { type: "select-pane", paneId: "w1:p3" } });
-    await settle();
-    expect(hash()).toBe("#/terminal?pane=w1%3Ap3");
-    win.dispatchEvent({ type: "message", origin: "http://evil.example", source: {}, data: { type: "select-pane", pane_id: "w9:p9" } });
-    await settle();
-    expect(hash()).toBe("#/terminal?pane=w1%3Ap3");
-    await goto("#/overview");
-    await until(() => root().querySelector("#overview-root"));
-  });
-});
-
-describe("launch agent", () => {
-  test("the atlas:launch event opens the form and a launch posts the pane request", async () => {
-    document.dispatchEvent({ type: "atlas:launch" });
-    expect(hasOpenModal()).toBe(true);
-    const m = document.querySelector(".modal");
-    expect(m.getAttribute("aria-label")).toBe("Launch agent");
-    m.querySelector("input").value = "fix-it";
-    m.querySelector("textarea").value = "do it";
-    calls.length = 0;
-    fire([...m.querySelectorAll("button")].find((b) => b.textContent === "Launch"), "click");
-    await until(() => calls.some((c) => c[0] === "POST"));
-    expect(calls.find((c) => c[0] === "POST").slice(1)).toEqual(["herd/panes", { name: "fix-it", prompt: "do it", harness: "omp", project: expect.any(String) }]);
-    await until(() => !hasOpenModal(), "closed");
-    expect(document.querySelector(".toast").textContent).toContain("Launched fix-it");
-  });
-  test("a refused launch keeps the form open and shows the reason", async () => {
-    document.dispatchEvent({ type: "atlas:launch" });
-    const m = document.querySelector(".modal");
-    answers.post = Object.assign(new Error("x"), { error: "No seat", why: "full", do: "kill one" });
-    fire([...m.querySelectorAll("button")].find((b) => b.textContent === "Launch"), "click");
-    await until(() => m.querySelector(".field-msg").textContent !== "");
-    expect(m.querySelector(".field-msg").textContent).toBe("No seat. full. kill one");
-    expect(hasOpenModal()).toBe(true);
-    answers.post = null;
-    fire([...m.querySelectorAll("button")].find((b) => b.textContent === "Cancel"), "click");
-    expect(hasOpenModal()).toBe(false);
-  });
 });
 
 describe("stamp", () => {
@@ -574,58 +525,6 @@ describe("stamp", () => {
 });
 
 describe("agents in the chrome", () => {
-  const pane = (id, status) => ({ pane_id: id, title: "worker-" + id, cwd: "/w/app", status, state_change_seq: 1, state_changed_at: "2026-10-16T11:59:00Z" });
-  const push = (...panes) => streamOpts.onEvent("herd", { agents: panes });
-  const settleStore = async () => { await settle(); };
-  test("the Agents nav link carries a count per state, and the framed host is told", async () => {
-    push(pane("w1", "blocked"), pane("w2", "blocked"), pane("w3", "working"));
-    await until(() => $("nav").querySelectorAll(".nav-count").length === 2, "nav counts");
-    const counts = [...$("nav").querySelectorAll(".nav-count")];
-    expect(counts.map((c) => c.getAttribute("title"))).toEqual(["2 needs input", "1 working"]);
-    expect(counts.map((c) => c.textContent.trim().slice(-1))).toEqual(["2", "1"]);
-    expect($("nav").querySelectorAll(".nav-badges")).toHaveLength(1);
-    expect($("nav").querySelector('[data-page="health"] .nav-badges')).toBeNull();
-    await until(() => $("attention").querySelector('[data-level="input"]'), "input pill");
-    expect($("attention").querySelector('[data-level="input"]').getAttribute("aria-label")).toBe("2 need input");
-    expect($("announce").textContent).toBe("2 agents need input");
-    expect(document.title).toBe("(2) Overview | Atlas Command Center");
-    const up = posted.filter(([m]) => m.type === "atlas:attention").pop();
-    expect(up[0]).toEqual({ type: "atlas:attention", count: 2, needInput: 2, level: "input" });
-  });
-  test("one waiting agent is announced in the singular", async () => {
-    push();
-    await until(() => !$("nav").querySelector(".nav-count"), "counts cleared");
-    push(pane("w1", "blocked"));
-    await until(() => $("announce").textContent === "1 agent needs input", "singular announcement");
-    expect(document.title).toBe("(1) Overview | Atlas Command Center");
-  });
-  test("clicking the pill lists the waiting agents and opens one in the inspector", async () => {
-    push(pane("w1", "blocked"));
-    await until(() => $("attention").querySelector('[data-level="input"]'));
-    fire($("attention").querySelector('[data-level="input"]'), "click", {});
-    await until(() => hasOpenPopover(), "popover");
-    const rows = [...document.querySelectorAll(".attn-pop-row")];
-    expect(rows).toHaveLength(1);
-    expect(rows[0].textContent).toContain("worker-w1");
-    fire(rows[0], "click");
-    await until(() => hasOpenDrawer(), "inspector");
-    expect(hash()).toContain("agent=w1");
-    expect(hasOpenPopover()).toBe(false);
-    await goto("#/overview");
-    await until(() => !hasOpenDrawer(), "inspector closed by dropping the param");
-  });
-  test("an agent param for an agent that is not loaded yet waits, then opens when the store has it", async () => {
-    push();
-    await settleStore();
-    await goto("#/overview?agent=w9");
-    await settle();
-    expect(hasOpenDrawer()).toBe(false);
-    push(pane("w9", "working"));
-    await until(() => hasOpenDrawer(), "inspector once the agent arrives");
-    await goto("#/overview");
-    await until(() => !hasOpenDrawer());
-    push();
-  });
   test("with the rail collapsed the Agents link opens a flyout instead of navigating", async () => {
     const link = () => $("nav").querySelector('[data-page="agents"]');
     document.documentElement.setAttribute("data-rail", "expanded");

@@ -92,7 +92,7 @@ class TestOffloadToThread(unittest.TestCase):
             """Docstring."""
 
         wrapped = offload_to_thread(handler)
-        self.assertIs(wrapped.__wrapped__, handler)
+        self.assertIs(getattr(wrapped, "__wrapped__"), handler)
         self.assertEqual(wrapped.__doc__, handler.__doc__)
 
 
@@ -131,7 +131,7 @@ class TestDynamicModeConcurrency(unittest.TestCase):
 
     def _build_dynamic(self):
         server = FastMCP("test")
-        modules = {"sleeping": _SleepingModule(_make_sleeping_client())}
+        modules: dict[str, BaseModule] = {"sleeping": _SleepingModule(_make_sleeping_client())}
         dynamic = DynamicMode(modules, server)
         return dynamic
 
@@ -377,7 +377,9 @@ class TestCommandAsync(unittest.TestCase):
 
     @patch("falcon_mcp.client.os.environ.get")
     @patch("falcon_mcp.client.APIHarnessV2")
-    def test_command_async_returns_result_off_loop(self, mock_apiharness, mock_environ_get):
+    def test_command_async_returns_result_off_loop(
+        self, mock_apiharness: MagicMock, mock_environ_get: MagicMock
+    ) -> None:
         mock_environ_get.side_effect = lambda key, default=None: {
             "FALCON_CLIENT_ID": "id",
             "FALCON_CLIENT_SECRET": "secret",

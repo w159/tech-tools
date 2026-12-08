@@ -2,7 +2,7 @@
 
 Onboarding, how-to, and operational runbooks. graphify renders the
 diagrams that live here from `docs/architecture/` and the atlas-audit
-graph.json. See references/graphify-wiring.md for the producer pipeline.
+graph.json. See the atlas-wiki skill's references/graphify-wiring.md for the producer pipeline.
 
 ## What lives here
 
@@ -14,5 +14,5 @@ graph.json. See references/graphify-wiring.md for the producer pipeline.
 
 atlas-setup checks wiki freshness on completion: if `architecture/` has
 changed more recently than `wiki/diagrams/`, the wiki is stale and the
-completion gate fails. See references/graphify-wiring.md for the exact
+completion gate fails. See the atlas-wiki skill's references/graphify-wiring.md for the exact
 check.

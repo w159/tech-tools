@@ -145,7 +145,7 @@ class InheritedDirtTest(unittest.TestCase):
         git(self.root, "commit", "-qm", "init")
         (self.root / "a.py").write_text("a = 2\n")  # modified before the session
         (self.root / "new.py").write_text("n = 1\n")  # untracked before the session
-        import session_boot
+        import session_boot_core as session_boot
 
         self.sb = session_boot
         run = self.root / ".atlas" / ".run"

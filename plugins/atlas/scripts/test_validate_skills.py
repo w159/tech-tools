@@ -80,10 +80,11 @@ class ValidateSkillsTest(unittest.TestCase):
         )
 
     def test_existing_ref_ok(self):
-        mk = {"files": [("skills/atlas-demo/references/a.md", "x")]}
         with tempfile.TemporaryDirectory() as tmp:
             root = make_root(
-                tmp, GOOD + "Read ${CLAUDE_SKILL_DIR}/references/a.md\n", **mk
+                tmp,
+                GOOD + "Read ${CLAUDE_SKILL_DIR}/references/a.md\n",
+                files=[("skills/atlas-demo/references/a.md", "x")],
             )
             self.assertEqual(rules(root), set())
 
@@ -157,6 +158,7 @@ class Boundaries(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit):
             v.main(["--help"])
+        assert v.__doc__ is not None
         self.assertIn(v.__doc__.split("\n")[0], buf.getvalue())
         self.assertNotIn("Rules (each failure", buf.getvalue())
 

@@ -15,18 +15,21 @@ import { flipsOf, PANE_BOARD, PANE_ID, PANE_ON_DEMAND, rootOf, S, toastUnplaced 
 import { rebuild } from './poll';
 import { gateGroups } from './core-tick';
 
-const snapshotState = atom({ plugin: 'atlas', key: 'snapshot' } as const, null);
-const usageState = atom({ plugin: 'atlas', key: 'usage' } as const, { tokens: null, contextPct: null });
-
-const paneOpenedState = atom({ plugin: 'atlas', key: 'paneOpened' } as const, false); // herdrTick stays idle until the pane has been opened
-
+// Declared here, not imported: Claude Code's mod loader only accepts atoms declared in the file that uses them.
+// fallow-ignore-next-line code-duplication -- the loader rejects imported atoms, so each host file must declare its own copy
+const paneOpenedState = atom({ plugin: 'atlas', key: 'paneOpened' } as const, false); // set once the pane has been opened
 const recipientState = atom({ plugin: 'atlas', key: 'sidebarRecipient' } as const, null);
 const expandedState = atom({ plugin: 'atlas', key: 'sidebarExpanded' } as const, null);
 const draftState = atom({ plugin: 'atlas', key: 'sidebarDraft' } as const, '');
-
 const flipState = atom({ plugin: 'atlas', key: 'sidebarFlips' } as unknown as { readonly plugin: 'atlas'; readonly key: 'sidebarDraft' }, '');
-
 const spinnerTickState = atom({ plugin: 'atlas', key: 'spinnerTick' } as const, 0); // written by restyle's ticker; renders only read it
+
+const snapshotState = atom({ plugin: 'atlas', key: 'snapshot' } as const, null);
+const usageState = atom({ plugin: 'atlas', key: 'usage' } as const, { tokens: null, contextPct: null });
+
+
+
+
 
 const viewState = atom({ plugin: 'atlas', key: 'atlasView' } as const, 'route'); // docs and the tab strip list route first
 

@@ -240,7 +240,7 @@ def _check_and_mark(session: str, server: str, path: Path) -> bool:
 
 
 def main() -> int:
-    if os.environ.get("ATLAS_CONNECTOR_WATCH", "on").lower() == "off":
+    if atlas_env.knob_off("ATLAS_CONNECTOR_WATCH"):
         return 0
     try:
         raw = sys.stdin.read()

@@ -22,7 +22,7 @@ interface Harness {
 	reset(): Result;
 }
 
-function harness(active: () => string[] | undefined = () => MEM_TOOLS, env: Record<string, string | undefined> = {}): Harness {
+function harness(active: () => string[] | undefined = () => MEM_TOOLS, env: Record<string, string | undefined> = { ATLAS_RECALL_GATE: "deny" }): Harness {
 	const handlers: Record<string, Handler> = {};
 	const api = { on: (name: string, h: Handler) => { handlers[name] = h; } };
 	registerMandates(api as unknown as Pick<ExtensionAPI, "on">, { activeTools: active, env });
@@ -114,7 +114,8 @@ test("recall stays silent when claude-mem is not callable, in subagents, or when
 	expect(harness(() => { throw new Error("boom"); }).start(["base"])).toBeUndefined();
 	expect(harness().start(["base"], "sub")).toBeUndefined();
 	expect(harness(undefined, { ATLAS_MANDATES: "off" }).start(["base"])).toBeUndefined();
-	expect(harness(undefined, { ATLAS_MANDATES: "Off" }).start(["base"])).toBeDefined(); // exact "off", as in Python
+	expect(harness(undefined, { ATLAS_MANDATES: " Off " }).start(["base"])).toBeUndefined(); // knobOff: trim + lowercase, as in Python
+	expect(harness(undefined, { ATLAS_MANDATES: "on", ATLAS_RECALL_GATE: "deny" }).start(["base"])).toBeDefined();
 });
 
 test("ponytail commit nudge fires once per session when the skill is listed", () => {
@@ -225,7 +226,8 @@ test("recall gate is unarmed without a reachable route, in subagents, when kille
 		h.start(["base"]);
 		expect(h.bash("git status", kind), label).toBeUndefined();
 	}
-	expect(harness(undefined, { ATLAS_MANDATES: "Off" }).bash("git status")?.block).toBe(true); // exact "off", as in Python
+	expect(harness(undefined, { ATLAS_MANDATES: "Off" }).bash("git status")).toBeUndefined(); // knobOff: case-insensitive, as in Python
+	expect(harness(undefined, { ATLAS_MANDATES: "on", ATLAS_RECALL_GATE: "deny" }).bash("git status")?.block).toBe(true);
 });
 
 test("recall gate fails open on a contract without the recallGate fields", () => {
@@ -251,7 +253,7 @@ const PY_SANITIZE = (id: string) => id.replace(/[^A-Za-z0-9_.-]/g, "_"); // hook
 function persistentHarness(gateMarkerDir: string) {
 	const handlers: Record<string, Handler> = {};
 	const api = { on: (name: string, h: Handler) => { handlers[name] = h; } };
-	registerMandates(api as unknown as Pick<ExtensionAPI, "on">, { activeTools: () => MEM_TOOLS, env: {}, gateMarkerDir });
+	registerMandates(api as unknown as Pick<ExtensionAPI, "on">, { activeTools: () => MEM_TOOLS, env: { ATLAS_RECALL_GATE: "deny" }, gateMarkerDir });
 	const ctx = (sessionId?: string) => ({ agent: { kind: "main" as const }, ...(sessionId === undefined ? {} : { sessionManager: { getSessionId: () => sessionId } }) });
 	return {
 		call: (toolName: string, input: Record<string, unknown>, sessionId?: string) => handlers.tool_call({ toolName, input }, ctx(sessionId)),
@@ -351,13 +353,13 @@ test("recall gate persistence: without gateMarkerDir the marker lands in <tmpdir
 		try {
 			const handlers: Record<string, Handler> = {};
 			const api = { on: (name: string, h: Handler) => { handlers[name] = h; } };
-			registerMandates(api as unknown as Pick<ExtensionAPI, "on">, { activeTools: () => MEM_TOOLS, env: {} });
+			registerMandates(api as unknown as Pick<ExtensionAPI, "on">, { activeTools: () => MEM_TOOLS, env: { ATLAS_RECALL_GATE: "deny" } });
 			const ctx = { agent: { kind: "main" as const }, sessionManager: { getSessionId: () => "sess-default" } };
 			handlers.tool_call({ toolName: "mcp__claude_mem_mcp_search_search", input: { query: "x" } }, ctx);
 			expect(readdirSync(join(tmp, "atlas-recall-gate"))).toEqual(["recall-sess-default"]);
 			// a fresh process (own in-memory flag) reads the same default-dir marker
 			const again: Record<string, Handler> = {};
-			registerMandates({ on: (n: string, h: Handler) => { again[n] = h; } } as unknown as Pick<ExtensionAPI, "on">, { activeTools: () => MEM_TOOLS, env: {} });
+			registerMandates({ on: (n: string, h: Handler) => { again[n] = h; } } as unknown as Pick<ExtensionAPI, "on">, { activeTools: () => MEM_TOOLS, env: { ATLAS_RECALL_GATE: "deny" } });
 			expect(again.tool_call({ toolName: "read", input: { path: "a.ts" } }, ctx)).toBeUndefined();
 		} finally {
 			if (old === undefined) delete process.env.TMPDIR;
@@ -470,4 +472,31 @@ test("a bash command that runs the claude-mem tool satisfies the recall gate; a 
 	expect(h.bash("echo mcp__claude_mem_mcp_search_search")).toEqual({ block: true, reason: GATE_REASON });
 	expect(h.bash(`mcp__claude_mem_mcp_search_search -j '{"query":"x"}'`)).toBeUndefined();
 	expect(h.bash("git status")).toBeUndefined(); // gate satisfied
+});
+
+// --- advisory default and worker exemption (A-038), mirroring hooks/recall_gate.py ---
+
+test("recall gate is advisory by default: first unsatisfied call is allowed with the reminder once, then silent", () => {
+	const h = harness(undefined, {});
+	h.start(["base"]);
+	const first = h.bash("git status");
+	expect(first?.block).toBeUndefined();
+	expect(first?.additionalContext).toBe(
+		contract.recallAdvisory.replace("{route}", GATE_ROUTE).replace("{example}", contract.recallGateExample),
+	);
+	expect(h.bash("git status")).toBeUndefined();
+	h.reset();
+	h.start(["base"]);
+	expect(h.bash("git status")?.additionalContext).toContain("Recall first");
+});
+
+test("recall gate: an atlas_mux worker (ATLAS_WORKER_NAME) is exempt in both modes; a blank name is not", () => {
+	for (const mode of [undefined, "deny"]) {
+		const h = harness(undefined, { ATLAS_WORKER_NAME: "implementer-1", ATLAS_RECALL_GATE: mode });
+		h.start(["base"]);
+		expect(h.bash("git status")).toBeUndefined();
+	}
+	const blank = harness(undefined, { ATLAS_WORKER_NAME: "  ", ATLAS_RECALL_GATE: "deny" });
+	blank.start(["base"]);
+	expect(blank.bash("git status")?.block).toBe(true);
 });

@@ -36,7 +36,7 @@ import * as nodePath from "node:path";
 import { loadToolNames, mcpDevice } from "./style";
 import { isRecord } from "./workers";
 import { pluginRoot } from "./plugin-path";
-import { atlasKnob } from "./knobs";
+import { knobOff } from "./knobs";
 
 /** One omp tool's guard rule: blocked when any listed Claude tool is in the agent's disallowedTools. */
 export interface GuardRule {
@@ -123,12 +123,12 @@ function tryLoad<T>(load: () => T | null): T | null {
 	}
 }
 
-/** Memoises `load` per key; a null result or throw is cached as null and surfaces as undefined (fail open). */
+/** Memoises successful loads per key; a null result or throw is NOT cached (a transient failure must not switch the guard off for the process) and surfaces as undefined (fail open). */
 function cachedLoad<T>(cache: Map<string, T | null>, key: string, load: () => T | null): T | undefined {
 	const hit = cache.get(key);
-	if (hit !== undefined) return hit ?? undefined;
+	if (hit != null) return hit;
 	const loaded = tryLoad(load);
-	cache.set(key, loaded);
+	if (loaded != null) cache.set(key, loaded);
 	return loaded ?? undefined;
 }
 
@@ -325,7 +325,7 @@ function decide(event: GuardEvent, ctx: GuardCtx, deps: AgentGuardDeps): { block
 export function registerAgentGuard(pi: Pick<ExtensionAPI, "on">, deps: AgentGuardDeps = {}): void {
 	pi.on("tool_call", (event, ctx) => {
 		try {
-			return atlasKnob("ATLAS_TRIPWIRE_HARD", deps.env ?? process.env) === "off" ? undefined : decide(event, ctx, deps);
+			return knobOff("ATLAS_TRIPWIRE_HARD", deps.env ?? process.env) ? undefined : decide(event, ctx, deps);
 		} catch {
 			return undefined; // fail open — never strand the agent
 		}

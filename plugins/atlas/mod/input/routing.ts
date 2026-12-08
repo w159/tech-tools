@@ -179,6 +179,16 @@ export function registerRouting(on: On, deps: RoutingDeps): void {
         // recording never blocks a spawn
       }
     }
+    else {
+      // A fork, or a spawn that answered no agentId, has no host row to replace the provisional one: left alone it reads as a finished worker forever.
+      try {
+        const held = provisional.get(e.tool_use_id);
+        provisional.delete(e.tool_use_id);
+        if (held !== undefined) await dropProvisional($, held);
+      } catch {
+        // cleanup never blocks a spawn
+      }
+    }
     return result;
   });
 

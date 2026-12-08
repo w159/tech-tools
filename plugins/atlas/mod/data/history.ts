@@ -1,5 +1,5 @@
-// history.ts: Y1a, the rolling history the mod keeps across sessions in the project's own runtime state, `<root>/.atlas/.run/history.json` (the file the mod writes the same way it writes
-// `hud-state.json`: `$.fs.write` of a temp file, then `mv`). One small bounded JSON file, read at session start, written atomically while the session runs:
+// history.ts: Y1a, the rolling history the mod keeps across sessions in the project's own runtime state, `<root>/.atlas/.run/history.json` (written with one `$.fs.write`: the engine fs has no rename, and a fork per flush was removed on purpose, so a half file reads as an empty history).
+// Before each write the file on disk is merged in, so a second session's runs and minutes survive. One small bounded JSON file, read at session start, written while the session runs:
 //   runs  the last 50 finished runs { secs, ok, tools, at }, oldest first
 //   lat   per hook kind the last 64 handler latencies in ms, oldest first (hook-log.ts seeds its rings from it, so p50 and p95 read the last 64 calls)
 //   min   events per wall-clock minute { m: floor(at / 60 s), n } for the last 60 minutes
@@ -72,7 +72,7 @@ let startMin = 0;
 let sessionRuns: HistRun[] = [];
 let sessionCtx: HistCtx | null = null;
 let sessionGates: HistGate[] | null = null;
-let lastWritten = '';
+let lastComposed = ''; // what this process last composed and wrote (the disk file may hold more after the merge)
 let wroteAt = -Infinity;
 let dirFor = '';
 
@@ -83,7 +83,7 @@ export function resetHistory(startMs = 0): void {
   sessionRuns = [];
   sessionCtx = null;
   sessionGates = null;
-  lastWritten = '';
+  lastComposed = '';
   wroteAt = -Infinity;
   dirFor = '';
 }
@@ -126,6 +126,17 @@ export function composeHistory(now: number): History {
   return { v: 1, runs: [...base.runs, ...sessionRuns].slice(-HIST_RUNS), lat, min, ctx: sessionCtx ?? base.ctx, gates: sessionGates ?? base.gates };
 }
 
+/** `ours` plus what another session left on disk: runs unioned by finish time, the larger count per minute, the newer context, our hook rings. */
+export function mergeHistory(ours: History, disk: History): History {
+  const runs = new Map<number, HistRun>();
+  for (const r of [...disk.runs, ...ours.runs]) runs.set(r.at, r);
+  const sum = new Map<number, number>();
+  for (const x of [...disk.min, ...ours.min]) sum.set(x.m, Math.max(sum.get(x.m) ?? 0, x.n));
+  const min = [...sum].map(([m, n]) => ({ m, n })).sort((a, b) => a.m - b.m).slice(-HIST_MINUTES);
+  const ctx = ours.ctx && disk.ctx ? (disk.ctx.at > ours.ctx.at ? disk.ctx : ours.ctx) : ours.ctx ?? disk.ctx;
+  return { v: 1, runs: [...runs.values()].sort((a, b) => a.at - b.at).slice(-HIST_RUNS), lat: { ...disk.lat, ...ours.lat }, min, ctx, gates: ours.gates.length ? ours.gates : disk.gates };
+}
+
 const dirOf = (root: string): string => `${root.replace(/\/+$/, '')}/.atlas/.run`;
 
 /** Session start: read the file under `root` (empty when none, unreadable or corrupt) and seed the hook latency rings from it. */
@@ -143,17 +154,19 @@ export async function flushHistory($: EngineInterface, root: string | null | und
     if (root === undefined || root === null || root === '') return;
     if (!force && now - wroteAt < WRITE_EVERY_MS) return;
     // At rest the only drift is old minutes aging out of the window: compare at the last write's clock, so aging alone never writes.
-    if (!force && lastWritten !== '' && Number.isFinite(wroteAt) && serializeHistory(composeHistory(wroteAt)) === lastWritten) return;
+    if (!force && lastComposed !== '' && Number.isFinite(wroteAt) && serializeHistory(composeHistory(wroteAt)) === lastComposed) return;
     const text = serializeHistory(composeHistory(now));
-    if (text === lastWritten) return;
+    if (text === lastComposed) return;
     const dir = dirOf(root);
     if (dirFor !== dir) {
       if (!(await $.fs.exists(`${root.replace(/\/+$/, '')}/.atlas`))) return;
       dirFor = dir; // fs.write creates the missing directories
     }
     const path = `${dir}/${HISTORY_FILE}`;
-    await $.fs.write(path, text);
-    lastWritten = text;
+    // Another session may have written since this one loaded: keep its runs and minutes.
+    const disk = parseHistory(await $.fs.read(path).catch(() => undefined));
+    await $.fs.write(path, serializeHistory(mergeHistory(composeHistory(now), disk)));
+    lastComposed = text;
     wroteAt = now;
   } catch {
     wroteAt = now; // a failed write is retried on the next interval, never on every beat

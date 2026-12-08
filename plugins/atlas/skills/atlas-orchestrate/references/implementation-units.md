@@ -63,7 +63,7 @@ Multiple `atlas:implementer` calls for genuinely independent units in the same r
 
 **Commit ownership:** worktree-isolated implementers may stage and commit inside their own worktree branch (unit-scoped: stage only the unit's files, never `git add .`); the orchestrator merges those branches in dependency order. Shared-tree workers never commit; the orchestrator commits each unit after verification.
 
-**Worktree protocol (`scripts/atlas_wt.py` - the default for parallel writers).** Branch `worker/<agent>`, worktree `.atlas/wt/<agent>`; the script never pushes, never forces, and refuses with the exact reason.
+**Worktree protocol (`scripts/atlas_wt.py` - only when two writers collide on the same files; crew leases are the default).** Branch `worker/<agent>`, worktree `.atlas/wt/<agent>`; the script never pushes, never forces, and refuses with the exact reason.
 
 1. Lead, per parallel implementer, before dispatch: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_wt.py" add <name> [--base main]` (idempotent).
 2. The dispatch brief names the worktree path as the ONLY place the worker edits and runs its gate; the worker commits only on its own branch and reports branch + head sha. Main-tree edits, merges and pushes stay with the lead, who verifies each branch first.

@@ -26,6 +26,8 @@ sys.path.insert(0, HOOKS)
 import atlas_db  # noqa: E402
 import omp_transcript  # noqa: E402
 import session_ingest  # noqa: E402
+import completion_gate  # noqa: E402,F401  -- thin entry: applies the store env, then sys.modules swaps in the core
+import completion_gate_core  # noqa: E402
 
 FIXTURE = os.path.join(HERE, "fixtures", "omp_session", "omp-fixture-session.jsonl")
 CLI = os.path.join(HERE, "omp_transcript.py")
@@ -472,7 +474,6 @@ class ConversionShapeTest(_TmpCase):
         """A pytest run made through the lean-ctx shell MCP (omp reaches it via
         `write xd://mcp__lean_ctx_ctx_shell`) must count as an executed test for
         completion-gate (g), which matches the tool by the part after the last `__`."""
-        import completion_gate
 
         t0 = "2026-10-02T00:00:00.000Z"
         call = {
@@ -486,7 +487,7 @@ class ConversionShapeTest(_TmpCase):
         }
         path = self._lead([self._msg("a1", None, t0, "assistant", [call])])
         out, _ = self.convert(path)
-        self.assertTrue(completion_gate._transcript_test_commands(out, None))
+        self.assertTrue(completion_gate_core._transcript_test_commands(out, None))
 
     def test_mcp_xd_write_name_boundary_matches_gate_and_classify(self):
         cases = {
@@ -784,7 +785,6 @@ class TodoAndLedgerTest(_TmpCase):
         self.assertEqual(todos, [])
 
     def test_open_todo_is_seen_by_gate_helper_and_drained_list_is_not(self):
-        import completion_gate
 
         open_out, _ = self.convert(
             self._todo_session(["completed", "pending"]),
@@ -794,23 +794,22 @@ class TodoAndLedgerTest(_TmpCase):
             self._todo_session(["completed", "completed"]),
             out=os.path.join(self.tmp, "o2", "t.jsonl"),
         )
-        self.assertEqual(completion_gate._open_todos(open_out), 1)
-        self.assertEqual(completion_gate._open_todos(done_out), 0)
+        self.assertEqual(completion_gate_core._open_todos(open_out), 1)
+        self.assertEqual(completion_gate_core._open_todos(done_out), 0)
         self.assertTrue(
-            completion_gate._has_todo_plan(
-                done_out, completion_gate.Path(self.tmp), "s"
+            completion_gate_core._has_todo_plan(
+                done_out, completion_gate_core.Path(self.tmp), "s"
             )
         )
 
     def test_ledger_line_survives_conversion_for_gate(self):
-        import completion_gate
 
         path = self._todo_session(
             ["completed"], ledger="status\nLEDGER | 3/7 | wave 2 | next: verify"
         )
         out, _ = self.convert(path)
-        self.assertTrue(completion_gate._has_ledger_line(out))
-        self.assertEqual(completion_gate._ledger_open_todos(out), 4)
+        self.assertTrue(completion_gate_core._has_ledger_line(out))
+        self.assertEqual(completion_gate_core._ledger_open_todos(out), 4)
 
 
 def _git(cwd, *args):
@@ -1020,7 +1019,6 @@ class GateEndToEndTest(_TmpCase):
         ISO conversion is what makes the window comparison meaningful: had the
         epoch-ms message.timestamp leaked through, the record would be undated
         and dropped; had a stale ISO been kept, it would wrongly count."""
-        import completion_gate
 
         self.runstate("begin")
         conn = atlas_db.connect()
@@ -1043,8 +1041,8 @@ class GateEndToEndTest(_TmpCase):
             self.omp_session([bash], started_dt + timedelta(minutes=10)),
             out=os.path.join(self.tmp, "after", "t.jsonl"),
         )
-        self.assertFalse(completion_gate._transcript_test_commands(before, started))
-        self.assertTrue(completion_gate._transcript_test_commands(after, started))
+        self.assertFalse(completion_gate_core._transcript_test_commands(before, started))
+        self.assertTrue(completion_gate_core._transcript_test_commands(after, started))
 
 
 class GateConditionMatrixTest(GateEndToEndTest):
@@ -1369,7 +1367,8 @@ class GateConditionMatrixTest(GateEndToEndTest):
         self.assertIsNone(
             self.gate(out), "worktree dispatch with no leftover worktree must pass"
         )
-        wt = os.path.join(self.tmp, "leftover-wt")
+        # (j) lists only worktrees this run created (A-076): one under <root>/.claude/worktrees counts
+        wt = os.path.join(self.proj, ".claude", "worktrees", "leftover-wt")
         subprocess.run(
             ["git", "worktree", "add", "-q", wt, "-b", "leftover"],
             cwd=self.proj,

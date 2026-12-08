@@ -5,6 +5,12 @@ import type { ClientElements } from 'claude-code';
 import { busySnap, NOW } from '../../../live_fixture';
 import { PALETTES } from '../../../design/atlas-ui';
 import { sidebarTree, type SidebarHandlers, type SidebarModel } from './sidebar';
+import { clearLook, lookOf } from '../../../design/look';
+import type { EngineInterface } from 'claude-code';
+
+// The fixtures pin truecolor hexes; a TERM=*256color host with no COLORTERM would otherwise read the look as 256 colours.
+clearLook();
+await lookOf({ env: { get: async (name: string) => (name === 'COLORTERM' ? 'truecolor' : undefined) } } as unknown as EngineInterface);
 
 type Node = { kind: string; props: Record<string, any> };
 const mk = (kind: string) => (props: Record<string, any>): Node => ({ kind, props });
@@ -68,9 +74,3 @@ describe('the body starts right under the rule', () => {
   });
 });
 
-// These fixtures pin truecolor hexes; a tmux-style TERM=*256color with no COLORTERM would put the bare surfaces in 256-colour mode, so pin the depth for this file.
-import { clearLook } from '../../../design/look';
-import { afterAll as pinAfter, beforeAll as pinBefore } from 'bun:test';
-let pinnedColorterm: string | undefined;
-pinBefore(() => { clearLook(); pinnedColorterm = process.env.COLORTERM; process.env.COLORTERM = 'truecolor'; });
-pinAfter(() => { if (pinnedColorterm === undefined) delete process.env.COLORTERM; else process.env.COLORTERM = pinnedColorterm; });

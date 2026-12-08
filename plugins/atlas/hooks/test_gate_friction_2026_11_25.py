@@ -65,11 +65,13 @@ class ConcededLettersTest(unittest.TestCase):
         for i in range(limit):
             self.assertFalse(gate._block_loop_state("s1", ["h", "i", "q"], progress=1, concede=True)[1], i)
         self.assertTrue(gate._block_loop_state("s1", ["h", "i", "q"], progress=1, concede=True)[1])
-        gate._block_loop_reset("s1")  # a passing Stop in between
         # Next turn did real work (progress moved), which used to restart the count at 1.
         self.assertTrue(gate._block_loop_state("s1", ["h", "q"], progress=2, concede=True)[1])
         # A new letter still blocks.
         self.assertFalse(gate._block_loop_state("s1", ["a", "h"], progress=3, concede=True)[1])
+        # A passing Stop clears the concession (A-014), so the same letters block afresh.
+        gate._block_loop_reset("s1")
+        self.assertFalse(gate._block_loop_state("s1", ["h", "q"], progress=4, concede=True)[1])
 
     def test_without_concede_behavior_is_unchanged(self):
         limit = gate._block_loop_limit()

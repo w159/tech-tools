@@ -67,7 +67,7 @@ class Stub:
         stub = self
 
         class H(BaseHTTPRequestHandler):
-            def log_message(self, *a):
+            def log_message(self, format, *args):
                 pass
 
             def _send(self, code, obj, ctype="application/json"):
@@ -678,10 +678,9 @@ class CrewWiringTests(Base):
             got["b"]["provider"], "claude", "a per-worker provider wins over the env"
         )
         self.assertEqual(sorted(keys), ["provider.claude.used", "provider.ollama.used"])
-        self.assertEqual(
-            atlas_crew.load_provider(self.rundir, "a")["env"]["ANTHROPIC_BASE_URL"],
-            st.url,
-        )
+        rec = atlas_crew.load_provider(self.rundir, "a")
+        assert rec is not None
+        self.assertEqual(rec["env"]["ANTHROPIC_BASE_URL"], st.url)
 
     def test_assign_providers_records_the_fallback_reason(self):
         self.env(
@@ -845,9 +844,8 @@ class MuxWiringTests(Base):
 
         out = io.StringIO()
         with (
-            mock.patch.object(atlas_mux, "spawn_transport", return_value="tmux"),
+            mock.patch.object(atlas_mux, "transport", return_value="tmux"),
             mock.patch.object(atlas_mux, "_open_window", side_effect=fake_open),
-            mock.patch.object(atlas_mux, "_note_run_transport"),
             mock.patch.object(
                 atlas_mux, "with_token_file", side_effect=lambda r, n, p: p
             ),
@@ -1134,7 +1132,9 @@ class AutoAndModelTests(Base):
         w = {"name": "a", "owns": ["a.py"], "role": "explorer"}
         d = Path(self.home) / "run"
         atlas_crew.assign_providers(d, {"workers": [w]}, {})
-        env = atlas_crew.load_provider(d, "a")["env"]
+        rec = atlas_crew.load_provider(d, "a")
+        assert rec is not None
+        env = rec["env"]
         self.assertEqual(env["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "qwen3:8b")
 
 
@@ -1204,23 +1204,6 @@ class NoCloudRoutingTests(Base):
         unset = {toks[i + 1] for i, t in enumerate(toks) if t == "-u"}
         self.assertEqual(sorted(set(CLOUD_ENV) - unset), [])
 
-    def test_the_herdr_pane_unsets_the_account_token_and_cloud_variables(self):
-        os.environ.update(CLOUD_ENV)
-        made = {}
-        with mock.patch("atlas_seats.create_pane", side_effect=lambda *a, **k: made.update(cmd=a[1]) or {"ok": True, "pane_id": "p1"}):
-            rc, pane, out = MuxSpawn(self)(transport="herdr", provider="ollama", model="qwen3:8b")
-        self.assertEqual(rc, 0, out)
-        toks = shlex.split(made["cmd"])
-        unset = {toks[i + 1] for i, t in enumerate(toks) if t == "-u"}
-        self.assertEqual(sorted(set(CLOUD_ENV) - unset), [])
-        self.assertTrue(any(t.startswith("ANTHROPIC_BASE_URL=") for t in toks))
-
-    def test_a_claude_herdr_pane_has_no_unset_flags(self):
-        made = {}
-        with mock.patch("atlas_seats.create_pane", side_effect=lambda *a, **k: made.update(cmd=a[1]) or {"ok": True, "pane_id": "p1"}):
-            MuxSpawn(self)(transport="herdr")
-        self.assertNotIn("-u", shlex.split(made["cmd"]))
-
     def test_the_bg_transport_env_strips_them(self):
         os.environ.update({**CLOUD_ENV, "ATLAS_WORKER_FORWARD_ENV": ",".join(CLOUD_ENV)})
         seen = {}
@@ -1273,10 +1256,8 @@ class MuxSpawn:
 
         out = io.StringIO()
         with (
-            mock.patch.object(atlas_mux, "spawn_transport", return_value=transport),
-            mock.patch.object(atlas_mux, "_pane_transport", return_value=transport),
+            mock.patch.object(atlas_mux, "transport", return_value=transport),
             mock.patch.object(atlas_mux, "_open_window", side_effect=fake_open),
-            mock.patch.object(atlas_mux, "_note_run_transport"),
             mock.patch.object(atlas_mux, "with_token_file", side_effect=lambda r, n, p: p),
             mock.patch.object(atlas_mux.atlas_todo, "issue_owner_token", return_value="t"),
             mock.patch.object(atlas_mux.atlas_todo, "set_member_handles"),
@@ -1340,9 +1321,8 @@ class LoopbackAndProxyTests(Base):
         proxy = f"http://127.0.0.1:{lsock.getsockname()[1]}"
         env = {k: v for k, v in os.environ.items() if k.lower() not in ("no_proxy", "http_proxy")}
         with mock.patch.dict(os.environ, {**env, "http_proxy": proxy, "HTTP_PROXY": proxy}, clear=True):
-            urllib.request._opener = None  # a cached global opener would hide the proxy
-            h = P.health(st.url, "qwen3:8b", use_cache=False)
-        urllib.request._opener = None
+            with mock.patch.object(urllib.request, "_opener", None):  # a cached global opener would hide the proxy
+                h = P.health(st.url, "qwen3:8b", use_cache=False)
         self.assertTrue(h["ok"], h)
         self.assertEqual(hits, [], "a loopback call went through the proxy")
         self.assertTrue(st.requests)

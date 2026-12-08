@@ -605,7 +605,7 @@ def reconcile_task_dispatches(conn, session_id):
                 agent_type = atlas_db.DEFAULT_AGENT_TYPE
             conn.execute(
                 "INSERT INTO dispatches(run_id,ts,agent_type) VALUES(?,?,?)",
-                (rid, ts, agent_type),
+                (rid, ts, atlas_db.canonical_agent_type(agent_type) or atlas_db.DEFAULT_AGENT_TYPE),
             )
         return max(missing, 0)
     except Exception as exc:  # derived accounting must never break ingest

@@ -57,7 +57,8 @@ class FakeOllama:
             return 0, "deleted 'x'\n", ""
         if cmd == "pull":
             for line in self.pull_lines:
-                on_line(line)
+                if on_line is not None:
+                    on_line(line)
             return self.pull_rc, "", "" if self.pull_rc == 0 else "boom"
         return 1, "", "unknown"
 
@@ -229,7 +230,8 @@ class TestRoutes(OllamaCase):
         self.assertEqual(body["ps"][0]["name"], "qwen3:8b")
 
     def test_status_honors_url_and_rejects_public_hosts(self):
-        _, body = ol._status(Ctx({"url": "http://192.168.1.5:11434"}))
+        with mock.patch.dict(os.environ, {"ATLAS_OLLAMA_ALLOW_REMOTE": "1"}):
+            _, body = ol._status(Ctx({"url": "http://192.168.1.5:11434"}))
         self.assertEqual((body["reachable"], body["version"]), (True, "0.12.3"))
         self.assertEqual(set(self.fake.hosts), {"http://192.168.1.5:11434"})
         status, body = ol._status(Ctx({"url": "http://evil.example"}))

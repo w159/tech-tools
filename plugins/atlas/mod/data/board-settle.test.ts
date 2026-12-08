@@ -19,7 +19,7 @@ async function build(taskAgents: SquadAgent[], items: unknown[]) {
   });
   const b = new SnapshotBuilder(fs, PLUGIN);
   await b.init(ROOT, {}, SESSION, 'tech-tools', 'main');
-  return b.build({ headerPhase: null, taskAgents, herdrStdout: undefined, usage: { contextPct: 12 }, now: FIXTURE_EPOCH_MS });
+  return b.build({ headerPhase: null, taskAgents, usage: { contextPct: 12 }, now: FIXTURE_EPOCH_MS });
 }
 const agent = (name: string, state: SquadAgent['state']): SquadAgent => ({ name, persona: 'explorer', state, source: 'task' });
 

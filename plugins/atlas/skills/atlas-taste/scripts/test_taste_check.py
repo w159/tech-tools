@@ -77,6 +77,12 @@ class RuleTests(Fixture):
         self.put("src/a.css", ".a { color: rgb(18, 52, 86); }\n")
         self.assertEqual(self.check()[0], 0)
 
+    def test_oklch_token_value_is_read_and_raw_oklch_is_checked(self):
+        self.put("src/tokens.css", TOKENS + ":root { --brand-ok: oklch(60% 0.1 200); }\n")
+        self.put("src/a.css", ".a { color: oklch(60%  0.1 200); }\n.b { color: oklch(50% 0.2 30); }\n")
+        fails = self.msgs("FAIL")
+        self.assertEqual([f["line"] for f in fails], [2])
+
     def test_allow_raw_values_in_is_skipped(self):
         self.put("src/legacy/old.css", ".a { color: #ff0000; }\n")
         self.assertEqual(self.check()[0], 0)
@@ -167,7 +173,8 @@ class GateTests(Fixture):
     def test_gate_gives_up_after_max_rounds_and_disarms(self):
         self.put("src/a.css", ".a { color: #ff0000; }\n")
         taste_check.arm(self.root, 2)
-        self.gate()
+        self.assertEqual(json.loads(self.gate()[1])["decision"], "block")
+        self.assertEqual(json.loads(self.gate()[1])["decision"], "block")
         out = json.loads(self.gate()[1])
         self.assertNotIn("decision", out)
         self.assertIn("gate gave up: 1 FAILs open", out["systemMessage"])

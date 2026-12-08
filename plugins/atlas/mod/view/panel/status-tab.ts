@@ -4,9 +4,11 @@ import { lastText } from '../../data/lasttext';
 import { cells, DONE_DOUBT, elapsedClock, stateRun, type MarkState, type Run, type Tone, type UiState } from '../../design/atlas-ui';
 import { roleOf } from '../../design/theme';
 import { dot, gatesOf, moving, nameOf, oneLine, r, stateMark, tallyOf, type PanelLine, type PanelModel, type PanelTodo, type PanelWorker, BLANK, phaseStand } from './panel-shared';
-import { clipUi, col, g, head, kv, padR, roleRun, row, segBar, usable, w } from './tab-kit';
+import { categoryRun, CATEGORY_TOKEN } from '../../design/category';
+import { clipUi, col, g, kv, padR, roleRun, row, usable, w } from './tab-kit';
 import { wordOf } from './pane/activity';
 import { workersByTask } from './panel-rows-route';
+import { activityRows, catHead, planSegments, SPRITE_W, teamSprite, timelineRows } from './status-graphics';
 
 type Stage = 'done' | 'current' | 'blocked' | 'pending' | 'skipped';
 /** Where each phase stands: the stages the run entered are done, the lit one is current (blocked while the run is), the rest pending. */
@@ -32,16 +34,16 @@ function runWord(m: PanelModel): Run[] {
 }
 function phaseRows(m: PanelModel): PanelLine[] {
   const ui = m.ui;
-  const title = head(m, 'PHASE', runWord(m));
+  const title = catHead(m, 'PHASE', 'phase', [], runWord(m));
   if (!m.phases.length) return [title, row(m, [r('no phases yet', 'dim')])];
   const st = stages(m);
   const glyph = (s: Stage): Run => {
-    if (s === 'done') return r(g(ui, '●', '*'), 'ok', { bold: true });
-    if (s === 'current') return r(g(ui, '◉', '@'), 'accent', { bold: true });
+    if (s === 'done') return categoryRun('phase', g(ui, '●', '*'), { bold: true });
+    if (s === 'current') return categoryRun('phase', g(ui, '◉', '@'), { bold: true });
     if (s === 'blocked') return { ...stateRun('blocked', ui), bold: true };
     return r(s === 'skipped' ? g(ui, '–', '-') : g(ui, '○', 'o'), 'dim');
   };
-  const nameTone = (s: Stage): { tone: Tone; bold?: boolean } => (s === 'current' ? { tone: 'accent', bold: true } : s === 'blocked' ? { tone: 'bad', bold: true } : s === 'done' ? { tone: 'sub' } : { tone: 'dim' });
+  const nameTone = (s: Stage): { tone: Tone; bold?: boolean } => (s === 'current' ? { tone: CATEGORY_TOKEN.phase, bold: true } : s === 'blocked' ? { tone: 'bad', bold: true } : s === 'done' ? { tone: CATEGORY_TOKEN.phase } : { tone: 'dim' });
   const U = usable(m);
   const n = m.phases.length;
   const lens = m.phases.map((p) => [...p].length);
@@ -49,7 +51,7 @@ function phaseRows(m: PanelModel): PanelLine[] {
   const last = lens[n - 1]!;
   const sw = n > 1 ? Math.min(14, Math.floor((U - last) / (n - 1))) : 0; // a segment is at most 14 cells: a wide pane keeps the timeline compact
   if (n > 1 && sw >= need) {
-    const dots: Run[] = m.phases.flatMap((_, i): Run[] => [glyph(st[i]!), ...(i < n - 1 ? [r(g(ui, '─', '-').repeat(sw - 1), st[i] === 'done' ? 'ok' : 'dim')] : [])]);
+    const dots: Run[] = m.phases.flatMap((_, i): Run[] => [glyph(st[i]!), ...(i < n - 1 ? [r(g(ui, '─', '-').repeat(sw - 1), st[i] === 'done' ? CATEGORY_TOKEN.phase : 'dim')] : [])]);
     const names: Run[] = m.phases.map((p, i) => r(i < n - 1 ? padR(p, sw) : p, nameTone(st[i]!).tone, nameTone(st[i]!).bold ? { bold: true } : {}));
     return [title, BLANK, { runs: [r(' '), ...dots] }, { runs: [r(' '), ...names] }];
   }
@@ -114,21 +116,19 @@ function planDetail(m: PanelModel, t: PanelTodo): PanelLine[] {
 const expandedRows = (m: PanelModel, t: PanelTodo): PanelLine[] => (m.expanded === `task:${t.id}` ? [row(m, [r(clipUi(m.ui, `${t.id}${t.evidence ? ` · ${oneLine(t.evidence)}` : ''}`, usable(m) - 6), 'muted')], [], undefined, 4)] : []);
 
 function planRows(m: PanelModel, cap = Infinity): PanelLine[] {
-  const ui = m.ui;
   const todos = m.todos.map(doubted);
   const total = todos.length;
-  if (!total) return [head(m, 'PLAN', [], [r(`  idle${m.health ? ` · ${m.health.gates.checks.length} gates armed` : ''}`, 'muted')])];
+  if (!total) return [catHead(m, 'PLAN', 'plan', [r(`  idle${m.health ? ` · ${m.health.gates.checks.length} gates armed` : ''}`, 'muted')])];
   const done = todos.filter((t) => t.state === 'done').length;
-  const running = todos.filter((t) => t.state === 'running').length;
   const U = usable(m);
   const shown = todos.slice(0, Math.max(1, cap));
   // a title that names its owner in its own words prints the owner once (in the title): only the other rows need the owner column
   const longest = Math.max(0, ...shown.map((x) => (x.owner && !oneLine(x.label).includes(x.owner) ? cells(x.owner) : 0)));
   const ow = U >= 44 && longest > 0 ? Math.max(12, Math.min(24, longest + 2, U - 9 - 16)) : 0; // the owner column holds the longest owner whole, with its 2-cell gutter
   const more = total - shown.length;
-  const fig = [r(`  ${done} of ${total}  `, 'sub'), ...segBar(ui, done, running, total)];
+  const fig = [r(`  ${done} of ${total}  `, 'sub'), ...planSegments(m, todos)];
   return [
-    head(m, 'PLAN', [], fig),
+    catHead(m, 'PLAN', 'plan', fig),
     ...shown.flatMap((t) => [planRow(m, t, ow), ...planDetail(m, t), ...expandedRows(m, t)]),
     ...(more > 0 ? [row(m, [r(`+${more} more`, 'dim')], [], undefined, 2)] : []),
   ];
@@ -144,15 +144,29 @@ function tallyRuns(m: PanelModel, ws: readonly PanelWorker[]): Run[] {
     return [r(i ? '  ' : '  '), { ...mk, t: `${mk.t} `, tone }, r(`${t[s]} ${wordOf(s)}`, tone)];
   });
 }
-function teamRow(m: PanelModel, wk: PanelWorker): PanelLine {
-  const ui = m.ui;
+/** The sprite chip's cells (0 = dropped): only where every name still fits whole beside it, never at the cost of the NOW column. */
+function spriteCells(room: number, longest: number, nowRoom: number, needNow: number): number {
+  const nameFits = room - (SPRITE_W + 1) >= longest;
+  const nowFits = nowRoom - (SPRITE_W + 1) >= Math.max(8, needNow + 2) || (nowRoom < 8 && nowRoom >= SPRITE_W + 1);
+  return nameFits && nowFits ? SPRITE_W + 1 : 0;
+}
+/** The TEAM row's column widths for this pane: role, sprite chip, name, NOW. */
+function teamColumns(m: PanelModel): { roleW: number; spr: number; nameW: number; nowW: number } {
   const U = usable(m);
-  const role = wk.role && wk.role !== 'unknown' ? wk.role : roleOf(undefined, wk.name);
   const roleW = U >= 50 ? 13 : 0;
   const longest = Math.max(10, ...m.workers.map((x) => cells(nameOf(x)) + 2));
   // G5: a wide pane keeps the longest name whole while 8 cells stay for the NOW column; the ellipsis is only for a name that truly does not fit
-  const nameW = Math.min(longest, U >= 56 ? Math.max(24, U - 1 - 2 - roleW - TIME_W - 8) : U >= 44 ? 20 : Math.max(8, U - 1 - 2 - TIME_W));
-  const nowW = Math.max(0, U - 1 - 2 - nameW - roleW - TIME_W);
+  const room = U >= 56 ? Math.max(24, U - 1 - 2 - roleW - TIME_W - 8) : U >= 44 ? 20 : Math.max(8, U - 1 - 2 - TIME_W);
+  const needNow = Math.max(0, ...m.workers.map((x) => cells(oneLine(lastText(x.detail))))); // the widest NOW text: the sprite never cuts one
+  const nowRoom = U - 1 - 2 - Math.min(longest, room) - roleW - TIME_W; // the NOW column's cells before the sprite
+  const spr = spriteCells(room, longest, nowRoom, needNow);
+  const nameW = Math.min(longest, room - spr);
+  return { roleW, spr, nameW, nowW: Math.max(0, U - 1 - 2 - spr - nameW - roleW - TIME_W) };
+}
+function teamRow(m: PanelModel, wk: PanelWorker): PanelLine {
+  const ui = m.ui;
+  const role = wk.role && wk.role !== 'unknown' ? wk.role : roleOf(undefined, wk.name);
+  const { roleW, spr, nameW, nowW } = teamColumns(m);
   const key = `worker:${wk.name}`;
   const running = wk.state === 'running';
   const time = wk.secs !== undefined && wk.state !== 'queued' ? elapsedClock(wk.secs) : '-';
@@ -161,6 +175,7 @@ function teamRow(m: PanelModel, wk: PanelWorker): PanelLine {
   const runs: Run[] = [
     r(' '), { ...mk, t: `${mk.t} `, ...(running ? { bold: true } : {}) },
     col(ui, nameOf(wk), nameW, 'text', running ? { bold: true } : {}),
+    ...(spr ? [...teamSprite(m, wk), r(' ')] : []), // after the name: the glyph stays in the third cell and the name in the fifth (the row geometry tests pin both)
     ...(roleW ? [{ ...roleRun(padR(clipUi(ui, role, roleW - 2), roleW), role, ui) }] : []),
     ...(nowW >= 8 ? [col(ui, oneLine(lastText(wk.detail)), nowW, nowTone)] : []),
     col(ui, time, TIME_W, running ? 'text' : 'sub', {}, true),
@@ -178,10 +193,10 @@ function teamDetail(m: PanelModel, wk: PanelWorker): PanelLine[] {
 }
 function teamRows(m: PanelModel, cap = Infinity): PanelLine[] {
   const ws = workersByTask(m); // one stable order, by task then dispatch: the SUBAGENTS table's own (a worker keeps its row whatever its state)
-  if (!ws.length) return [head(m, 'TEAM', [], [r('  idle', 'muted')])];
+  if (!ws.length) return [catHead(m, 'TEAM', 'agent', [r('  idle', 'muted')])];
   const shown = ws.slice(0, Math.max(1, cap));
   const more = ws.length - shown.length;
-  return [head(m, 'TEAM', [], tallyRuns(m, ws)), ...shown.flatMap((x) => [teamRow(m, x), ...teamDetail(m, x)]), ...(more > 0 ? [row(m, [r(`+${more} more`, 'dim')], [], undefined, 2)] : [])];
+  return [catHead(m, 'TEAM', 'agent', tallyRuns(m, ws)), ...shown.flatMap((x) => [teamRow(m, x), ...teamDetail(m, x)]), ...(more > 0 ? [row(m, [r(`+${more} more`, 'dim')], [], undefined, 2)] : [])];
 }
 
 /** SESSION: what the mod really holds (uptime, branch, last run, release); nothing it does not have. */
@@ -198,18 +213,21 @@ function sessionRows(m: PanelModel): PanelLine[] {
     rows.push(kv(m, '  last run', [{ ...stateRun(ok ? 'done' : 'failed', ui), t: `${stateRun(ok ? 'done' : 'failed', ui).t} ${h.last.secs !== undefined ? elapsedClock(h.last.secs) : ''}`.trimEnd() }, r(`  ${h.last.done}/${h.last.total} done`, 'muted')], 12));
   }
   if (h.version) rows.push(kv(m, '  release', [r(h.version, 'text')], 12));
-  return rows.length ? [head(m, 'SESSION'), ...rows] : [];
+  return rows.length ? [catHead(m, 'SESSION', 'time'), ...rows] : [];
 }
 
 /** The whole status tab; the PLAN and TEAM lists give up rows (never the sections) when the pane is shorter than they are. */
 export function statusRows(m: PanelModel, room: number): PanelLine[] {
+  // `gfx`: 2 = ACTIVITY and TIMELINE, 1 = ACTIVITY only, 0 = neither; they go first when the pane is short, the lists and SESSION after
+  let gfx = 2;
   const build = (np: number, nt: number, session = true): PanelLine[] => {
-    const parts = [phaseRows(m), planRows(m, np), teamRows(m, nt), ...(session ? [sessionRows(m)] : [])].filter((p) => p.length);
+    const parts = [phaseRows(m), planRows(m, np), teamRows(m, nt), ...(gfx >= 1 ? [activityRows(m)] : []), ...(gfx >= 2 ? [timelineRows(m)] : []), ...(session ? [sessionRows(m)] : [])].filter((p) => p.length);
     return parts.flatMap((p, i) => (i ? [BLANK, ...p] : p));
   };
   let np = Infinity;
   let nt = Infinity;
   let rows = build(np, nt);
+  while (room > 0 && rows.length > room && gfx > 0) { gfx--; rows = build(np, nt); }
   if (room > 0) {
     np = m.todos.length;
     nt = m.workers.length;

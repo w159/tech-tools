@@ -96,4 +96,6 @@ def test_done_carries_the_unit_checks_pass_count(tmp_path, monkeypatch):
         monkeypatch.setenv(k, v)
     assert irc._run_unit_check(bus, "a") == 0
     irc._announce_done(bus, "a", "check passes")
-    assert irc.latest_done_record(bus, "a")["passed"] == 2
+    rec = irc.latest_done_record(bus, "a")
+    assert rec is not None
+    assert rec["passed"] == 2

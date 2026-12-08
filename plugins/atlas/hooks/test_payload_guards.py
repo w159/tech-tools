@@ -30,7 +30,6 @@ class PayloadGuardTest(unittest.TestCase):
                             "ATLAS_DB": os.path.join(home, "atlas.db"),
                             "ATLAS_HOOKSTATE_DIR": os.path.join(home, "hookstate"),
                             "ATLAS_DASHBOARD": "off",
-                            "ATLAS_COLONY": "off",
                         }
                         r = subprocess.run(
                             [sys.executable, os.path.join(HERE, hook + ".py")],
@@ -65,7 +64,6 @@ class PayloadGuardTest(unittest.TestCase):
                     "ATLAS_DB": os.path.join(home, "atlas.db"),
                     "ATLAS_HOOKSTATE_DIR": os.path.join(home, "hookstate"),
                     "ATLAS_DASHBOARD": "off",
-                    "ATLAS_COLONY": "off",
                 }
                 r = subprocess.run(
                     [sys.executable, os.path.join(HERE, hook + ".py")],
@@ -112,7 +110,6 @@ class PayloadGuardTest(unittest.TestCase):
                             "ATLAS_DB": os.path.join(home, "atlas.db"),
                             "ATLAS_HOOKSTATE_DIR": os.path.join(home, "hookstate"),
                             "ATLAS_DASHBOARD": "off",
-                            "ATLAS_COLONY": "off",
                         }
                         r = subprocess.run(
                             argv,

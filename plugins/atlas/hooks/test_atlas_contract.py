@@ -138,7 +138,7 @@ def _run_hook(script: str, payload, cwd=None, db=None, hookstate=None):
     completion_gate.py for that session id in the developer's real
     ~/.atlas/hookstate/, not just in this process.
     """
-    env = dict(os.environ, ATLAS_DASHBOARD="off", ATLAS_COLONY="off")
+    env = dict(os.environ, ATLAS_DASHBOARD="off")
     if db is not None:
         env["ATLAS_DB"] = str(db)
     state_ctx = (
@@ -1225,7 +1225,8 @@ class NoiseContract(unittest.TestCase):
     def test_boot_context_is_capped(self):
         """An uncapped boot dump is the largest single block of session noise."""
         body = (HOOKS_DIR / "session_boot_core.py").read_text(encoding="utf-8")
-        self.assertIn("body = body[:3500]", body)
+        self.assertIn("BOOT_CONTEXT_LIMIT = 3500", body)  # cap moved into fit_boot_context (whole-line cut)
+        self.assertIn("fit_boot_context(lines, tail)", body)
 
 
 class OrchestrationContract(unittest.TestCase):
@@ -1645,7 +1646,7 @@ class NoNestedSubagentsContract(unittest.TestCase):
         src = (HOOKS_DIR / "dispatch_tripwire_core.py").read_text(encoding="utf-8")
         body = src[src.index("def main():") :]
         deny_at = body.index("_deny_nested_dispatch")
-        self.assertLess(deny_at, body.index('ATLAS_TRIPWIRE", "on"'))
+        self.assertLess(deny_at, body.index('knob_off("ATLAS_TRIPWIRE")'))
         self.assertLess(deny_at, body.index("import atlas_db"))
 
 
@@ -1773,7 +1774,6 @@ class QuietTerminalContract(unittest.TestCase):
             env=dict(
                 os.environ,
                 ATLAS_DASHBOARD="off",
-                ATLAS_COLONY="off",
                 ATLAS_PROJECT_ROOT=repo,
             ),
         )
@@ -1904,8 +1904,18 @@ class TodoBoardContract(unittest.TestCase):
         ]
         self.assertEqual(matchers, [
                 "TodoWrite|TaskCreate|TaskUpdate|Agent|Task|collaboration\\.spawn_agent|Bash"
-                "|mcp__mcp_search__work_state_write|mcp__mcp_search_work_state_write"
+                "|mcp__mcp_search__work_state_write|mcp__plugin_claude-mem_mcp-search__work_state_write"
             ])
+
+    def test_codex_hooks_list_the_same_events_and_groups_as_claude_hooks(self):
+        claude = json.loads((HOOKS_DIR / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+        codex = json.loads((HOOKS_DIR / "hooks.codex.json").read_text(encoding="utf-8"))["hooks"]
+        self.assertEqual(set(claude), set(codex))
+        for event, groups in claude.items():
+            cmds = lambda gs: [h["command"] for g in gs for h in g["hooks"]]
+            self.assertEqual(cmds(groups), cmds(codex[event]), event)
+        blob = json.dumps(claude)
+        self.assertNotIn("mcp__mcp_search_work_state_write", blob)  # dead single-underscore name
 
     def test_gate_falls_back_to_board_and_ledger(self):
         src = (HOOKS_DIR / "completion_gate_core.py").read_text(encoding="utf-8")
@@ -1950,7 +1960,6 @@ class TodoBoardContract(unittest.TestCase):
             "/api/v2/stream",
             "atlas_dash_work",
             "atlas_dash_irc",
-            "atlas_dash_herd",
             "X-Atlas-Token",
             "compare_digest",
         ):
@@ -1964,7 +1973,6 @@ class TodoBoardContract(unittest.TestCase):
             ("atlas_dash_work.py", ("/api/v2/todos",)),
             ("atlas_dash_irc.py", ("/api/v2/irc",)),
             ("atlas_dash_colony.py", ("/api/v2/colony",)),
-            ("atlas_dash_herd.py", ("/api/v2/herd/agents",)),
         ):
             src = (SCRIPTS_DIR / module).read_text(encoding="utf-8")
             for route in routes:
@@ -2284,6 +2292,16 @@ class DocsTellTheTruthContract(unittest.TestCase):
                     if (skill_dir / rel).is_file() or (PLUGIN_ROOT / rel).is_file():
                         bad.append("%s:%d: %s" % (md.relative_to(PLUGIN_ROOT), n, m.group(0)))
         self.assertEqual(bad, [], "bundled script run by a project-relative path")
+
+    def test_skill_frontmatter_hooks_do_not_use_skill_dir(self):
+        """Claude Code does not substitute ${CLAUDE_SKILL_DIR} in skill-frontmatter hook commands (only
+        ${CLAUDE_PLUGIN_ROOT}), so the command runs a "/scripts/x.py" path, exits 2 and a Stop hook then blocks every stop."""
+        bad = []
+        for md in sorted((PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
+            parts = md.read_text(encoding="utf-8").split("---", 2)
+            if len(parts) == 3 and "CLAUDE_SKILL_DIR" in parts[1]:
+                bad.append(str(md.relative_to(PLUGIN_ROOT)))
+        self.assertEqual(bad, [], "frontmatter hook uses ${CLAUDE_SKILL_DIR}; use ${CLAUDE_PLUGIN_ROOT}/skills/<name>/...")
 
     @_needs_source_tree
     def test_every_documented_env_knob_is_read_by_code(self):

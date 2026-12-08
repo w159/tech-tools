@@ -1,4 +1,4 @@
-// host/poll.ts: the poll loop: fingerprint, rebuild, dock tick, gates, mux and herdr ticks.
+// host/poll.ts: the poll loop: fingerprint, rebuild, dock tick, gates and mux ticks.
 // Split out of mod/register.ts (plan docs/plans/2026-11-18_atlas-mod-reorg-plan.md section 7); no behavior change.
 import { atom, type EngineInterface, read, update } from 'claude-code';
 import type { AtlasSnapshot, SquadAgent } from '../contract';
@@ -13,7 +13,7 @@ import { lastHookAt } from './hook-log';
 import { noteHeaderPattern } from '../view/transcript/restyle';
 import { isOlder } from './notify';
 import { placeFinished } from '../view/transcript/placed';
-import { ownRows, paneExit, paneTool, parseMuxStatus, teamsOf } from '../data/mux';
+import { foldPane, foldTool, newPaneFold, ownRows, parseMuxStatus, teamsOf, type PaneFold } from '../data/mux';
 import type { TeamTool } from '../orchestra-types';
 import { EMPTY_ORCH, onComplete, parseWt, pushCall, type WtRow } from '../data/orchestration';
 import { DOCK_MIN_COLUMNS, engineFs, PANE_DOCK, reportFailure, rootOf, S, statSig, toastUnplaced } from './atoms';
@@ -23,11 +23,10 @@ import { noteGatesRead } from '../data/readinfo';
 export const POLL_MS = 500; // the poll of the cheap stat fingerprint; a rebuild runs only when it moved
 const WT_MS = 5000;
 export const MUX_MS = 5000;
-export const HERDR_MS = 5000;
 export const GATES_MS = 30_000; // the backstop run; a change to a gate file runs the gates on the next poll instead
 export const IDLE_AFTER_MS = 10_000; // nothing moved and nothing runs for this long: the timers stretch
 export const IDLE_POLL_MS = 5000; // the fingerprint poll while idle (a hook event or a fingerprint change snaps it back to POLL_MS)
-export const IDLE_BACKOFF_MS = 30_000; // the WT, mux, herdr and core ticks while idle
+export const IDLE_BACKOFF_MS = 30_000; // the WT, mux and core ticks while idle
 const GATES_MIN_MS = 5000; // the shortest gap between two gate runs (a hook writes the gate DB on every tool call; a run spawns python)
 
 const snapshotState = atom({ plugin: 'atlas', key: 'snapshot' } as const, null);
@@ -36,11 +35,10 @@ const taskAgentsState = atom({ plugin: 'atlas', key: 'taskAgents' } as const, []
 const orchState = atom({ plugin: 'atlas', key: 'orch' } as const, EMPTY_ORCH);
 const killedState = atom({ plugin: 'atlas', key: 'killed' } as const, []); // ids/names a TaskStop ended (discipline.ts's tool.call hook writes it)
 const headerPhaseState = atom({ plugin: 'atlas', key: 'headerPhase' } as const, null);
-const paneOpenedState = atom({ plugin: 'atlas', key: 'paneOpened' } as const, false); // herdrTick stays idle until the pane has been opened
+const paneOpenedState = atom({ plugin: 'atlas', key: 'paneOpened' } as const, false); // set once the pane has been opened
 
 const gatesState = atom({ plugin: 'atlas', key: 'gates' } as const, []);
 
-let herdrStdout = '';
 let lastFingerprint = '';
 const crewDone = new Set<string>(); // crew run dirs that are over or history: crewSig stats them no more
 let rebuildRun: Promise<void> | null = null; // the rebuild in flight (see rebuild)
@@ -129,7 +127,7 @@ async function worktrees($: EngineInterface, now: number): Promise<WtRow[]> {
 
 /**
  * Rebuild the snapshot from disk + live state; never throws. Serialized: one run in flight, every request that arrives
- * meanwhile (rebuild, mux, herdr and core ticks, the file watcher) shares ONE follow-up run, so two runs never resolve out of
+ * meanwhile (rebuild, mux and core ticks, the file watcher) shares ONE follow-up run, so two runs never resolve out of
  * order and the last write is always the newest build.
  */
 export function rebuild($: EngineInterface): Promise<void> {
@@ -196,7 +194,6 @@ async function rebuildOnce($: EngineInterface): Promise<void> {
 			headerPhase: await read($, headerPhaseState),
 			taskAgents: await read($, taskAgentsState),
 			mux: S.muxAgents,
-			herdrStdout,
 			usage: await read($, usageState),
 			now,
 			orch: await read($, orchState),
@@ -300,18 +297,6 @@ export async function rebuildTick($: EngineInterface): Promise<void> {
 	await rebuild($);
 }
 
-/** 5 s tick: herdr pane status, only once the pane was opened. */
-export async function herdrTick($: EngineInterface): Promise<void> {
-	if (!(await read($, paneOpenedState)) || (await read($, snapshotState)) === null) return;
-	if (await idleSkip($, 'herdr', IDLE_BACKOFF_MS)) return;
-	const out = await $.process
-		.run(['python3', `${$.plugin.root}/scripts/atlas_herdr.py`, 'status'])
-		.catch(() => undefined);
-	if (out === undefined || out.stdout === herdrStdout) return;
-	herdrStdout = out.stdout;
-	await rebuild($);
-}
-
 /** 5 s tick: atlas_mux.py status of the lead channel's run (`--run` is the channel's last segment) and of each
  * spawn-team team on that channel (a team registers under its team id); rebuilds when the output or a pane tool moved. */
 export async function muxTick($: EngineInterface): Promise<void> {
@@ -361,11 +346,38 @@ async function readByStat($: EngineInterface, path: string, cache: Map<string, {
 	if (hit?.key === key) return hit.text;
 	const text = await $.fs.read(path).catch(() => undefined);
 	if (text === undefined) return undefined;
-	cache.set(path, { key, text });
+	setBounded(cache, path, { key, text });
 	return text;
 }
 const teamTexts = new Map<string, { key: string; text: string }>(); // team records by path
-const paneLogs = new Map<string, { key: string; text: string }>(); // running workers' pane logs by path
+const paneFolds = new Map<string, PaneFold>(); // running workers' pane logs by path, each folded up to its byte cursor
+const CACHE_MAX = 64; // workers and teams come and go all session: evict the oldest-inserted entry past this
+
+/** `map.set` that keeps the map bounded: the oldest-inserted entry goes first. */
+function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
+	map.delete(key);
+	map.set(key, value);
+	if (map.size > CACHE_MAX) map.delete(map.keys().next().value as string);
+}
+
+const PANE_READ_MAX = 1 << 20; // one poll reads at most this many new bytes; the rest comes on the next
+
+/** `path`'s pane log folded up to its current size: one stat, and a ranged read of only the bytes added since the last poll. undefined when missing. */
+async function readPaneFold($: EngineInterface, path: string): Promise<PaneFold | undefined> {
+	const st = await $.fs.stat(path).catch(() => undefined);
+	if (st === undefined) {
+		paneFolds.delete(path);
+		return undefined;
+	}
+	let fold = paneFolds.get(path);
+	if (fold === undefined || st.size < fold.offset) fold = newPaneFold(); // a shorter log is a new one
+	if (st.size > fold.offset) {
+		const added = await $.fs.read(path, { offset: fold.offset, length: Math.min(st.size - fold.offset, PANE_READ_MAX) }).catch(() => undefined);
+		if (typeof added === 'string') fold = foldPane(fold, added);
+	}
+	setBounded(paneFolds, path, fold);
+	return fold;
+}
 
 /** Tool uses that appeared in a pane log since the last read become calls at `now` (the first read is the baseline). */
 function paneCalls(name: string, uses: number, now: number): number[] {
@@ -376,8 +388,7 @@ function paneCalls(name: string, uses: number, now: number): number[] {
 }
 
 /** Running team workers get their tool / last tool / target from their pane log (the pane feed writes stream-json there)
- * and a first-seen start, so the lane's age counts up. The log is re-read only when its size or mtime moved (the host
- * fs has no ranged read, and `uses` counts the whole log, so a tail window would break the call history). */
+ * and a first-seen start, so the lane's age counts up. The log is folded by a byte cursor: each poll parses only what was appended. */
 async function withPaneTools($: EngineInterface, root: string, agents: SquadAgent[]): Promise<(SquadAgent & TeamTool)[]> {
 	const logs = `${root.replace(/\/+$/, '')}/.atlas/.run/logs`;
 	const now = await $.clock.now();
@@ -385,9 +396,9 @@ async function withPaneTools($: EngineInterface, root: string, agents: SquadAgen
 		agents.map(async (a) => {
 			const startedAt = (S.muxFirstSeen[a.name] ??= now);
 			if (a.state !== 'running') return a;
-			const log = (await readByStat($, `${logs}/${a.name}.log`, paneLogs)) ?? '';
-			const pane = paneTool(log);
-			return { ...a, state: paneExit(log) ?? a.state, startedAt, ...pane, calls: paneCalls(a.name, pane.uses ?? 0, now) };
+			const fold = (await readPaneFold($, `${logs}/${a.name}.log`)) ?? newPaneFold();
+			const pane = foldTool(fold);
+			return { ...a, state: fold.exit ?? a.state, startedAt, ...pane, calls: paneCalls(a.name, pane.uses ?? 0, now) };
 		}),
 	);
 }

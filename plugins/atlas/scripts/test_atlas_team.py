@@ -319,7 +319,7 @@ class WaveAndChannelTests(unittest.TestCase):
         rows = self._rows("twave1")
         self.assertEqual(len(rec["members"]), len(rows))
         self.assertEqual({self.run_id}, {r[0] for r in rows})
-        self.assertIn("atlas:explorer", {r[1] for r in rows})
+        self.assertIn("explorer", {r[1] for r in rows})
 
     def test_wave_logging_is_idempotent_and_records_member_models(self):
         """live-230: team t1ad516 logged 4x (12 rows for 3 members), every row model NULL."""
@@ -344,7 +344,7 @@ class WaveAndChannelTests(unittest.TestCase):
             conn.close()
         self.assertEqual(
             sorted(
-                (f"atlas:{m['role']}", "haiku" if m["role"] == "explorer" else "sonnet")
+                (m['role'], "haiku" if m["role"] == "explorer" else "sonnet")
                 for m in rec["members"]
             ),
             sorted(rows),

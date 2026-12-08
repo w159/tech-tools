@@ -2,7 +2,6 @@
 // pin, hide and mute. Prefs are persisted via PUT /api/v2/prefs (minimal keys).
 // No innerHTML; all data via h() text children.
 import { h, replace } from '../dom.js';
-import { HerdrProjectsSection } from '../hp.js';
 import { activeLabel, focusByLabel } from '../focus.js';
 import { Badge, Card, EmptyState, StatusDot } from '../components.js';
 
@@ -189,7 +188,6 @@ function draw() {
       h('p', { class: 'pg-sub' }, 'Pin the ones you watch, mute noisy ones, hide the rest. Muting hides a project’s events from Activity; hiding removes it from this list.'),
       h('div', { class: 'pg-head-actions' },
         h('button', { type: 'button', class: 'btn', onclick: refresh }, 'Refresh'))),
-    S.hp,
     body());
   focusByLabel(S.mount, label);
 }
@@ -213,7 +211,6 @@ export default {
     if (!S) S = freshState(ctx);
     S.ctx = ctx;
     S.mount = h('div', { class: 'pg-page pg-projects' });
-    S.hp = HerdrProjectsSection();
     draw();
     return S.mount;
   },

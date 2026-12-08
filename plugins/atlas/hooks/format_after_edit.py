@@ -117,7 +117,8 @@ PRETTIER_CONFIGS = (
 
 def _has_prettier_config(path: str, cwd: str) -> bool:
     """True when a standard prettier config file, or a "prettier" key in
-    package.json, exists in an ancestor of the edited file or of cwd. A global
+    package.json, exists in an ancestor of the edited file or of cwd, up to the
+    repo root (the folder holding .git). A global
     prettier must not reformat a repo that never opted in."""
     seen: set[str] = set()
     for start in (os.path.dirname(os.path.abspath(path)), os.path.abspath(cwd)):
@@ -134,6 +135,8 @@ def _has_prettier_config(path: str, cwd: str) -> bool:
                             return True
                 except (OSError, ValueError, TypeError):
                     pass
+            if os.path.exists(os.path.join(d, ".git")):
+                break  # repo root: a config above it (~/.prettierrc) is not this repo's opt-in
             parent = os.path.dirname(d)
             if parent == d:
                 break

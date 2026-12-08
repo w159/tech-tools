@@ -178,7 +178,7 @@ class IdpModule(BaseModule):
         )
 
         # Check if entity resolution failed
-        if isinstance(resolved_entity_ids, dict) and "error" in resolved_entity_ids:
+        if self._is_error(resolved_entity_ids):
             return self._create_error_response(
                 resolved_entity_ids["error"],
                 0,
@@ -850,6 +850,16 @@ class IdpModule(BaseModule):
         }}
         """
 
+    def _graphql(self, query: str, error_message: str) -> dict[str, Any]:
+        """Run a GraphQL query; the proxy answers with a dict, or an error dict."""
+        result = self._base_query_api_call(
+            operation="api_preempt_proxy_post_graphql",
+            body_params={"query": query},
+            error_message=error_message,
+            default_result=None,
+        )
+        return result if isinstance(result, dict) else {"error": error_message}
+
     def _resolve_entities(self, identifiers: dict[str, Any]) -> list[str] | dict[str, Any]:
         """Resolve entity IDs from various identifier types using unified AND-based query.
 
@@ -926,13 +936,8 @@ class IdpModule(BaseModule):
             }}
             """
 
-            result = self._base_query_api_call(
-                operation="api_preempt_proxy_post_graphql",
-                body_params={"query": query},
-                error_message="Failed to resolve entities with combined filters",
-                default_result=None,
-            )
-            if self._is_error(result):
+            result = self._graphql(query, "Failed to resolve entities with combined filters")
+            if "error" in result:
                 return result
 
             # Extract entities from GraphQL response structure
@@ -1009,13 +1014,8 @@ class IdpModule(BaseModule):
             include_accounts=options.get("include_accounts", True),
         )
 
-        result = self._base_query_api_call(
-            operation="api_preempt_proxy_post_graphql",
-            body_params={"query": graphql_query},
-            error_message="Failed to get entity details",
-            default_result=None,
-        )
-        if self._is_error(result):
+        result = self._graphql(graphql_query, "Failed to get entity details")
+        if "error" in result:
             return result
 
         # Extract entities from GraphQL response structure
@@ -1038,13 +1038,10 @@ class IdpModule(BaseModule):
                 limit=options.get("limit", 50),
             )
 
-            result = self._base_query_api_call(
-                operation="api_preempt_proxy_post_graphql",
-                body_params={"query": graphql_query},
-                error_message=f"Failed to get timeline for entity '{entity_id}'",
-                default_result=None,
+            result = self._graphql(
+                graphql_query, f"Failed to get timeline for entity '{entity_id}'"
             )
-            if self._is_error(result):
+            if "error" in result:
                 return result
 
             # Extract timeline from GraphQL response structure
@@ -1078,13 +1075,10 @@ class IdpModule(BaseModule):
                 limit=options.get("limit", 50),
             )
 
-            result = self._base_query_api_call(
-                operation="api_preempt_proxy_post_graphql",
-                body_params={"query": graphql_query},
-                error_message=f"Failed to analyze relationships for entity '{entity_id}'",
-                default_result=None,
+            result = self._graphql(
+                graphql_query, f"Failed to analyze relationships for entity '{entity_id}'"
             )
-            if self._is_error(result):
+            if "error" in result:
                 return result
 
             # Extract entities from GraphQL response structure
@@ -1121,13 +1115,8 @@ class IdpModule(BaseModule):
             include_risk_factors=options.get("include_risk_factors", True),
         )
 
-        result = self._base_query_api_call(
-            operation="api_preempt_proxy_post_graphql",
-            body_params={"query": graphql_query},
-            error_message="Failed to assess risks",
-            default_result=None,
-        )
-        if self._is_error(result):
+        result = self._graphql(graphql_query, "Failed to assess risks")
+        if "error" in result:
             return result
 
         # Extract entities from GraphQL response structure

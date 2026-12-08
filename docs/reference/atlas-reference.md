@@ -22,8 +22,7 @@ against disk by `plugins/atlas/hooks/test_atlas_contract.py`
 - [Scripts](#scripts)
 - [Connectors](#connectors)
 - [Colony and orchestration](#colony-and-orchestration)
-- [Herdr colony mode (mux)](#herdr-colony-mode-mux)
-- [Colony, herdr and Tailscale](#colony-herdr-and-tailscale)
+- [Colony mode (mux)](#colony-mode-mux)
 - [Browser dashboard (Atlas Workboard)](#browser-dashboard-atlas-workboard)
 - [Browser automation and testing](#browser-automation-and-testing)
 - [omp parity](#omp-parity)
@@ -156,8 +155,8 @@ atlas-orchestrate ship the rate limiter across API and cache
 The lead splits the work into named workers that share one board. Watch it in
 the [Workboard](#browser-dashboard-atlas-workboard); mux mode is on by default, so workers run through `atlas_mux.py spawn` (`ATLAS_MUX=off` disables it). Workers run as managed seats of the
 agent runtime, which starts itself in the background on first use (OpenRig by
-default, herdr as the fallback; `ATLAS_SEAT_BACKEND` picks one, see
-[mux mode](#herdr-colony-mode-mux) and `docs/architecture/atlas-colony.md`); with no
+default; `ATLAS_SEAT_BACKEND=off` disables it, dashboard only, see
+[mux mode](#colony-mode-mux) and `docs/architecture/atlas-colony.md`); with no
 runtime, claude workers fall back to `claude --bg` background agents.
 
 **Check the changes in a real browser.**
@@ -343,17 +342,12 @@ so a plugin update no longer leaves the statusline on an old version folder.
 | `ATLAS_DONE_CLAIM=auto\|block\|shadow\|off` | done-claim check at Stop (letter v), primary check `hooks/done_claim.py` (deterministic, offline, reads the reply and the transcript tail). Default `auto`: records findings (transcript finding kinds, the text-only prediction and the advisory `count_no_test_run` finding) as `decision.verify.block-would` and never blocks, because `BLOCKING_KINDS` is empty (no kind passes the tier rule, Amendment 1). `block` blocks once per turn on a transcript finding or a text-only claim, `shadow` records both, `off` disables. Blocking path on the 182-row corpus: 32 TP, 0 FP, 12 FN before round 5 (17.25.0), 0 TP, 0 FP, 44 FN after. Held-out (162 rows, 6 gold positives): default path 0 false blocks (Wilson upper 0.024); all kinds blocking would block 20 of 156 genuine claims (0.128, Wilson 0.085 to 0.190). Labels are model labels. Audit `docs/audits/2026-11-16_atlas-round5.md` |
 | `ATLAS_DECISION_VERIFY=auto\|block\|shadow\|off` | legacy alias of `ATLAS_DONE_CLAIM`; the new knob wins when both are set. In block mode the decision model is an optional second opinion that can only clear a text-only block (observed result noul >= 0.8), recorded as `decision.verify.cleared` |
 | `ATLAS_MUX` | unset = mux mode on (default); `ATLAS_MUX=off` disables it (claude workers as `claude --bg` background agents; panes via `ATLAS_COLONY_TRANSPORT`) |
-| `ATLAS_COLONY_TRANSPORT` | `herdr` (the pane transport label), `tmux` or `claude-bg` forces that transport; unset = managed seats whenever the seat backend is up, else `claude-bg` for claude workers and tmux for omp workers |
-| `ATLAS_SEAT_BACKEND` | `rig` (OpenRig, default when Node 22/24 is present), `herdr`, or `off`; the agent runtime starts itself on first use (a spawn that finds it down launches it detached and runs on tmux that once), nothing is launched by hand (see `docs/architecture/atlas-colony.md`, "Seat backend") |
+| `ATLAS_COLONY_TRANSPORT` | `tmux` or `claude-bg` forces that transport (`herdr` was removed 2026-12-07); unset = tmux when installed, else `claude-bg` |
+| `ATLAS_SEAT_BACKEND` | `rig` (OpenRig, default when Node 22/24 is present) or `off`; the agent runtime starts itself on first use (a spawn that finds it down launches it detached and runs on tmux that once), used by the dashboard only (see `docs/architecture/atlas-colony.md`) |
 | `ATLAS_RIG_PORT` | OpenRig daemon port on 127.0.0.1 (default 7437; state under `$ATLAS_HOME/openrig/`) |
-| `ATLAS_HERDR_AUTOSTART=off` | Autostart of the seat backend: the OpenRig daemon on first use (`atlas_mux` spawn), the herdr colony at SessionStart |
-| `ATLAS_COLONY=off` | SessionStart colony step entirely (`0`, `off`, `false`, `no`) |
-| `ATLAS_REMOTE_PORT` | HTTPS port `atlas_remote.py` maps with `tailscale serve` (default 8443, never 443) |
-| `ATLAS_DASHBOARD_URL` | where the herdr web UI's `/atlas/**` gateway proxies the dashboard (loopback only; default `http://127.0.0.1:7421`) |
-| `ATLAS_LANDING=off` | the herdr web UI's redirect of a browser visit of `/` to the dashboard (`/atlas/#/herd`); the herdr app is then served at `/` |
 | `ATLAS_MAX_TEAM` | most workers one `atlas_mux.py spawn` team may start (default 6); a larger team is refused with a JSON error |
-| `ATLAS_WAIT_KILL=1` | `atlas_mux.py wait` kills the team's tmux session when its timeout expires, same as `wait --kill-on-timeout` (default off; not applied to claude-bg or herdr teams) |
-| `ATLAS_DECISION_PROTOCOL=auto\|ollama\|systemone` | wire protocol of the decision endpoint. `ollama`: stock Ollama `POST /api/chat` with a JSON-schema `format`, `stream: false`, temperature 0. `systemone`: TypeSafe `POST /v1/systemone`. Default `auto`: one `GET /api/tags` probe per endpoint (cached 10 minutes in `decision-proto.json` under `ATLAS_HOME`) picks `ollama` when it answers a model list, else `systemone` |
+| `ATLAS_WAIT_KILL=1` | `atlas_mux.py wait` kills the team's tmux session when its timeout expires, same as `wait --kill-on-timeout` (default off; not applied to claude-bg teams) |
+| `ATLAS_DECISION_PROTOCOL=auto\|ollama\|systemone` | wire protocol of the decision endpoint. `ollama`: stock Ollama `POST /api/chat` with a JSON-schema `format`, `stream: false`, temperature 0. `systemone`: the loopback System One shape `POST /v1/systemone`. Default `auto`: one `GET /api/tags` probe per endpoint (cached 10 minutes in `decision-proto.json` under `ATLAS_HOME`) picks `ollama` when it answers a model list, else `systemone` |
 | `ATLAS_DECISION_MODEL` | decision model tag. Default `llama3.2:3b` for `ollama`, `nimble` for `systemone` |
 | `ATLAS_DECISION_URL` | decision endpoint base (loopback unless `ATLAS_DECISION_ALLOW_REMOTE=1`); a pasted `/v1/systemone`, `/api/chat` or `/api/tags` suffix is stripped. Default `http://127.0.0.1:11434` |
 | `ATLAS_DECISION_ALLOW_REMOTE=1` | lets `ATLAS_DECISION_URL` name a non-loopback host; otherwise a remote URL is refused and the regex result is kept (default off) |
@@ -515,7 +509,7 @@ messages to a worker), and `validate-readonly-query.sh` (helper).
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 96 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 88 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -536,22 +530,16 @@ them. The table lists the main entry points, not every module.
 | `atlas_finding.py` | Appends verdict rows to `.atlas/.run/findings.json` (the verifier's write path). |
 | `atlas_dashboard.py` | Local dashboard daemon: `status`, `serve`, `ensure`, `stop`, `url`, `launch`; UI at `http://127.0.0.1:7421/` (the bare URL answers 401: open the launch URL that `launch` prints). |
 | `atlas_dash_work.py` | Dashboard v2 routes: the todo board (`/api/v2/todos`). |
-| `atlas_dash_irc.py` | Dashboard v2 routes: IRC board notes, delivery through herdr (`/api/v2/irc`). |
-| `atlas_dash_herd.py` | Dashboard v2 routes: herdr agents, prompts, panes, ensure (`/api/v2/herd/*`). |
+| `atlas_dash_irc.py` | Dashboard v2 routes: IRC board notes (`/api/v2/irc`). |
 | `atlas_dash_insights.py` | Dashboard v2 routes: overview, health, activity, improve, prefs. |
 | `atlas_control.py` | Dashboard control plane: behavior knobs, ecosystem inventory, connector writes (allowlisted keys only). |
-| `atlas_mux.py` | Colony workers, on by default (`ATLAS_MUX=off` disables); claude-bg transport by default, panes via `ATLAS_COLONY_TRANSPORT=herdr|tmux` (see [below](#herdr-colony-mode-mux)). |
-| `atlas_launch.py` | Starts one agent session as a detached herdr pane (tmux window only as the fallback); used by the dashboard and `atlas_mux`. |
-| `atlas_herdr.py` | Colony control: `status`, `ensure`, `reap`, `install-check`, `create-pane`; manages the one vendored herdr-web-ui. |
-| `atlas_remote.py` | Tailnet-only colony access through `tailscale serve`: `status`, `plan`, `apply --yes`, `disable --yes`, `url`. |
-| `atlas_curator.py` | Skill-asset lifecycle: `run`/`status`/`pin`/`unpin`/`restore`. |
+| `atlas_mux.py` | Colony workers, on by default (`ATLAS_MUX=off` disables); tmux teams (fallback claude-bg), `ATLAS_COLONY_TRANSPORT=tmux|claude-bg` (see [below](#colony-mode-mux)). |
+| `atlas_launch.py` | Starts one agent session as a detached tmux window; used by the dashboard and `atlas_mux`. |
 | `atlas_context_optimizer.py` | Disables unused skills/agents to cut token cost. |
 | `atlas_packs.py` | Resolves Compound Packs declared in `.claude/atlas.local.md`. |
 | `atlas_hook_guard.py` | Shared Stop-hook loop guard. |
 | `sweep_state.py` | Single-writer engine for `atlas-brainstorm sweep` state. |
 | `tool_routing.py` | Stack signals and the tool-routing boot lines. |
-| `turn_scoring.py` | Optional model-scored turn quality. |
-| `typesafe_client.py` | Stdlib client for the TypeSafe System One API. |
 | `asset_audit.py` | The context-cost lens of `atlas-audit`. |
 | `build_hub.py` | Builds the knowledge-graph hub for an audit run. |
 | `discover_capabilities.py` | Read-only inventory of installed skills, agents, and tools. |
@@ -662,17 +650,15 @@ dispatches (`atlas:planner`, `atlas:completeness-critic`, `atlas:docs-curator`)
 inherit session history; fresh dispatches (`atlas:verifier`, `atlas:explorer`)
 start empty so verification stays independent.
 
-## Herdr colony mode (mux)
+## Colony mode (mux)
 
 On by default (`export ATLAS_MUX=off` disables it; `scripts/atlas_mux.py:586`). Ask the lead in chat to
 run the colony. claude-bg is the default transport for claude workers: the
 worker runs as a supervised native background dispatch (`claude --bg --name
 <worker> --agent atlas:<role>`; status via `claude agents --json`, kill via
-`claude stop`), not in a pane. Panes are opt-in: `ATLAS_COLONY_TRANSPORT=herdr`
-runs each worker as its own detached headless process (`claude -p` or `omp -p`)
-in a pane of the herdr workspace `atlas-<run>`, one tab per worker;
-`ATLAS_COLONY_TRANSPORT=tmux` forces tmux instead (session `atlas-<run>`, one
-window per worker). omp workers always run as panes: herdr when its server is
+`claude stop`), not in a pane. Panes are opt-in: `ATLAS_COLONY_TRANSPORT=tmux`
+forces tmux (session `atlas-<run>`, one window per worker). omp workers always
+run as tmux windows (the herdr transport was removed on 2026-12-07).
 up, else tmux. The in-process colony stays the default otherwise. Every worker pane carries `ATLAS_PROJECT_ROOT`, `ATLAS_WORKER_NAME`
 and the lead's 21 `ATLAS_*`/profile env switches (`FORWARDED_ENV` in
 `scripts/atlas_mux.py`, now also `ATLAS_LEAD_NAME`, `ATLAS_CHANNEL` and
@@ -688,8 +674,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_mux.py" status --run fix-500
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_mux.py" kill --run fix-500    # idempotent
 ```
 
-Watch the panes on the dashboard's Fleet lens (the inspector's Terminal tab) or its Colony page (the
-herdr web UI as `/?chrome=full`; `http://127.0.0.1:7317/?chrome=full` is that app on its own); with `ATLAS_COLONY_TRANSPORT=tmux`, `tmux attach -t
+Watch the teams on the dashboard's Fleet lens and Colony view; with the tmux transport, `tmux attach -t
 atlas-fix-500`. `--harness {claude,omp}`; `--agent` is the atlas role;
 `--prompt-file` is the worker's brief; `--root` defaults to
 `ATLAS_PROJECT_ROOT` or cwd. Tier enforcement: `spawn` refuses (ok:false, exit
@@ -700,68 +685,10 @@ alias resolution) and `ATLAS_MUX_OMP_EXTENSION` (pin the worker's extension).
 Each worker is identified by `ATLAS_WORKER_NAME`; its output and the exact
 harness argv are posted to the board notes (`atlas_todo.py notes --to lead`).
 
-## Colony, herdr and Tailscale
+## Colony: herdr and Tailscale (removed)
 
-The colony is **herdr** (an installed terminal-multiplexer binary, checked
-against `plugins/atlas/colony/herdr/PIN.json`) plus the **herdr-web-ui** app
-vendored at `plugins/atlas/colony/herdr-web-ui` (MIT; patched, every change is
-listed under `ATLAS-PATCHES` in its `UPSTREAM.md`), exactly one instance reused
-by every caller. `atlas_herdr.py ensure` mirrors it to `$ATLAS_HOME/colony/`,
-builds it and binds `127.0.0.1:7317` when that port is free; when a user-run
-upstream herdr-web-ui holds 7317 it starts on a fallback port instead (recorded
-in `$ATLAS_HOME/colony/port`) and reports the `takeover` hint. **The Atlas
-dashboard is the shell**: its nav (Observe, Operate, Improve, Configure) is the
-only Atlas navigation. Operate holds the Fleet, Board and Channel lenses
-of the Agents page and **Colony**, a page of its own that is only the
-herdr-web-ui app framed edge to edge as `/?chrome=full` (no header, lens bar or
-second view; one `Colony` entry on mobile); the old `#/herd`, `#/herdr`,
-`#/console` and `#/agents?lens=colony` routes redirect to `#/colony`. The Fleet
-inspector's Terminal tab frames one pane as `?chrome=pane`. The legacy
-`?embed=1` is retired (rewritten to those modes). The browser reaches the herdr-web-ui Bun server
-(directly, or through `tailscale serve`); after its own auth, a plain browser
-visit of `/` redirects to `/atlas/#/herd` (which the router sends to `#/colony`) and `/atlas/**` is
-proxied to the loopback dashboard on `127.0.0.1:7421`. Env: `ATLAS_LANDING=off`
-disables the redirect; `ATLAS_DASHBOARD_URL` points the proxy at the dashboard;
-`HERDR_WEB_TOKEN` is the web UI's operator token (it gates the Tailscale owner login too; unset, bare loopback needs the server's 0600 `local-token` file unless `HERDR_WEB_TRUST_LOCAL=1`); `HERDR_WEB_URL` overrides the
-colony URL (loopback only); `ATLAS_COLONY=off` skips the SessionStart start;
-`ATLAS_COLONY_TRANSPORT=tmux` forces tmux workers; `ATLAS_REMOTE_PORT` sets the
-tailnet port (default 8443). Install herdr from https://herdr.dev and run
-`herdr` once; Atlas never starts herdr itself. `atlas_herdr.py ensure` reuses a
-healthy web UI, waits for an existing `managed.ts`, and otherwise builds the
-vendored tree under a lock; `status` reports `duplicates` for a second
-instance. To take 7317 from an upstream instance, stop it first, then disable
-it: `herdr plugin action invoke stop --plugin devswha.herdr-web-ui`, then
-`herdr plugin disable devswha.herdr-web-ui`, `rm -f $ATLAS_HOME/colony/port`,
-`atlas_herdr.py ensure` (disable first makes `stop` fail). SessionStart
-(`ensure_colony`) reports a healthy web UI or starts `ensure` detached (log:
-`$ATLAS_HOME/herdr-ensure.log`).
+The herdr colony (vendored herdr-web-ui, `atlas_herdr.py`, `atlas_remote.py`, the `/atlas/**` gateway, the Tailscale front and their env knobs) was removed on 2026-12-07. Workers run as tmux teams; the dashboard Colony view shows the board, channels and team rows. See [docs/architecture/atlas-colony.md](../architecture/atlas-colony.md).
 
-> **Updating the plugin.** The running omp and Claude Code sessions load the
-> **installed plugin cache**, not this repository. The omp worker `--thinking`
-> fix, the automatic channel registration for dispatches and workers, and the
-> single Colony page reach a live session only after the plugin is committed,
-> released and reinstalled or updated from this marketplace repo. Only the
-> dashboard daemon on `127.0.0.1:7421` serves this repo's `dashboard_ui/` files
-> directly, so the UI part is live there after a browser reload. Until then a
-> session on an older cache keeps the old behavior (for example an empty channel
-> list).
-
-Remote access is tailnet-only, through `tailscale serve` (never funnel):
-
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_remote.py" status
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_remote.py" plan              # prints the commands, runs nothing
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_remote.py" apply --yes       # https://<node>.<tailnet>.ts.net:8443 -> 127.0.0.1:7317
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_remote.py" disable --yes
-```
-
-`ATLAS_REMOTE_PORT` (default 8443, never 443) picks the HTTPS port; the
-tailnet URL it prints opens the Atlas dashboard (via the `/` redirect). `apply`
-refuses while an anonymous tailnet request would be let in, so set
-`HERDR_WEB_TOKEN` or pair a device first (`atlas_remote.py status` reports `auth.token_source`, never the token): the colony exposes live terminals, so
-reaching it is code execution as your user. Details and the auth order:
-[docs/architecture/atlas-colony.md](../architecture/atlas-colony.md) and
-[remote-access.md](../../plugins/atlas/skills/atlas-orchestrate/references/remote-access.md).
 
 ## Browser dashboard (Atlas Workboard)
 
@@ -769,13 +696,9 @@ reaching it is code execution as your user. Details and the auth order:
 
 One shared, loopback-only web dashboard serves every concurrent coding-agent
 terminal: a stdlib Python daemon with a static single-page UI (no build step,
-no CDN) and a JSON API. It reads the shared `~/.atlas/atlas.db`, each project's
-`.atlas/.run/` (todo board, board notes, findings) and, for Fleet and Colony, the
-herdr socket. It never spawns agents; starting a colony is a command it prints
-for you to run. For remote or multi-terminal viewing of the terminals, open it
-through the herdr web UI front door (`http://127.0.0.1:7317`, redirects to
-`/atlas/#/herd`; see
-[Colony, herdr and Tailscale](#colony-herdr-and-tailscale)). Workboard v2 (the
+`.atlas/.run/` (todo board, board notes, findings) and the seat roster. It never
+spawns agents. The herdr front door and its tailnet remote access were removed
+on 2026-12-07. Workboard v2 (the
 single-page UI, `/api/v2`, SSE, the token guard) ships in atlas 10.0.1; older
 installs answer 404 on `/api/v2/*`.
 
@@ -811,8 +734,8 @@ every page (Agents is one page with three lenses):
 | Observe | Overview | KPIs, the "Needs attention" inbox, activity trend, recent runs |
 | Observe | Activity | Group, filter and search events; live tail; saved views |
 | Observe | Health | Subsystem cards (hooks, gates, dispatch, colony, daemon, telemetry DB, connectors, memory, doctor), silent-failure table |
-| Operate | Agents | Three lenses. **Fleet**: the live herdr agents with state, a prompt box that only reaches idle agents, an inspector with a Terminal tab. **Board**: the durable todo board (add, claim, edit, change status, reorder, remove). **Channel** (the IRC): what agents and you said to each other, per `<folder>@<branch>` channel and per-lead subchannel; send to the channel or one member |
-| Operate | Colony | The herdr web UI framed full height, edge to edge (its own pane list, Chat/Terminal and prompting), nothing around it. When herdr runs but its web UI does not, a **Start terminal service** button (and **Recheck**) replaces the frame |
+| Operate | Agents | Three lenses. **Fleet**: agents with state and team rows (the herdr prompt box and inspector were removed on 2026-12-07). **Board**: the durable todo board (add, claim, edit, change status, reorder, remove). **Channel** (the IRC): what agents and you said to each other, per `<folder>@<branch>` channel and per-lead subchannel; send to the channel or one member |
+| Operate | Colony | The board, channels and team rows; Send records a message on the board. The framed herdr UI was removed on 2026-12-07 |
 | Improve | Self-improvement | Observe, mine, propose, apply, remeasure; doctor findings with Mark fixed, Dismiss, Won't fix, Remeasure |
 | Configure | Projects | Pin, mute or hide projects |
 | Configure | Settings | Theme, density, default project, polling interval, noise filters, behavior knobs, ecosystem toggles, connector credentials |
@@ -851,15 +774,10 @@ URL, cookie or `X-Atlas-Token` header), and the token appears in the page as
 not `?token=`. No CORS headers are sent, bodies are capped at 4 MiB, and other
 read-only GETs are unauthenticated, so keep the loopback default. External
 scripts do not scrape `GET /`: they read the token file, then send
-`X-Atlas-Token` and the JSON content type on every mutation. The herdr gateway
-and the scorecard probe read the same file.
+`X-Atlas-Token` and the JSON content type on every mutation. The scorecard probe reads the same file.
 
-Sending to an agent from IRC (or from the embedded herdr web UI) goes through
-herdr: an idle interactive `claude`/`omp` pane is typed into (IRC stamps the
-note `delivered`); a pane that is busy is refused (`409`, IRC keeps the note
-`queued`); a shell or other process is refused with `409 pane_not_steerable`;
-a headless worker or an agent with no live pane gets a queued board note it
-reads on its next tool call.
+
+Sending to an agent from IRC records a queued board note that the worker reads on its next tool call (hook inbox). Typing into a live pane was removed on 2026-12-07 with herdr.
 
 Full references: [docs/architecture/atlas-workboard.md](../architecture/atlas-workboard.md) (product
 overview, agent states, typing guard, onboarding) and
@@ -957,7 +875,7 @@ Atlas runs on both harnesses through `plugins/atlas/omp/` (load instructions in
 | Item | Detail |
 |---|---|
 | Marketplace install is Claude-dialect | Generated `omp/agents/` (model tiers) are used only when the `omp/` directory is loaded as an extension; otherwise `agents/*.md` run model-less. |
-| Mux workers (herdr or tmux panes) | omp reports each as a main session; `ATLAS_WORKER_NAME` is the leaf marker. |
+| Mux workers (tmux panes or claude-bg) | omp reports each as a main session; `ATLAS_WORKER_NAME` is the leaf marker. |
 | Memory capture | Runs in omp; its durable-write path has not been observed live. |
 | Inline-op, production-edit, and dispatch-spec denies | Tested against the real hook through the bridge; not yet observed in a live omp session. |
 | Mixed `task` batches | The run-state fallback logs one row per batch (first agent only), so it undercounts. |
@@ -1000,7 +918,7 @@ tech-tools/
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
 |  |  |- hooks/              # 20 hook programs / 26 bindings (19 in hooks/; atlas_doctor.py, the 20th, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 96 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- scripts/            # 88 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator
@@ -1023,9 +941,8 @@ tech-tools/
 - **Python 3** for the hook programs and the `scripts/` tooling; stdlib only,
   no third-party imports. **Bun** only to run the omp tests or regenerate omp
   agents. **uv** only for the Falcon connector. **tmux** only for [mux
-  mode](#herdr-colony-mode-mux)) when you pick `ATLAS_COLONY_TRANSPORT=tmux`
-  or herdr is not running. **herdr** and the vendored **herdr-web-ui**
-  with **Bun** (to build and start it) for the [colony](#herdr-colony-mode-mux).
+  mux mode](#colony-mode-mux)) when you pick `ATLAS_COLONY_TRANSPORT=tmux`.
+  The herdr and herdr-web-ui requirements were removed on 2026-12-07.
 - **claude-mem** and **context-mode** companion plugins: `atlas-setup` detects
   them and offers to install. The recall gate is armed only when claude-mem is
   enabled; without it the gate stays silent instead of denying.
@@ -1034,8 +951,7 @@ tech-tools/
   `http://127.0.0.1:11434`, tag `nimble`, 4 s timeout
   (`hooks/prompt_decision.py`). Timeout, low confidence, or `ATLAS_DECISION=off`
   keep the regex answer.
-- **TypeSafe scoring is optional**: off unless `TYPESAFE_API_KEY` is set, or an
-  explicit loopback `ATLAS_TYPESAFE_URL` (+ `ATLAS_TYPESAFE_MODEL`).
+- **Turn scoring was removed (2026-12-07)**: no prompt or reply text leaves the machine for scoring.
 - **Connector credentials are optional per server** (see
   [Connectors](#connectors)). Set them as the armada plugin's `userConfig` values (57
   keys); each server receives them as `CFG_*` env vars (mapped in
@@ -1058,7 +974,7 @@ tech-tools/
 | Atlas workers still run old paths (`atlas_todo.py` unresolved) after `omp plugin upgrade` | Long-lived omp process kept the pre-upgrade `CLAUDE_PLUGIN_ROOT`. | Restart omp; the extension re-resolves the plugin root at load. |
 | Doctor warns on downgrade or forked marketplace | Installed plugin version is lower than the marketplace, or the marketplace points at a fork. | `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --fix`, then `claude plugin marketplace update tech-tools`. |
 | `atlas_mux.py spawn` exits 2 with `ok:false`, "tier enforcement: no model for role '<role>' ..." | Role definition yields no model tier. | Pass `--model M` together with `--effort E` (claude) or `--thinking T` (omp); check the agent file exists in the right dir. |
-| Dashboard **Colony** page or `atlas_herdr.py status` reports `server_down` | Atlas cannot start herdr itself. | Install herdr from https://herdr.dev, run `herdr` in a terminal, then `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_herdr.py" ensure`. `ATLAS_COLONY=off` skips the SessionStart start. |
+| Dashboard Colony page shows no teams | No tmux team is running, or the seat backend is down. | Start a team with `atlas_mux.py spawn-team`; see [mux mode](#colony-mode-mux). The herdr server, `atlas_herdr.py` and `ATLAS_COLONY` were removed on 2026-12-07. |
 | Hooks never fire | `hooks.json` not loaded (bare-skill install rather than a plugin install). | Install as a plugin, or run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/install_hooks.py"`. |
 | `fallow audit` blocks `git commit`/`git push` | Fallow gate returned `verdict: fail` for findings newer than the saved baselines in `fallow-baselines/`. | Fix the finding, or skip once with `ATLAS_FALLOW=off`. |
 | `atlas-ux-test dogfood smoke` reports a preflight blocker | The dev server is down, or the harness exposes no browser surface. | Start the dev server (manual mode prints the command), or configure a browser tool; see the browser troubleshooting list above. |

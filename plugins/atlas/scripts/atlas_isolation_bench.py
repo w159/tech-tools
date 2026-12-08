@@ -200,7 +200,7 @@ def resolve_auto(files: dict, edits_a: list, edits_b: list) -> str:
     saved = os.environ.pop("ATLAS_ISOLATION", None)
     try:
         repo = _repo(tmp, files)
-        rec = {"members": [
+        rec: dict = {"members": [
             {"name": "implementer-1", "role": "implementer", "paths": sorted({f for f, _, _ in edits_a})},
             {"name": "implementer-2", "role": "implementer", "paths": sorted({f for f, _, _ in edits_b})}]}
         atlas_mux.resolve_isolation(rec, repo)

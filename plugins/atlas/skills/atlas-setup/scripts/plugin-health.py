@@ -54,6 +54,9 @@ def manifest_declared_counts(plugin_root: Path) -> tuple[int | None, int | None]
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) == 2 and argv[1] in ("-h", "--help"):
+        print("usage: plugin-health.py <plugin-root>")
+        return 0
     if len(argv) != 2:
         print("usage: plugin-health.py <plugin-root>", file=sys.stderr)
         return 2
@@ -74,6 +77,8 @@ def main(argv: list[str]) -> int:
             f"FAIL: skill count mismatch (actual {actual_skills} vs declared {decl_skills})"
         )
         healthy = False
+    elif decl_skills is None:
+        print(f"SKIP: manifest declares no skills count; actual {actual_skills}")
     else:
         print("PASS: skills count matches manifest")
 
@@ -83,6 +88,8 @@ def main(argv: list[str]) -> int:
             f"FAIL: agent count mismatch (actual {actual_agents} vs declared {decl_agents})"
         )
         healthy = False
+    elif decl_agents is None:
+        print(f"SKIP: manifest declares no agents count; actual {actual_agents}")
     else:
         print("PASS: agents count matches manifest")
 

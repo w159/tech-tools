@@ -23,6 +23,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -158,12 +159,25 @@ def cmd_add(root: Path, agent: str, base: str | None = None) -> dict:
 
 
 def _verified_finding(root: Path, agent: str) -> str | None:
-    """id of a `verified` finding whose title or evidence names the agent or branch."""
+    """id of a `verified` finding whose title or evidence names the agent or branch,
+    written by someone other than the worker and stamped after the branch head commit
+    (a record older than the head verified code that has since changed)."""
     pat = re.compile(
         r"(?<![\w.-])(?:%s)?%s(?![\w.-])" % (re.escape(PREFIX), re.escape(agent))
     )
+    head = git(root, "log", "-1", "--format=%ct", PREFIX + agent, check=False)
+    head_ts = float(head.stdout.strip()) if head.returncode == 0 and head.stdout.strip() else 0.0
     for f in load(root.joinpath(*RELPATH)):
         if not isinstance(f, dict) or f.get("status") != "verified":
+            continue
+        writer = str(f.get("verified_by") or "").strip()
+        if writer in (agent, PREFIX + agent):
+            continue
+        try:
+            when = datetime.fromisoformat(str(f.get("verified_at") or "")).timestamp()
+        except ValueError:
+            continue
+        if when < head_ts:
             continue
         ev = f.get("evidence") or []
         hay = [str(f.get("title") or "")] + [
@@ -262,7 +276,7 @@ def cmd_prune(root: Path) -> dict:
         if r["worktree"] is None and r["merged"]:
             git(root, "branch", "-d", r["branch"])
             removed.append(r["branch"])
-    out = {"pruned_branches": removed}
+    out: dict[str, object] = {"pruned_branches": removed}
     if atlas_git is not None:  # clean merged worktrees too (never dirty, locked, unmerged or recent ones)
         try:
             res = atlas_git.clean(root)

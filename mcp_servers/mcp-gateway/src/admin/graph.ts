@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { execFile } from "node:child_process";
 
 // Minimal Microsoft Graph client for the admin tool: bearer auth, @odata.nextLink

@@ -29,7 +29,7 @@ from pathlib import Path
 SKIP_DIRS = {"node_modules", "__pycache__", ".git", "dist", "build", ".venv", "mutants", "vendor"}
 PY_EXT = {".py"}
 # Upstream code copied in with its own tests and build; listed, but kept apart from Atlas's own counts.
-VENDORED = ("colony/herdr-web-ui/",)
+VENDORED = ()
 TS_EXT = {".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"}
 
 TS_SCRIPT = r"""
@@ -238,8 +238,6 @@ def is_vendored(rel: str) -> bool:
 
 def area(rel: str) -> str:
     parts = rel.split("/")
-    if parts[0] == "colony" and len(parts) > 2:
-        return "/".join(parts[:3])
     if parts[0] == "scripts" and len(parts) > 2:
         return "/".join(parts[:2])
     return parts[0] if len(parts) > 1 else "."
@@ -300,7 +298,7 @@ def markdown(inv: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
     ap.add_argument("--json")
     ap.add_argument("--markdown")

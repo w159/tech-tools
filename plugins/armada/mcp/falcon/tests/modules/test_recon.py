@@ -486,7 +486,7 @@ class TestReconModule(TestModules):
         self.assertEqual(spec["date_ranges"], [{"from": "now-30d", "to": "now"}])
         self.assertEqual(spec["sub_aggregates"], sub)
 
-    def test_aggregate_every_declared_type_sends_required_companion_args(self):
+    def test_aggregate_every_declared_type_sends_required_companion_args(self) -> None:
         """Every aggregate_type the Literal allows must be able to build a usable spec.
 
         `date_histogram` needs `interval`, `date_range` needs `date_ranges`, and `range`

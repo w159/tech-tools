@@ -7,13 +7,12 @@ const agents = (await import("./pages/agents.js")).default;
 const { lensOf } = await import("./pages/agents.js");
 const { mountRoster, rosterDeps } = await import("./pages/colony.js");
 const { headerSub } = await import("./pages/agents.js");
-const { colonyHref, terminalHref } = await import("./fleet.js");
 restoreDom();
 
 const MEMBERS = { project: "/p", channel: null, members: [
-  { name: "lead", kind: "lead", state: "running", steerable: true },
-  { name: "impl-1", kind: "worker", state: "running", steerable: true },
-  { name: "impl-2", kind: "worker", state: "idle", steerable: true, paused: true },
+  { name: "lead", kind: "lead", state: "running" },
+  { name: "impl-1", kind: "worker", state: "running" },
+  { name: "impl-2", kind: "worker", state: "idle", paused: true },
 ] };
 const mkCtx = (params = {}, mode = "sse") => {
   const gets = [];
@@ -88,14 +87,13 @@ test("Stop opens a confirm naming the seat; cancelling sends nothing; header has
   delete rosterDeps.api;
 });
 
-test("header subtitle counts working colony members when the herdr fleet is empty", () => {
-  const st = { loaded: true, counts: { total: 0 } };
-  expect(headerSub(st, 0)).toBe("No agents running");
-  expect(headerSub(st, 1)).toBe("1 colony member working");
-  expect(headerSub(st, 3)).toBe("3 colony members working");
+test("header subtitle counts working colony members", () => {
+  expect(headerSub(0)).toBe("No agents running");
+  expect(headerSub(1)).toBe("1 colony member working");
+  expect(headerSub(3)).toBe("3 colony members working");
 });
 
-test("refresh is event driven: a herd event refetches the roster, no timers are installed", async () => {
+test("refresh is event driven: an irc event refetches the roster, no timers are installed", async () => {
   const src = await read("./pages/colony.js");
   expect(src).not.toMatch(/setInterval|POLL_MS/);
   body.replaceChildren();
@@ -104,10 +102,10 @@ test("refresh is event driven: a herd event refetches the roster, no timers are 
   body.appendChild(agents.render(ctx));
   await tick();
   const before = ctx.gets.filter((p) => p === "colony").length;
-  agents.onEvent("herd", ctx, {});
+  agents.onEvent("irc", ctx, {});
   await tick();
   expect(ctx.gets.filter((p) => p === "colony").length).toBe(before + 1);
-  agents.onEvent("todos", ctx, {}); // not a roster event
+  agents.onEvent("health", ctx, {}); // not a roster event
   await tick();
   expect(ctx.gets.filter((p) => p === "colony").length).toBe(before + 1);
   agents.destroy();
@@ -128,21 +126,6 @@ test("in poll mode the stream tick is the fallback that refreshes the roster", a
   await tick();
   expect(ctx.gets.filter((p) => p === "colony").length).toBe(before + 1);
   agents.destroy();
-});
-
-test("one send path: fleet drawer no longer posts irc or herd prompt; Stop is not a pane close", async () => {
-  const fleet = await read("./fleet.js");
-  const page = await read("./pages/agents.js");
-  expect(fleet).not.toMatch(/api\.post\("irc"/);
-  expect(fleet).not.toContain("/prompt");
-  expect(fleet).toContain("sendToSeat");
-  expect(page).not.toContain("herd/panes");
-  expect(page).toContain("killSeat");
-});
-
-test("fleet drawer deep links: Open in Colony selects the seat on the roster lens, Open terminal goes to terminal?seat=", () => {
-  expect(colonyHref({ name: "impl-1", key: "k" })).toBe("#/agents?lens=roster&seat=impl-1");
-  expect(terminalHref({ name: "impl-1", key: "k" })).toBe("#/terminal?seat=impl-1");
 });
 
 test("the selected seat is highlighted on the roster", async () => {

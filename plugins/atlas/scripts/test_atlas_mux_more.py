@@ -323,7 +323,7 @@ class LogWave(TmpCase):
         run = "run-logwave-1"
         self.assertIs(mux._log_wave(self.rec(), run, [{"name": "a", "model": "opus"}, {"name": "c", "model": "sonnet"}]), True)
         rows = [r for r in self.rows() if r[0] == run]
-        self.assertEqual([(r[1], r[3]) for r in rows], [("atlas:implementer", "t1"), ("atlas:implementer", "t1"), ("atlas:verifier", "t1")])
+        self.assertEqual([(r[1], r[3]) for r in rows], [("implementer", "t1"), ("implementer", "t1"), ("verifier", "t1")])
         self.assertEqual([r[2] for r in rows], [atlas_db.normalize_model("opus"), None, atlas_db.normalize_model("sonnet")])
 
     def test_idempotent_per_role_slot(self):
@@ -334,7 +334,7 @@ class LogWave(TmpCase):
         bigger = self.rec()
         bigger["members"].append({"name": "d", "role": "implementer"})
         mux._log_wave(bigger, run)
-        self.assertEqual(len([r for r in self.rows() if r[0] == run and r[1] == "atlas:implementer"]), 3)
+        self.assertEqual(len([r for r in self.rows() if r[0] == run and r[1] == "implementer"]), 3)
 
     def test_failure_is_swallowed_as_false(self):
         import atlas_db
@@ -585,7 +585,7 @@ class WorkerHandbackAndWait(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 mux.cmd_wait(argparse.Namespace(root=root, team="kw"))
         self.assertTrue(seen["watched"])
-        self.assertEqual(seen["pid"], str(os.getpid()))
+        self.assertEqual(seen["pid"].split()[0], str(os.getpid()))  # the pid, then its process start time
         self.assertFalse(mux._waiter_path(root, "kw", os.getpid()).exists())
         self.assertFalse(mux.team_watched(root, "kw"))
 

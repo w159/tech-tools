@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from typing import cast
 from unittest import mock
 from unittest.mock import patch
 
@@ -138,7 +139,7 @@ class CommandSegments(unittest.TestCase):
         self.assertEqual(list(ba._command_segments("a > f")), [["a", ">", "f"]])
 
     def test_none_and_empty(self):
-        self.assertEqual(list(ba._command_segments(None)), [])
+        self.assertEqual(list(ba._command_segments(cast(str, None))), [])  # None is tolerated at runtime
         self.assertEqual(list(ba._command_segments("")), [])
         self.assertEqual(list(ba._command_segments(" ;; ")), [])
 

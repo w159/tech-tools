@@ -98,10 +98,8 @@ class TestAtlasMemory(unittest.TestCase):
             result = atlas_memory.add("memory", f"Fact number {i} " * 20)
             self.assertTrue(result["success"], result)
 
-        # The most recent add must have succeeded (never rejected)...
-        self.assertTrue(result["success"])
-        # ...and by now the cap must have been exceeded at least once, so at
-        # least one add() reported a rotation rather than a plain append.
+        # The cap must have been exceeded at least once, so at least one
+        # add() reported a rotation rather than a plain append.
         rotated_any = False
         for i in range(60, 120):
             result = atlas_memory.add("memory", f"Fact number {i} " * 20)
@@ -156,10 +154,12 @@ class TestAtlasMemory(unittest.TestCase):
     def test_dedupe_prevents_repeat_entries_consuming_budget(self):
         """(e) dedupe prevents identical repeated lessons from consuming the
         rotation/archive budget."""
-        for _ in range(10):
-            result = atlas_memory.add("memory", "The exact same lesson every time")
-        self.assertTrue(result["success"])
-        self.assertIn("already exists", result["message"])
+        results = [
+            atlas_memory.add("memory", "The exact same lesson every time")
+            for _ in range(10)
+        ]
+        self.assertTrue(all(r["success"] for r in results))
+        self.assertIn("already exists", results[-1]["message"])
         entries = atlas_memory.get_entries("memory")
         self.assertEqual(len(entries), 1)
         # Nothing was ever rotated -- one entry can never exceed the cap.
@@ -280,6 +280,35 @@ class TestAtlasMemory(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"\xff\xfe\x00bad bytes")
         self.assertEqual(atlas_memory._read_file(path), [])
+
+    def test_strict_read_raises_on_decode_error(self):
+        path = atlas_memory._path_for("memory")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\xff\xfe\x00bad bytes")
+        with self.assertRaises(atlas_memory.MemoryReadError):
+            atlas_memory._read_file(path, strict=True)
+
+    def test_unreadable_memory_file_is_not_overwritten(self):
+        """A-051: add/replace/remove/apply_batch must leave an unreadable MEMORY.md alone."""
+        path = atlas_memory._path_for("memory")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        raw = b"\xff\xfe\x00old entry one\xc2\xa7old entry two"
+        path.write_bytes(raw)
+        results = [
+            atlas_memory.add("memory", "new entry"),
+            atlas_memory.replace("memory", "old", "new entry"),
+            atlas_memory.remove("memory", "old"),
+            atlas_memory.apply_batch(
+                "memory", [{"action": "add", "content": "new entry"}]
+            ),
+        ]
+        for r in results:
+            self.assertFalse(r["success"])
+            self.assertIn("nothing written", r["error"])
+        self.assertEqual(path.read_bytes(), raw)
+
+    def test_missing_memory_file_still_accepts_first_add(self):
+        self.assertTrue(atlas_memory.add("memory", "first entry")["success"])
 
     # --- _write_file exception cleanup (lines 123-132) ---
 

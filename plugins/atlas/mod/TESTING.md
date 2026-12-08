@@ -14,7 +14,7 @@ at run time those imports are empty).
 | Directory | Holds |
 | --- | --- |
 | `host/` | hook wiring and the register entry points (`register-*.test.ts`, `notify`, `poll`, `hooks`, `motion-feed`, `usage`) |
-| `data/` | pure readers over `FsLike` (`core`, `todos`, `snapshot`, `live`, `orchestration`, `channels`, `crew`, `mux`, `herdr`, ...) |
+| `data/` | pure readers over `FsLike` (`core`, `todos`, `snapshot`, `live`, `orchestration`, `channels`, `crew`, `mux`, `squad`, ...) |
 | `design/` | theme, paint, vocabulary, chart/rail/spark primitives |
 | `view/` | rendering: `band/`, `board/`, `hud/`, `panel/` (with `panel/pane/` for the sidebar), `transcript/` (`*.test.tsx`), plus cross-surface truth tests |
 | `motion/` | motion and 256-colour tests |
@@ -42,7 +42,7 @@ Measured 2026-11-18 at atlas 17.29.0, each command run from `plugins/atlas`:
 | --- | --- | --- | --- | --- | --- |
 | `bun test mod` | 4298 | 31 | 0 | 4329 | 233 |
 | `bun test omp` | 839 | 4 | 0 | 843 | 54 |
-| `bun test` (mod, omp, colony; herdr-web-ui is ignored by `bunfig.toml`) | 6774 | 35 | 0 | 6809 | 342 |
+| `bun test` (mod, omp, colony) | 6774 | 35 | 0 | 6809 | 342 |
 
 Of the 31 `mod` skips, 17 are in `host/register-sidebar.test.ts`; the other 14 are skipped in other files.
 The host kit (`claude plugin test`) was not run for these numbers: it needs the Claude Code CLI, which this
@@ -59,7 +59,7 @@ The git hooks run the fast set and finish in under 30 s: `scripts/gate.sh commit
 staged files, `scripts/gate.sh push` (pre-push) runs every fast test, and both run independent steps
 concurrently. A test file listed in `scripts/gate-slow.txt` (the one list of slow files, with the threshold and how
 to re-measure it) is skipped by the hooks; a file not on the list is fast. `scripts/gate.sh full` runs everything,
-slow list, `herdr-web-ui` and the live mod gate included, one step after another; run it by hand before a
+slow list and the live mod gate included, one step after another; run it by hand before a
 release. Enable the hooks with `git config core.hooksPath .githooks`.
 
 | `full` step | Command |
@@ -73,10 +73,9 @@ release. Enable the hooks with `git config core.hooksPath .githooks`.
 | `bun-colony-scripts` | in `plugins/atlas`: `bun test ./colony ./scripts` |
 | `leftover-pytest` | root `python -m pytest -q -p no:cacheprovider` with `--ignore` for the trees the other pytest steps cover |
 | `atlas-py` | `python3 plugins/atlas/scripts/atlas_test.py run` |
-| `herdr-web-ui` | in `plugins/atlas/colony/herdr-web-ui`: `bun run build`, `bun run test:unit`, `bun run test:integration` |
 | `mod-gate-live` | `python3 plugins/atlas/scripts/atlas_mod_gate.py --live --require-live` |
 
-`push` runs the same steps except `herdr-web-ui`, and runs the Python files (`atlas-py-fast`, one pytest process
+`push` runs the Python files (`atlas-py-fast`, one pytest process
 per file, 8 at a time) and the bun files (`bun-omp`, `bun-mod`, `bun-scripts-colony`) that are not on the slow list.
 
 ## Typecheck

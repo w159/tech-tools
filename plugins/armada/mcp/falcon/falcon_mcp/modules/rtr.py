@@ -245,7 +245,7 @@ class RTRModule(BaseModule):
             error_message="Failed to search RTR sessions",
         )
 
-        if self._is_error(session_ids):
+        if isinstance(session_ids, dict):
             return self._format_fql_error_response(
                 [session_ids], filter, SEARCH_RTR_SESSIONS_FQL_DOCUMENTATION
             )
@@ -260,7 +260,7 @@ class RTRModule(BaseModule):
             use_params=False,
         )
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # Restore the query-step sort order in case RTR_ListSessions reorders results.
@@ -320,7 +320,7 @@ class RTRModule(BaseModule):
             error_message="Failed to search RTR audit sessions",
         )
 
-        if self._is_error(audit_sessions):
+        if isinstance(audit_sessions, dict):
             return self._format_fql_error_response(
                 [audit_sessions], filter, SEARCH_RTR_AUDIT_SESSIONS_FQL_DOCUMENTATION
             )
@@ -626,7 +626,7 @@ class RTRModule(BaseModule):
             error_message="Failed to execute RTR read-only command",
         )
 
-        if self._is_error(execute_result):
+        if isinstance(execute_result, dict):
             execute_result["phase"] = "execute"
             return execute_result
 
@@ -667,7 +667,7 @@ class RTRModule(BaseModule):
                 error_message="Failed to check RTR command status",
             )
 
-            if self._is_error(status_result):
+            if isinstance(status_result, dict):
                 status_result["phase"] = "status"
                 status_result["cloud_request_id"] = cloud_request_id
                 return status_result

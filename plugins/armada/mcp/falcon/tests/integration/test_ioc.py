@@ -18,6 +18,9 @@ class TestIOCIntegration(BaseIntegrationTest):
     - Full CRUD lifecycle (create, search, delete)
     """
 
+    _test_ioc: dict | None = None
+    _test_ioc_id: str | None = None
+
     @pytest.fixture(autouse=True)
     def setup_module(self, falcon_client):
         """Set up the IOC module with a real client."""

@@ -55,12 +55,16 @@ def parse_sse(data: bytes) -> list[dict]:
 
 class ToolPicking(unittest.TestCase):
     def test_responses_shape_exec_command(self):
-        name, params = rig.pick_shell_tool({"tools": CODEX_TOOLS})
+        picked = rig.pick_shell_tool({"tools": CODEX_TOOLS})
+        assert picked is not None
+        name, params = picked
         self.assertEqual(name, "exec_command")
         self.assertEqual(rig.shell_arguments(params, CMD), {"cmd": CMD})
 
     def test_chat_shape_bash_fills_required(self):
-        name, params = rig.pick_shell_tool({"tools": OMP_TOOLS})
+        picked = rig.pick_shell_tool({"tools": OMP_TOOLS})
+        assert picked is not None
+        name, params = picked
         self.assertEqual(name, "bash")
         self.assertEqual(rig.shell_arguments(params, CMD), {"command": CMD, "i": "parity rig"})
 

@@ -1,14 +1,31 @@
 // Characterization (NOT design evidence; the design mocks are in contracts/panel-golden.ts): sidebarTree over representative models serializes identically across refactors.
 // Regenerate the fixture only on an intended visual change (see sidebar.golden-cases.ts). Regenerated on purpose for the panel redesign (tabs health / status / gates / channel).
 import { describe, expect, test } from 'claude-code/testing';
-import { goldenText, serializeGolden } from './sidebar.golden-cases';
+import { goldenText as rawGoldenText, serializeGolden as rawSerializeGolden } from './sidebar.golden-cases';
 import { GOLDEN } from './sidebar.golden-fixture';
+import { clearLook } from '../../../design/look';
+// These fixtures pin truecolor hexes; a tmux-style TERM=*256color with no COLORTERM would put the bare surfaces in 256-colour mode, so every golden read pins truecolor and UTC.
+// bun:test's beforeAll/afterAll are untyped in this checker, so the pin runs per call and restores the env after each one.
+// The atlas typecheck config carries no Node types: declare the one global this file reads (the runtime provides it).
+declare const process: { env: Record<string, string | undefined> };
+const pinned = <T>(f: () => T): T => {
+  const colorterm = process.env.COLORTERM;
+  const tz = process.env.TZ;
+  clearLook();
+  process.env.COLORTERM = 'truecolor';
+  process.env.TZ = 'UTC'; // the chat prints a post's clock time in the local zone: the fixture is the UTC reading
+  try { return f(); } finally {
+    if (colorterm === undefined) delete process.env.COLORTERM; else process.env.COLORTERM = colorterm;
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
+};
+const goldenText = (k: string): string => pinned(() => rawGoldenText(k));
 
 const rows = (k: string): string[] => goldenText(k).split('\n');
 
 describe('sidebar golden', () => {
   test('serialized trees match the fixture', () => {
-    expect(serializeGolden()).toBe(GOLDEN);
+    expect(pinned(() => rawSerializeGolden())).toBe(GOLDEN);
   });
 });
 
@@ -80,10 +97,3 @@ describe('sidebar golden text', () => {
   });
 });
 
-// These fixtures pin truecolor hexes; a tmux-style TERM=*256color with no COLORTERM would put the bare surfaces in 256-colour mode, so pin the depth for this file.
-import { clearLook } from '../../../design/look';
-import { afterAll as pinAfter, beforeAll as pinBefore } from 'bun:test';
-let pinnedColorterm: string | undefined;
-let pinnedTz: string | undefined;
-pinBefore(() => { clearLook(); pinnedColorterm = process.env.COLORTERM; process.env.COLORTERM = 'truecolor'; pinnedTz = process.env.TZ; process.env.TZ = 'UTC'; }); // the chat prints a post's clock time in the local zone: the fixture is the UTC reading
-pinAfter(() => { if (pinnedColorterm === undefined) delete process.env.COLORTERM; else process.env.COLORTERM = pinnedColorterm; if (pinnedTz === undefined) delete process.env.TZ; else process.env.TZ = pinnedTz; });

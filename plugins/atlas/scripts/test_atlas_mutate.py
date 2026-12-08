@@ -16,6 +16,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atlas_mutate as m  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _vendored_prefix(monkeypatch):
+    monkeypatch.setattr(m, "VENDORED", ("third_party/lib/",))
+
 SRC = textwrap.dedent('''\
     """Module doc: 1 < 2 and True are not mutated here."""
     from __future__ import annotations
@@ -127,12 +132,12 @@ def test_auto_plan_pairs_modules_with_their_own_tests(tmp_path):
     root = _tree(tmp_path, "def test_add():\n    assert calc.add(1, 1) == 2\n")
     (root / "pkg" / "other.py").write_text("X = 1\n")
     (root / "pkg" / "test_misc.py").write_text("import calc\n")
-    (root / "colony" / "herdr-web-ui").mkdir(parents=True)
-    (root / "colony" / "herdr-web-ui" / "v.py").write_text("Y = 1\n")
+    (root / "third_party" / "lib").mkdir(parents=True)
+    (root / "third_party" / "lib" / "v.py").write_text("Y = 1\n")
     plan = {p["target"]: p["tests"] for p in m.auto_plan(root)}
     assert plan["pkg/calc.py"] == ["pkg/test_calc.py"]  # its own test, not the misc one
     assert plan["pkg/other.py"] == []
-    assert "colony/herdr-web-ui/v.py" not in plan and "pkg/test_calc.py" not in plan
+    assert "third_party/lib/v.py" not in plan and "pkg/test_calc.py" not in plan
 
 
 @pytest.mark.skipif(not (shutil.which("node") and m.find_typescript()), reason="needs node and typescript")
@@ -275,8 +280,8 @@ def test_find_typescript_asks_npm_with_captured_text_output(tmp_path, monkeypatc
     real_path = m.Path
 
     class OnlyUnderTmp(type(real_path())):
-        def exists(self):
-            return str(self).startswith(str(tmp_path)) and super().exists()
+        def exists(self, *, follow_symlinks=True):
+            return str(self).startswith(str(tmp_path)) and super().exists(follow_symlinks=follow_symlinks)
 
     seen = {}
 

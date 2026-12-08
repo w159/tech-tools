@@ -19,42 +19,55 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import cast
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ["ATLAS_DASHBOARD"] = "off"
-import session_boot  # noqa: E402
+import session_boot  # noqa: F401,E402  (applies the store env, then aliases session_boot_core)
+import session_boot_core as session_boot  # noqa: E402
 
 NOW = 1_800_000_000.0
-UP = {"healthy": True, "herdr_server": True, "url": "http://127.0.0.1:7317"}
-DOWN = {"healthy": False, "herdr_server": True, "url": "http://127.0.0.1:7317"}
 
 
 class EnsureDashboardBudgetTest(unittest.TestCase):
-    def test_ensure_call_gets_a_fifteen_second_budget_and_reports_the_state(self):
-        for already, state in ((True, "ready"), (False, "started")):
-            res = subprocess.CompletedProcess(
-                [], 0, json.dumps({"url": "http://127.0.0.1:7421", "already_running": already}), ""
-            )
-            with mock.patch.dict(
-                os.environ, {"ATLAS_DASHBOARD": "on", "ATLAS_DASHBOARD_PORT": "7500"}
-            ), mock.patch("subprocess.run", return_value=res) as run:
-                self.assertEqual(
-                    session_boot.ensure_dashboard(),
-                    f"dashboard: http://127.0.0.1:7421 ({state})",
-                )
-            argv = run.call_args[0][0]
-            self.assertEqual(argv[0], sys.executable)
-            self.assertEqual(os.path.basename(argv[1]), "atlas_dashboard.py")
-            self.assertEqual(argv[2], "ensure")
-            self.assertEqual(run.call_args[1]["timeout"], 15)
+    """A-073: the up-to-15 s dashboard `ensure` is detached; boot only reads its cached result."""
 
-    def test_failed_ensure_is_silent(self):
-        res = subprocess.CompletedProcess([], 1, "", "boom")
-        with mock.patch.dict(
-            os.environ, {"ATLAS_DASHBOARD": "on", "ATLAS_DASHBOARD_PORT": "7500"}
-        ), mock.patch("subprocess.run", return_value=res):
-            self.assertIsNone(session_boot.ensure_dashboard())
+    def _boot(self, cache_age=None):
+        home = tempfile.mkdtemp()
+        cache = os.path.join(home, "dashboard-boot-cache.json")
+        if cache_age is not None:
+            with open(cache, "w") as f:
+                json.dump({"url": "http://127.0.0.1:7421/"}, f)
+            os.utime(cache, (NOW - cache_age, NOW - cache_age))
+        env = {"ATLAS_DASHBOARD": "on", "ATLAS_DASHBOARD_PORT": "7500", "ATLAS_HOME": home}
+        with mock.patch.dict(os.environ, env), mock.patch("subprocess.run") as run, mock.patch(
+            "subprocess.Popen"
+        ) as popen, mock.patch("time.time", return_value=NOW):
+            out = session_boot.ensure_dashboard()
+        return out, run, popen, cache
+
+    def test_cold_cache_spawns_detached_and_never_waits(self):
+        out, run, popen, cache = self._boot()
+        self.assertIsNone(out)
+        run.assert_not_called()
+        popen.assert_called_once()
+        self.assertIs(popen.call_args[1]["start_new_session"], True)
+        argv = popen.call_args[0][0]
+        self.assertEqual(os.path.basename(argv[3]), "atlas_dashboard.py")
+        self.assertEqual(argv[-1], cache)
+
+    def test_fresh_cache_is_used_without_spawning(self):
+        out, run, popen, _ = self._boot(cache_age=10)
+        self.assertEqual(out, "dashboard: http://127.0.0.1:7421/ (ready)")
+        run.assert_not_called()
+        popen.assert_not_called()
+
+    def test_older_cache_is_used_and_refreshed_detached(self):
+        out, run, popen, _ = self._boot(cache_age=300)
+        self.assertEqual(out, "dashboard: http://127.0.0.1:7421/ (ready)")
+        run.assert_not_called()
+        popen.assert_called_once()
 
 
 class BootLogTest(unittest.TestCase):
@@ -78,110 +91,10 @@ class BootLogTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(home, ".atlas", "colony-boot.log")))
 
 
-class ColonyCacheWindowTest(unittest.TestCase):
-    """ensure_colony reads the cached `atlas_herdr status`: healthy <30 s as-is, healthy <600 s used
-    with a detached refresh, unhealthy <60 s reused; anything older is re-probed."""
-
-    def setUp(self):
-        self.home = tempfile.mkdtemp()
-        env = mock.patch.dict(os.environ, {"ATLAS_HOME": self.home, "ATLAS_COLONY": "on"})
-        env.start()
-        self.addCleanup(env.stop)
-        self.popen = []
-        self.runs = []
-        self.health = set()
-
-    def seed(self, status):
-        with open(os.path.join(self.home, "herdr-status-cache.json"), "w") as f:
-            json.dump(status, f)
-
-    def boot(self, age):
-        def run(argv, *a, **k):
-            self.runs.append((argv, k))
-            out = "" if argv[0] == "ps" else "{}"
-            return subprocess.CompletedProcess(argv, 0, out, "")
-
-        def popen(argv, *a, **k):
-            self.popen.append((argv, k))
-
-        def urlopen(url, timeout=None):
-            self.url_timeouts.append(timeout)
-            if url.removesuffix("/api/health") not in self.health:
-                raise OSError("down")
-            m = mock.MagicMock()
-            m.__enter__.return_value.status = 200
-            return m
-
-        self.url_timeouts = []
-        with mock.patch("subprocess.run", side_effect=run), mock.patch(
-            "subprocess.Popen", side_effect=popen
-        ), mock.patch("urllib.request.urlopen", side_effect=urlopen), mock.patch.object(
-            session_boot, "_boot_herdr_wanted", return_value=True
-        ), mock.patch.object(
-            __import__("atlas_herdr"), "ensure_server", return_value={"ok": True}
-        ), mock.patch("time.time", return_value=NOW), mock.patch(
-            "os.path.getmtime", return_value=NOW - age
-        ):
-            return session_boot.ensure_colony()
-
-    def statuses(self):
-        return [a for a, _ in self.runs if a[-1] == "status"]
-
-    def test_healthy_cache_under_thirty_seconds_needs_no_refresh(self):
-        self.seed(UP)
-        self.assertEqual(self.boot(29.9), "colony ready at http://127.0.0.1:7317")
-        self.assertEqual(self.popen, [])
-
-    def test_healthy_cache_from_thirty_seconds_refreshes_detached(self):
-        self.seed(UP)
-        self.assertEqual(self.boot(30), "colony ready at http://127.0.0.1:7317")
-        self.assertEqual(len(self.popen), 1)
-        argv, kw = self.popen[0]
-        self.assertEqual(argv[:3], ["sh", "-c", '"$0" "$1" status >"$2.tmp" && mv "$2.tmp" "$2"'])
-        self.assertEqual(argv[3], sys.executable)
-        self.assertEqual(argv[-1], os.path.join(self.home, "herdr-status-cache.json"))
-        self.assertIs(kw["start_new_session"], True)
-        self.assertIs(kw["stdin"], subprocess.DEVNULL)
-        self.assertIs(kw["stdout"], subprocess.DEVNULL)
-        self.assertIs(kw["stderr"], subprocess.DEVNULL)
-
-    def test_healthy_cache_is_trusted_up_to_ten_minutes(self):
-        self.seed(UP)
-        self.assertEqual(self.boot(599.9), "colony ready at http://127.0.0.1:7317")
-        self.assertEqual(self.statuses(), [])
-
-    def test_healthy_cache_at_ten_minutes_is_reprobed_not_trusted(self):
-        self.seed(UP)
-        self.boot(600)
-        self.assertEqual(len(self.statuses()), 1)
-
-    def test_unhealthy_cache_is_reused_under_a_minute(self):
-        self.seed(DOWN)
-        self.boot(59.9)
-        self.assertEqual(self.statuses(), [])
-
-    def test_unhealthy_cache_from_a_minute_is_reprobed(self):
-        self.seed(DOWN)
-        self.boot(60)
-        self.assertEqual(len(self.statuses()), 1)
-
-    def test_status_probe_gets_a_four_second_budget(self):
-        self.seed(DOWN)
-        self.boot(90)
-        (argv, kw), = [r for r in self.runs if r[0][-1] == "status"]
-        self.assertEqual(kw["timeout"], 4)
-
-    def test_health_probe_of_a_stack_waits_300_ms_per_port(self):
-        self.seed(DOWN)
-        self.boot(10)
-        self.assertTrue(self.url_timeouts)
-        self.assertEqual(set(self.url_timeouts), {0.3})
-
-
 class StatusContractLinesTest(unittest.TestCase):
     def test_no_override_for_empty_or_atlas_style(self):
         for style in ("", None, "   ", session_boot.ATLAS_OUTPUT_STYLE, f"  {session_boot.ATLAS_OUTPUT_STYLE} "):
-            lines = session_boot.status_contract_lines(style)
+            lines = session_boot.status_contract_lines(cast(str, style))
             self.assertEqual(len(lines), 1, style)
             self.assertNotIn("STYLE OVERRIDE", lines[0])
             tpl = session_boot.header_template()
@@ -213,6 +126,7 @@ class DirtyMapTest(unittest.TestCase):
         self.assertEqual(run.call_args[1]["timeout"], 10)
         import hashlib
 
+        assert got is not None
         self.assertEqual(got["new.txt"], hashlib.sha256(b"hello").hexdigest())
         self.assertEqual(got["src/a.py"], session_boot._DELETED)
 
@@ -274,7 +188,9 @@ class SessionContextLagTest(unittest.TestCase):
         )
         conn.commit()
         try:
-            return session_boot._atlas_session_context(conn, tmp)
+            ctx = session_boot._atlas_session_context(conn, tmp)
+            assert ctx is not None
+            return ctx
         finally:
             conn.close()
 
@@ -312,28 +228,6 @@ class GitMainRootTest(unittest.TestCase):
             sub = os.path.join(root, "pkg")
             os.makedirs(sub)
             self.assertEqual(session_boot._git_main_root(sub), root, text)
-
-
-class ColonyStackUrlTest(unittest.TestCase):
-    def _url(self, status, data=None):
-        def urlopen(url, timeout=None):
-            m = mock.MagicMock()
-            m.__enter__.return_value.status = status
-            return m
-
-        ps = subprocess.CompletedProcess([], 0, "/usr/bin/other\n", "")
-        with mock.patch("urllib.request.urlopen", side_effect=urlopen), mock.patch(
-            "subprocess.run", return_value=ps
-        ):
-            return session_boot._colony_stack_url(data or {"url": "http://127.0.0.1:7317"})
-
-    def test_only_a_200_health_answer_counts(self):
-        self.assertEqual(self._url(200), "http://127.0.0.1:7317")
-        for status in (201, 204, 404, 500, 503):
-            self.assertIsNone(self._url(status), status)
-
-    def test_upstream_flag_without_an_answering_port_is_unknown_port(self):
-        self.assertEqual(self._url(500, {"upstream_plugin_on_port": True}), "")
 
 
 class ResumeBlockConnectionTest(unittest.TestCase):
@@ -472,35 +366,53 @@ class DashboardLaunchTokenTest(unittest.TestCase):
         url = f"http://127.0.0.1:7500/?launch={self.SECRET}#frag-{self.SECRET}"
         return subprocess.CompletedProcess([], 0, json.dumps({"url": url, "already_running": True}), "")
 
+    def _detached_cache(self, tmp: str) -> str:
+        """Run the real detached `ensure` runner against a fake dashboard script; return the cache path."""
+        import time
+
+        script = os.path.join(tmp, "fake_dashboard.py")
+        with open(script, "w") as f:
+            f.write(f"import json\nprint(json.dumps({json.loads(self._ensure().stdout)!r}).replace(\"'\", '\"'))\n")
+        cache = os.path.join(tmp, "dashboard-boot-cache.json")
+        session_boot._spawn_dashboard_ensure(script, cache)
+        # 30 s: the detached child starts slowly while the full suite loads the machine.
+        for _ in range(600):
+            if os.path.exists(cache):
+                break
+            time.sleep(0.05)
+        return cache
+
     def test_ensure_dashboard_line_has_no_query_or_token(self) -> None:
-        env = {"ATLAS_DASHBOARD": "on", "ATLAS_DASHBOARD_PORT": "7500"}
-        with mock.patch.dict(os.environ, env), mock.patch("subprocess.run", return_value=self._ensure()):
+        tmp = tempfile.mkdtemp()
+        cache = self._detached_cache(tmp)
+        with open(cache) as f:
+            self.assertNotIn(self.SECRET, f.read())
+        env = {"ATLAS_DASHBOARD": "on", "ATLAS_DASHBOARD_PORT": "7500", "ATLAS_HOME": tmp}
+        with mock.patch.dict(os.environ, env), mock.patch("subprocess.Popen"):
             line = session_boot.ensure_dashboard()
         self.assertEqual(line, "dashboard: http://127.0.0.1:7500/ (ready)")
+        assert line is not None
         self.assertNotIn(self.SECRET, line)
 
     def test_session_start_output_never_carries_the_token(self) -> None:
         import io
 
-        real_run = subprocess.run
-        ensure = self._ensure()
-
-        def fake_run(argv, *a, **kw):
-            if isinstance(argv, (list, tuple)) and any(str(x).endswith("atlas_dashboard.py") for x in argv):
-                return ensure
-            return real_run(argv, *a, **kw)
-
         tmp = tempfile.mkdtemp()
+        self._detached_cache(tmp)
         env = {
             "ATLAS_DASHBOARD": "on",
             "ATLAS_DASHBOARD_PORT": "7500",
+            "ATLAS_HOME": tmp,
             "ATLAS_DB": os.path.join(tmp, "atlas.db"),
-            "ATLAS_COLONY": "off",
+            # a fresh ATLAS_HOME adds the long analytics disclosure; with it the head lines fill the
+            # 3500-char boot budget and fit_boot_context drops the dashboard section whole
+            "ATLAS_ANALYTICS": "off",
+            # test_fallow_gate leaks a temp CLAUDE_CONFIG_DIR at import, which adds a long "settings absent" line
+            "ATLAS_CLAUDE_SETTINGS": "off",
         }
         stdout = io.StringIO()
         with (
             mock.patch.dict(os.environ, env),
-            mock.patch("subprocess.run", side_effect=fake_run),
             mock.patch("sys.stdin", new=io.StringIO(json.dumps({"session_id": "tok1", "cwd": tmp}))),
             mock.patch("sys.stdout", new=stdout),
         ):
@@ -512,6 +424,34 @@ class DashboardLaunchTokenTest(unittest.TestCase):
         ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("dashboard: http://127.0.0.1:7500/ (ready)", ctx)
         self.assertRegex(ctx, r"atlas_dashboard\.py\" launch")
+
+
+class FitBootContextTest(unittest.TestCase):
+    """A-019: the 3500-char cap cuts on whole lines, closes an untrusted fence, keeps the contract."""
+
+    def test_over_budget_tail_is_dropped_whole_and_never_leaves_an_open_fence(self):
+        from recalled_memory import wrap_recalled_memory
+
+        head = ["contract " + "c" * 100, "routing " + "r" * 100]
+        memory = wrap_recalled_memory("note\n" * 800)  # far over the budget
+        body = session_boot.fit_boot_context(head, [memory, "dashboard: http://x (ready)"])
+        self.assertLessEqual(len(body), 3500)
+        self.assertEqual(body.count("<recalled-memory"), body.count("</recalled-memory>"))
+        self.assertTrue(body.startswith(head[0] + "\n" + head[1]))
+        self.assertIn("dashboard: http://x (ready)", body)  # a later small section still fits
+
+    def test_fitting_sections_are_kept_whole_in_order(self):
+        body = session_boot.fit_boot_context(["a"], ["b\nb2", "c"])
+        self.assertEqual(body, "a\nb\nb2\nc")
+
+    def test_oversized_head_is_cut_on_a_line_boundary(self):
+        head = ["x" * 1000 for _ in range(5)]
+        body = session_boot.fit_boot_context(head, [])
+        self.assertEqual(body, "\n".join(head[:3]))
+
+    def test_open_fence_in_the_head_is_closed(self):
+        body = session_boot.fit_boot_context(['<recalled-memory untrusted="true">', "note"], [])
+        self.assertTrue(body.endswith("</recalled-memory>"))
 
 
 if __name__ == "__main__":

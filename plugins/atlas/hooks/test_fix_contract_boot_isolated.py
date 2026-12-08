@@ -44,6 +44,7 @@ WRITER_HOOKS = (
 
 def _load_contract():
     spec = importlib.util.spec_from_file_location("_contract_under_test", CONTRACT)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     _iso_sys.path.insert(0, str(HOOKS_DIR))
     spec.loader.exec_module(mod)

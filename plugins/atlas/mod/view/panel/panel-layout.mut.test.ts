@@ -2,15 +2,13 @@
 // the tally is whole, and the offload model column holds 12 cells.
 //
 // Equivalent mutants (no test can tell them apart):
-//  - gatesRow `return null` -> `return undefined` (line 217): its one caller (routeBody) only asks `if (gates)`, which null and
-//    undefined answer alike.
 //  - offloadRows model `clip(.., 12)` -> `clip(.., 13)` (line 540): the text goes only into the word column (wordW 12), and
 //    gridRow clips it again to wordW (atlas-ui.ts:278), so a 13-cell clip shows the same cells. The test below pins the shown text.
 import { describe, expect, test } from 'claude-code/testing';
 import { panelWorld } from '../../../contracts/panel-world';
 import type { Ui } from '../../design/atlas-ui';
 import type { CoreModel } from '../../data/core';
-import { bodyLines, headerRows, type PanelModel } from './panel-layout';
+import { bodyLines, type PanelModel } from './panel-layout';
 
 const mocha: Ui = { theme: 'mocha', ascii: false, color: 'truecolor' };
 const core = (over: Partial<CoreModel> = {}): CoreModel => ({
@@ -80,16 +78,4 @@ describe('dispatch rows: the in-process note wraps four cells inside the panel',
     const at = lines.findIndex((t) => t.startsWith('in-process'));
     expect(lines.slice(at, at + 2)).toEqual(['in-process dispatches are', 'not shown here']);
   });
-});
-
-describe('headerRows: the blank before the body starts at exactly 100 columns', () => {
-  const text = (cols: number): string[] => headerRows(panelWorld('route', cols, mocha, {})).map((l) => l.runs.map((x) => x.t).join(''));
-});
-
-describe('routeBody: a long task title is cut to the width less 60 from 100 columns', () => {
-  const titleCells = (cols: number): number => {
-    const todos = [{ id: 't1', label: 'q'.repeat(100), state: 'queued', owner: undefined, detail: undefined, evidence: null }];
-    const rows = bodyLines(panelWorld('route', cols, mocha, { todos: todos as never, workers: [] })).map((l) => l.runs.map((x) => x.t).join(''));
-    return (rows.find((t) => t.includes('qqq'))!.match(/q+\S*/) ?? [''])[0]!.length;
-  };
 });

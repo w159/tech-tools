@@ -146,7 +146,8 @@ describe("makeNavigate", () => {
 
   it("accepts a custom heading and still rejects unknown domains", async () => {
     const nav = makeNavigate(["one"] as const, getHandler, (d) => `About ${d}`);
-    assert.match((await nav("one")).content[0].type === "text" ? (await nav("one")).content[0].text : "", /^About one\n/);
+    const res = await nav("one");
+    assert.match(res.content[0].type === "text" ? res.content[0].text : "", /^About one\n/);
     assert.equal((await nav("zzz")).isError, true);
   });
 });

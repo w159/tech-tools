@@ -14,7 +14,7 @@ import { noteBilling, noteMeasure, resetPulse } from '../data/pulse';
 import { healthStripRows, STRIP_ROWS, stripWanted } from '../view/hud/strip-frame';
 import { loadHistory } from '../data/history';
 import { easedNow, type GaugeMoves, newRunClock, stepKind } from '../view/band/band-motion';
-import { hudAgents, hudListsAgents, hudRows, isAlive, isRunning, namedAgents, resetFirstDone, segmentOf } from '../view/hud/hud';
+import { hudAgents, hudLingerEnd, hudListsAgents, hudRows, isAlive, isRunning, namedAgents, resetFirstDone, segmentOf } from '../view/hud/hud';
 import { rowOf, type Segment } from '../design/runs';
 import { forgetEnded, liveWorkers, queuedMembers, resetWorkerFacts, withOwnerStates, workerStates } from '../data/live';
 import { sidebarTree } from '../view/panel/pane/sidebar';
@@ -43,8 +43,21 @@ import { atlasSlot, bandHandlers, effectiveRows, healthInOf, publishHudState, re
 import { armFrameLoop, armTick, easeTick, ensureFrameLoop, heldFinal, heldWork, hostTurnRunning, isWorkingNow, motionTick, originOf, runBandModel, STOP_SETTLE_MS, syncHistory, verdictFast, wakeLoops } from './frame';
 import { resetReads } from '../data/readinfo';
 
+// Declared here, not imported: Claude Code's mod loader only accepts atoms declared in the file that uses them.
+// fallow-ignore-next-line code-duplication -- the loader rejects imported atoms, so each host file must declare its own copy
+const paneOpenedState = atom({ plugin: 'atlas', key: 'paneOpened' } as const, false); // set once the pane has been opened
+const recipientState = atom({ plugin: 'atlas', key: 'sidebarRecipient' } as const, null);
+const expandedState = atom({ plugin: 'atlas', key: 'sidebarExpanded' } as const, null);
+const draftState = atom({ plugin: 'atlas', key: 'sidebarDraft' } as const, '');
+const flipState = atom({ plugin: 'atlas', key: 'sidebarFlips' } as unknown as { readonly plugin: 'atlas'; readonly key: 'sidebarDraft' }, '');
+const spinnerTickState = atom({ plugin: 'atlas', key: 'spinnerTick' } as const, 0); // written by restyle's ticker; renders only read it
+
 /** Epoch ms the above-prompt slot last grew (slot.ts SLOT_FALL_HOLD_MS): kept beside `S.slotHeld`, which a reset zeroes. */
 let slotRiseAt = 0;
+/** The one repaint armed for the earliest linger end (hud.ts hudLingerEnd) and the end it was armed for: a box at rest clears on time, not at the next poll (A-029). */
+let lingerTimer: { cancel(): void } | null = null;
+let lingerAt = 0;
+const cancelLinger = (): void => { lingerTimer?.cancel(); lingerTimer = null; lingerAt = 0; };
 
 const isModOn = atom({ plugin: 'atlas', key: 'isModOn' } as const, true); // ATLAS_MOD kill switch, set at session.start
 const isInteractive = atom({ plugin: 'atlas', key: 'isInteractive' } as const, false);
@@ -53,15 +66,9 @@ const usageState = atom({ plugin: 'atlas', key: 'usage' } as const, { tokens: nu
 const taskAgentsState = atom({ plugin: 'atlas', key: 'taskAgents' } as const, []);
 
 const headerPhaseState = atom({ plugin: 'atlas', key: 'headerPhase' } as const, null);
-const paneOpenedState = atom({ plugin: 'atlas', key: 'paneOpened' } as const, false); // herdrTick stays idle until the pane has been opened
 
-const recipientState = atom({ plugin: 'atlas', key: 'sidebarRecipient' } as const, null);
-const expandedState = atom({ plugin: 'atlas', key: 'sidebarExpanded' } as const, null);
-const draftState = atom({ plugin: 'atlas', key: 'sidebarDraft' } as const, '');
 
-const flipState = atom({ plugin: 'atlas', key: 'sidebarFlips' } as unknown as { readonly plugin: 'atlas'; readonly key: 'sidebarDraft' }, '');
 
-const spinnerTickState = atom({ plugin: 'atlas', key: 'spinnerTick' } as const, 0); // written by restyle's ticker; renders only read it
 const gaugeState = atom({ plugin: 'atlas', key: 'bandGauges' } as const, null as GaugeMoves | null); // the band gauges' glide, retargeted by the tick when a figure moves
 const easeTickState = atom({ plugin: 'atlas', key: 'easeTick' } as const, 0); // bumped by the ease timer so the band redraws each frame of a glide
 
@@ -147,7 +154,7 @@ async function boot($: EngineInterface, cwd: string, interactive: boolean): Prom
 				await $.command.register({ name: 'atlas-core', description: 'Show the Atlas core: contract, verdicts, offload, routes' });
 				await $.command.register({ name: 'atlas-todo', description: 'Add a todo to the board', argumentHint: '<text>' });
 			}
-			watch($); // the poll, herdr, mux and gates timers: rest.ts cancels them at rest and every event wakes them (also after a /clear: session.end stopped them)
+			watch($); // the poll, mux and gates timers: rest.ts cancels them at rest and every event wakes them (also after a /clear: session.end stopped them)
 			void runGates($);
 			void coreTick($);
 			// The frame loop: the spinner and the run clock beat on their own `$.clock.every`, never behind a store update (an idle session writes nothing; see frameBeat).
@@ -376,7 +383,17 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const core = await read($, coreState);
 		const agentsAlive = [...agents, ...namedAgents(hudIn.todos, agents)].some(isAlive);
 		const healthIn = await healthInOf($, clockNow);
-		const bandIn = (hudRowsDrawn: Segment[][], maxRows: number | undefined): BandModel => ({ ...runBandModel({ snapshot, live, gates, core, agentsAlive, isWorking: e.props.isWorking, clockNow, look, health: healthIn }), columns, tick: frame, workersInHud: hudListsAgents(hudRowsDrawn), eased, maxRows, motion: motionCtx });
+		const buildBand = (hudRowsDrawn: Segment[][], maxRows: number | undefined): BandModel => ({ ...runBandModel({ snapshot, live, gates, core, agentsAlive, isWorking: e.props.isWorking, clockNow, look, health: healthIn }), columns, tick: frame, workersInHud: hudListsAgents(hudRowsDrawn), eased, maxRows, motion: motionCtx });
+		// A-085: the no-HUD band (`rows` empty) is asked for again and again a render (blocked note, health, composeSlot's kind probes); build it once per maxRows. The band reads the blocked debounce
+		// state (S.blockedAllow, S.heldKind) the two steps below rewrite, so only the asks after `settled` share a model. Callers copy it before changing it.
+		const bare = new Map<number | undefined, BandModel>();
+		let settled = false;
+		const bandIn = (hudRowsDrawn: Segment[][], maxRows: number | undefined): BandModel => {
+			if (!settled || hudRowsDrawn.length > 0) return buildBand(hudRowsDrawn, maxRows);
+			let model = bare.get(maxRows);
+			if (!model) bare.set(maxRows, (model = buildBand(hudRowsDrawn, maxRows)));
+			return model;
+		};
 		// The blocked debounce: ask the band what it computes with nothing held back, then tell it whether it may read blocked.
 		const probe = bandKindOf({ ...bandIn([], 1), blockedConfirmed: true }) === 'blocked';
 		const step = stepBlocked(S.blockedStreak, probe, turnOn, S.stopRefused || gateTally(withCoreTally(gates, core)).stop?.blocked === true);
@@ -387,6 +404,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		S.kindHold = kStep.hold;
 		S.heldKind = kStep.shown !== 'idle' ? kStep.shown : null;
 		S.shownKind = kStep.shown;
+		settled = true;
 		// State 38: the run card and the band flip on the same render, on the band's final clock.
 		const finalNow = S.runClock.startMs === null && kStep.shown === 'done' ? heldFinal() ?? null : null;
 		noteRunFinal(finalNow); // truth 39: the run card is placed on the next beat, never inside this render, so it cannot land a frame before the band that reads done
@@ -400,6 +418,21 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const stripOn = health !== undefined && e.props.maxRows !== undefined && budget >= STRIP_ROWS + 2 && stripWanted({ cols: columns, kind: S.shownKind, panel: healthIn.panel === true, open: healthIn.open === true });
 		const plan = composeSlot({ budget: stripOn ? budget - STRIP_ROWS : budget, hasSlot: e.props.maxRows !== undefined, hudOn, runOn, columns, hudIn, hudView: { ...hudView, ...(healthLn ? { healthLine: healthLn } : {}) }, ...(healthCard ? { healthCard } : {}), running, agentsListed, orchestrated: snapshot.phaseSource === 'header' || hudIn.todos.length > 0 || agents.length > 0, now: snapshot.now, bandIn, held: S.slotHeld, riseAt: slotRiseAt });
 		S.slotHeld = plan.held;
+		// A-029: nothing else repaints a quiet box when its finished rows pass LINGER_MS, so arm one repaint for the earliest end (re-armed by the render that follows it).
+		const lingerEnd = hudOn ? hudLingerEnd(hudIn, { now: snapshot.now, clock: clockNow }) : undefined;
+		if (lingerEnd !== lingerAt) {
+			lingerTimer?.cancel();
+			lingerTimer = null;
+			lingerAt = lingerEnd ?? 0;
+			if (lingerEnd !== undefined) {
+				const timer = $.clock.every(Math.max(1, lingerEnd - Math.max(clockNow, snapshot.now)), () => {
+					timer.cancel();
+					if (lingerTimer === timer) { lingerTimer = null; lingerAt = 0; }
+					void update($, easeTickState, (n) => n + 1).catch(() => undefined);
+				});
+				lingerTimer = timer;
+			}
+		}
 		slotRiseAt = plan.riseAt;
 		const hud = plan.hud;
 		const wanted = hudOn ? hudRows(hudIn, { ...hudView, maxRows: 1_000 }).length : 0;
@@ -500,6 +533,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		S.idleFlipped = true;
 		S.easeTimer?.cancel();
 		S.easeTimer = null;
+		cancelLinger();
 		if (e.reason !== 'clear') stopWatch(); // a /clear boots again at once and keeps the timers
 		return next(e);
 	});

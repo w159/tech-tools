@@ -144,6 +144,7 @@ class AskTests(unittest.TestCase):
         with StubDecisionServer(lambda body: {k: noul(0.5) for k in body["questions"]}) as srv:
             with _env(srv.url):
                 answers = prompt_decision.ask("state text", qs, 2.0)
+        assert answers is not None
         self.assertEqual(set(answers), {"a", "b"})
         self.assertEqual(len(srv.requests), 1)
         self.assertEqual(srv.requests[0]["state"], "state text")
@@ -302,6 +303,7 @@ class ProxyAndMalformedTests(unittest.TestCase):
                 answers = prompt_decision.ask("secret prompt", {"a": {"type": "noul"}}, 2.0)
         self.assertEqual(proxy.accepted, 0, "the proxy listener must receive nothing")
         self.assertEqual(len(srv.requests), 1, "the stub endpoint must receive the call")
+        assert answers is not None
         self.assertEqual(set(answers), {"a"})
 
     def test_ask_never_raises_on_malformed_http(self):
@@ -401,6 +403,7 @@ class OllamaProtocolTests(unittest.TestCase):
             os.environ.pop("ATLAS_DECISION_MODEL", None)
             routed = prompt_decision.route_choice("fix the crash in a.py")
             answers = prompt_decision.prompt_answers("fix the crash in a.py")
+        assert answers is not None
         self.assertEqual(routed["task_class"], "fix")
         self.assertEqual(answers["task_class"]["choice"], "fix")
         self.assertEqual(len(srv.requests), 1, "one /api/chat round trip, cached for the second call")
@@ -488,7 +491,7 @@ class OllamaProtocolTests(unittest.TestCase):
         self.assertEqual(srv.requests[0]["model"], "nimble")
 
     def test_auto_falls_back_to_systemone_when_tags_is_not_ollama(self):
-        # the TypeSafe-style stub answers GET with 501: not Ollama
+        # the systemone-style stub answers GET with 501: not Ollama
         with StubDecisionServer(lambda b: {"q": noul(0.4)}) as srv, _env(srv.url):
             os.environ.pop("ATLAS_DECISION_PROTOCOL", None)
             answers = prompt_decision.ask("s", {"q": {"type": "noul", "instructions": "x"}})
@@ -513,6 +516,19 @@ class OllamaProtocolTests(unittest.TestCase):
         with _env("http://127.0.0.1:%d" % free_port()) as _:
             self.assertIsNone(prompt_decision.ask("s", {"q": {"type": "noul", "instructions": "x"}}))
             self.assertTrue(prompt_decision._neg_active(os.environ["ATLAS_DECISION_URL"]))
+
+
+class ScopeClassesCacheTests(unittest.TestCase):
+    def test_matrix_is_read_once_per_path(self):
+        prompt_decision._MATRIX_CLASSES.clear()
+        real_open = open
+        with mock.patch("builtins.open", side_effect=real_open) as spy:
+            first = prompt_decision.scope_classes()
+            second = prompt_decision.scope_classes()
+        reads = [c for c in spy.call_args_list if str(c.args[0]) == prompt_decision._MATRIX_PATH]
+        self.assertTrue(first)
+        self.assertEqual(first, second)
+        self.assertEqual(len(reads), 1)
 
 
 class StateIsolationTests(unittest.TestCase):

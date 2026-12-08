@@ -16,6 +16,7 @@ import * as nodePath from "node:path";
 
 import type { ChannelOpenInfo, WidgetUi } from "./channel-view";
 import { ATLAS_AGENT_TARGETABLE } from "./atlas-agents";
+import { knobOff } from "./knobs";
 import { type ChannelRunner, reviseForChannel } from "./channels";
 import { recordFault, taskItems } from "./hook-bridge";
 import { pluginRoot } from "./plugin-path";
@@ -103,7 +104,7 @@ export function reviseTaskInput(input: Record<string, unknown>, schema: Record<s
 }
 
 function schemaEnabled(event: { toolName: string }, deps: WorkerReportDeps): boolean {
-	return (deps.env ?? process.env).ATLAS_WORKER_SCHEMA !== "off" && event.toolName === "task";
+	return !knobOff("ATLAS_WORKER_SCHEMA", deps.env ?? process.env) && event.toolName === "task";
 }
 
 function reviseForEvent(event: { toolName: string; input: unknown }, deps: WorkerReportDeps): Record<string, unknown> | undefined {

@@ -82,8 +82,8 @@ class WrappedPredicateTest(unittest.TestCase):
                 self.assertFalse(_exempt(c), c)
 
 
-class WrappedGateTest(unittest.TestCase):
-    """Through _pre_tool_use, the entry point the hook calls."""
+class _GateCase(unittest.TestCase):
+    """Shared fixture: a hard-tripwire run wired through _pre_tool_use."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -116,6 +116,10 @@ class WrappedGateTest(unittest.TestCase):
             )
         return buf.getvalue()
 
+
+class WrappedGateTest(_GateCase):
+    """Through _pre_tool_use, the entry point the hook calls."""
+
     def test_exempt_forms_not_denied(self):
         for c in EXEMPT:
             with self.subTest(c=c):
@@ -127,12 +131,7 @@ class WrappedGateTest(unittest.TestCase):
                 self.assertIn("deny", self._gate("Bash", {"command": c}))
 
 
-class RouteTextTest(unittest.TestCase):
-    def setUp(self):
-        WrappedGateTest.setUp(self)
-
-    _gate = WrappedGateTest._gate
-
+class RouteTextTest(_GateCase):
     def _texts(self):
         return [
             self._gate("Bash", {"command": "touch a.txt"}),

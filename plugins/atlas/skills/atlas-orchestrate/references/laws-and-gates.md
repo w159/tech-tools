@@ -8,7 +8,7 @@ Laws, decision gate, visible plan, steering
 
 - [The laws (procedural - each has a threshold and a counter)](#the-laws-procedural---each-has-a-threshold-and-a-counter)
 - [The decision gate (mechanical - run this FIRST, every task)](#the-decision-gate-mechanical---run-this-first-every-task)
-- [The visible plan (TodoWrite is not optional)](#the-visible-plan-todowrite-is-not-optional)
+- [The visible plan (TodoWrite, or the LEDGER fallback)](#the-visible-plan-todowrite-or-the-ledger-fallback)
 - [Steering mid-run: classify, then act](#steering-mid-run-classify-then-act)
 - [Completion gate: contract-visibility conditions (n) status header, (o) phased todo, (p) colony channel, (s) team gate](#completion-gate-contract-visibility-conditions-n-status-header-o-phased-todo-p-colony-channel-s-team-gate)
 - [Team waits and brief size](#team-waits-and-brief-size)
@@ -51,11 +51,14 @@ If ALL are no (a single trivial single-surface change): inline is allowed, but t
 first investigative read still goes to `atlas:explorer` if it would exceed a glance.
 
 
-## The visible plan (TodoWrite is not optional)
+## The visible plan (TodoWrite, or the LEDGER fallback)
 
 The user cannot read your context. `TodoWrite` is the one surface that shows them
 what is done and what is left, and it is also *your* backstop against finishing
-with a stage silently dropped.
+with a stage silently dropped. The plan is required; the tool may be deferred or
+absent. Load it with `ToolSearch("select:TodoWrite")` first. If it stays absent, carry
+the count on the status header and a `LEDGER | n/m | now: ... | left: ...` line (the
+output style has the format).
 
 - **Create it at plan time.** The moment the stage map exists (loop step 1), write
   one todo per stage, in dependency order, phrased as the deliverable ("auth
@@ -88,7 +91,7 @@ a decision, and decisions go to `AskUserQuestion` - not to a guess. If it is den
 
 ## Completion gate: contract-visibility conditions (n) status header, (o) phased todo, (p) colony channel, (s) team gate
 
-The `completion_gate.py` Stop hook (full list in `references/hooks-automation.md`) also checks four conditions on how the run is presented. Each applies to orchestrating sessions only, and fails open. (o), (p) and (s) block at most once per session; (n) re-blocks every header-less Stop, under the usual loop cap:
+The `completion_gate.py` Stop hook (full list in `references/hooks-automation.md`) also checks five conditions on how the run is presented. Each applies to orchestrating sessions only, and fails open. (o), (p) and (s) block at most once per session; (n) re-blocks every header-less Stop, under the usual loop cap:
 
 - **(n) Status header.** The final reply starts, on its first non-empty line, with the header matching `headerFirstLinePattern` in `contracts/operating-contract.json` (template `**ATLAS** | <glyph> <phase> | <state>`; plain `ATLAS |` still passes). The header line is the first line, after splitting on newline only, that is non-empty once ASCII whitespace (space, tab, CR, VT, FF) is stripped; a reply whose header sits behind U+2028, NEL, BOM, NBSP or FS fails the gate and draws no chip. The phases come from one table in `operating-contract.json` (`phases`: id, glyph, label, tone, single-cell glyph); each phase has its own tone in the mod. One plain sentence follows the header. Kill switch `ATLAS_GATE_HEADER=off`.
 - **(o) Phased todo.** When this run shipped non-docs code, the session's todo/board items cover every phase in `requiredTodoPhasesWhenCodeShipped` (`implement`, `verify`); an item's phase is its `phase` field or a `[<phase>] ` content prefix. Kill switch `ATLAS_GATE_PHASES=off`.

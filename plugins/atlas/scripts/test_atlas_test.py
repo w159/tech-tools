@@ -51,10 +51,6 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(len(r.js), 1)
         self.assertIn("bun test omp/advisor", r.js[0])
 
-    def test_package_with_test_script_uses_it(self):
-        r = sel("plugins/atlas/colony/herdr-web-ui/server/prompt.ts")
-        self.assertEqual(r.js, ["cd plugins/atlas/colony/herdr-web-ui && npm test"])
-
     def test_docs_and_markdown_select_nothing(self):
         r = sel("docs/architecture/x.md", "README.md", "plugins/atlas/skills/a/SKILL.md")
         self.assertEqual(r.files, {"hooks": [], "scripts": []})
@@ -86,7 +82,7 @@ class PickPythonTest(unittest.TestCase):
         def probe(c):
             probed.append(c)
             return "9.0" if c in have else None
-        got = atlas_test.pick_python(probe, env or {}, root, "/p/exe", which)
+        got = atlas_test.pick_python(probe, env or {}, Path(root), "/p/exe", which)
         return got, probed, root
 
     def test_env_first_then_venv_then_exe_then_path(self):
@@ -94,6 +90,7 @@ class PickPythonTest(unittest.TestCase):
         self.assertEqual(got, ("/p/python3.14", "9.0"))
         self.assertEqual(probed, [f"{root}/.venv/bin/python", "/p/exe", "/p/python3", "/p/python3.14"])
         got, probed, _ = self.pick({"/e", "/p/exe"}, env={"ATLAS_TEST_PYTHON": "/e"})
+        assert got is not None
         self.assertEqual((got[0], probed), ("/e", ["/e"]))
 
     def test_missing_venv_is_skipped_without_probe(self):

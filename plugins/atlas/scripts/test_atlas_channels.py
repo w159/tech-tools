@@ -308,7 +308,7 @@ class ChannelModel(unittest.TestCase):
         self.assertIn("all hands", self.drain("L"))
 
         # the lead sees subagent replies addressed to `lead`
-        todo.note(self.root, "B", "report: slice B finished", to="lead")
+        todo.note(self.root, "B", "report: slice B finished", to="lead", kind="report")
         self.assertIn("slice B finished", self.drain("L", aliases=("lead",)))
 
         # a non-member never sees channel traffic
@@ -457,13 +457,12 @@ class ChannelModel(unittest.TestCase):
         self.assertEqual([m["name"] for m in members].count("W1"), 1)
         self.assertEqual([m["parent"] for m in members if m["name"] == "W1"], ["L"])
 
-    def test_register_member_falls_back_when_the_lead_channel_is_reaped_mid_join(self):
+    def test_register_member_falls_back_when_the_lead_channel_was_reaped(self):
         chan = todo.open_lead_channel(self.root, "L", ["A"])["name"]
         import atlas_faults
 
-        with mock.patch.object(todo, "join", side_effect=KeyError(chan)), mock.patch.object(
-            atlas_faults, "record"
-        ) as rec:
+        todo._reg_update(self.root, lambda reg: reg["channels"].pop(chan))
+        with mock.patch.object(atlas_faults, "record") as rec:
             got = todo.register_member(self.root, "W1", chan)
         self.assertEqual(got, f"{self.main}/lead")  # opened, not the dead name
         self.assertNotEqual(got, chan)
@@ -521,17 +520,17 @@ class ChannelModel(unittest.TestCase):
         worker_inbox._write_cursor(
             worker_inbox.cursor_path(self.root, "lead-aaaaaa"), 0.0, 0
         )
-        todo.note(self.root, "W", "member report", to="lead-aaaaaa", channel=chan)
+        todo.note(self.root, "W", "member report", to="lead-aaaaaa", channel=chan, kind="report")
         todo.note(self.root, "stranger", "forged", to="lead-aaaaaa", channel=chan)
         todo.note(self.root, "stranger", "in main", to="lead-aaaaaa", channel=self.main)
         todo.note(self.root, "stranger", "no channel", to="lead-aaaaaa", channel="")
         todo.note(
-            self.root, "human", "human in main", to="lead-aaaaaa", channel=self.main
+            self.root, "human", "human in main", to="lead-aaaaaa", channel=self.main, kind="report"
         )
         todo.note(self.root, "stranger", "forged alias", to="lead", channel=chan)
-        todo.note(self.root, "human", "from dashboard", to="lead-aaaaaa", channel=chan)
+        todo.note(self.root, "human", "from dashboard", to="lead-aaaaaa", channel=chan, kind="report")
         todo.leave(self.root, chan, "W")
-        todo.note(self.root, "W", "late report", to="lead-aaaaaa", channel=chan)
+        todo.note(self.root, "W", "late report", to="lead-aaaaaa", channel=chan, kind="report")
         got = self.drain("lead-aaaaaa", aliases=("lead",))
         self.assertIn("member report", got)
         self.assertIn("from dashboard", got)

@@ -31,6 +31,7 @@ Stdlib only; every function fails safe (None / False) on error.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -74,7 +75,45 @@ _RUNNERS = (
     ("make", "test"),
     ("npx", "vitest", "run"),
     ("npx", "jest"),
+    # the repo's own fast gate (CLAUDE.md: scripts/gate.sh runs the fast test set)
+    ("bash", "scripts/gate.sh"),
+    ("bash", "./scripts/gate.sh"),
+    ("scripts/gate.sh",),
+    ("./scripts/gate.sh",),
 )
+# A run that proves nothing: it lists or prints help or passes with no tests. Never a re-run or a proof.
+_INELIGIBLE_FLAGS = frozenset({"--collect-only", "--co", "--help", "-h", "--passWithNoTests"})
+# Every tool whose call can carry a shell command the session ran: Bash plus the context-mode and lean-ctx
+# shell tools (what completion_gate_core accepts as a test run). One set, so no caller counts only Bash.
+SHELL_TOOLS = frozenset({
+    "Bash",
+    "mcp__plugin_context-mode_context-mode__ctx_execute",
+    "mcp__plugin_context-mode_context-mode__ctx_batch_execute",
+    "mcp__plugin_context-mode_context-mode__ctx_execute_file",
+    "mcp__lean-ctx__ctx_shell",
+})
+
+
+def shell_commands(name: str, inp) -> list:
+    """The shell command strings one tool_use of a SHELL_TOOLS tool carries: Bash/ctx_shell `command`;
+    ctx_execute(_file) `code` when its language is shell (or unset); ctx_batch_execute each `commands`
+    entry (a string, or a dict with `command`). Anything else gives []."""
+    if name not in SHELL_TOOLS or not isinstance(inp, dict):
+        return []
+    if name.endswith("ctx_batch_execute"):
+        out = []
+        for entry in inp.get("commands") or []:
+            cmd = entry.get("command") if isinstance(entry, dict) else entry
+            if isinstance(cmd, str) and cmd.strip():
+                out.append(cmd)
+        return out
+    if name.endswith(("ctx_execute", "ctx_execute_file")):
+        if str(inp.get("language") or "shell").lower() not in ("shell", "sh", "bash", "zsh"):
+            return []
+        code = inp.get("code")
+        return [code] if isinstance(code, str) and code.strip() else []
+    cmd = inp.get("command")
+    return [cmd] if isinstance(cmd, str) and cmd.strip() else []
 _TRAILERS = re.compile(r"(?:\s+2>&1)?(?:\s*\|\s*(?:tail|head)\s+-n?\s*\d+)?\s*;?\s*$")
 _CD = re.compile(r"^\s*cd\s+(\S+)\s*&&\s*")
 _META = re.compile(r"[;&|<>`$(){}\\\n!*?]")
@@ -176,6 +215,8 @@ def normalize(command: str, root: Path, ran: bool = False) -> tuple[list, Path] 
     try:
         argv = shlex.split(cmd)
     except ValueError:
+        return None
+    if _INELIGIBLE_FLAGS.intersection(argv):
         return None
     for prefix in _RUNNERS:
         if tuple(argv[: len(prefix)]) == prefix:
@@ -299,15 +340,15 @@ def _executed_bash_cwd(transcript_path: str, started: float | None) -> list:
                 for block in ((rec.get("message") or {}).get("content")) or []:
                     if not isinstance(block, dict):
                         continue
-                    if block.get("type") == "tool_use" and block.get("name") == "Bash" and block.get("id"):
+                    if block.get("type") == "tool_use" and block.get("name") in SHELL_TOOLS and block.get("id"):
                         if started is not None:
                             when = _epoch(rec.get("timestamp"))
                             if when is None or when < started:
                                 continue
-                        calls[block["id"]] = (
-                            str((block.get("input") or {}).get("command") or ""),
-                            str(rec.get("cwd") or ""),
-                        )
+                        cmds = shell_commands(block["name"], block.get("input"))
+                        if not cmds:
+                            continue
+                        calls[block["id"]] = [(c, str(rec.get("cwd") or "")) for c in cmds]
                         order.append(block["id"])
                     elif block.get("type") == "tool_result" and block.get("tool_use_id"):
                         text = _result_text(block)
@@ -316,7 +357,7 @@ def _executed_bash_cwd(transcript_path: str, started: float | None) -> list:
                         results[block["tool_use_id"]] = text
     except OSError:
         return []
-    return [(calls[i][0], results[i], calls[i][1]) for i in order if i in results]
+    return [(c, results[i], cwd) for i in order if i in results for c, cwd in calls[i]]
 
 
 def executed_bash(transcript_path: str, started: float | None) -> list:
@@ -328,11 +369,46 @@ def last_test_command(transcript_path: str, started: float | None, root: Path) -
     """The last main-thread Bash command of this run that `normalize` accepts AND that the session really
     executed (it has a tool_result, not a denial), read from the transcript."""
     last = None
-    for command, _ in executed_bash(transcript_path, started):
+    for command, _, cwd in _executed_bash_cwd(transcript_path, started):
         part = runnable_part(command, root, ran=True)
+        if part is None:
+            continue
+        part = _anchor_cwd(part, cwd, root)
         if part is not None:
             last = part
     return last
+
+
+def _anchor_cwd(part: str, cwd: str, root: Path) -> str | None:
+    """`part` rewritten so `normalize` runs it where the session ran it: the recorded cwd, when it is a
+    directory inside `root`, becomes a leading `cd <rel> &&` (a relative `cd` in `part` is resolved against
+    that cwd). No recorded cwd or cwd == root leaves `part` alone. A cwd outside the repo, or one a `cd`
+    cannot spell (whitespace, shell metacharacters), gives None: no re-run, never a run at the root."""
+    if not cwd:
+        return part
+    try:
+        rroot = Path(root).resolve()
+        here = Path(cwd).resolve()
+        rel = here.relative_to(rroot)
+    except (ValueError, OSError):
+        return None
+    if not rel.parts:
+        return part
+    m = _CD.match(part)
+    if m:
+        target = Path(m.group(1).strip("'\""))
+        if target.is_absolute():
+            return part
+        rel = (here / target).resolve()
+        try:
+            rel = rel.relative_to(rroot)
+        except ValueError:
+            return None
+        part = part[m.end():]
+    spelled = rel.as_posix() or "."
+    if re.search(r"\s|[;&|<>`$(){}\\!*?'\"]", spelled):
+        return None
+    return f"cd {spelled} && {part}"
 
 
 def _imports_pytest(interp: str, cwd: Path, env: dict, budget: float) -> bool:
@@ -369,6 +445,20 @@ def _pytest_interpreter(argv: list, cwd: Path, root: Path, env: dict, deadline: 
     return None
 
 
+def _run_argv(argv, cwd, env, deadline: float, limit: float) -> tuple:
+    """(exit, output, inconclusive) of one run; a timeout or a missing binary gives no verdict on the code."""
+    try:
+        proc = subprocess.run(
+            argv, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, capture_output=True,
+            text=True, timeout=max(1.0, deadline - time.time()),
+        )
+        return proc.returncode, (proc.stdout or "") + (proc.stderr or ""), False
+    except subprocess.TimeoutExpired:
+        return 124, f"timed out after {limit:.0f}s", True
+    except OSError as exc:
+        return 127, str(exc), True
+
+
 def rerun(command: str, root: Path, ran: bool = False) -> dict | None:
     """Run the normalized command; {command, argv, cwd, exit, tail, seconds, inconclusive} or None when not
     allowlisted. `inconclusive` is True for a timeout, a runner that is not installed, or no interpreter
@@ -391,23 +481,11 @@ def rerun(command: str, root: Path, ran: bool = False) -> dict | None:
             code, out, inconclusive = (
                 127, "no interpreter can import pytest (hook PATH python and project .venv checked)", True,
             )
-            argv_run = None
         else:
             argv = [interp] + argv[1:]
-            argv_run = argv
+            code, out, inconclusive = _run_argv(argv, cwd, env, deadline, limit)
     else:
-        argv_run = argv
-    if argv_run is not None:
-        try:
-            proc = subprocess.run(
-                argv_run, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, capture_output=True,
-                text=True, timeout=max(1.0, deadline - time.time()),
-            )
-            code, out = proc.returncode, (proc.stdout or "") + (proc.stderr or "")
-        except subprocess.TimeoutExpired:
-            code, out, inconclusive = 124, f"timed out after {limit:.0f}s", True
-        except OSError as exc:
-            code, out, inconclusive = 127, str(exc), True
+        code, out, inconclusive = _run_argv(argv, cwd, env, deadline, limit)
     if code in (4, 5) and any(os.path.basename(a) in ("pytest", "unittest") for a in argv[:4]):
         # pytest usage error / nothing collected (e.g. `-k` matched nothing; unittest exits 5 on 3.12+
         # for "NO TESTS RAN"): no verdict on the code
@@ -457,6 +535,60 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+@contextlib.contextmanager
+def _findings_lock(path: Path):
+    """atlas_finding's `_file_lock` on the ledger (bounded wait). If the lock helper cannot be imported or
+    taken, write unlocked rather than lose the proof: the gate must not hang or crash at Stop."""
+    try:
+        scripts = str(Path(__file__).resolve().parent.parent / "scripts")
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        from atlas_memory import _file_lock
+
+        lock = _file_lock(path, timeout=10.0)
+        lock.__enter__()
+    except Exception:
+        yield
+        return
+    try:
+        yield
+    finally:
+        lock.__exit__(None, None, None)
+
+
+def _upsert_row(findings_path: Path, root: Path, session: str, sid6: str, at: float, ev: Path, result: dict):
+    """Add this session's gate-rerun row, or refresh it in place: one row per session, not one per Stop."""
+    try:
+        data = json.loads(findings_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = []
+    items = data if isinstance(data, list) else (data.get("findings") if isinstance(data, dict) else None)
+    if not isinstance(items, list):
+        items = []
+    row = {
+        "id": f"gate-rerun-{sid6}-{int(at)}",
+        "surface": "test",
+        "category": "verification",
+        "severity": "info",
+        "title": f"completion gate re-ran `{result['command']}`: exit 0",
+        "evidence": [str(ev.relative_to(root))],
+        "status": "verified",
+        "verified_at": _now_iso(),
+        "verified_by": "completion-gate",
+        "session": session,
+    }
+    for i, old in enumerate(items):
+        if isinstance(old, dict) and old.get("verified_by") == "completion-gate" and old.get("session") == session:
+            items[i] = row
+            break
+    else:
+        items.append(row)
+    payload = items if isinstance(data, list) or not isinstance(data, dict) else {**data, "findings": items}
+    tmp = findings_path.with_name(f".{findings_path.name}.tmp{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, findings_path)
+
+
 def write_proof(root: Path, session: str, result: dict) -> dict:
     """Persist a green re-run: evidence file, verified findings row, gate-proof.json. Returns the proof."""
     root = Path(root)
@@ -473,30 +605,9 @@ def write_proof(root: Path, session: str, result: dict) -> dict:
     )
     findings_path = root / FINDINGS_REL
     findings_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        data = json.loads(findings_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = []
-    items = data if isinstance(data, list) else (data.get("findings") if isinstance(data, dict) else None)
-    if not isinstance(items, list):
-        items = []
-    items.append(
-        {
-            "id": f"gate-rerun-{sid6}-{int(at)}",
-            "surface": "test",
-            "category": "verification",
-            "severity": "info",
-            "title": f"completion gate re-ran `{result['command']}`: exit 0",
-            "evidence": [str(ev.relative_to(root))],
-            "status": "verified",
-            "verified_at": _now_iso(),
-            "verified_by": "completion-gate",
-        }
-    )
-    payload = items if isinstance(data, list) or not isinstance(data, dict) else {**data, "findings": items}
-    tmp = findings_path.with_name(f".{findings_path.name}.tmp{os.getpid()}")
-    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, findings_path)
+    # Same lock atlas_finding.py takes, so a concurrent stamp is not lost to this read-modify-write.
+    with _findings_lock(findings_path):
+        _upsert_row(findings_path, root, session, sid6, at, ev, result)
     proof = {
         "session": session,
         "at": at,
@@ -528,7 +639,7 @@ def _is_docs(p: str, root: Path) -> bool:
         rel = _abs(str(p), root).resolve().relative_to(Path(root).resolve())
     except (ValueError, OSError):
         return False
-    return (rel.parts and rel.parts[0] in _DOCS_DIRS) or rel.suffix.lower() in _DOCS_EXTS
+    return (bool(rel.parts) and rel.parts[0] in _DOCS_DIRS) or rel.suffix.lower() in _DOCS_EXTS
 
 
 def _stale(at: float, root: Path, run_paths) -> bool:
@@ -554,8 +665,11 @@ def valid_proof(root: Path, session: str, started: float | None, run_paths=()) -
         return None
     if not isinstance(proof, dict) or proof.get("session") != session or proof.get("exit") != 0:
         return None
+    at_raw = proof.get("at")
+    if at_raw is None:
+        return None
     try:
-        at = float(proof.get("at"))
+        at = float(at_raw)
     except (TypeError, ValueError):
         return None
     if started is not None and at < started:

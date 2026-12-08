@@ -2058,7 +2058,7 @@ TOKEN_PLACEHOLDER = "__ATLAS_TOKEN__"
 # GETs that expose transcripts/agent output or live streams: token required.
 _SENSITIVE_GET = re.compile(
     r"^/api/v2/(stream|irc|colony|channels(/[^/]+)?|[^/]+/transcript)$|^/api/sessions/[^/]+/transcript$"
-    r"|^/api/v2/(herd/)?agents/[^/]+/peek$|^/api/v2/herd/capture$|^/api/v2/term/(snapshot|capture|seats)$"
+    r"|^/api/v2/term/(snapshot|capture|seats)$"
 )
 # GETs served straight from do_GET (SSE, websocket upgrade), not through V2_ROUTES.
 V2_RAW_GET = frozenset({"/api/v2/stream", "/api/v2/term/ws"})
@@ -2119,8 +2119,7 @@ def _mount_v2_routes() -> None:
         "atlas_dash_work",
         "atlas_dash_irc",
         "atlas_dash_insights",
-        "atlas_dash_herd",
-        "atlas_dash_integrations",
+        "atlas_dash_colony",
         "atlas_dash_term",
         "atlas_ollama",
     ):
@@ -2187,7 +2186,7 @@ def _static_file(rel: str):
 
 # Keys that change every tick without meaning anything changed. They are ignored for change
 # detection only; the emitted payload is untouched. ``preview``/``last_ts`` are live output
-# and activity stamps, ``fetched_ms`` is the herd sampler's own latency: each would re-emit
+# and activity stamps, ``fetched_ms`` is a sampler's own latency: each would re-emit
 # a topic on every tick.
 _VOLATILE_KEYS = frozenset(
     {
@@ -2355,8 +2354,6 @@ def _v2_call(method: str, path: str, query: dict, body: dict, fn, groups: tuple)
 SSE_TICK_S = 5
 SSE_HEARTBEAT_S = 15
 SSE_TOPICS = (
-    ("herd", "/api/v2/herd/agents"),
-    ("agents", "/api/v2/agents"),
     ("todos", "/api/v2/todos"),
     ("irc", "/api/v2/irc"),
     ("health", "/api/v2/health"),
@@ -3211,13 +3208,7 @@ def reap_tick(
         ):
             continue  # reaping must never create .atlas/.run in a non-project dir
         try:
-            try:
-                import atlas_seats
-
-                _seat_live = atlas_seats.pane_live
-            except Exception:  # fail-open: pid/TTL rules only
-                _seat_live = None
-            out[root] = atlas_todo.reap_channels(root, pane_live=_seat_live)
+            out[root] = atlas_todo.reap_channels(root)
         except Exception as exc:
             _reap_warn(f"reap {root}", exc)
     try:
@@ -3235,8 +3226,32 @@ def reap_tick(
     return out
 
 
+def _rotate_running_log() -> bool:
+    """Daemon stdout/stderr are the log file; past LOG_ROTATE_BYTES move it to
+    dashboard.log.1 and point fds 1 and 2 at a fresh file. Only acts when fd 1 really is
+    that file, so a foreground run on a tty is never redirected."""
+    try:
+        st = LOG_PATH.stat()
+        if st.st_size <= LOG_ROTATE_BYTES or os.fstat(1).st_ino != st.st_ino:
+            return False
+        for s in (sys.stdout, sys.stderr):
+            with contextlib.suppress(Exception):
+                s.flush()
+        os.replace(LOG_PATH, LOG_PATH.with_name(LOG_PATH.name + ".1"))
+        fd = os.open(LOG_PATH, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        try:
+            os.dup2(fd, 1)
+            os.dup2(fd, 2)
+        finally:
+            os.close(fd)
+        return True
+    except OSError:
+        return False
+
+
 def _reap_loop():
     while True:
+        _rotate_running_log()
         reap_tick()
         time.sleep(REAP_INTERVAL_S)
 

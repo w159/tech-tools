@@ -36,7 +36,6 @@ beforeEach(async () => {
       post: async (path, body) => { calls.push(["POST " + path, body]); return {}; },
     },
     store: { set: (k, v) => { stored[k] = v; } },
-    agents: { getState: () => ({ counts: answers.counts || {} }) },
   };
 });
 afterEach(async () => {
@@ -61,15 +60,13 @@ describe("overview page", () => {
   });
 
   describe("load", () => {
-    test("reads the 7 day overview for the project and the health roll-up, merging both with the agent counts", async () => {
+    test("reads the 7 day overview for the project and the health roll-up, merging both", async () => {
       answers.overview = { kpis: [{ id: "x" }] };
       answers.health = { subsystems: [{ status: "ok" }] };
-      answers.counts = { working: 2 };
       const d = await page.load(ctx);
       expect(calls).toEqual([["overview", { project: "/w/app", window: "7d" }], ["/api/v2/health", { window: "7d", project: "/w/app" }]]);
       expect(d.kpis).toEqual([{ id: "x" }]);
       expect(d.health).toEqual({ subsystems: [{ status: "ok" }] });
-      expect(d.counts).toEqual({ working: 2 });
     });
     test("the all-projects view sends no project to health, and no project means none either", async () => {
       ctx.project = "all";
@@ -79,12 +76,6 @@ describe("overview page", () => {
       ctx.project = "";
       await page.load(ctx);
       expect(calls[1]).toEqual(["/api/v2/health", { window: "7d" }]);
-    });
-    test("the counts are a copy, so later store changes do not leak in", async () => {
-      answers.counts = { working: 1 };
-      const d = await page.load(ctx);
-      answers.counts.working = 9;
-      expect(d.counts.working).toBe(1);
     });
     test("a failing health read yields health null and is reported once, then cleared when it recovers", async () => {
       answers.health = new Error("down");
@@ -112,7 +103,7 @@ describe("overview page", () => {
   });
 
   describe("right now", () => {
-    const glanceOf = (data) => { const r = render(data); return { r, healthK: kpiBy(r, "Is Atlas healthy?"), run: kpiBy(r, "What is running now?"), need: kpiBy(r, "What needs me?") }; };
+    const glanceOf = (data) => { const r = render(data); return { r, healthK: kpiBy(r, "Is Atlas healthy?"), need: kpiBy(r, "What needs me?") }; };
     test("health is Healthy when no subsystem fails or warns, with the counts in the hint", () => {
       const { healthK } = glanceOf({ health: { subsystems: [{ status: "ok" }, { status: "ok" }] } });
       expect(val(healthK)).toBe("Healthy");
@@ -141,24 +132,10 @@ describe("overview page", () => {
       fire(glanceOf({ health: null }).healthK, "click");
       expect(nav).toEqual(["health"]);
     });
-    test("running shows the working count with an ok status and opens Agents", () => {
-      const { run } = glanceOf({ counts: { working: 3, idle: 4 } });
-      expect(val(run)).toBe("3");
-      expect(hint(run)).toBe("3 working, 4 ready. Open Agents.");
-      expect(run.querySelector(".sr-only").textContent).toBe("status Healthy");
-      fire(run, "click");
-      expect(nav).toEqual(["agents"]);
-    });
-    test("nothing running has no status", () => {
-      const { run } = glanceOf({});
-      expect(val(run)).toBe("0");
-      expect(hint(run)).toBe("0 working, 0 ready. Open Agents.");
-      expect(run.querySelector(".sr-only")).toBeNull();
-    });
-    test("what needs me adds waiting, failed and actionable attention items; info items do not count", () => {
-      const { need } = glanceOf({ counts: { input: 2, fail: 1 }, attention: [{ severity: "fail" }, { severity: "warn" }, { severity: "info" }] });
-      expect(val(need)).toBe("5");
-      expect(hint(need)).toBe("2 agents waiting for input, 1 failed, 2 attention items below. Same count as the top bar.");
+    test("what needs me counts actionable attention items; info items do not count", () => {
+      const { need } = glanceOf({ attention: [{ severity: "fail" }, { severity: "warn" }, { severity: "info" }] });
+      expect(val(need)).toBe("2");
+      expect(hint(need)).toBe("2 attention items below. Same count as the top bar.");
       expect(need.querySelector(".sr-only").textContent).toContain("Warn");
     });
     test("nothing waiting is ok and says so", () => {
@@ -167,11 +144,9 @@ describe("overview page", () => {
       expect(hint(need)).toBe("Nothing is waiting on you.");
       expect(need.querySelector(".sr-only").textContent).toBe("status Healthy");
     });
-    test("what needs me opens Agents when agents wait, else the attention card", () => {
-      fire(glanceOf({ counts: { input: 1 } }).need, "click");
-      fire(glanceOf({ counts: { fail: 1 } }).need, "click");
-      fire(glanceOf({ counts: {} }).need, "click");
-      expect(nav).toEqual(["agents", "agents", "overview#attention"]);
+    test("what needs me opens the attention card", () => {
+      fire(glanceOf({}).need, "click");
+      expect(nav).toEqual(["overview#attention"]);
     });
   });
 
@@ -322,10 +297,6 @@ describe("overview page", () => {
     test("a missing data argument renders the empty page", () => {
       expect(render(undefined).textContent).toContain("No Atlas activity recorded yet");
     });
-  });
-
-  test("the integrations row is part of the page", () => {
-    expect(render({}).querySelector(".int-row")).not.toBeNull();
   });
 
   describe("live updates", () => {

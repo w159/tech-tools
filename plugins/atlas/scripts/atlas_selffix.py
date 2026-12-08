@@ -12,7 +12,7 @@ fix_state machine (findings.fix_state):
   none -> skipped (no fixable target); merged -> regressed (metric got worse; finding reopens)
 
 Worktrees live OUTSIDE the repo: ~/.atlas/worktrees/<repo>-selffix-<id>, branch atlas/selffix-<id>.
-Workers start through atlas_launch.launch (a detached herdr pane; tmux only as the explicit fallback).
+Workers start through atlas_launch.launch (a detached tmux window).
 
 CLI: atlas_selffix.py [--dry-run | --tick]
 """
@@ -485,7 +485,7 @@ def _start(conn, f, top) -> str:
     if not res.get("ok"):
         _cleanup(top, wt, branch)
         return _fail(conn, fid, f"launch failed: {res.get('reason')}", attempts)
-    # launch() can return ok for a pane that never started (herdr down, tmux gone):
+    # launch() can return ok for a pane that never started (tmux gone):
     # confirm liveness before claiming "running", else the row sits there for WORKER_TIMEOUT_S.
     target, deadline = res.get("target"), time.time() + LAUNCH_CONFIRM_S
     while not _is_live(target):
@@ -526,7 +526,7 @@ def _fail(conn, fid, reason, attempts=None) -> str:
 
 def _tmux_kill(
     target,
-):  # name kept: tests patch it; now closes a herdr pane or a tmux window
+):  # name kept: tests patch it; now closes a tmux window
     if target:
         import atlas_launch
 
@@ -552,8 +552,13 @@ def _plugin_root_in(top, wt) -> str:
     return os.path.join(wt, rel)
 
 
-def _infra_paths(top, wt, branch) -> list[str]:
-    """Paths the worker branch changed (vs top's HEAD) that can run code during verify."""
+_TEST_FILE = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$")
+
+
+def _infra_paths(top, wt, branch, verify_argv=()) -> list[str]:
+    """Paths the worker branch changed (vs top's HEAD) that can run code during verify,
+    plus any test file or the verify target itself (a worker must not edit or delete
+    the check that gates its own fix)."""
     rc, out = _git(["diff", "--name-only", f"HEAD...{branch}"], top)
     if rc:  # cannot enumerate the change: never auto-verify blind
         return [f"(diff failed: {out[:120]})"]
@@ -569,6 +574,8 @@ def _infra_paths(top, wt, branch) -> list[str]:
             name in TEST_INFRA_NAMES
             or name.endswith(".pth")
             or any(path.startswith(d + "/") for d in dirs)
+            or _TEST_FILE.search(path)
+            or any(a == path or a.endswith("/" + path) or a.lstrip("./") == path for a in verify_argv)
         ):
             bad.append(path)
     return bad
@@ -597,6 +604,30 @@ def _netns_prefix() -> list | None:
     return None
 
 
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+# Home folders holding credentials or atlas state: verify code must not read them.
+_SECRET_HOME_DIRS = (".ssh", ".aws", ".atlas", ".claude")
+
+
+def _sandbox_required() -> bool:
+    """macOS has no netns, so verify must run under sandbox-exec."""
+    return sys.platform == "darwin"
+
+
+def _sandbox_exec_profile(home=None) -> str:
+    """sandbox-exec profile: allow everything (worktree, temp dirs, toolchains), then
+    deny the network and file reads under the secret home folders. Last match wins."""
+    home = os.path.realpath(home or os.path.expanduser("~"))
+    subs = "\n".join(f'    (subpath "{os.path.join(home, d)}")' for d in _SECRET_HOME_DIRS)
+    return f"(version 1)\n(allow default)\n(deny network*)\n(deny file-read*\n{subs})\n"
+
+
+def _sandbox_exec_prefix() -> list | None:
+    if not os.access(SANDBOX_EXEC, os.X_OK):
+        return None
+    return [SANDBOX_EXEC, "-p", _sandbox_exec_profile()]
+
+
 def _run_sandboxed(top, branch, argv) -> tuple:
     """Run the verify `argv` in a throwaway detached worktree of the base commit
     with the worker's diff applied, never in the worker's own worktree. Returns
@@ -619,12 +650,21 @@ def _run_sandboxed(top, branch, argv) -> tuple:
                 return False, f"worker diff did not apply to base {base[:12]}: {o}", "sandbox not verified"
         prefix = _netns_prefix()
         note = "network isolated (unshare)" if prefix else "network not isolated"
+        if not prefix and _sandbox_required():
+            prefix = _sandbox_exec_prefix()
+            if not prefix:  # _verify refuses first; this guards a race
+                return False, "sandbox-exec missing", "verify refused"
+            note = "sandbox-exec: network denied, ~/.ssh ~/.aws ~/.atlas ~/.claude unreadable"
+        env = _scrubbed_env()
+        # a wrapper (sandbox-exec) turns a missing runner into its own exit code, so check here
+        if prefix and not shutil.which(argv[0], path=env.get("PATH") if os.sep not in argv[0] else None):
+            return False, f"verify could not start: runner not found: {argv[0]}", note
         try:
             p = subprocess.run(
                 [*(prefix or []), *argv],
                 shell=False,
                 cwd=sandbox,
-                env=_scrubbed_env(),
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=VERIFY_TIMEOUT_S,
@@ -653,7 +693,11 @@ def _verify(conn, f, top) -> str:
     rc, n = _git(["rev-list", "--count", f"HEAD..{branch}"], top)
     if rc or not n.isdigit() or int(n) == 0:
         return _fail(conn, fid, "worker made no commits")
-    infra = _infra_paths(top, wt, branch)
+    argv, why = _resolve_verify(f)
+    if _sandbox_required() and not os.access(SANDBOX_EXEC, os.X_OK):
+        _set(conn, fid, REVIEW_STATE, f"needs human review; {SANDBOX_EXEC} missing, so verify was not run unsandboxed")
+        return f"#{fid} held for review: no sandbox-exec"
+    infra = _infra_paths(top, wt, branch, argv)
     if infra:
         _set(
             conn, fid, REVIEW_STATE,
@@ -661,7 +705,6 @@ def _verify(conn, f, top) -> str:
             "infrastructure: " + ", ".join(infra[:20]),
         )
         return f"#{fid} held for review: {', '.join(infra[:5])}"
-    argv, why = _resolve_verify(f)
     cmd = shlex.join(argv)
     ok, out, isolation = _run_sandboxed(top, branch, argv)
     why = f"{why}\n{isolation}" if why else isolation

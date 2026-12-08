@@ -18,7 +18,7 @@ import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { loadNativeTools } from "./contracts";
 import { pluginRoot } from "./plugin-path";
-import { atlasKnob } from "./knobs";
+import { knobOff } from "./knobs";
 
 export const STYLE_PATH = nodePath.resolve(import.meta.dir, "..", "output-styles", "atlas-orchestrator.md");
 
@@ -26,6 +26,9 @@ export const STYLE_BEGIN = "<!-- atlas-orchestrator-style:begin -->";
 export const STYLE_END = "<!-- atlas-orchestrator-style:end -->";
 /** omp-only lead guidance (atlas-specific deltas omp's own prompts do not teach). Lives in omp/, never in output-styles/, which Claude Code scans. */
 export const ADDENDUM_PATH = nodePath.resolve(import.meta.dir, "lead-addendum.md");
+/** Style and addendum paths resolved per call (STYLE_PATH/ADDENDUM_PATH freeze at import and go stale after `omp plugin upgrade`). */
+const styleSourcePath = (): string => nodePath.join(pluginRoot(), "output-styles", "atlas-orchestrator.md");
+const addendumSourcePath = (): string => nodePath.join(pluginRoot(), "omp", "lead-addendum.md");
 export const ADDENDUM_BEGIN = "<!-- atlas-omp-lead:begin -->";
 export const ADDENDUM_END = "<!-- atlas-omp-lead:end -->";
 const PREFACE =
@@ -39,7 +42,7 @@ export interface ToolNameMap {
 }
 
 /** The style body with its YAML frontmatter removed; undefined when missing or malformed. */
-export function loadStyleBody(path: string = STYLE_PATH): string | undefined {
+export function loadStyleBody(path: string = styleSourcePath()): string | undefined {
 	try {
 		const text = fs.readFileSync(path, "utf8");
 		if (!text.startsWith("---")) return text.trim() || undefined;
@@ -52,23 +55,44 @@ export function loadStyleBody(path: string = STYLE_PATH): string | undefined {
 	}
 }
 
+const toolNamesCache = new Map<string, { mtimeMs: number; value: ToolNameMap }>();
+
+/** Parsed contracts/tool-names.json, cached per path by mtime; a failed load is never cached. */
 export function loadToolNames(path: string = nodePath.join(pluginRoot(), "contracts", "tool-names.json")): ToolNameMap | undefined {
 	try {
-		const parsed: unknown = JSON.parse(fs.readFileSync(path, "utf8"));
-		if (!parsed || typeof parsed !== "object" || !("claudeToOmp" in parsed) || !("mcp" in parsed)) return undefined;
-		const { claudeToOmp, mcp } = parsed;
-		if (!claudeToOmp || typeof claudeToOmp !== "object" || !mcp || typeof mcp !== "object") return undefined;
-		if (!("prefix" in mcp) || typeof mcp.prefix !== "string" || !("separator" in mcp) || typeof mcp.separator !== "string") return undefined;
-		const bare = "bareTools" in parsed ? parsed.bareTools : undefined;
-		const bareTools = bare && typeof bare === "object" && !Array.isArray(bare) ? (bare as Record<string, string>) : {};
-		return {
-			claudeToOmp: claudeToOmp as Record<string, string>,
-			bareTools,
-			mcp: { prefix: mcp.prefix, separator: mcp.separator },
-		};
+		const mtimeMs = fs.statSync(path).mtimeMs;
+		const hit = toolNamesCache.get(path);
+		if (hit?.mtimeMs === mtimeMs) return hit.value;
+		const value = parseToolNames(JSON.parse(fs.readFileSync(path, "utf8")));
+		if (value) toolNamesCache.set(path, { mtimeMs, value });
+		return value;
 	} catch {
 		return undefined;
 	}
+}
+
+const isObj = (v: unknown): v is object => !!v && typeof v === "object";
+const field = (o: object, key: string): unknown => (o as Record<string, unknown>)[key];
+
+function mcpOf(parsed: object): { prefix: string; separator: string } | undefined {
+	const mcp = field(parsed, "mcp");
+	if (!isObj(mcp)) return undefined;
+	const prefix = field(mcp, "prefix");
+	const separator = field(mcp, "separator");
+	return typeof prefix === "string" && typeof separator === "string" ? { prefix, separator } : undefined;
+}
+
+function bareToolsOf(parsed: object): Record<string, string> {
+	const bare = field(parsed, "bareTools");
+	return isObj(bare) && !Array.isArray(bare) ? (bare as Record<string, string>) : {};
+}
+
+function parseToolNames(parsed: unknown): ToolNameMap | undefined {
+	if (!isObj(parsed)) return undefined;
+	const claudeToOmp = field(parsed, "claudeToOmp");
+	const mcp = mcpOf(parsed);
+	if (!isObj(claudeToOmp) || !mcp) return undefined;
+	return { claudeToOmp: claudeToOmp as Record<string, string>, bareTools: bareToolsOf(parsed), mcp };
 }
 
 /** Key → regex source: whitespace runs tolerate prose reflow; word edges get \b guards. */
@@ -188,7 +212,7 @@ function findMcpDevice(active: string[], bare: string, patterns: RegExp[]): stri
 
 /** The style block appended to the omp system prompt; undefined when sources are unreadable. */
 export function renderOmpStyle(
-	stylePath: string = STYLE_PATH,
+	stylePath: string = styleSourcePath(),
 	namesPath: string = nodePath.join(pluginRoot(), "contracts", "tool-names.json"),
 	active?: string[],
 ): string | undefined {
@@ -238,7 +262,7 @@ function renderHeaderFallback(path: string = nodePath.join(pluginRoot(), "contra
 }
 
 /** The omp lead addendum as its own marked block; undefined when the file is missing or blank. */
-export function renderOmpAddendum(path: string = ADDENDUM_PATH): string | undefined {
+export function renderOmpAddendum(path: string = addendumSourcePath()): string | undefined {
 	try {
 		const body = fs.readFileSync(path, "utf8").trim();
 		return body ? `${ADDENDUM_BEGIN}\n${body}\n${ADDENDUM_END}` : undefined;
@@ -279,7 +303,7 @@ export function registerStyle(pi: Pick<ExtensionAPI, "on">, deps: StyleDeps = {}
 	pi.on("before_agent_start", (event, ctx) => {
 		try {
 			if (ctx.agent.kind !== "main") return undefined;
-			const styleOff = atlasKnob("ATLAS_STYLE", deps.env ?? process.env) === "off";
+			const styleOff = knobOff("ATLAS_STYLE", deps.env ?? process.env);
 			const base = Array.isArray(event.systemPrompt) ? event.systemPrompt : [];
 			const has = (marker: string) => base.some(entry => typeof entry === "string" && entry.includes(marker));
 			const additions: string[] = [];

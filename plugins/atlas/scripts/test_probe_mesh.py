@@ -57,6 +57,7 @@ def test_helper_parses_sc_result_and_sets_env(ctx):
         "print('trailing')\n"
     )
     res, r = pm._helper(ctx, "hlp", code, dict(os.environ), 30, {"EXTRA": "1"})
+    assert res is not None
     assert res["s"] == str(ctx.scripts) and res["h"] == str(ctx.hooks) and res["x"] == "1"
     assert res["cwd"] == str(ctx.work / "hlp")
     assert r["rc"] == 0
@@ -69,7 +70,7 @@ def test_helper_none_without_result(ctx):
 
 
 def test_helper_timeout_reported(ctx):
-    res, r = pm._helper(ctx, "hlp", "import time; time.sleep(5)", dict(os.environ), 0.3)
+    res, r = pm._helper(ctx, "hlp", "import time; time.sleep(5)", dict(os.environ), 1)
     assert res is None and r["rc"] == "TIMEOUT"
 
 
@@ -166,6 +167,7 @@ def test_tmux_uses_private_socket(ctx, monkeypatch):
 def test_fake_panes_creates_binaries_and_scripts(ctx):
     bindir, d = pm._fake_panes(ctx, {}, ctx.work, ctx.work)
     assert bindir == ctx.work / "mesh" / "bin" and d == ctx.work / "mesh"
+    assert bindir is not None and d is not None
     assert (bindir / "omp").exists() and (bindir / "claude").exists()
     assert (d / "fake_interactive.py").read_text() == pm.FAKE_INTERACTIVE
     assert (d / "fake_worker.py").read_text() == pm.FAKE_WORKER

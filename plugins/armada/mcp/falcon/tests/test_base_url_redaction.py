@@ -19,6 +19,7 @@ RAW_URL = (
 class TestRedactUrl(unittest.TestCase):
     def test_userinfo_and_sensitive_query_redacted(self):
         out = redact_url(RAW_URL)
+        assert out is not None
         self.assertNotIn(PASSWORD, out)
         self.assertNotIn(TOKEN, out)
         self.assertNotIn("svcuser", out)
@@ -35,7 +36,7 @@ class TestRedactUrl(unittest.TestCase):
         self.assertIsNone(redact_url(None))
 
     def test_unparseable_value_does_not_leak(self):
-        self.assertNotIn(PASSWORD, redact_url(f"https://u:{PASSWORD}@[bad"))
+        self.assertNotIn(PASSWORD, redact_url(f"https://u:{PASSWORD}@[bad") or "")
 
 
 class TestStatusRedaction(unittest.TestCase):

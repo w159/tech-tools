@@ -235,7 +235,7 @@ class BackfillTest(Base):
         idx = os.path.join(self.fdir(), "INDEX.md")
         with open(idx, "a", encoding="utf-8") as fh:
             fh.write("\nTAIL-NOTE\n")
-        atlas_finding.rebuild_index(self.root)
+        atlas_finding.rebuild_index(Path(self.root))
         text = open(idx, encoding="utf-8").read()
         self.assertEqual(text.count(atlas_finding._MARK[0]), 1)
         self.assertEqual(text.count(atlas_finding._MARK[1]), 1)
@@ -252,7 +252,7 @@ class BackfillTest(Base):
         led = Path(self.root) / "led.json"
         led.write_text("{not json", encoding="utf-8")
         moved = atlas_finding._quarantine(led)
-        self.assertIsNotNone(moved)
+        assert moved is not None
         self.assertFalse(led.exists())
         self.assertEqual(moved.read_text(encoding="utf-8"), "{not json")
         self.assertTrue(moved.name.startswith("led.json.corrupt-"))

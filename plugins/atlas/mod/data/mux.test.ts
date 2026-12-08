@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing';
 import { busySnap, NOW } from '../live_fixture';
 import { liveWorkers } from './live';
-import { ownRows, paneExit, paneTool, parseMuxStatus, teamsOf } from './mux';
+import { foldPane, foldTool, newPaneFold, ownRows, paneExit, paneTool, parseMuxStatus, teamsOf } from './mux';
 import { deriveOrchestration, EMPTY_ORCH } from './orchestration';
 
 // stdout shape of `atlas_mux.py status --run <id>` (cmd_status), as a stubbed process.run would return it
@@ -97,4 +97,15 @@ test('mux workers reach liveWorkers with working/blocked/failed/done', () => {
   expect(liveWorkers(s, NOW).map((w) => [w.name, w.state])).toEqual([
     ['mux-wait', 'blocked'], ['mux-bad', 'failed'], ['mux-run', 'working'], ['mux-ok', 'done'],
   ]);
+});
+
+test('foldPane: a byte cursor folds only the appended lines and re-reads a half-flushed line whole', () => {
+  const u = (id: string): string => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: `/a/${id}.ts` } }] } });
+  const first = `${u('t1')}\n${u('t2').slice(0, 20)}`;
+  const f1 = foldPane(newPaneFold(), first);
+  expect(foldTool(f1).uses).toBe(1);
+  expect(f1.offset).toBe(u('t1').length + 1); // the half line is not consumed
+  const f2 = foldPane(f1, `${u('t2')}\n`); // the next poll starts at the cursor: the whole line arrives
+  expect(foldTool(f2).uses).toBe(2);
+  expect(f2.offset).toBe(f1.offset + u('t2').length + 1);
 });

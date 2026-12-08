@@ -6,7 +6,7 @@ Custom IOA (Indicators of Attack) behavioral rules and rule groups using
 Falcon Custom IOA Service Collection endpoints.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from mcp.server import FastMCP
 from mcp.server.fastmcp.resources import TextResource
@@ -143,7 +143,7 @@ class CustomIOAModule(BaseModule):
         filter: str | None = Field(
             default=None,
             description="FQL filter expression. See `falcon://custom-ioa/rule-groups/fql-guide` for syntax.",
-            examples={"platform:'windows'+enabled:true", "rules.pattern_severity:'high'"},
+            examples=["platform:'windows'+enabled:true", "rules.pattern_severity:'high'"],
         ),
         limit: int = Field(
             default=10,
@@ -158,7 +158,7 @@ class CustomIOAModule(BaseModule):
         sort: str | None = Field(
             default=None,
             description="Sort rule groups using FQL sort syntax. Fields: created_by, created_on, enabled, modified_by, modified_on, name, description. Example: 'modified_on.desc'",
-            examples={"modified_on.desc", "name.asc"},
+            examples=["modified_on.desc", "name.asc"],
         ),
         q: str | None = Field(
             default=None,
@@ -184,7 +184,7 @@ class CustomIOAModule(BaseModule):
             error_message="Failed to search IOA rule groups",
         )
 
-        if self._is_error(result):
+        if not isinstance(result, list):
             return self._format_fql_error_response(
                 [result], filter, SEARCH_IOA_RULE_GROUPS_FQL_DOCUMENTATION
             )
@@ -203,7 +203,7 @@ class CustomIOAModule(BaseModule):
             error_message="Failed to query IOA platforms",
         )
 
-        if self._is_error(platform_ids):
+        if not isinstance(platform_ids, list):
             return [platform_ids]
 
         if not platform_ids:
@@ -211,15 +211,17 @@ class CustomIOAModule(BaseModule):
 
         details = self._base_get_by_ids(
             operation="get_platformsMixin0",
-            ids=platform_ids,
+            ids=cast(list[str], platform_ids),
             use_params=True,
         )
 
-        if self._is_error(details):
+        if not isinstance(details, list):
             return [details]
 
         # Preserve the query-step order in case the details endpoint reorders results.
-        return self._reorder_by_ids(platform_ids, details, id_field="id")
+        return self._reorder_by_ids(
+            cast(list[str], platform_ids), details, id_field="id"
+        )
 
     def get_ioa_rule_types(
         self,
@@ -249,7 +251,7 @@ class CustomIOAModule(BaseModule):
             error_message="Failed to query IOA rule types",
         )
 
-        if self._is_error(rule_type_ids):
+        if not isinstance(rule_type_ids, list):
             return [rule_type_ids]
 
         if not rule_type_ids:
@@ -257,25 +259,27 @@ class CustomIOAModule(BaseModule):
 
         details = self._base_get_by_ids(
             operation="get_rule_types",
-            ids=rule_type_ids,
+            ids=cast(list[str], rule_type_ids),
             use_params=True,
         )
 
-        if self._is_error(details):
+        if not isinstance(details, list):
             return [details]
 
         # Preserve the query-step order in case the details endpoint reorders results.
-        return self._reorder_by_ids(rule_type_ids, details, id_field="id")
+        return self._reorder_by_ids(
+            cast(list[str], rule_type_ids), details, id_field="id"
+        )
 
     def create_ioa_rule_group(
         self,
         name: str = Field(
             description="Name for the new rule group.",
-            examples={"Suspicious PowerShell Activity", "Lateral Movement Detection"},
+            examples=["Suspicious PowerShell Activity", "Lateral Movement Detection"],
         ),
         platform: str = Field(
             description="Platform this rule group applies to. Allowed values: windows, mac, linux.",
-            examples={"windows", "mac", "linux"},
+            examples=["windows", "mac", "linux"],
         ),
         description: str | None = Field(
             default=None,
@@ -308,7 +312,7 @@ class CustomIOAModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if not isinstance(result, list):
             return [result]
 
         return result
@@ -363,7 +367,7 @@ class CustomIOAModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if not isinstance(result, list):
             return [result]
 
         return result
@@ -401,7 +405,7 @@ class CustomIOAModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if not isinstance(result, list):
             return [result]
 
         return result
@@ -413,7 +417,7 @@ class CustomIOAModule(BaseModule):
         ),
         name: str = Field(
             description="Name for the new rule.",
-            examples={"Block cmd.exe spawned from Office", "Detect encoded PowerShell"},
+            examples=["Block cmd.exe spawned from Office", "Detect encoded PowerShell"],
         ),
         ruletype_id: str = Field(
             description="Rule type ID that defines the detection category. Use `falcon_get_ioa_rule_types` to find valid IDs.",
@@ -423,7 +427,7 @@ class CustomIOAModule(BaseModule):
         ),
         pattern_severity: str = Field(
             description="Severity level for this rule. Allowed values: critical, high, medium, low, informational.",
-            examples={"critical", "high", "medium", "low", "informational"},
+            examples=["critical", "high", "medium", "low", "informational"],
         ),
         field_values: list[dict[str, Any]] = Field(
             description=(
@@ -432,9 +436,9 @@ class CustomIOAModule(BaseModule):
                 "and optionally 'label', 'type', 'final_value', 'values' (list of label/value pairs). "
                 "Use `falcon_get_ioa_rule_types` to discover required fields for the chosen rule type."
             ),
-            examples={
+            examples=[
                 '[{"name": "GrandparentImageFilename", "value": ".*\\\\\\\\winword\\\\.exe", "label": "Grand Parent Image Filename"}]'
-            },
+            ],
         ),
         description: str | None = Field(
             default=None,
@@ -471,7 +475,7 @@ class CustomIOAModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if not isinstance(result, list):
             return [result]
 
         return result
@@ -553,7 +557,7 @@ class CustomIOAModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if not isinstance(result, list):
             return [result]
 
         return result
@@ -595,7 +599,7 @@ class CustomIOAModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if not isinstance(result, list):
             return [result]
 
         return result

@@ -12,7 +12,7 @@ import { NoteReader, readRoster } from './channels';
 import { loadContract, loadPersonas } from './personas';
 import { deriveOrchestration, EMPTY_ORCH, type Orch, type WtRow } from './orchestration';
 import type { LiveSnapshot } from '../orchestra-types';
-import { mergeSquad, parseHerdrStatus } from './herdr';
+import { mergeSquad } from './squad';
 
 /** Contract stand-in when <pluginRoot>/contracts/operating-contract.json is missing/corrupt. */
 const EMPTY_CONTRACT: Contract = {
@@ -92,7 +92,6 @@ export class SnapshotBuilder {
     headerPhase: PhaseId | null;
     taskAgents: SquadAgent[];
     mux?: SquadAgent[];                // parseMuxStatus(atlas_mux.py status stdout)
-    herdrStdout?: string;
     usage: { contextPct: number | null };
     now: number;
     orch?: Orch;                       // event-fed activity/comms/stages (register.ts reads the orch atom)
@@ -145,8 +144,7 @@ export class SnapshotBuilder {
       ...(this.channel !== null && this.notes !== null ? await this.notes.read(this.channel) : []),
       ...crew.notes,
     ];
-    const { panes } = parseHerdrStatus(live.herdrStdout ?? '');
-    const squad = mergeSquad(this.members, notes, panes, [...crew.agents, ...live.taskAgents, ...(live.mux ?? [])], live.now);
+    const squad = mergeSquad(this.members, notes, [...crew.agents, ...live.taskAgents, ...(live.mux ?? [])], live.now);
     // S1: a dispatch row follows its worker, so the band count, the board and the side panel agree once the worker ends.
     const todos = settleDispatch(read.items, endedOf(squad, live.orch));
     const phase = currentPhase(todos, live.headerPhase, this.sessionId, dispatchOpen(todos, this.sessionId) || squad.some((a) => a.state === 'running' || a.state === 'spawning')); // nothing reads `done` while a dispatch row is open or a worker runs

@@ -9,14 +9,25 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 ENV_DIR = Path(__file__).resolve().parent.parent.parent / "armada" / "mcp" / "_env"
 PROBE = "import json,os;print(json.dumps({k:os.environ.get(k) for k in ('AUVIK_API_KEY','AUVIK_REGION','FOO')}))"
 PROBE_JS = "console.log(JSON.stringify({AUVIK_API_KEY:process.env.AUVIK_API_KEY??null,AUVIK_REGION:process.env.AUVIK_REGION??null,FOO:process.env.FOO??null}))"
 
 
-class LoaderCase:
-    """Subclasses define run(env) -> (values dict, stderr)."""
+# Declared as TestCase only for type checkers, so unittest does not collect this mixin on its own.
+if TYPE_CHECKING:
+    _Base = unittest.TestCase
+else:
+    _Base = object
+
+
+class LoaderCase(_Base):
+    """Subclasses define run_loader(env) -> (values dict, stderr)."""
+
+    def run_loader(self, env):
+        raise NotImplementedError
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

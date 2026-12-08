@@ -151,7 +151,7 @@ describe('wave 30 item 5 (rewritten in wave 31): the finish card is one row (cri
 });
 
 describe('wave 30 item 5: the lead chip is coloured by its true state', () => {
-  const lead = (o: Partial<Lead>): Lead => ({ phase: 'done', count: '4/5', sentence: 'marking T5, the last item', first: '', form: 'display', ...o });
+  const lead = (o: Partial<Lead>): Lead => ({ phase: 'done', count: '4/5', sentence: 'marking T5, the last item', first: '', form: 'display', rest: '', ...o });
   const barColor = (l: Lead, quiet = false): string => colorsOf(leadRow(l, { ui, columns: 100, quiet }))[0]!;
   test('a 4/5 progress note is the accent, not the done green', () => {
     expect(barColor(lead({}))).toBe('#af87ff');

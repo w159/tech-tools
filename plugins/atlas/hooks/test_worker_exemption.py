@@ -126,7 +126,7 @@ class WorkerExemptionTest(unittest.TestCase):
             )
             self.assertNotIn("tripwires are now armed", r.stdout)
         self.assertFalse(self._orchestrating())
-        import dispatch_tripwire
+        import dispatch_tripwire_core as dispatch_tripwire
 
         skill = sorted(dispatch_tripwire.ORCH_SKILLS)[0]
         self._hook("PostToolUse", "Skill", {"skill": skill}, env)
@@ -150,7 +150,7 @@ class WorkerExemptionTest(unittest.TestCase):
         self.assertNotIn("Routing note", out)
 
     def test_arm_orchestration_skips_worker_prompt(self):
-        import prompt_optimizer
+        import prompt_optimizer_core as prompt_optimizer
 
         data = {"session_id": self.SESSION}
         prompt = "refactor the db module in src/app.py and fix the failing tests"

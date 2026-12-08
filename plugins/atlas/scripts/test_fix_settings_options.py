@@ -43,21 +43,27 @@ def _decision_src() -> str:
     return (HOOKS / "prompt_decision.py").read_text(encoding="utf-8")
 
 
+def _group1(pattern: str, src: str, flags: int = 0) -> str:
+    m = re.search(pattern, src, flags)
+    assert m is not None, pattern
+    return m.group(1)
+
+
 def _code_default(var: str):
     """The default today's code applies when the variable is unset, as the manifest spells it."""
     src = _decision_src()
     if var == "ATLAS_DECISION":
-        # decision_url(): only the literal "off" disables, the get default is "on".
-        assert 'os.environ.get("ATLAS_DECISION", "on")' in src
+        # decision_url(): unset is on; only an off value (atlas_env.knob_off) disables.
+        assert 'atlas_env.knob_off("ATLAS_DECISION")' in src
         return True
     if var == "ATLAS_DECISION_URL":
-        return re.search(r'^DEFAULT_URL = "([^"]+)"', src, re.M).group(1)
+        return _group1(r'^DEFAULT_URL = "([^"]+)"', src, re.M)
     if var == "ATLAS_DECISION_MODEL":
         # Empty means the protocol's own default model (llama3.2:3b or nimble).
         assert 'os.environ.get("ATLAS_DECISION_MODEL", "").strip()' in src
         return ""
     if var == "ATLAS_DECISION_PROTOCOL":
-        return re.search(r'os\.environ\.get\("ATLAS_DECISION_PROTOCOL", "([^"]+)"\)', src).group(1)
+        return _group1(r'os\.environ\.get\("ATLAS_DECISION_PROTOCOL", "([^"]+)"\)', src)
     if var == "ATLAS_OLLAMA_URL":
         return atlas_provider.ollama_url({})
     if var == "ATLAS_OLLAMA_MODEL":

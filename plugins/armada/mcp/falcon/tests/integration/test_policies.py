@@ -511,7 +511,7 @@ class TestPoliciesIntegration(BaseIntegrationTest):
 
             ts = int(time.time())
             name = f"falcon-mcp-test-{policy_type}-{ts}"
-            create_kwargs: dict = {"policy_type": policy_type, "name": name}
+            create_kwargs = {"policy_type": policy_type, "name": name}
             if self.module._CREATE_NEEDS_PLATFORM[policy_type]:
                 create_kwargs["platform_name"] = "Windows"
 

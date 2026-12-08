@@ -129,7 +129,7 @@ Reply with JSON only, no prose and no code fence:
 _STYLE_SECTION = re.compile(r"^#{1,6}\s*Output style\s*$.*?(?=^#{1,6}\s|\Z)", re.M | re.S | re.I)
 
 
-def strip_boilerplate(rewrite: str) -> str:
+def strip_boilerplate(rewrite: str | None) -> str:
     """The rewrite minus the fixed `## Output style` directive and a `Checked:` footer line.
 
     Both are the skill's own constant text, not scope the writer added, so neither is graded."""
@@ -256,7 +256,7 @@ def format_footer(report: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     ap.add_argument("--original", required=True, help="file holding the user's original request")
     ap.add_argument("--rewrite", required=True, help="file holding the drafted rewrite")
     ap.add_argument("--anchors-only", action="store_true", help="skip the model judge")

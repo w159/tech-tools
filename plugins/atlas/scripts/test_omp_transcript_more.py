@@ -65,9 +65,11 @@ class McpXdSplit(unittest.TestCase):
         self.assertIsNone(ot._split_mcp_xd("xd://mcp__foo_foo"))
 
     def test_unrecognised_shapes(self):
-        for p in ("xd://mcp__plainname", "file.txt", "", None, "xd://other__a_a_b",
+        for p in ("xd://mcp__plainname", "file.txt", "", "xd://other__a_a_b",
                   "xd://mcp__"):
             self.assertIsNone(ot._split_mcp_xd(p), p)
+        # deliberate invalid input: _split_mcp_xd tolerates None via `path or ""`
+        self.assertIsNone(ot._split_mcp_xd(None))  # pyright: ignore[reportArgumentType]
 
     def test_empty_token_is_not_a_duplicate(self):
         # "a__b" tokenises to ["a", "", "b"]: empty tokens never match each other
@@ -223,7 +225,9 @@ class UsageTest(unittest.TestCase):
                              "cache_creation_input_tokens": 0})
         self.assertIsNone(ot._Converter._usage(None))
         self.assertIsNone(ot._Converter._usage([1]))
-        self.assertEqual(ot._Converter._usage({})["input_tokens"], 0)
+        usage = ot._Converter._usage({})
+        assert usage is not None
+        self.assertEqual(usage["input_tokens"], 0)
 
 
 def _msg(eid, role, content, **extra):
@@ -236,7 +240,7 @@ class MapToolCalls(unittest.TestCase):
     def conv(self):
         return ot._Converter("S", None, False, None)
 
-    def call(self, name, args, result=None, cid="c1", conv=None):
+    def call(self, name, args, result=None, cid: str | None = "c1", conv=None):
         c = conv or self.conv()
         return c._map_tool_calls({"name": name, "id": cid, "arguments": args}, result, "e1")
 

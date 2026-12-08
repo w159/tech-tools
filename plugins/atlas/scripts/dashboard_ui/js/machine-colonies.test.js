@@ -41,7 +41,7 @@ test("rows come from the snapshot: id, project, state dot, seat count, terminal 
   expect(text(el)).toContain("This machine|mac");
 });
 
-test("no herdr workspace rows", async () => {
+test("no workspace rows", async () => {
   const el = await mount({ ...SNAP, workspaces: [{ id: "atlas-selffix" }, { id: "tech-tools" }] });
   expect(text(el)).not.toContain("atlas-selffix");
   expect(walk(el).filter((x) => (x.attrs.class || "").includes("tree-ws")).length).toBe(0);

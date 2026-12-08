@@ -86,14 +86,14 @@ describe("pure helpers", () => {
     expect(sendBlock({ state: "dead" })).toBe("This member is gone: nothing to send to.");
   });
 
-  test("sendBlock: the server's refusal reason wins for live members; otherwise steerable or headless may receive", () => {
+  test("sendBlock: the server's refusal reason wins for live members; otherwise any live member may receive", () => {
     expect(sendBlock({ state: "running", deliver: { ok: false, reason: "why not" } })).toBe("why not");
-    expect(sendBlock({ state: "running", steerable: true, deliver: { ok: false, reason: "nope" } })).toBe("nope");
-    expect(sendBlock({ state: "running", steerable: true, deliver: { ok: true, reason: "ignored" } })).toBe("");
-    expect(sendBlock({ state: "idle", steerable: true })).toBe("");
+    expect(sendBlock({ state: "running", deliver: { ok: false, reason: "nope" } })).toBe("nope");
+    expect(sendBlock({ state: "running", deliver: { ok: true, reason: "ignored" } })).toBe("");
+    expect(sendBlock({ state: "idle" })).toBe("");
     expect(sendBlock({ state: "idle", headless: true })).toBe("");
-    expect(sendBlock({ state: "idle" })).toBe("This member cannot receive messages.");
-    expect(sendBlock({ state: "dead", steerable: true, deliver: { ok: false, reason: "r" } })).toBe("This member is gone: nothing to send to.");
+    expect(sendBlock({ state: "idle" })).toBe("");
+    expect(sendBlock({ state: "dead", deliver: { ok: false, reason: "r" } })).toBe("This member is gone: nothing to send to.");
   });
 
   test("colonyGroups groups by project (falling back to the snapshot's), names by last path segment, keeps order", () => {
@@ -130,7 +130,7 @@ describe("pure helpers", () => {
 
 // =================================================================== MemberRow
 describe("MemberRow", () => {
-  const member = (over = {}) => ({ name: "impl-1", kind: "worker", state: "running", steerable: true, tasks: [], ...over });
+  const member = (over = {}) => ({ name: "impl-1", kind: "worker", state: "running", tasks: [], ...over });
   const row = (m, ctx = mkCtx(), refresh = () => {}) => MemberRow(m, ctx, refresh);
 
   test("row attributes: kind, state and selection by seat or agent param (name or pane id)", () => {
@@ -148,21 +148,20 @@ describe("MemberRow", () => {
     expect(row(member({ pane_id: undefined, name: "" }), mkCtx({ params: {} })).attrs["data-selected"]).toBeUndefined();
   });
 
-  test("header: address or name, kind chip, state badge, chips for no pane / steerable / channel", () => {
-    const li = row(member({ address: "impl-1@lead", headless: true, steerable: true, channel: "demo@main" }));
+  test("header: address or name, kind chip, state badge, chips for no pane / channel", () => {
+    const li = row(member({ address: "impl-1@lead", headless: true, channel: "demo@main" }));
     const top = one(li, "colony-top");
     expect(txt(byTag(top, "strong")[0])).toBe("impl-1@lead");
     expect(byTag(top, "strong")[0].attrs.title).toBe("impl-1");
     const chips = byClass(top, "chip-lite");
-    expect(chips.map(txt)).toEqual(["worker", "no terminal pane", "steerable", "demo@main"]);
+    expect(chips.map(txt)).toEqual(["worker", "no terminal pane", "demo@main"]);
     expect(chips[1].attrs.title).toBe(NO_PANE);
-    expect(chips[2].attrs.title).toBe("Prompts reach it live");
-    expect(chips[3].attrs.title).toBe("Channel");
-    expect(chips[3].attrs.class).toBe("chip-lite mono");
+    expect(chips[2].attrs.title).toBe("Channel");
+    expect(chips[2].attrs.class).toBe("chip-lite mono");
     const badge = one(top, "badge");
     expect(txt(badge)).toBe("running");
     expect(badge.attrs["data-state"]).toBe("working");
-    const plain = row(member({ steerable: false }));
+    const plain = row(member({  }));
     expect(byClass(one(plain, "colony-top"), "chip-lite").map(txt)).toEqual(["worker"]);
     expect(txt(byTag(one(plain, "colony-top"), "strong")[0])).toBe("impl-1");
   });
@@ -187,7 +186,7 @@ describe("MemberRow", () => {
     expect(ctx.nav).toEqual([["terminal", { space: "run1", seat: "impl-1" }]]);
   });
 
-  test("a steerable worker gets Pause, Cancel and Stop; the lead gets none of them", () => {
+  test("a worker gets Pause, Cancel and Stop; the lead gets none of them", () => {
     const li = row(member());
     expect(labels(one(li, "colony-top"))).toEqual(["Open terminal", "Pause", "Cancel", "Stop"]);
     expect(btn(li, "Pause").attrs["aria-label"]).toBe("Pause impl-1");
@@ -336,7 +335,7 @@ describe("MemberRow", () => {
 
 // =================================================================== sending
 describe("sending a message", () => {
-  const member = (name) => ({ name, kind: "worker", state: "running", steerable: true, tasks: [] });
+  const member = (name) => ({ name, kind: "worker", state: "running", tasks: [] });
   const setup = (name, refresh = () => {}, ctxOver = {}) => {
     const li = MemberRow(member(name), mkCtx(ctxOver), refresh);
     return { li, box: one(li, "colony-send-text"), send: btn(li, "Send") };
@@ -527,10 +526,10 @@ describe("mountRoster", () => {
     channel: { name: "demo@main", lead: "lead-1", members: 2 },
     project: "/p",
     members: [
-      { name: "lead-1", kind: "lead", state: "running", steerable: true },
-      { name: "w-1", kind: "worker", state: "running", steerable: true },
+      { name: "lead-1", kind: "lead", state: "running" },
+      { name: "w-1", kind: "worker", state: "running" },
       { name: "w-2", kind: "worker", state: "finished", exit_code: 0 },
-      { name: "w-3", kind: "worker", state: "idle", steerable: true },
+      { name: "w-3", kind: "worker", state: "idle" },
     ],
   };
   const ctxFor = (over = {}) => {
@@ -601,12 +600,12 @@ describe("mountRoster", () => {
   });
 
   test("a single worker reads '1 worker'; no channel says nobody can be messaged; no lead is called out", async () => {
-    const one1 = { channel: { name: "d@m", lead: "L", members: 1 }, project: "/p", members: [{ name: "w", kind: "worker", state: "idle", steerable: true }] };
+    const one1 = { channel: { name: "d@m", lead: "L", members: 1 }, project: "/p", members: [{ name: "w", kind: "worker", state: "idle" }] };
     const { host } = await mount({ get: () => one1 });
     expect(txt(one(host, "colony-chan"))).toBe("Current channel d@m · lead L · 1 worker · project /p");
     expect(byClass(host, "colony-lead").length).toBe(0);
     expect(txt(byClass(host, "dim").find((n) => /No lead is attached/.test(txt(n))))).toBe("No lead is attached to this project.");
-    const noChan = await mount({ get: () => ({ members: [{ name: "w", kind: "worker", state: "idle", steerable: true }] }) });
+    const noChan = await mount({ get: () => ({ members: [{ name: "w", kind: "worker", state: "idle" }] }) });
     expect(byClass(noChan.host, "colony-chan").length).toBe(0);
     expect(txt(noChan.host)).toContain("No lead has opened a channel in this project yet, so nobody can be messaged here.");
   });
@@ -648,7 +647,7 @@ describe("mountRoster", () => {
     const first = byClass(host, "colony-row")[0];
     await r.refresh();
     expect(byClass(host, "colony-row")[0]).toBe(first);
-    data = { ...MEMBERS, members: [...MEMBERS.members, { name: "w-9", kind: "worker", state: "idle", steerable: true }] };
+    data = { ...MEMBERS, members: [...MEMBERS.members, { name: "w-9", kind: "worker", state: "idle" }] };
     await r.refresh();
     expect(byClass(host, "colony-row").length).toBe(5);
     expect(byClass(host, "colony-row")[0]).not.toBe(first);
@@ -729,7 +728,7 @@ describe("mountRoster", () => {
     expect(byClass(host, "colony-row").length).toBe(0);
   });
 
-  test("header Pause all / Cancel all act on every steerable worker, never the lead or finished ones", async () => {
+  test("header Pause all / Cancel all act on every worker, never the lead or finished ones", async () => {
     const posts = [];
     rosterDeps.api = { post: async (p, b) => { posts.push([p, b]); } };
     const asked = [];
@@ -748,7 +747,7 @@ describe("mountRoster", () => {
 });
 
 describe("waveAll", () => {
-  test("returns how many workers it acted on and skips the lead and non-steerable members", async () => {
+  test("returns how many workers it acted on and skips the lead and finished members", async () => {
     const posts = [];
     rosterDeps.api = { post: async (p, b) => { posts.push([p, b]); } };
     const members = [{ name: "l", kind: "lead", state: "running" }, { name: "a", kind: "worker", state: "stuck" }, { name: "b", kind: "worker", state: "dead" }, { name: "c", kind: "worker", state: "parked" }];

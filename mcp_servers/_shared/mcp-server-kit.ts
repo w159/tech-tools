@@ -21,7 +21,7 @@ import type { toZodShape } from "./zod-shape.js";
 
 const AUTH_CHECK_TIMEOUT_MS = 10_000;
 
-export type ToolRun = (args: Record<string, unknown>, extra: unknown) => Promise<CallToolResult>;
+export type ToolRun =(args: Record<string, unknown>, extra: unknown) => Promise<CallToolResult>;
 export type ToolRegistrar = (tool: Tool, run: ToolRun) => void;
 
 export interface KitContext {
@@ -48,7 +48,9 @@ export function createToolRegistrar(ctx: KitContext): ToolRegistrar {
       {
         title,
         description: tool.description,
-        inputSchema: ctx.toZodShape(ctx.z, tool.inputSchema),
+        // toZodShape returns a structural ZodSchema record (_shared cannot import zod);
+        // at runtime these are the caller's real zod schemas, so cast once for the SDK.
+        inputSchema: ctx.toZodShape(ctx.z, tool.inputSchema) as unknown as Record<string, ZodNamespace.ZodType>,
         annotations: { title, ...annotations },
       },
       (args: unknown, extra: unknown) => run(args as Record<string, unknown>, extra),

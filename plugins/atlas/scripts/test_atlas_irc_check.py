@@ -291,8 +291,11 @@ def test_restore_docstrings_inserts_stub_docs():
     tree = ast.parse(out)
     assert ast.get_docstring(tree) == "Module doc."
     cls = next(x for x in tree.body if isinstance(x, ast.ClassDef))
-    assert ast.get_docstring(cls, clean=False) == ast.get_docstring(ast.parse(STUB).body[1], clean=False)
+    stub_cls = ast.parse(STUB).body[1]
+    assert isinstance(stub_cls, ast.ClassDef)
+    assert ast.get_docstring(cls, clean=False) == ast.get_docstring(stub_cls, clean=False)
     m = cls.body[1] if isinstance(cls.body[0], ast.Expr) else cls.body[0]
+    assert isinstance(m, ast.FunctionDef)
     assert ast.get_docstring(m) == 'Method doc with "quotes" and \\ backslash.'
     funcs = {x.name: x for x in tree.body if isinstance(x, ast.FunctionDef)}
     assert ast.get_docstring(funcs["f"]) == "F doc."
@@ -330,8 +333,12 @@ def test_restore_docstrings_empty_body_class_with_nested():
     import ast
 
     t = ast.parse(out)
-    assert ast.get_docstring(t.body[0]) == "A."
-    assert ast.get_docstring(t.body[0].body[1]) == "B."
+    a = t.body[0]
+    assert isinstance(a, ast.ClassDef)
+    assert ast.get_docstring(a) == "A."
+    b = a.body[1]
+    assert isinstance(b, ast.ClassDef)
+    assert ast.get_docstring(b) == "B."
 
 
 def test_doc_nodes_and_has_doc():
@@ -758,6 +765,7 @@ def test_own_failures_message_truncated_and_bad_files(tmp_path):
 def _fake_pytest(monkeypatch, xml_text, record):
     def run(cmd, cwd, timeout, env=None):
         record.append((cmd, {"cwd": cwd, "timeout": timeout, "env": env}))
+        assert env is not None
         path = env["PYTEST_ADDOPTS"].split("--junitxml=")[1].split()[0]
         if xml_text is not None:
             Path(path).write_text(xml_text)

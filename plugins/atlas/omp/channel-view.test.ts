@@ -65,6 +65,26 @@ test("readChannelNotes: only this channel, last N by seq, torn lines skipped, mi
 	expect(readChannelNotes(join(f.root, "nope"), CHAN)).toEqual([]);
 });
 
+test("a 100 ms frame paint reads the cached snapshot; the data is re-read on the poll and once the snapshot is pollMs old", () => {
+	const f = fixture();
+	const { calls, ui, timers, view } = harness();
+	f.note("lead-abc", "A", "scope: do the thing");
+	view.open(ui, { channel: CHAN, members: ["A"], cwd: f.root });
+	expect(timers.frame).toBeDefined(); // the spinner timer runs while A is unfinished
+	f.note("zed", "A", "late note");
+	timers.frame?.(); // same instant: frame paint, no disk read
+	expect(plain(calls.at(-1))).not.toContain("zed to A");
+	timers.clock += 100;
+	timers.frame?.();
+	expect(plain(calls.at(-1))).not.toContain("zed to A"); // still inside the poll window
+	timers.clock += 1500; // snapshot is pollMs old: the next frame re-reads
+	timers.frame?.();
+	expect(plain(calls.at(-1))).toContain("zed to A");
+	f.note("yan", "A", "another");
+	timers.iv?.(); // the poll always re-reads
+	expect(plain(calls.at(-1))).toContain("yan to A");
+});
+
 test("task returns first (async spawn): widget keeps polling, shows late notes, lingers and clears only after members end", () => {
 	const f = fixture();
 	const { calls, ui, timers, view } = harness();

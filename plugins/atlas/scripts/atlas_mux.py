@@ -5,8 +5,7 @@ Transport: tmux by default whenever it is installed (session `atlas-<run>`, one 
 Terminal page attaches to these live). claude-bg is the fallback without tmux: `claude --bg --name <worker> --agent
 atlas:<role>` runs the harness as a supervised background agent (status via `claude agents --json`, kill via
 `claude stop`; the worker's ONE report note contract travels in the composed brief). ATLAS_COLONY_TRANSPORT=
-herdr|tmux|claude-bg forces one. omp workers always run as panes (claude --bg is claude-only): tmux, or herdr only
-when forced.
+tmux|claude-bg forces one. omp workers always run as tmux panes (claude --bg is claude-only).
 Each worker runs as its own headless harness process,
 at the cost tier its agent definition declares:
 
@@ -63,6 +62,7 @@ import subprocess
 import time
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 import atlas_panefeed
@@ -134,9 +134,6 @@ WORKER_ENV = (
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
     "ATLAS_OWNER_TOKEN",
-    # atlas's own turn-scoring judge key (typesafe_client): inherited as env only, never in FORWARDED_ENV,
-    # because that tuple travels in the pane command line (tmux argv, ps).
-    "TYPESAFE_API_KEY",
 )
 WORKER_EXTRA_ENV = "ATLAS_WORKER_FORWARD_ENV"
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -449,63 +446,13 @@ def _tmux_run(args) -> subprocess.CompletedProcess:
         )
 
 
-def _seats_up() -> bool:
-    """True when a seat backend (OpenRig, else herdr) is reachable; the one symbol tests patch."""
-    import atlas_seats
-
-    try:
-        if atlas_seats.backend() == "none":
-            return False
-        st = atlas_seats.status()
-        # herdr's `healthy` is only its web UI; the pane socket is `herdr_server`. rig has just `healthy`.
-        return bool(st["herdr_server"] if "herdr_server" in st else st.get("healthy"))
-    except Exception:
-        return False
-
-
 def transport() -> str:
-    """The transport forced via ATLAS_COLONY_TRANSPORT=herdr|tmux|claude-bg; unforced, tmux whenever it is
+    """The transport forced via ATLAS_COLONY_TRANSPORT=tmux|claude-bg; unforced, tmux whenever it is
     installed (each colony worker gets its own window under session atlas-<run>), else 'claude-bg'."""
     forced = os.environ.get("ATLAS_COLONY_TRANSPORT", "").strip().lower()
-    if forced in ("herdr", "tmux", "claude-bg"):
+    if forced in ("tmux", "claude-bg"):
         return forced
     return "tmux" if shutil.which("tmux") else "claude-bg"
-
-
-def _seats_ready() -> bool:
-    """First-use point of the seat daemon (it no longer starts at SessionStart). True when seats are up. Otherwise a
-    detached `atlas_seats.ensure_background()` is launched (once; flags and failure backoff are honoured there) and
-    False tells the caller to use tmux for THIS spawn; the next spawn finds the daemon up. Never waits."""
-    if _seats_up():
-        return True
-    try:
-        import atlas_seats
-
-        atlas_seats.ensure_background()
-    except Exception:
-        pass
-    return False
-
-
-def spawn_transport() -> str:
-    """transport() for a spawn: the seat transport (only when forced via ATLAS_COLONY_TRANSPORT=herdr) degrades to
-    tmux while the daemon is not up. An in-process fallback is pinned in the env so one spawn-team stays on one
-    transport; a later spawn starts clean once the daemon is up."""
-    use = transport()
-    if use == "herdr" and not _seats_ready():
-        os.environ["ATLAS_COLONY_TRANSPORT"] = "tmux"
-        return "tmux"
-    return use
-
-
-def _pane_transport() -> str:
-    """'herdr' only when forced via ATLAS_COLONY_TRANSPORT, else 'tmux' — for workers that must run as panes
-    (omp has no claude --bg equivalent; interactive launches always need a pane)."""
-    return (
-        "herdr"
-        if os.environ.get("ATLAS_COLONY_TRANSPORT", "").strip().lower() == "herdr"
-        else "tmux"
-    )
 
 
 CLAUDE_TIMEOUT_S = 30
@@ -1459,7 +1406,7 @@ def _spawn_registered(args, root: str, chan) -> int:
     ollama = prov if prov and prov["provider"] == "ollama" else None
     if ollama:
         model = ollama["model"]
-    use = spawn_transport()  # seats start on first use; tmux for this spawn if down
+    use = transport()
     if use == "claude-bg":
         if args.harness == "claude":
             return _spawn_claude_bg(args, root, chan, model, level, session, prov)
@@ -1468,11 +1415,11 @@ def _spawn_registered(args, root: str, chan) -> int:
             return _emit(
                 {
                     "ok": False,
-                    "error": "codex requires tmux or herdr for background workers; claude-bg is Claude-only",
+                    "error": "codex requires tmux for background workers; claude-bg is Claude-only",
                 },
                 1,
             )
-        use = _pane_transport()  # omp workers keep panes
+        use = "tmux"  # omp workers keep panes
     # Session creation, the name check and new-window run under one lock (_open_window):
     # parallel spawns of one run raced check-then-create and 7 of 8 failed.
     worker = [
@@ -1529,37 +1476,15 @@ def _spawn_registered(args, root: str, chan) -> int:
         + (shlex.join(["env", *unset, *forwarded]) + " " if forwarded or unset else "")
         + shlex.join(worker)
     )
-    _note_run_transport(root, args.run, use)
-    if use == "herdr":
-        # herdr panes get the board pins as well: run-worker re-pins them for the harness, the pane shell needs them
-        # for anything the lead runs there (and for the hooks of a manually started harness).
-        import atlas_seats
-
-        pins = pane_env(root, args.name)
-        if ollama:
-            pins.update(ollama["env"])
-        made = atlas_seats.create_pane(
-            args.name,
-            pane_command(pins, worker, ollama["unset"] if ollama else ()),
-            cwd=os.path.abspath(args.cwd) if args.cwd else root,
-            run=args.run,
-            # the herdr socket env, not the typed command line, carries the token
-            env={**pins, "ATLAS_OWNER_TOKEN": atlas_todo.issue_owner_token(root, args.name)},
-        )
-        failure = None if made["ok"] else made["reason"]
-        if made["ok"]:
-            atlas_todo.set_member_handles(
-                root, args.name, chan or None, pane_id=made["pane_id"]
-            )
-    else:
-        team = getattr(args, "team", None)
-        failure = _open_window(
-            session,
-            args.name,
-            with_token_file(root, args.name, pane),
-            {"rec": team, "role": args.agent} if team else None,
-        )
+    team = getattr(args, "team", None)
+    failure = _open_window(
+        session,
+        args.name,
+        with_token_file(root, args.name, pane),
+        {"rec": team, "role": args.agent} if team else None,
+    )
     if failure:
+        _sweep_tokens(root, [args.name])  # the window never started, so nothing will read and remove the token file
         atlas_todo.leave(root, chan, args.name)
         return _emit({"ok": False, "error": failure}, 1)
     return _emit(
@@ -1658,19 +1583,24 @@ def cmd_run_worker(args) -> int:
         body = f"{tail}\n{exit_line}" if tail else exit_line
         # the full final message goes to board/reports/<worker>-<ns>.txt whatever its size and transport: the
         # board row is cut at the note cap, the lead reads this one file
-        rec = atlas_todo.note(
-            root,
-            args.name,
-            body,
-            to=lead,
-            channel=channel or None,
-            kind="report",
-            report_file=atlas_todo._save_full_report(root, args.name, body) if tail else None,
-        )
-        home = rec.get("channel") or channel
-        if home:
-            atlas_todo.mark_finished(root, args.name, code)
-            atlas_todo.leave(root, home, args.name)
+        # a lock timeout or disk error on the board must not swallow the exit: the log always gets the line
+        log.write(f"{exit_line}\n")
+        try:
+            rec = atlas_todo.note(
+                root,
+                args.name,
+                body,
+                to=lead,
+                channel=channel or None,
+                kind="report",
+                report_file=atlas_todo._save_full_report(root, args.name, body) if tail else None,
+            )
+            home = rec.get("channel") or channel
+            if home:
+                atlas_todo.mark_finished(root, args.name, code)
+                atlas_todo.leave(root, home, args.name)
+        except Exception as exc:  # noqa: BLE001  (every board failure is logged, none may skip log.close)
+            log.write(f"board note failed: {exc}\n")
         log.close()
         return code
 
@@ -1691,6 +1621,15 @@ def cmd_run_worker(args) -> int:
         except OSError as exc:
             log.write(f"start note failed: {exc}\n")
     feed.start()
+    state = {"proc": None, "over": False}
+
+    def _killed(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    # tmux kill-window sends SIGHUP; kill/stop send SIGTERM. Installed before Popen so a signal in the
+    # spawn window is not lost, and the child runs in its own session so killpg reaches its whole group.
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _killed)
     try:
         proc = subprocess.Popen(
             argv,
@@ -1700,28 +1639,35 @@ def cmd_run_worker(args) -> int:
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
+            start_new_session=True,
         )
     except OSError as exc:
         log.write(f"spawn failed: {exc}\n")
         return finish(127, f"spawn failed: {exc}", "spawn error")
+    state["proc"] = proc
     atlas_todo.set_member_handles(root, args.name, channel or None, pid=proc.pid)
     assert proc.stdout is not None
 
-    def _killed(signum, _frame):
-        raise SystemExit(128 + signum)
+    def _over_budget():
+        state["over"] = True
+        _kill_group(proc)
 
-    # tmux kill-window sends SIGHUP; kill/stop send SIGTERM. Without a handler the
-    # worker dies silently and its board never shows an exit.
-    for sig in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, _killed)
+    budget_min = _worker_budget_min()
+    timer = threading.Timer(budget_min * 60, _over_budget) if budget_min else None
+    if timer:
+        timer.daemon = True
+        timer.start()
     lines: list[str] = []
+    evidence: list[str] = []
     try:
         for raw in proc.stdout:
             log.write(raw if raw.endswith("\n") else raw + "\n")
             log.flush()
-            lines += _feed_line(raw.rstrip("\n"), feed)
+            text = raw.rstrip("\n")
+            lines += _feed_line(text, feed)
+            evidence += _evidence_line(text)
             if local and atlas_provider.stream_failed(raw, fail):
-                proc.terminate()  # the CLI retries a dead endpoint up to 300 times and never exits
+                _kill_group(proc)  # the CLI retries a dead endpoint up to 300 times and never exits
                 break
         if fail["kind"] and proc.wait() != 0:
             # one relaunch on Claude, the Ollama attempt's log kept beside the new one
@@ -1729,21 +1675,45 @@ def cmd_run_worker(args) -> int:
             log.close()
             feed.finish(proc.returncode)
             return _relaunch_on_claude(args, fail["kind"], log_path)
-        # classify the harness output only: the STATUS..NEXT report is the worker's own prose
-        # (it may cite `foo.py:402`) and must not trip the 402/401 signs
-        head = lines[
-            : next(
-                (i for i, t in enumerate(lines) if t.startswith("STATUS:")), len(lines)
-            )
-        ]
+        proc.wait()
+        if state["over"]:
+            log.write(f"over budget ({budget_min} min): process group killed\n")
+            return finish(124, _report(lines), "over budget")
+        # classify error events and the harness's own plain output only: the worker's result prose
+        # (it may cite `foo.py:402` or say "401") must not trip the 402/401 signs
+        head = evidence[: next((i for i, t in enumerate(evidence) if t.startswith("STATUS:")), len(evidence))]
         seen = [t for t in head if not NOISE_RE.match(t)]
-        code, reason = _classify("\n".join(seen), proc.wait())
+        code, reason = _classify("\n".join(seen), proc.returncode)
     except (SystemExit, KeyboardInterrupt) as exc:
         code = getattr(exc, "code", 130)
         code = code if isinstance(code, int) else 130
-        proc.terminate()
+        _kill_group(proc)
         return finish(code, _report(lines), f"killed by signal {code - 128}")
+    finally:
+        if timer:
+            timer.cancel()
     return finish(code, _report(lines), reason)
+
+
+def _kill_group(proc, sig=signal.SIGTERM) -> None:
+    """Signal the worker's whole process group (it runs in its own session); fall back to the child alone."""
+    try:
+        os.killpg(proc.pid, sig)
+    except (ProcessLookupError, PermissionError, OSError):
+        with contextlib.suppress(OSError):
+            proc.send_signal(sig)
+
+
+def _evidence_line(text: str) -> list[str]:
+    """The lines of one output line that may classify a failure: plain harness text and error events, never the
+    result/agent message prose."""
+    event = atlas_panefeed.parse_line(text)
+    if event is None:
+        return [text] if text.strip() else []
+    item = event.get("item")
+    if event.get("type") in ("result", "agent_end") or (isinstance(item, dict) and item.get("type") == "agent_message"):
+        return []
+    return _omp_error_lines(event)
 
 
 def _relaunch_on_claude(args, kind: str, log_path: Path) -> int:
@@ -1829,34 +1799,6 @@ def _note_run(root: str, run: str, name: str) -> None:
         pass
 
 
-def _note_run_transport(root: str, run: str, use: str) -> None:
-    """Record the pane transport a single spawn actually used (`<run>.transport`, one name per line): a spawn that fell
-    back to tmux while the seat transport was forced must not be looked up in seat panes by status/kill. Best effort."""
-    try:
-        path = Path(root) / RUNS_REL / f"{run}.transport"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        have = set(path.read_text(encoding="utf-8").split()) if path.exists() else set()
-        if use not in have:
-            with open(path, "a", encoding="utf-8") as fh:
-                fh.write(use + "\n")
-    except OSError:
-        pass
-
-
-def _run_transport(root, run: str) -> str:
-    """transport() for reading a run: when the env forces the seat transport but every recorded single spawn of the
-    run fell back to tmux, the run lives in tmux. Mixed or unrecorded runs keep the env-derived transport."""
-    use = transport()
-    if use == "herdr":
-        try:
-            used = set((Path(root) / RUNS_REL / f"{run}.transport").read_text(encoding="utf-8").split())
-        except OSError:
-            return use
-        if used == {"tmux"}:
-            return "tmux"
-    return use
-
-
 def _run_trace(root: str, run: str) -> set | None:
     """Worker names recorded for `run` (spawn marker plus its team record, live or archived); None when the run
     left no trace at all."""
@@ -1907,44 +1849,22 @@ def cmd_status(args) -> int:
             args.root or os.environ.get("ATLAS_PROJECT_ROOT") or os.getcwd()
         )
     )
-    use = _run_transport(root, args.run)
+    use = transport()
     if use == "claude-bg":
         rows = _claude_workers(str(root)) or []
         # a running worker's terminal output: `claude logs <id>` (the pane transports capture it live)
         for w in rows:
             if not w["dead"] and w["pid"]:
                 w["tail"] = _bg_log_tail(str(w["pid"]))
-        # omp/pane workers of the same run still exist under a pane transport
-        pane_use = _pane_transport()
-        if pane_use == "herdr":
-            import atlas_seats
-
-            try:
-                panes = [
-                    {"name": p["label"], "dead": 0, "pid": p["pane_id"]}
-                    for p in atlas_seats.list_panes(args.run)
-                ]
-            except Exception:  # seat backend unreachable
-                panes = None
-        else:
-            panes = (
-                _windows(session)
-                if _tmux("has-session", "-t", session).returncode == 0
-                else None
-            )
+        # omp/pane workers of the same run still exist as tmux windows
+        panes = (
+            _windows(session)
+            if _tmux("has-session", "-t", session).returncode == 0
+            else None
+        )
         windows = rows + [
             w for w in (panes or []) if w["name"] not in ("lead", "Sidebar")
         ]
-    elif use == "herdr":
-        import atlas_seats
-
-        try:
-            windows = [
-                {"name": p["label"], "dead": 0, "pid": p["pane_id"]}
-                for p in atlas_seats.list_panes(args.run)
-            ]
-        except Exception:  # seat backend unreachable
-            windows = None
     else:
         windows = (
             _windows(session)
@@ -1953,7 +1873,7 @@ def cmd_status(args) -> int:
         )
     workers = [w for w in (windows or []) if w["name"] not in ("lead", "Sidebar")]
     # a team's workers are tiled panes of one window, which `workers` (tmux windows) collapses to one row
-    has_team = use != "herdr" and _tmux("has-session", "-t", session).returncode == 0
+    has_team = _tmux("has-session", "-t", session).returncode == 0
     panes = _team_pane_rows(session, str(root)) if has_team else []
     trace = _run_trace(str(root), args.run)
     # claude-bg groups workers by root, not run, so only the pane transports can call a run unknown
@@ -1974,10 +1894,20 @@ def cmd_status(args) -> int:
     )
 
 
+# the board snapshot one `wait` poll reads once: {"key": (root, since), "notes": [...]}; None outside a wait
+_POLL_BOARD: dict | None = None
+
+
 def _exited(root: str, name: str, since: float | None = None) -> bool:
     """True when the worker's own last board note is an exit note. `since` (the spawn time) ignores
-    notes older than this launch: a retry reuses member names, so the previous run's exit must not count."""
-    mine = [r for r in atlas_todo.notes(root, since=since) if str(r.get("owner")) == name]
+    notes older than this launch: a retry reuses member names, so the previous run's exit must not count.
+    Inside a wait poll the board is the poll's snapshot, not a fresh read per member."""
+    snap = _POLL_BOARD
+    if snap is not None and snap["key"] == (root, since):
+        notes = snap["notes"]
+    else:
+        notes = atlas_todo.notes(root, since=since)
+    mine = [r for r in notes if str(r.get("owner")) == name]
     return bool(mine) and bool(EXIT_NOTE_RE.search(str(mine[-1].get("text") or "")))
 
 
@@ -2024,7 +1954,7 @@ def _kill_notes(root: str, names, since: float | None = None) -> None:
 def _stop_claude_bg(root: str) -> list:
     """`claude stop` every live claude-bg worker of `root`; returns the stopped names. The
     agents rows carry no run grouping, so the root is the kill scope (the same destructiveness
-    class as herdr close_run / tmux kill-session)."""
+    class as tmux kill-session)."""
     stopped = []
     for w in _claude_workers(root) or []:
         if w["dead"]:
@@ -2039,43 +1969,12 @@ def cmd_kill(args) -> int:
     root = os.path.abspath(
         args.root or os.environ.get("ATLAS_PROJECT_ROOT") or os.getcwd()
     )
-    use = _run_transport(root, args.run)
+    use = transport()
     configured = use
     since = _run_since(root, args.run)
     stopped: list = []
     if use == "claude-bg":
         stopped = _stop_claude_bg(str(root))
-        use = _pane_transport()  # panes of this run (omp workers) may still exist
-    if use == "herdr":
-        import atlas_seats
-
-        res = atlas_seats.close_run(args.run)
-        if res["ok"] and not res["closed"] and not stopped and _run_trace(root, args.run) is None:
-            return _emit({"ok": False, "session_name": session, "transport": configured, "killed": False,
-                          "error": f"unknown run {args.run!r}"}, 1)
-        if not res["ok"]:
-            if stopped:
-                _kill_notes(root, stopped, since)
-            return _emit(
-                {
-                    "ok": False,
-                    "session_name": session,
-                    "transport": configured,
-                    "killed": bool(stopped),
-                    "error": res["reason"],
-                },
-                1,
-            )
-        # a killed worker never writes its own exit: without one it reads as working forever
-        _kill_notes(root, [*res["closed"], *stopped], since)
-        return _emit(
-            {
-                "ok": True,
-                "session_name": session,
-                "transport": configured,
-                "killed": bool(res["closed"]) or bool(stopped),
-            }
-        )
     if _tmux("has-session", "-t", session).returncode != 0:
         if stopped:
             _kill_notes(root, stopped, since)
@@ -2319,10 +2218,7 @@ _EDIT_ROLES = ("implementer", "test-engineer", "docs-curator")
 
 
 def _is_git_repo(root: str) -> bool:
-    res = subprocess.run(
-        ["git", "-C", root, "rev-parse", "--git-dir"], capture_output=True, text=True
-    )
-    return res.returncode == 0
+    return _git(["rev-parse", "--git-dir"], root).returncode == 0
 
 
 def _norm_path(p: str) -> str:
@@ -2409,34 +2305,33 @@ def add_worktree(root: str, wt: dict) -> str | None:
         atlas_wt.ensure_ignored(Path(root))
     except Exception:  # noqa: BLE001 -- fail-open: hygiene modules never block a spawn by crashing
         pass
-    res = subprocess.run(
-        ["git", "-C", root, "worktree", "add", "-b", wt["branch"], wt["path"], wt.get("start") or "HEAD"],
-        capture_output=True,
-        text=True,
-    )
+    res = _git(["worktree", "add", "-b", wt["branch"], wt["path"], wt.get("start") or "HEAD"], root, timeout=120)
     return None if res.returncode == 0 else (res.stderr or res.stdout).strip()[-300:]
 
 
 def _ahead_of_others(root: str, branch: str) -> int | None:
     """Commits on `branch` that no other local or remote ref contains (work that exists nowhere else)."""
-    res = subprocess.run(
-        ["git", "-C", root, "rev-list", "--count", branch, "--not", f"--exclude={branch}", "--branches", "--remotes"],
-        capture_output=True,
-        text=True,
-    )
+    res = _git(["rev-list", "--count", branch, "--not", f"--exclude={branch}", "--branches", "--remotes"], root)
     return int(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip().isdigit() else None
 
 
-def _git(root: str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True)
+def _git(args: list, cwd: str, timeout: float = 30, **kw) -> subprocess.CompletedProcess:
+    """The one git call of this file: no stdin (a credential or editor prompt cannot hang a reap) and a timeout,
+    rc 124 on expiry (the `timeout` convention) so every caller already handles a failed git."""
+    if "input" not in kw:
+        kw["stdin"] = subprocess.DEVNULL
+    try:
+        return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=timeout, **kw)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(["git", *args], 124, "", f"git {' '.join(map(str, args[:2]))} timed out after {timeout}s")
 
 
 def _merge_is_noop(root: str, branch: str) -> bool:
     """True when merging `branch` into HEAD would leave HEAD's tree unchanged (its content is already on the
     base, e.g. squash-merged). Uses `git merge-tree --write-tree` (git 2.38+); an older git, a conflict or any
     failure returns False, so the caller falls through to a real merge."""
-    res = _git(root, "merge-tree", "--write-tree", "HEAD", branch)
-    head_tree = _git(root, "rev-parse", "HEAD^{tree}")
+    res = _git(["merge-tree", "--write-tree", "HEAD", branch], root)
+    head_tree = _git(["rev-parse", "HEAD^{tree}"], root)
     if res.returncode != 0 or head_tree.returncode != 0 or not res.stdout.strip():
         return False
     return res.stdout.splitlines()[0].strip() == head_tree.stdout.strip()
@@ -2446,8 +2341,15 @@ _ATLAS_IDENTITY = ("-c", "user.name=atlas", "-c", "user.email=atlas@localhost")
 
 def _identity_args(path: str) -> tuple:
     """git -c identity flags, only when the repo at `path` has no user.name/user.email configured."""
-    ok = all(_git(path, "config", k).stdout.strip() for k in ("user.name", "user.email"))
+    ok = all(_git(["config", k], path).stdout.strip() for k in ("user.name", "user.email"))
     return () if ok else _ATLAS_IDENTITY
+
+
+# the snapshot is a commit a worker's worktree starts from: secrets must not ride along
+_SNAPSHOT_EXCLUDE = tuple(
+    f":(exclude,glob){g}"
+    for g in ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/credentials*.json", "**/.claude/settings.local.json")
+)
 
 
 def _tree_snapshot(root: str) -> str | None:
@@ -2456,8 +2358,10 @@ def _tree_snapshot(root: str) -> str | None:
     tmp = tempfile.mkdtemp(prefix="atlas-snap-")
     try:
         env = dict(os.environ, GIT_INDEX_FILE=os.path.join(tmp, "index"))
-        add = subprocess.run(["git", "-C", root, "add", "-A"], capture_output=True, text=True, env=env)
-        tree = subprocess.run(["git", "-C", root, "write-tree"], capture_output=True, text=True, env=env)
+        # start from HEAD so a tracked secret keeps its committed form; untracked secrets never enter the snapshot
+        _git(["read-tree", "HEAD"], root, env=env)
+        add = _git(["add", "-A", "--", ".", *_SNAPSHOT_EXCLUDE], root, env=env)
+        tree = _git(["write-tree"], root, env=env)
         return tree.stdout.strip() if add.returncode == 0 and tree.returncode == 0 and tree.stdout.strip() else None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -2466,7 +2370,7 @@ def _tree_snapshot(root: str) -> str | None:
 def _lead_snapshot(root: str) -> str | None:
     """Commit sha of the lead working tree when it has uncommitted changes (parent HEAD), else None.
     Workers branch from it so they edit what the lead sees; reap brings their diffs back as a patch."""
-    if not _git(root, "status", "--porcelain").stdout.strip():
+    if not _git(["status", "--porcelain"], root).stdout.strip():
         return None
     try:
         import atlas_wt
@@ -2477,7 +2381,7 @@ def _lead_snapshot(root: str) -> str | None:
     tree = _tree_snapshot(root)
     if not tree:
         return None
-    res = _git(root, *_ATLAS_IDENTITY, "commit-tree", tree, "-p", "HEAD", "-m", "atlas spawn: lead working tree snapshot")
+    res = _git([*_ATLAS_IDENTITY, "commit-tree", tree, "-p", "HEAD", "-m", "atlas spawn: lead working tree snapshot"], root)
     return res.stdout.strip() if res.returncode == 0 and res.stdout.strip() else None
 
 
@@ -2495,14 +2399,13 @@ def _autocommit_worktrees(root: str, rec: dict) -> list:
     done = []
     for member, wt in sorted((rec.get("worktrees") or {}).items()):
         path = wt["path"]
-        if not Path(path).is_dir() or not _git(path, "status", "--porcelain").stdout.strip():
+        if not Path(path).is_dir() or not _git(["status", "--porcelain"], path).stdout.strip():
             continue
         # --no-verify: bookkeeping commit on the worker's private branch; the repo pre-commit gate can
         # fail inside a worktree (no .venv) and the lead's gate verifies the merged result.
-        r = _git(path, "add", "-A")
+        r = _git(["add", "-A"], path)
         if r.returncode == 0:
-            r = _git(path, *_identity_args(path), "commit", "-q", "--no-verify", "-m",
-                     f"atlas reap: {member} uncommitted work")
+            r = _git([*_identity_args(path), "commit", "-q", "--no-verify", "-m", f"atlas reap: {member} uncommitted work"], path)
         if r.returncode == 0:
             done.append(member)
         else:
@@ -2524,19 +2427,19 @@ def _apply_back(root: str, rec: dict) -> tuple:
         wt = rec["worktrees"][member]
         branch = wt["branch"]
         row = {"member": member, "branch": branch}
-        if _git(root, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}").returncode != 0:
+        if _git(["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], root).returncode != 0:
             continue
-        if Path(wt["path"]).is_dir() and _git(wt["path"], "status", "--porcelain").stdout.strip():
+        if Path(wt["path"]).is_dir() and _git(["status", "--porcelain"], wt["path"]).stdout.strip():
             skipped.append(dict(row, reason="worker worktree has uncommitted changes"))
             continue
         tree = _tree_snapshot(root)
         # git before 2.45 refuses a bare tree as a merge-tree side, so wrap it in a commit
-        wrapped = _git(root, *_ATLAS_IDENTITY, "commit-tree", tree, "-m", "atlas reap: lead tree") if tree else None
+        wrapped = _git([*_ATLAS_IDENTITY, "commit-tree", tree, "-m", "atlas reap: lead tree"], root) if tree else None
         lead = wrapped.stdout.strip() if wrapped is not None and wrapped.returncode == 0 else ""
         if not lead:
             skipped.append(dict(row, reason="could not snapshot the lead tree"))
             continue
-        res = _git(root, "merge-tree", "--write-tree", "--name-only", f"--merge-base={base}", lead, branch)
+        res = _git(["merge-tree", "--write-tree", "--name-only", f"--merge-base={base}", lead, branch], root)
         lines = res.stdout.splitlines()
         if res.returncode == 1:
             files = sorted(set(lines[1:]) if "" not in lines else set(lines[1 : lines.index("")]))
@@ -2545,9 +2448,9 @@ def _apply_back(root: str, rec: dict) -> tuple:
         if res.returncode != 0 or not lines:
             skipped.append(dict(row, reason="merge-tree failed: " + (res.stderr or res.stdout).strip()[-200:]))
             continue
-        patch = _git(root, "diff", "--binary", lead, lines[0].strip()).stdout
+        patch = _git(["diff", "--binary", lead, lines[0].strip()], root).stdout
         if patch.strip():
-            ap = subprocess.run(["git", "-C", root, "apply", "-"], input=patch, capture_output=True, text=True)
+            ap = _git(["apply", "-"], root, input=patch)
             if ap.returncode != 0:
                 skipped.append(dict(row, reason="git apply failed: " + ap.stderr.strip()[-200:]))
                 continue
@@ -2564,35 +2467,35 @@ def _merge_back(root: str, rec: dict) -> tuple:
     stay for the lead; the conflicting files are reported. Never forces, pushes or deletes a branch."""
     merged, conflicted, skipped = [], [], []
     wts = rec.get("worktrees") or {}
-    if not wts or _git(root, "symbolic-ref", "-q", "HEAD").returncode != 0:
+    if not wts or _git(["symbolic-ref", "-q", "HEAD"], root).returncode != 0:
         return merged, conflicted, ([{"member": m, "reason": "lead HEAD is detached"} for m in sorted(wts)] if wts else [])
     for member in sorted(wts):
         path, branch = wts[member]["path"], wts[member]["branch"]
         row = {"member": member, "branch": branch}
-        if _git(root, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}").returncode != 0:
+        if _git(["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], root).returncode != 0:
             continue
-        if Path(path).is_dir() and _git(path, "status", "--porcelain").stdout.strip():
+        if Path(path).is_dir() and _git(["status", "--porcelain"], path).stdout.strip():
             skipped.append(dict(row, reason="worker worktree has uncommitted changes"))
             continue
-        if _git(root, "merge-base", "--is-ancestor", branch, "HEAD").returncode == 0:
+        if _git(["merge-base", "--is-ancestor", branch, "HEAD"], root).returncode == 0:
             continue  # nothing ahead: _reap_worktrees cleans it
         if _merge_is_noop(root, branch):  # lead squash-merged the content: a merge commit would be empty
             rec.setdefault("already_on_base", []).append(member)
             continue
-        theirs = set(_git(root, "diff", "--name-only", f"HEAD...{branch}").stdout.split("\n")) - {""}
-        dirty = {ln[3:].split(" -> ")[-1] for ln in _git(root, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()}
+        theirs = set(_git(["diff", "--name-only", f"HEAD...{branch}"], root).stdout.split("\n")) - {""}
+        dirty = {ln[3:].split(" -> ")[-1] for ln in _git(["status", "--porcelain", "--untracked-files=no"], root).stdout.splitlines()}
         if theirs & dirty:
             skipped.append(dict(row, reason="lead tree has uncommitted changes to files the branch edits"))
             continue
-        before = _git(root, "rev-parse", "HEAD").stdout.strip()
-        res = _git(root, "merge", "--no-ff", "-m", f"Merge {branch} (atlas reap)", branch)
+        before = _git(["rev-parse", "HEAD"], root).stdout.strip()
+        res = _git(["merge", "--no-ff", "-m", f"Merge {branch} (atlas reap)", branch], root)
         if res.returncode == 0:
             merged.append(member)
             continue
-        files = sorted(set(_git(root, "diff", "--name-only", "--diff-filter=U").stdout.split("\n")) - {""})
-        if _git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD").returncode == 0:  # a merge is in progress
-            _git(root, "merge", "--abort")
-        if _git(root, "rev-parse", "HEAD").stdout.strip() != before:  # cannot happen: a failed merge commits nothing
+        files = sorted(set(_git(["diff", "--name-only", "--diff-filter=U"], root).stdout.split("\n")) - {""})
+        if _git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], root).returncode == 0:  # a merge is in progress
+            _git(["merge", "--abort"], root)
+        if _git(["rev-parse", "HEAD"], root).stdout.strip() != before:  # cannot happen: a failed merge commits nothing
             skipped.append(dict(row, reason="HEAD moved during a failed merge; stopped"))
             break
         if files:
@@ -2618,17 +2521,15 @@ def _reap_worktrees(root: str, rec: dict) -> tuple:
     and its branch holds nothing no other ref has; then its branch goes (`branch -d`, `-D` only after
     that same proof). Everything else stays for `atlas_wt.py merge`, with its ahead count."""
     removed, kept = [], []
-    subprocess.run(["git", "-C", root, "worktree", "prune"], capture_output=True)
+    _git(["worktree", "prune"], root)
     for member, wt in (rec.get("worktrees") or {}).items():
         path, branch = wt["path"], wt["branch"]
         exists = Path(path).is_dir()
         dirty = bool(
             exists
-            and subprocess.run(["git", "-C", path, "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
+            and _git(["status", "--porcelain"], path).stdout.strip()
         )
-        has_branch = subprocess.run(
-            ["git", "-C", root, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], capture_output=True
-        ).returncode == 0
+        has_branch = _git(["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], root).returncode == 0
         ahead = _ahead_of_others(root, branch) if has_branch else 0
         if member in (rec.get("already_on_base") or []) or member in (rec.get("applied") or []):
             ahead = 0  # its commits are not ancestors of HEAD but its content is: nothing unique to lose
@@ -2637,15 +2538,22 @@ def _reap_worktrees(root: str, rec: dict) -> tuple:
                          "finish": _finish_cmd(root, rec, wt)})
             continue
         if exists:
-            rm = subprocess.run(["git", "-C", root, "worktree", "remove", path], capture_output=True, text=True)
+            rm = _git(["worktree", "remove", path], root)
             if rm.returncode != 0:
                 kept.append({"member": member, "path": path, "branch": branch, "ahead": ahead, "dirty": dirty,
                              "finish": _finish_cmd(root, rec, wt), "error": (rm.stderr or rm.stdout).strip()[-200:]})
                 continue
         if has_branch:
-            drop = subprocess.run(["git", "-C", root, "branch", "-d", branch], capture_output=True)
+            drop = _git(["branch", "-d", branch], root)
             if drop.returncode != 0:  # nothing unique on it (checked above), but HEAD may not contain it
-                subprocess.run(["git", "-C", root, "branch", "-D", branch], capture_output=True)
+                # a worker commit can land between the first check and now (the worktree was still live): re-check
+                applied_already = member in (rec.get("already_on_base") or []) or member in (rec.get("applied") or [])
+                late = 0 if applied_already else _ahead_of_others(root, branch)
+                if late != 0:
+                    kept.append({"member": member, "path": path, "branch": branch, "ahead": late, "dirty": False,
+                                 "finish": _finish_cmd(root, rec, wt), "late_commits": True})
+                    continue
+                _git(["branch", "-D", branch], root)
         removed.append(member)
     return removed, kept
 
@@ -2776,7 +2684,8 @@ def _log_wave(rec: dict, run_id, results=()) -> bool:
                 ).fetchall()
             )
             for m in rec["members"]:
-                agent = f"atlas:{m['role']}"
+                # stored canonical (no `atlas:`), so the `have` lookup must match it
+                agent = atlas_db.canonical_agent_type(m["role"])
                 if have.get(agent, 0) > 0:
                     have[agent] -= 1
                     continue
@@ -2943,6 +2852,7 @@ def _claim_held_member(root: str, team_id: str, name: str, failure: str | None =
             cur.setdefault("failed_members", {})[name] = failure
         elif name in (cur.get("held_members") or []):
             cur["held_members"].remove(name)
+            cur.setdefault("launched", {})[name] = time.time()  # this member's own budget clock
         else:
             return False
         _save_team(path, cur)
@@ -3046,11 +2956,11 @@ def cmd_spawn_team(args) -> int:
         else:
             note = "tmux not on PATH: fell back to claude-bg"
     forced = os.environ.get("ATLAS_COLONY_TRANSPORT", "").strip().lower()
-    if forced not in ("herdr", "tmux", "claude-bg"):
-        note = f"unknown ATLAS_COLONY_TRANSPORT {forced!r} (want herdr|tmux|claude-bg): using {transport()}"
+    if forced not in ("tmux", "claude-bg"):
+        note = f"unknown ATLAS_COLONY_TRANSPORT {forced!r} (want tmux|claude-bg): using {transport()}"
     if os.environ.get("ATLAS_MUX", "").strip().lower() == "off":
         return _emit({"ok": False, "error": "mux mode is disabled: ATLAS_MUX=off"}, 2)
-    chosen = spawn_transport()  # first use of the seat daemon: launches it detached, this team runs on tmux if down
+    chosen = transport()
     if chosen == "tmux":
         busy = _sweep_orphan_session(rec["team_id"])
         if busy:
@@ -3072,7 +2982,7 @@ def cmd_spawn_team(args) -> int:
         rec["held_members"] = [m["name"] for m in rec["members"] if m["role"] in atlas_provider.VERIFIER_ROLES]
     _apply_snapshot_base(root, rec)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(rec, indent=1, sort_keys=True), encoding="utf-8")
+    _save_team(path, rec)
     members = ", ".join(f"{m['name']} ({m['role']}{':' + m['seat'] if m.get('seat') else ''})" for m in rec["members"])
     first = next(iter(rec.get("member_tasks", {}).values()), rec["task"])
     headline = (first.strip().splitlines() or [""])[0][:120]
@@ -3098,7 +3008,7 @@ def cmd_spawn_team(args) -> int:
     failed = {r["name"]: str(r.get("error") or "spawn failed") for r in results if not r.get("ok")}
     if failed:  # `wait` reads this: a member that never launched will never report
         rec["failed_members"] = failed
-        path.write_text(json.dumps(rec, indent=1, sort_keys=True), encoding="utf-8")
+        _save_team(path, rec)
     return _emit(
         {
             "ok": not failed,
@@ -3136,18 +3046,33 @@ def _waiter_path(root: str, team_id: str, pid: int | None = None) -> Path:
     return _team_dir(root) / f"{team_id}.waiter{suffix}"
 
 
+def _proc_start(pid: int) -> str:
+    """The process start time as `ps` prints it ("" when unknown): with the pid it identifies one process, so a
+    reused pid does not read as the waiter that wrote the marker."""
+    try:
+        res = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                             stdin=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return " ".join(res.stdout.split()) if res.returncode == 0 else ""
+
+
 def team_watched(root: str, team_id: str) -> bool:
     """True while an `atlas_mux wait` process for this team is alive. A tmux member's exit wakes no one, so a
     lead that ends its turn with no live waiter idles until the user speaks (2026-11-24: 97 minutes)."""
     # the bare name is still honoured: a wait started by an older install writes it
     for marker in (_waiter_path(root, team_id), *_team_dir(root).glob(f"{team_id}.waiter.*")):
         try:
-            os.kill(int(marker.read_text().strip()), 0)
-            return True
+            pid_text, _, start = marker.read_text().strip().partition(" ")
+            os.kill(int(pid_text), 0)
         except PermissionError:
-            return True  # the pid exists under another user
+            pass  # the pid exists under another user
         except (OSError, ValueError):
             continue
+        # a marker from an older install holds the pid alone: trust it. Otherwise the start time must still match.
+        now = _proc_start(int(pid_text)) if start else ""
+        if not start or not now or now == start.strip():
+            return True
     return False
 
 
@@ -3159,7 +3084,7 @@ def cmd_wait(args) -> int:
     # owned by this process alone: overlapping waits (expired Monitor, re-arm) never unmark each other
     marker = _waiter_path(root, rec["team_id"], os.getpid())
     try:
-        marker.write_text(str(os.getpid()))
+        marker.write_text(f"{os.getpid()} {_proc_start(os.getpid())}".strip())
     except OSError:
         marker = None
     try:
@@ -3170,6 +3095,14 @@ def cmd_wait(args) -> int:
 
 
 def _wait_team(args, root: str, rec: dict) -> int:
+    global _POLL_BOARD
+    try:
+        return _wait_team_polling(args, root, rec)
+    finally:
+        _POLL_BOARD = None
+
+
+def _wait_team_polling(args, root: str, rec: dict) -> int:
     names = [m["name"] for m in rec["members"]]
     t0 = time.time()
     since = rec.get("created")  # the latest spawn-team launch; older exit notes belong to a previous run
@@ -3178,6 +3111,14 @@ def _wait_team(args, root: str, rec: dict) -> int:
     last_progress = t0
 
     never_launched = set(rec.get("failed_members") or {})
+    # the board is read once per poll (refresh_board), not once per member per question
+
+    def refresh_board() -> None:
+        global _POLL_BOARD
+        _POLL_BOARD = {"key": (root, since), "notes": atlas_todo.notes(root, since=since)}
+
+    def exited(n: str) -> bool:
+        return _exited(root, n, since)
 
     def held() -> set:
         # verifier-role members spawn-team has not launched yet: waiting, not silent and not failed
@@ -3186,26 +3127,31 @@ def _wait_team(args, root: str, rec: dict) -> int:
     def dead_silent() -> set:
         # a pane whose process is gone with no exit note will never report; do not wait out the timeout for it.
         # A member whose spawn failed has no pane at all and never reports either.
-        if rec.get("transport") in ("claude-bg", "herdr"):
+        if rec.get("transport") == "claude-bg":
             return set(never_launched)
         return never_launched | {
             p["name"]
             for p in _team_panes(_session(rec["team_id"]))
-            if p["dead"] and not _exited(root, p["name"], since)
+            if p["dead"] and not exited(p["name"])
         }
 
     budget_min = _worker_budget_min()
     over_budget: set = set()
+    # the wait must outlast one worker budget, else it times out on a healthy member (default 600 s vs 30 min)
+    timeout = args.timeout if args.timeout is not None else (budget_min * 60 + 60 if budget_min else 600)
 
     def close_over_budget(silent: set) -> None:
         # a worker past its wall-clock budget: close its pane (the kill-on-timeout tmux path, one pane) and fail its row
-        if not budget_min or started is None or time.time() - started <= budget_min * 60:
-            return
-        if rec.get("transport") in ("claude-bg", "herdr"):
+        if not budget_min or rec.get("transport") == "claude-bg":
             return
         waiting = held()
+        launched = (_load_team(root, args.team) or rec).get("launched") or {}
         for n in names:
-            if n in over_budget or n in silent or n in waiting or n in never_launched or _exited(root, n, since):
+            if n in over_budget or n in silent or n in waiting or n in never_launched or exited(n):
+                continue
+            # each member's clock starts at its own launch: a held verifier gets its full budget
+            began = launched.get(n) or started
+            if began is None or time.time() - began <= budget_min * 60:
                 continue
             over_budget.add(n)
             res = _tmux("list-panes", "-s", "-t", _session(rec["team_id"]), "-F", "#{@atlas_worker}\t#{pane_id}")
@@ -3214,14 +3160,16 @@ def _wait_team(args, root: str, rec: dict) -> int:
                 if name == n and pane_id:
                     _tmux("kill-pane", "-t", pane_id)
 
-    while time.time() - t0 < args.timeout:
+    refresh_board()
+    while time.time() - t0 < timeout:
+        refresh_board()
         silent = dead_silent()
         if (failed_now := _release_held_members(root, rec, since, silent)):
             never_launched |= failed_now
             rec["failed_members"] = (_load_team(root, args.team) or rec).get("failed_members") or {}
             silent = dead_silent()
         close_over_budget(silent)
-        if all(_exited(root, n, since) or n in silent or n in over_budget for n in names):
+        if all(exited(n) or n in silent or n in over_budget for n in names):
             break
         if progress_s > 0 and time.time() - last_progress >= progress_s:
             # a long wait used to print nothing for the whole timeout; stderr keeps the --json stdout clean
@@ -3229,7 +3177,7 @@ def _wait_team(args, root: str, rec: dict) -> int:
             waiting = held()
             states = [
                 f"{n} "
-                + ("reported" if _exited(root, n, since) else "dead" if n in silent else "waiting" if n in waiting else "running")
+                + ("reported" if exited(n) else "dead" if n in silent else "waiting" if n in waiting else "running")
                 for n in names
             ]
             reported = sum(1 for s in states if s.endswith("reported"))
@@ -3239,13 +3187,14 @@ def _wait_team(args, root: str, rec: dict) -> int:
                 flush=True,
             )
         time.sleep(args.poll)
+    refresh_board()
     silent = dead_silent()
     close_over_budget(silent)
-    timed_out = not all(_exited(root, n, since) or n in silent or n in over_budget for n in names)
+    timed_out = not all(exited(n) or n in silent or n in over_budget for n in names)
     killed_on_timeout = False
     if timed_out and (args.kill_on_timeout or os.environ.get("ATLAS_WAIT_KILL") == "1"):
         # opt-in: a worker that outlived --timeout keeps costing; close its panes (reap still archives the team)
-        if rec.get("transport") not in ("claude-bg", "herdr"):
+        if rec.get("transport") != "claude-bg":
             killed_on_timeout = (
                 _tmux("kill-session", "-t", f"={_session(rec['team_id'])}").returncode == 0
             )
@@ -3295,7 +3244,7 @@ def _wait_team(args, root: str, rec: dict) -> int:
             else (round(time.time() - started, 1) if started is not None else None),
             **({"killed_on_timeout": True} if killed_on_timeout else {}),
             **({"over_budget": sorted(over_budget)} if over_budget else {}),
-            **({"timed_out": True, "timeout_s": args.timeout} if timed_out else {}),
+            **({"timed_out": True, "timeout_s": timeout} if timed_out else {}),
             **({"held_not_launched": sorted(waiting)} if timed_out and waiting else {}),
         },
         0 if ok else 1,
@@ -3367,6 +3316,23 @@ def _post_wrapup(root: str, rec: dict) -> None:
     )
 
 
+def _print_reap_plan(rec: dict) -> None:
+    """One stderr line per merge, worktree removal and branch deletion reap is about to attempt (stdout stays the
+    JSON result). Informational: what survives is decided per worktree below (dirty, unique commits)."""
+    for member, wt in sorted((rec.get("worktrees") or {}).items()):
+        print(f"reap plan: merge {wt['branch']} ({member}) into the lead branch", file=sys.stderr)
+        print(f"reap plan: remove worktree {wt['path']}", file=sys.stderr)
+        print(f"reap plan: delete branch {wt['branch']}", file=sys.stderr)
+
+
+def _sweep_tokens(root: str, names) -> None:
+    """Delete token files of these workers that the pane shell never consumed (window died before its `rm`)."""
+    tokens = Path(root) / ".atlas" / ".run" / "tokens"
+    for n in names:
+        for f in tokens.glob(f"{n}-*.token"):
+            f.unlink(missing_ok=True)
+
+
 def cmd_reap(args) -> int:
     root = _root(args)
     if not NAME_RE.match(args.team or ""):
@@ -3393,23 +3359,22 @@ def cmd_reap(args) -> int:
             )
     session = _session(rec["team_id"])
     names = [m["name"] for m in rec["members"]]
+    unlaunched = set(rec.get("held_members") or [])  # held verifiers `wait` never launched: no worker, no exit to fake
+    _print_reap_plan(rec)
     killed = False
     # scope is this team's own session/agents only (cmd_kill's claude-bg path stops every worker of the root)
     if rec.get("transport") == "claude-bg":
         for w in _claude_workers(root) or []:
             if w["name"] in names and not w["dead"]:
                 killed = _claude("stop", str(w["pid"])).returncode == 0 or killed
-    elif rec.get("transport") == "herdr":
-        import atlas_seats
-
-        killed = bool(atlas_seats.close_run(rec["team_id"]).get("ok"))
     elif _tmux("has-session", "-t", session).returncode == 0:
         killed = _tmux("kill-session", "-t", f"={session}").returncode == 0
     _kill_notes(
-        root, names, rec.get("created")
+        root, [n for n in names if n not in unlaunched], rec.get("created")
     )  # exit note + mark_finished + leave for any worker that never posted its own
+    _sweep_tokens(root, names)
     for n in (
-        names
+        [n for n in names if n not in unlaunched]
     ):  # a member the lead channel still lists without an exit: finish it, then drop it
         for c in atlas_todo.channels_of(root, n):
             if not any(
@@ -3603,7 +3568,7 @@ def _parser() -> argparse.ArgumentParser:
         sp.add_argument("--json", action="store_true", help=json_help)
         sp.add_argument("--team", required=True)
         sp.add_argument("--root")
-        sp.add_argument("--timeout", type=float, default=600)
+        sp.add_argument("--timeout", type=float, default=None, help="seconds (default: worker budget + 60)")
         sp.add_argument("--poll", type=float, default=1.0)
         if name == "wait":
             sp.add_argument(

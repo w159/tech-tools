@@ -91,6 +91,7 @@ class FaultsTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location(
             "todo_capture_t", os.path.join(HERE, "..", "hooks", "todo_capture.py")
         )
+        assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         payload = json.dumps(

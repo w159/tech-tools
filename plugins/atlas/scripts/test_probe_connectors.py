@@ -179,7 +179,7 @@ def test_status_ok_true_counts_only_json_objects_with_ok_true(ctx, monkeypatch):
         "c": svc([1.0], status='{"ok": "true"}'),
         "d": svc([1.0], status="[true]"),
         "e": svc([1.0], status="not json"),
-        "f": svc([1.0], status=None),
+        "f": svc([1.0], status=""),
     }
     monkeypatch.setattr(pc, "run", lambda *a, **k: rr(0, result_line(res)))
     m = byname(pc.probe_nocreds_boot(ctx))

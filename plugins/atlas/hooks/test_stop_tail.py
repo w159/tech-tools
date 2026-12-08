@@ -55,13 +55,13 @@ class StopTailTest(unittest.TestCase):
 
         log = []
 
-        class Slow:
+        class Slow(_Hook):
             def main(self):
                 time.sleep(5)  # would blow the budget without a slice
                 log.append("ingest_done")
 
         mods = {n: _Hook(n, log) for n in stop_tail.TAIL}
-        mods["ingest_session"] = Slow()
+        mods["ingest_session"] = Slow("ingest_session", log)
         slices = dict(stop_tail.SLICES_S, ingest_session=0.2)
         t0 = time.monotonic()
         with (

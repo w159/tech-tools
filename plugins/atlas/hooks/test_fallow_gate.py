@@ -87,6 +87,14 @@ class PatternTests(unittest.TestCase):
 
 
 class MainBehaviorTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+
+        cache = os.path.join(tempfile.mkdtemp(), "audited_tree")  # no audit result leaks between tests
+        patcher = mock.patch.object(fg, "_audit_cache_path", return_value=cache)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_off_env_skips(self):
         code, out, err = _run_main(
             {"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}},
@@ -193,14 +201,14 @@ class MainBehaviorTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out, "")
 
-    def test_version_floor_denies(self):
+    def test_version_floor_notice_allows(self):
         with (
             mock.patch.object(
                 fg, "_resolve_runner", return_value=(["fallow"], "/bin/fallow")
             ),
             mock.patch.object(fg, "_fallow_version", return_value="2.80.0"),
         ):
-            code, out, _ = _run_main(
+            code, out, err = _run_main(
                 {
                     "tool_name": "Bash",
                     "tool_input": {"command": "git commit -m x"},
@@ -208,9 +216,8 @@ class MainBehaviorTests(unittest.TestCase):
                 env={"FALLOW_GATE_MIN_VERSION": "2.85.0"},
             )
         self.assertEqual(code, 0)
-        hso = json.loads(out)["hookSpecificOutput"]
-        self.assertEqual(hso["permissionDecision"], "deny")
-        self.assertIn("below required", hso["permissionDecisionReason"])
+        self.assertEqual(out, "")  # fail-open: a notice, never a deny
+        self.assertIn("below required", err)
 
     def test_runtime_error_fail_open(self):
         with (
@@ -366,12 +373,15 @@ class ScanJsonTests(unittest.TestCase):
     def test_constants_become_floats(self):
         inf = float("inf")
         self.assertEqual(fg._scan_json("[Infinity, -Infinity]"), [inf, -inf])
-        nan = fg._scan_json("[NaN]")[0]
+        parsed = fg._scan_json("[NaN]")
+        assert isinstance(parsed, list)
+        nan = parsed[0]
         self.assertNotEqual(nan, nan)
 
     def test_numbers_and_literals(self):
         got = fg._scan_json('[1, 1.5, true, null]')
         self.assertEqual(got, [1, 1.5, True, None])
+        assert isinstance(got, list)
         self.assertIsInstance(got[0], int)
         self.assertIsInstance(got[1], float)
 
@@ -589,11 +599,13 @@ class ResolveRunnerTests(unittest.TestCase):
             self.assertIsNone(fg._resolve_runner())
         run.assert_not_called()
         with self.which(fallow="/bin/fallow", npx="/bin/npx"):
-            self.assertEqual(fg._resolve_runner()[0], ["/bin/fallow"])
+            runner = fg._resolve_runner()
+            assert runner is not None
+            self.assertEqual(runner[0], ["/bin/fallow"])
 
 
 class FallowVersionTests(unittest.TestCase):
-    def version(self, stdout="", stderr="", **kw):
+    def version(self, stdout: str | None = "", stderr: str | None = "", **kw):
         res = subprocess.CompletedProcess([], 0, stdout, stderr)
         with mock.patch("subprocess.run", return_value=res, **kw) as run:
             return fg._fallow_version(["fallow"]), run
@@ -623,7 +635,7 @@ class FallowVersionTests(unittest.TestCase):
 
 
 class RunAuditTests(unittest.TestCase):
-    def audit(self, stdout="", stderr="", rc=0, cwd="/w", runner=("fallow",)):
+    def audit(self, stdout: str | None = "", stderr: str | None = "", rc=0, cwd: str | None = "/w", runner=("fallow",)):
         res = subprocess.CompletedProcess([], rc, stdout, stderr)
         with mock.patch("subprocess.run", return_value=res) as run:
             return fg._run_audit(list(runner), cwd), run
@@ -660,6 +672,14 @@ class RunAuditTests(unittest.TestCase):
 
 
 class MainBranchTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+
+        cache = os.path.join(tempfile.mkdtemp(), "audited_tree")  # no audit result leaks between tests
+        patcher = mock.patch.object(fg, "_audit_cache_path", return_value=cache)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     PAYLOAD = {"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}, "cwd": "/w"}
 
     def go(self, audit=(0, {"verdict": "pass"}, ""), version="2.90.0", env=None, payload=None):
@@ -685,9 +705,9 @@ class MainBranchTests(unittest.TestCase):
     def test_default_floor_applies_when_env_unset(self):
         with mock.patch.dict(os.environ):
             os.environ.pop("FALLOW_GATE_MIN_VERSION", None)
-            (code, out, _), run = self.go(version="2.84.0")
-        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
-        self.assertIn("/bin/fallow is fallow 2.84.0, below required 2.85.0", reason)
+            (code, out, err), run = self.go(version="2.84.0")
+        self.assertEqual(out, "")
+        self.assertIn("/bin/fallow is fallow 2.84.0, below required 2.85.0", err)
         run.assert_not_called()
 
     def test_unknown_version_skips_floor(self):
@@ -696,10 +716,34 @@ class MainBranchTests(unittest.TestCase):
         run.assert_called_once()
 
     def test_floor_denial_names_configured_minimum_trimmed(self):
-        (_, out, _), run = self.go(version="1.0.0", env={"FALLOW_GATE_MIN_VERSION": " 3.1.0 "})
-        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
-        self.assertIn("below required 3.1.0.", reason)
-        self.assertIn("ATLAS_FALLOW=off", reason)
+        (_, out, err), run = self.go(version="1.0.0", env={"FALLOW_GATE_MIN_VERSION": " 3.1.0 "})
+        self.assertEqual(out, "")
+        self.assertIn("below required 3.1.0;", err)
+
+    def test_heredoc_body_naming_git_commit_is_not_a_commit(self):
+        cmd = "cat <<'EOF' > notes.md\ngit commit -m x\ngit push\nEOF"
+        (_, out, err), run = self.go(payload={"tool_name": "Bash", "tool_input": {"command": cmd}})
+        run.assert_not_called()
+        self.assertEqual((out, err), ("", ""))
+
+    def test_commit_after_heredoc_still_gated(self):
+        cmd = "cat <<EOF > n.md\nhello\nEOF\ngit commit -m x"
+        _, run = self.go(payload={"tool_name": "Bash", "tool_input": {"command": cmd}})
+        run.assert_called_once()
+
+    def test_passed_tree_is_not_audited_twice(self):
+        with mock.patch.object(fg, "_tree_hash", return_value="abc123"):
+            _, run1 = self.go()
+            _, run2 = self.go()
+        run1.assert_called_once()
+        run2.assert_not_called()
+
+    def test_changed_tree_is_audited_again(self):
+        with mock.patch.object(fg, "_tree_hash", side_effect=["t1", "t2"]):
+            _, run1 = self.go()
+            _, run2 = self.go()
+        run1.assert_called_once()
+        run2.assert_called_once()
 
     def test_audit_runs_in_payload_cwd_when_it_is_a_string(self):
         _, run = self.go()

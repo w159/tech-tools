@@ -92,7 +92,6 @@ the reference before building the recommend-then-confirm shortlist in Stage 2.
    still injects the header/loop contract when the style is wrong.
 5. Self-improvement. Verify the atlas self-improvement system is deployed:
    - `scripts/atlas_memory.py` exists and `~/.atlas/memory/` is writable
-   - `scripts/atlas_curator.py` exists
    - `scripts/atlas_context_optimizer.py` exists
    - `hooks/memory_capture.py` and `hooks/chronicle_facet.py` exist; both run in-process from `hooks/stop_tail.py` (the single Stop entry in hooks.json), not as separate hook entries
    Run the context optimizer to disable unused skills/agents:
@@ -148,7 +147,7 @@ recommend-then-confirm. Check, in order:
 - whether `.atlas/decisions/` has a `tooling-activation` record from a prior run,
   so this scan can report drift against it instead of starting cold;
 - the docs/ SSOT scaffold, and whether CHANGELOG.md and ROADMAP.md are current;
-- the self-improvement system: atlas_memory, atlas_curator, and
+- the self-improvement system: atlas_memory and
   atlas_context_optimizer scripts present and functional;
 - the context optimization state: run `atlas_context_optimizer.py status` and
   report how many skills/agents are enabled vs disabled and the estimated

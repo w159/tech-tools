@@ -36,7 +36,7 @@ def _is_method(mod: Module, func: ast.AST) -> bool:
     return isinstance(mod.parents.get(func), ast.ClassDef)
 
 
-def _decorator_names(func: ast.AST) -> set[str]:
+def _decorator_names(func: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
     names = set()
     for d in func.decorator_list:
         target = d.func if isinstance(d, ast.Call) else d
@@ -47,7 +47,7 @@ def _decorator_names(func: ast.AST) -> set[str]:
     return names
 
 
-def _params(mod: Module, func: ast.AST) -> list[ast.arg]:
+def _params(mod: Module, func: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.arg]:
     a = func.args
     params = list(getattr(a, "posonlyargs", [])) + list(a.args) + list(a.kwonlyargs)
     if params and _is_method(mod, func) and "staticmethod" not in _decorator_names(func):
@@ -72,7 +72,7 @@ def check_fn001(mod: Module, opts: dict) -> list[Finding]:
 # --- FN002 -------------------------------------------------------------------
 
 
-def _is_pytest_injected(mod: Module, func: ast.AST) -> bool:
+def _is_pytest_injected(mod: Module, func: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     """Test functions and fixtures take their parameters from pytest's injection, not from callers."""
     if func.name.startswith("test_"):
         return True
@@ -99,7 +99,7 @@ def check_fn002(mod: Module, opts: dict) -> list[Finding]:
 # --- FN003 -------------------------------------------------------------------
 
 
-def _bool_params(func: ast.AST) -> set[str]:
+def _bool_params(func: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
     a = func.args
     names = set()
     positional = list(getattr(a, "posonlyargs", [])) + list(a.args)
@@ -378,7 +378,7 @@ MUTABLE_FACTORIES = {"dict", "list", "set", "bytearray", "defaultdict", "Ordered
                      "collections.OrderedDict", "collections.deque", "collections.Counter"}
 
 
-def _mutable_defaults(mod: Module, func: ast.AST) -> list[Finding]:
+def _mutable_defaults(mod: Module, func: ast.FunctionDef | ast.AsyncFunctionDef) -> list[Finding]:
     """A list/dict/set default is built once and shared by every call."""
     a = func.args
     pairs = list(zip(reversed(list(getattr(a, "posonlyargs", [])) + a.args), reversed(a.defaults))) + [(p, d) for p, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None]
@@ -403,6 +403,8 @@ def check_state001(mod: Module, opts: dict) -> list[Finding]:
         local |= {n.id for n in _own_nodes(func) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)} - declared_global
         reported = set()
         for node in _own_nodes(func):
+            if not isinstance(node, (ast.Global, ast.Assign, ast.AugAssign, ast.Delete, ast.Call)):
+                continue
             if isinstance(node, ast.Global):
                 out.append(mod.finding("STATE001", node, f"'global {', '.join(node.names)}' in '{func.name}' rebinds module state from inside a function.", end_line=node.lineno))
                 continue
@@ -444,7 +446,7 @@ def _bound_names(mod: Module, node: ast.AST) -> set[str]:
     return {t.id for t in targets if isinstance(t, ast.Name)}
 
 
-def _released_in_finally(mod: Module, node: ast.AST) -> bool:
+def _released_in_finally(mod: Module, node: ast.expr) -> bool:
     cur = mod.parents.get(node)
     while cur is not None and not isinstance(cur, FUNC):
         if isinstance(cur, ast.Try) and cur.finalbody:
@@ -513,7 +515,7 @@ def _segments(expr: ast.AST) -> list[str]:
     """Constant string fragments of an expression, in source order."""
     nodes = [n for n in ast.walk(expr) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
     nodes.sort(key=lambda n: (getattr(n, "lineno", 0), getattr(n, "col_offset", 0)))
-    return [n.value for n in nodes]
+    return [str(n.value) for n in nodes]
 
 
 def _sql_like(segments: list[str]) -> bool:
@@ -600,7 +602,7 @@ def _safe_name(mod: Module, name: ast.Name) -> bool:
     looped = _loop_bound_safe(mod, name, scope_nodes)
     if looped is not None:
         return looped
-    if func is not None:
+    if isinstance(func, FUNC):
         local = _assignments(list(_own_nodes(func)), name.id, name.lineno)
         if local:
             return _safe_value(mod, max(local, key=lambda n: n.lineno).value)
@@ -639,13 +641,13 @@ def _tainted(mod: Module, expr: ast.AST) -> bool:
     return _formatted(mod, expr) and _sql_like(_segments(expr))
 
 
-def _concat_tainted(mod: Module, parts: list[ast.AST]) -> bool:
+def _concat_tainted(mod: Module, parts: list[ast.expr]) -> bool:
     """Query text built from a base assignment plus later `+=` pieces, at least one of them dynamic."""
     dynamic = any(_formatted(mod, p) or any(not isinstance(n, ast.Constant) for n in ast.walk(p)) for p in parts)
     return dynamic and _sql_like([seg for p in parts for seg in _segments(p)])
 
 
-def _format_args(expr: ast.AST) -> list[ast.AST]:
+def _format_args(expr: ast.Call | ast.BinOp) -> list[ast.expr]:
     if isinstance(expr, ast.Call):
         return list(expr.args) + [k.value for k in expr.keywords]
     right = expr.right
@@ -815,7 +817,7 @@ def check_sec002(mod: Module, opts: dict) -> list[Finding]:
         elif isinstance(node, ast.Dict):
             pairs = [(k, v) for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and isinstance(k.value, str)]
         for target, value in pairs:
-            name = target.id if isinstance(target, ast.Name) else target.attr if isinstance(target, ast.Attribute) else target.value if isinstance(target, ast.Constant) else ""
+            name = target.id if isinstance(target, ast.Name) else target.attr if isinstance(target, ast.Attribute) else target.value if isinstance(target, ast.Constant) and isinstance(target.value, str) else ""
             if not isinstance(value, ast.Constant) or not isinstance(value.value, str):
                 continue
             if SECRET_SUFFIX.search(name) and not NOT_SECRET_NAME.search(name) and _looks_like_secret_value(value.value):
@@ -854,9 +856,9 @@ def _is_getter_call(node: ast.AST) -> bool:
     return (f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else "") in CONFIG_GETTERS
 
 
-def _config_fallback(node: ast.AST, parent: ast.AST) -> bool:
+def _config_fallback(node: ast.expr, parent: ast.AST | None) -> bool:
     """The literal is the default of a config read: os.getenv(k, URL), cfg.get(k, URL), os.environ.get(k) or URL."""
-    if _is_getter_call(parent) and (node in parent.args[1:] or any(k.value is node for k in parent.keywords)):
+    if isinstance(parent, ast.Call) and _is_getter_call(parent) and (node in parent.args[1:] or any(k.value is node for k in parent.keywords)):
         return True
     if isinstance(parent, ast.BoolOp) and isinstance(parent.op, ast.Or) and parent.values[0] is not node:
         earlier = parent.values[:parent.values.index(node)]
@@ -865,7 +867,7 @@ def _config_fallback(node: ast.AST, parent: ast.AST) -> bool:
     return False
 
 
-def _doc_context(node: ast.AST, parent: ast.AST) -> bool:
+def _doc_context(node: ast.expr, parent: ast.AST | None) -> bool:
     if isinstance(parent, ast.keyword):
         return bool(parent.arg) and bool(DOC_NAME.search(parent.arg))
     if isinstance(parent, ast.Dict):
@@ -913,6 +915,8 @@ def check_arch001(mod: Module, opts: dict) -> list[Finding]:
     io_mods = opts["io_modules"]
     out = []
     for node in ast.walk(mod.tree):
+        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
         names = []
         if isinstance(node, ast.Import):
             names = [a.name for a in node.names]
@@ -989,6 +993,8 @@ def check_cqs001(mod: Module, opts: dict) -> list[Finding]:
         if not _is_method(mod, func) or not QUERY_PREFIX.match(func.name):
             continue
         for node in _own_nodes(func):
+            if not isinstance(node, (ast.Assign, ast.AugAssign, ast.Call)):
+                continue
             attr = None
             if isinstance(node, (ast.Assign, ast.AugAssign)):
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]

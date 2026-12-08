@@ -367,7 +367,7 @@ def classify_line(text, context="", item_flag=False):
             or HOOK_DESC_RE.search(sent)
         )
         r_name, m = _first(REMOTE_RES, sent)
-        if r_name and not negated and remote_pat is None:
+        if r_name and m and not negated and remote_pat is None:
             remote_pat = r_name
             remote_cls = remote_classes(r_name, m.group(0))
             # same-sentence approval, an earlier approval sentence on the line
@@ -704,7 +704,7 @@ def _resolve_skill(arg, skills_dir):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("compile")
     c.add_argument("skill")

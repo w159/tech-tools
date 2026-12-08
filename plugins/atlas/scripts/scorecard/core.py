@@ -184,7 +184,7 @@ def latency_metrics(prefix, samples, group, cmd, unit_note=None):
 
 
 # -- environment isolation -----------------------------------------------------
-_STRIP = ("ATLAS_", "HERDR_", "CFG_", "TMUX")
+_STRIP = ("ATLAS_", "CFG_", "TMUX")
 
 
 def iso_env(ctx, name, extra=None, tmux=True):
@@ -240,7 +240,7 @@ def suite_env(ctx, name):
     return env, atlas, home
 
 
-def run(argv, input=None, env=None, cwd=None, timeout=60):
+def run(argv, input=None, env=None, cwd=None, timeout: float = 60):
     """Run a command; never raises. -> {rc, out, err, ms} (rc == 'TIMEOUT' on timeout)."""
     if isinstance(input, str):
         input = input.encode()

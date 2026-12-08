@@ -862,6 +862,7 @@ function describeMissingConfiguration(baseUrl: string | undefined, hasApiKey: bo
   'CIPP MCP Server Status',
   '',
   'Credentials: NOT CONFIGURED',
+  '  Remote CIPP MCP (plugin default): set cipp_mcp_url (Claude Code) or CIPP_MCP_URL in the environment (omp does not resolve plugin settings), then restart. The REST variables below apply only without it.',
   `  CIPP_BASE_URL: ${baseUrl ? 'set' : 'MISSING (required)'}`,
   '    CIPP is customer-hosted, so there is no default base URL; set CIPP_BASE_URL to your own instance.',
   `  Auth, one of the following is required${hasAuth ? ' (satisfied)' : ''}:`,

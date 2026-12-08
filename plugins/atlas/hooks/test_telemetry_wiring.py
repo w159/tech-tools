@@ -138,7 +138,7 @@ class HookSlowAndFaultTest(_Home):
 
     def test_threshold_is_documented_and_one_second(self):
         self.assertEqual(ed.SLOW_HOOK_MS, 1000)
-        self.assertIn("SLOW_HOOK_MS", ed.__doc__)
+        self.assertIn("SLOW_HOOK_MS", ed.__doc__ or "")
 
     def test_raise_exit1_and_timeout_record_fault_but_exit0_and_exit2_do_not(self):
         def boom():

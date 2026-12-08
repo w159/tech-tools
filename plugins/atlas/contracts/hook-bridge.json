@@ -77,7 +77,7 @@
     "PostToolUse": [
       {
         "script": "todo_capture.py",
-        "matcher": "TodoWrite|TaskCreate|TaskUpdate|Agent|Task|collaboration\\.spawn_agent|Bash|mcp__mcp_search__work_state_write|mcp__mcp_search_work_state_write",
+        "matcher": "TodoWrite|TaskCreate|TaskUpdate|Agent|Task|collaboration\\.spawn_agent|Bash|mcp__mcp_search__work_state_write|mcp__plugin_claude-mem_mcp-search__work_state_write",
         "timeout": 10
       },
       {

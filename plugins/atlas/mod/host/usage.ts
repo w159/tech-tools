@@ -18,7 +18,7 @@ export const USAGE_KEYS = [
 ] as const;
 export type UsageKey = (typeof USAGE_KEYS)[number];
 
-/** At most one write per window: a burst of opens or errors must not become a burst of mv processes. */
+/** At most one write per window: a burst of opens or errors must not become a burst of writes. */
 const WRITE_MIN_MS = 5000;
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // Same word sets as OFF_VALUES / ON_VALUES in scripts/atlas_analytics.py.
@@ -101,7 +101,7 @@ async function isOptedOut($: EngineInterface): Promise<boolean> {
 	return (optedOut = ci.some((v) => !!v));
 }
 
-/** Writes the counts since the previous file as a new immutable file: temp file + mv so the Python reader never sees half a file. Throws on failure, keeping the counts. */
+/** Writes the counts since the previous file as a new immutable file with a unique name (session id, sequence, random tag), so two sessions never overwrite each other; the engine fs has no rename, and the Python reader treats a half file as no counts. Throws on failure, keeping the counts. */
 function flush($: EngineInterface): Promise<void> {
 	const run = chain.then(() => writeDelta($));
 	chain = run.catch(() => undefined); // overlapping flushes queue, so one count is never written twice

@@ -64,7 +64,7 @@ import { registerAtlasCoreCommand } from "./core-command";
 import { registerAtlasTuiCommand } from "./tui-command";
 import { type LeanKind, explorationDenyReason, explorationOutsideRoot, explorationTool, kindOfOmpTool, loadNativeTools, resolveTarget } from "./contracts";
 import { createShellEditTracker } from "./delegation";
-import { atlasKnob, atlasStoreEnv } from "./knobs";
+import { atlasKnob, atlasStoreEnv, knobOff } from "./knobs";
 import { registerHookBridge } from "./hook-bridge";
 import { type RunStateSink, createRunStateSink } from "./run-state";
 import { createTranscriptCache, registerStopBridge, sessionFileOf } from "./stop-bridge";
@@ -96,20 +96,20 @@ function operatingContractPath(): string {
 }
 
 let cachedTodoPhases: string[] | undefined;
+/** Test seam: drop the cached phases. */
+export const resetTodoPhases = (): void => { cachedTodoPhases = undefined; };
 
 /** The contract's `todoPhases`; unreadable or malformed → [] so no item gets a phase (fail open). */
-function todoPhases(): string[] {
+export function todoPhases(read: () => string = () => readFileSync(operatingContractPath(), "utf8")): string[] {
 	if (cachedTodoPhases) return cachedTodoPhases;
-	let phases: string[] = [];
 	try {
-		const raw: unknown = JSON.parse(readFileSync(operatingContractPath(), "utf8"));
+		const raw: unknown = JSON.parse(read());
 		const list = (raw as { todoPhases?: unknown } | null)?.todoPhases;
-		if (Array.isArray(list) && list.every(p => typeof p === "string")) phases = list as string[];
+		if (Array.isArray(list) && list.length > 0 && list.every(p => typeof p === "string")) return (cachedTodoPhases = list as string[]); // cache successes only: a transient read error must not stick
 	} catch {
-		phases = [];
+		// fall through: fail open, retried on the next call
 	}
-	cachedTodoPhases = phases;
-	return phases;
+	return [];
 }
 
 /**
@@ -306,8 +306,11 @@ export function resolveLeanReplacement(kind: LeanKind, active: string[] | undefi
 	if (!Array.isArray(active)) return undefined;
 	const replacements = loadNativeTools()?.kinds[kind].replacements;
 	if (!replacements) return undefined; // contract unreadable: allow
-	for (const { tool } of replacements) {
-		if (active.includes(tool)) return { via: "tool", name: tool };
+	const leanBare = loadNativeTools()?.leanOnlyBareTools.some(t => active.includes(t)) ?? false;
+	for (const { tool, servers } of replacements) {
+		// A bare lean-ctx-only name may be context-mode's tool (ctx_search): trust it only beside a lean-only marker.
+		const leanOnly = servers.length === 1 && servers[0].test("lean-ctx");
+		if (active.includes(tool) && (leanBare || !leanOnly)) return { via: "tool", name: tool };
 	}
 	for (const { tool, servers } of replacements) {
 		for (const server of servers) {
@@ -328,7 +331,7 @@ export function resolveLeanReplacement(kind: LeanKind, active: string[] | undefi
 export function resolveLeanToolRoute(tool: string, active: string[] | undefined): LeanReplacement | undefined {
 	if (!Array.isArray(active)) return undefined;
 	if (tool === "ctx_shell") return resolveLeanReplacement("shell", active);
-	if (active.includes(tool)) return { via: "tool", name: tool };
+	if (active.includes(tool) && (loadNativeTools()?.leanOnlyBareTools.some(t => active.includes(t)) ?? false)) return { via: "tool", name: tool };
 	return mcpRoute(active, /lean[-_]?ctx/i, tool);
 }
 
@@ -361,12 +364,16 @@ function readNudge(replacement: LeanReplacement): string {
 
 /** Bash nudge naming the replacement form the session can actually reach. */
 function bashNudge(replacement: LeanReplacement, active: string[]): string {
+	const contextMode = mcpRoute(active, CONTEXT_MODE_SERVER, "ctx_execute");
+	const isContextMode =
+		replacement.via === "tool"
+			? replacement.name === "ctx_execute"
+			: contextMode !== undefined && JSON.stringify(contextMode) === JSON.stringify(replacement);
 	const via =
 		replacement.via === "tool"
-			? `the lean-ctx ${replacement.name} tool`
-			: `lean-ctx ctx_shell (${routeUse(replacement)})`;
-	const contextMode = mcpRoute(active, CONTEXT_MODE_SERVER, "ctx_execute");
-	const alt = contextMode && contextMode.via !== "tool" && JSON.stringify(contextMode) !== JSON.stringify(replacement) ? ` or context-mode ctx_execute (${routeUse(contextMode)})` : "";
+			? `the ${isContextMode ? "context-mode" : "lean-ctx"} ${replacement.name} tool`
+			: `${isContextMode ? "context-mode ctx_execute" : "lean-ctx ctx_shell"} (${routeUse(replacement)})`;
+	const alt = !isContextMode && contextMode && contextMode.via !== "tool" ? ` or context-mode ctx_execute (${routeUse(contextMode)})` : "";
 	return `Atlas nudge: for anything producing output (~20+ lines, logs, data), prefer ${via}${alt}. Native Bash remains fine for mutations and short fixed output.`;
 }
 
@@ -538,7 +545,7 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 			const contract = loadNativeTools();
 			const kind = kindOfOmpTool(tool, contract);
 			if ((tool === "grep" || tool === "glob") && kind && contract?.kinds[kind].mode === "deny") {
-				if (atlasKnob("ATLAS_TRIPWIRE_HARD") === "off") return undefined;
+				if (knobOff("ATLAS_TRIPWIRE_HARD")) return undefined;
 				const active = activeToolsOf(deps);
 				if (!active) return undefined; // availability unknown: allow silently, never claim "unreachable"
 				const replacement = resolveLeanReplacement(kind, active);
@@ -555,7 +562,7 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 			if ((tool === "read" || tool === "bash") && kind) {
 				// Exploration-only shell (cat/grep/find/...) is denied toward lean-ctx when a
 				// replacement is reachable now (contracts/native-tools.json explorationShell).
-				if (tool === "bash" && atlasKnob("ATLAS_TRIPWIRE_HARD") !== "off") {
+				if (tool === "bash" && !knobOff("ATLAS_TRIPWIRE_HARD")) {
 					const command = typeof input.command === "string" ? input.command : "";
 					// a listing wholly outside the project is not code navigation: allow it
 					const picked = explorationOutsideRoot(command, docsRoot(cwd) ?? cwd, contract) ? undefined : explorationTool(command, contract);
@@ -624,7 +631,7 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 	// definition pins its tier (atlas-agents.ts), and a per-call override drifts it quietly.
 	pi.on("before_subagent_spawn", (event, ctx) => {
 		try {
-			if (atlasKnob("ATLAS_TRIPWIRE_HARD") === "off") return undefined;
+			if (knobOff("ATLAS_TRIPWIRE_HARD")) return undefined;
 			const armed = gatesArmed(ctx?.cwd);
 			const spawn = event as { agent?: unknown; patterns?: unknown; modelRole?: unknown };
 			const agent = typeof spawn.agent === "string" ? spawn.agent.trim() : "";
@@ -666,7 +673,7 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 	pi.on("session_stop", (_event, ctx) => {
 		try {
 			if (stopBlocked || ctx.agent.kind === "sub" || !docsRoot(ctx.cwd) || !gatesArmed(ctx.cwd)) return undefined;
-			if (atlasKnob("ATLAS_GATE") === "off") return undefined;
+			if (knobOff("ATLAS_GATE")) return undefined;
 			// A standalone `omp -p` worker launched by atlas_mux is reported as a main session (kind is never "sub"), but its
 			// lead owns delegation. atlas_mux pins ATLAS_WORKER_NAME in the worker env, and nothing else sets it.
 			if ((process.env.ATLAS_WORKER_NAME ?? "").trim() !== "") return undefined;
@@ -775,7 +782,7 @@ export default function atlasOmpExtension(pi: ExtensionAPI): void {
 	registerAdvisorGate(pi, defaultAdvisorDeps());
 	registerTeamTool(pi, pluginRoot(), undefined, process.env, channelView.open);
 	// Skip when the user keeps their own copy: two copies would race on one widget key.
-	if (process.env.ATLAS_STATUSLINE !== "off" && !userStatuslineCopyExists(process.cwd())) registerUsageStatusline(pi);
+	if (!knobOff("ATLAS_STATUSLINE") && !userStatuslineCopyExists(process.cwd())) registerUsageStatusline(pi);
 	// /atlas-tui: hand the terminal to the curses TUI while omp's renderer is paused.
 	registerAtlasTuiCommand(pi);
 	// /atlas-core: the four-pillar report (same text as the Claude mod).

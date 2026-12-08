@@ -50,6 +50,7 @@ class SelffixTest(unittest.TestCase):
             mock.patch.object(sf, "_home", lambda: Path(self.tmp)),
             mock.patch.object(sf, "resolve_target", self.fake_resolve),
             mock.patch.object(sf, "_netns_prefix", lambda: None),
+            mock.patch.object(sf, "_sandbox_required", lambda: False),
         ]
         for m in p:
             m.start()
@@ -326,6 +327,63 @@ class SelffixHardeningTest(SelffixTest):
         self.assertNotIn(fid, [f["id"] for f in sf.candidates(self.conn)])
         self.assertIn(f"doctor:{fid}", [i["id"] for i in sf.snapshot(self.conn)["failed"]])
 
+    def test_worker_touching_a_test_file_or_the_verify_target_is_held_for_review(self):
+        for changed in ("src/a.py\ntests/test_a.py", "src/a.py\nsrc/b_test.py",
+                        "src/a.py\nplugins/atlas/hooks/test_atlas_contract.py"):
+            self.setUp()  # fresh db and git fake per case
+            fid = self._ready_candidate(changed)
+            with mock.patch.object(sf.subprocess, "run") as run:
+                sf.tick(self.conn)
+            run.assert_not_called()
+            self.assertEqual(_finding(self.conn, fid)["fix_state"], sf.REVIEW_STATE, changed)
+
+    def test_verify_target_path_is_flagged_even_if_not_test_named(self):
+        with mock.patch.object(sf, "_git", lambda a, c, timeout=120: (0, "src/check.sh\nsrc/a.py")):
+            self.assertEqual(sf._infra_paths("/t", "/w", "b", ["bash", "src/check.sh"]), ["src/check.sh"])
+
+    def test_sandbox_exec_profile_denies_network_and_secret_home_dirs(self):
+        prof = sf._sandbox_exec_profile("/Users/zz")
+        self.assertIn("(deny network*)", prof)
+        for d in (".ssh", ".aws", ".atlas", ".claude"):
+            self.assertIn(f'(subpath "{os.path.realpath("/Users/zz")}/{d}")', prof)
+        self.assertLess(prof.index("(allow default)"), prof.index("(deny file-read*"))
+
+    def test_darwin_without_sandbox_exec_refuses_auto_verify(self):
+        fid = self._ready_candidate("src/a.py")
+        with mock.patch.object(sf, "_sandbox_required", lambda: True), \
+                mock.patch.object(sf.os, "access", lambda p, m: False), \
+                mock.patch.object(sf.subprocess, "run") as run:
+            sf.tick(self.conn)
+        run.assert_not_called()
+        row = _finding(self.conn, fid)
+        self.assertEqual(row["fix_state"], sf.REVIEW_STATE)
+        self.assertIn("sandbox-exec", row["fix_log"])
+
+    def test_darwin_verify_is_wrapped_in_sandbox_exec(self):
+        self._ready_candidate("src/a.py")
+        calls = []
+
+        def run(argv, **kw):
+            calls.append(list(argv))
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with mock.patch.object(sf, "_sandbox_required", lambda: True), \
+                mock.patch.object(sf.os, "access", lambda p, m: True), \
+                mock.patch.object(sf.subprocess, "run", run):
+            sf.tick(self.conn)
+        self.assertEqual(calls[0][:2], [sf.SANDBOX_EXEC, "-p"])
+        self.assertEqual(calls[0][3:], sf.shlex.split(PASS_CMD))
+
+    @unittest.skipUnless(os.access("/usr/bin/sandbox-exec", os.X_OK), "no sandbox-exec")
+    def test_real_sandbox_exec_blocks_reading_ssh(self):
+        ssh = Path.home() / ".ssh"
+        if not ssh.is_dir():
+            self.skipTest("no ~/.ssh")
+        import subprocess
+
+        p = subprocess.run(["/usr/bin/sandbox-exec", "-p", sf._sandbox_exec_profile(), "/bin/ls", str(ssh)], capture_output=True)
+        self.assertNotEqual(p.returncode, 0)
+
     def test_plain_source_change_still_verifies(self):
         fid = self._ready_candidate("src/a.py")
         sf.tick(self.conn)
@@ -521,17 +579,6 @@ class MinerTest(unittest.TestCase):
 class SurfaceTargetTest(unittest.TestCase):
     """turn_quality findings carry a surface label, not a path: resolve it."""
 
-    def test_surface_labels_map_to_real_files_inside_the_repo(self):
-        import turn_scoring
-
-        for j, spec in turn_scoring.JUDGMENTS.items():
-            if spec["surface"] == "outcome":
-                continue  # next_turn_correction is a signal, not a fixable surface
-            top, target, why = sf.resolve_target({"target_path": spec["surface"]})
-            self.assertIsNotNone(top, f"{j}: {spec['surface']!r} -> {why}")
-            assert target is not None
-            self.assertTrue(os.path.isfile(target), (j, target))
-
     def test_hook_named_in_a_label_wins_over_the_style_file(self):
         _, target, _ = sf.resolve_target(
             {
@@ -628,7 +675,9 @@ class VerifyCommandSandbox(unittest.TestCase):
 
         with mock.patch.object(sf, "_git", fake_git), mock.patch.object(
             sf.subprocess, "run", fake_run
-        ), mock.patch.object(sf, "_netns_prefix", lambda: None):
+        ), mock.patch.object(sf, "_netns_prefix", lambda: None), mock.patch.object(
+            sf, "_sandbox_required", lambda: False
+        ):
             sf._verify(conn, f, tmp)
         self.assertFalse(os.path.exists(marker))
         self.assertEqual(seen[0][0], sf.shlex.split(sf.CONTRACT_TEST))

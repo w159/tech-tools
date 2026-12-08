@@ -398,7 +398,7 @@ def summarize(records: list[dict]) -> dict:
                 k = flaws.setdefault(r["flaw"], [0, 0])
                 k[0] += r["verdict"] == "refuted"
                 k[1] += 1
-        groups: dict[str, set] = {}
+        groups: dict[str, list] = {}
         for r in rs:
             groups.setdefault(r["case"], []).append(r["verdict"])
         multi = [v for v in groups.values() if len(v) >= 2]

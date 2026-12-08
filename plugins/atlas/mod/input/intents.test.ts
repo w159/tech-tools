@@ -2,7 +2,7 @@
 // injection rejection, caps, and validation edges. Flags mirror the REAL CLIs:
 // scripts/atlas_todo.py (status --id --status / complete --id --evidence /
 // claim --id --owner / note --owner --to --channel + positional text),
-// scripts/atlas_herdr.py (prompt --pane --text), scripts/atlas_mux.py (kill --run).
+// scripts/atlas_mux.py (kill --run).
 import { describe, expect, test } from 'claude-code/testing';
 import { intentToArgv } from './intents';
 
@@ -19,7 +19,6 @@ describe('argv head invariant', () => {
       [{ t: 'todo.claim', id: 't1', owner: 'alice' }, 'atlas_todo'],
       [{ t: 'todo.complete', id: 't1', evidence: 'bun test green' }, 'atlas_todo'],
       [{ t: 'note', to: 'lead-01a122', text: 'hello world' }, 'atlas_todo'],
-      [{ t: 'steer', paneId: '3-Shell', text: 'run tests' }, 'atlas_herdr'],
       [{ t: 'stop', run: 'run-1' }, 'atlas_mux'],
     ];
     for (const [intent, script] of cases) {
@@ -73,14 +72,6 @@ describe('exact argv per intent variant', () => {
     });
   });
 
-  test('steer -> atlas_herdr prompt --pane --text', () => {
-    expect(intentToArgv({ t: 'steer', paneId: '3-Shell', text: 'run tests' }, CTX)).toEqual({
-      ok: true,
-      kind: 'cli',
-      argv: [...py('atlas_herdr'), 'prompt', '--pane', '3-Shell', '--text', 'run tests'],
-    });
-  });
-
   test('stop -> atlas_mux kill --run', () => {
     expect(intentToArgv({ t: 'stop', run: 'run-1' }, CTX)).toEqual({
       ok: true,
@@ -117,7 +108,6 @@ describe('injection attempts rejected', () => {
     [{ t: 'todo.claim', id: 'x', owner: 'ok' }, 'owner'],
     [{ t: 'todo.complete', id: 'x', evidence: 'ok' }, 'id'],
     [{ t: 'note', to: 'ok', text: 'ok' }, 'to'],
-    [{ t: 'steer', paneId: 'ok', text: 'ok' }, 'paneId'],
     [{ t: 'inspect', agent: 'ok' }, 'agent'],
     [{ t: 'stop', run: 'ok' }, 'run'],
   ];
@@ -153,7 +143,6 @@ describe('text caps and empties', () => {
   const at2001 = 'x'.repeat(2001);
   const textTargets: Array<[Record<string, unknown>, string]> = [
     [{ t: 'note', to: 'ok', text: '' }, 'text'],
-    [{ t: 'steer', paneId: 'ok', text: '' }, 'text'],
     [{ t: 'todo.complete', id: 'ok' }, 'evidence'],
   ];
 
@@ -197,11 +186,10 @@ describe('validation edges', () => {
     expect(intentToArgv({ ...TODO, phase: undefined }, CTX).ok).toBe(false);
   });
 
-  test('missing ids/owner/to/agent/paneId rejected', () => {
+  test('missing ids/owner/to/agent rejected', () => {
     expect(intentToArgv({ t: 'todo.claim', owner: 'ok' }, CTX).ok).toBe(false);
     expect(intentToArgv({ t: 'note', text: 'ok' }, CTX).ok).toBe(false);
     expect(intentToArgv({ t: 'inspect' }, CTX).ok).toBe(false);
-    expect(intentToArgv({ t: 'steer', text: 'ok' }, CTX).ok).toBe(false);
   });
 });
 
@@ -211,7 +199,6 @@ describe('rejection messages quote at most the first 32 characters', () => {
     [{ t: 'todo.claim', id: 't1', owner: LONG }, 'owner'],
     [{ t: 'note', owner: 'ok', to: LONG, text: 'hi' }, 'to'],
     [{ t: 'inspect', agent: LONG }, 'agent'],
-    [{ t: 'steer', paneId: LONG, text: 'hi' }, 'paneId'],
     [{ t: 'todo.phase', id: 't1', phase: LONG }, 'phase'],
     [{ t: 'todo.phase', id: LONG, phase: 'implement' }, 'id'],
   ];

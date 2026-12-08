@@ -106,7 +106,10 @@ def git(
             env=dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C"),
         )
     except subprocess.TimeoutExpired as exc:
-        raise GitError("git %s timed out" % " ".join(args)) from exc
+        if check:
+            raise GitError("git %s timed out" % " ".join(args)) from exc
+        # check=False callers (the git guard hook) must fail soft: 124 is the shell timeout code
+        return subprocess.CompletedProcess(exc.cmd, 124, "", "timed out")
     if check and p.returncode != 0:
         raise GitError(
             "git %s failed (exit %d): %s"
@@ -197,6 +200,12 @@ def _user_policy_path() -> Path:
     return Path(home) / "git-policy.json"
 
 
+def _coerce_list(value) -> list[str]:
+    if isinstance(value, str):
+        return [v.strip() for v in value.split(",") if v.strip()]
+    return [str(v) for v in value] if isinstance(value, list) else []
+
+
 def _coerce(key: str, value, default):
     if isinstance(default, bool):
         return (
@@ -210,9 +219,7 @@ def _coerce(key: str, value, default):
         except (TypeError, ValueError):
             return default
     if isinstance(default, list):
-        if isinstance(value, str):
-            return [v.strip() for v in value.split(",") if v.strip()]
-        return [str(v) for v in value] if isinstance(value, list) else default
+        return _coerce_list(value) if isinstance(value, (str, list)) else default
     value = str(value).strip().lower()
     return value if value in _CHOICES.get(key, (value,)) else default
 
@@ -234,9 +241,7 @@ def load_policy(root=None, environ=None) -> dict:
                 pol[key] = _coerce(key, value, pol[key])
             elif key in ("protected_extra", "agent_prefixes_extra"):
                 base = key[: -len("_extra")]
-                pol[base] = pol[base] + [
-                    v for v in _coerce(base, value, []) if v not in pol[base]
-                ]
+                pol[base] = pol[base] + [v for v in _coerce_list(value) if v not in pol[base]]
     for key in DEFAULTS:
         raw = env.get("ATLAS_GIT_" + key.upper())
         if raw not in (None, ""):
@@ -331,22 +336,17 @@ def refresh_protected(root, timeout: float = 60) -> list | None:
     return names
 
 
-def is_protected(root, branch: str | None, policy=None) -> str | None:
-    """Reason the branch is protected, or None."""
+def is_protected(root, branch: str | None, policy=None, protected=None) -> str | None:
+    """Reason the branch is protected, or None. `protected` is a precomputed protected_branches()
+    result so a loop over many branches computes it once."""
     if not branch:
         return None
-    for pat, why in protected_branches(root, policy).items():
+    if protected is None:
+        protected = protected_branches(root, policy)
+    for pat, why in protected.items():
         if branch == pat or fnmatch.fnmatchcase(branch, pat):
             return why
     return None
-
-
-def _ts(root, ref: str) -> int:
-    p = git(root, "log", "-1", "--format=%ct", ref, check=False)
-    try:
-        return int(p.stdout.strip())
-    except ValueError:
-        return 0
 
 
 def active_other_branches(root, exclude: str | None, policy=None) -> list:
@@ -523,18 +523,23 @@ def inventory(root, policy=None) -> dict:
     )
     now = time.time()
     branches = []
-    for name in _lines(
-        git(
-            root, "for-each-ref", "--format=%(refname:short)", "refs/heads", check=False
-        )
-    ):
-        why = is_protected(root, name, pol)
+    prot = protected_branches(root, pol)  # once per inventory, not per branch
+    refs = git(
+        root,
+        "for-each-ref",
+        "--format=%(refname:short)\t%(committerdate:unix)",
+        "refs/heads",
+        check=False,
+    )
+    for line in _lines(refs):
+        name, _, stamp = line.partition("\t")
+        why = is_protected(root, name, pol, prot)
         row = {
             "branch": name,
             "protected": why,
             "agent_made": agent_made(root, name, pol),
             "checked_out": name in checked_out,
-            "age_days": round((now - _ts(root, name)) / 86400, 1),
+            "age_days": round((now - (int(stamp) if stamp.isdigit() else 0)) / 86400, 1),
         }
         if not why and base and name != base:
             row["merged"] = is_merged(root, name, base)
@@ -886,7 +891,7 @@ def check_action(
     # commit / push: protected-branch rule
     ref = target or branch
     why = is_protected(root, ref, pol)
-    if not why or pol["on_protected"] == "allow":
+    if not ref or not why or pol["on_protected"] == "allow":
         return {"decision": "allow", "reason": ""}
     grant = active_grant(root, ref)
     if grant:

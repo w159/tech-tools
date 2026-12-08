@@ -152,7 +152,7 @@ export const api = {
   // Opens SSE and falls back to polling poll() every pollMs (default 8s) if the stream drops.
   stream(opts) {
     const options = opts || {};
-    const names = ["herd", "todos", "irc", "health", "improve", "route_error", "tick"];
+    const names = ["todos", "irc", "health", "improve", "route_error", "tick"];
     const pollMs = options.pollMs || 8000; // default only; app.js passes prefs.refresh_seconds
     let source = null;
     let pollTimer = null;

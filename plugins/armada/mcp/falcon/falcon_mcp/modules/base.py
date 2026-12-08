@@ -10,9 +10,10 @@ from inspect import iscoroutinefunction
 from typing import Any, Callable
 
 import anyio
-from mcp import Resource
 from mcp.server import FastMCP
+from mcp.server.fastmcp.resources import Resource
 from mcp.types import ToolAnnotations
+from typing_extensions import TypeIs
 
 from falcon_mcp.client import FalconClient
 from falcon_mcp.common.errors import _format_error_response, handle_api_response
@@ -136,8 +137,7 @@ class BaseModule(ABC):
             server: MCP server instance
             resource: Resource object
         """
-        # FastMCP expects its own Resource type, cast accordingly
-        server.add_resource(resource=resource)  # type: ignore[arg-type]
+        server.add_resource(resource=resource)
 
         resource_uri = resource.uri
         self.resources.append(str(resource_uri))
@@ -498,7 +498,7 @@ class BaseModule(ABC):
             envelope["filter_used"] = filter_used
         return envelope
 
-    def _is_error(self, response: Any) -> bool:
+    def _is_error(self, response: Any) -> TypeIs[dict[str, Any]]:
         return isinstance(response, dict) and "error" in response
 
     @staticmethod

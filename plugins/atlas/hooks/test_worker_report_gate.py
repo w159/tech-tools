@@ -222,7 +222,7 @@ class WorkerReportGateTest(unittest.TestCase):
         sys.path.insert(0, os.path.join(os.path.dirname(HOOK), "..", "scripts"))
         import atlas_todo as todo
 
-        root = os.path.realpath(tempfile.mkdtemp(dir=WORK))
+        root = self._root = os.path.realpath(tempfile.mkdtemp(dir=WORK))
         subprocess.run(["git", "-C", root, "init", "-q"], check=True)
         todo.open_lead_channel(root, "lead-x", ["impl-1"])
         todo.add(root, "do it", owner="impl-1", origin="dispatch")
@@ -240,6 +240,17 @@ class WorkerReportGateTest(unittest.TestCase):
         self.assertEqual(post.stdout, "")
         stop = self.run_hook(payload(last_assistant_message=closing, **base))
         return stop.stdout, todo.load(root)["items"][0]
+
+    def test_corrected_report_after_block_is_judged_on_its_own_text(self):
+        # A malformed handback blocks; the retry Stop carries the corrected report in
+        # last_assistant_message and must not be overridden by the stale stored handback.
+        out, item = self._handback_then_stop("STATUS: DONE\nall good, trust me")
+        self.assertIn('"decision": "block"', out)
+        base = dict(agent_id="hb0123456789", agent_type="atlas:implementer", cwd=self._root)
+        self.run_hook(payload(stop_hook_active=True, last_assistant_message=COMPLIANT, **base))
+        import atlas_todo as todo
+
+        self.assertEqual(todo.load(self._root)["items"][0]["status"], "completed")
 
     def test_handback_report_with_empty_last_message_settles_done(self):
         out, item = self._handback_then_stop(COMPLIANT)

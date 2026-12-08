@@ -656,26 +656,4 @@ describe("DegradedState", () => {
     expect(d.querySelector("details pre").textContent).toBe("ECONNREFUSED");
     expect(C.DegradedState({ layer: "daemon" }).querySelector("details")).toBeNull();
   });
-  test("herdr: Start runtime only when onStart is given; busy swaps its label; inline flag", () => {
-    let started = 0;
-    const d = C.DegradedState({ layer: "herdr", onStart: () => started++, onRecheck() {} });
-    expect(d.getAttribute("role")).toBe("status");
-    expect(texts(d.querySelectorAll(".state-actions button"))).toEqual(["Start runtime", "Recheck"]);
-    d.querySelector(".state-actions button").click();
-    expect(started).toBe(1);
-    const busy = C.DegradedState({ layer: "herdr", onStart() {}, busy: true });
-    expect(busy.querySelector(".state-actions button").textContent).toBe("Starting runtime");
-    expect(busy.querySelector(".state-actions button").getAttribute("aria-busy")).toBe("true");
-    expect(texts(C.DegradedState({ layer: "herdr" }).querySelectorAll(".state-actions button"))).toEqual(["Recheck"]);
-    expect(C.DegradedState({ layer: "herdr", inline: true }).className).toBe("state state-degraded is-inline");
-    expect(C.DegradedState({ layer: "herdr" }).className).toBe("state state-degraded");
-  });
-  test("webui: inline terminal-service notice with a secondary recheck", () => {
-    const d = C.DegradedState({ layer: "webui", busy: true, onStart() {} });
-    expect(d.className).toBe("state state-degraded is-inline");
-    expect(d.getAttribute("data-layer")).toBe("webui");
-    expect(d.querySelector("button").textContent).toBe("Starting");
-    expect(d.querySelectorAll(".state-actions button")[1].className).toBe("btn");
-    expect(C.DegradedState({ layer: "webui" }).querySelector("button").textContent).toBe("Start terminal service");
-  });
 });

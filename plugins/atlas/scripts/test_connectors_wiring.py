@@ -145,6 +145,9 @@ class TestConnectorsWiring(unittest.TestCase):
         for server in self.mcp_servers.values():
             client_id = (server.get("oauth") or {}).get("clientId", "")
             found.update(_INTERPOLATION_RE.findall(client_id))
+            for env_name, value in server.get("env", {}).items():
+                if "CLIENT_ID" in env_name:
+                    found.update(_INTERPOLATION_RE.findall(value))
         return found
 
     def test_every_user_config_key_defaults_to_empty_string(self) -> None:
@@ -154,7 +157,7 @@ class TestConnectorsWiring(unittest.TestCase):
             if spec.get("type") == "boolean":
                 continue
             default = spec.get("default")
-            # A remote server's oauth client id is public and ships with a default.
+            # An OAuth client id (oauth.clientId or a *CLIENT_ID* env var) is public and ships with a default.
             if key in self._oauth_client_id_keys():
                 continue
             if default != "":
@@ -219,8 +222,11 @@ class TestDisclosureDocMatchesHarness(unittest.TestCase):
         out: dict[str, tuple[int, int]] = {}
         for block in re.split(r"\n  (?=\w+: \{)", text[start:end])[1:]:
             name = block.split(":", 1)[0]
-            floor = int(re.search(r"floor: (\d+)", block).group(1))
-            bare = re.search(r"bare: \[([^\]]*)\]", block).group(1)
+            floor_m = re.search(r"floor: (\d+)", block)
+            bare_m = re.search(r"bare: \[([^\]]*)\]", block)
+            assert floor_m is not None and bare_m is not None, name
+            floor = int(floor_m.group(1))
+            bare = bare_m.group(1)
             out[name] = (len(re.findall(r"'[^']+'", bare)), floor)
         return out
 

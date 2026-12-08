@@ -23,7 +23,6 @@ import shutil
 import sqlite3
 import subprocess
 import time
-from urllib.parse import urlparse
 
 import atlas_paths
 
@@ -391,7 +390,7 @@ def fix_project_memory(root):
         if fn is None:
             return out + ["memory migration: not available in this atlas_memory"]
         params = inspect.signature(fn).parameters
-        kw = {"apply": True} if "apply" in params else {}
+        kw: dict[str, object] = {"apply": True} if "apply" in params else {}
         if "home" in params:
             kw["home"] = atlas_db.atlas_home()
         if "db_path" in params:
@@ -440,39 +439,6 @@ def fix_docs_naming(root):
     moved = lint_docs_names.apply_renames(p, lint_docs_names.plan_renames(p, bad))
     lint_docs_names.rewrite_references(p, moved)
     return moved
-
-
-# --- scoring ----------------------------------------------------------------
-
-
-def hosted_scoring_url():
-    """The explicit ATLAS_TYPESAFE_URL (env, else ~/.atlas/settings.json env)
-    when it is not loopback, else ''."""
-    url = os.environ.get("ATLAS_TYPESAFE_URL", "").strip()
-    if not url:
-        try:
-            import json
-
-            with open(
-                os.path.join(atlas_home(), "settings.json"), encoding="utf-8"
-            ) as fh:
-                url = str(json.load(fh)["env"].get("ATLAS_TYPESAFE_URL", "")).strip()
-        except (OSError, ValueError, KeyError, AttributeError, TypeError):
-            url = ""
-    if not url:
-        return ""
-    host = (urlparse(url if "//" in url else "//" + url).hostname or "").lower()
-    return "" if host in ("127.0.0.1", "localhost", "::1") else url
-
-
-def context_limit_errors(conn, now=None):
-    """Count of 7-day scoring errors from the local model's 2048-token limit."""
-    since = (now or time.time()) - 7 * 86400
-    return conn.execute(
-        "SELECT COUNT(*) FROM turn_scores WHERE judgment='scoring_error' "
-        "AND scored_at >= ? AND label LIKE '%expected 1%2048%'",
-        (since,),
-    ).fetchone()[0]
 
 
 # --- project identity -------------------------------------------------------

@@ -8,9 +8,17 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
+
+# a verifier stamp a minute ahead, so it is newer than any branch head made in the test
+STAMP = {
+    "verified_by": "atlas:verifier",
+    "verified_at": datetime.fromtimestamp(time.time() + 3600, timezone.utc).isoformat(timespec="seconds"),
+}
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent / "scripts"
@@ -46,10 +54,10 @@ class Repo(unittest.TestCase):
         sh(p, "git", "add", name)
         sh(p, "git", "commit", "-qm", "work " + agent)
 
-    def verify(self, title, status="verified", evidence=None, fid="V1"):
+    def verify(self, title, status: str | None = "verified", evidence=None, fid="V1"):
         f = self.root.joinpath(*w.RELPATH)
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps([{"id": fid, "status": status, "title": title, "evidence": evidence or []}]))
+        f.write_text(json.dumps([{"id": fid, "status": status, "title": title, "evidence": evidence or [], **STAMP}]))
 
 
 class SmallHelpersTest(Repo):
@@ -224,7 +232,7 @@ class VerifiedFindingTest(Repo):
             self.verify("worker/alice", status=st)
             self.assertIsNone(w._verified_finding(self.root, "alice"), st)
         f = self.root.joinpath(*w.RELPATH)
-        f.write_text(json.dumps(["junk", 5, {"id": "V9", "status": "verified", "title": None, "evidence": None}, {"id": "V2", "status": "verified", "title": "worker/alice"}]))
+        f.write_text(json.dumps(["junk", 5, {"id": "V9", "status": "verified", "title": None, "evidence": None}, {"id": "V2", "status": "verified", "title": "worker/alice", **STAMP}]))
         self.assertEqual(w._verified_finding(self.root, "alice"), "V2")
 
     def test_no_findings_file(self):

@@ -2,8 +2,8 @@
 """Atlas dashboard v2: Colony roster (contract C3).
 
 The roster of ONE project: its lead and the workers Atlas launched or registered in its channel
-registry, each with the todos it owns, a live/idle/stuck/finished/dead state, and send/kill. The raw
-herdr pane list stays one click away (`herdr_url`); `all=1` widens the roster to every herdr agent pane.
+registry, each with the todos it owns, a live/idle/stuck/finished/dead state, and send/kill.
+`all=1` widens the roster to every channel in the project, not only the main one and the active lead's.
 
   GET  /api/v2/colony?project=<abs root>[&all=1]
   POST /api/v2/colony/<name>/send   {text, project?}
@@ -42,7 +42,6 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import atlas_dash_irc  # noqa: E402
 import atlas_db  # noqa: E402
-import atlas_seats  # noqa: E402
 import atlas_todo  # noqa: E402
 from atlas_dash_work import _err  # noqa: E402
 
@@ -65,11 +64,6 @@ def _pid_alive(entry) -> bool:
     return atlas_todo.pid_matches(entry.get("pid"), entry.get("pid_start"))
 
 
-def _within(cwd: str, root: str) -> bool:
-    cwd, root = (cwd or "").rstrip("/"), root.rstrip("/")
-    return bool(cwd) and (cwd == root or cwd.startswith(root + "/"))
-
-
 def _tmux_worker_panes() -> dict:
     """member name -> live tmux pane id (%N) of every atlas-* session worker; {} when tmux is down."""
     try:
@@ -82,22 +76,6 @@ def _tmux_worker_panes() -> dict:
         }
     except Exception:
         return {}
-
-
-def _herdr() -> tuple[dict, dict]:
-    """(pane_id -> herdr agent row, colony pane label -> {pane_id, workspace_id}); both {} when herdr is down."""
-    rows: dict = {}
-    panes: dict = {}
-    try:
-        snap = atlas_seats.agents()
-        if snap["reachable"]:
-            rows = {a["pane_id"]: a for a in snap["agents"]}
-            for p in atlas_seats.list_panes():
-                if p["label"]:
-                    panes[p["label"]] = p
-    except atlas_seats.SockError:
-        pass
-    return rows, panes
 
 
 def _flatten(root: str) -> list[dict]:
@@ -221,7 +199,7 @@ def _span(age: float) -> str:
 
 
 def lead_liveness(root: str, lead: str, now: float) -> dict | None:
-    """Is the session behind `lead-<sid6>` working? From real signals, never from a herdr pane:
+    """Is the session behind `lead-<sid6>` working? From real signals, never from a pane:
     its newest tool call / hook event in the atlas DB, its transcript file's mtime, and the inbox
     cursor mtime. None when no signal exists (the caller then falls back to board activity)."""
     if not lead.startswith("lead-") or len(lead) <= 5:
@@ -247,9 +225,7 @@ def lead_liveness(root: str, lead: str, now: float) -> dict | None:
     }
 
 
-def _deliver(
-    name: str, c: dict, state: str, steerable: bool, parked: bool = False
-) -> dict:
+def _deliver(name: str, c: dict, state: str, parked: bool = False) -> dict:
     """Can a message to this member ever be read, and how? The reason is shown before sending."""
     if state in REFUSAL:
         return {
@@ -263,17 +239,11 @@ def _deliver(
             "how": None,
             "reason": f"{name} is parked: no process or pane and no activity for {PARKED_S // 60} min, so it makes no tool calls to read a board note until it is revived",
         }
-    if steerable:
-        return {
-            "ok": True,
-            "how": "pane",
-            "reason": "typed into its terminal when it is idle, otherwise queued for its next tool call",
-        }
     if not c.get("channel"):
         return {
             "ok": False,
             "how": None,
-            "reason": f"{name} is not an atlas worker in this project's channel and has no interactive claude/omp pane",
+            "reason": f"{name} is not an atlas worker in this project's channel",
         }
     return {
         "ok": True,
@@ -285,7 +255,6 @@ def _deliver(
 def _state(
     c: dict,
     live: bool,
-    row: dict | None,
     idle_since_activity: float,
     open_todo: bool,
     log_stale: bool = False,
@@ -296,15 +265,11 @@ def _state(
         return "finished" if int(entry["exit_code"]) == 0 else "dead"
     quiet = idle_since_activity > STUCK_S
     if c["role"] == "lead":
-        if row and row["status"] == "idle":
-            return "idle"
-        if not row and liveness:  # no pane to ask: the session's own signals decide
+        if liveness:  # the session's own signals decide
             return "running" if liveness["active"] else "idle"
         return "idle" if not live and quiet else "running"
     if live:
-        if quiet and open_todo:
-            return "stuck"
-        return "idle" if row and row["status"] == "idle" else "running"
+        return "stuck" if quiet and open_todo else "running"
     if entry.get("pid") or log_stale:  # observable process loss
         return "dead"
     # no liveness signal at all (in-process subagent): activity decides running vs stuck
@@ -316,37 +281,8 @@ def build_colony(root: str, all_: bool = False, now: float | None = None) -> dic
     chans = _flatten(root)
     lead_chan = _active_lead(chans)
     cands = _candidates(chans, lead_chan, all_)
-    rows, panes = _herdr()
-    name_of_pane = {p["pane_id"]: n for n, p in panes.items()}
-    live_panes = set(rows) | {p["pane_id"] for p in panes.values()}
 
-    # Atlas-launched panes the registry does not know (interactive launches), scoped by cwd
-    for label, p in panes.items():
-        if label in cands:
-            continue
-        row = rows.get(p["pane_id"])
-        if all_ or (row and _within(row["cwd"], root)):
-            cands[label] = {
-                "role": "worker",
-                "channel": None,
-                "entry": {"name": label},
-                "pane": p["pane_id"],
-            }
-    if all_:
-        for pid, row in rows.items():
-            if pid in name_of_pane or row["agent"] in ("unknown", ""):
-                continue  # sidebar/preview shells are not agents
-            cands.setdefault(
-                row["title"] or pid,
-                {
-                    "role": "worker",
-                    "channel": None,
-                    "entry": {"name": row["title"] or pid},
-                    "pane": pid,
-                },
-            )
-
-    # tmux-transport workers live in `atlas-<run>` sessions herdr never sees: their pane is the tmux %N
+    # tmux-transport workers live in `atlas-<run>` sessions: their pane is the tmux %N
     tmux_panes = _tmux_worker_panes()
 
     items = [i for i in atlas_todo.load(root).get("items", []) if not i.get("archived")]
@@ -378,21 +314,10 @@ def build_colony(root: str, all_: bool = False, now: float | None = None) -> dic
         else ""
     )
 
-    by_title = {r["title"]: pid for pid, r in rows.items() if r.get("title")}
     members = []
     for name, c in cands.items():
         entry = c["entry"]
-        # a registry member's pane is the one recorded on ITS entry at spawn, never a label match
-        # (the same member name can be live in another project); the lead's pane is its agent title
-        recorded = entry.get("pane_id")
-        pane_id = c.get("pane") or (
-            recorded if recorded and recorded in live_panes else None
-        )
-        if pane_id is None and c["role"] == "lead":
-            pane_id = by_title.get(name)
-        tmux_pane = None if pane_id else tmux_panes.get(name)
-        pane_id = pane_id or tmux_pane
-        row = rows.get(pane_id) if pane_id else None
+        pane_id = tmux_panes.get(name)
         live = pane_id is not None or _pid_alive(entry)
         mine = [i for i in items if i.get("owner") == name]
         if c["role"] == "lead" and lead_chan and name == lead_chan["lead"]:
@@ -420,15 +345,10 @@ def build_colony(root: str, all_: bool = False, now: float | None = None) -> dic
         state = _state(
             c,
             live,
-            row,
             now - activity,
             any(i.get("status") in OPEN for i in mine),
             log_stale,
             liveness,
-        )
-        steerable = (
-            bool(row and row["agent"] in atlas_dash_irc.INTERACTIVE_AGENTS)
-            and state in LIVE_STATES
         )
         snt = sent.get(name)
         parked = (
@@ -444,21 +364,18 @@ def build_colony(root: str, all_: bool = False, now: float | None = None) -> dic
                 "state": "parked" if parked else state,  # same decision as deliver
                 "parked": parked,
                 "pane_id": pane_id,
-                "steerable": steerable,
                 "queued": pending.get(name, 0),
                 "wave": {
                     "paused": bool((wave.get(name) or {}).get("paused")),
                     "canceled": bool((wave.get(name) or {}).get("canceled")),
                 },
                 "headless": state in LIVE_STATES
-                and not steerable
-                and not tmux_pane,  # = no terminal pane, not a state
+                and not pane_id,  # = no terminal pane, not a state
                 "liveness": liveness,
                 "deliver": _deliver(
                     name,
                     c,
                     state,
-                    steerable,
                     parked=parked,
                 ),
                 "last_active": activity or None,
@@ -521,15 +438,7 @@ def build_colony(root: str, all_: bool = False, now: float | None = None) -> dic
         else None,
         "channel": chan,
         "members": members,
-        "herdr_url": _herdr_url(),
     }
-
-
-def _herdr_url() -> str:
-    try:
-        return str(atlas_seats.web_url())
-    except Exception:
-        return ""
 
 
 REFUSAL = {"finished": "member_finished", "dead": "member_dead"}
@@ -823,42 +732,8 @@ def h_colony_send(ctx):
     gate = _wave_gate(root, m["name"])
     if gate:
         return gate
-    channel = m["channel"]
-    if m["steerable"]:
-        flat = atlas_dash_irc.sanitize_keys(
-            f"From: {atlas_dash_irc.HUMAN}\nTo: {name}\n{text}".replace("\n", " | ")
-        )
-        try:
-            atlas_seats.send_prompt(m["pane_id"], flat)
-        except atlas_seats.PromptRefused as e:
-            if e.http != 409:  # busy falls through to the board queue
-                # receipt on the board: nothing was typed, nothing vanishes
-                msg = atlas_dash_irc._record_irc(
-                    root,
-                    atlas_dash_irc.HUMAN,
-                    name,
-                    text,
-                    delivery="refused",
-                    channel=channel,
-                )
-                return e.http, {
-                    "ok": False,
-                    "error": e.error,
-                    "why": e.why,
-                    "receipt": msg["status"],
-                }
-        else:
-            msg = atlas_dash_irc._record_irc(
-                root,
-                atlas_dash_irc.HUMAN,
-                name,
-                text,
-                delivery="delivered",
-                channel=channel,
-            )
-            return 200, {"ok": True, "delivered": True, "queued": False, "message": msg}
     msg = atlas_dash_irc._record_irc(
-        root, atlas_dash_irc.HUMAN, name, text, channel=channel
+        root, atlas_dash_irc.HUMAN, name, text, channel=m["channel"]
     )
     return 200, {"ok": True, "delivered": False, "queued": True, "message": msg}
 
@@ -901,11 +776,10 @@ def _kill_member(root: str, m: dict) -> tuple[int, dict]:
             "nothing to kill",
         )
     if m["pane_id"]:
-        out = atlas_seats.close_pane(m["pane_id"])
-        if out.get("ok") or _kill_tmux_pane(m["pane_id"]):
+        if _kill_tmux_pane(m["pane_id"]):
             atlas_todo.mark_finished(root, name, 137)  # the mux kill's board mark: the next snapshot shows the seat dead
             return 200, {"ok": True, "killed": name, "via": "pane"}
-        # not a herdr/rig pane and not a live colony tmux pane: try the recorded pid below
+        # not a live colony tmux pane: try the recorded pid below
     entry = _entry(root, name)
     if entry and _pid_alive(entry):
         pid = entry["pid"]
@@ -947,30 +821,30 @@ def kill_member(root: str, name: str) -> tuple[int, dict]:
     return _kill_member(root, m)
 
 
-def _hold_target(root: str, name: str):
-    """(realpath root, None) for a holdable member, else (None, (status, error body))."""
+def _hold_target(root: str, name: str) -> str | tuple[int, dict]:
+    """The realpath root for a holdable member, else the error response to return."""
     root = os.path.realpath(root)
     m = next((m for m in build_colony(root)["members"] if m["name"] == name), None)
     if not m:
-        return None, _err(404, "no_such_member", f"{name!r} is not on the colony roster", "GET /api/v2/colony")
-    return (root, None) if not (g := _lead_only_guard(m)) else (None, g)
+        return _err(404, "no_such_member", f"{name!r} is not on the colony roster", "GET /api/v2/colony")
+    return _lead_only_guard(m) or root
 
 
 def hold_member(root: str, colony: str, seat: str) -> tuple[int, dict]:
     """Hold one seat (stop queueing to it), for the TUI; same flag as POST /colony/<name>/pause."""
-    r, err = _hold_target(root, seat)
-    if r is None:
-        return err
-    _hold(r, seat)
+    t = _hold_target(root, seat)
+    if isinstance(t, tuple):
+        return t
+    _hold(t, seat)
     return 200, {"ok": True, "held": seat, "colony": colony}
 
 
 def release_member(root: str, colony: str, seat: str) -> tuple[int, dict]:
     """Release a held seat; same flag as POST /colony/<name>/resume."""
-    r, err = _hold_target(root, seat)
-    if r is None:
-        return err
-    wm = _release(r, seat)
+    t = _hold_target(root, seat)
+    if isinstance(t, tuple):
+        return t
+    wm = _release(t, seat)
     return 200, {"ok": True, "released": seat, "colony": colony, "resume_state": wm.get("resume_state")}
 
 

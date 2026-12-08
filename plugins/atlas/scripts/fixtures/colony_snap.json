@@ -193,7 +193,7 @@
       "channel": "ch4",
       "created": 4,
       "id": "hd-03",
-      "label": "hd-03 \u00b7 herdr",
+      "label": "hd-03 \u00b7 agent",
       "pods": [
         {
           "id": "explorer",
@@ -204,8 +204,8 @@
         }
       ],
       "session": "atlas-hd-03",
-      "task": "herdr run",
-      "transport": "herdr"
+      "task": "agent run",
+      "transport": "tmux"
     },
     {
       "channel": "ch5",
@@ -605,9 +605,6 @@
       "claude": true,
       "codex": false,
       "omp": true
-    },
-    "herdr": {
-      "ok": false
     },
     "rig": {
       "ok": false

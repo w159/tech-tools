@@ -86,10 +86,10 @@ describe('status', () => {
     const dots = [...rows[at + 2]!].map((c, i) => [c, i] as const).filter(([c]) => '●◉○'.includes(c)).map(([, i]) => i);
     ['research', 'theory', 'test', 'validate', 'implement', 'verify'].forEach((p, i) => expect(rows[at + 3]!.indexOf(p)).toBe(dots[i]!)); // each name starts under its dot
   });
-  test('PHASE colours: done green, current accent, the rest dim', () => {
+  test('PHASE colours: done and current in the phase category colour, the rest dim', () => {
     const m = live('route', 80, { phases: ['a', 'b', 'c'], phase: 'b', entered: ['a', 'b'] });
-    const dots = bodyLines(m).flatMap((l) => l.runs).filter((x) => /^[●◉○]$/.test(x.t));
-    expect(dots.map((x) => [x.t, x.tone])).toEqual([['●', 'ok'], ['◉', 'accent'], ['○', 'dim']]);
+    const dots = bodyLines(m).filter((l) => /^ [●◉○]/.test(lineText(l))).flatMap((l) => l.runs).filter((x) => /^[●◉○]$/.test(x.t));
+    expect(dots.map((x) => [x.t, x.tone])).toEqual([['●', 'cat_phase'], ['◉', 'cat_phase'], ['○', 'dim']]);
   });
   test('a phase list too wide for one row wraps as `● name` chips, never cut', () => {
     const phases = ['research', 'theory', 'test', 'validate', 'implement', 'verify'];
@@ -125,7 +125,7 @@ describe('status', () => {
     expect(head).toContain('1 failed');
     expect(head).toContain('1 queued');
     const a = rows.find((l) => l.includes('implementer-band') && l.includes('read runs.ts'))!;
-    expect(a).toMatch(/^▸ ◐ implementer-band +implementer +read runs\.ts:17 +0:42$/);
+    expect(a).toMatch(/^▸ ◐ implementer-band +(?:● +)?implementer +read runs\.ts:17 +0:42$/);
     expect(rows.find((l) => l.includes('implementer-live'))).toContain('✗');
   });
   test('TEAM: a worker row opens its detail on a press (task, model, last step) and picks the recipient', () => {

@@ -28,12 +28,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import atlas_db  # noqa: E402
 import atlas_todo  # noqa: E402
-import completion_gate  # noqa: E402
+import completion_gate as _hook_entry  # noqa: E402,F401  (loads the hook shim, registering the core as sys.modules["completion_gate"] for mock.patch strings)
+import completion_gate_core as completion_gate  # noqa: E402
 import completion_gate_core as cg  # noqa: E402
 
 for _worker_var in ("ATLAS_WORKER_NAME", "ATLAS_CREW_WORKER"):
     os.environ.pop(_worker_var, None)  # the gate skips (p)/(s) in worker sessions
-from completion_gate import (
+from completion_gate_core import (
     _check_findings,
     _docs_drift,
     _find_root,
@@ -1816,7 +1817,7 @@ class HelperUnitTest(unittest.TestCase):
             )  # evidence/ exists so is_dir() True
             with mock.patch.object(Path, "rglob", side_effect=OSError):
                 # (a) fails open on OSError
-                from completion_gate import _check_evidence
+                from completion_gate_core import _check_evidence
 
                 self.assertTrue(_check_evidence(root))
         finally:
@@ -1837,19 +1838,19 @@ class HelperUnitTest(unittest.TestCase):
         return root, started
 
     def test_check_evidence_counts_fresh_nested_file(self):
-        from completion_gate import _check_evidence
+        from completion_gate_core import _check_evidence
 
         root, started = self._nested_evidence_root(5)
         self.assertTrue(_check_evidence(root, started))
 
     def test_check_evidence_ignores_stale_nested_file(self):
-        from completion_gate import _check_evidence
+        from completion_gate_core import _check_evidence
 
         root, started = self._nested_evidence_root(-3600)
         self.assertFalse(_check_evidence(root, started))
 
     def test_check_evidence_nested_started_none_failopen(self):
-        from completion_gate import _check_evidence
+        from completion_gate_core import _check_evidence
 
         root, _ = self._nested_evidence_root(-3600)
         self.assertTrue(_check_evidence(root, None))
@@ -1860,7 +1861,7 @@ class HelperUnitTest(unittest.TestCase):
             mock.patch.object(Path, "is_file", return_value=True),
             mock.patch.object(Path, "stat", side_effect=OSError),
         ):
-            from completion_gate import _check_nonempty
+            from completion_gate_core import _check_nonempty
 
             self.assertTrue(_check_nonempty(Path("/whatever/file.md")))
 
@@ -2357,7 +2358,7 @@ class ShellEditDelegationTest(unittest.TestCase):
         path.write_text(body)
 
     def snapshot(self):
-        import session_boot
+        import session_boot_core as session_boot
 
         return session_boot.write_dirty_snapshot(str(self.root), self.SESSION)
 
@@ -2623,6 +2624,7 @@ class StatusHeaderParserTest(unittest.TestCase):
     def test_first_nonempty_line_stripped_matches(self):
         m = cg.parse_status_header("\n\n  ATLAS | \U0001f50d research | go  \nbody")
         self.assertIsNotNone(m)
+        assert m is not None
         self.assertEqual(m.group(1), "research")
 
     def test_headerless_empty_and_non_string_give_none(self):
@@ -2633,7 +2635,9 @@ class StatusHeaderParserTest(unittest.TestCase):
 
     def test_pattern_comes_from_the_contract_argument(self):
         contract = {"headerFirstLinePattern": r"^X (\w+)"}
-        self.assertEqual(cg.parse_status_header("\n X foo", contract).group(1), "foo")
+        hit = cg.parse_status_header("\n X foo", contract)
+        assert hit is not None
+        self.assertEqual(hit.group(1), "foo")
         self.assertIsNone(cg.parse_status_header("ATLAS | \U0001f50d research | go", contract))
 
     def test_condition_n_routes_through_the_one_parser(self):
@@ -2680,7 +2684,7 @@ class GateBoardFaultTest(unittest.TestCase):
         self.assertTrue(any("boom" in f for f in cg._GATE_FAULTS))
 
     def test_readable_board_records_no_fault(self):
-        atlas_todo.mirror(self.root, [{"content": "x", "status": "pending"}], "s1")
+        atlas_todo.mirror(str(self.root), [{"content": "x", "status": "pending"}], "s1")
         self.assertEqual(cg._board_open_todos(self.root, "s1"), 1)
         self.assertEqual(cg._GATE_FAULTS, [])
         self.assertEqual(cg._faults_notice(), "")
@@ -2734,10 +2738,10 @@ class GateLettersBlockPathTest(unittest.TestCase):
             return cg.evaluate(data, self.root)
 
     def test_o_blocks_without_phase_items_and_passes_with_them(self):
-        atlas_todo.mirror(self.root, [{"content": "[research] look", "status": "completed"}], self.SESS)
+        atlas_todo.mirror(str(self.root), [{"content": "[research] look", "status": "completed"}], self.SESS)
         self.assertIn("o", self.ev()["failed"])
         atlas_todo.mirror(
-            self.root,
+            str(self.root),
             [
                 {"content": "[implement] build", "status": "completed"},
                 {"content": "[verify] check", "status": "completed"},
@@ -2766,7 +2770,9 @@ class GateLettersBlockPathTest(unittest.TestCase):
 
     def _wt_script(self, merged: bool, dirty: bool = False):
         script = self.root / "fake_wt.py"
-        rows = [{"branch": "worker/a", "merged": merged, "dirty": dirty, "ahead": 0 if merged else 2}]
+        rows = [{"agent": "a", "branch": "worker/a", "merged": merged, "dirty": dirty, "ahead": 0 if merged else 2}]
+        # (q) only counts branches of members of this session's teams
+        _team_record(self.root, self.SESS, _lead_channel(self.root, self.SESS, ("a",)), ["a"])
         script.write_text(f"import json\nprint(json.dumps({rows!r}))\n")
         return mock.patch.object(cg, "_WT_SCRIPT", script)
 
@@ -2783,6 +2789,13 @@ class GateLettersBlockPathTest(unittest.TestCase):
     def test_q_passes_when_merged_and_clean(self):
         with self._wt_script(merged=True):
             self.assertNotIn("q", self.ev()["failed"])
+
+    def test_q_ignores_a_branch_of_another_sessions_team(self):
+        with self._wt_script(merged=False):
+            data = {"session_id": "sess-other", "cwd": self.tmp, "transcript_path": ""}
+            with contextlib.redirect_stderr(io.StringIO()):
+                ev = cg.evaluate(data, self.root)
+        self.assertNotIn("q", ev["failed"])
 
     def test_q_kill_switch_passes(self):
         with self._wt_script(merged=False), mock.patch.dict(os.environ, {"ATLAS_WT_GATE": "off"}):
@@ -4926,6 +4939,11 @@ class ContractVisibilityTest(unittest.TestCase):
     def test_n_fails_open_on_empty_text(self):
         self.assertEqual(self.say(""), "")
 
+    def test_n_fails_open_on_whitespace_text_but_blocks_nonempty_headerless(self):
+        # A background notification that needs nothing gets an EMPTY reply: no header required.
+        self.assertEqual(self.say(" \n\t\n "), "")
+        self.assertIn("(n)", self.say("Nothing to report."))
+
     def test_n_checks_a_stop_hook_active_continuation(self):
         self.assertIn("(n)", self.say("All done.", stop_hook_active=True))
 
@@ -5922,8 +5940,8 @@ class DocsEmptyWordingTest(unittest.TestCase):
         self.assertNotIn("missing or empty", msg)
 
     def test_module_docstring_states_missing_is_advisory(self):
-        self.assertIn("only a stderr advisory", cg.__doc__)
-        self.assertNotIn("exists and is non-empty", cg.__doc__)
+        self.assertIn("only a stderr advisory", cg.__doc__ or "")
+        self.assertNotIn("exists and is non-empty", cg.__doc__ or "")
 
 
 class BlockLoopFinalNoticeTest(unittest.TestCase):
@@ -6332,7 +6350,7 @@ class StopGateArmingTest(unittest.TestCase):
             atlas_db.mark_orchestrating(self.conn, self.SESSION)
 
     def snapshot(self):
-        import session_boot
+        import session_boot_core as session_boot
 
         return session_boot.write_dirty_snapshot(str(self.root), self.SESSION)
 
@@ -7000,7 +7018,7 @@ class DoneClaimGateTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def stop(self, reply, mode="block", env=None, **extra):
+    def stop(self, reply, mode: str | None = "block", env=None, **extra):
         full = dict(self.env)
         if mode:
             full["ATLAS_DONE_CLAIM"] = mode
@@ -7295,3 +7313,89 @@ class DoneClaimGateTest(unittest.TestCase):
             self.SUPPORTED, transcript_path=os.path.join(self.tmp, "missing.jsonl")
         )
         self.assertEqual(out, "")
+
+
+class BatchTwoGateTest(unittest.TestCase):
+    """Audit batch 2: A-014 concession lifetime, A-076 (j), (h), (w) and (m)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        db = os.path.join(self.tmp, "atlas.db")
+        env = mock.patch.dict(os.environ, {"ATLAS_DB": db})
+        env.start()
+        self.addCleanup(env.stop)
+        c = atlas_db.connect(db)
+        atlas_db.init(c)
+        atlas_db.start_run(c, atlas_db.register_project(c, self.tmp), "sess-orch")
+        c.close()
+
+    def _log_write(self, path):
+        c = atlas_db.connect(os.environ["ATLAS_DB"])
+        rid = atlas_db.current_run_id(c, "sess-orch") or atlas_db.latest_run_id(c, "sess-orch")
+        atlas_db.log_event(c, rid, "Write", "main", 1, path)
+        c.commit()
+        c.close()
+
+    def _loop_path(self, state):
+        return os.path.join(state, "gate-loop-sess-c")
+
+    def _state(self):
+        state = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, state, True)
+        p = mock.patch.object(
+            completion_gate.atlas_hook_guard, "_state_dir", return_value=state
+        )
+        p.start()
+        self.addCleanup(p.stop)
+        return state
+
+    def test_a014_passing_stop_clears_the_concession(self):
+        path = self._loop_path(self._state())
+        for suffix in (".conceded", ".conceded.n", ".prog"):
+            Path(path + suffix).write_text("a\n")
+        completion_gate._block_loop_reset("sess-c")
+        left = [s for s in (".conceded", ".conceded.n", ".prog") if os.path.exists(path + s)]
+        self.assertEqual(left, [])
+
+    def test_a014_concession_lapses_when_the_changed_set_grows(self):
+        path = self._loop_path(self._state())
+        Path(path + ".conceded").write_text("a\n")
+        Path(path + ".conceded.n").write_text("2")
+        self.assertTrue(completion_gate._conceded(path, ["a"], 2))
+        self.assertFalse(completion_gate._conceded(path, ["a"], 3))
+        self.assertFalse(os.path.exists(path + ".conceded"))
+
+    def test_j_lists_only_worktrees_this_run_created(self):
+        out = (
+            b"worktree /repo\nHEAD abc\n\n"
+            b"worktree /tmp/mine\nHEAD def\n\n"
+            b"worktree /tmp/users-own\nHEAD 123\n\n"
+        )
+        with mock.patch("subprocess.check_output", return_value=out):
+            got = completion_gate._leftover_worktrees(Path(self.tmp), {"/tmp/mine"})
+        self.assertEqual(got, ["/tmp/mine"])
+
+    def test_h_ignores_fenced_blocks_and_legend_lines(self):
+        text = "Legend: - [x] means done\n```\n- [x] sample\nstatus: done\n```\n- [ ] open\n"
+        self.assertEqual(completion_gate._roadmap_done_lines(text), [])
+        self.assertEqual(
+            completion_gate._roadmap_done_lines(text + "- [x] shipped it\n"),
+            ["- [x] shipped it"],
+        )
+
+    def test_w_is_documented_and_has_a_kill_switch(self):
+        self.assertIn("(w) Running team unwatched", completion_gate.__doc__)
+        self.assertIn("w", completion_gate._GISTS)
+        self.assertIn("w", completion_gate._CONDITION_NAMES)
+        self.assertEqual(completion_gate._SWITCH_WATCH, "ATLAS_GATE_WATCH")
+
+    def test_m_torn_transcript_line_does_not_hide_a_missing_dispatch(self):
+        real = os.path.join(self.tmp, "real.py")
+        Path(real).write_text("x = 1\n")
+        self._log_write(real)
+        tr = os.path.join(self.tmp, "t.jsonl")
+        Path(tr).write_text('{"torn json\n')
+        self.assertEqual(
+            completion_gate._missing_delegation("sess-orch", tr, self.tmp), [real]
+        )

@@ -246,7 +246,7 @@ class ReconModule(BaseModule):
             error_message="Failed to search recon notifications",
         )
 
-        if self._is_error(notification_ids):
+        if isinstance(notification_ids, dict):
             return self._format_fql_error_response(
                 [notification_ids], filter, SEARCH_RECON_NOTIFICATIONS_FQL_DOCUMENTATION
             )
@@ -260,7 +260,7 @@ class ReconModule(BaseModule):
             use_params=True,
         )
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # Restore the query-step sort order; GetNotificationsDetailedV1 may reorder.
@@ -340,7 +340,7 @@ class ReconModule(BaseModule):
             error_message="Failed to search recon rules",
         )
 
-        if self._is_error(rule_ids):
+        if isinstance(rule_ids, dict):
             return self._format_fql_error_response(
                 [rule_ids], filter, SEARCH_RECON_RULES_FQL_DOCUMENTATION
             )
@@ -354,7 +354,7 @@ class ReconModule(BaseModule):
             use_params=True,
         )
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # Restore the query-step sort order in case GetRulesV1 reorders results.
@@ -433,7 +433,7 @@ class ReconModule(BaseModule):
             error_message="Failed to search recon exposed-data records",
         )
 
-        if self._is_error(record_ids):
+        if isinstance(record_ids, dict):
             return self._format_fql_error_response(
                 [record_ids], filter, SEARCH_RECON_EXPOSED_DATA_RECORDS_FQL_DOCUMENTATION
             )
@@ -447,7 +447,7 @@ class ReconModule(BaseModule):
             use_params=True,
         )
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # Restore the query-step sort order; the exposed-data details endpoint may reorder.

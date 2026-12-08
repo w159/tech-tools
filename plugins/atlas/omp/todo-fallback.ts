@@ -78,7 +78,9 @@ export function registerTodoFallback(pi: Pick<ExtensionAPI, "on">, deps: Fallbac
 	let ctx: Ctx | undefined;
 	let poll: unknown;
 	let painted: string | undefined;
+	let rowsCache: ReturnType<typeof sessionTodos> | undefined; // board rows: re-read on the poll, reused by the 100 ms frame paints
 
+	// fallow-ignore-next-line code-duplication -- the stop* closures share their let-bound timer handles with each view's own paint loop; a shared helper would move that state out of the views
 	const set = (lines: string[] | undefined) => {
 		const key = lines ? lines.join("\n") : "";
 		if (key === painted) return;
@@ -103,23 +105,25 @@ export function registerTodoFallback(pi: Pick<ExtensionAPI, "on">, deps: Fallbac
 		stopAnim();
 		stopSpin();
 	};
-	const paint = () => {
+	/** `fresh` re-reads todos.json (poll and events); a frame paint reuses the last rows. */
+	const paint = (fresh = false) => {
 		try {
 			if (native || !ctx?.cwd) {
 				stopSpin();
 				return set(undefined);
 			}
 			const id = ctx.sessionManager?.getSessionId?.();
-			const rows = sessionTodos(boardRoot(ctx.cwd, env), typeof id === "string" && id.trim() ? id : undefined);
+			if (fresh || !rowsCache) rowsCache = sessionTodos(boardRoot(ctx.cwd, env), typeof id === "string" && id.trim() ? id : undefined);
+			const rows = rowsCache;
 			const input = { todos: planOf(rows), agents: [] };
 			const at = clock();
 			motion.observe("hud-todo", hudMotionItems(input, { now: at }).todos, at);
 			const lines = paintHud(input, { cols: widgetWidth(), maxRows: MAX_ROWS, now: at, motion: motion.ctx(at) });
 			set(lines.length ? lines : undefined);
-			if (motion.animating(at)) anim ??= setFrame(paint, FRAME_MS);
+			if (motion.animating(at)) anim ??= setFrame(() => paint(), FRAME_MS);
 			else stopAnim();
 			// A running row turns its spinner every frame on its own timer (the 2 s poll is for data); the timer is gone on the paint nothing runs.
-			if (rows.some((r) => r.status === "in_progress")) spinIv ??= setFrame(paint, FRAME_MS);
+			if (rows.some((r) => r.status === "in_progress")) spinIv ??= setFrame(() => paint(), FRAME_MS);
 			else stopSpin();
 		} catch {
 			// fail soft: a bad board never breaks the session
@@ -129,8 +133,8 @@ export function registerTodoFallback(pi: Pick<ExtensionAPI, "on">, deps: Fallbac
 	const refresh = (c: Ctx | undefined) => {
 		if (!main(c)) return;
 		ctx = c;
-		paint();
-		if (!native && poll === undefined) poll = setIv(paint, deps.pollMs ?? POLL_MS);
+		paint(true);
+		if (!native && poll === undefined) poll = setIv(() => paint(true), deps.pollMs ?? POLL_MS);
 	};
 
 	pi.on("before_agent_start", ((_e: unknown, c: Ctx) => {
@@ -152,7 +156,7 @@ export function registerTodoFallback(pi: Pick<ExtensionAPI, "on">, deps: Fallbac
 	pi.on("session_shutdown", (() => {
 		stopPoll();
 		set(undefined);
-		ctx = undefined;
+		ctx = rowsCache = undefined;
 		return undefined;
 	}) as never);
 	return { stop: stopPoll };

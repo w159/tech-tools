@@ -21,7 +21,7 @@ def byname(ms):
     return {m["name"]: m for m in ms}
 
 
-def rr(rc=0, out="", err="", ms=1.0, new_faults=0):
+def rr(rc: int | str = 0, out="", err="", ms=1.0, new_faults=0):
     return {"rc": rc, "out": out, "err": err, "ms": ms, "new_faults": new_faults}
 
 
@@ -362,7 +362,7 @@ def make_drift_tree(ctx, hooks_json, bridge, files):
         p.write_text(text)
 
 
-def entry(cmd, timeout=10):
+def entry(cmd, timeout: int | None = 10):
     h = {"type": "command", "command": cmd}
     if timeout is not None:
         h["timeout"] = timeout

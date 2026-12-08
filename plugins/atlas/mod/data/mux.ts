@@ -84,11 +84,7 @@ const isUse = (b: Block): boolean => b.type === 'tool_use' && typeof b.name === 
 
 /** How a team worker's `claude -p` ended, from the stream-json `result` event its pane log closes with; null while it
  * runs. A tiled pane hides `pane_dead` from `status`, and the exit note can sit on another root's board (worktrees). */
-export function paneExit(log: string): 'finished' | 'failed' | null {
-  const end = log.split('\n').reverse().map(eventOf).find((e) => e?.type === 'result');
-  if (!end) return null;
-  return end.is_error === true ? 'failed' : 'finished';
-}
+export const paneExit = (log: string): 'finished' | 'failed' | null => foldPane(newPaneFold(), log).exit;
 
 const eventOf = (line: string): { type?: unknown; is_error?: unknown } | null => {
   if (!line.includes('"result"')) return null; // skip parsing every tool event
@@ -101,12 +97,63 @@ const eventOf = (line: string): { type?: unknown; is_error?: unknown } | null =>
 
 /** A team worker's tool from its pane log (`.atlas/.run/logs/<name>.log`, stream-json): the last tool_use is `tool`
  * while no tool_result answers it, else `lastTool`; `uses` counts every tool_use; {} when the log holds no tool call. */
-export function paneTool(log: string): TeamTool {
-  const blocks = log.split('\n').flatMap(blocksOf);
-  const uses = blocks.filter(isUse);
-  const use = uses[uses.length - 1];
-  if (!use) return {};
-  const answered = blocks.some((b) => b.type === 'tool_result' && b.tool_use_id === use.id);
-  const target = targetOf(use.input);
-  return { [answered ? 'lastTool' : 'tool']: use.name as string, ...(target ? { target } : {}), uses: uses.length };
+export const paneTool = (log: string): TeamTool => foldTool(foldPane(newPaneFold(), log));
+
+/** A pane log folded by byte cursor: only the bytes past `offset` are parsed on each poll, never the whole log again. */
+export type PaneFold = { offset: number; uses: number; use?: { id: unknown; name: string; target?: string }; answered: boolean; exit: 'finished' | 'failed' | null };
+export const newPaneFold = (): PaneFold => ({ offset: 0, uses: 0, answered: false, exit: null });
+
+const isJson = (line: string): boolean => {
+  try {
+    JSON.parse(line);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Byte length of the whole lines in `chunk`, plus a last line with no newline once it parses. */
+function wholeLength(chunk: string): number {
+  const cut = chunk.lastIndexOf('\n') + 1;
+  const tail = chunk.slice(cut);
+  return cut + (tail !== '' && isJson(tail) ? tail.length : 0);
 }
+
+function foldUse(next: PaneFold, b: Block): void {
+  const target = targetOf(b.input);
+  next.use = { id: b.id, name: b.name as string, ...(target ? { target } : {}) };
+  next.uses += 1;
+  next.answered = false;
+}
+
+function foldResult(next: PaneFold, b: Block): void {
+  if (b.type === 'tool_result' && next.use !== undefined && b.tool_use_id === next.use.id) next.answered = true;
+}
+
+const exitOf = (line: string): PaneFold['exit'] => {
+  const end = eventOf(line);
+  if (end?.type !== 'result') return null;
+  return end.is_error === true ? 'failed' : 'finished';
+};
+
+function foldLine(next: PaneFold, line: string): void {
+  for (const b of blocksOf(line)) {
+    if (isUse(b)) foldUse(next, b);
+    else foldResult(next, b);
+  }
+  const exit = exitOf(line);
+  if (exit) next.exit = exit;
+}
+
+/** Folds `chunk` (the log's text from `fold.offset`) into the tool/exit state. Only whole lines count (a last line with no newline counts once it parses);
+ * `offset` advances by the bytes of those lines, so a half-flushed line is read again whole on the next poll. */
+export function foldPane(fold: PaneFold, chunk: string): PaneFold {
+  const whole = chunk.slice(0, wholeLength(chunk));
+  const next: PaneFold = { ...fold, offset: fold.offset + new TextEncoder().encode(whole).length };
+  for (const line of whole.split('\n')) foldLine(next, line);
+  return next;
+}
+
+/** The `paneTool` answer for a folded log. */
+export const foldTool = (f: PaneFold): TeamTool =>
+  f.use === undefined ? {} : { [f.answered ? 'lastTool' : 'tool']: f.use.name, ...(f.use.target ? { target: f.use.target } : {}), uses: f.uses };

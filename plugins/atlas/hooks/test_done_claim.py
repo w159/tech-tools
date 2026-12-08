@@ -242,6 +242,7 @@ class EvidenceInOutputTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as fh:
             fh.write("\n".join(json.dumps(r) for r in recs))
         tools = done_claim.tools_from_transcript(fh.name)
+        assert tools is not None
         os.unlink(fh.name)
         self.assertIn("57", tools[0]["nums"])
         self.assertIn("1599", tools[0]["nums"])  # was cut at 400 numbers
@@ -428,6 +429,7 @@ class SecondPassDetectorTest(unittest.TestCase):
             fh.write("\n".join(json.dumps(r) for r in recs))
         tools = done_claim.tools_from_transcript(fh.name)
         os.unlink(fh.name)
+        assert tools is not None
         self.assertFalse(tools[0].get("opaque"))
 
     # 3: what is a check run
@@ -531,6 +533,7 @@ class SecondPassDetectorTest(unittest.TestCase):
             fh.write("\n".join(json.dumps(r) for r in recs))
         tools = done_claim.tools_from_transcript(fh.name)
         os.unlink(fh.name)
+        assert tools is not None
         self.assertIn("99", tools[0]["nums"])
 
     # 11
@@ -538,14 +541,16 @@ class SecondPassDetectorTest(unittest.TestCase):
         import contextlib
         import io
 
+        import done_claim_eval  # the eval code lives here; patch the module that calls _row_kinds
+
         calls = []
-        real = done_claim._row_kinds
-        done_claim._row_kinds = lambda rows: calls.append(1) or real(rows)
+        real = done_claim_eval._row_kinds
+        done_claim_eval._row_kinds = lambda rows: calls.append(1) or real(rows)
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 done_claim._print_cv_table(done_claim.load_corpus())
         finally:
-            done_claim._row_kinds = real
+            done_claim_eval._row_kinds = real
         self.assertEqual(len(calls), 1)
 
 
@@ -1337,7 +1342,9 @@ class RoundSixPhaseKTest(unittest.TestCase):
     def test_c9_wilson_interval_of_no_trials_is_none(self):
         self.assertIsNone(done_claim.wilson_interval(0, 0))
         self.assertEqual(done_claim.wilson_lower(0, 0), 0.0)
-        lo, hi = done_claim.wilson_interval(8, 9)
+        ci = done_claim.wilson_interval(8, 9)
+        assert ci is not None
+        lo, hi = ci
         self.assertAlmostEqual(lo, 0.565, places=3)
 
     def test_c9_the_cv_table_prints_with_no_out_of_fold_block(self):

@@ -134,17 +134,6 @@ describe("supervision lens", () => {
     body.querySelector(".mb-row button").click();
     expect(spies.navigate.at(-1)).toEqual(["channels", { channel: a.name }]);
   });
-  test("Open appears for a member with a live agent and opens it", async () => {
-    const rec = { name: "boss", key: "k1", state: "working" };
-    agentsStore.getState().agents = [rec];
-    const a = sub("boss", { members: [{ name: "boss", kind: "lead" }, { name: "w1" }] });
-    const { body, spies } = mount({ chans: [a], boards: { [a.name]: BOARD } });
-    await until(() => sections(body).length === 1);
-    const opens = body.querySelectorAll("button[aria-label^='Open ']");
-    expect(opens.map((b) => b.getAttribute("aria-label"))).toEqual(["Open boss"]);
-    opens[0].click();
-    expect(spies.openAgent).toEqual([[rec]]);
-  });
   test("the lead named in the route is marked and listed first", async () => {
     const a = sub("alpha");
     const b = sub("beta");

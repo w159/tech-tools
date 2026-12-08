@@ -182,6 +182,7 @@ class LabelTest(unittest.TestCase):
         self.assertEqual(sum(m.values()), 5)
         k = P.kappa_from_matrix(m)
         # po = 4/5, pe = (4/5*3/5)+(1/5*2/5) = 0.56 -> kappa = 0.24/0.44
+        assert k is not None
         self.assertAlmostEqual(k, 0.24 / 0.44, places=6)
 
     def test_ledger_cap(self):

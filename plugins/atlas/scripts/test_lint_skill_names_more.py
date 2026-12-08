@@ -14,7 +14,7 @@ from test_lint_skill_names_unit import _run_under_mock  # noqa: E402
 class SkipRulesTest(unittest.TestCase):
     def test_plain_file_before_bad_dir_does_not_stop_scan(self):
         out, exc = _run_under_mock(["0-readme.md", "bad"], {"bad"})
-        self.assertIsNotNone(exc)
+        assert exc is not None
         self.assertEqual(exc.code, 1)
         self.assertIn("NON-CONFORMANT: ['bad']", out)
 
@@ -25,6 +25,7 @@ class SkipRulesTest(unittest.TestCase):
 
     def test_docs_dir_is_skipped_and_scan_continues(self):
         out, exc = _run_under_mock(["bad", "docs"], {"bad", "docs"})
+        assert exc is not None
         self.assertEqual(exc.code, 1)
         self.assertIn("['bad']", out)
         self.assertNotIn("docs", out)
@@ -41,12 +42,14 @@ class SkipRulesTest(unittest.TestCase):
     def test_hidden_dir_skipped_and_scan_continues(self):
         # ".z" sorts before "zbad"; both are dirs
         out, exc = _run_under_mock([".z", "zbad"], {".z", "zbad"})
+        assert exc is not None
         self.assertEqual(exc.code, 1)
         self.assertIn("['zbad']", out)
         self.assertNotIn(".z", out)
 
     def test_docs_prefixed_name_is_not_exempt(self):
         out, exc = _run_under_mock(["docs-extra"], {"docs-extra"})
+        assert exc is not None
         self.assertEqual(exc.code, 1)
         self.assertIn("docs-extra", out)
 

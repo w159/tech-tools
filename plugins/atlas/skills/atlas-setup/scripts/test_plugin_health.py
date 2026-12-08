@@ -11,6 +11,7 @@ from pathlib import Path
 
 _SRC = Path(__file__).resolve().parent / "plugin-health.py"
 _spec = importlib.util.spec_from_file_location("plugin_health_under_test", _SRC)
+assert _spec is not None and _spec.loader is not None
 ph = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ph)
 
@@ -173,6 +174,15 @@ class MainTests(unittest.TestCase):
         rc, out, _ = run_main(["p", str(self.root)])
         self.assertEqual(rc, 0)
         self.assertIn("declared=None", out)
+        self.assertIn("SKIP: manifest declares no skills count; actual 1", out)
+        self.assertIn("SKIP: manifest declares no agents count; actual 1", out)
+        self.assertNotIn("PASS", out)
+
+    def test_help_prints_usage_and_exits_zero(self):
+        for flag in ("-h", "--help"):
+            rc, out, err = run_main(["p", flag])
+            self.assertEqual((rc, err), (0, ""))
+            self.assertIn("usage: plugin-health.py <plugin-root>", out)
 
     def test_zero_declared_vs_nonzero_actual_is_a_mismatch(self):
         make_plugin(self.root, skills=1, manifest={"skills": 0, "agents": 0})

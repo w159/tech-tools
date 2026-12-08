@@ -8,6 +8,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -15,7 +16,6 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 import atlas_dash_irc as irc  # noqa: E402
-import atlas_seats  # noqa: E402
 import atlas_todo  # noqa: E402
 
 
@@ -66,12 +66,6 @@ def test_epoch_variants():
     assert irc._epoch("garbage") == 0.0
     assert irc._epoch([1]) == 0.0
     assert irc._epoch({}) == 0.0
-
-
-def test_sanitize_keys():
-    assert irc.sanitize_keys(None) == "" and irc.sanitize_keys("") == ""
-    assert irc.sanitize_keys("a\r\nb\tc\x1bd\x7fe\x00f") == "a  b c d e f"
-    assert irc.sanitize_keys("plain text é") == "plain text é"
 
 
 def test_message_id_is_stable_and_field_sensitive():
@@ -295,7 +289,7 @@ def test_read_messages_limit_bounds(monkeypatch):
     fake_notes(monkeypatch, recs)
     assert len(irc.read_messages(["r"], limit=0)[0]) == 5  # 0 -> default 200
     assert len(irc.read_messages(["r"], limit=-5)[0]) == 1  # clamped to 1
-    assert len(irc.read_messages(["r"], limit=None)[0]) == 5
+    assert len(irc.read_messages(["r"], limit=cast(int, None))[0]) == 5
     many = [{"ts": 1 + i, "owner": "o", "to": "all", "text": f"m{i}"} for i in range(1100)]
     fake_notes(monkeypatch, many)
     assert len(irc.read_messages(["r"], limit=5000)[0]) == 1000
@@ -389,56 +383,6 @@ def test_record_irc_returns_normalized(board):
     assert atlas_todo.notes(board)[-1]["channel"] == "mychan" and m2["channel_name"] == "mychan"
 
 
-# --- _find_pane / _deliver --------------------------------------------------
-
-
-def test_find_pane():
-    live = {"agents": [
-        {"pane_id": "wA:p1", "title": "worker", "workspace": "colony"},
-        {"pane_id": "wA:p2", "title": "other", "workspace": ""},
-    ]}
-    assert irc._find_pane(live, "wA:p1")["pane_id"] == "wA:p1"
-    assert irc._find_pane(live, "other")["pane_id"] == "wA:p2"
-    assert irc._find_pane(live, "colony")["pane_id"] == "wA:p1"
-    assert irc._find_pane(live, "nope") is None
-    assert irc._find_pane({"agents": []}, "x") is None
-
-
-def test_deliver_non_interactive_refused(monkeypatch):
-    called = []
-    monkeypatch.setattr(atlas_seats, "send_prompt", lambda *a: called.append(a))
-    stamp, ref = irc._deliver({"pane_id": "p", "agent": "unknown"}, "me", "w", "hi")
-    assert stamp == "refused" and called == []
-    assert ref["error"] == "pane_not_steerable" and "'unknown'" in ref["why"]
-    assert ref["do"].startswith("open the pane in the herd view")
-
-
-@pytest.mark.parametrize("agent", ["claude", "omp"])
-def test_deliver_flattens_and_sanitizes(monkeypatch, agent):
-    sent = []
-    monkeypatch.setattr(atlas_seats, "send_prompt", lambda pid, text: sent.append((pid, text)))
-    stamp, ref = irc._deliver({"pane_id": "wA:p1", "agent": agent}, "me\x1b", "w", "line1\nline2\r\n\tend")
-    assert (stamp, ref) == ("delivered", None)
-    assert sent == [("wA:p1", "From: me  | To: w | line1 | line2  | \tend".replace("\t", " "))] or sent[0][0] == "wA:p1"
-    assert "\n" not in sent[0][1] and "\x1b" not in sent[0][1] and "\r" not in sent[0][1] and "\t" not in sent[0][1]
-    assert sent[0][1].startswith("From: me  | To: w | line1 | line2")
-
-
-def test_deliver_prompt_refused_variants(monkeypatch):
-    def raiser(http, error, why=""):
-        def f(pid, text):
-            raise atlas_seats.PromptRefused(http, error, why)
-        return f
-
-    monkeypatch.setattr(atlas_seats, "send_prompt", raiser(409, "agent is not idle", "status is busy"))
-    stamp, ref = irc._deliver({"pane_id": "p", "agent": "claude"}, "me", "w", "x")
-    assert stamp is None and ref["error"] == "agent_busy" and ref["why"] == "status is busy" and ref["http"] == 409
-    assert ref["do"] == "it is queued on the board; the worker reads it on its next tool call"
-    monkeypatch.setattr(atlas_seats, "send_prompt", raiser(502, "herdr down", ""))
-    stamp, ref = irc._deliver({"pane_id": "p", "agent": "omp"}, "me", "w", "x")
-    assert stamp is None and ref["error"] == "herdr_refused" and ref["why"] == "herdr down" and ref["http"] == 502
-
-
 # --- _post validation / routing --------------------------------------------
 
 
@@ -471,53 +415,7 @@ def test_post_defaults_to_all_from_human(board):
     assert b["message"]["from"] == "bot"
 
 
-def test_post_over_herdr_marks_delivered(board, monkeypatch):
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": True, "agents": [
-        {"pane_id": "wA:p1", "title": "worker", "workspace": "", "agent": "claude", "status": "idle"}]})
-    sent = []
-    monkeypatch.setattr(atlas_seats, "send_prompt", lambda pid, text: sent.append((pid, text)))
-    st, b = irc._post(FakeCtx(), {"body": "do it", "to": "worker"}, board)
-    assert st == 200 and b["delivered"] is True and b["next"] == "delivered to the pane"
-    assert sent and sent[0][0] == "wA:p1" and b["message"]["status"] == "delivered"
-    assert atlas_todo.notes(board)[-1]["delivery"] == "delivered"
-
-
-def test_post_refused_pane_is_409_and_recorded(board, monkeypatch):
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": True, "agents": [
-        {"pane_id": "wA:p1", "title": "sh", "workspace": "", "agent": "unknown", "status": "idle"}]})
-    st, b = irc._post(FakeCtx(), {"body": "ls", "to": "sh"}, board)
-    assert st == 409 and b["ok"] is False and b["error"] == "pane_not_steerable" and b["delivered"] is False
-    assert b["message"]["delivered"] is False and b["message"]["status"] == "refused"
-    assert b["next"] == "recorded on the board, but not typed into the pane"
-    assert "http" not in b
-
-
-def test_post_busy_pane_uses_refusal_http(board, monkeypatch):
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": True, "agents": [
-        {"pane_id": "wA:p1", "title": "w", "workspace": "", "agent": "claude", "status": "working"}]})
-
-    def busy(pid, text):
-        raise atlas_seats.PromptRefused(409, "agent is not idle", "status is working")
-
-    monkeypatch.setattr(atlas_seats, "send_prompt", busy)
-    st, b = irc._post(FakeCtx(), {"body": "x", "to": "w"}, board)
-    assert st == 409 and b["error"] == "agent_busy" and b["message"]["status"] in ("queued", "undeliverable")
-    assert "delivery" not in atlas_todo.notes(board)[-1] or atlas_todo.notes(board)[-1]["delivery"] is None
-
-
-def test_post_herdr_unreachable_ignores_agents(board, monkeypatch):
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": False, "agents": [
-        {"pane_id": "p", "title": "w", "workspace": "", "agent": "claude", "status": "idle"}]})
-    monkeypatch.setattr(atlas_seats, "send_prompt", lambda *a: pytest.fail("must not type"))
-    import atlas_dash_colony
-
-    monkeypatch.setattr(atlas_dash_colony, "refusal", lambda root, to: None)
-    st, b = irc._post(FakeCtx(), {"body": "x", "to": "w"}, board)
-    assert st == 200 and b["delivered"] is False
-
-
 def test_post_gone_worker_refused(board, monkeypatch):
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": False, "agents": []})
     import atlas_dash_colony
 
     seen = []
@@ -533,7 +431,6 @@ def test_post_gone_worker_refused(board, monkeypatch):
 
 
 def test_post_lead_resolution(board, monkeypatch):
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": False, "agents": []})
     monkeypatch.setattr(irc, "_lead_of", lambda root, ch: "lead-xyz")
     import atlas_dash_colony
 
@@ -582,37 +479,6 @@ def test_unavailable():
     assert st == 503 and b["error"] == "channels_unavailable" and b["do"] == "update the atlas plugin"
 
 
-def test_live_index(monkeypatch):
-    agents = [
-        {"pane_id": "wA:p1", "title": "t1", "status": "idle", "agent": "claude"},
-        {"pane_id": "wA:p2", "title": "", "status": "working", "agent": "omp"},
-    ]
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": True, "agents": agents})
-    monkeypatch.setattr(atlas_seats, "list_panes", lambda: [{"pane_id": "wA:p1", "label": "colony-a"}])
-    idx = irc._live_index()
-    assert set(idx) == {"wA:p1", "t1", "colony-a", "wA:p2"}
-    assert idx["t1"] == {"pane_id": "wA:p1", "state": "idle", "kind": "claude"}
-    assert idx["wA:p2"] == {"pane_id": "wA:p2", "state": "working", "kind": "omp"}
-
-    def boom():
-        raise atlas_seats.SockError("down")
-
-    monkeypatch.setattr(atlas_seats, "list_panes", boom)
-    assert set(irc._live_index()) == {"wA:p1", "t1", "wA:p2"}
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": False, "agents": agents})
-    assert irc._live_index() == {}
-
-
-def test_live_index_first_key_wins(monkeypatch):
-    agents = [
-        {"pane_id": "p1", "title": "dup", "status": "idle", "agent": "claude"},
-        {"pane_id": "p2", "title": "dup", "status": "working", "agent": "omp"},
-    ]
-    monkeypatch.setattr(atlas_seats, "agents", lambda: {"reachable": True, "agents": agents})
-    monkeypatch.setattr(atlas_seats, "list_panes", lambda: [])
-    assert irc._live_index()["dup"]["pane_id"] == "p1"
-
-
 def test_roster(monkeypatch):
     import atlas_dash_colony as col
 
@@ -635,25 +501,22 @@ def test_presence_state_map():
 
 
 def test_member_view():
-    live = {"w": {"pane_id": "wA:p1", "state": "idle"}}
-    roster = {"w": {"state": "running", "pane_id": "rowpane", "parked": 1, "deliver": {"ok": True}, "exit_code": 0,
+    roster = {"w": {"state": "running", "pane_id": "%1", "parked": 1, "deliver": {"ok": True}, "exit_code": 0,
                     "last_note": {"ts": 1_700_000_000}}}
-    v = irc._member_view({"name": "w", "role": "worker", "parent": "lead-1"}, live, {"w": "seen!"}, roster)
+    v = irc._member_view({"name": "w", "role": "worker", "parent": "lead-1"}, {"w": "seen!"}, roster)
     assert v == {
-        "name": "w", "kind": "worker", "parent": "lead-1", "pane_id": "wA:p1", "state": "working",
+        "name": "w", "kind": "worker", "parent": "lead-1", "pane_id": "%1", "state": "working",
         "live_state": "running", "parked": True, "deliver": {"ok": True}, "exit_code": 0, "last_seen": "seen!",
     }
-    v = irc._member_view({"name": "w"}, live, None, roster)
+    v = irc._member_view({"name": "w"}, None, roster)
     assert v["kind"] == "subagent" and v["last_seen"] == "2023-11-14T22:13:20Z"
-    v = irc._member_view({"name": "w"}, {}, None, roster)
-    assert v["pane_id"] == "rowpane"
-    v = irc._member_view({"name": "x"}, live, None, None)
+    v = irc._member_view({"name": "x"}, None, None)
     assert v["state"] is None and v["live_state"] is None and v["parked"] is False and v["last_seen"] is None
     assert v["pane_id"] is None and v["name"] == "x"
-    v = irc._member_view({"name": "w"}, live, None, {"w": {"state": "weird"}})
-    assert v["state"] == "idle"  # unmapped roster state falls back to the live herdr state
-    assert irc._member_view({}, {}, None, None)["name"] == ""
-    v = irc._member_view({"name": "z", "role": ""}, {}, None, {"z": {"last_note": None}})
+    v = irc._member_view({"name": "w"}, None, {"w": {"state": "weird"}})
+    assert v["state"] is None  # an unmapped roster state has no presence label
+    assert irc._member_view({}, None, None)["name"] == ""
+    v = irc._member_view({"name": "z", "role": ""}, None, {"z": {"last_note": None}})
     assert v["kind"] == "subagent" and v["last_seen"] is None
 
 
@@ -663,16 +526,16 @@ def test_chan_view():
         "created": 1_700_000_000, "last_activity": 55.0, "members": [{"name": "w"}],
     }
     roster = {"lead-1": {"state": "idle", "liveness": {"active": False}}}
-    v = irc._chan_view("/root", c, {}, roster, "m/l")
+    v = irc._chan_view("/root", c, roster, "m/l")
     assert v["name"] == "m/l" and v["kind"] == "lead" and v["parent"] == "m" and v["lead"] == "lead-1"
     assert v["lead_state"] == "idle" and v["lead_liveness"] == {"active": False} and v["current"] is True
     assert v["project"] == "/p" and v["branch"] == "br" and v["created"] == "2023-11-14T22:13:20Z"
     assert v["last_activity"] == 55.0 and [m["name"] for m in v["members"]] == ["w"]
-    v = irc._chan_view("/root", {"name": "n", "created": "yesterday"}, {}, None, None)
+    v = irc._chan_view("/root", {"name": "n", "created": "yesterday"}, None, None)
     assert v["kind"] == "main" and v["project"] == "/root" and v["created"] == "yesterday" and v["current"] is False
     assert v["lead_state"] is None and v["members"] == []
-    assert irc._chan_view("/root", {"name": "n"}, {}, {}, "other")["current"] is False
-    assert irc._chan_view("/root", {"name": "n"}, {}, {}, "")["current"] is False
+    assert irc._chan_view("/root", {"name": "n"}, {}, "other")["current"] is False
+    assert irc._chan_view("/root", {"name": "n"}, {}, "")["current"] is False
 
 
 def test_decode_and_junk_root(tmp_path, monkeypatch):
@@ -734,7 +597,6 @@ def test_channel_get_and_post_unavailable(monkeypatch):
 
 def test_channels_get_ensures_main_and_skips_oserror(board, monkeypatch):
     monkeypatch.setattr(irc, "_junk_root", lambda r: False)
-    monkeypatch.setattr(irc, "_live_index", lambda: {})
     monkeypatch.setattr(irc, "_roster", lambda r: ({}, None))
     ctx = FakeCtx({"project": board}, root=board)
     st, body = irc.h_channels_get(ctx)
@@ -749,7 +611,6 @@ def test_channels_get_ensures_main_and_skips_oserror(board, monkeypatch):
 
 
 def test_channel_get_limit_and_missing(board, monkeypatch):
-    monkeypatch.setattr(irc, "_live_index", lambda: {})
     monkeypatch.setattr(irc, "_roster", lambda r: ({}, None))
     atlas_todo.ensure_main(board)
     name = atlas_todo.channels(board)[0]["name"]
@@ -815,7 +676,7 @@ def test_routes_table():
         ("GET", r"/api/v2/irc"), ("POST", r"/api/v2/irc"), ("GET", r"/api/v2/channels"),
         ("POST", r"/api/v2/channels"), ("GET", r"/api/v2/channels/([^/?#]+)"),
     ]
-    assert irc.HUMAN == "human" and irc.INTERACTIVE_AGENTS == ("claude", "omp")
+    assert irc.HUMAN == "human"
 
 
 def test_valid_rejects_trailing_newline():

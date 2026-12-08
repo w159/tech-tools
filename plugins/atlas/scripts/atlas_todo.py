@@ -759,14 +759,16 @@ def remove(root: Optional[str], item_id: str) -> dict:
         return {"ok": True, "counts": counts(board)}
 
 
-def _stale_foreign(item: dict, session_id: str, now: float) -> bool:
+def _stale_foreign(
+    item: dict, session_id: str, now: float, launches: Dict[Any, bool]
+) -> bool:
     """An open row of another session (or of none) created longer than
     _ARCHIVE_AGE_S ago: dead backlog the boot pass moves out of todos.json.
     _KEEP_ORIGINS rows keep their own lifecycle; a live launch is never moved."""
     if item.get("status") == "completed" or item.get("session_id") == session_id:
         return False
     if item.get("origin") in _KEEP_ORIGINS or (
-        item.get("launch") and _launch_live(item)
+        item.get("launch") and launches.get(item.get("id"), True)
     ):
         return False
     born = float(item.get("created_at") or item.get("updated_at") or now)
@@ -788,6 +790,7 @@ def _write_aside(root: Optional[str], items: List[dict]) -> None:
 def carry_over(root: Optional[str], session_id: str) -> dict:
     """New session: archive old completed items, hand unfinished ones to the
     new session as origin=carried. Returns what moved."""
+    launches = _probe_launches(root)  # outside the lock: tmux probes can be slow
     with _file_lock(board_path(root)):
         board = _locked_load(root)
         carried = archived = 0
@@ -798,7 +801,7 @@ def carry_over(root: Optional[str], session_id: str) -> dict:
         # session_boot.py against the real repo) or "" (a boot with no session id) piled up
         # into a 2 MB board. Nothing is erased: rotate_archive's jsonl keeps them.
         stale = [
-            i for i in board.get("items", []) if _stale_foreign(i, session_id, now)
+            i for i in board.get("items", []) if _stale_foreign(i, session_id, now, launches)
         ]
         if stale:
             for item in stale:
@@ -821,7 +824,7 @@ def carry_over(root: Optional[str], session_id: str) -> dict:
                 item["archived"] = True
                 archived += 1
             elif (
-                not (item.get("launch") and _launch_live(item))
+                not (item.get("launch") and launches.get(item.get("id"), True))
                 and (
                     # a recently updated item is live work (reap ticks pass another
                     # session id): carry it on, never expire it
@@ -906,7 +909,18 @@ def _launch_live(item: dict) -> bool:
         return False
     import atlas_launch  # lazy: atlas_launch -> atlas_mux -> atlas_todo
 
-    return atlas_launch.is_live(target)
+    live = atlas_launch.is_live(target)
+    return live is None or bool(live)  # None = unknown (probe timed out): never reap on it
+
+
+def _probe_launches(root: Optional[str]) -> Dict[Any, bool]:
+    """Liveness of every launched item, probed BEFORE the board lock is taken (tmux can be
+    slow). Callers apply it under the lock; an item missing from it (added since) counts as live."""
+    return {
+        i["id"]: _launch_live(i)
+        for i in load(root).get("items", [])
+        if i.get("launch") and i.get("id")
+    }
 
 
 def sweep(root: Optional[str], ttl_s: int = 86400) -> int:
@@ -914,16 +928,27 @@ def sweep(root: Optional[str], ttl_s: int = 86400) -> int:
     and duplicate content. An item with a live launch is never swept. Returns how many were archived."""
     if not is_project(root):  # the lock below would create .atlas/.run
         return 0
+    # Every probe (tmux pane, `ps`) runs before the board lock: a slow probe must not make
+    # other board writers time out. The lock only applies the results; whatever was not probed
+    # (an item or member added meanwhile) counts as live, so it is never archived on a guess.
+    launches = _probe_launches(root)
+    reg = _reg_read(root)
+    owners = {
+        _sanitize_owner(i["owner"]) for i in load(root).get("items", []) if i.get("owner")
+    }
+    pid_ok: Dict[Any, bool] = {
+        (m["pid"], m.get("pid_start")): pid_matches(m["pid"], m.get("pid_start"))
+        for chan in reg["channels"].values()
+        for m in chan["members"]
+        if m.get("pid") and m["name"] in owners and "exit_code" not in m
+    }
     with _file_lock(board_path(root)):
         board = _locked_load(root)
         now = _now()
         newest = board.get("last_session_id")
-        live: Dict[str, bool] = {}
 
         def alive(item: dict) -> bool:
-            if item["id"] not in live:
-                live[item["id"]] = bool(item.get("launch")) and _launch_live(item)
-            return live[item["id"]]
+            return bool(item.get("launch")) and launches.get(item["id"], True)
 
         def archive(item: dict, reason: str) -> None:
             item["archived"] = True
@@ -941,11 +966,13 @@ def sweep(root: Optional[str], ttl_s: int = 86400) -> int:
             o = i.get("owner")
             if not o:
                 return False
-            for chan in _reg_read(root)["channels"].values():
+            if reg.get("unreadable"):  # cannot tell whether the owner is live: keep the item
+                return True
+            for chan in reg["channels"].values():
                 for m in chan["members"]:
                     if m["name"] != _sanitize_owner(o) or "exit_code" in m:
                         continue
-                    if m.get("pid") and pid_matches(m["pid"], m.get("pid_start")):
+                    if m.get("pid") and pid_ok.get((m["pid"], m.get("pid_start")), True):
                         return True
                     if now - float(chan.get("last_activity") or 0) <= ttl_s:
                         return True
@@ -1570,8 +1597,10 @@ def _reg_read(root: Optional[str], strict: bool = False) -> dict:
     path = _channels_path(root)
     try:
         raw = path.read_text(encoding="utf-8")
-    except OSError:
+    except FileNotFoundError:
         return {"version": 1, "channels": {}}
+    except OSError as exc:
+        return _unreadable_registry(root, path, "", exc, strict)
     if not raw.strip():
         return {"version": 1, "channels": {}}
     try:
@@ -1583,9 +1612,34 @@ def _reg_read(root: Optional[str], strict: bool = False) -> dict:
         )
     except ValueError as exc:
         reason = exc
+    return _unreadable_registry(root, path, raw, reason, strict)
+
+
+_REG_FAULTED: set = set()  # (path, raw hash) already reported, so 14 readers record one fault
+
+
+def _unreadable_registry(
+    root: Optional[str], path: Path, raw: str, reason: BaseException, strict: bool
+) -> dict:
+    """A registry that exists but cannot be read. Strict callers get the quarantine error. Readers
+    get an empty registry flagged `unreadable` (membership gates deny, sweep keeps owned items) and
+    one recorded fault per distinct content, never a silent empty registry."""
     if strict:
         raise _quarantine_registry(root, path, raw, reason)
-    return {"version": 1, "channels": {}}
+    key = (str(path), hash(raw))
+    if key not in _REG_FAULTED:
+        _REG_FAULTED.add(key)
+        _record_registry_fault(root, ChannelRegistryCorrupt(f"{path} is unreadable ({reason})"))
+    return {"version": 1, "channels": {}, "unreadable": True}
+
+
+def _record_registry_fault(root: Optional[str], err: BaseException) -> None:
+    try:
+        import atlas_faults
+
+        atlas_faults.record("atlas_todo.registry_corrupt", err, str(root or ""))
+    except Exception:
+        print(f"atlas_todo: {err}", file=sys.stderr)
 
 
 def _quarantine_registry(
@@ -1606,12 +1660,7 @@ def _quarantine_registry(
         f"{path} is corrupt ({reason}); copy kept at {copy or 'an earlier .corrupt-* file'}; "
         "registry not overwritten (repair or remove the file)"
     )
-    try:
-        import atlas_faults
-
-        atlas_faults.record("atlas_todo.registry_corrupt", err, str(root or ""))
-    except Exception:
-        print(f"atlas_todo: {err}", file=sys.stderr)
+    _record_registry_fault(root, err)
     return err
 
 
@@ -1724,14 +1773,15 @@ def reap_channels(
     keep: Optional[str] = None,
     dry_run: bool = False,
     lead_idle: Optional[float] = None,
-    pane_live: Optional[Callable[[str], bool]] = None,
+    pane_live: Optional[Callable[[str], Optional[bool]]] = None,
 ) -> dict:
     """Archive then delete dead lead channels; prune dead main-channel members.
     A lead channel is dead when every member has exit_code or no activity for max_idle
     and no member holds a live pid (pid_matches). `keep` names a lead whose channel is
     never reaped. `pane_live(pane_id)` (optional, supplied by callers that know seats, e.g.
     atlas_seats.pane_live) marks a seat member with a live pane as live even without a pid;
-    a probe error counts as not live. Archive line goes to .atlas/.run/archive/channels-YYYYMM.jsonl first.
+    a probe error counts as not live, while None (unknown: timeout, socket missing) counts as live.
+    Probes run before the registry lock is taken. Archive line goes to .atlas/.run/archive/channels-YYYYMM.jsonl first.
     Returns {reaped, archived_path, kept}."""
     if not is_project(root):  # never create .atlas/.run in a non-project dir
         return {"reaped": 0, "would_reap": 0, "archived_path": None, "kept": 0}
@@ -1743,24 +1793,35 @@ def reap_channels(
         except ValueError:
             lead_idle = LEAD_IDLE_TTL_S
 
-    def stale(m: dict, chan: dict) -> bool:
+    # Probes (`ps`, pane rpc) run on a snapshot BEFORE the registry lock, whose 2 s timeout other
+    # writers share. The locked pass only applies them; a member added since the snapshot has no
+    # probe result and counts as live, so it is never reaped on a guess.
+    probes: Dict[Any, tuple] = {}  # (channel, member) -> (pid gone, live)
+    for cname, chan in _reg_read(root)["channels"].items():
+        for m in chan.get("members", []):
+            pid, gone, is_live = m.get("pid"), False, False
+            if pid:
+                cur = _pid_probe(pid)
+                gone = cur is _GONE
+                is_live = bool(m.get("pid_start")) and isinstance(cur, str) and cur == m.get("pid_start")
+            if not is_live and pane_live and m.get("pane_id"):
+                try:  # None = unknown (timeout, socket missing): live, never reap on it
+                    res = pane_live(str(m["pane_id"]))
+                    is_live = res is None or bool(res)
+                except Exception:
+                    is_live = False
+            probes[(cname, m["name"])] = (gone, is_live)
+
+    def stale(m: dict, chan: dict, cname: str) -> bool:
         if "exit_code" in m:
             return True
-        pid = m.get("pid")
-        if pid and _pid_probe(pid) is _GONE:  # gone; unknown falls to the TTL rule
+        if probes.get((cname, m["name"]), (False, True))[0]:  # pid gone
             return True
         ttl = lead_idle if chan.get("kind") == "lead" else max_idle
         return now - float(chan.get("last_activity") or 0) > ttl
 
-    def live(m: dict) -> bool:
-        if m.get("pid") and pid_matches(m.get("pid"), m.get("pid_start")):
-            return True
-        if pane_live and m.get("pane_id"):
-            try:
-                return bool(pane_live(str(m["pane_id"])))
-            except Exception:
-                return False
-        return False
+    def live(m: dict, cname: str) -> bool:
+        return probes.get((cname, m["name"]), (False, True))[1]
 
     arch_dir = Path(_resolve_base(root)) / BOARD_DIR / "archive"
     arch = arch_dir / f"channels-{time.strftime('%Y%m', time.gmtime(now))}.jsonl"
@@ -1770,13 +1831,13 @@ def reap_channels(
         for name, chan in list(reg["channels"].items()):
             if chan.get("kind") == "main":
                 chan["members"] = [
-                    m for m in chan["members"] if not stale(m, chan) or live(m)
+                    m for m in chan["members"] if not stale(m, chan, name) or live(m, name)
                 ]
                 continue
             if chan.get("kind") != "lead" or (keep and chan.get("lead") == keep):
                 continue
             mem = chan.get("members", [])
-            if any(live(m) for m in mem) or not all(stale(m, chan) for m in mem):
+            if any(live(m, name) for m in mem) or not all(stale(m, chan, name) for m in mem):
                 continue
             dead.append(chan)
         if dead and not dry_run:
@@ -1876,6 +1937,39 @@ def _lead_pid(run=None) -> Optional[int]:
     return None
 
 
+def _open_lead_in(
+    reg: dict,
+    base: str,
+    main: str,
+    branch: Optional[str],
+    lead: str,
+    lp: Optional[int],
+    subagents: Any,
+    revive: bool,
+) -> dict:
+    """open_lead_channel's registry mutation, callable inside an already-held _reg_update."""
+    mchan = _upsert(reg, main, "main", None, None, base, branch)
+    _add_member(mchan, lead, "lead", None)
+    sub = _upsert(reg, f"{main}/{lead}", "lead", main, lead, base, branch)
+    _add_member(sub, lead, "lead", None)
+    if "harness" not in sub:
+        # the harness of the caller that opened the channel (atlas_mux detection)
+        with contextlib.suppress(Exception):
+            from atlas_mux import _lead_harness
+
+            sub["harness"] = _lead_harness()
+    if lp:  # overwrite on every open: a lead can restart
+        sub["lead_pid"] = lp
+    else:
+        sub.pop("lead_pid", None)
+    for s in subagents or ():
+        s = _sanitize_owner(s)
+        if s != lead:
+            _add_member(sub, s, "subagent", lead, revive)
+    sub["last_activity"] = time.time()
+    return dict(sub)
+
+
 def open_lead_channel(
     root: Optional[str],
     lead_name: str,
@@ -1893,29 +1987,11 @@ def open_lead_channel(
         _lead_pid()
     )  # outside the registry lock: a slow `ps` must not extend lock hold time
 
-    def fn(reg: dict) -> dict:
-        mchan = _upsert(reg, main, "main", None, None, base, branch)
-        _add_member(mchan, lead, "lead", None)
-        sub = _upsert(reg, f"{main}/{lead}", "lead", main, lead, base, branch)
-        _add_member(sub, lead, "lead", None)
-        if "harness" not in sub:
-            # the harness of the caller that opened the channel (atlas_mux detection)
-            with contextlib.suppress(Exception):
-                from atlas_mux import _lead_harness
-
-                sub["harness"] = _lead_harness()
-        if lp:  # overwrite on every open: a lead can restart
-            sub["lead_pid"] = lp
-        else:
-            sub.pop("lead_pid", None)
-        for s in subagents or ():
-            s = _sanitize_owner(s)
-            if s != lead:
-                _add_member(sub, s, "subagent", lead, revive)
-        sub["last_activity"] = time.time()
-        return dict(sub)
-
-    out = _reg_update(root, fn, timeout)
+    out = _reg_update(
+        root,
+        lambda reg: _open_lead_in(reg, base, main, branch, lead, lp, subagents, revive),
+        timeout,
+    )
     try:  # once per lead session; cheap and idempotent, never blocks opening
         reap_channels(root, keep=lead)
     except Exception:
@@ -2218,7 +2294,10 @@ def may_post(
     A lead subchannel admits its members, departed members (a finished worker keeps
     its report), its lead, the `lead` alias and the dashboard's `human`/`board`.
     Main and unregistered channels have no inbox to protect and admit anyone."""
-    chan = (reg or _reg_read(root))["channels"].get(channel)
+    reg = reg or _reg_read(root)
+    if reg.get("unreadable"):  # cannot tell a lead inbox from main: fail closed
+        return False
+    chan = reg["channels"].get(channel)
     if chan is None or chan.get("kind") != "lead":
         return True
     n = _sanitize_owner(name)
@@ -2291,28 +2370,28 @@ def register_member(
     chan_name = (channel or env_chan or "").strip()
     worker = _sanitize_owner(name)
     try:
-        chans = _reg_read(root)["channels"]
-        chan = chans.get(chan_name)
-        if chan is not None and chan.get("kind") == "lead":
-            try:
-                join(
-                    root,
-                    chan_name,
-                    worker,
-                    "subagent",
-                    chan.get("lead"),
-                    timeout=CHANNEL_LOCK_TIMEOUT_S,
-                    revive=True,
-                )
-                return chan_name
-            except KeyError:
-                # another lead's reap_channels() deleted it after our unlocked read:
-                # fall through and open a live lead channel instead
-                pass
         lead_n = (lead or env_lead or "lead").strip()
-        return open_lead_channel(
-            root, lead_n, [worker], timeout=CHANNEL_LOCK_TIMEOUT_S, revive=True
-        )["name"]
+        base = _resolve_base(root)
+        main, branch = _main_parts(base)
+        lead_s = _sanitize_owner(lead_n)
+        lp = _lead_pid()  # outside the registry lock: a slow `ps` must not extend lock hold time
+
+        def fn(reg: dict) -> tuple:
+            # lookup and join-or-open share one lock hold, so a concurrent reap cannot delete the
+            # channel between them. A malformed channel raises here (fault recorded below)
+            # instead of being mistaken for a missing one.
+            chan = reg["channels"].get(chan_name)
+            if chan is not None and chan.get("kind") == "lead":
+                _add_member(chan, worker, "subagent", chan.get("lead"), True)
+                return chan_name, False
+            sub = _open_lead_in(reg, base, main, branch, lead_s, lp, [worker], True)
+            return sub["name"], True
+
+        name, opened = _reg_update(root, fn, CHANNEL_LOCK_TIMEOUT_S)
+        if opened:  # as open_lead_channel: once per lead session, never blocks a launch
+            with contextlib.suppress(Exception):
+                reap_channels(root, keep=lead_s)
+        return name
     except Exception as exc:  # never block a launch
         try:
             import atlas_faults
@@ -2323,8 +2402,11 @@ def register_member(
                 else "atlas_todo.register_worker"
             )
             atlas_faults.record(hook, exc, str(root or ""))
-        except Exception:
-            pass
+        except Exception as fault_exc:  # a failing fault log must not hide the original error
+            print(
+                f"atlas_todo: register_member failed ({exc!r}); faults.record failed ({fault_exc!r})",
+                file=sys.stderr,
+            )
         return chan_name
 
 

@@ -7,7 +7,7 @@ import { callBuckets, liveState, tallyOf, workerUiState, type LiveWorker, type T
 import { FN_TAIL, isPlanItem } from '../../data/todos';
 import { todoState } from '../../data/todos';
 import { ownerOutcome } from '../board/board-model';
-import { DONE_DOUBT, RETURNED, cells, elapsedClock, motionState, fillHex, type Run, type Ui, type UiState, runHex } from '../../design/atlas-ui'; import { lookUi, lookRich } from '../../design/look';
+import { DONE_DOUBT, LINGER_MS, RETURNED, cells, elapsedClock, motionState, fillHex, type Run, type Ui, type UiState, runHex } from '../../design/atlas-ui'; import { lookUi, lookRich } from '../../design/look';
 import { fitStack, isFailedRow, isStale, padRows, sortAgents, stack, type AgentRow, type SurfaceOpts, type TodoRow } from './hud-surface';
 import { keysOf, type MotionCtx, type MotionItem } from '../../motion/motion';
 import type { Segment } from '../../design/runs';
@@ -395,22 +395,87 @@ function stampFirstDone(rows: TodoRow[], now: number): TodoRow[] {
   return out;
 }
 
-function surfaces(input: HudInput, opts: HudOpts): { s: { todos: TodoRow[]; agents: AgentRow[] }; o: SurfaceOpts } {
+type Surfaces = { s: { todos: TodoRow[]; agents: AgentRow[] }; o: SurfaceOpts };
+let surfaceBuilds = 0;
+/** How many times the HUD model was built so far (A-085: a test counts the builds of one render). */
+export const hudBuildCount = (): number => surfaceBuilds;
+const memo = new WeakMap<HudInput, Map<string, Surfaces>>();
+const motionIds = new WeakMap<object, number>();
+let motionSeq = 0;
+const motionId = (m: object): number => { const known = motionIds.get(m); if (known !== undefined) return known; const id = ++motionSeq; motionIds.set(m, id); return id; };
+/** One build per (input, view) inside a render (A-085: composeSlot asked for the same model about 8 times). Each render hands over a fresh `hudIn`, so the cache never outlives one; a call with no clock reads Date.now() and is not cached. */
+function surfaces(input: HudInput, opts: HudOpts): Surfaces {
+  if (opts.now === undefined && opts.clock === undefined) return buildSurfaces(input, opts);
+  const key = [opts.cols, opts.now, opts.clock, opts.tick, opts.rich, opts.reserve, opts.healthLine, opts.merge, opts.settled, opts.working, opts.ui ? `${opts.ui.theme}/${opts.ui.ascii}/${opts.ui.color}` : '', opts.motion ? motionId(opts.motion) : ''].join('|');
+  let byKey = memo.get(input);
+  if (!byKey) memo.set(input, (byKey = new Map()));
+  let built = byKey.get(key);
+  if (!built) byKey.set(key, (built = buildSurfaces(input, opts)));
+  return built;
+}
+
+/** The render clock: rows age by it, not by the snapshot's (which only moves when a new snapshot arrives). */
+function drawClock(opts: HudOpts): number | undefined {
+  return opts.clock !== undefined && opts.now !== undefined ? Math.max(opts.clock, opts.now) : opts.clock ?? opts.now;
+}
+
+function keyed<R extends { key?: string }>(surface: string, rows: R[], name: (r: R) => string): R[] {
+  const k = keysOf(surface, rows.map(name));
+  return rows.map((r, i) => ({ ...r, key: k[i]! }));
+}
+
+function todoSurface(input: HudInput, opts: HudOpts, drawNow: number | undefined): Surfaces['s']['todos'] {
   const plan = input.todos.filter(isPlanItem);
+  const merge = opts.settled === true && opts.merge !== false;
+  const model = todoModel(plan, opts.now ?? Date.now(), ownerStatesOf(input.agents), merge, opts.working === true);
+  return keyed('todo', stampFirstDone(model, drawNow ?? Date.now()), (r) => r.label);
+}
+
+function agentSurface(input: HudInput, drawNow: number | undefined): Surfaces['s']['agents'] {
   // The block stays after the wave: a clean finish keeps its done rows as a stop run keeps its failed one, until the roster is cleared (critique 17: live-150-a4fad2f9-3/tab-team.png
   // lost the block after DONE while the stop runs kept all three rows). Only an agent that is neither running, done nor failed (parked) is left out.
   const shown = shownAgents(input.agents, input.todos);
-  const drawNow = opts.clock !== undefined && opts.now !== undefined ? Math.max(opts.clock, opts.now) : opts.clock ?? opts.now; // the render clock: rows age by it, not by the snapshot's (which only moves when a new snapshot arrives)
   const agents = shown.length > 0 ? agentModel(shown, input.todos, input.root, drawNow) : (resetAgentSeq(), []); // no agent listed: the dispatch order starts over with the next run
-  const ui = opts.ui ?? lookUi();
-  const keyed = <R extends { key?: string }>(surface: string, rows: R[], name: (r: R) => string): R[] => { const k = keysOf(surface, rows.map(name)); return rows.map((r, i) => ({ ...r, key: k[i]! })); };
+  return keyed('agent', agents, (r) => r.name);
+}
+
+function inputOpts(input: HudInput, opts: HudOpts, drawNow: number | undefined): Partial<Surfaces['o']> {
   return {
-    s: { todos: keyed('todo', stampFirstDone(todoModel(plan, opts.now ?? Date.now(), ownerStatesOf(input.agents), opts.settled === true && opts.merge !== false, opts.working === true), drawNow ?? Date.now()), (r) => r.label), agents: keyed('agent', agents, (r) => r.name) },
-    o: { cols: Math.max(1, opts.cols), ui, rich: opts.rich ?? lookRich(), tick: opts.tick ?? 0, ...(input.phases ? { phases: input.phases } : {}), ...(drawNow !== undefined ? { now: drawNow } : {}), ...(opts.motion ? { motion: opts.motion } : {}), ...(opts.reserve ? { reserve: true } : {}), ...(opts.healthLine ? { healthLine: opts.healthLine } : {}), ...(opts.merge === false ? { merge: false } : {}) },
+    ...(input.phases ? { phases: input.phases } : {}),
+    ...(drawNow !== undefined ? { now: drawNow } : {}),
+    ...(opts.motion ? { motion: opts.motion } : {}),
+  };
+}
+
+function flagOpts(opts: HudOpts): Partial<Surfaces['o']> {
+  return {
+    ...(opts.reserve ? { reserve: true } : {}),
+    ...(opts.healthLine ? { healthLine: opts.healthLine } : {}),
+    ...(opts.merge === false ? { merge: false } : {}),
+  };
+}
+
+function buildSurfaces(input: HudInput, opts: HudOpts): Surfaces {
+  surfaceBuilds++;
+  const drawNow = drawClock(opts);
+  return {
+    s: { todos: todoSurface(input, opts, drawNow), agents: agentSurface(input, drawNow) },
+    o: { cols: Math.max(1, opts.cols), ui: opts.ui ?? lookUi(), rich: opts.rich ?? lookRich(), tick: opts.tick ?? 0, ...inputOpts(input, opts, drawNow), ...flagOpts(opts) },
   };
 }
 
 // ---- rows -------------------------------------------------------------------------------------------
+
+/** The render-clock time at which the first finished row still drawn goes stale (doneAt or first-seen + LINGER_MS), or undefined when none lingers: the host repaints once then, so the box clears on time at rest (A-029). */
+export function hudLingerEnd(input: HudInput, opts: { now: number; clock?: number }): number | undefined {
+  const { s, o } = surfaces(input, { cols: 120, maxRows: 0, now: opts.now, ...(opts.clock !== undefined ? { clock: opts.clock } : {}) });
+  const ends = [...s.todos, ...s.agents]
+    .filter((r) => r.state === 'done' && !isFailedRow(r) && !isStale(r, o.now))
+    .map((r) => r.doneAt ?? (r as { seenAt?: number }).seenAt)
+    .filter((t): t is number => t !== undefined)
+    .map((t) => t + LINGER_MS + 1);
+  return ends.length > 0 ? Math.min(...ends) : undefined;
+}
 
 /** What the Motion observes of the HUD: each TODO row's and each agent row's key and state word (the rows `hudLines` can draw). */
 export function hudMotionItems(input: HudInput, opts: { now: number }): { todos: MotionItem[]; agents: MotionItem[] } {

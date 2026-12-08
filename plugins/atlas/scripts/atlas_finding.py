@@ -76,14 +76,12 @@ def load(path: Path) -> list:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return []
-    except OSError:
-        text = None
-    data = None
-    if text is not None:
-        try:
-            data = json.loads(text)
-        except ValueError:
-            data = None
+    # Any other OSError (EACCES, EIO, a transient lock) says nothing about the content: it propagates so a
+    # readable-later ledger is never quarantined and replaced by a fresh one.
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
     if isinstance(data, list):
         return data
     if isinstance(data, dict) and isinstance(data.get("findings"), list):
@@ -393,6 +391,13 @@ def main(argv: list | None = None) -> int:
             findings = load(path)
             findings.append(entry)
             save(path, findings)
+            if entry["status"] in TERMINAL:
+                # inside the lock: two concurrent stamps would otherwise race on the record and INDEX.md
+                try:  # fail open: the ledger write above is the gate's source of truth
+                    if sync_record(root, findings, entry["id"]):
+                        rebuild_index(root)
+                except Exception as exc:
+                    print("atlas_finding: record not written: %s" % exc, file=sys.stderr)
     except OSError as exc:
         print("atlas_finding: could not write %s: %s" % (path, exc), file=sys.stderr)
         return 1
@@ -401,12 +406,6 @@ def main(argv: list | None = None) -> int:
         print("wrote %s -> %s" % (path, json.dumps(entry)))
     else:
         print("wrote %s [%s] -> %s" % (entry["id"], entry["status"], path))
-    if entry["status"] in TERMINAL:
-        try:  # fail open: the ledger write above is the gate's source of truth
-            if sync_record(root, findings, entry["id"]):
-                rebuild_index(root)
-        except Exception as exc:
-            print("atlas_finding: record not written: %s" % exc, file=sys.stderr)
     return 0
 
 

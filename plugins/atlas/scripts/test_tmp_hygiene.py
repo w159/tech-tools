@@ -2,6 +2,7 @@
 """The suite runs inside one private temp dir (plugins/atlas/conftest.py) that is removed at session end, so
 fixtures and gettempdir()-derived product paths (atlas-contract-gate, atlas-autonames) never accumulate in /tmp."""
 
+import importlib
 import os
 import subprocess
 import sys
@@ -13,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import _test_isolation  # noqa: F401,E402
 sys.path.insert(0, str(HERE.parent))
-import conftest  # noqa: E402
+conftest = importlib.import_module("conftest")  # noqa: E402  (plugins/atlas/conftest.py; bare `import conftest` resolves to the repo-root one statically)
 
 sys.path.insert(0, str(HERE.parent / "hooks"))
 
@@ -46,6 +47,7 @@ class TmpHygieneTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location(
             "completion_gate_core_fresh", HERE.parent / "hooks" / "completion_gate_core.py"
         )
+        assert spec is not None and spec.loader is not None
         core = importlib.util.module_from_spec(spec)
         with mock.patch.dict(os.environ):
             os.environ.pop("ATLAS_CONTRACT_GATE_DIR", None)

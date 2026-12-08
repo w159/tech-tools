@@ -4,7 +4,6 @@
 import { h, s, icon, clear, append, fmtTime } from "./dom.js";
 import { StatusDot, Button, describeStatus } from "./ui-core.js";
 import { HexGlyph } from "./glyphs.js";
-import { linkifyPaths } from "./integrations.js";
 
 // ---- charts (hand-rolled SVG; every chart has a text summary + a "Show data" table) -------------------
 
@@ -132,7 +131,7 @@ export function FeedItem({ ts, kind, title, detail, status, project, count, onCl
   const body = [
     h("time", { class: "feed-time num", datetime: ts ? String(ts) : null }, ts ? fmtTime(ts) : ""),
     h("span", { class: "feed-glyph" }, kind ? icon(kind) : d ? StatusDot({ status: d.raw }) : null),
-    h("span", { class: "feed-body" }, h("span", { class: "feed-title" }, title === undefined || title === null ? "" : onClick ? String(title) : linkifyPaths(title, root)), detail ? h("span", { class: "feed-detail" }, onClick ? String(detail) : linkifyPaths(detail, root)) : null),
+    h("span", { class: "feed-body" }, h("span", { class: "feed-title" }, title === undefined || title === null ? "" : String(title)), detail ? h("span", { class: "feed-detail" }, String(detail)) : null),
     project ? h("span", { class: "tag" }, String(project)) : null,
     count && count > 1 ? h("span", { class: "feed-count num" }, "x" + count) : null,
     onClick ? icon("chevron-right") : null,
@@ -167,7 +166,7 @@ const PANE_REF = /\b(w[A-Za-z0-9]+:p\d+)\b/g;
 
 // Body text with pane ids (wA:p1) linkified into inspector links via onPane(paneId).
 function linkify(text, onPane, root) {
-  return linkifyPaths(text, root, (s) => paneLinks(s, onPane));
+  return paneLinks(text, onPane);
 }
 
 function paneLinks(text, onPane) {

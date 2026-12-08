@@ -74,6 +74,7 @@ def _auvik_status(tmp_path: Path, env_extra: dict, dotenv: str | None = None):
             "params": {"name": "auvik_status", "arguments": {}},
         },
     ]
+    assert NODE is not None, "callers are skipif-gated on node"
     proc = subprocess.Popen(
         [NODE, "--import", str(stub), "--import", str(LOAD_MJS), str(AUVIK_BUNDLE)],
         cwd=cwd,
@@ -83,6 +84,7 @@ def _auvik_status(tmp_path: Path, env_extra: dict, dotenv: str | None = None):
         stderr=subprocess.PIPE,
         text=True,
     )
+    assert proc.stdin and proc.stdout and proc.stderr
     payload = None
     try:
         for m in msgs:

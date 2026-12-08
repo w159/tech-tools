@@ -102,7 +102,8 @@ class DispatchArmingTest(unittest.TestCase):
             rf"--class {cls} --effort {effort} --task-file (\S+)",
             text,
         )
-        self.assertIsNotNone(m, text)
+        if m is None:
+            self.fail(text)
         brief = m.group(1)
         self.assertTrue(os.path.isfile(brief), brief)
         self.assertIn(os.sep + os.path.join(".atlas", ".run", "briefs") + os.sep, brief)

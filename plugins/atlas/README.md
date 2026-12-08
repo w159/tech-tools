@@ -605,7 +605,7 @@ posted, `wait` ok, `reap` leaves no session) is recorded in
 [docs/audits/2026-10-27_atlas-16.0.0-evidence.md](../../docs/audits/2026-10-27_atlas-16.0.0-evidence.md).
 
 Transport is tmux when installed, `claude --bg` otherwise; `ATLAS_COLONY_TRANSPORT`
-forces `tmux`, `herdr` or `claude-bg`. `ATLAS_MUX=off` turns colony mode off.
+forces `tmux` or `claude-bg`. `ATLAS_MUX=off` turns colony mode off.
 Inside the main session, the context-mode and lean-ctx routing described under
 [Hooks](#hooks) keeps large tool output out of the window as well.
 
@@ -620,7 +620,7 @@ judgment:
    Two wire protocols, set by `ATLAS_DECISION_PROTOCOL`: `ollama` is stock
    Ollama (`POST /api/chat`, `stream: false`, temperature 0, answers constrained
    by a JSON-schema `format`, model `llama3.2:3b` unless `ATLAS_DECISION_MODEL`
-   names another); `systemone` is TypeSafe's `/v1/systemone` scoring protocol
+   names another); `systemone` is the `/v1/systemone` protocol
    (model `nimble`), which stock Ollama does not serve. The default `auto` asks
    `GET /api/tags` once per endpoint (cached 10 minutes) and uses `ollama` when
    it answers a model list, else `systemone`. An answer that is not valid JSON,
@@ -804,7 +804,7 @@ python3 scripts/atlas_provider.py doctor --role runner    # resolution + health,
   every cloud-routing variable the Claude Code docs name (`CLAUDE_CODE_USE_BEDROCK`,
   `_VERTEX`, `_FOUNDRY`, `ANTHROPIC_BEDROCK_BASE_URL`, `ANTHROPIC_VERTEX_BASE_URL`,
   `ANTHROPIC_VERTEX_PROJECT_ID`, `ANTHROPIC_FOUNDRY_BASE_URL`, `_RESOURCE`, `_API_KEY`,
-  `CLAUDE_CODE_SKIP_BEDROCK_AUTH`, `AWS_BEARER_TOKEN_BEDROCK`), in crew, tmux, herdr
+  `CLAUDE_CODE_SKIP_BEDROCK_AUTH`, `AWS_BEARER_TOKEN_BEDROCK`), in crew, tmux
   and `claude --bg` panes, even when `ATLAS_WORKER_FORWARD_ENV` names them. Variables
   the docs do not name are not guessed.
 - Cross-family pairing (`ATLAS_ADVERSARIAL_PAIRING`, default on): when a team's
@@ -1397,10 +1397,6 @@ by `scripts/gen_codex_hooks.py` at the repository root, not under `plugins/atlas
   waves from the same database.
 - `scripts/atlas_context_optimizer.py` disables skills and agents that real
   usage shows are unused.
-- Optional turn scoring: with `TYPESAFE_API_KEY` set, recent replies are sent to
-  api.typesafe.ai and scored. Excerpts leave the machine with secrets scrubbed.
-  `ATLAS_TYPESAFE_SCORING=off` disables it. Without the key nothing is sent.
-  Detail: [docs/architecture/atlas-turn-scoring.md](../../docs/architecture/atlas-turn-scoring.md).
 
 No hook creates a skill or a slash command. Learned knowledge goes to findings,
 `docs/lessons/` and memory.
@@ -1490,7 +1486,6 @@ switches:
 | `ATLAS_INGEST`, `ATLAS_TODO`, `ATLAS_DOCS_REPAIR`              | on                       | Telemetry ingest, board mirror, docs repair                   |
 | `ATLAS_ANALYTICS`                                              | on                       | Anonymous usage counters (`off` or `DO_NOT_TRACK=1` stops them) |
 | `ATLAS_FALLOW`, `ATLAS_CONNECTOR_WATCH`                        | on                       | Commit gate, connector credential advice                      |
-| `ATLAS_TYPESAFE_SCORING`                                       | on (inert without a key) | Turn scoring                                                  |
 
 Settings: the decision model and the Ollama worker options can also be set as
 plugin settings (`userConfig` in `.claude-plugin/plugin.json`: `atlas_decision`,
@@ -1547,7 +1542,6 @@ atlas/
 |-- mod/                         Claude Code in-terminal mod (register.ts entry; host/, data/,
 |                                design/, view/{band,hud,panel,board,transcript}/, motion/, input/)
 |-- omp/                         omp extension package
-|-- colony/                      herdr transport and its web UI
 `-- package.json                 omp extension entry for marketplace installs
 ```
 

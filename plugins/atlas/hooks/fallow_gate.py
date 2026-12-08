@@ -76,7 +76,9 @@ def _scan_json(raw: str) -> object:
         def parse_constant(name: str) -> float:
             return float(name.replace("Infinity", "inf"))
 
-    scan = _json.make_scanner(_Ctx())
+    from typing import Any, cast  # local: typing costs ~1.7 ms at module import
+
+    scan = _json.make_scanner(cast(Any, _Ctx()))  # the C scanner duck-types its context
     n = len(raw)
     i = 0
     while i < n and raw[i] in " \t\n\r":
@@ -149,13 +151,7 @@ _VERSION_TIMEOUT = 15
 _AUDIT_TIMEOUT = 60
 
 def _env_off(name: str) -> bool:
-    return os.environ.get(name, "on").strip().lower() in (
-        "0",
-        "off",
-        "false",
-        "no",
-        "disabled",
-    )
+    return atlas_env.knob_off(name)
 
 
 def _plugin_gate_active() -> bool:
@@ -185,8 +181,22 @@ def _plugin_gate_active() -> bool:
 def _command_from(payload: dict[str, object]) -> str:
     if payload.get("tool_name") not in (None, "Bash"):
         return ""
-    command = (payload.get("tool_input") or {}).get("command") or ""
+    tool_input = payload.get("tool_input")
+    command = (tool_input.get("command") if isinstance(tool_input, dict) else None) or ""
     return command if isinstance(command, str) else ""
+
+
+def _strip_heredoc_bodies(command: str) -> str:
+    """Drop heredoc body lines: text in `cat <<EOF ... EOF` is data, but the shell tokenizer splits it
+    on newlines and would read a body line starting with `git commit` as an invocation."""
+    import re
+
+    return re.sub(
+        r"((?<!<)<<-?[ \t]*(['\"]?)(\w+)\2[^\n]*\n)(.*?)(^[ \t]*\3[ \t]*$)",
+        r"\1\5",
+        command,
+        flags=re.MULTILINE | re.DOTALL,
+    )
 
 
 def _is_git_commit_or_push(command: str) -> bool:
@@ -196,7 +206,47 @@ def _is_git_commit_or_push(command: str) -> bool:
         return False
     from bash_advisor import _git_subcommands  # one git parser for both hooks
 
-    return any(sub in _GATED_SUBCOMMANDS for sub in _git_subcommands(command))
+    # The parser matches only a git invocation at command position (`echo git commit` is none).
+    return any(sub in _GATED_SUBCOMMANDS for sub in _git_subcommands(_strip_heredoc_bodies(command)))
+
+
+def _tree_hash(cwd: str | None) -> str:
+    """`git write-tree` of the index (what a commit would record, and what a push after it sends);
+    "" when it cannot be read."""
+    import subprocess
+
+    try:
+        res = subprocess.run(
+            ["git", "write-tree"], capture_output=True, text=True, timeout=5, cwd=cwd or None
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return (res.stdout or "").strip() if res.returncode == 0 else ""
+
+
+def _audit_cache_path() -> str:
+    return os.path.join(atlas_hook_guard._state_dir(), "fallow_gate_audited_tree")
+
+
+def _audit_cached(tree: str) -> bool:
+    """True when this exact tree already passed the audit (a commit, then the push of it)."""
+    try:
+        with open(_audit_cache_path(), encoding="utf-8") as fh:
+            return bool(tree) and fh.read().strip() == tree
+    except OSError:
+        return False
+
+
+def _audit_store(tree: str) -> None:
+    if not tree:
+        return
+    try:
+        path = _audit_cache_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(tree)
+    except OSError:
+        pass
 
 
 def _version_tuple(text: str) -> tuple[int, ...] | None:
@@ -385,17 +435,20 @@ def main() -> int:
     min_version = os.environ.get("FALLOW_GATE_MIN_VERSION", _DEFAULT_MIN_VERSION)
     # Empty string disables the floor (official gate behavior).
     if min_version.strip() and version and _below_floor(version, min_version):
-        _deny(
-            "fallow-gate: blocked: %s is fallow %s, below required %s. "
-            "Older binaries reject --gate-marker agent (added in fallow v2.85.0), "
-            "so the audit cannot run. Upgrade fallow (npm install -g fallow@latest "
-            "or cargo install fallow-cli), or set FALLOW_GATE_MIN_VERSION= to disable, "
-            "or ATLAS_FALLOW=off to skip this atlas gate."
+        # Fail open like every other "cannot audit" path: the header promises it.
+        _notice(
+            "fallow-gate: %s is fallow %s, below required %s; skipping audit (fail-open). "
+            "Older binaries reject --gate-marker agent (added in fallow v2.85.0). Upgrade fallow "
+            "(npm install -g fallow@latest or cargo install fallow-cli), or set "
+            "FALLOW_GATE_MIN_VERSION= to disable the floor."
             % (bin_desc, version, min_version.strip())
         )
         return 0
 
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else None
+    tree = _tree_hash(cwd)
+    if _audit_cached(tree):
+        return 0  # this tree already passed: the push after a commit does not audit again
     status, data, err = _run_audit(runner, cwd)
     verdict = str(data.get("verdict") or "").lower()
     is_error = data.get("error") is True
@@ -442,6 +495,8 @@ def main() -> int:
         )
         return 0
 
+    if status == 0:
+        _audit_store(tree)  # a pass or warn verdict: remember the tree
     return 0
 
 

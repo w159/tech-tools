@@ -191,7 +191,7 @@ function emptyColonies() {
 export default {
   id: "terminal",
   title: "Terminal",
-  icon: "herd",
+  icon: "colony",
   group: "Operate",
   async load() {
     this.destroy();

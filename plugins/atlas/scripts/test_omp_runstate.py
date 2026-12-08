@@ -18,7 +18,8 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, HOOKS)
 
 import atlas_db  # noqa: E402
-import session_boot  # noqa: E402
+import session_boot  # noqa: E402,F401  (applies the store env before the core loads)
+import session_boot_core as session_boot  # noqa: E402
 
 RUNSTATE = os.path.join(HERE, "omp_runstate.py")
 
@@ -143,7 +144,7 @@ class RunstateTest(unittest.TestCase):
         )
         self.assertEqual(
             self.query("SELECT agent_type, model FROM dispatches"),
-            [("atlas:implementer", "m-1")],
+            [("implementer", "m-1")],
         )
         conn = atlas_db.connect()
         self.assertTrue(atlas_db.run_used_worktrees(conn, self.SID))
@@ -183,7 +184,7 @@ class RunstateTest(unittest.TestCase):
         res = self.run_cli("event", "--tool", "Task", "--dispatch", "atlas:verifier")
         self.assertTrue(res["logged"])
         self.assertEqual(
-            self.query("SELECT agent_type FROM dispatches"), [("atlas:verifier",)]
+            self.query("SELECT agent_type FROM dispatches"), [("verifier",)]
         )
         # an inline op needs an OPEN run, so it is not attributed to the closed one
         self.assertFalse(
@@ -517,7 +518,7 @@ class InProcess(unittest.TestCase):
         res = omp_runstate.cmd_arm(self.ns(agent_type="atlas:verifier", model="m-9"))
         self.assertEqual(
             self.rows("SELECT run_id, agent_type, model FROM dispatches"),
-            [(res["run_id"], "atlas:verifier", "m-9")],
+            [(res["run_id"], "verifier", "m-9")],
         )
 
     def test_arm_worktree_flag_sets_used_worktrees_only_when_given(self):
@@ -553,12 +554,12 @@ class InProcess(unittest.TestCase):
         )
         self.assertEqual(
             self.rows("SELECT run_id, agent_type, model FROM dispatches"),
-            [(run, "atlas:explorer", "mm")],
+            [(run, "explorer", "mm")],
         )
         # log_dispatch's own bookkeeping row is not an inline op
         self.assertEqual(
             self.rows("SELECT tool, is_inline_op FROM events"),
-            [("atlas:explorer", 0)],
+            [("explorer", 0)],
         )
 
     def test_event_untracked_tool_reports_reason_and_writes_nothing(self):
@@ -640,7 +641,7 @@ class InProcess(unittest.TestCase):
         )
         with open(session_boot.snapshot_path(self.proj, self.SID)) as fh:
             snap = json.load(fh)
-        now = session_boot.dirty_map(self.proj)
+        now = session_boot.dirty_map(self.proj) or {}
         self.assertEqual(snap["session"], self.SID)
         self.assertEqual(snap["paths"][".lean-ctx/a.yml"], now[".lean-ctx/a.yml"])
         self.assertEqual(snap["paths"][".lean-ctx/z.yml"], now[".lean-ctx/z.yml"])
@@ -735,7 +736,7 @@ class InProcess(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertTrue(res["orchestrating"])
         self.assertEqual(
-            self.rows("SELECT agent_type, model FROM dispatches"), [("atlas:a", "mx")]
+            self.rows("SELECT agent_type, model FROM dispatches"), [("a", "mx")]
         )
 
     def test_main_event_passes_tool_path_dispatch_model(self):
@@ -757,7 +758,7 @@ class InProcess(unittest.TestCase):
         )
         self.assertEqual((res["logged"], res["kind"]), (True, "dispatch"))
         self.assertEqual(
-            self.rows("SELECT agent_type, model FROM dispatches"), [("atlas:d", "mq")]
+            self.rows("SELECT agent_type, model FROM dispatches"), [("d", "mq")]
         )
         _, res = self.run_main(
             [

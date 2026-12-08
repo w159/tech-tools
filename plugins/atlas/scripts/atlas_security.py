@@ -121,7 +121,7 @@ def _decode_stream(text: str) -> list:
     return out
 
 
-def classify_error(text: str) -> tuple[str, str]:
+def classify_error(text: str | None) -> tuple[str, str]:
     t = text or ""
     if re.search(r"HTTP 403", t):
         return (
@@ -282,6 +282,7 @@ def collect(root: str, repo: str | None, kinds: list[str]) -> dict:
                 "reason_code": "no_remote" if "remote" in err else "error",
             }
             continue
+        assert owner is not None and name is not None  # resolve_repo: no error means owner and name are set
         got = fetch_kind(kind, owner, name)
         if got["status"] != "ok":
             result["kinds"][kind] = {
@@ -646,21 +647,26 @@ def cache_path(root: str) -> Path:
 
 def write_cache(root: str, data: dict) -> Path:
     path = cache_path(root)
+    summary = build_summary(data)
+    kinds = summary["kinds"].values()
+    # A gh outage yields all-unavailable: keep the last good cache and its fetched_at.
+    if kinds and not any(k["status"] == "ok" for k in kinds) and _read_cache(root):
+        return path
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(build_summary(data), indent=2), encoding="utf-8")
+    tmp.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     os.replace(tmp, path)
-    _record_alerts(build_summary(data))
+    _record_alerts(summary)
     return path
 
 
-def _record_alerts(summary: dict) -> None:
+def _record_alerts(summary: dict | None) -> None:
     """Anonymous analytics: open-alert tallies per kind and severity from one refresh. Never raises."""
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from atlas_analytics import record
 
-        for kind, st in (summary.get("kinds") or {}).items():
+        for kind, st in ((summary or {}).get("kinds") or {}).items():
             if kind in KINDS and st.get("status") == "ok":
                 for sev, n in (st.get("by_severity") or {}).items():
                     if sev in SEV_ORDER and n:

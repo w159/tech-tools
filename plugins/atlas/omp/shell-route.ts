@@ -15,7 +15,7 @@
  */
 import { accessSync, constants, statSync } from "node:fs";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { atlasKnob } from "./knobs";
+import { knobOff } from "./knobs";
 
 type Env = Record<string, string | undefined>;
 
@@ -102,9 +102,9 @@ export function registerShellRoute(pi: Pick<ExtensionAPI, "on">, deps: ShellRout
 			if (input === undefined || typeof command !== "string" || command.trim() === "") return undefined;
 			if (input.pty === true) return undefined;
 			const env = deps.env ?? process.env;
-			if (env.LEAN_CTX_DISABLED || atlasKnob("ATLAS_LEAN_SHELL", env) === "off") return undefined;
+			if (env.LEAN_CTX_DISABLED || knobOff("ATLAS_LEAN_SHELL", env)) return undefined;
 			const bin = deps.leanCtxBin();
-			if (!bin || startsWithLeanCtx(command, bin)) return undefined;
+			if (!bin || startsWithLeanCtx(command, bin) || /^mcp__/.test(command.trim())) return undefined; // an MCP tool name is not a shell command
 			if (!leanRouteActive(deps.activeTools())) return undefined;
 			return { input: { ...input, command: wrapCommand(command, bin) } };
 		} catch {

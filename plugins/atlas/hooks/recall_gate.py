@@ -12,7 +12,7 @@ to satisfy the gate), with the `recallGate` text naming the claude-mem search to
 argument, until the session makes a real claude-mem call. Ignoring a denial does not satisfy the
 gate; only the recall itself does (it is allowed silently and writes the session's marker, even if
 the call later errors because claude-mem is down). The omp twin is omp/mandates.ts (same shared
-cases in contracts/mandates.json `recallGateCases`, asserted by both suites; omp still denies).
+cases in contracts/mandates.json `recallGateCases`, asserted by both suites; omp is advisory by default, ATLAS_RECALL_GATE=deny restores the block, and omp exempts mux workers).
 
 Armed only when the claude-mem plugin is enabled (tool_routing.plugin_enabled) AND a
 claude-mem MCP server is mounted; enabled-but-unmounted allows everything and leaves one
@@ -328,7 +328,7 @@ def _decide(data: dict) -> str | None:
             or not session
         ):
             return None
-        if os.environ.get("ATLAS_MANDATES", "").strip().lower() == "off":
+        if atlas_env.knob_off("ATLAS_MANDATES"):
             return None
         if data.get("agent_id") or "/subagents/" in str(
             data.get("transcript_path") or ""

@@ -9,11 +9,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "sweep_state.py"
 _spec = importlib.util.spec_from_file_location("sweep_state_under_test", SCRIPT)
+assert _spec is not None and _spec.loader is not None
 ss = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ss)
 
@@ -63,7 +64,7 @@ class IsoHelpersTest(unittest.TestCase):
         self.assertIsInstance(value, str)
         parsed = datetime.fromisoformat(value)
         self.assertIsNotNone(parsed.tzinfo)
-        self.assertEqual(parsed.utcoffset().total_seconds(), 0)
+        self.assertEqual(parsed.utcoffset(), timedelta(0))
         self.assertTrue(before <= parsed <= after)
 
     def test_parse_iso(self):

@@ -6,17 +6,42 @@ request paths to prevent Starlette's Router from issuing 307 redirects when
 clients send requests with trailing slashes (e.g. /mcp/ instead of /mcp).
 """
 
+import asyncio
+
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 
 from falcon_mcp.common.auth import (
     ASGIApp,
     normalize_content_type_middleware,
     strip_trailing_slash_middleware,
 )
+
+
+class _ScopeRecorder:
+    """ASGI app that records whether it was called."""
+
+    def __init__(self) -> None:
+        self.called = False
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        self.called = True
+
+
+async def _no_receive() -> Message:
+    raise AssertionError("receive must not be called for non-http scopes")
+
+
+async def _no_send(message: Message) -> None:
+    raise AssertionError("send must not be called for non-http scopes")
+
+
+async def _invoke(app: ASGIApp, scope: Scope) -> None:
+    await app(scope, _no_receive, _no_send)
 
 
 def _echo_handler(request: Request) -> JSONResponse:
@@ -135,23 +160,10 @@ class TestEdgeCases:
 
     def test_non_http_scope_passthrough(self):
         """Non-HTTP scopes (e.g. lifespan) are passed through unchanged."""
-
-        async def inner_app(scope, receive, send):
-            """Track that the inner app was called."""
-            inner_app.called = True
-            inner_app.scope_type = scope["type"]
-
-        inner_app.called = False
-        inner_app.scope_type = None
-
+        inner_app = _ScopeRecorder()
         wrapped = strip_trailing_slash_middleware(inner_app)
-
-        import asyncio
-
         scope = {"type": "lifespan", "path": "/should-not-be-touched/"}
-
-        asyncio.run(wrapped(scope, None, None))
-
+        asyncio.run(_invoke(wrapped, scope))
         assert inner_app.called is True
         # Path should not be modified for non-http scopes
         assert scope["path"] == "/should-not-be-touched/"
@@ -235,21 +247,9 @@ class TestContentTypeNormalization:
 
     def test_non_http_scope_passthrough(self):
         """Non-HTTP scopes (e.g. lifespan) are passed through unchanged."""
-
-        async def inner_app(scope, receive, send):
-            inner_app.called = True
-            inner_app.scope_type = scope["type"]
-
-        inner_app.called = False
-        inner_app.scope_type = None
-
+        inner_app = _ScopeRecorder()
         wrapped = normalize_content_type_middleware(inner_app)
-
-        import asyncio
-
         scope = {"type": "lifespan"}
-
-        asyncio.run(wrapped(scope, None, None))
-
+        asyncio.run(_invoke(wrapped, scope))
         assert inner_app.called is True
         assert scope["type"] == "lifespan"

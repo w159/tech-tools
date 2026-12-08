@@ -216,11 +216,11 @@ def test_prune_removes_only_stale_files(sd):
     old, fresh, edge = sd / "old.json", sd / "fresh.json", sd / "edge.json"
     for p in (old, fresh, edge):
         p.write_text("{}")
-    os.utime(old, (now - g.STALE_SESSION_SECONDS - 1,) * 2)
-    os.utime(edge, (now - g.STALE_SESSION_SECONDS,) * 2)
-    os.utime(fresh, (now - 10,) * 2)
+    os.utime(old, (now - g.STALE_SESSION_SECONDS - 1, now - g.STALE_SESSION_SECONDS - 1))
+    os.utime(edge, (now - g.STALE_SESSION_SECONDS, now - g.STALE_SESSION_SECONDS))
+    os.utime(fresh, (now - 10, now - 10))
     (sd / "subdir").mkdir()
-    os.utime(sd / "subdir", (now - g.STALE_SESSION_SECONDS - 5,) * 2)
+    os.utime(sd / "subdir", (now - g.STALE_SESSION_SECONDS - 5, now - g.STALE_SESSION_SECONDS - 5))
     g._prune_stale_sessions(now)
     assert not old.exists()
     assert fresh.exists() and edge.exists() and (sd / "subdir").is_dir()
@@ -547,7 +547,7 @@ def test_should_run_prunes_with_now(sd, monkeypatch):
     _clock(monkeypatch, now)
     stale = sd / "stale.json"
     stale.write_text("{}")
-    os.utime(stale, (now - g.STALE_SESSION_SECONDS - 10,) * 2)
+    os.utime(stale, (now - g.STALE_SESSION_SECONDS - 10, now - g.STALE_SESSION_SECONDS - 10))
     assert g.should_run({"session_id": "s"}, "h") is True
     assert not stale.exists()
 
@@ -558,7 +558,7 @@ def test_should_run_not_pruned_when_blocked(sd, monkeypatch):
     g.should_run({"session_id": "s"}, "h", 60)
     stale = sd / "stale.json"
     stale.write_text("{}")
-    os.utime(stale, (now - g.STALE_SESSION_SECONDS - 10,) * 2)
+    os.utime(stale, (now - g.STALE_SESSION_SECONDS - 10, now - g.STALE_SESSION_SECONDS - 10))
     box[0] = now + 5
     assert g.should_run({"session_id": "s"}, "h", 60) is False
     assert stale.exists()

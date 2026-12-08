@@ -275,9 +275,13 @@ export function registerDiscipline(on: On, deps: DisciplineDeps): void {
     noteHook(`tool.call ${e.tool}`, at);
     await trackToolStart($, agent, e.tool, e); // tool args ride flat on the event, like routing.ts reads Agent args
     await hookDone($, `tool.call ${e.tool}`, at); // N1: the mod's own work before the call runs, never the tool itself
-    const result = await next(e);
+    let result: Awaited<ReturnType<typeof next>>;
+    try {
+      result = await next(e);
+    } finally {
+      await trackToolEnd($, agent); // a throwing tool still ends its in-flight row
+    }
     if (e.tool === 'TaskStop') await markStopped($, e);
-    await trackToolEnd($, agent);
     await meterHeavy($, e, result);
     return result;
   });

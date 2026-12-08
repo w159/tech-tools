@@ -17,6 +17,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable, cast
 from unittest import mock
 
 import atlas_dashboard as d
@@ -232,7 +233,7 @@ class ProcessProbesTest(Tmp):
                 self.end_headers()
                 self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
 
-            def log_message(self, *a):
+            def log_message(self, format, *args):
                 pass
         srv = HTTPServer((d.LOOPBACK, 0), H)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -323,6 +324,7 @@ class LoopbackHostTest(unittest.TestCase):
 
 class FakeHandler:
     """Drive Handler's response helpers without a socket."""
+    _bytes: Callable[..., None]
 
     def __init__(self):
         self.status = None
@@ -344,7 +346,7 @@ class ResponseHelperTest(Tmp):
     def call(self, name, *args):
         h = FakeHandler()
         # _bytes is reached through self by the asset helpers
-        h._bytes = lambda *a, **k: d.Handler._bytes(h, *a, **k)
+        h._bytes = lambda *a, **k: d.Handler._bytes(cast(d.Handler, h), *a, **k)
         getattr(d.Handler, name)(h, *args)
         return h
 

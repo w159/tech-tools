@@ -261,8 +261,6 @@ a.kpi:hover, button.kpi:hover { background: var(--surface-2); text-decoration: n
 .menu-item { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--ctl-h); padding: 0 var(--s-3); border: 0; background: none; border-radius: var(--r-2); text-align: left; font-size: var(--fs-sm); }
 .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--surface-2); }
 .menu-item.is-danger { color: var(--st-fail); }
-.agent-pop { display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) var(--s-3); font-size: var(--fs-xs); }
-.agent-pop strong { font-size: var(--fs-sm); font-weight: 550; }
 
 /* command palette */
 .palette { position: fixed; top: 14vh; left: 50%; transform: translateX(-50%); width: min(640px, calc(100vw - 24px)); max-height: 60vh; display: flex; flex-direction: column; z-index: var(--z-modal); background: var(--surface-1); border-radius: var(--r-3); box-shadow: var(--elev-3); overflow: hidden; animation: panel-in var(--dur-slow) var(--ease); }

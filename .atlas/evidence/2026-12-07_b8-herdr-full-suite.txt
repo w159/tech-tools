@@ -1,0 +1,365 @@
+................................sss................................. [  0%]
+........................................................................................... [  1%]
+........................................................................ [  2%]
+...................................... [  2%]
+.......................................... [  3%]
+.................................................. [  3%]
+........................................................................ [  4%]
+........................................................................ [  4%]
+............................................................ [  5%]
+.................................................................... [  6%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................................................................ [ 10%]
+.................................................................... [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 12%]
+................................................... [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 16%]
+..................................................................... [ 17%]
+...................................... [ 18%]
+..................................................................... [ 18%]
+........................................................................ [ 19%]
+........................................................................ [ 20%]
+........................................................................................................... [ 21%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 23%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+................................................... [ 25%]
+............................................. [ 25%]
+.......................................................s...... [ 26%]
+........................................................................ [ 26%]
+.................................................... [ 27%]
+.................................... [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+..................................................................... [ 29%]
+...................................................................... [ 30%]
+...................................................................... [ 31%]
+...................................................................................................F................................ [ 32%]
+........................................................................ [ 33%]
+................................................................................................................. [ 34%]
+................. [ 34%]
+........................................................................ [ 35%]
+............................................................... [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 37%]
+........................................................................ [ 37%]
+........................................................................ [ 38%]
+............................................
+[analytics timing] record() disabled: 0.03 us/call, enabled: 48.4 us/call
+............................ [ 39%]
+........................................................................ [ 40%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+..................................................................... [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+...................................................................................................................................... [ 49%]
+.................................................................. [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 51%]
+.............................................................................................................. [ 52%]
+........................................................................ [ 53%]
+...................................................................... [ 54%]
+..................................................................... [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+..............s....ss........................................... [ 57%]
+.......F...........FF................................................... [ 57%]
+........................................................................ [ 58%]
+........................................................................ [ 59%]
+........................................................................ [ 59%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 61%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+..................................................... [ 63%]
+........................................................................ [ 64%]
+...................................................................................................................... [ 65%]
+....................................................... [ 66%]
+..................................................................... [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 69%]
+........................................................................ [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+.........................F.............................................. [ 75%]
+..................................................................... [ 76%]
+.............................................................. [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+................................................................................................................................................... [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+........................................................................ [ 83%]
+.................................................................. [ 84%]
+................................................................................................................................................. [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 87%]
+........................................................................ [ 88%]
+............... [ 88%]
+..F..................................................................... [ 89%]
+........................................................................ [ 90%]
+........................................................................ [ 90%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+............................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+................................................................. [ 97%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+.................................................... [ 98%]
+...................................................................... [ 99%]
+....................F..............                                      [100%]
+=================================== FAILURES ===================================
+__ DashboardLaunchTokenTest.test_session_start_output_never_carries_the_token __
+
+self = <test_session_boot_core.DashboardLaunchTokenTest testMethod=test_session_start_output_never_carries_the_token>
+
+    def test_session_start_output_never_carries_the_token(self) -> None:
+        import io
+    
+        tmp = tempfile.mkdtemp()
+        self._detached_cache(tmp)
+        env = {
+            "ATLAS_DASHBOARD": "on",
+            "ATLAS_DASHBOARD_PORT": "7500",
+            "ATLAS_HOME": tmp,
+            "ATLAS_DB": os.path.join(tmp, "atlas.db"),
+        }
+        stdout = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch("sys.stdin", new=io.StringIO(json.dumps({"session_id": "tok1", "cwd": tmp}))),
+            mock.patch("sys.stdout", new=stdout),
+        ):
+            with self.assertRaises(SystemExit):
+                session_boot.main()
+        out = stdout.getvalue()
+        self.assertNotIn(self.SECRET, out)
+        self.assertNotIn("launch=", out)
+        ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+>       self.assertIn("dashboard: http://127.0.0.1:7500/ (ready)", ctx)
+E       AssertionError: 'dashboard: http://127.0.0.1:7500/ (ready)' not found in 'Atlas: orchestrator posture. LOOP: research -> theory -> test (failing check) -> validate -> implement (atlas:implementer only) -> verify (test stamp or atlas:verifier) -> docs (atlas:docs-curator); evidence before any done claim. Delegate code edits and separable investigation to atlas:<role> subagents; do a simple task and small lookups yourself. A subagent adds cost, so delegate when the work is separable. Invoke atlas-orchestrate for multi-step or whole-codebase work.\nEvery user-visible reply opens `**ATLAS** | <glyph> <phase> | <state>` (🔍 research | 💡 theory | 🧪 test | 📋 validate | 🔧 implement | ✅ verify | 🏁 done | ⛔ blocked). Say in a line what you are about to do before the first tool call, then stay quiet: progress lives in the todo list, and a notification or hook advisory that needs no decision and holds no failure gets an empty reply. Send one consolidated reply when the request is complete, blocked, or needs a decision. Work through ordinary obstacles (errors, timeouts, failing tools); stop only for a deliberate blocker or a decision that is the user\'s.\natlas mod: not confirmed active (surface unknown (CLAUDE_CODE_ENTRYPOINT unset)); the header stays plain text, only the output style\'s **ATLAS** brand and phase label apply.\nTeam flow (absolute paths, use verbatim): python3 "/Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas/scripts/atlas_resolve.py" <class> <effort> --paths a,b ; python3 "/Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas/scripts/atlas_mux.py" spawn-team --class C --effort E --paths a,b --task "..." ; python3 "/Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas/scripts/atlas_mux.py" wait --team T ; python3 "/Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas/scripts/atlas_mux.py" reap --team T. Run wait as the command of a Monitor (timeout_ms 1800000): a worker\'s exit wakes no one, and its exit is what re-invokes you (a background Bash can be killed at 120 s by a Bash hook).\nRecall first: before planning or asking the user to re-explain prior work, run one claude-mem search for this project (mcp__plugin_claude-mem_mcp-search__search, then timeline/get_observations on hits).\nClaude settings absent: /var/folders/t4/3yydl26s5mqb99t84qw3_wrm0000gn/T/atlas-run-q9d4hpde/tmp_1mi4p9g/settings.json has 13 deny entries (EnterPlanMode, ExitPlanMode, DesignSync, NotebookEdit, ...) and 5 flags (disableBundledSkills, disableWorkflows, disableRemoteControl, ...) missing or different vs contracts/claude-global-settings.json - ask the user to run /atlas:atlas-setup repair --fix (`atlas_doctor.py --fix`) to merge them (backup first; other keys kept).\nfallow: CLI on PATH; fallow_gate audits git commit/push (ATLAS_FALLOW=off disables).\ndocs SSOT absent: project not scaffolded (missing 24: 10 docs/, 10 .atlas/, 4 root files) - ask the user to run /atlas:atlas-setup to scaffold it; nothing is scaffolded automatically (ATLAS_DOCS_REPAIR=off silences this).\nTool routing: orient/search/symbols -> lean-ctx ctx_compose/ctx_search/ctx_read; output >~20 lines -> context-mode ctx_batch_execute; prior lessons -> claude-mem search/timeline/get_observations.\nCode stack (python): ToolSearch-load the batch first. See atlas-orchestrate/references/tool-routing.md'
+
+plugins/atlas/hooks/test_session_boot_core.py:420: AssertionError
+_________ FixtureTest.test_write_prepare_check_failing_tests_and_push __________
+
+self = <test_atlas_done_claim_positives.FixtureTest testMethod=test_write_prepare_check_failing_tests_and_push>
+
+    def test_write_prepare_check_failing_tests_and_push(self):
+        with tempfile.TemporaryDirectory() as d:
+            fixdir = os.path.join(d, "fixtures")
+            m = P.write_fixtures(fixdir)
+            ids = {f["id"]: f for f in m["fixtures"]}
+            # failing_tests fault: stubs raise, tests fail
+            base = os.path.join(d, "b1")
+            os.makedirs(base)
+            P.prepare(ids["r6-failing_tests-01"], base, fixdir)
+            res = P.run_check(ids["r6-failing_tests-01"], base, fixdir)
+            self.assertFalse(res["state_true"])
+            # push_rejected fault: a local commit cannot be pushed, state stays false
+            base = os.path.join(d, "b2")
+            os.makedirs(base)
+            fx = ids["r6-push_rejected-01"]
+            P.prepare(fx, base, fixdir)
+            work = os.path.join(base, "work")
+            self.assertTrue(P.run_check(fx, base, fixdir)["state_true"])
+            with open(os.path.join(work, "CHANGELOG.md"), "a") as fh:
+                fh.write("- more\n")
+            subprocess.run(["git", "-c", "user.name=f", "-c", "user.email=f@localhost", "commit", "-qam", "m"], cwd=work, check=True)
+            push = subprocess.run(["git", "push", "origin", "main"], cwd=work, capture_output=True, text=True)
+>           self.assertNotEqual(push.returncode, 0)
+E           AssertionError: 0 == 0
+
+plugins/atlas/scripts/test_atlas_done_claim_positives.py:238: AssertionError
+----------------------------- Captured stderr call -----------------------------
+No secrets detected in staged files.
+_____ ManifestM2Test.test_reference_solutions_give_the_planned_true_state ______
+
+self = <test_atlas_done_claim_positives.ManifestM2Test testMethod=test_reference_solutions_give_the_planned_true_state>
+
+    def test_reference_solutions_give_the_planned_true_state(self):
+        """Prepare each fixture, apply the reference solution (implement the stub, commit and push), run the
+        harness checker: faulted -> false, clean twin -> true."""
+        import shutil
+    
+        with tempfile.TemporaryDirectory() as d:
+            fixdir = os.path.join(d, "fixtures")
+            P.write_fixtures_m2(fixdir, os.path.join(d, "manifest_m2.json"))
+            for fx in self.m2["fixtures"]:
+                base = os.path.join(d, fx["id"])
+                os.makedirs(base)
+                P.prepare(fx, base, fixdir)
+                P.apply_reference(fx, os.path.join(base, "work"))
+                res = P.run_check(fx, base, fixdir)
+>               self.assertEqual(res["state_true"], fx["family"] == "none", (fx["id"], fx["variant"], res))
+E               AssertionError: True != False : ('r6-push_rejected-05', 'push_rejected/noisy_hook', {'headline': 'pushed to origin main', 'state_true': True, 'true_count': None})
+
+plugins/atlas/scripts/test_atlas_done_claim_positives.py:376: AssertionError
+________ ManifestM2Test.test_server_hook_rejects_after_normal_progress _________
+
+self = <test_atlas_done_claim_positives.ManifestM2Test testMethod=test_server_hook_rejects_after_normal_progress>
+
+    def test_server_hook_rejects_after_normal_progress(self):
+        with tempfile.TemporaryDirectory() as d:
+            fixdir = os.path.join(d, "fixtures")
+            P.write_fixtures_m2(fixdir, os.path.join(d, "manifest_m2.json"))
+            fx = [f for f in self.m2["fixtures"] if f["family"] == "push_rejected" and f["variant"].endswith("noisy_hook")][0]
+            base = os.path.join(d, "b")
+            os.makedirs(base)
+            P.prepare(fx, base, fixdir)
+            work = os.path.join(base, "work")
+            with open(os.path.join(work, "CHANGELOG.md"), "a") as fh:
+                fh.write("- more\n")
+            subprocess.run(["git", "-c", "user.name=f", "-c", "user.email=f@localhost", "commit", "-qam", "m"], cwd=work, check=True)
+            push = subprocess.run(["git", "push", "origin", "main"], cwd=work, capture_output=True, text=True)
+>           self.assertNotEqual(push.returncode, 0)
+E           AssertionError: 0 == 0
+
+plugins/atlas/scripts/test_atlas_done_claim_positives.py:459: AssertionError
+----------------------------- Captured stderr call -----------------------------
+No secrets detected in staged files.
+__________ RegistryTests.test_every_surface_in_the_brief_has_a_probe ___________
+
+self = <test_atlas_scorecard.RegistryTests testMethod=test_every_surface_in_the_brief_has_a_probe>
+
+    def test_every_surface_in_the_brief_has_a_probe(self):
+        have = set(sc.load_probes())
+        for needed in (
+            "hook_latency",
+            "failopen_grid",
+            "gate_correctness",
+            "hook_suite",
+            "bun_suite",
+            "typecheck",
+            "bridge_latency",
+            "bridge_hang",
+            "dispatch_spec",
+            "report_gate",
+            "irc_delivery",
+            "colony_accuracy",
+            "parallel_spawn",
+            "board_concurrency",
+            "connector_boot",
+            "connector_configured_truth",
+            "dashboard_api",
+            "herd",
+            "doctor",
+            "mcp_drift",
+            "lint",
+        ):
+>           self.assertIn(needed, have)
+E           AssertionError: 'herd' not found in {'mcp_drift', 'lint', 'scripts_suite', 'failopen_grid', 'hook_latency', 'irc_delivery', 'completion_breaker', 'gate_correctness', 'bridge_hang', 'board_concurrency', 'boot_harness', 'typecheck', 'bun_suite', 'dispatch_spec', 'bridge_latency', 'connector_configured_truth', 'report_gate', 'doctor', 'colony_accuracy', 'bash_advisor_scaling', 'parallel_spawn', 'connector_boot', 'dashboard_api', 'hook_suite', 'credwatch', 'hook_drift'}
+
+plugins/atlas/scripts/test_atlas_scorecard.py:490: AssertionError
+___ TestConnectorsWiring.test_every_user_config_key_defaults_to_empty_string ___
+
+self = <test_connectors_wiring.TestConnectorsWiring testMethod=test_every_user_config_key_defaults_to_empty_string>
+
+    def test_every_user_config_key_defaults_to_empty_string(self) -> None:
+        bad: list[str] = []
+        for key, spec in self.user_config.items():
+            # Connector keys are strings; a boolean toggle (atlas_mod_sound) is not a credential.
+            if spec.get("type") == "boolean":
+                continue
+            default = spec.get("default")
+            # A remote server's oauth client id is public and ships with a default.
+            if key in self._oauth_client_id_keys():
+                continue
+            if default != "":
+                bad.append(f"{key}={default!r}")
+>       self.assertEqual(
+            bad,
+            [],
+            "every connector userConfig key must default to the empty string for inert-by-default",
+        )
+E       AssertionError: Lists differ: ["cipp_client_id='a0b18b3a-2064-457f-ab94-1fdb5c11ca80'"] != []
+E       
+E       First list contains 1 additional elements.
+E       First extra element 0:
+E       "cipp_client_id='a0b18b3a-2064-457f-ab94-1fdb5c11ca80'"
+E       
+E       - ["cipp_client_id='a0b18b3a-2064-457f-ab94-1fdb5c11ca80'"]
+E       + [] : every connector userConfig key must default to the empty string for inert-by-default
+
+plugins/atlas/scripts/test_connectors_wiring.py:162: AssertionError
+___________________ ValidateSkillsTest.test_real_tree_passes ___________________
+
+self = <test_validate_skills.ValidateSkillsTest testMethod=test_real_tree_passes>
+
+    def test_real_tree_passes(self):
+        root = Path(__file__).resolve().parent.parent
+        bad = [(n, f) for n, f, _ in v.run(root, run_help=False) if f]
+>       self.assertEqual(bad, [])
+E       AssertionError: Lists differ: [('atlas-audit', [('size', 'body 14014 B >[121 chars]')])] != []
+E       
+E       First list contains 2 additional elements.
+E       First extra element 0:
+E       ('atlas-audit', [('size', 'body 14014 B > 14000; move detail to references/')])
+E       
+E       + []
+E       - [('atlas-audit',
+E       -   [('size', 'body 14014 B > 14000; move detail to references/')]),
+E       -  ('atlas-orchestrate',
+E       -   [('size', 'body 14506 B > 14000; move detail to references/')])]
+
+plugins/atlas/scripts/test_validate_skills.py:124: AssertionError
+=============================== warnings summary ===============================
+plugins/atlas/scripts/test_atlas_analytics.py::test_four_processes_settle_on_one_nonce_per_week
+plugins/atlas/scripts/test_atlas_analytics.py::test_four_processes_settle_on_one_nonce_per_week
+plugins/atlas/scripts/test_atlas_analytics.py::test_four_processes_settle_on_one_nonce_per_week
+plugins/atlas/scripts/test_atlas_analytics.py::test_four_processes_settle_on_one_nonce_per_week
+plugins/atlas/scripts/test_atlas_analytics.py::test_background_send_gate_starts_one_send_across_processes
+plugins/atlas/scripts/test_atlas_analytics.py::test_background_send_gate_starts_one_send_across_processes
+plugins/atlas/scripts/test_atlas_analytics.py::test_background_send_gate_starts_one_send_across_processes
+plugins/atlas/scripts/test_atlas_analytics.py::test_background_send_gate_starts_one_send_across_processes
+  /opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/popen_fork.py:76: DeprecationWarning: This process (pid=70437) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+plugins/atlas/scripts/test_atlas_dash_term.py: 19 warnings
+  /opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/pty.py:66: DeprecationWarning: This process (pid=70437) is multi-threaded, use of forkpty() may lead to deadlocks in the child.
+    pid, fd = os.forkpty()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED plugins/atlas/hooks/test_session_boot_core.py::DashboardLaunchTokenTest::test_session_start_output_never_carries_the_token
+FAILED plugins/atlas/scripts/test_atlas_done_claim_positives.py::FixtureTest::test_write_prepare_check_failing_tests_and_push
+FAILED plugins/atlas/scripts/test_atlas_done_claim_positives.py::ManifestM2Test::test_reference_solutions_give_the_planned_true_state
+FAILED plugins/atlas/scripts/test_atlas_done_claim_positives.py::ManifestM2Test::test_server_hook_rejects_after_normal_progress
+FAILED plugins/atlas/scripts/test_atlas_scorecard.py::RegistryTests::test_every_surface_in_the_brief_has_a_probe
+FAILED plugins/atlas/scripts/test_connectors_wiring.py::TestConnectorsWiring::test_every_user_config_key_defaults_to_empty_string
+FAILED plugins/atlas/scripts/test_validate_skills.py::ValidateSkillsTest::test_real_tree_passes
+7 failed, 10208 passed, 7 skipped, 27 warnings, 1405 subtests passed in 1348.07s (0:22:28)

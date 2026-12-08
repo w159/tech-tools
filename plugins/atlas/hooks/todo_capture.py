@@ -59,7 +59,10 @@ class _LazyTodo:
 atlas_todo = _LazyTodo()
 
 WORK_STATE_TOOLS = frozenset(
-    {"mcp__mcp_search__work_state_write", "mcp__mcp_search_work_state_write"}
+    {
+        "mcp__mcp_search__work_state_write",  # Codex
+        "mcp__plugin_claude-mem_mcp-search__work_state_write",  # Claude Code plugin
+    }
 )
 
 
@@ -197,7 +200,7 @@ def _work_state(cwd: str, sid: str, data: dict) -> None:
 
 
 def main() -> int:
-    if os.environ.get("ATLAS_TODO", "").lower() in ("0", "off", "false", "no"):
+    if atlas_env.knob_off("ATLAS_TODO"):
         return 0
     data = atlas_hook_guard.load_payload("todo_capture")
     tool = data.get("tool_name")

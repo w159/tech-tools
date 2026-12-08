@@ -16,13 +16,12 @@ import sqlite3
 import sys
 import time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+import atlas_env  # noqa: E402
+
 
 # Boot starts these background daemons every SessionStart (default on); say so and name the switches.
 DASHBOARD_OFF_HINT = " - background daemon, started at SessionStart; disable: ATLAS_DASHBOARD=off"
-COLONY_OFF_HINT = (
-    " - background herdr stack, started at SessionStart; disable: ATLAS_COLONY=off"
-    " (ATLAS_HERDR_AUTOSTART=off keeps the herdr server from starting)"
-)
 
 
 def _bare_url(url: str) -> str:
@@ -75,7 +74,6 @@ def ensure_dashboard():
         for r in roots
     ):
         return None
-    import subprocess
 
     try:
         scripts = os.path.join(
@@ -97,72 +95,62 @@ def ensure_dashboard():
                     " sessions started before the reinstall",
                 )
             return None
-        env = os.environ.copy()
-        res = subprocess.run(
-            [sys.executable, script, "ensure"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            env=env,
-        )
-        if res.returncode != 0:
+        # `ensure` can take up to 15 s, so it never runs on the boot path: a cached result younger than
+        # _DASHBOARD_FRESH_S is used as-is, otherwise a detached ensure refreshes the cache for the next boot.
+        cache = os.path.join(state, "dashboard-boot-cache.json")
+        cached = _dashboard_cached(cache)
+        if not cached or cached[1] >= _DASHBOARD_FRESH_S:
+            _spawn_dashboard_ensure(script, cache)
+        if not cached:
             return None
-        data = json.loads(res.stdout or "{}")
-        url = data.get("url")
-        if not url:
-            return None
-        state = "ready" if data.get("already_running") else "started"
-        # `ensure` returns the launch URL (?launch=<owner token>). This line goes into the model
-        # context and the transcript, so show only scheme://host/path.
-        return f"dashboard: {_bare_url(str(url))} ({state})"
-    except subprocess.TimeoutExpired:
-        with contextlib.suppress(Exception):
-            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-            import atlas_hook_guard
-
-            atlas_hook_guard.fault("session_boot", "dashboard ensure exceeded 15s")
-        return None
+        # The cache holds scheme://host/path only: `ensure` returns the launch URL
+        # (?launch=<owner token>), and this line goes into the model context and the transcript.
+        return f"dashboard: {cached[0]} (ready)"
     except Exception:
         return None
 
 
-_COLONY_FRESH_S = 30  # healthy status younger than this is used as-is
-_COLONY_DOWN_TTL_S = 60  # unhealthy status reused this long
-_COLONY_TRUST_S = 600  # healthy status up to this old is used, with a detached refresh
+_DASHBOARD_FRESH_S = 60  # cached ensure result reused as-is, no respawn
+_DASHBOARD_TRUST_S = 3600  # older cached results are ignored
 
 
-_COLONY_PORTS = (7317, 17317, 27317, 37317, 47317)
-_COLONY_PS_RE = r"server/(managed|supervisor)\.ts|bun\s+(\S*/)?server/index\.ts|herdr-web-ui\S*/server/index\.ts"
-
-
-def _colony_stack_url(data):
-    """Existing herdr-web-ui stack: the URL that answers /api/health (status `url` first, then the five ports,
-    300 ms each), "" when the ps match / `upstream_plugin_on_port` says a stack runs but no port answers, else
-    None. Read-only. Any non-None result means NEVER spawn another; a URL is only returned if it answered."""
-    import re
-    import subprocess
-    import urllib.request
-
-    first = data.get("url")
-    urls = ([first] if first else []) + [
-        f"http://127.0.0.1:{p}"
-        for p in _COLONY_PORTS
-        if f"http://127.0.0.1:{p}" != first
-    ]
-    for url in urls:
-        with contextlib.suppress(Exception):
-            with urllib.request.urlopen(url + "/api/health", timeout=0.3) as r:
-                if r.status == 200:
-                    return url
-    if data.get("upstream_plugin_on_port"):
-        return ""
-    with contextlib.suppress(Exception):
-        ps = subprocess.run(
-            ["ps", "-axo", "command"], capture_output=True, text=True, timeout=2
-        )
-        if re.search(_COLONY_PS_RE, ps.stdout or ""):
-            return ""
+def _dashboard_cached(path):
+    """(bare_url, age_s) from the detached-ensure cache, or None when missing, stale or unreadable."""
+    try:
+        age = time.time() - os.path.getmtime(path)
+        with open(path) as f:
+            url = json.load(f).get("url")
+        if url and age < _DASHBOARD_TRUST_S:
+            return str(url), age
+    except (OSError, ValueError, AttributeError):
+        pass
     return None
+
+
+def _spawn_dashboard_ensure(script, cache):
+    """Run `atlas_dashboard.py ensure` DETACHED and write {"url": <bare url>} to `cache` atomically."""
+    import subprocess
+
+    runner = (
+        "import json,subprocess,sys,os\n"
+        "from urllib.parse import urlsplit\n"
+        "r=subprocess.run([sys.executable,sys.argv[1],'ensure'],capture_output=True,text=True,timeout=30)\n"
+        "u=json.loads(r.stdout or '{}').get('url') if r.returncode==0 else None\n"
+        "p=urlsplit(u or '')\n"
+        "if p.scheme and p.netloc:\n"
+        "    t=sys.argv[2]+'.tmp'\n"
+        "    open(t,'w').write(json.dumps({'url':f'{p.scheme}://{p.netloc}{p.path}'}))\n"
+        "    os.replace(t,sys.argv[2])\n"
+    )
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    subprocess.Popen(
+        [sys.executable, "-c", runner, script, cache],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env=os.environ.copy(),
+    )
 
 
 def _boot_log(stage, reason):
@@ -182,172 +170,6 @@ def _boot_log(stage, reason):
             f.write(line)
     except Exception:
         pass
-
-
-def _boot_herdr_wanted(home):
-    """Does the legacy herdr colony path run at boot? Exactly when the old `atlas_seats.backend()` said herdr, via the
-    shared `atlas_seats.decide_backend`, but with subprocess-free probes: the node major is cached in ATLAS_HOME
-    (`node --version` runs once per node install), the herdr server is a socket ping, web-ui presence a file check.
-    `rig ps` runs only when a herdr server is up AND rig is present. The seat daemon is NOT started here: it starts on
-    first use (atlas_seats.ensure_background, from atlas_mux). ATLAS_SEAT_BACKEND=herdr yes; rig/off no."""
-    env = (os.environ.get("ATLAS_SEAT_BACKEND") or "").strip().lower()
-    if env in ("rig", "off", "herdr"):
-        return env == "herdr"
-    scripts = os.path.abspath(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
-    )
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    import atlas_rig
-    import atlas_seats
-
-    def herdr():
-        import atlas_herdr  # ~50 ms to import: only when a herdr socket exists or herdr-only detection needs it
-
-        return atlas_herdr
-
-    def server_up():
-        # same socket path rule as atlas_herdr._sock_path; a missing socket means "down" without the import
-        sock = os.environ.get("HERDR_SOCKET_PATH") or os.path.join(
-            os.path.expanduser("~"), ".config", "herdr", "herdr.sock"
-        )
-        return os.path.exists(sock) and bool(herdr()._server_up())
-
-    return (
-        atlas_seats.decide_backend(
-            atlas_rig._bin,
-            lambda: atlas_seats._node_ok_cached(home),
-            # cheap order: `rig ps` only when a herdr server answers (otherwise the result is rig either way)
-            lambda: server_up() and not atlas_rig._rigs(),
-            server_up,
-            lambda: (herdr().PLUGIN_ROOT / "scripts" / "plugin.ts").is_file(),
-        )
-        == "herdr"
-    )
-
-
-def ensure_colony():
-    """Probe the one upstream herdr-web-ui (cached) and, if it is down while herdr runs, start
-    `atlas_herdr.py ensure` DETACHED (it takes the shared flock, so concurrent boots never start a second
-    instance). Fail-open, never blocks boot. ATLAS_COLONY=off skips it. Output goes to $ATLAS_HOME/herdr-ensure.log.
-    Returns a one-line status, or None."""
-    if os.environ.get("ATLAS_COLONY", "on").lower() in ("0", "off", "false", "no"):
-        return None
-    try:
-        import subprocess
-
-        home = os.environ.get("ATLAS_HOME") or os.path.join(
-            os.path.expanduser("~"), ".atlas"
-        )
-        if not _boot_herdr_wanted(home):
-            return None  # seats (rig) start on first use, not here; no herdr: nothing to probe
-        script = os.path.abspath(
-            os.path.join(
-                os.path.dirname(os.path.abspath(__file__)),
-                "..",
-                "scripts",
-                "atlas_herdr.py",
-            )
-        )
-        if not os.path.isfile(script):
-            return None
-        cache = os.path.join(home, "herdr-status-cache.json")
-        data = None
-
-        def refresh_detached():
-            subprocess.Popen(
-                [
-                    "sh",
-                    "-c",
-                    '"$0" "$1" status >"$2.tmp" && mv "$2.tmp" "$2"',
-                    sys.executable,
-                    script,
-                    cache,
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-                env=os.environ.copy(),
-            )
-
-        try:
-            age = time.time() - os.path.getmtime(cache)
-            with open(cache) as f:
-                cached = json.load(f)
-            if cached.get("healthy") and age < _COLONY_TRUST_S:
-                data = cached
-                if age >= _COLONY_FRESH_S:
-                    refresh_detached()  # stale-while-revalidate, never on the boot path
-            elif age < _COLONY_DOWN_TTL_S:
-                if not cached.get("herdr_server"):
-                    return None  # herdr not running (negative cache): skip the probe
-                data = cached  # web UI down: reuse briefly; the detached ensure below is flock-guarded
-        except (OSError, ValueError):
-            # Cold cache: never pay the status probe on the boot path; probe detached, use it next boot.
-            try:
-                os.makedirs(home, exist_ok=True)
-                refresh_detached()
-            except OSError:
-                pass
-            return "colony: checking"
-        if data is None:
-            res = subprocess.run(
-                [sys.executable, script, "status"],
-                capture_output=True,
-                text=True,
-                timeout=4,
-                env=os.environ.copy(),
-            )
-            data = json.loads(res.stdout or "{}")
-            os.makedirs(home, exist_ok=True)
-            with open(cache + ".tmp", "w") as f:
-                json.dump(data, f)
-            os.replace(cache + ".tmp", cache)
-        url = data.get("url")
-        if data.get("healthy"):
-            return f"colony ready at {url}"
-        if not data.get("herdr_server"):
-            # ATLAS_HERDR_AUTOSTART (default on) starts the headless server; off keeps the old hands-off boot
-            if os.environ.get("ATLAS_HERDR_AUTOSTART", "on").lower() in (
-                "0",
-                "off",
-                "false",
-                "no",
-            ):
-                return None
-            sys.path.insert(
-                0, os.path.join(os.path.dirname(os.path.abspath(script)), "")
-            )
-            import atlas_herdr
-
-            started = atlas_herdr.ensure_server()
-            if not started.get("ok"):
-                _boot_log("ensure_server", started.get("reason") or started)
-                return None
-        existing = _colony_stack_url(data)
-        if existing is not None:
-            # a stack exists: never spawn a second one; only name a URL that answered
-            return (
-                f"colony: {existing} (ready)"
-                if existing
-                else "colony: herdr web UI running (port unknown)"
-            )
-        os.makedirs(home, exist_ok=True)
-        log_path = os.path.join(home, "herdr-ensure.log")
-        with open(log_path, "ab") as log:
-            subprocess.Popen(
-                [sys.executable, script, "ensure"],
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=log,
-                start_new_session=True,
-                env=os.environ.copy(),
-            )
-        return f"colony: starting the herdr web UI at {url} (log: {log_path})"
-    except Exception as exc:
-        _boot_log("exception", repr(exc))
-        return None
 
 
 def has_cmd(name):
@@ -987,7 +809,7 @@ def open_lead_channel_once(payload, run=None):
     (omp/channels.ts leadName) uses. Runs the same channel-open CLI the dispatch path runs.
     Fail-open; ATLAS_CHANNELS=off skips; non-project cwds never get board state. run is a test
     seam replacing subprocess.run."""
-    if os.environ.get("ATLAS_CHANNELS", "").lower() in ("0", "off", "false", "no"):
+    if atlas_env.knob_off("ATLAS_CHANNELS"):
         return None
     sid = payload.get("session_id", "")
     if not sid:
@@ -1084,7 +906,7 @@ def _git_main_root(cwd):
 def git_hygiene_boot(cwd, now=None):
     """One boot line when the last clean left worktrees/branches at their caps; starts the background
     clean when it is due. Returns the line or None. Fail-open: the caller wraps this in suppress."""
-    if os.environ.get("ATLAS_GIT_GUARD", "").lower() in ("off", "0", "false"):
+    if atlas_env.knob_off("ATLAS_GIT_GUARD"):
         return None
     root = _git_main_root(cwd)
     if not root:
@@ -1106,7 +928,7 @@ def git_hygiene_boot(cwd, now=None):
     due = (
         hours > 0
         and pol["cleanup_local"] != "off"
-        and os.environ.get("ATLAS_GIT_AUTOCLEAN", "").lower() != "off"
+        and not atlas_env.knob_off("ATLAS_GIT_AUTOCLEAN")
         and now - float(stamp.get("at") or 0) >= hours * 3600
     )
     if due:
@@ -1162,7 +984,7 @@ def prune_boot(cwd, now=None):
     off = ("off", "0", "false")
     if any(os.environ.get(k, "").lower() in off for k in ("ATLAS_GIT_GUARD", "ATLAS_PRUNE")):
         return False
-    if os.environ.get("ATLAS_GIT_AUTOCLEAN", "").lower() == "off":
+    if atlas_env.knob_off("ATLAS_GIT_AUTOCLEAN"):
         return False
     root = _git_main_root(cwd)
     if not root or not os.path.isdir(os.path.join(root, ".atlas", ".run")):
@@ -1240,7 +1062,7 @@ def update_notice(now=None, popen=None):
     ATLAS_UPDATE_CHECK=off disables both halves. Wording is harness-neutral (omp shows it too)."""
     import re
 
-    if os.environ.get("ATLAS_UPDATE_CHECK", "").lower() == "off":
+    if atlas_env.knob_off("ATLAS_UPDATE_CHECK"):
         return None
     home = _atlas_home()
     now = time.time() if now is None else now
@@ -1308,7 +1130,7 @@ MAINT_INTERVAL_S = 24 * 3600
 
 
 def maybe_spawn_maint(root, now=None, popen=None):
-    if os.environ.get("ATLAS_MAINT", "").lower() in ("0", "off", "false", "no"):
+    if atlas_env.knob_off("ATLAS_MAINT"):
         return False
     try:
         now = time.time() if now is None else now
@@ -1434,13 +1256,7 @@ def main():
     ):  # todo carry-over is best-effort; never block boot
         # A mux worker's own session must not re-tag the lead's live items as carried.
         if (
-            os.environ.get("ATLAS_TODO", "").lower()
-            not in (
-                "0",
-                "off",
-                "false",
-                "no",
-            )
+            not atlas_env.knob_off("ATLAS_TODO")
             and not worker_inbox.is_worker_env()
         ):
             sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
@@ -1493,12 +1309,7 @@ def main():
     with contextlib.suppress(
         Exception
     ):  # structure repair is best-effort; never block boot
-        if os.environ.get("ATLAS_DOCS_REPAIR", "").lower() not in (
-            "0",
-            "off",
-            "false",
-            "no",
-        ):
+        if not atlas_env.knob_off("ATLAS_DOCS_REPAIR"):
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
             from pathlib import Path
@@ -1535,13 +1346,6 @@ def main():
                     "automatically: onboarding a project that never asked for "
                     "one is intrusive. ATLAS_DOCS_REPAIR=off silences this.)"
                 )
-
-    # Run the curator to manage auto-created skill lifecycle (fail-open)
-    with contextlib.suppress(Exception):  # curator is best-effort; never block boot
-        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-        import atlas_curator
-
-        atlas_curator.apply_transitions()
 
     # Load and inject memory snapshot
     memory_block = None
@@ -1581,7 +1385,7 @@ def main():
     # tell shell-written code from inherited dirt. `git status` + hashing costs 60-90 ms on a big dirty tree,
     # so it runs DETACHED (`session_boot.py --snapshot`), never on the boot path. The gate fails open on a
     # missing snapshot. Best-effort, never blocks boot.
-    if os.environ.get("ATLAS_GATE", "").lower() != "off" and payload.get("session_id"):
+    if not atlas_env.knob_off("ATLAS_GATE") and payload.get("session_id"):
         with contextlib.suppress(Exception):
             import subprocess
             from pathlib import Path
@@ -1688,7 +1492,7 @@ def main():
     # search server) is enabled; a bare CLI/module cannot be called as a tool.
     recall = (
         recall_mandate()
-        if mem_plugin and os.environ.get("ATLAS_MANDATES", "").strip().lower() != "off"
+        if mem_plugin and not atlas_env.knob_off("ATLAS_MANDATES")
         else None
     )
     if recall:
@@ -1800,18 +1604,17 @@ def main():
             if line and line not in lines:
                 lines.append(line)
 
+    # Tail sections (memory, resume, dashboard) are atomic: each is kept whole or dropped whole,
+    # after the operating-contract and routing lines above, so a cut never lands inside a fence.
+    tail = []
     if memory_block:
-        lines.append(memory_block)
+        tail.append(memory_block)
     if resume:
-        lines.append(resume)
+        tail.append(resume)
     with contextlib.suppress(Exception):  # dashboard is best-effort; never block boot
         dash = ensure_dashboard()
         if dash:
-            lines.append(dash + _dashboard_launch_hint() + DASHBOARD_OFF_HINT)
-    with contextlib.suppress(Exception):  # colony is best-effort; never block boot
-        colony = ensure_colony()
-        if colony:
-            lines.append(colony + COLONY_OFF_HINT)
+            tail.append(dash + _dashboard_launch_hint() + DASHBOARD_OFF_HINT)
     sys_msg = "Atlas ready"
     if not (mem and ctx):
         sys_msg += " (run /atlas:atlas-setup to complete setup)"
@@ -1823,9 +1626,7 @@ def main():
     if boot_notice:  # the opt-in disclosure is shown to the user, not only injected for the model
         sys_msg += "\n" + boot_notice
     # Status contract must never be truncated away: keep it first, then fill.
-    body = "\n".join(lines)
-    if len(body) > 3500:
-        body = body[:3500]
+    body = fit_boot_context(lines, tail)
     out = {
         "systemMessage": sys_msg,
         "hookSpecificOutput": {
@@ -1837,6 +1638,32 @@ def main():
         maybe_spawn_maint(_find_structure_root(payload.get("cwd") or os.getcwd()))
     sys.stdout.write(json.dumps(out))
     sys.exit(0)
+
+
+BOOT_CONTEXT_LIMIT = 3500
+
+
+def _close_open_fence(text):
+    """Append the closing tag when `text` opens a recalled-memory fence it never closes."""
+    from recalled_memory import CLOSE_TAG
+
+    if text.count("<recalled-memory") > text.count(CLOSE_TAG):
+        return text + "\n" + CLOSE_TAG
+    return text
+
+
+def fit_boot_context(head, tail, limit=BOOT_CONTEXT_LIMIT):
+    """Join `head` lines (contract, routing: kept first, cut only on whole lines), then each `tail` section
+    whole or not at all. An untrusted fence a cut leaves open is always closed."""
+    kept = list(head)
+    while kept and len("\n".join(kept)) > limit:
+        kept.pop()
+    body = "\n".join(kept)
+    for section in tail:
+        joined = body + "\n" + section if body else section
+        if len(joined) <= limit:
+            body = joined
+    return _close_open_fence(body)
 
 
 def _cli():

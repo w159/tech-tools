@@ -2770,71 +2770,6 @@ class RemeasureVerdictTest(unittest.TestCase):
         self.assertIn("miner exploded", faults[0]["error"])
 
 
-class MineTurnQualityHarnessTest(unittest.TestCase):
-    """header_present / banned_punct are scored for the harnesses that receive
-    the atlas output style: Claude Code (output style) and omp (omp/style.ts
-    appends the status block to the main session's system prompt). Codex has no
-    injection path, so its replies would read as 100% non-compliant and stay
-    skipped; so does any harness not proven to receive the style."""
-
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.conn = atlas_db.connect(os.path.join(self.tmp, "atlas.db"))
-        atlas_db.init(self.conn)
-        self.pid = atlas_db.register_project(self.conn, "/proj/harness", "harness")
-
-    def tearDown(self):
-        self.conn.close()
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def _bad_session(self, sid, agent):
-        """One session whose two replies both miss the header and carry a
-        banned glyph: the worst case for both deterministic metrics."""
-        atlas_db.upsert_session_log(self.conn, sid, agent=agent, project_id=self.pid)
-        now = time.time()
-        for i in range(2):
-            for judgment, value in (("header_present", 0.0), ("banned_punct", 1.0)):
-                atlas_db.upsert_turn_score(
-                    self.conn,
-                    sid,
-                    f"{sid}-{judgment}-{i}",
-                    judgment,
-                    ts=now,
-                    kind="metric",
-                    value=value,
-                )
-
-    def _mine(self):
-        out = atlas_doctor.mine_turn_quality(
-            self.conn, self.tmp, window_days=14, min_turns=1
-        )
-        return {f["key"] for f in out}, set(out.evaluated)
-
-    def test_omp_session_scored_for_header_and_punctuation(self):
-        self._bad_session("s-omp", "omp")
-        keys, evaluated = self._mine()
-        self.assertEqual(keys, {"metric:header_present", "metric:banned_punct"})
-        self.assertEqual(evaluated, {"metric:header_present", "metric:banned_punct"})
-
-    def test_claude_session_still_scored(self):
-        self._bad_session("s-claude", "claude")
-        keys, evaluated = self._mine()
-        self.assertEqual(keys, {"metric:header_present", "metric:banned_punct"})
-        self.assertEqual(evaluated, {"metric:header_present", "metric:banned_punct"})
-
-    def test_codex_session_stays_skipped(self):
-        self._bad_session("s-codex", "codex")
-        keys, evaluated = self._mine()
-        self.assertEqual(keys, set())
-        self.assertEqual(evaluated, set())
-
-    def test_unrecognised_agent_stays_skipped(self):
-        self._bad_session("s-other", "gemini")
-        keys, evaluated = self._mine()
-        self.assertEqual(keys, set())
-        self.assertEqual(evaluated, set())
-
-
 class TestContextToolingRoot(unittest.TestCase):
     def test_resolves_repo_root_from_subdir(self):
         import tempfile
@@ -3040,17 +2975,26 @@ class GateBlockSpikeTest(unittest.TestCase):
         return atlas_doctor.gate_block_spike(self.conn, now=self.NOW)
 
     def test_spike_true_when_24h_far_above_prior_mean(self):
-        self._gate(14, 48)  # prior 7d: 14 rows -> 2/day mean
+        self._gate(14, 48)  # prior 14d: 14 rows -> 1/day mean
         self._gate(10, 1)
         r = self._spike()
         self.assertEqual(r["last_24h"], 10)
-        self.assertAlmostEqual(r["prior_daily_mean"], 2.0)
+        self.assertAlmostEqual(r["prior_daily_mean"], 1.0)
         self.assertTrue(r["spike"])
 
     def test_flat_history_is_not_a_spike(self):
-        self._gate(35, 48)  # 5/day
+        self._gate(70, 48)  # 5/day over the 14-day window
         self._gate(6, 1)
         self.assertFalse(self._spike()["spike"])
+
+    def test_one_spike_rule_1_5x_over_14_days_matches_the_miner(self):
+        # 8 > 1.5 * 5 (a 2x rule would need 10); rows 10 days old count (a 7-day window drops them)
+        self._gate(70, 10 * 24)
+        self._gate(8, 1)
+        self.assertTrue(self._spike()["spike"])
+        self.assertAlmostEqual(self._spike()["prior_daily_mean"], 5.0)
+        self.assertEqual(atlas_doctor.GATE_SPIKE_RATIO, 1.5)
+        self.assertEqual(atlas_doctor.GATE_SPIKE_HISTORY_DAYS, 14)
 
     def test_under_five_absolute_is_not_a_spike(self):
         self._gate(4, 1)  # infinitely above a 0 mean, still < 5

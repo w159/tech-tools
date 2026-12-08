@@ -19,6 +19,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+import atlas_env  # noqa: E402
 import atlas_faults  # noqa: E402
 import atlas_hook_guard  # noqa: E402
 
@@ -195,7 +196,7 @@ def refresh(session_id, db_path=None):
 
 
 def main():
-    if os.environ.get("ATLAS_CHRONICLE", "on").lower() == "off":
+    if atlas_env.knob_off("ATLAS_CHRONICLE"):
         sys.exit(0)
 
     payload = atlas_hook_guard.read_payload()

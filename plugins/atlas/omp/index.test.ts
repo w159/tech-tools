@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import extension, {
+	todoPhases,
+	resetTodoPhases,
 	boardItemsFromTodoDetails,
 	boardMirrorArgv,
 	ensureClaudePluginRoot,
@@ -899,4 +901,14 @@ test("extension load exports ~/.atlas/settings.json env into process.env; the st
 		if (oldShell === undefined) delete process.env.ATLAS_LEAN_SHELL; else process.env.ATLAS_LEAN_SHELL = oldShell;
 		if (oldChannels === undefined) delete process.env.ATLAS_CHANNELS; else process.env.ATLAS_CHANNELS = oldChannels;
 	}
+});
+
+test("todoPhases caches a good read only: a failed or empty first read is retried", () => {
+	resetTodoPhases();
+	expect(todoPhases(() => { throw new Error("EIO"); })).toEqual([]);
+	expect(todoPhases(() => "not json")).toEqual([]);
+	expect(todoPhases(() => JSON.stringify({ todoPhases: [] }))).toEqual([]);
+	expect(todoPhases(() => JSON.stringify({ todoPhases: ["research", "implement"] }))).toEqual(["research", "implement"]);
+	expect(todoPhases(() => { throw new Error("later failure"); })).toEqual(["research", "implement"]); // the success is kept
+	resetTodoPhases();
 });

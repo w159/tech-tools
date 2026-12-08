@@ -66,6 +66,9 @@ describe('HUD row arithmetic', () => {
 
 // ---- engine stub ----
 
+type ReadWindow = { offset?: number; length?: number };
+const windowEnd = (o?: ReadWindow): number | undefined => (o?.length === undefined ? undefined : (o.offset ?? 0) + o.length);
+const sliceOf = (text: string, o?: ReadWindow): string => text.slice(o?.offset ?? 0, windowEnd(o));
 type AnyNext = (input: unknown) => Promise<unknown>;
 type AnyHandler = ($: EngineInterface, e: unknown, next: AnyNext) => Promise<unknown>;
 const noopNext: AnyNext = async (input) => input;
@@ -123,7 +126,7 @@ function stubEngine(seed: Record<string, unknown> = {}) {
       },
     },
     fs: {
-      read: async (p: string) => { rec.reads.push(p); if (p in files) return files[p]; throw new Error('missing'); },
+      read: async (p: string, o?: ReadWindow) => { rec.reads.push(p); if (!(p in files)) throw new Error('missing'); return sliceOf(files[p]!, o); },
       stat: async (p: string) => { if (!(p in files)) throw new Error('missing'); return { size: files[p]!.length, mtimeMs: mtimes[p] ?? 0 }; },
       exists: async (p: string) => p in files || Object.keys(files).some((f) => f.startsWith(`${p}/`)),
       list: async (dir: string) => [...new Set(Object.keys(files).filter((p) => p.startsWith(`${dir}/`)).map((p) => p.slice(dir.length + 1).split('/')[0]!))].map((name) => ({ name })),
@@ -227,7 +230,7 @@ describe('session boot and rebuild', () => {
     const use = (id: string): string => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: `/a/${id}.ts` } }] } });
     const log = `${RUN}/logs/worker-1.log`;
     const callsNow = async (): Promise<number[]> => (await stateOf(s, 'snapshot')).activity['worker-1']?.calls ?? [];
-    const muxTick = (): void => s.rec.ticks[2]!();
+    const muxTick = (): void => s.rec.ticks[1]!();
     s.files[log] = '';
     muxTick();
     await settle();

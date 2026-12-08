@@ -201,6 +201,20 @@ class LedgerTest(unittest.TestCase):
         self.assertIn(d0(T0 - WIN), text)
         self.assertIn(d0(T0 + WIN), text)
 
+    def test_ledger_values_are_rounded_to_three_significant_digits(self):
+        fid, imp = self._baseline_row()
+        atlas_db.set_improvement_remeasure(
+            self.conn, imp, 80.0, "regressed", T0 + 15 * DAY, window_start=T0, window_end=T0 + WIN,
+        )
+        self.conn.execute(
+            "UPDATE improvements SET baseline_value=?, remeasured_value=? WHERE id=?",
+            (0.35454545454545455, 0.12345678901234, imp),
+        )
+        text = atlas_doctor.format_ledger(self.conn)
+        self.assertIn("= 0.355;", text)
+        self.assertIn("= 0.123", text)
+        self.assertNotIn("0.3545454", text)
+
 
 if __name__ == "__main__":
     unittest.main()

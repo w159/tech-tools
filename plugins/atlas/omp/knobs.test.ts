@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { atlasKnob, atlasStoreEnv } from "./knobs";
+import { atlasKnob, atlasStoreEnv, knobOff } from "./knobs";
 
 let home: string;
 let previous: string | undefined;
@@ -38,6 +38,25 @@ describe("atlasKnob", () => {
 	test("malformed JSON yields the env value without throwing", () => {
 		writeFileSync(join(home, "settings.json"), "{not json");
 		expect(atlasKnob("ATLAS_X", { ATLAS_X: "env" })).toBe("env");
+	});
+});
+
+// Same table as KnobOff in scripts/test_atlas_env.py: both languages must agree.
+describe("knobOff", () => {
+	for (const v of ["off", "OFF", " off ", "0", "false", "no", "disabled", "Disabled"]) {
+		test(`${JSON.stringify(v)} turns the switch off`, () => {
+			expect(knobOff("ATLAS_X", { ATLAS_X: v })).toBe(true);
+		});
+	}
+	for (const v of [undefined, "", "on", "1", "true", "yes", "force"]) {
+		test(`${JSON.stringify(v)} leaves the switch on`, () => {
+			expect(knobOff("ATLAS_X", { ATLAS_X: v })).toBe(false);
+		});
+	}
+
+	test("a stored off value wins over an env on value", () => {
+		save({ ATLAS_X: "OFF" });
+		expect(knobOff("ATLAS_X", { ATLAS_X: "on" })).toBe(true);
 	});
 });
 

@@ -1,6 +1,8 @@
 # Atlas Command Center: pages
 
-Read `MASTER.md` first (tokens, components, shell, navigation). This file gives, for each page: purpose, wireframe (1280 wide, comfortable), data contract (endpoints that exist today, read from `atlas_dashboard.py`, `atlas_dash_insights.py`, `atlas_dash_work.py`, `atlas_dash_irc.py`, `atlas_dash_herd.py`, `atlas_herdr.py`), states, and interactions.
+> Update 2026-12-07: the runtime layer this document was drafted around is gone. The dashboard has no Fleet or Herd lens, no fleet strip, no inspector drawer, no Launch agent action, no runtime degraded state and no `agents`/`herd` SSE topics or `/api/v2/herd/*`, `/api/v2/agents*`, `/api/v2/projects/hp*` routes. tmux (and claude-bg) is the only pane transport. Agents shows Roster, Supervise and Board lenses from `/api/v2/colony`, `/api/v2/todos` and `/api/v2/irc`. Sections below that describe the removed surfaces are kept as design history only (see DECISIONS 23).
+
+Read `MASTER.md` first (tokens, components, shell, navigation). This file gives, for each page: purpose, wireframe (1280 wide, comfortable), data contract (endpoints that exist today, read from `atlas_dashboard.py`, `atlas_dash_insights.py`, `atlas_dash_work.py`, `atlas_dash_irc.py`, `atlas_dash_colony.py`), states, and interactions.
 
 Conventions
 - All `GET /api/v2/*` accept `?project=<root|all>`; mutations need header `X-Atlas-Token` (the `<meta name="atlas-token">` value the page receives after the owner opens the launch URL; scripts read `dashboard-<port>.token`) and return the `{ok:false,error,why,do}` envelope on failure.
@@ -8,7 +10,7 @@ Conventions
 - Page ids and aliases are in MASTER section 8. Every page reads `project`, `window`, `agent` from the hash query and writes them back, so every view is a shareable deep link.
 - Header of every page: `h1` (`--fs-xl`), then page filters on the right (window tabs, search), then actions. Sticky, 56px.
 
-Common shell regions (not repeated per page): rail with live herdr tree (left), top bar with Fleet Strip, version chip, live pill, attention pill (top), inspector drawer (right).
+Common shell regions (not repeated per page): rail with live colony tree (left), top bar with Fleet Strip, version chip, live pill, attention pill (top), inspector drawer (right).
 
 Endpoint index (exists today)
 
@@ -28,18 +30,18 @@ Endpoint index (exists today)
 | Settings (legacy v1 still used) | `/api/connectors`, `/api/connectors/export|env|import|test`, `/api/behavior`, `/api/ecosystem`, `/api/mcp/toggle|add|remove`, `/api/plugins/toggle`, `/api/agents[/<name>]`, `/api/memory` |
 | Other v1 | `/api/status`, `/api/projects`, `/api/sessions[/<id>/transcript]`, `/api/findings`, `/api/runs`, `/api/todo` |
 
-Payload shapes used below (read from source): agent row `{pane_id, workspace_id, workspace, tab_id, agent, status, cwd, title, focused, state_change_seq, completion_seq, deep_link}`; `agents` response `{ok, herdr:{reachable,reason}, web_ui:{healthy,url,auth_required}, counts:{working,blocked,idle,done,unknown}, workspaces:[{workspace_id,label,focused,agent_status,pane_count}], agents:[...], fetched_ms}`; todo view `{id, content, status:open|in_progress|done|blocked, phase, owner, claimed_by, updated, origin, evidence, launch, live, archived_reason}` inside `{project, phases:[{name,items}], counts:{open,in_progress,done,blocked}, updated}` (all-projects items also carry `project`); irc message `{id, ts, from, to, body, kind:note|irc|exit|system, status, tracked, run, project, channel}` inside `{messages, agents, channels, more}`; overview `{kpis:[{id,label,value,delta,status,hint}], attention:[{id,severity,project,title,detail,count,first,last,action:{label,target}}], recent_runs:[{id,project,started,ended,task,kind,model}], trend:{labels,series:[{name:"runs"|"failures",values}]}, enforcement, tool_errors}`; activity `{groups:[{key,label,count,last,items:[{ts,kind,project,agent,title,detail,status,class,count,ref:{table,id}}]}]}`; projects `{projects:[{root,name,last_active,runs_7d,agents_active,todos:{open,done},health,failures_7d,enforcement_7d,tool_errors_7d,findings_open}], findings_open}`; health `{subsystems:[{id,label,status,detail,last_ok,last_fail,evidence[]}], silent_failures:[{id,kind,count,project,sample,hint,first,last,source}], successes:[{kind,count,last}], enforcement, tool_errors}`; improve `{loop:{stages}, findings, ledger, nudges, lessons, scores, by_rule, improvements, asset_verdicts, enforcement, selffix}`.
+Payload shapes used below (read from source): agent row `{pane_id, workspace_id, workspace, tab_id, agent, status, cwd, title, focused, state_change_seq, completion_seq, deep_link}`; todo view `{id, content, status:open|in_progress|done|blocked, phase, owner, claimed_by, updated, origin, evidence, launch, live, archived_reason}` inside `{project, phases:[{name,items}], counts:{open,in_progress,done,blocked}, updated}` (all-projects items also carry `project`); irc message `{id, ts, from, to, body, kind:note|irc|exit|system, status, tracked, run, project, channel}` inside `{messages, agents, channels, more}`; overview `{kpis:[{id,label,value,delta,status,hint}], attention:[{id,severity,project,title,detail,count,first,last,action:{label,target}}], recent_runs:[{id,project,started,ended,task,kind,model}], trend:{labels,series:[{name:"runs"|"failures",values}]}, enforcement, tool_errors}`; activity `{groups:[{key,label,count,last,items:[{ts,kind,project,agent,title,detail,status,class,count,ref:{table,id}}]}]}`; projects `{projects:[{root,name,last_active,runs_7d,agents_active,todos:{open,done},health,failures_7d,enforcement_7d,tool_errors_7d,findings_open}], findings_open}`; health `{subsystems:[{id,label,status,detail,last_ok,last_fail,evidence[]}], silent_failures:[{id,kind,count,project,sample,hint,first,last,source}], successes:[{kind,count,last}], enforcement, tool_errors}`; improve `{loop:{stages}, findings, ledger, nudges, lessons, scores, by_rule, improvements, asset_verdicts, enforcement, selffix}`.
 
 ---
 
 ## 0. The join: one entity, four lenses
 
-The Agents canvas (Fleet, Board, Channel, Colony) is one entity model built client-side from four sources and refreshed by SSE. This is how the herdr data, tasks and channel become one live surface instead of four pages.
+The Agents canvas (Fleet, Board, Channel, Colony) is one entity model built client-side from four sources and refreshed by SSE. This is how the colony data, tasks and channel become one live surface instead of four pages.
 
 ```
 AgentRecord {
-  key        // stable id: pane_id when a herdr pane exists, else worker name
-  name       // worker name if title/label matches /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/ (same rule as the old host), else herdr title
+  key        // stable id: pane_id when a colony pane exists, else worker name
+  name       // worker name if title/label matches /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/ (same rule as the old host), else pane title
   kind       // agents[].agent  (omp, claude, codex, shell, unknown)
   state      // agents[].status -> MASTER 5.2 (blocked -> input)
   pane_id, workspace_id, workspace, cwd, deep_link, focused
@@ -88,7 +90,7 @@ Data:
 - Recent runs = `overview.recent_runs[]`; row click opens inspector with run detail (id, model, project, start/end) and links to Activity (`ref.table=runs`).
 - Refresh: window tab or `r`; SSE `health` event refreshes the attention column.
 
-States: loading = skeleton of the real grid. Empty (fresh install, no runs): the page keeps its layout, tiles show `0`, "Needs you" says "Nothing needs you", Fleet now says "No agents running" with [Launch agent]. herdr down: only the Fleet now panel shows the 9.14 layer-2 state; everything else unaffected. Error: whole-page State only if `/api/v2/overview` fails; otherwise per-panel stale marker.
+States: loading = skeleton of the real grid. Empty (fresh install, no runs): the page keeps its layout, tiles show `0`, "Needs you" says "Nothing needs you", Fleet now says "No agents running" with [Launch agent]. Error: whole-page State only if `/api/v2/overview` fails; otherwise per-panel stale marker.
 
 ---
 
@@ -98,7 +100,7 @@ States: loading = skeleton of the real grid. Empty (fresh install, no runs): the
 
 One page, four lenses, one inspector. Sticky header: title "Agents", state counts as chips (Needs input N, Working N, Ready N, Done N, Failed N; click filters), search, lens segmented control, `Launch agent` primary button.
 
-### 2.1 Fleet lens (was Herd): every herdr workspace, tab, pane, agent
+### 2.1 Fleet lens (was Herd): every colony pane and agent
 
 ```
 ┌ Agents                  [Needs 1][Working 3][Ready 2][Done 4]   🔎 filter   [Fleet|Board|Channel|Colony]  [Launch agent] ┐
@@ -117,7 +119,7 @@ One page, four lenses, one inspector. Sticky header: title "Agents", state count
 └─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Grouping: by herdr workspace (`agents[].workspace`, count from `workspaces[].pane_count`), groups ordered by worst state, cards inside ordered by urgency. Toggle "Group by project" (uses `AgentRecord.project`). View toggle: Cards / List (agent rows, 9.2) / Map (honeycomb at `--cell`).
+- Grouping: by colony session, groups ordered by worst state, cards inside ordered by urgency. Toggle "Group by project" (uses `AgentRecord.project`). View toggle: Cards / List (agent rows, 9.2) / Map (honeycomb at `--cell`).
 - Card contents 9.3. "Now" line = newest of: unread irc message addressed to the agent, the claimed todo `content`, `agents[].title`. Counts: `tasks.length`, `messages.length`.
 - Actions per agent: Open terminal (inspector Terminal tab), Prompt (only if Ready), Message (Post mode), Assign task (todos op `assign`), Stop (colony panes only: `POST /api/v2/herd/panes/<pane>/kill`, modal confirm; non-colony panes have no Stop, the menu item is absent, not disabled).
 - Launch agent: modal form (name, prompt, project select, harness omp|claude, run) -> `POST /api/v2/herd/panes {name,prompt,project,harness,run}`; success toast "Launched <name> in <project>", the new card arrives via SSE with `data-fresh`.
@@ -125,8 +127,7 @@ One page, four lenses, one inspector. Sticky header: title "Agents", state count
 
 States:
 - Loading: 6 skeleton cards.
-- Empty (herdr reachable, zero agents): "No agents running" / "Start one in herdr or launch one from Atlas." / [Launch agent].
-- herdr unreachable: layer-2 State replaces the canvas ("herdr isn't running", [Recheck]); rail tree shows the same single line.
+- Empty (zero agents): "No agents running" / "Launch one from Atlas." / [Launch agent].
 - Web UI down: cards render normally; only Open terminal buttons switch to "Start terminal service" (layer 3).
 - Partial (todos or irc source failed): cards render; the affected count shows `-` with title "Tasks unavailable: <why>".
 - Stale: MASTER 9.13.
@@ -174,7 +175,7 @@ States:
 
 ### 2.4 Colony lens (was Colony)
 
-The atlas-launched worker panes (herdr workspaces labelled `atlas-*`), joined with their tasks.
+The atlas-launched worker panes (tmux sessions named `atlas-*`), joined with their tasks.
 
 ```
 ┌ Agents · Colony     run [all ▾]                [Fleet|Board|Channel|Colony]   [Launch agent] ┐
@@ -197,7 +198,7 @@ The atlas-launched worker panes (herdr workspaces labelled `atlas-*`), joined wi
 
 Specified in MASTER 9.6. Deep link `#/agents?agent=<key>&tab=terminal`. Terminal tab: iframe of `agents[].deep_link` when `web_ui.healthy`; if `web_ui.auth_required` is true the tab shows "Terminal service needs sign-in" with an "Open in new tab" link to `web_ui.url` (cookies cannot be shared into a sandboxed frame without it).
 
-### 2.6 Rail tree (the herdr list, native)
+### 2.6 Rail tree (the colony list, native)
 
 Data: the same `/api/v2/herd/agents` payload; groups by `workspaces[]` (label, `pane_count`, `agent_status` roll-up), agents beneath. Tab strip is not shown: `tab_id` has no label in the payload [GAP G2], so panes of one workspace are a flat list ordered by urgency. Behaviour in MASTER 7.1. Empty/degraded: a single line under the group header using the 9.14 wording.
 
@@ -381,7 +382,7 @@ None of these blocks the build: every page degrades as stated.
 
 | Page | Loading | Empty | Error | Stale/partial | Degraded dependency |
 |---|---|---|---|---|---|
-| Overview | skeleton grid | tiles 0, "Nothing needs you", Launch agent | page State + Retry | per-panel marker | herdr down: Fleet panel only |
+| Overview | skeleton grid | tiles 0, "Nothing needs you", Launch agent | page State + Retry | per-panel marker | none |
 | Agents (all lenses) | skeleton cards/rows | "No agents running" / "No tasks" / "No messages" | per-source inline | affected counts `-` | layer 2 replaces canvas; layer 3 only Terminal |
 | Activity | skeleton rows | "No activity in this window" | State + Retry | "N new" bar | none |
 | Health | skeleton rows | "Nothing needs attention" | State + Retry | stale banner | `unknown` rows are "Not measured" with reason |

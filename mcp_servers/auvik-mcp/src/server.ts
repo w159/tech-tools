@@ -218,7 +218,8 @@ export function createServer(): McpServer {
     const { title, ...annotations } = annotate([tool], 'Auvik')[0].annotations ?? {};
     server.registerTool(
       tool.name,
-      { title, description: tool.description, inputSchema: toZodShape(z, tool.inputSchema as JsonObjectSchema), annotations: { title, ...annotations } },
+      // toZodShape types its result structurally; the values are the real zod schemas built from `z`.
+      { title, description: tool.description, inputSchema: toZodShape(z, tool.inputSchema as JsonObjectSchema) as unknown as Record<string, z.ZodType>, annotations: { title, ...annotations } },
       async (args) => {
         try {
           return await HANDLERS[tool.name](args);

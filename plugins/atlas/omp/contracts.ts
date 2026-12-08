@@ -37,6 +37,8 @@ export interface NativeToolContract {
 	/** Dirs agent tooling writes on its own (.lean-ctx, .context-mode, ...); shell dirt under them is not a model edit. Absent or malformed → [] so older contract files still load. */
 	toolStateDirs: string[];
 	kinds: Record<LeanKind, KindSpec>;
+	/** Bare tool names only lean-ctx registers; proves a bare ctx_search is lean-ctx's, not context-mode's. Absent → [] (no bare tool qualifies; fail open). */
+	leanOnlyBareTools: string[];
 	/** Absent or malformed → undefined, and nothing is ever classified as exploration (fail open). */
 	explorationShell?: ExplorationShellSpec;
 }
@@ -76,37 +78,52 @@ function parseKind(raw: unknown): KindSpec | undefined {
 
 let cached: { path: string; value: NativeToolContract | undefined } | undefined;
 
+const asRecord = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === "object" ? (v as Record<string, unknown>) : undefined);
+const stringsOr = (v: unknown): string[] => (strings(v) ? v : []);
+
+function exemptionOf(raw: Record<string, unknown>): { dirs: string[]; extensions: string[] } | undefined {
+	const exempt = asRecord(raw.delegationExempt);
+	if (!exempt) return undefined;
+	const { dirs, extensions } = exempt;
+	return strings(dirs) && strings(extensions) ? { dirs, extensions } : undefined;
+}
+
+function kindsOf(raw: Record<string, unknown>): Record<LeanKind, KindSpec> | undefined {
+	const table = asRecord(raw.kinds);
+	if (!table) return undefined;
+	const parsedKinds = Object.fromEntries(KINDS.map(k => [k, parseKind(table[k])]));
+	return KINDS.every(k => parsedKinds[k]) ? (parsedKinds as Record<LeanKind, KindSpec>) : undefined;
+}
+
+function parseContract(raw: unknown): NativeToolContract | undefined {
+	const rec = asRecord(raw);
+	if (!rec) return undefined;
+	const exempt = exemptionOf(rec);
+	const kinds = kindsOf(rec);
+	if (!exempt || !kinds) return undefined;
+	return {
+		exemptDirs: exempt.dirs,
+		exemptExtensions: exempt.extensions,
+		toolStateDirs: stringsOr(rec.ompToolStateDirs),
+		leanOnlyBareTools: stringsOr(rec.leanOnlyBareTools),
+		kinds,
+		explorationShell: parseExplorationShell(rec.explorationShell),
+	};
+}
+
+function readContract(path: string): NativeToolContract | undefined {
+	try {
+		return parseContract(JSON.parse(fs.readFileSync(path, "utf8")));
+	} catch {
+		return undefined;
+	}
+}
+
 export function loadNativeTools(path: string = nodePath.join(pluginRoot(), "contracts", "native-tools.json")): NativeToolContract | undefined {
 	if (cached?.path === path) return cached.value;
-	let value: NativeToolContract | undefined;
-	try {
-		const raw: unknown = JSON.parse(fs.readFileSync(path, "utf8"));
-		if (raw && typeof raw === "object" && "delegationExempt" in raw && "kinds" in raw) {
-			const { delegationExempt, kinds } = raw;
-			if (
-				delegationExempt && typeof delegationExempt === "object" &&
-				"dirs" in delegationExempt && strings(delegationExempt.dirs) &&
-				"extensions" in delegationExempt && strings(delegationExempt.extensions) &&
-				kinds && typeof kinds === "object"
-			) {
-				const table = kinds as Record<string, unknown>;
-				const rawToolState = (raw as Record<string, unknown>).ompToolStateDirs;
-				const parsedKinds = Object.fromEntries(KINDS.map(k => [k, parseKind(table[k])]));
-				if (KINDS.every(k => parsedKinds[k])) {
-					value = {
-						exemptDirs: delegationExempt.dirs,
-						exemptExtensions: delegationExempt.extensions,
-						toolStateDirs: strings(rawToolState) ? rawToolState : [],
-						kinds: parsedKinds as Record<LeanKind, KindSpec>,
-						explorationShell: parseExplorationShell((raw as Record<string, unknown>).explorationShell),
-					};
-				}
-			}
-		}
-	} catch {
-		value = undefined;
-	}
-	cached = { path, value };
+	const value = readContract(path);
+	// Cache successes only: a transient read or parse failure must not turn the guards off for the process.
+	if (value) cached = { path, value };
 	return value;
 }
 

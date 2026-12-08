@@ -3,7 +3,7 @@ name: atlas-audit
 description: "Audits a repo, its architecture, a live database or a plugin, or remediates one finding. Use when auditing a repo (code quality, security, dead code, docs drift), mapping architecture, running a database audit before a schema change, validating a plugin, or acting on a finding by id; GitHub alerts go to atlas-security."
 when_to_use: "OWASP review, codebase audit, architecture map, coverage gaps, run health forensics, database audit, schema drift, privilege review, validate plugin, manifest validity, plugin.json audit, pick a finding, remediate audit finding, open a remediation session"
 argument-hint: '[act [finding-id] | db <repo> <connection> | validate [plugin]]'
-allowed-tools: Read, Glob, Grep, Bash, Agent, Task, AskUserQuestion, Workflow
+allowed-tools: Read, Glob, Grep, Bash, Edit, Write, Agent, Task, AskUserQuestion, ToolSearch, Workflow
 ---
 
 Apply the Operating Contract to this entire task. It is injected below.
@@ -26,6 +26,8 @@ Six modes; pick by the ask, never by question:
 | database | read-only live-database audit before a schema or permission change ("database audit", schema drift, privilege review) | `references/db-audit.md` (workflow `references/db-audit-workflow.md`, queries `scripts/read-only-catalog-queries.sql`) |
 | validate | "validate plugin", manifest validity, a plugin believed complete | `references/validate.md` (gate `references/validate-gate.md`) |
 | act | `act [finding-id]`: remediate one finding from the latest audit hub; no id lists the actionable findings | `references/act-on-finding.md` |
+
+Every mode except act is read-only. Act mode (edits) starts only after the user asks for fixes. A worker cannot call AskUserQuestion: it puts the question in the report's NEXT.
 
 For act mode, read `${CLAUDE_SKILL_DIR}/references/act-on-finding.md` and follow it. For database mode read `${CLAUDE_SKILL_DIR}/references/db-audit.md`; for validate mode read `${CLAUDE_SKILL_DIR}/references/validate.md`; follow it. The rest of this file is the code mode.
 
@@ -88,31 +90,13 @@ Write the audit report and the findings output exactly as the output spec define
 
 ## Workflow shape
 
-This skill runs as a Workflow following the skeleton in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/workflow-template.md`. The shape is a pipeline from graph through per-dimension review through per-finding verify, with verification starting as each dimension completes - no barrier between dimensions.
+The Workflow tool is optional: the recommended settings disable it (`disableWorkflows`). With Workflow, follow the skeleton in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/workflow-template.md`. Without it, dispatch the same stages as `atlas:*` agents (one atlas:explorer for the graph, one reviewer per dimension, one atlas:verifier per finding, all independent jobs in one message). The shape is a pipeline from graph through per-dimension review through per-finding verify, with verification starting as each dimension completes - no barrier between dimensions.
 
 The synthesis step (Phase 4), the seven dimensions, severity assignment, and the docs gate are documented in `references/synthesis-framework.md`. Read it when running Phase 4 or when a report comes out unbalanced across dimensions.
 
 ### Phase 1 - Graph and docs baseline (sequential, orchestrator-gated)
 
-The orchestrator first discovers the codebase roots dynamically - a discovery pass (an
-`atlas:explorer` over the tree, plus graphify's `detect()` when graphify is available, for a minimal-context read of where
-the real packages are), not a static or config-supplied list. A single-package repo resolves to
-one root; this monorepo resolves to one root per MCP server / node lib / plugin. If the `graphify`
-skill is available in this session, the orchestrator runs it **scoped per discovered root** (with
-`GRAPHIFY_NONINTERACTIVE=1` set so a root that still trips the size gate auto-scopes instead of
-blocking), writing a `graphify-out/` under each root. If it is not available, the orchestrator
-builds the hot-spot list without it from git churn
-(`git log --since=180.days --format= --name-only -- <root> | sort | uniq -c | sort -rn | head -40`,
-run once per discovered root), file size, and fan-in. N = 20 hot spots per root (fewer if the root
-is small); size = `wc -l` on each candidate file; rank by churn count, then fan-in, then size.
-Fan-in: use lean-ctx `ctx_callgraph` call edges into the top churn files (native LSP find-references
-where a language server is wired, for symbol-level fan-in); fallow `get_hot_paths` stays JS/TS only (when the
-fallow MCP is present). Record the top-N as
-file:line in graph-summary.md, and runs `build_hub.py` with no graph.json (node_id null,
-file-granular hub). A missing graphify does not stop the audit; this fallback replaces it. It merges each root's hot-spot nodes into a single top-N list and reads docs/ for
-the intended-behavior baseline. This phase completes before any dimension fans out. The orchestrator
-records the merged top-N hot spot nodes (file:line) and the docs baseline to disk before dispatching
-Phase 2.
+Discover the codebase roots dynamically (an `atlas:explorer` pass, plus graphify `detect()` when available), one root per package. Run graphify scoped per root (`GRAPHIFY_NONINTERACTIVE=1`) when the skill exists; otherwise build the hot-spot list from git churn, size and fan-in (top 20 per root, ranked churn, then fan-in, then size) and run `build_hub.py` with no graph.json. A missing graphify does not stop the audit. Merge the roots into one top-N list of file:line hot spots, read docs/ for the intended-behavior baseline, and record both to disk before Phase 2. Full procedure and commands: `references/phase1-baseline.md`.
 
 ### Phase 2 - Dimension review (pipeline)
 

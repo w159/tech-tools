@@ -425,6 +425,24 @@ def _claude(requested, why, model, extra=None):
     }
 
 
+def choose_ollama_model(role, model, provider, e) -> tuple:
+    """(model, source, ignored_claude_name): the Ollama model resolve launches. `doctor` calls this too, so it
+    health-checks the model resolve would use and not a different one."""
+    ignored = None
+    explicit = (model or "").strip() if provider == "ollama" else ""
+    if explicit and is_claude_model(explicit):
+        ignored = explicit
+        explicit = ""
+    if explicit:
+        chosen, source = explicit, "explicit"
+    else:
+        chosen = model_for_role(role, e)
+        source = "role_models" if role_models(e).get(role or "") else "default_env"
+    if chosen is not None and not MODEL_RE.match(chosen):
+        chosen = None
+    return chosen, source, ignored
+
+
 def resolve(role=None, model=None, provider=None, env=None) -> dict:
     """{provider, model, env, unset, fallback, requested, model_source, url?}.
 
@@ -444,18 +462,7 @@ def resolve(role=None, model=None, provider=None, env=None) -> dict:
     claude_model = None if provider == "ollama" else model
     if req == "auto" and not auto_eligible(role, e):
         return _claude("auto", None, claude_model)
-    chosen, source, ignored = None, None, None
-    explicit = (model or "").strip() if provider == "ollama" else ""
-    if explicit and is_claude_model(explicit):
-        ignored = explicit
-        explicit = ""
-    if explicit:
-        chosen, source = explicit, "explicit"
-    else:
-        chosen = model_for_role(role, e)
-        source = "role_models" if role_models(e).get(role or "") else "default_env"
-    if chosen is not None and not MODEL_RE.match(chosen):
-        chosen = None
+    chosen, source, ignored = choose_ollama_model(role, model, provider, e)
     extra = {"model_source": source if chosen else None, **({"ignored_model": ignored} if ignored else {})}
 
     def fall(reason: str) -> dict:
@@ -529,6 +536,7 @@ def stream_failed(line: str, state: dict) -> bool:
     state["kind"] set: ATLAS_OLLAMA_RETRY_LIMIT api_retry events (the CLI keeps retrying and never exits), or a
     result that is a 5xx / model-not-found error. `state` starts as {"kind": None, "retries": 0}."""
     if '"api_retry"' not in line and '"is_error"' not in line:
+        state["retries"] = 0  # the endpoint answered: isolated retries must not add up across a run
         return False
     try:
         ev = json.loads(line)
@@ -536,6 +544,8 @@ def stream_failed(line: str, state: dict) -> bool:
         return False
     kind = runtime_error_kind(ev)
     if kind is None:
+        if ev.get("subtype") != "api_retry":
+            state["retries"] = 0
         return False
     if ev.get("type") == "system":
         state["retries"] = state.get("retries", 0) + 1
@@ -1046,11 +1056,13 @@ def _cmd(args) -> int:
         print(json.dumps(show))
         return 0
     url = ollama_url()
-    m = model_for_role(args.role) or getattr(args, "model", None)
+    m = choose_ollama_model(
+        args.role, getattr(args, "model", None), getattr(args, "provider", None), os.environ
+    )[0]
     h = (
         health(url, m, use_cache=False)
         if m
-        and (is_loopback(url) or os.environ.get("ATLAS_OLLAMA_ALLOW_REMOTE") == "1")
+        and (is_loopback(url) or (os.environ.get("ATLAS_OLLAMA_ALLOW_REMOTE") or "").strip() == "1")
         else None
     )
     print(
@@ -1067,7 +1079,7 @@ def _cmd(args) -> int:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("doctor", "resolve"):
         sp = sub.add_parser(name)

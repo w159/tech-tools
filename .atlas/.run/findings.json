@@ -16663,5 +16663,407 @@
     "verified_at": "2026-12-03T02:18:12+00:00",
     "verified_by": "atlas:verifier",
     "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-d1084f-1796643745",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd plugins/atlas && bun test mod/view/hud mod/view/band mod/host 2>&1 | tail -3`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_114225_gate-rerun_d1084f.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-07T11:42:25+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "AUD-2026-12-07-b1-telemetry",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 1 telemetry fixes (A-001..A-007, A-041..A-043, A-048)",
+    "evidence": [
+      "merged tree 433a8648: pytest 11 suites 2025 passed 3 skipped; bun test mod/view/hud mod/view/band mod/host 0 fail 1778 tests"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T11:47:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-worker-reports",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Worker full reports saved, wait judges STATUS",
+    "evidence": [
+      "merged tree 433a8648: pytest 11 suites 2025 passed 3 skipped; bun test mod/view/hud mod/view/band mod/host 0 fail 1778 tests"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T11:47:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-quiet-lead",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Quiet lead: one consolidated reply, filtered board injection, routing note once",
+    "evidence": [
+      "merged tree 433a8648: pytest 11 suites 2025 passed 3 skipped; bun test mod/view/hud mod/view/band mod/host 0 fail 1778 tests"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T11:47:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-mod-clearing",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Mod rows clear by render clock; composeFixed honors health card; session reset",
+    "evidence": [
+      "merged tree 433a8648: pytest 11 suites 2025 passed 3 skipped; bun test mod/view/hud mod/view/band mod/host 0 fail 1778 tests"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T11:47:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-test-isolation",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "test_atlas_doctor tearDownModule restored; HOME leak fixed",
+    "evidence": [
+      "merged tree 433a8648: pytest 11 suites 2025 passed 3 skipped; bun test mod/view/hud mod/view/band mod/host 0 fail 1778 tests"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T11:47:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-b4-boot-hooks-knobs",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 4: boot context fit, detached dashboard, hook wiring, knob_off, dashboard-to-lead question kind",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_batch4-tests.txt: 418 passed, 3 skipped"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py plugins/atlas/hooks/test_session_boot_core.py plugins/atlas/hooks/test_worker_report_gate.py plugins/atlas/hooks/test_ingest_session.py plugins/atlas/hooks/test_prompt_decision.py plugins/atlas/hooks/test_todo_capture.py plugins/atlas/hooks/test_event_dispatch.py plugins/atlas/scripts/test_atlas_env.py plugins/atlas/scripts/test_atlas_dash_colony.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T12:35:16+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-d1084f-1796646965",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py plugins/atlas/hooks/test_session_boot_core.py plugins/atlas/hooks/test_worker_report_gate.py plugins/atlas/hooks/test_ingest_session.py plugins/atlas/hooks/test_prompt_decision.py plugins/atlas/hooks/test_todo_capture.py plugins/atlas/hooks/test_event_dispatch.py plugins/atlas/scripts/test_atlas_env.py plugins/atlas/scripts/test_atlas_dash_colony.py 2>&1 | tail -2`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_123605_gate-rerun_d1084f.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-07T12:36:05+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "AUD-2026-12-07-b2-stop-gate",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 2: Stop gate (q) scope, verifier record, concessions, letters j/h/w/m, rerun cwd, SHELL_TOOLS, ledger lock",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_batches1-4-full-suite.txt: full 10481 passed, 11 failed (4 baseline, 7 fixed and re-run 428 passed); bun mod+omp 4883 pass, 1 baseline-of-other-session fail"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks plugins/atlas/scripts",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T12:56:33+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-b3-tripwire-hooks",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 3: tripwire one threshold, no explorer burst slot, atomic state, prompt scope kept, event deny short-circuit, fallow gate fail-open and cache",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_batches1-4-full-suite.txt: full 10481 passed, 11 failed (4 baseline, 7 fixed and re-run 428 passed); bun mod+omp 4883 pass, 1 baseline-of-other-session fail"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks plugins/atlas/scripts",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T12:56:33+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-b5-omp",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 5 omp: timers only while running, snapshot paint, advisory recall gate, hook cache, PostToolUse on errors, block cap knob, mtime caches, batched hashing",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_batch5-omp.txt: 886 pass, 0 fail"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test omp",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T13:03:02+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-b6-mux-git",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 6: run-worker budget, signal and killpg, git wrapper with timeout, late-commit keep, waiter start time, token sweep, secret-free snapshot, reap plan; atlas_git timeout rc 124 and one protected lookup; py3.9 parse",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_batch6-mux-git.txt: 859 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_mux*.py plugins/atlas/scripts/test_atlas_git*.py plugins/atlas/scripts/test_atlas_crew*.py plugins/atlas/hooks/test_git_guard*.py plugins/atlas/hooks/test_atlas_contract.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T13:18:55+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-b7-board-irc-provider",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 7: registry fail-closed, atomic join, probes outside locks, tri-state pane_live, safe rsync, irc latest-event and token, provider loopback and start-time kill",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_batch7.txt: 2137 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_{todo,channels,herdr,irc,ollama,provider,warm_lead,colony,dash,crew,mux}*.py plugins/atlas/hooks/test_crew_worker*.py plugins/atlas/hooks/test_atlas_contract.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T13:33:15+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-b8-style-herdr",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 8 style/contract/skills and herdr removal",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_b8-herdr-full-suite.txt: 10208 passed, 7 failed (4 predate branch; 2 fixed in b10d; 1 order-dependent token test passes alone); bun omp 885/0; dashboard JS 1408/0; contract 138 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks plugins/atlas/scripts; cd plugins/atlas && bun test omp",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T15:41:32+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-07-b9-mod",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 9 mod: HUD linger repaint and memo, dead panel/view code removed, data/host caches bounded and atomic writes",
+    "evidence": [
+      "cd plugins/atlas && bun test mod omp: 4832 pass, 1 fail (sidebar golden, other session's uncommitted work)"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod omp",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T15:41:33+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-d1084f-1796658758",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_155238_gate-rerun_d1084f.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-07T15:52:38+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "AUD-2026-12-07-b10-doctor-selffix-removals",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch 10: doctor fixes, typesafe and curator removed, selffix sandbox-exec, memory read guard, security cache",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_final-full-suite.txt (10090 passed; 4 branch failures then fixed) + .atlas/evidence/2026-12-07_b10-final.txt; bun mod omp 4832/1 (sidebar golden, other session); dashboard JS 1408/0"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_selffix*.py plugins/atlas/hooks/test_fallow_gate.py plugins/atlas/hooks/test_session_boot_core.py plugins/atlas/hooks/test_atlas_contract.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T16:38:55+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-d1084f-1796667472",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-07_181752_gate-rerun_d1084f.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-07T18:17:52+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "AUD-2026-12-07-fallow-introduced",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Branch fallow-introduced findings cut from 17 to 1 (dead exports, function splits, shared atoms)",
+    "evidence": [
+      "fallow audit --base 4f82df8e: introduced 52 -> 36 (branch 17 -> 1, other session 35); bun mod omp 4832/1 (sidebar golden); contract 138 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod omp",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-07T19:14:17+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "AUD-2026-12-08-taste-setup-doctor",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "HIGH",
+    "title": "atlas-taste Stop hook path (CLAUDE_SKILL_DIR empty in hooks), oklch colors, gate rounds; setup plugin-health/gitignore output; doctor flag docs and ledger rounding",
+    "evidence": [
+      "claude -p probe: skill=[] plugin=[path] in skill Stop hook",
+      "test_skill_frontmatter_hooks_do_not_use_skill_dir failed before, passes after",
+      "suites 438 passed (was 433); contract 139 passed (was 138)"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py plugins/atlas/skills/atlas-taste/scripts plugins/atlas/skills/atlas-setup/scripts",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T13:19:07+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-f6b13c-1796736969",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/armada/tests 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-08_133609_gate-rerun_f6b13c.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-08T13:36:09+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "AUD-2026-12-08-release-blockers",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "HIGH",
+    "title": "Branch ship blockers fixed: mod atoms imported (live load FAIL->PASS), stale armada bundles, herdr gate leftovers, cipp client-id test, programmer __version__",
+    "evidence": [
+      "atlas_mod_gate.py --live --require-live: PASS 4/0",
+      "bun test mod omp: 4835 pass 0 fail",
+      "armada tests 47 passed",
+      "test_connectors_wiring 11 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 plugins/atlas/scripts/atlas_mod_gate.py --live --require-live",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T13:45:16+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-f6b13c-1796737527",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/armada/tests 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-08_134527_gate-rerun_f6b13c.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-08T13:45:27+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "gate-rerun-f6b13c-1796739913",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/armada/tests 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-08_142513_gate-rerun_f6b13c.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-08T14:25:13+00:00",
+    "verified_by": "completion-gate"
   }
 ]

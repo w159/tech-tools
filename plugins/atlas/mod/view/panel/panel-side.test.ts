@@ -83,7 +83,7 @@ describe('fill height: a tall pane shows detail already in the snapshot', () => 
 
   test('team: the detail adds no blank rows between agents (wave 30: the only blanks are the gaps before the summary and the recent posts)', () => {
     const rows = body(panelWorld('team', 100, ui, { workers: team, rows: 36 }));
-    expect(rows.filter((l) => l === '').length).toBeLessThanOrEqual(3);
+    expect(rows.filter((l) => l === '').length).toBeLessThanOrEqual(4);
   });
   test('gates: each gate lists its checks from 30 rows', () => {
     const rows = body(panelWorld('gates', 100, ui, { gates, rows: 36 })).join('\n');

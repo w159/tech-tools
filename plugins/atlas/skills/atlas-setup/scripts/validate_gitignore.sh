@@ -28,6 +28,11 @@
 
 set -euo pipefail
 
+if [[ $# -eq 1 && ( "$1" == "-h" || "$1" == "--help" ) ]]; then
+  echo "usage: $0 <gitignore-path>"
+  exit 0
+fi
+
 if [[ $# -ne 1 ]]; then
   echo "FAIL: usage: $0 <gitignore-path>" >&2
   exit 1
@@ -45,7 +50,8 @@ fi
 if perl -CSD -ne 'exit 1 if /[\x{2013}\x{2014}\x{2018}\x{2019}\x{201C}\x{201D}\x{2026}]/' "$target"; then
   : # no banned chars (perl exits 0 when the line condition is never met)
 else
-  echo "FAIL: banned Unicode (em/en dash, curly quotes, or ellipsis) present" >&2
+  bad_lines=$(perl -CSD -ne 'print "$.," if /[\x{2013}\x{2014}\x{2018}\x{2019}\x{201C}\x{201D}\x{2026}]/' "$target")
+  echo "FAIL: banned Unicode (em/en dash, curly quotes, or ellipsis) present on line(s): ${bad_lines%,}" >&2
   exit 1
 fi
 

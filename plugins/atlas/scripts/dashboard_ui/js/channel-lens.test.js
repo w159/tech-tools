@@ -31,7 +31,7 @@ test("plain channel message: paths stay text, only the pane id is a link", () =>
   expect(tags(plain, "a").length).toBe(1);
   expect(tags(plain, "button").length).toBe(0);
   const rich = ChannelMessage({ ts: 1, from: "lead", to: "all", body: MSG, onPane: () => {}, root: "/x" });
-  expect(tags(rich, "button").length).toBeGreaterThan(0); // the Fleet inspector keeps linkified paths
+  expect(tags(rich, "button").length).toBe(0); // rich messages show paths as text too
 });
 
 test("plain channel message: delivery glyph only for refused/undeliverable, with title text", () => {

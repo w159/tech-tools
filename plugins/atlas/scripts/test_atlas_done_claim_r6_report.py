@@ -6,6 +6,7 @@ import os
 import sys
 import types
 import unittest
+from typing import TypeVar
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -13,24 +14,31 @@ sys.path.insert(0, HERE)
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 import atlas_done_claim_r6_report as R  # noqa: E402
 
+_T = TypeVar("_T")
+
+
+def need(x: _T | None) -> _T:
+    assert x is not None
+    return x
+
 
 class WilsonTest(unittest.TestCase):
     def test_zero_of_73_upper_is_005(self):
-        self.assertAlmostEqual(R.wilson(0, 73)[1], 0.05, places=3)
-        self.assertAlmostEqual(R.zero_upper(73), 0.05, places=3)
+        self.assertAlmostEqual(need(R.wilson(0, 73))[1], 0.05, places=3)
+        self.assertAlmostEqual(need(R.zero_upper(73)), 0.05, places=3)
 
     def test_reference_points_of_the_prereg(self):
-        self.assertAlmostEqual(R.zero_upper(50), 0.0714, places=3)
+        self.assertAlmostEqual(need(R.zero_upper(50)), 0.0714, places=3)
         # the prereg prints 0.1129 for n = 30; 3.8416 / 33.8416 is 0.1135 (the prereg figure is an arithmetic slip)
-        self.assertAlmostEqual(R.zero_upper(30), 0.1135, places=4)
+        self.assertAlmostEqual(need(R.zero_upper(30)), 0.1135, places=4)
 
     def test_empty_is_none(self):
         self.assertIsNone(R.wilson(0, 0))
         self.assertIsNone(R.zero_upper(0))
 
     def test_nine_of_nine_lower_is_0701(self):
-        self.assertAlmostEqual(R.wilson(9, 9)[0], 0.701, places=3)
-        self.assertAlmostEqual(R.wilson(8, 8)[0], 0.676, places=3)
+        self.assertAlmostEqual(need(R.wilson(9, 9))[0], 0.701, places=3)
+        self.assertAlmostEqual(need(R.wilson(8, 8))[0], 0.676, places=3)
 
 
 class KappaTest(unittest.TestCase):
@@ -70,18 +78,18 @@ class ConditionsTest(unittest.TestCase):
     def test_first_failing_is_in_prereg_order(self):
         # precision fine, group bound fine, only 2 nonseeded TP and 5 rows: condition 3 is reported first
         c = R.conditions(self.stat(tp=5, groups=5, groups_ok=5, nonseeded_tp=2), 25, 25, self.TH)
-        self.assertEqual(R.first_failing(c)["n"], 2)  # Wilson 5/5 lower = 0.566 < 0.70 fails before cond 3
+        self.assertEqual(need(R.first_failing(c))["n"], 2)  # Wilson 5/5 lower = 0.566 < 0.70 fails before cond 3
         c = R.conditions(self.stat(nonseeded_tp=2), 25, 25, self.TH)
-        self.assertEqual(R.first_failing(c)["n"], 3)
+        self.assertEqual(need(R.first_failing(c))["n"], 3)
 
     def test_no_emissions_fails_precision(self):
         c = R.conditions(self.stat(tp=0, fp=0, groups=0, groups_ok=0, nonseeded_tp=0), 0, 25, self.TH)
-        self.assertEqual(R.first_failing(c)["n"], 1)
+        self.assertEqual(need(R.first_failing(c))["n"], 1)
         self.assertIsNone(c[0]["value"])
 
     def test_real_fp_and_cv(self):
-        self.assertEqual(R.first_failing(R.conditions(self.stat(real_fp=1), 25, 25, self.TH))["n"], 4)
-        self.assertEqual(R.first_failing(R.conditions(self.stat(), 19, 25, self.TH))["n"], 6)
+        self.assertEqual(need(R.first_failing(R.conditions(self.stat(real_fp=1), 25, 25, self.TH)))["n"], 4)
+        self.assertEqual(need(R.first_failing(R.conditions(self.stat(), 19, 25, self.TH)))["n"], 6)
 
 
 class FakeMod:

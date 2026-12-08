@@ -73,7 +73,7 @@ def _alarm(_sig, _frm):
     raise ProbeTimeout()
 
 
-def run_probe(name, fn, declared, ctx, repeat, budget=150):
+def run_probe(name, fn, declared, ctx, repeat, budget: float = 150):
     """Run one probe `repeat` times, each capped at `budget` seconds (SIGALRM; subprocess.run
     kills its child on the raise). Deterministic metrics must agree across repeats or
     they are reported `unstable` with the observed values; timing metrics keep the median

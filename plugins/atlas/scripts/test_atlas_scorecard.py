@@ -272,9 +272,9 @@ class CoreTests(unittest.TestCase):
         import os
 
         old = {
-            k: os.environ.get(k) for k in ("ATLAS_FAKE_LEAK", "HERDR_PANE_ID", "TMUX")
+            k: os.environ.get(k) for k in ("ATLAS_FAKE_LEAK", "CFG_PANE_ID", "TMUX")
         }
-        os.environ.update(ATLAS_FAKE_LEAK="1", HERDR_PANE_ID="w:p1", TMUX="/tmp/x,1,0")
+        os.environ.update(ATLAS_FAKE_LEAK="1", CFG_PANE_ID="w:p1", TMUX="/tmp/x,1,0")
         self.addCleanup(
             lambda: [
                 os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
@@ -284,7 +284,7 @@ class CoreTests(unittest.TestCase):
         ctx = core.Ctx(ROOT, quick=True)
         self.addCleanup(ctx.close)
         env, atlas, home = core.iso_env(ctx, "t")
-        for k in ("ATLAS_FAKE_LEAK", "HERDR_PANE_ID", "TMUX"):
+        for k in ("ATLAS_FAKE_LEAK", "CFG_PANE_ID", "TMUX"):
             self.assertNotIn(k, env)
         for k in (
             "ATLAS_HOME",
@@ -482,7 +482,6 @@ class RegistryTests(unittest.TestCase):
             "connector_boot",
             "connector_configured_truth",
             "dashboard_api",
-            "herd",
             "doctor",
             "mcp_drift",
             "lint",

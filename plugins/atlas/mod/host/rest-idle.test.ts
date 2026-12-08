@@ -84,7 +84,7 @@ describe('rest gate', () => {
 		watch(e.$);
 		armTick(e.$, async () => undefined, TICK_MS);
 		await e.advance(IDLE_AFTER_MS + 5_000); // the quiet window passes, then the poll decides
-		expect(e.live()).toBe(0); // the poll, herdr, mux, gates and slow-tick timers are all cancelled
+		expect(e.live()).toBe(0); // the poll, mux, gates and slow-tick timers are all cancelled
 		const before = { ...e.n };
 		await e.advance(600_000, 500);
 		expect(e.n.fires - before.fires).toBe(0);

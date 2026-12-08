@@ -16,11 +16,25 @@
  * new schema feature can never silently drop validation.
  */
 
-import type { z as ZodNamespace, ZodType } from "zod";
+// Structural subset of zod's API this mapper uses. Declared here rather than
+// imported: _shared has no node_modules, and callers pass their own `z`.
+interface ZodSchema {
+  readonly description?: string;
+  describe(description: string): ZodSchema;
+  optional(): ZodSchema;
+}
 
-// Type-only: each consumer's tsconfig maps "zod" to its own node_modules.
-type Zod = typeof ZodNamespace;
-type ZodSchema = ZodType;
+interface Zod {
+  string(): ZodSchema;
+  number(): ZodSchema & { int(): ZodSchema };
+  boolean(): ZodSchema;
+  unknown(): ZodSchema;
+  enum(values: [string, ...string[]]): ZodSchema;
+  literal(value: string | number | boolean): ZodSchema;
+  union(options: readonly unknown[]): ZodSchema;
+  array(item: unknown): ZodSchema;
+  record(key: unknown, value: unknown): ZodSchema;
+}
 
 interface JsonProp {
   type?: string;
