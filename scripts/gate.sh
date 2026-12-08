@@ -182,6 +182,9 @@ tsc_imports() {
   fi
 }
 
+# Every mcp_servers/*-mcp must typecheck clean (plain tsc, so a deleted lib .d.ts fails).
+mcp_tsc() { scripts/mcp_typecheck.sh; }
+
 mod_gate() { need bun && need claude && python3 "$ATLAS/scripts/atlas_mod_gate.py" --live --require-live; }
 
 attribution() {
@@ -251,6 +254,7 @@ fi
 if [ "$mode" = push ]; then
   # longest first so they overlap with everything else
   bg tsc-relative-imports tsc_imports
+  bg mcp-tsc mcp_tsc
   bg atlas-py-fast py_all_fast
   bg bun-omp bun_fast omp
   bg bun-mod bun_fast mod
@@ -273,6 +277,7 @@ step root-pytest root_pytest
 step telemetry-node node_test
 step bun-omp-mod bun_test omp mod
 step tsc-relative-imports tsc_imports
+step mcp-tsc mcp_tsc
 step bun-scripts bun_test ./scripts
 step leftover-pytest leftover_pytest
 step atlas-py atlas_run

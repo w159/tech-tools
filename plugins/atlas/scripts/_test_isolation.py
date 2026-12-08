@@ -94,6 +94,17 @@ os.environ["ATLAS_SELFFIX"] = "0"
 # checkout must never clean the real repo's branches and worktrees.
 os.environ["ATLAS_GIT_AUTOCLEAN"] = "off"
 os.environ["ATLAS_DASHBOARD_PORT"] = "17969"
+# Git fixtures must not see the developer's global/system git config: a global core.hooksPath runs hooks inside
+# fixture repos, and signing, templates or init.defaultBranch change commit behaviour. An empty global config,
+# no system config and a fixed identity make every git a test (or child process) runs behave the same everywhere.
+_EMPTY_GITCONFIG = os.path.join(ROOT, "empty-gitconfig")
+open(_EMPTY_GITCONFIG, "a").close()
+os.environ["GIT_CONFIG_GLOBAL"] = _EMPTY_GITCONFIG
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+os.environ["GIT_TERMINAL_PROMPT"] = "0"
+for _role in ("AUTHOR", "COMMITTER"):
+    os.environ[f"GIT_{_role}_NAME"] = "fixture"
+    os.environ[f"GIT_{_role}_EMAIL"] = "fixture@localhost"
 
 # The values this helper set, so tests can assert against them even if another test
 # mutates the live environment.

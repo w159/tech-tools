@@ -27,20 +27,20 @@
 #
 # Project notes:
 #   - TypeScript/Node.js monorepo with three top-level domains:
-#       mcp_node/    — 6 SDK client libraries (node-auvik, node-ninjaone, etc.)
-#       mcp_servers/ — 9 MCP server packages (auvik-mcp, cipp-mcp, etc.)
-#       plugins/     — 12 domain-cluster Claude plugin definitions (marketplace)
-#   - *.mcpb bundle files are NOT tracked — GitHub's 100 MB hard limit blocks pushes
+#       mcp_node/    - 6 SDK client libraries (node-auvik, node-ninjaone, etc.)
+#       mcp_servers/ - 9 MCP server packages (auvik-mcp, cipp-mcp, etc.)
+#       plugins/     - 12 domain-cluster Claude plugin definitions (marketplace)
+#   - *.mcpb bundle files are NOT tracked - GitHub's 100 MB hard limit blocks pushes
 #     once bundled node_modules grow past it. Bundles are published as GitHub Release
 #     artifacts; rebuild locally with `npm run pack:mcpb` inside each server dir.
-#   - .env files exist in some mcp_servers/* subdirs — ALL are ignored by default
+#   - .env files exist in some mcp_servers/* subdirs - ALL are ignored by default
 #   - .env.example / .env.template are intentionally tracked as safe templates
 #   - .claude/ dirs contain Claude Desktop config that may hold session tokens
 # ============================================================================
 
 
 # ============================================================================
-# SECTION 2 — Deny everything (deny by default; all later sections refine this)
+# SECTION 2 - Deny everything (deny by default; all later sections refine this)
 # ============================================================================
 
 *
@@ -52,8 +52,8 @@
 
 
 # ============================================================================
-# SECTION 3 — Global sensitive-file protection
-# (these patterns are explicit even though * already denies them — belt and
+# SECTION 3 - Global sensitive-file protection
+# (these patterns are explicit even though * already denies them - belt and
 #  suspenders so the intent survives partial edits of this file)
 # ============================================================================
 
@@ -130,7 +130,7 @@ firebase-adminsdk*.json
 
 
 # ============================================================================
-# SECTION 4 — Allowlisted project content
+# SECTION 4 - Allowlisted project content
 # (every entry here is intentional; add new tracked paths here, not elsewhere)
 # ============================================================================
 
@@ -166,6 +166,7 @@ firebase-adminsdk*.json
 !scripts/replay_friction.py
 !scripts/gen_codex_hooks.py
 !scripts/rebuild_armada_bundles.mjs
+!scripts/mcp_typecheck.sh
 
 # ---- Atlas telemetry (receiver, allowed keys, published reports) ----
 !telemetry/
@@ -191,14 +192,14 @@ telemetry/server/.vercel/
 !.githooks/
 !.githooks/**
 
-# ---- mcp_node — TypeScript SDK client libraries ----
+# ---- mcp_node - TypeScript SDK client libraries ----
 # Covers: node-auvik, node-ninjaone, node-paylocity,
 #         node-spanning, node-threatlocker, node-vanta
 # Section 5 strips dist/, node_modules/, coverage/, .env* from within.
 !mcp_node/
 !mcp_node/**
 
-# ---- mcp_servers — MCP server packages ----
+# ---- mcp_servers - MCP server packages ----
 # Covers: auvik-mcp, cipp-mcp, connectwise-manage-mcp,
 #         kaseya-spanning-backup-mcp, knowbe4-mcp, ninjaone-mcp,
 #         paylocity-mcp, threatlocker-mcp, vanta-mcp, _shared/
@@ -206,7 +207,7 @@ telemetry/server/.vercel/
 !mcp_servers/
 !mcp_servers/**
 
-# ---- plugins — Claude plugin definitions ----
+# ---- plugins - Claude plugin definitions ----
 # 12 domain clusters: atlas, it-operations, security-compliance, microsoft-365,
 #   hr-payroll, finance, engineering, design, data, customer-support,
 #   product-management, productivity.
@@ -216,13 +217,13 @@ telemetry/server/.vercel/
 !plugins/
 !plugins/**
 
-# ---- .claude-plugin — root Claude Code marketplace manifest ----
+# ---- .claude-plugin - root Claude Code marketplace manifest ----
 # Note: /.* and /.*/ in SECTION 2 block root-level dotdirs; we must re-allow this one.
 !.claude-plugin/
 !.claude-plugin/**
 
 
-# ---- docs — PROJECT SSOT (everything under docs/ is documentation, not junk) ----
+# ---- docs - PROJECT SSOT (everything under docs/ is documentation, not junk) ----
 # docs/ is the single source of truth for this marketplace and its plugins.
 # Track the entire tree. Do not treat docs content as disposable cache or
 # "reference clones to strip." Agents must never delete docs/ paths.
@@ -265,8 +266,8 @@ telemetry/server/.vercel/
 
 
 # ============================================================================
-# SECTION 5 — Re-exclude generated, local, and machine-specific artifacts
-# MUST physically appear after all allowlist (!) rules — later rules win.
+# SECTION 5 - Re-exclude generated, local, and machine-specific artifacts
+# MUST physically appear after all allowlist (!) rules - later rules win.
 # ============================================================================
 
 # ---- Node / TypeScript build outputs ----
@@ -320,7 +321,7 @@ improvements/**
 
 # ---- Nested .atlas runtime wrongly created under plugin source ----
 # Root .atlas/ is dogfood state for this marketplace checkout. .atlas/ must NOT
-# appear inside plugins/atlas/ (or other plugin trees) — that is install-style
+# appear inside plugins/atlas/ (or other plugin trees) - that is install-style
 # contamination of product source.
 plugins/**/.atlas/
 plugins/**/.atlas/**
@@ -349,7 +350,7 @@ plugins/**/.atlas/**
 !plugins/armada/mcp/**
 
 # ---- Generated knowledge-graph output (graphify skill) ----
-# These cache files embed absolute /Users/<name>/... paths — never commit them.
+# These cache files embed absolute /Users/<name>/... paths - never commit them.
 **/graphify-out/
 **/graphify-out/**
 

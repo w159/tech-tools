@@ -21,6 +21,7 @@ Stdlib only. Callers in hooks MUST wrap usage in try/except and fail open.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -255,12 +256,27 @@ class LockTimeout(OSError):
     """`_file_lock(timeout=...)` could not take the lock in time."""
 
 
+def _lock_path(path: Path) -> Path:
+    """Lock file for `path`. A file in a durable `.atlas/` dir (memory/, ...) is committed with the
+    project, so its lock goes to the ephemeral `.atlas/.run/locks/` instead, named from the resolved
+    path so every writer of one file takes the same lock. Anything else keeps `<file>.lock` beside it."""
+    real = Path(os.path.realpath(path))
+    parts = real.parts
+    for i in range(len(parts) - 2, -1, -1):
+        if parts[i] == ".atlas":
+            if parts[i + 1] == ".run":
+                break
+            digest = hashlib.sha256(str(real).encode("utf-8")).hexdigest()[:12]
+            return Path(*parts[: i + 1]) / ".run" / "locks" / f"{real.name}.{digest}.lock"
+    return path.with_suffix(path.suffix + ".lock")
+
+
 @contextmanager
 def _file_lock(path: Path, timeout: Optional[float] = None):
     """Exclusive file lock for read-modify-write safety. `timeout=None` blocks
     until acquired (the default, unchanged); a number of seconds polls a
     non-blocking flock and raises LockTimeout when it runs out (POSIX only)."""
-    lock_path = path.with_suffix(path.suffix + ".lock")
+    lock_path = _lock_path(path)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
 
     if fcntl is None and msvcrt is None:

@@ -1,0 +1,25 @@
+# 2026-12-08 universal fixes: evidence (lead, no-tty session, normal git config)
+## bash scripts/gate.sh full
+versions                        0s
+prompt-lessons                  0s
+attribution                     0s
+root-pytest                    13s
+telemetry-node                  0s
+bun-omp-mod                    52s
+tsc-relative-imports           18s
+mcp-tsc                         8s
+bun-scripts                    12s
+leftover-pytest                 3s
+atlas-py                      168s
+mod-gate-live                   1s
+total 275s
+## scripts/mcp_typecheck.sh
+rc=0
+## fallow audit
+pass {'dead_code_introduced': 0, 'complexity_introduced': 0, 'duplication_introduced': 0, 'styling_introduced': 0}
+## validate_gitignore
+OK: zero-trust .gitignore structure and allowlist behavior are valid.
+## LiveTmuxWorkerTests (no controlling tty)
+3 passed in 45.77s
+## check_versions
+version check: ok

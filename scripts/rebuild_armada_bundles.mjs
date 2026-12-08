@@ -169,9 +169,12 @@ for (const { svc, pkgDir, cfg } of wanted) {
   console.log(`== ${svc} (${relative(ROOT, pkgDir)})`);
   // Local mcp_node libs first: install from their lockfile, build ESM+CJS with the pinned tsup.
   // --no-dts: type declarations never reach the bundle, and the toolchain has no typescript.
+  // --no-clean: each lib's tsup.config.ts sets clean:true, which would wipe the dist/*.d.ts that the
+  // servers' own `tsc` typecheck reads from the same in-place dist. The .js/.cjs files are overwritten
+  // either way, so the bundles stay byte-identical.
   for (const { name, dir } of localLibs(pkgDir)) {
     run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], dir, `npm ci (${name})`);
-    run(process.execPath, [tsupCli, '--no-dts', '--silent'], dir, `tsup (${name})`);
+    run(process.execPath, [tsupCli, '--no-dts', '--no-clean', '--silent'], dir, `tsup (${name})`);
   }
   run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], pkgDir, `npm ci (${svc})`);
   const outDir = join(opts.out, svc);

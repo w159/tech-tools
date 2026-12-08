@@ -25,7 +25,7 @@ Write the .gitignore file with no prose inside it other than its comments. The r
 
 The file must:
 - Open with a comment block stating the philosophy: deny everything by default, then allowlist intentionally. Each un-ignored path is there on purpose.
-- Start with `*` to ignore all, then re-include the directories and files that should be tracked using `!` rules. Walk down each tracked tree explicitly: every `!path/` is paired with a `!path/**`. A bare `!path/` without `!path/**` does not work, since git will not recurse into an ignored parent.
+- Start with `*` to ignore all, then re-include the directories and files that should be tracked using `!` rules. Walk down each tracked tree explicitly: every `!path/` is followed by `!path/**` (track everything) or by specific `!path/<child>` entries (track only those). A bare `!path/` with nothing re-included under it tracks nothing.
 - Carry an inline comment on each allow or deny rule explaining why it exists.
 - Cover the named stack's build output, dependency directories, caches, OS cruft, and editor files.
 - Re-exclude secrets and env files AFTER the allowlist so a later broad include cannot leak them. Re-include only the safe templates (for example `!.env.example`).
@@ -37,7 +37,7 @@ Do not invent ignore rules for tools that are not in the named stack.
 
 VERIFY before reporting:
 - Confirm the deny-all `*` precedes every `!` allow rule.
-- Confirm every `!path/` has a paired `!path/**`.
+- Confirm every `!path/` has `!path/**` or at least one `!path/<child>` under it.
 - Confirm secret and env rules sit AFTER the allowlist, so `git check-ignore -v .env` would report the file as ignored.
 - Confirm no existing tracked file the user intends to keep would now be ignored: spot-check the allowlist against the named stack's source layout.
 - Confirm the `docs-ssot.md` allowlist outcomes hold: `git check-ignore -q docs/CHANGELOG.md` and `git check-ignore -q .atlas/evidence/.gitkeep` both exit 1 (NOT ignored); `git check-ignore -q .atlas/.run/STATE.md` exits 0 (ignored); `git check-ignore -q .atlas/.run/findings.json` exits 1 (NOT ignored). Note `git check-ignore -v` alone is not reliable for this: it can print a matched negation pattern while still exiting 0, so check the plain/`-q` exit code, not just the printed pattern.

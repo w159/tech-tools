@@ -284,5 +284,28 @@ class CliTargetTest(Base):
         self.assertNotEqual(am.usage("memory"), am.usage("project"))
 
 
+class LockPlacementTest(unittest.TestCase):
+    def test_locks_under_durable_atlas_dirs_land_in_run_locks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(os.path.realpath(tmp))
+            data = root / ".atlas" / "memory" / "lessons.json"
+            data.parent.mkdir(parents=True)
+            with am._file_lock(data):
+                data.write_text("{}")
+            with am._file_lock(data, timeout=1):
+                pass
+            locks = [p for p in root.rglob("*.lock")]
+            self.assertTrue(locks)
+            run = root / ".atlas" / ".run"
+            self.assertTrue(all(run in p.parents for p in locks), locks)
+            # one data file, one lock path; a different file, a different one
+            self.assertEqual(am._lock_path(data), am._lock_path(data.parent / ".." / "memory" / "lessons.json"))
+            self.assertNotEqual(am._lock_path(data), am._lock_path(data.with_name("quality.json")))
+
+    def test_lock_beside_file_outside_atlas_dirs_is_unchanged(self):
+        p = Path("/tmp/somewhere/x.json")
+        self.assertEqual(am._lock_path(p), Path("/tmp/somewhere/x.json.lock"))
+
+
 if __name__ == "__main__":
     unittest.main()

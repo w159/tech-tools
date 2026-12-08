@@ -17065,5 +17065,144 @@
     "status": "verified",
     "verified_at": "2026-12-08T14:25:13+00:00",
     "verified_by": "completion-gate"
+  },
+  {
+    "id": "mcp-typecheck-fix",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "MCP typecheck fix works locally but scripts/mcp_typecheck.sh is git-ignored (.gitignore:47 /**), so it will not ship; gate.sh mcp-tsc breaks on a fresh clone",
+    "evidence": [
+      "scripts/gate.sh mcp_tsc; .gitignore:47; git check-ignore -v scripts/mcp_typecheck.sh"
+    ],
+    "doc_refs": [],
+    "reproduction": "git check-ignore -v scripts/mcp_typecheck.sh; node scripts/rebuild_armada_bundles.mjs; scripts/mcp_typecheck.sh (rc=0); pytest plugins/armada/tests (47 passed)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-08T14:51:07+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-a24f"
+  },
+  {
+    "id": "fix-git-isolation-and-ctrlc",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "done-claim positives isolated from global git config; ctrl-c test passes, no code change needed",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_done_claim_positives.py:17 setUpModule; 32 passed; combined 286 passed; contract 139 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_crew.py plugins/atlas/scripts/test_atlas_done_claim_positives.py (no GIT_CONFIG_* set, core.hooksPath=~/.git-hooks)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T15:00:04+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-c4e8"
+  },
+  {
+    "id": "ctrl-c-gate-failure",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "LiveTmux Ctrl-C fails when the parent blocks SIGINT; root cause reproduced, fix not applied (verifier has no edit tool)",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_crew.py:730 (_OWN_GROUP), :879 (Popen); test_atlas_crew.py:3720"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 parent that pthread_sigmask(SIG_BLOCK,{SIGINT}) then .venv/bin/python -m pytest test_atlas_crew.py::LiveTmuxWorkerTests::test_ctrl_c_typed_in_the_pane_reaches_claude -> 1 failed; SIG_IGN parent -> 1 passed",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-08T15:17:46+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-ea68"
+  },
+  {
+    "id": "crew-sigint-shim",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas_crew signal shim: Ctrl-C reaches claude under blocked SIGINT mask",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_crew.py:_SIGNAL_SHIM; test_atlas_crew.py LiveTmuxWorkerTests; crew 254 passed; contract 139 passed; gate.sh full rc=0"
+    ],
+    "doc_refs": [],
+    "reproduction": "pytest LiveTmuxWorkerTests (fixed: 2 passed; shim bypassed in copy: 1 failed at test_atlas_crew.py:3730); bash scripts/gate.sh full rc=0",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T15:37:51+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-a3db"
+  },
+  {
+    "id": "noTTY-ctrlc-repro",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "No-tty Ctrl-C failure does not reproduce in verifier env (7 variants incl. node detached pipes)",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_crew.py::LiveTmuxWorkerTests::test_ctrl_c_typed_in_the_pane_reaches_claude passes rc0 under all variants"
+    ],
+    "doc_refs": [],
+    "reproduction": "node /tmp/r.js (detached spawn, piped stdio) -> 1 passed",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-08T15:46:26+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-152f"
+  },
+  {
+    "id": "crew-hand-terminal-piped-stdout",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "_hand_terminal finds pane tty when wrapper stdout is piped",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_crew.py:750-773,945-947; test_atlas_crew.py:3739"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -m unittest test_atlas_crew.LiveTmuxWorkerTests (3 OK with fix; 2 fail with atlas_crew.py stashed); python3 -m unittest plugins/atlas/hooks/test_atlas_contract.py (142 OK)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T15:59:27+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-02ed"
+  },
+  {
+    "id": "gate-rerun-f6b13c-1796746083",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider plugins/armada/tests plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-08_160803_gate-rerun_f6b13c.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-08T16:08:03+00:00",
+    "verified_by": "completion-gate"
+  },
+  {
+    "id": "universal-fixes-2026-12-08",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "MCP tsc all servers, git-isolated tests, Ctrl-C (sigmask + pane tty), memory locks, gitignore validator, ASCII gitignore",
+    "evidence": [
+      ".atlas/evidence/2026-12-08_universal-fixes.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full; scripts/mcp_typecheck.sh",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T16:09:51+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]

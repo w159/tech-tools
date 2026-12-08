@@ -1838,6 +1838,7 @@ class SupervisorOverlapTests(unittest.TestCase):
                 atlas_crew.green_check_guard(plan, tmp)
             self.assertIn("done-already", str(ctx.exception))
 
+    @NEEDS_PYTEST
     def test_green_check_guard_shares_interpreters_between_plain_pytest_checks(self):
         # 16 per-worker pytest start-ups on 4 cpus were 1.3 s before any worker launched; plain pytest unit checks
         # run as one pytest.main per file inside min(cpus, files) interpreters, with the same verdict per worker
@@ -3654,10 +3655,16 @@ class LiveTmuxWorkerTests(unittest.TestCase):
         claude.chmod(0o755)
         self.run_id = f"crew-sigint-{os.getpid()}-{int(time.time() * 1000) % 100000}"
         self.session = f"atlas-{self.run_id}"
-        env = {"PATH": f"{claude.parent}{os.pathsep}{os.environ['PATH']}", "FAKE_DIR": str(self.fake)}
+        # a private tmux server (short path: socket paths are capped near 100 bytes), started below from a
+        # process with SIGINT blocked, as when a harness or CI runner launched the first tmux of the day
+        sockdir = tempfile.mkdtemp(prefix="atlas-tmux-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, sockdir, True)
+        env = {"PATH": f"{claude.parent}{os.pathsep}{os.environ['PATH']}", "FAKE_DIR": str(self.fake),
+               "TMUX_TMPDIR": sockdir}
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.addCleanup(lambda: atlas_crew._tmux("kill-server"))
         self.addCleanup(lambda: atlas_crew._tmux("kill-session", "-t", self.session))
         self.addCleanup(self._sweep)
         self.rundir = atlas_crew._run_dir(self.tmp, self.run_id)
@@ -3670,7 +3677,11 @@ class LiveTmuxWorkerTests(unittest.TestCase):
         (self.rundir / "run.json").write_text(json.dumps(self.meta))
         (self.rundir / "prompts" / "a.md").write_text("p")
         (self.tmp / "a.py").write_text("a")
-        res = atlas_crew._tmux("new-session", "-d", "-s", self.session, "-x", "200", "-y", "50", "sleep 600")
+        before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+        try:
+            res = atlas_crew._tmux("new-session", "-d", "-s", self.session, "-x", "200", "-y", "50", "sleep 600")
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, before)
         self.assertEqual(0, res.returncode, res.stderr)
 
     def _sweep(self):
@@ -3679,8 +3690,10 @@ class LiveTmuxWorkerTests(unittest.TestCase):
             with contextlib.suppress(OSError):
                 os.kill(pid, signal.SIGKILL)
 
-    def _launch_worker(self):
+    def _launch_worker(self, pipe_stdout=False):
         cmd = atlas_crew._self_cmd("worker", "--rundir", str(self.rundir), "--name", "a", "--nice", "0", "--delay", "0")
+        if pipe_stdout:
+            cmd += " | cat"  # a wrapper, `| tee` or logging default-shell leaves the wrapper's stdout a pipe
         self.assertIsNone(atlas_crew._launch(self.meta, self.rundir, "a", 0, cmd))
         ready = self.fake / "ready"
         for _ in range(200):
@@ -3723,6 +3736,17 @@ class LiveTmuxWorkerTests(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertTrue((self.rundir / "exit" / "a.r0.json").exists(), "the wrapper died with claude's interrupt")
+
+    def test_ctrl_c_reaches_claude_when_the_wrapper_stdout_is_piped(self):
+        self._launch_worker(pipe_stdout=True)
+        res = atlas_crew._tmux("send-keys", "-t", f"{self.session}:a", "C-c")
+        self.assertEqual(0, res.returncode, res.stderr)
+        marker = self.fake / "sigint"
+        for _ in range(60):
+            if marker.exists():
+                break
+            time.sleep(0.1)
+        self.assertTrue(marker.exists(), "Ctrl-C in the pane never reached claude with the wrapper's stdout piped")
 
     def test_kill_leaves_no_process_of_the_worker(self):
         self._launch_worker()

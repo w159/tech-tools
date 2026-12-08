@@ -1,5 +1,14 @@
 # Changelog
 
+## atlas 17.51.0, armada 2.7.1, marketplace 5.58.0 - 2026-12-08
+
+- Changed, armada bundle rebuild (`scripts/rebuild_armada_bundles.mjs`): the `mcp_node` libs build with `--no-clean`, so `dist/*.d.ts` survives the rebuild.
+- Added, `scripts/mcp_typecheck.sh`: runs `tsc` over every `mcp_servers/*-mcp`; `--build-libs` builds the `mcp_node` libs first for a fresh clone. `scripts/gate.sh` runs it as step `mcp-tsc` in the push and full sets.
+- Changed, atlas memory (`plugins/atlas/scripts/atlas_memory.py`): lock files for durable `.atlas/` files now live under `.atlas/.run/locks/`.
+- Changed, `plugins/atlas/skills/atlas-setup/scripts/validate_gitignore.sh`: the pairing rule accepts selective child allowlists; the secret-leak rule allows `.env.template`, `.env.example` and `.env.sample`, and catches `!.env` and `!.env.*`.
+- Changed, atlas tests: git config is isolated process-wide in `plugins/atlas/scripts/_test_isolation.py`, also imported by `plugins/atlas/conftest.py`.
+- Fixed, `plugins/atlas/scripts/atlas_crew.py` worker launch: a signal shim unblocks and resets SIGINT and SIGQUIT before exec; `_hand_terminal` finds the pane tty from stdin, stdout, stderr or `/dev/tty`.
+
 ## atlas 17.50.0, armada 2.7.0, programmer 1.0.6, marketplace 5.57.0 - 2026-12-08 -- the block above the prompt shrinks as rows finish; the status tab gains category colours, ACTIVITY and TIMELINE; atlas-taste/setup/doctor audit fixes
 - Fixed, atlas-taste/atlas-setup/atlas-doctor audit (2026-12-08): the atlas-taste Stop hook named its script through `${CLAUDE_SKILL_DIR}`, which Claude Code leaves empty in hook commands, so the finish gate never ran and every Stop after the skill loaded was blocked (exit 2); oklch and other CSS Color 4 functions are checked; gate rounds count correctly; setup's plugin-health and gitignore validator report honestly; doctor's 10 undocumented flags are documented and `--ledger` rounds. Details in `plugins/atlas/CHANGELOG.md` 17.50.0; finding `AUD-2026-12-08-taste-setup-doctor`.
 - Changed, atlas mod block above the prompt: a TODO or agent row that finished more than `LINGER_MS` (15 s) ago is no longer its own row; the summary row counts it. A failed row stays. A done row with no finish stamp is not treated as stale (`isStale`, `mod/view/hud/hud-model.ts:93`; `planWindow`, `:150`). With no open row and nothing fresh the HUD draws no box (`mod/view/hud/hud.ts:407`).

@@ -729,15 +729,38 @@ def _codex_thread_id(log_path) -> str | None:
 # terminal, and `setsid` made tmux's C-c, a SIGINT to the pane's foreground group, miss claude)
 _OWN_GROUP: dict = {"process_group": 0} if sys.version_info >= (3, 11) else {"preexec_fn": os.setpgrp}
 
+# A blocked signal mask and an ignored disposition both survive exec, and tmux hands its panes the mask of
+# whatever started the server: a blocked SIGINT never reaches claude, so the pane's Ctrl-C does nothing. The
+# shim clears both for SIGINT and SIGQUIT, then execs claude (same pid). A shim rather than preexec_fn: the
+# pane feed and IRC threads can be running at Popen time, and preexec_fn is unsafe in a threaded parent.
+_SIGNAL_SHIM = (
+    "import os, signal, sys\n"
+    "sigs = (signal.SIGINT, signal.SIGQUIT)\n"
+    "signal.pthread_sigmask(signal.SIG_UNBLOCK, sigs)\n"
+    "for sg in sigs:\n"
+    "    signal.signal(sg, signal.SIG_DFL)\n"
+    "try:\n"
+    "    os.execvp(sys.argv[1], sys.argv[1:])\n"
+    "except OSError:\n"
+    "    sys.stderr.write(sys.argv[1] + ' not found on PATH\\n')\n"
+    "    sys.exit(127)\n"
+)
+
 
 def _hand_terminal(pgid: int, fd: int | None = None) -> int | None:
-    """Make process group `pgid` the foreground group of the pane terminal on stdout, as a shell does for a job.
-    Returns the terminal's fd (None when stdout is no terminal or the group is gone). SIGTTOU is blocked for the
-    call: it is how a background group is told off for this, and the wrapper is one once claude runs."""
+    """Make process group `pgid` the foreground group of the pane terminal, as a shell does for a job.
+    With no `fd` the terminal is the first of stdin, stdout, stderr that is one, else /dev/tty: a wrapper, `| tee`
+    or logging default-shell leaves stdout a pipe while the pane's terminal is still the controlling one.
+    Returns the terminal's fd (None when there is no terminal or the group is gone); a /dev/tty fd opened here is
+    left open for the caller's restore call and closed by it. SIGTTOU is blocked for the call: it is how a
+    background group is told off for this, and the wrapper is one once claude runs."""
+    opened = None
     try:
-        term = sys.stdout.fileno() if fd is None else fd
-        if fd is None and not os.isatty(term):
-            return None
+        term = fd
+        if term is None:
+            term = next((s.fileno() for s in (sys.stdin, sys.stdout, sys.stderr) if s is not None and s.isatty()), None)
+        if term is None:
+            term = opened = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
         old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTTOU})
         try:
             os.tcsetpgrp(term, pgid)
@@ -745,6 +768,8 @@ def _hand_terminal(pgid: int, fd: int | None = None) -> int | None:
             signal.pthread_sigmask(signal.SIG_SETMASK, old)
         return term
     except (OSError, ValueError, AttributeError):
+        if opened is not None:
+            os.close(opened)
         return None
 
 
@@ -877,7 +902,7 @@ def cmd_worker(a) -> int:
             if stop["asked"]:
                 raise ChildProcessError  # stopped before claude started: start none
             proc = subprocess.Popen(
-                argv,
+                [sys.executable, "-c", _SIGNAL_SHIM, *argv],
                 cwd=root,
                 env=env,
                 stdin=subprocess.DEVNULL,
@@ -918,6 +943,8 @@ def cmd_worker(a) -> int:
                     pass
             code = proc.wait()
             _hand_terminal(os.getpgrp(), tty)
+            if tty is not None and tty > 2:
+                os.close(tty)  # the /dev/tty fd _hand_terminal opened
             if reaper is not None:
                 reaper.cancel()
                 if code != 0 and _result_ok(log_path):
