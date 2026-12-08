@@ -2,6 +2,8 @@
 Tests for the Exclusions module.
 """
 
+from typing import Any
+
 from mcp.types import ToolAnnotations
 
 from falcon_mcp.modules.base import READ_ONLY_ANNOTATIONS
@@ -366,7 +368,7 @@ class TestExclusionsModule(TestModules):
 
     def _create_kwargs(self, **overrides):
         """Full create kwargs with everything None unless overridden."""
-        base = dict(
+        base: dict[str, Any] = dict(
             name=None,
             value=None,
             pattern_id=None,

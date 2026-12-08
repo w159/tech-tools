@@ -70,7 +70,6 @@ function live(over: Partial<Parameters<SnapshotBuilder['build']>[0]> = {}) {
   return {
     headerPhase: null,
     taskAgents: [] as SquadAgent[],
-    herdrStdout: undefined as string | undefined,
     usage: { contextPct: 12 } as { contextPct: number | null },
     now: FIXTURE_EPOCH_MS,
     ...over,
@@ -154,19 +153,12 @@ describe('SnapshotBuilder', () => {
     expect(third.todos.map((t) => t.id)).toEqual(first.todos.map((t) => t.id));
   });
 
-  test('notes and squad merge from board, roster, herdr and task agents', async () => {
+  test('notes and squad merge from board, roster and task agents', async () => {
     const { b } = await newBuilder();
     const taskAgents: SquadAgent[] = [
       { name: 'impl-auth', persona: 'implementer', state: 'running', source: 'task', item: 't2' },
     ];
-    const herdrStdout = JSON.stringify({
-      ok: true,
-      agents: [
-        { pane_id: 'pane-1', agent: 'impl-auth', status: 'working' },
-        { pane_id: 'pane-2', agent: 'veri-auth', status: 'idle' },
-      ],
-    });
-    const snap = await b.build(live({ taskAgents, herdrStdout, now: FIXTURE_EPOCH_MS + 5000 }));
+    const snap = await b.build(live({ taskAgents, now: FIXTURE_EPOCH_MS + 5000 }));
     // notes: other-channel lines dropped, sorted by seq, ts normalised
     expect(snap.notes.map((n) => n.seq)).toEqual([1, 2, 3]);
     expect(snap.notes[1]!.channel).toBe(LEAD);
@@ -178,7 +170,7 @@ describe('SnapshotBuilder', () => {
     expect(impl?.lastNoteTs).toBeDefined();
     const veri = snap.squad.find((s) => s.name === 'veri-auth');
     expect(veri?.source).toBe('colony');
-    expect(veri?.state).toBe('idle');
+    expect(veri?.state).toBe('parked');
     expect(veri?.persona).toBe('verifier');
     expect(snap.squad.find((s) => s.name === LEAD)).toBeUndefined();
   });

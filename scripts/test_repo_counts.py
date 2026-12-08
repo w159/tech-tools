@@ -46,17 +46,20 @@ class RepoCountsTest(unittest.TestCase):
 
     def claim(self, text, pattern, what):
         m = re.search(pattern, text)
-        self.assertIsNotNone(m, f"claim not found: {what}")
+        if m is None:
+            self.fail(f"claim not found: {what}")
         return tuple(int(g) for g in m.groups())
 
     def test_readme_table(self):
         def row(label):
             m = re.search(rf"^\|\s*{label}\s*\|\s*(\d+)", self.readme, re.M)
-            self.assertIsNotNone(m, f"README row: {label}")
+            if m is None:
+                self.fail(f"README row: {label}")
             return int(m[1])
 
         m = re.search(r"^\|\s*Skills\s*\|\s*(\d+) \((\d+) manual\)", self.readme, re.M)
-        self.assertIsNotNone(m, "README Skills row")
+        if m is None:
+            self.fail("README Skills row")
         self.assertEqual((int(m[1]), int(m[2])), (self.real["atlas_skills"], self.real["atlas_manual"]), "README Skills row")
         self.assertEqual(row(r"Role agents \(`atlas:\*`\)"), self.real["atlas_agents"], "README Role agents row")
         self.assertEqual(row("MCP connectors"), self.real["mcp_connectors"], "README MCP connectors row")
@@ -75,7 +78,8 @@ class RepoCountsTest(unittest.TestCase):
             with self.subTest(key):
                 self.assertEqual(self.claim(d, pattern, key)[0], self.real[key], key)
         m = re.search(r"(\d+) skills and (\d+) judge agent", d)
-        self.assertIsNotNone(m, "programmer skills/agent claim")
+        if m is None:
+            self.fail("programmer skills/agent claim")
         self.assertEqual((int(m[1]), int(m[2])), (self.real["programmer_skills"], self.real["programmer_agents"]))
 
 

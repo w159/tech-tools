@@ -411,13 +411,13 @@ describe("stream", () => {
     const h = api.stream({ onEvent: (name, data) => evs.push([name, data]) });
     await flush();
     const es = ES.all[0];
-    expect(Object.keys(es.handlers)).toEqual(["herd", "todos", "irc", "health", "improve", "route_error", "tick"]);
-    es.handlers.herd({ data: '{"a":1}', lastEventId: "42" });
+    expect(Object.keys(es.handlers)).toEqual(["todos", "irc", "health", "improve", "route_error", "tick"]);
+    es.handlers.todos({ data: '{"a":1}', lastEventId: "42" });
     expect(api.lastEventId).toBe("42");
-    es.handlers.todos({ data: "{bad" });
+    es.handlers.health({ data: "{bad" });
     es.handlers.irc({ data: "" });
     expect(api.lastEventId).toBe("42"); // an event without an id leaves it alone
-    expect(evs).toEqual([["herd", { a: 1 }], ["todos", {}], ["irc", {}]]);
+    expect(evs).toEqual([["todos", { a: 1 }], ["health", {}], ["irc", {}]]);
     h.close();
   });
 

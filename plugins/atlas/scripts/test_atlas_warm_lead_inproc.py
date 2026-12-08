@@ -22,6 +22,12 @@ import pytest
 import atlas_warm_lead as wl
 from test_atlas_warm_lead import FAKE
 
+def must_state(rd: Path) -> dict:
+    st = wl.read_state(rd)
+    assert st is not None, f"no state in {rd}"
+    return st
+
+
 SCRIPT = Path(wl.__file__).resolve()
 STUCK = (
     "import json,sys,time\n"
@@ -198,7 +204,7 @@ def test_task_started_tracks_id_or_tool_use_id(host):
 def test_plain_result_finishes_task_and_marks_recycling(host):
     wl.write_state(host.rd, done=4)
     host.on_event({"type": "result"})
-    st = wl.read_state(host.rd)
+    st = must_state(host.rd)
     assert st["status"] == "recycling" and st["done"] == 5 and st["last_results"] == 1
     assert st["results"] == 1 and st["last_result"] > 1
     assert host.results == 0 and host.result_seen.is_set()
@@ -208,8 +214,8 @@ def test_finish_without_recycle_goes_idle(tmp_path):
     (wl.rundir(tmp_path, "i")).mkdir(parents=True)
     h = wl.Host(str(tmp_path), "i", False, ["x"])
     h.on_event({"type": "result"})
-    assert wl.read_state(h.rd)["status"] == "idle"
-    assert wl.read_state(h.rd)["done"] == 1
+    assert must_state(h.rd)["status"] == "idle"
+    assert must_state(h.rd)["done"] == 1
     h.log.close()
 
 
@@ -228,7 +234,7 @@ def test_notification_after_result_owes_a_second_result(host):
     assert not host.result_seen.is_set()
     host.on_event({"type": "result"})
     assert host.result_seen.is_set()
-    assert wl.read_state(host.rd)["last_results"] == 2
+    assert must_state(host.rd)["last_results"] == 2
 
 
 def test_notification_before_any_result_owes_nothing(host):
@@ -257,7 +263,7 @@ def test_read_lead_ready_line_flips_starting_to_idle_and_logs(host):
     wl.write_state(host.rd, status="starting")
     host.proc = SimpleNamespace(stdout=iter(['{"type": "autocompact_state"}\n', "no newline"]))
     host.read_lead(host.proc)
-    st = wl.read_state(host.rd)
+    st = must_state(host.rd)
     assert st["status"] == "idle" and st["ready"] > 1
     host.log.flush()
     assert (host.rd / "lead.log").read_text() == '{"type": "autocompact_state"}\nno newline\n'
@@ -267,18 +273,18 @@ def test_read_lead_ready_line_ignored_when_not_starting(host):
     wl.write_state(host.rd, status="busy")
     host.proc = SimpleNamespace(stdout=iter(['{"type": "autocompact_state"}\n']))
     host.read_lead(host.proc)
-    assert wl.read_state(host.rd)["status"] == "busy"
+    assert must_state(host.rd)["status"] == "busy"
 
 
 def test_read_lead_result_only_counts_while_busy(host):
     wl.write_state(host.rd, status="idle")
     host.proc = SimpleNamespace(stdout=iter(['{"type": "result"}\n']))
     host.read_lead(host.proc)
-    assert wl.read_state(host.rd)["status"] == "idle" and host.results == 0
+    assert must_state(host.rd)["status"] == "idle" and host.results == 0
     wl.write_state(host.rd, status="busy")
     host.proc = SimpleNamespace(stdout=iter(['{"type": "result"}\n']))
     host.read_lead(host.proc)
-    assert wl.read_state(host.rd)["status"] == "recycling"
+    assert must_state(host.rd)["status"] == "recycling"
 
 
 def test_read_lead_ignores_events_from_a_replaced_process(host):
@@ -286,7 +292,7 @@ def test_read_lead_ignores_events_from_a_replaced_process(host):
     old = SimpleNamespace(stdout=iter(['{"type": "result"}\n']))
     host.proc = SimpleNamespace(stdout=iter([]))
     host.read_lead(old)
-    assert wl.read_state(host.rd)["status"] == "busy"
+    assert must_state(host.rd)["status"] == "busy"
     host.log.flush()
     assert (host.rd / "lead.log").read_text() == '{"type": "result"}\n'
 
@@ -323,6 +329,7 @@ def test_close_lead_tolerates_stdin_oserror(host):
 def test_kill_lead_escalates_to_sigkill(host):
     code = "import signal,time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('r',flush=True)\ntime.sleep(60)\n"
     p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, start_new_session=True)
+    assert p.stdout is not None
     p.stdout.readline()
     host.proc = p
     host.kill_lead()
@@ -366,7 +373,7 @@ def test_inbox_loop_hands_task_to_idle_lead(host):
     host.proc = SimpleNamespace(stdin=FakeStdin(), poll=lambda: None)
     host.open.add("stale")
     feed(host, "\n", "  \n", '{"task": 1}\n')
-    st = wl.read_state(host.rd)
+    st = must_state(host.rd)
     assert host.proc.stdin.data == ['{"task": 1}\n']
     assert st["status"] == "busy" and st["tasks"] == 3 and st["results"] == 0 and st["last_send"] > 1
     assert host.open == set()
@@ -382,20 +389,20 @@ def test_inbox_loop_rejects_when_not_idle_or_lead_gone(host, status, poll):
     host.log.flush()
     rec = json.loads((host.rd / "lead.log").read_text())
     assert rec == {"type": "warm_rejected", "status": status}
-    assert wl.read_state(host.rd).get("status") == status
+    assert must_state(host.rd).get("status") == status
 
 
 def test_inbox_loop_rejects_without_a_process(host):
     wl.write_state(host.rd, status="idle")
     feed(host, '{"t": 1}\n')
-    assert wl.read_state(host.rd)["status"] == "idle"
+    assert must_state(host.rd)["status"] == "idle"
 
 
 def test_inbox_loop_marks_stopped_when_stdin_closed(host):
     wl.write_state(host.rd, status="idle")
     host.proc = SimpleNamespace(stdin=FakeStdin(fail=True), poll=lambda: None)
     feed(host, '{"t": 1}\n')
-    st = wl.read_state(host.rd)
+    st = must_state(host.rd)
     assert st["status"] == "stopped" and st["note"] == "lead stdin closed: broken pipe"
 
 
@@ -441,10 +448,10 @@ def test_run_serves_a_task_recycles_the_lead_and_stops_cleanly(tmp_path, monkeyp
         h.stopping.set()
         t.join(20)
     assert not t.is_alive()
-    st = wl.read_state(rd)
+    st = must_state(rd)
     assert st["status"] == "stopped" and st["note"] == "stopped" and st["stopped"] > 1
     assert not (rd / "inbox").exists()
-    assert h.proc.poll() is not None
+    assert h.proc is not None and h.proc.poll() is not None
 
 
 def test_run_without_recycle_keeps_the_same_lead(tmp_path, monkeypatch, fake_lead):
@@ -454,11 +461,11 @@ def test_run_without_recycle_keeps_the_same_lead(tmp_path, monkeypatch, fake_lea
         pid = st["lead_pid"]
         send_raw(rd, "one")
         wait_for(lambda: (wl.read_state(rd) or {}).get("done") == 1)
-        assert wl.read_state(rd)["lead_pid"] == pid
-        assert wl.read_state(rd)["status"] == "idle"
+        assert must_state(rd)["lead_pid"] == pid
+        assert must_state(rd)["status"] == "idle"
         send_raw(rd, "two")
         wait_for(lambda: (wl.read_state(rd) or {}).get("done") == 2)
-        assert wl.read_state(rd)["lead_pid"] == pid
+        assert must_state(rd)["lead_pid"] == pid
     finally:
         h.stopping.set()
         t.join(20)
@@ -468,7 +475,7 @@ def test_run_reports_a_lead_that_exits(tmp_path, monkeypatch):
     h, t, rd = run_host(tmp_path, monkeypatch, [sys.executable, "-c", "import sys; sys.exit(3)"])
     t.join(20)
     assert not t.is_alive()
-    st = wl.read_state(rd)
+    st = must_state(rd)
     assert st["status"] == "stopped" and st["note"] == "lead exited with 3"
 
 
@@ -481,7 +488,7 @@ def test_run_settles_a_task_whose_counts_disagree(tmp_path, monkeypatch):
         wait_for(lambda: (wl.read_state(rd) or {}).get("status") == "idle")
         send_raw(rd, "go")
         wait_for(lambda: (wl.read_state(rd) or {}).get("done") == 1)
-        st = wl.read_state(rd)
+        st = must_state(rd)
         assert st["status"] == "idle" and st["last_results"] == 1
     finally:
         h.stopping.set()
@@ -497,9 +504,10 @@ def test_spawn_strips_session_env_and_records_pid(tmp_path, monkeypatch):
     code = "import os,json;print(json.dumps({k:os.environ.get(k) for k in ['TMUX','CLAUDE_CODE_SESSION_ID','KEEP_ENV']}),flush=True)"
     h = wl.Host(str(tmp_path), "s", True, [sys.executable, "-c", code])
     h.spawn()
+    assert h.proc is not None
     h.proc.wait(10)
     wait_for(lambda: (rd / "lead.log").read_text() if h.log.flush() is None else "")
-    st = wl.read_state(rd)
+    st = must_state(rd)
     assert st["status"] == "starting" and st["lead_pid"] == h.proc.pid
     assert json.loads((rd / "lead.log").read_text()) == {"TMUX": None, "CLAUDE_CODE_SESSION_ID": None, "KEEP_ENV": "yes"}
     h.log.close()
@@ -637,7 +645,7 @@ def test_start_fails_when_lead_never_signals_ready(warm):
     rc, body = warm.start("--no-ready", timeout="1")
     assert rc == 1 and body["error"].startswith("lead not ready after 1s (tmux not on PATH")
     assert "host_log" in body
-    st = wl.read_state(wl.rundir(warm.root, warm.name))
+    st = must_state(wl.rundir(warm.root, warm.name))
     assert st["status"] == "stopped"
 
 
@@ -661,7 +669,7 @@ def test_stop_lead_kills_lead_left_behind_by_a_dead_host(tmp_path):
     assert res == {"stopped": True, "tasks": 5}
     assert lead.wait(10) == -signal.SIGKILL
     assert not (rd / "inbox").exists()
-    assert wl.read_state(rd)["status"] == "stopped"
+    assert must_state(rd)["status"] == "stopped"
 
 
 def test_stop_lead_terminates_a_live_host_and_kills_tmux_session(tmp_path, monkeypatch):
@@ -682,6 +690,7 @@ def test_stop_lead_sigkills_a_host_that_ignores_sigterm(tmp_path):
     rd.mkdir(parents=True)
     code = "import signal,time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('r',flush=True)\ntime.sleep(60)\n"
     host = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, start_new_session=True)
+    assert host.stdout is not None
     host.stdout.readline()
     wl.write_state(rd, host_pid=host.pid, launcher="subprocess")
     wl.stop_lead(tmp_path, "z")
@@ -700,7 +709,7 @@ def test_stop_when_the_process_is_already_gone_does_not_raise(tmp_path, monkeypa
     monkeypatch.setattr(wl, "pid_alive", lambda pid: pid == 999999)
     monkeypatch.setattr(wl.os, "kill", gone)
     assert wl.stop_lead(tmp_path, "z") == {"stopped": True, "tasks": 1}
-    assert wl.read_state(rd)["status"] == "stopped"
+    assert must_state(rd)["status"] == "stopped"
 
 
 def test_start_with_tmux_launches_a_detached_session(tmp_path, monkeypatch, capsys):
@@ -723,7 +732,7 @@ def test_start_with_tmux_launches_a_detached_session(tmp_path, monkeypatch, caps
     rd = wl.rundir(tmp_path, "tm")
     assert cmdline.startswith("exec ") and f">> {rd / 'host.log'} 2>&1" in cmdline
     assert " host --root " in cmdline and "--recycle off -- claude --model m" in cmdline
-    st = wl.read_state(rd)
+    st = must_state(rd)
     assert st["launcher"] == "tmux" and st["tmux_session"] == "atlas-warm-tm" and st["note"] is None
     assert st["recycle"] is False and st["cmd"][:3] == ["claude", "--model", "m"]
     assert calls[-1] == ("kill-session", "-t", "atlas-warm-tm")
@@ -771,7 +780,7 @@ class SimHost(threading.Thread):
                 pass
             time.sleep(0.01)
         self.got = buf
-        st = wl.read_state(self.rd)
+        st = must_state(self.rd)
         wl.write_state(self.rd, tasks=int(st.get("tasks", 0)) + 1)
         if self.after:
             self.after(self.rd)
@@ -796,7 +805,7 @@ def log_result(rd, **ev):
 
 
 def finish(rd, n=1):
-    wl.write_state(rd, done=int(wl.read_state(rd)["done"]) + 1, last_results=n)
+    wl.write_state(rd, done=int(must_state(rd)["done"]) + 1, last_results=n)
 
 
 def test_send_writes_a_stream_json_user_line(tmp_path, capsys):

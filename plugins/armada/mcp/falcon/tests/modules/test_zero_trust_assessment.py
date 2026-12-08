@@ -19,7 +19,10 @@ ENTITY_OP = "getAssessmentV1"
 AUDIT_OP = "getAuditV1"
 
 
-def _query_response(aids_and_scores, pagination=None):
+def _query_response(
+    aids_and_scores: list[tuple[str, int]],
+    pagination: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Build a getAssessmentsByScoreV1 response with {aid, score} resources."""
     body: dict[str, Any] = {
         "resources": [{"aid": aid, "score": score} for aid, score in aids_and_scores]

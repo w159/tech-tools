@@ -13,7 +13,7 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { type BridgedHook, type HookRunner, HANDLER_BUDGET_MS, claudeLifecyclePayload, loadBridgedHooksFor, parseStopHookOutput, runHook } from "./hook-bridge";
 import { register } from "./index";
-import { type TranscriptCache, MAX_INGEST_PER_EVENT, MAX_STOP_BLOCKS, convertTranscript, createTranscriptCache, registerStopBridge, startDetached } from "./stop-bridge";
+import { type TranscriptCache, MAX_INGEST_PER_EVENT, MAX_STOP_BLOCKS, stopBlockCap, convertTranscript, createTranscriptCache, registerStopBridge, startDetached } from "./stop-bridge";
 
 type Ctx = { cwd: string; agent: { kind: "main" | "sub" }; sessionManager: { getSessionId(): string; getSessionFile(): string } };
 type Handler = (event: Record<string, unknown>, ctx: Ctx) => unknown;
@@ -257,6 +257,15 @@ test("a repeating blocker is stopped at MAX_STOP_BLOCKS even when stop_hook_acti
 	const verdicts: (string | undefined)[] = [];
 	for (let i = 0; i < MAX_STOP_BLOCKS + 2; i++) verdicts.push(((await h.stop()) as { decision?: string } | undefined)?.decision);
 	expect(verdicts).toEqual(["block", "block", "block", undefined, undefined]);
+});
+
+test("ATLAS_GATE_BLOCK_LOOP sets the block cap with the Python bounds (1-7, default 3)", async () => {
+	const cases: Array<[string | undefined, number]> = [[undefined, 3], ["", 3], ["abc", 3], ["2.5", 3], ["0", 1], ["-4", 1], ["1", 1], [" 5 ", 5], ["7", 7], ["99", 7]];
+	for (const [raw, want] of cases) expect(stopBlockCap({ ATLAS_GATE_BLOCK_LOOP: raw }), String(raw)).toBe(want);
+	const h = harness({ stdout: { "completion_gate.py": block("still open") }, env: { ATLAS_GATE_BLOCK_LOOP: "5" } });
+	const verdicts: (string | undefined)[] = [];
+	for (let i = 0; i < 7; i++) verdicts.push(((await h.stop()) as { decision?: string } | undefined)?.decision);
+	expect(verdicts).toEqual(["block", "block", "block", "block", "block", undefined, undefined]);
 });
 
 test("streak cap counts distinct-reason blocks and the 4th passes", async () => {

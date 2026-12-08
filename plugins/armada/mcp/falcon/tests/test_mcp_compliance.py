@@ -141,7 +141,7 @@ def _initialize_session(client: TestClient) -> tuple[str, dict[str, Any]]:
 class TestMCPComplianceTransport(unittest.TestCase):
     """Transport-level MCP protocol compliance tests using starlette TestClient."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         patcher = patch("falcon_mcp.server.FalconClient")
         self.mock_client_cls = patcher.start()
         self.addCleanup(patcher.stop)
@@ -349,7 +349,7 @@ class TestMCPComplianceProtocol(unittest.IsolatedAsyncioTestCase):
                 "but never emits list_changed notifications.",
             )
 
-    async def test_resource_uri_format(self):
+    async def test_resource_uri_format(self) -> None:
         """Every guide URI MUST match falcon://{module}/{path}/{kind}-guide.
 
         Also asserts that every module with a filter-accepting tool registers
@@ -401,7 +401,7 @@ class TestMCPComplianceProtocol(unittest.IsolatedAsyncioTestCase):
             + "\n".join(f"  - tool={tool} module={mod}" for tool, mod in missing),
         )
 
-    async def test_tool_annotations_across_all_modules(self):
+    async def test_tool_annotations_across_all_modules(self) -> None:
         """Tool annotations: readOnlyHint and destructiveHint MUST be honest.
 
         Default-deny posture: every tool not in MUTATING_TOOL_ALLOWLIST MUST

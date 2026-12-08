@@ -57,6 +57,7 @@ class TestDiscoverModule(unittest.TestCase):
         self.client.command.return_value = mock_response
 
         result = self.module.search_applications(filter="name:'Chrome'")
+        assert isinstance(result, dict)
 
         first_call = self.client.command.call_args_list[0]
         self.assertEqual(first_call[0][0], "combined_applications")
@@ -75,7 +76,7 @@ class TestDiscoverModule(unittest.TestCase):
 
         result = self.module.search_applications(filter="name:'Chrome'")
 
-        self.assertIsInstance(result, list)
+        assert isinstance(result, list)
         self.assertIn("error", result[0])
 
     def test_search_applications_with_all_params(self):
@@ -95,6 +96,7 @@ class TestDiscoverModule(unittest.TestCase):
             limit=50,
             sort="name.asc",
         )
+        assert isinstance(result, dict)
 
         first_call = self.client.command.call_args_list[0]
         self.assertEqual(first_call[0][0], "combined_applications")
@@ -117,6 +119,7 @@ class TestDiscoverModule(unittest.TestCase):
         self.client.command.return_value = mock_response
 
         result = self.module.search_unmanaged_assets(filter="platform_name:'Windows'")
+        assert isinstance(result, dict)
 
         first_call = self.client.command.call_args_list[0]
         self.assertEqual(first_call[0][0], "combined_hosts")
@@ -140,6 +143,7 @@ class TestDiscoverModule(unittest.TestCase):
         self.client.command.return_value = mock_response
 
         result = self.module.search_unmanaged_assets(filter=None)
+        assert isinstance(result, dict)
 
         first_call = self.client.command.call_args_list[0]
         self.assertEqual(first_call[0][0], "combined_hosts")
@@ -160,7 +164,7 @@ class TestDiscoverModule(unittest.TestCase):
 
         result = self.module.search_unmanaged_assets(filter="platform_name:'Windows'")
 
-        self.assertIsInstance(result, list)
+        assert isinstance(result, list)
         self.assertIn("error", result[0])
 
     def test_search_unmanaged_assets_with_all_params(self):
@@ -180,6 +184,7 @@ class TestDiscoverModule(unittest.TestCase):
             offset=10,
             sort="hostname.asc",
         )
+        assert isinstance(result, dict)
 
         first_call = self.client.command.call_args_list[0]
         self.assertEqual(first_call[0][0], "combined_hosts")
@@ -210,6 +215,7 @@ class TestDiscoverModule(unittest.TestCase):
         result = self.module.search_managed_assets(
             filter="encryption_status:'Unencrypted'"
         )
+        assert isinstance(result, dict)
 
         first_call = self.client.command.call_args_list[0]
         self.assertEqual(first_call[0][0], "combined_hosts")
@@ -235,6 +241,7 @@ class TestDiscoverModule(unittest.TestCase):
         self.client.command.return_value = mock_response
 
         result = self.module.search_managed_assets(filter=None)
+        assert isinstance(result, dict)
 
         first_call = self.client.command.call_args_list[0]
         self.assertEqual(first_call[0][0], "combined_hosts")
@@ -255,7 +262,7 @@ class TestDiscoverModule(unittest.TestCase):
 
         # combined_hosts 400s loudly on a bad filter field, so the tool attaches the
         # FQL guide instead of returning a bare error.
-        self.assertIsInstance(result, dict)
+        assert isinstance(result, dict)
         self.assertIn("fql_guide", result)
         self.assertEqual(result["filter_used"], "foo:'bar'")
         self.assertIn("error", result["results"][0])
@@ -277,6 +284,7 @@ class TestDiscoverModule(unittest.TestCase):
             offset=10,
             sort="hostname.asc",
         )
+        assert isinstance(result, dict)
 
         first_call = self.client.command.call_args_list[0]
         self.assertEqual(first_call[0][0], "combined_hosts")

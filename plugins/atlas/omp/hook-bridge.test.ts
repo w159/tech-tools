@@ -19,6 +19,7 @@ import {
 	claudeNamesForCall,
 	loadBridgedHooks,
 	loadBridgedHooksFor,
+	hookCache,
 	atlasKnob,
 	atlasStoreEnv,
 	hookEnv,
@@ -131,7 +132,37 @@ test("PostToolUse context returns as additionalContext with an absolute file_pat
 	const result = await handlers.tool_result({ toolName: "edit", input: { path: "src/app.ts" }, isError: false }, ctx());
 	expect(result).toEqual({ additionalContext: "docs drift: update docs/" });
 	expect(logOf("drift.py")[0].tool_input.file_path).toBe(join(dir, "src/app.ts"));
-	expect(await handlers.tool_result({ toolName: "edit", input: { path: "x" }, isError: true }, ctx())).toBeUndefined();
+	expect(logOf("drift.py")[0].is_error).toBe(false);
+});
+
+test("PostToolUse also runs for a failed tool call, with is_error true (connector credential watch)", async () => {
+	const script = hookScript("cred_watch.py", context("PostToolUse", "credentials rejected"));
+	const { handlers, ctx } = harness(writeConfig({ PostToolUse: [{ hooks: [{ command: `python3 "${script}"` }] }] }, ["cred_watch.py"]));
+	const result = await handlers.tool_result({ toolName: "mcp__x__y", input: {}, content: "401 unauthorized", isError: true }, ctx());
+	expect(result).toEqual({ additionalContext: "credentials rejected" });
+	expect(logOf("cred_watch.py")[0].is_error).toBe(true);
+});
+
+test("hookCache never caches an empty load, reloads after the TTL, keeps the last good list, and clear() reloads", () => {
+	const hook = { event: "PreToolUse", command: "c", timeoutMs: 1 } as unknown as ReturnType<typeof loadBridgedHooks>[number];
+	let clock = 0;
+	let result: ReturnType<typeof loadBridgedHooks> = [];
+	let loads = 0;
+	const cache = hookCache(() => { loads++; return result; }, undefined, 100, () => clock);
+	expect(cache.get()).toEqual([]);
+	expect(cache.get()).toEqual([]);
+	expect(loads).toBe(2); // the empty first load was retried, not cached
+	result = [hook];
+	expect(cache.get()).toEqual([hook]);
+	expect(cache.get()).toEqual([hook]);
+	expect(loads).toBe(3); // good load cached within the TTL
+	clock = 100;
+	result = [];
+	expect(cache.get()).toEqual([hook]); // TTL expired, reload came back empty: last good list kept
+	expect(loads).toBe(4);
+	cache.clear();
+	expect(cache.get()).toEqual([]);
+	expect(hookCache(() => [], [hook]).get()).toEqual([hook]); // injected list wins
 });
 
 test("SessionStart runs once; its context and per-prompt context reach the main system prompt", async () => {

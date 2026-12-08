@@ -2,14 +2,14 @@ import { workerTally } from '../../data/tally';
 import { animateRow, calmRun, easedMs, MOTION_MS, MOTION_STEP_MS } from '../../motion/motion';
 import { clipWords, lastText } from '../../data/lasttext';
 import { noteWorkerFacts, tallyOf } from '../../data/live';
-import { DONE_RETRIED, planFigure, WORKER_DOWN } from '../board/board-model';
+import { DONE_RETRIED, WORKER_DOWN } from '../board/board-model';
 import { type Health } from '../../data/idle-health';
 import { cardFrame } from './card-frame';
 import { roleLabel, roleOf } from '../../design/theme';
 import { roleHex } from '../../design/atlas-ui';
 import { cells, CHIP_W, clipEll, ELL, ellOf, DONE_KILLED, COUNT_ORDER, GLYPH5, PALETTE5, PALETTES, gauge, markOf, markToken, percent, RETURNED, rowWordTone, runsCells, chip, stateChip, stateGlyph, stateRun, type Run, type Ui, type UiState } from '../../design/atlas-ui';
-import { type AgentRow, type BlockOpts, KILLED, NONE, REASON_MIN, RULE, STOPPED, type SurfaceOpts, type Surfaces, type TodoRow, bottomRule, detailOf, dimRun, flat, gridWord, isDoubt, isFailedRow, isMerged, markRun, mergedTodos, overflowRow, ownerBase, planWindow, reasonOf, resultOf, t, tallyStates, titleSpinOf, windowRows, actionOutcome, planCount } from './hud-model';
-import { agentBox, listedAgents, todoBox } from './hud-frame';
+import { type AgentRow, type BlockOpts, KILLED, NONE, REASON_MIN, RULE, STOPPED, type SurfaceOpts, type Surfaces, type TodoRow, bottomRule, detailOf, dimRun, flat, gridWord, isDoubt, isFailedRow, isMerged, markRun, mergedTodos, overflowRow, planWindow, reasonOf, resultOf, t, tallyStates, titleSpinOf, windowRows, actionOutcome, planCount } from './hud-model';
+import { agentBox, fnOf, listedAgents, todoBox } from './hud-frame';
 export type { AgentRow, BlockOpts, SurfaceOpts, Surfaces, TodoRow } from './hud-model';
 export { bottomRule, isFailedRow, isMerged, isStale, mergedTodos, overflowRow, overflowText, planWindow, reasonOf, resultOf, rowSpinnerGlyph, windowRows } from './hud-model';
 
@@ -63,7 +63,6 @@ function wordStyle(r: Pick<TodoRow, 'state' | 'word'>): { tone: Run['tone']; bol
   const tone = r.word === WORKER_DOWN || isDoubt(r) ? 'bad' : r.word === RETURNED ? 'sub' : rowWordTone(r.state, r.word); // a doubted done is the error tone in the HUD (`closed · worker failed`) // `returned` is the secondary 245 word beside its neutral mark
   return r.state === 'running' && r.word === undefined ? { tone, bold: true } : { tone };
 }
-const BLANK: Run[] = [];
 
 export type Tier = 'full' | 'mid' | 'min';
 /** 120 form from 100 columns, the 80 form from 80, the 40 form below (60 uses the 40 form). */
@@ -346,12 +345,8 @@ export const taskCell = (tasks: readonly number[], width: number = TASK_W): stri
   const ids = tasks.map((n) => `T${n}`).join(',');
   return tasks.length === 0 ? '' : ids.length <= width ? ids : `${tasks.length} tasks`;
 };
-/** The TASK cell of a row: its plan ids, else (an agent that owns no plan row) its dispatch text (`read gamma.py`), so TASK reads `-` only when nothing is known. */
-const taskText = (r: AgentRow): string => taskCell(r.tasks) || flat(r.task ?? '');
 /** The TASK cell of the plain form: the plan ids and the dispatch text (`T1 read alpha.py`), the whole width the column has. */
 const taskLine = (r: AgentRow): string => [taskCell(r.tasks), flat(r.task ?? '')].filter((x) => x !== '').join(' ');
-/** The task column's width: constant. */
-const taskWidth = (_rows: readonly AgentRow[]): number => TASK_W;
 
 /** Which columns fit, and where they start: `AGENT STATE [MODEL] TASK LAST [RESULT]`. LAST is always the elapsed clock (one type in the column, frozen when the agent ends); RESULT, the dim last tool or outcome, takes the
  * cells after it only when at least RESULT_MIN remain. MODEL shows from 120 columns; a narrower row drops RESULT, then MODEL, then TASK before LAST is cut. A name is never cut here. */
@@ -362,7 +357,6 @@ const RESULT_W = 7;
 /** The STATE word column (`running`, `failed`). */
 const STATE_W = 7;
 const RESULT_MIN = 10;
-const MODEL_FROM = 120;
 function agentCols(rows: readonly AgentRow[], o: SurfaceOpts, rich: boolean, stateAt: number): AgentCols {
   const { cols } = o;
   // Critique 19 B2: one grid. The MODEL column width depends on the models only (the cell includes one blank, and the column after it starts one more cell on: MODEL and TASK never run together).
@@ -473,22 +467,6 @@ function wordsEll(text: string, n: number, ell: string = ELL): string {
 
 /** An agent that works right now: the merged block draws it on its TODO row. */
 const isLive = (a: Pick<AgentRow, 'state'>): boolean => a.state === 'running';
-/** The file-like words of a text (`alpha.py`, `README.md`), lowercased: what a dispatch prompt and a plan row title share when they speak of the same work. */
-const FILE_WORD = /[\w-]+\.[a-z]{1,5}\b/g;
-const fileWords = (text: string): string[] => text.toLowerCase().match(FILE_WORD) ?? [];
-/** The one plan row a dispatch's prompt is about (wave 34): the row whose title names a file the prompt names, else the row whose agent's first word the prompt names; none (-1) when no row or more than one fits. */
-function homeOf(task: string, rows: readonly TodoRow[]): number {
-  const text = flat(task).toLowerCase();
-  if (text === '') return -1;
-  const files = fileWords(text);
-  const stem = (r: TodoRow): string => ownerBase(r.agent ?? r.owner ?? '').split('-')[0]!.toLowerCase();
-  const byFile = rows.flatMap((r, i) => (files.some((f) => r.label.toLowerCase().includes(f)) ? [i] : []));
-  if (byFile.length === 1) return byFile[0]!;
-  if (byFile.length > 1) return -1;
-  const byName = rows.flatMap((r, i) => (stem(r).length >= 3 && new RegExp(`\\b${stem(r).replace(/[^a-z0-9]/g, '')}\\b`).test(text) ? [i] : []));
-  return byName.length === 1 ? byName[0]! : -1;
-}
-
 /** The short tally of the SUBAGENTS title, `◒ 1 run · ■1 · ●1` (state 39): the spinner while one runs, then a count per state (`N run`, else the state's mark and the figure). Where the words of the full tally do not fit (61 cells),
  * this keeps the counts instead of a bare spinner. */
 function shortTally(states: readonly UiState[], ui: Ui, o: SurfaceOpts): Run[] {
@@ -540,7 +518,6 @@ export function agentTable(s: Surfaces, o: SurfaceOpts, cap?: number, header = t
   const all = s.agents.filter((a) => a.state !== 'queued').map((a, i) => ({ a, i })).sort((x, y) => (x.a.seq ?? x.i) - (y.a.seq ?? y.i) || x.i - y.i).map((x) => x.a);
   if (all.length === 0) return null;
   const { shown, hidden } = cap === 0 ? { shown: [], hidden: all.length } : (() => { const w = windowRows(all, cap, o.now, false); return { shown: all.filter((a) => w.shown.includes(a)), hidden: w.hidden }; })(); // stale finished rows are windowed out at any cap
-  const fnOf = (a: AgentRow): string => /^(\d+) fn$/.exec(resultOf(a))?.[1] ?? NONE;
   // State 38: LAST is the last tool action or the final one-line result, never a restatement of FN (`2 fn` beside `2 functions`): an outcome that is only the counted figure gives way to the agent's last action.
   // State 39: LAST is never blank. A done row without an outcome of its own shows its last tool action (`read alpha.py`), a failed row `stopped`, a live row its current call.
   const lastOf = (a: AgentRow): string => {
@@ -670,19 +647,6 @@ function fitRows(s: Surfaces, o: SurfaceOpts, maxRows: number): Run[][] {
 }
 
 // ---- HEALTH (wave 42) -------------------------------------------------------------------------------------
-
-/** Runs cut to at most `cols` cells (cut by code point, never a cell over; a card row is built to fit, this only guards a very narrow pane). */
-function clipRuns(runs: Run[], cols: number): Run[] {
-  const out: Run[] = [];
-  let used = 0;
-  for (const x of runs) {
-    const w = cells(x.t);
-    if (used + w <= cols) { out.push(x); used += w; continue; }
-    if (used < cols) { let cut = ''; for (const ch of x.t) { if (used + cells(cut + ch) > cols) break; cut += ch; } out.push({ ...x, t: cut }); }
-    break;
-  }
-  return out;
-}
 
 /** The expanded health card the band's `▴ health` chip opens (frame spec section 6, mod/view/hud/card-frame.ts): the fixed `HEALTH` ribbon, then the pane's own sections packed in columns. Rows are padded to `cols`. */
 export function healthCardRows(h: Health, o: Pick<SurfaceOpts, 'cols' | 'ui'> & { maxRows?: number }): Run[][] {

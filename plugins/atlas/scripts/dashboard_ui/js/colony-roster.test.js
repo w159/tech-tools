@@ -18,7 +18,7 @@ const { sendBlock, canSteer, sendBody, killBody } = await import("./pages/colony
 test("send is blocked with a reason for finished and dead members only", () => {
   expect(sendBlock({ state: "finished", exit_code: 0 })).toContain("exit 0");
   expect(sendBlock({ state: "dead" })).toContain("gone");
-  expect(sendBlock({ state: "running", steerable: false, headless: true })).toBe("");
+  expect(sendBlock({ state: "running", headless: true })).toBe("");
   expect(sendBlock({ state: "stuck", steerable: true })).toBe("");
   expect(canSteer({ state: "finished" })).toBe(false);
 });
@@ -31,7 +31,7 @@ test("a parked member is shown parked and cannot be messaged, never running", ()
 
 test("sendBlock edge states", () => {
   expect(sendBlock({ state: "finished" })).toBe("Finished: nothing to send to.");
-  expect(sendBlock({ state: "idle", steerable: false, headless: false })).toContain("cannot receive");
+  expect(sendBlock({ state: "idle", headless: false })).toBe("");
   expect(canSteer({ state: "stuck" })).toBe(true);
   expect(canSteer({ state: "dead" })).toBe(false);
 });

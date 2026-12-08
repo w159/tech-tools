@@ -102,6 +102,26 @@ class TodoCapture(unittest.TestCase):
         self.assertEqual(item["evidence"], "green")
         self.assertEqual(item["details"], "waiting on CI")
 
+    def test_claude_mem_work_state_write_is_captured_on_claude_code(self):
+        payload = {
+            "session_id": "sess1",
+            "cwd": self.root,
+            "tool_name": "mcp__plugin_claude-mem_mcp-search__work_state_write",
+            "tool_input": {"list": "rel", "fields": {"task": "cm task", "status": "todo"}},
+        }
+        self.assertEqual(run_hook(payload), 0)
+        self.assertEqual([i["content"] for i in atlas_todo.load(self.root)["items"]], ["cm task"])
+
+    def test_atlas_todo_disabled_is_an_off_value(self):
+        payload = {
+            "session_id": "sess1",
+            "cwd": self.root,
+            "tool_name": "TodoWrite",
+            "tool_input": {"todos": [{"content": "x", "status": "pending"}]},
+        }
+        self.assertEqual(run_hook(payload, {"ATLAS_TODO": "disabled"}), 0)
+        self.assertEqual(atlas_todo.load(self.root)["items"], [])
+
     def test_work_state_list_is_part_of_task_identity_and_dropped_is_closed(self):
         def update(list_name):
             return run_hook(
@@ -141,7 +161,6 @@ class TodoCapture(unittest.TestCase):
         with open(HOOKS, encoding="utf-8") as handle:
             matcher = json.load(handle)["hooks"]["PostToolUse"][0]["matcher"]
         self.assertIn("mcp__mcp_search__work_state_write", matcher)
-        self.assertIn("mcp__mcp_search_work_state_write", matcher)
 
     def test_todo_write_prefix_becomes_board_phase(self):
         rc = run_hook(

@@ -493,6 +493,18 @@ describe('registerRouting provisional row (critique 11 A5)', () => {
     expect(Object.entries(orch.meta).map(([id, m]) => [id, m.name])).toEqual([['agent-1', 'alpha-explorer']]);
   });
 
+  test('a fork spawn, or a spawn answering no agentId, drops the provisional row instead of leaving a finished worker', async () => {
+    for (const [spawn, next] of [[{ fork: true }, spawnNext], [{}, async () => ({ model: 'm' }) as never]] as const) {
+      const { on, pick, $ } = captureOn();
+      registerRouting(on, { getPersonas: () => [persona], logDrift() {} });
+      const $c = { ...$, clock: { now: async () => 1000 } };
+      await pick('tool.call')($c, call, () => ({}));
+      expect((await agentsOf($)).length).toBe(1);
+      await pick('agent.spawn')($c, spawnInput({ tool_use_id: 'toolu_01', description: call.description, subagentType: 'atlas:explorer', ...spawn }), next);
+      expect(await agentsOf($)).toEqual([]);
+    }
+  });
+
   test('a tool call that throws leaves no row behind', async () => {
     const { on, pick, $ } = captureOn();
     registerRouting(on, { getPersonas: () => [persona], logDrift() {} });
@@ -539,7 +551,7 @@ describe('registerRouting provisional row (critique 11 A5)', () => {
     const b = new SnapshotBuilder(fs, '/plugin');
     await b.init('/r', {}, 'abc12345', 'tech-tools', 'main');
     const orch = (await $.state.get({ plugin: 'atlas', key: 'orch' })).value as never;
-    const snap = await b.build({ headerPhase: null, taskAgents: await agentsOf($) as never, orch, herdrStdout: undefined, usage: { contextPct: 1 }, now: FIXTURE_EPOCH_MS });
+    const snap = await b.build({ headerPhase: null, taskAgents: await agentsOf($) as never, orch, usage: { contextPct: 1 }, now: FIXTURE_EPOCH_MS });
     expect(snap.squad.filter((a) => a.name === 'alpha-explorer').map((a) => a.state)).toEqual(['running']);
   });
 });

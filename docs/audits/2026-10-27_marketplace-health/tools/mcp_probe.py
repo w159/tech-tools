@@ -2,6 +2,7 @@
 
 usage: mcp_probe.py <plugin_root> <out.json>
 """
+from typing import Any
 import json, os, re, subprocess, sys, tempfile, threading, time, select
 
 root = os.path.abspath(sys.argv[1]); out = sys.argv[2]
@@ -12,9 +13,9 @@ def sub(s):
     s = s.replace("${CLAUDE_PLUGIN_ROOT}", root)
     return re.sub(r"\$\{user_config\.[^}]+\}", "", s)  # unset userConfig -> empty, as Claude Code passes it
 
-def rpc(proc, msg, want_id, deadline, stderr_buf):
+def rpc(proc, msg, want_id, deadline, stderr_buf) -> dict[str, Any]:
     proc.stdin.write(json.dumps(msg) + "\n"); proc.stdin.flush()
-    if want_id is None: return None
+    if want_id is None: return {}
     while time.time() < deadline:
         r, _, _ = select.select([proc.stdout], [], [], 0.5)
         if not r:
@@ -35,7 +36,7 @@ for name, spec in cfg.items():
         if k in os.environ: env[k] = os.environ[k]
     env.update({k: sub(v) for k, v in spec.get("env", {}).items()})
     cmd = [spec["command"]] + [sub(a) for a in spec.get("args", [])]
-    t0 = time.time(); rec = {"cmd": " ".join(cmd).replace(root, "$ROOT")}
+    t0 = time.time(); rec: dict[str, Any] = {"cmd": " ".join(cmd).replace(root, "$ROOT")}
     errf = tempfile.TemporaryFile(mode="w+")
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errf, text=True, env=env, cwd=home)
     try:
@@ -60,7 +61,8 @@ for name, spec in cfg.items():
     except Exception as e:
         rec["ok"] = False; rec["error"] = f"{type(e).__name__}: {e}"
     finally:
-        try: proc.stdin.close()
+        try:
+            if proc.stdin is not None: proc.stdin.close()
         except Exception: pass
         try: proc.wait(10); rec["exit_on_stdin_close"] = proc.returncode
         except subprocess.TimeoutExpired:

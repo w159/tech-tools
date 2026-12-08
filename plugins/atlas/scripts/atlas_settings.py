@@ -13,6 +13,7 @@ printed without its user:password part so no secret reaches the terminal.
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import sqlite3
@@ -135,9 +136,10 @@ def _analytics_counts() -> int | None:
     try:
         import atlas_analytics
 
+        now = atlas_analytics._now()
         weeks = {
-            atlas_analytics._week_of(time.time()),
-            atlas_analytics._week_of(time.time() - 7 * 86400),
+            atlas_analytics._week_of(now),
+            atlas_analytics._week_of(now - datetime.timedelta(days=7)),
         }
     except Exception:
         weeks = None

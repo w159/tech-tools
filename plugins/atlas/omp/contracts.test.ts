@@ -27,6 +27,13 @@ test("replacements resolve from the contract, servers matched across omp's - to 
 	expect(resolveLeanReplacement("glob", active)).toBeUndefined();
 });
 
+test("bare ctx_search/ctx_execute from context-mode alone are not lean-ctx", () => {
+	const active = ["bash", "read", "grep", "glob", "ctx_search", "ctx_execute", "ctx_batch", "ctx_index"];
+	expect(resolveLeanReplacement("search", active)).toBeUndefined();
+	expect(resolveLeanReplacement("shell", active)).toEqual({ via: "tool", name: "ctx_execute" });
+	expect(resolveLeanReplacement("search", [...active, "ctx_read"])).toEqual({ via: "tool", name: "ctx_search" });
+});
+
 test("malformed or missing contract loads as undefined (consumers allow)", () => {
 	const dir = mkdtempSync(join(tmpdir(), "atlas-contract-"));
 	try {

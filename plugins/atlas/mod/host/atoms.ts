@@ -121,8 +121,8 @@ export const S: {
 	beatN: 0, // beats since boot: the idle redraw rides every 2nd one (5 Hz)
 	// ---- module caches left out of $.state ---------------------------------------
 	// builder: a class instance with methods, not JSON (a reload leaves it null until
-	//   the next session.start). herdrStdout / lastFingerprint: derived perf caches
-	//   that refill on the next tick. gatesBusy: a run of atlas_gates.py is in flight.
+	//   the next session.start). lastFingerprint: a derived perf cache
+	//   that refills on the next tick. gatesBusy: a run of atlas_gates.py is in flight.
 	//   pendingDrift: a transient queue drained by the next handler that has `$`.
 	builder: null,
 	wtAt: -Infinity, // last atlas_wt.py status run (ms clock)

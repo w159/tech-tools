@@ -88,19 +88,25 @@ def test_unbalanced_override_is_unusable():
 
 def test_codex_preferred_outside_codex(monkeypatch):
     monkeypatch.setattr(j, "_harness", lambda env: "claude")
-    argv, label = j.judge_command({}, _which("codex", "claude"))
+    got = j.judge_command({}, _which("codex", "claude"))
+    assert got is not None
+    argv, label = got
     assert argv[:2] == ["codex", "exec"] and label == "codex"
 
 
 def test_inside_codex_the_judge_is_not_codex(monkeypatch):
     monkeypatch.setattr(j, "_harness", lambda env: "codex")
-    argv, label = j.judge_command({}, _which("codex", "claude"))
+    got = j.judge_command({}, _which("codex", "claude"))
+    assert got is not None
+    argv, label = got
     assert argv[0] == "claude" and label == "claude:sonnet"
 
 
 def test_claude_judge_is_isolated_and_tools_flag_cannot_swallow_prompt(monkeypatch):
     monkeypatch.setattr(j, "_harness", lambda env: "claude")
-    argv, label = j.judge_command({"ATLAS_PROMPT_JUDGE_MODEL": "opus"}, _which("claude"))
+    got = j.judge_command({"ATLAS_PROMPT_JUDGE_MODEL": "opus"}, _which("claude"))
+    assert got is not None
+    argv, label = got
     assert label == "claude:opus"
     for flag in ("--setting-sources", "--strict-mcp-config", "--max-turns"):
         assert flag in argv
@@ -277,6 +283,7 @@ def test_anchors_keep_two_character_tokens_and_single_quoted_text():
 
 def test_parse_judge_skips_a_broken_brace_and_a_junk_item_before_good_ones():
     got = j.parse_judge('{oops {"items": ["junk", {"item": "a", "verdict": "DROPPED"}]}')
+    assert got is not None
     assert got["items"] == [{"item": "a", "verdict": "DROPPED", "quote": ""}]
 
 

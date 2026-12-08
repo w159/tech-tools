@@ -53,7 +53,7 @@ PYTEST = "/root/.local/bin/pytest"
 PER_RUN_CAP_USD = 2.0
 DEFAULT_TIMEOUT_S = 900
 VALIDATE_TIMEOUT_S = 150
-SLOW_TEST_RE = re.compile(r"tui|dashboard|herdr|panefeed|tmux|colony|mux|team|dash_|omp_")
+SLOW_TEST_RE = re.compile(r"tui|dashboard|panefeed|tmux|colony|mux|team|dash_|omp_")
 SRC_RE = re.compile(r"^plugins/atlas/(hooks|scripts)/[^/]+\.py$")
 TEST_RE = re.compile(r"(^|/)(test_[^/]*\.py|[^/]*_test\.py|conftest\.py)$")
 FIX_RE = re.compile(
@@ -865,7 +865,7 @@ def cmd_validate(args) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("mine")
     m.add_argument("--since", default="2026-09-15")

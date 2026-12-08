@@ -71,14 +71,15 @@ export class NoteReader {
 		for (const file of files) {
 			if (!file.endsWith('.jsonl')) continue;
 			const path = `${dir}/${file}`;
+			const key = `${channel}\u0000${file}`; // parsed notes are filtered by channel: the cache is per channel and file
 			let size: number | undefined;
 			try {
 				size = (await this.fs.stat(path))?.size;
 			} catch {
 				size = undefined;
 			}
-			if (size !== undefined && size === this.cursors.get(file)) {
-				out.push(...(this.parsed.get(file) ?? []));
+			if (size !== undefined && size === this.cursors.get(key)) {
+				out.push(...(this.parsed.get(key) ?? []));
 				continue;
 			}
 			// size grew, shrank, or first sight: re-read and re-parse the whole file
@@ -89,8 +90,8 @@ export class NoteReader {
 				raw = undefined;
 			}
 			if (raw === undefined) {
-				this.cursors.delete(file);
-				this.parsed.delete(file);
+				this.cursors.delete(key);
+				this.parsed.delete(key);
 				continue;
 			}
 			const notes: ChannelNote[] = [];
@@ -99,8 +100,8 @@ export class NoteReader {
 				if (note) notes.push(note);
 			}
 			// ponytail: whole-file reparse on any size change; tail-read from the cursor if boards grow past a few MB
-			this.cursors.set(file, size ?? 0);
-			this.parsed.set(file, notes);
+			this.cursors.set(key, size ?? 0);
+			this.parsed.set(key, notes);
 			out.push(...notes);
 		}
 		// ISO strings compare lexicographically; '' (missing ts) sorts first, seq dominates anyway

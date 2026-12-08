@@ -1,10 +1,10 @@
 import { test, expect, describe, beforeEach, afterEach } from "bun:test";
 import { installRichDom, restoreRichDom } from "./rich-dom.js";
 
-let C, core, overlays, data, fleet;
+let C, core, overlays, data;
 beforeEach(async () => {
   installRichDom();
-  [C, core, overlays, data, fleet] = await Promise.all([import("./components.js"), import("./ui-core.js"), import("./ui-overlays.js"), import("./ui-data.js"), import("./fleet.js")]);
+  [C, core, overlays, data] = await Promise.all([import("./components.js"), import("./ui-core.js"), import("./ui-overlays.js"), import("./ui-data.js")]);
 });
 afterEach(restoreRichDom);
 
@@ -20,11 +20,8 @@ describe("components.js barrel", () => {
     const families = ["HexGlyph", "StatusDot", "Badge", "describeStatus", "Kpi", "Sparkline", "Table", "Tabs", "tabPanelProps", "Modal", "openModal", "closeModal", "confirm", "openPopover", "openMenu", "openPalette", "State", "EmptyState", "DegradedState", "toast", "toastError", "Button", "IconButton", "Chip", "Keycap", "Input", "Select", "Card", "CommandBlock", "LineChart", "BarChart", "StateBar", "Terminal", "LogView", "FilterBar", "stripAnsi", "fuzzy", "FeedItem", "DayHeader", "Timeline", "ChannelMessage", "ChannelList", "Composer", "PaneTile", "openDrawer", "closeDrawer", "Drawer"];
     for (const k of families) expect(typeof C[k]).toBe("function");
   });
-  test("the fleet components come from fleet.js", () => {
-    for (const k of ["AgentRow", "AgentCard", "Inspector"]) expect(C[k]).toBe(fleet[k]);
-  });
-  test("nothing else leaks: the barrel exports exactly the union of its sources plus the three fleet components", () => {
-    const expected = new Set([...Object.keys(core), ...Object.keys(overlays), ...Object.keys(data), "AgentRow", "AgentCard", "Inspector"]);
+  test("nothing else leaks: the barrel exports exactly the union of its sources", () => {
+    const expected = new Set([...Object.keys(core), ...Object.keys(overlays), ...Object.keys(data)]);
     expect(new Set(Object.keys(C))).toEqual(expected);
   });
 });

@@ -80,14 +80,15 @@ def _out(obj) -> None:
     sys.stdout.write(json.dumps(obj))
 
 
-def _done_fresh(d: str, nick: str) -> bool:
+def _done_fresh(d: str, nick: str, recs=None) -> bool:
     """True when the worker's standing DONE is newer than the latest fix message sent to it: a round-0 DONE
-    must not end a fix-round worker."""
-    done = atlas_irc.latest_done_record(d, nick)
+    must not end a fix-round worker. `recs` is one already-read log, shared by the checks of a hook call."""
+    recs = atlas_irc.history(d) if recs is None else recs
+    done = atlas_irc.latest_done_record(d, nick, recs)
     if done is None:
         return False
     fix = 0
-    for r in atlas_irc.history(d):
+    for r in recs:
         if r.get("kind") == "fix" and (r.get("to") == nick or str(r.get("to") or "").startswith("#")):
             fix = max(fix, int(r.get("seq") or 0))
     return int(done.get("seq") or 0) > fix
@@ -95,10 +96,11 @@ def _done_fresh(d: str, nick: str) -> bool:
 
 def _done_stale(d: str, nick: str) -> bool:
     """True when a DONE must be (re)posted: none stands, it predates the latest fix message, or it records an owned-file digest that no longer matches."""
-    if not _done_fresh(d, nick):
+    recs = atlas_irc.history(d)
+    if not _done_fresh(d, nick, recs):
         return True
-    rec = atlas_irc.latest_done_record(d, nick)
-    return bool(rec and rec.get("digest")) and not atlas_irc.done_current(d, nick)
+    rec = atlas_irc.latest_done_record(d, nick, recs)
+    return bool(rec and rec.get("digest")) and not atlas_irc.done_current(d, nick, recs=recs)
 
 
 def _post_done(d: str, nick: str, text: str) -> None:
@@ -112,9 +114,12 @@ def _early_exit(payload, d: str, nick: str) -> bool:
     re-run here, still passes: the session can end now instead of spending a model turn on a reply.
     Never taken from the post alone: a worker could run `irc done` by hand."""
     cmd = os.environ.get("ATLAS_CREW_CHECK") or ""
-    if payload.get("tool_name") != "Bash" or not cmd or not _done_fresh(d, nick):
+    if payload.get("tool_name") != "Bash" or not cmd:
         return False
-    if atlas_irc.done_current(d, nick):  # owned files unchanged since the verified DONE: skip the 3-5 s re-run
+    recs = atlas_irc.history(d)  # one read of the log for the three checks below
+    if not _done_fresh(d, nick, recs):
+        return False
+    if atlas_irc.done_current(d, nick, recs=recs):  # owned files unchanged since the verified DONE: skip the 3-5 s re-run
         _set_blocks(_blocks(), passed=True)
         return True
     code, _ = run_check(cmd, os.environ.get("ATLAS_CREW_ROOT") or os.getcwd())
@@ -282,6 +287,8 @@ def _state_path():
 
 def _blocks() -> int:
     p = _state_path()
+    if p is None:
+        return 0
     try:
         return int(json.loads(p.read_text()).get("blocks") or 0)
     except (OSError, ValueError, AttributeError):
@@ -322,9 +329,11 @@ def stop(payload) -> None:
         _out({"decision": "block", "reason": f"Unread team messages for you; answer them (irc say) before finishing:\n{lines}"})
         return
     # 2. a verified DONE whose owned-file digest still matches needs no re-run (worker exits 4.6-7.6 s after DONE otherwise)
-    if os.environ.get("ATLAS_CREW_CHECK") and _done_fresh(d, nick) and atlas_irc.done_current(d, nick):
-        _set_blocks(n, passed=True)
-        return
+    if os.environ.get("ATLAS_CREW_CHECK"):
+        recs = atlas_irc.history(d)
+        if _done_fresh(d, nick, recs) and atlas_irc.done_current(d, nick, recs=recs):
+            _set_blocks(n, passed=True)
+            return
     # 3. the worker's own check, re-run here: a claim of done is not evidence
     cmd = os.environ.get("ATLAS_CREW_CHECK") or ""
     root = os.environ.get("ATLAS_CREW_ROOT") or os.getcwd()

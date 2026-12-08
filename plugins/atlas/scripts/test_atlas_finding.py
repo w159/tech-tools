@@ -169,14 +169,14 @@ class AtlasFindingCli(unittest.TestCase):
     def test_entry_satisfies_completion_gate_condition_b(self):
         """The whole point: what this CLI writes is what the gate accepts."""
         sys.path.insert(0, str(GATE.parent))
-        import completion_gate
+        import completion_gate_core as completion_gate
 
         _run(["--id", "S1", "--status", "verified", "--title", "t"], self.root)
         self.assertTrue(completion_gate._check_findings(self.root))
 
     def test_non_verified_entry_does_not_satisfy_condition_b(self):
         sys.path.insert(0, str(GATE.parent))
-        import completion_gate
+        import completion_gate_core as completion_gate
 
         _run(["--id", "S1", "--status", "needs-evidence", "--title", "t"], self.root)
         self.assertFalse(completion_gate._check_findings(self.root))

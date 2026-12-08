@@ -31,7 +31,6 @@ globalThis.document = { createElement: (t) => new N(t), createElementNS: (_n, t)
 test("nav model: Colony and Channels are flat entries, mobile More lists each once", () => {
   const colonyTabs = MOBILE_TABS.filter((t) => t[0] === "colony");
   expect(colonyTabs).toEqual([["colony", "Colony"]]);
-  expect(MOBILE_TABS.some((t) => /herdr/i.test(t[0] + t[1] + (t[2] || "")))).toBe(false);
   const ordered = normalizeNav(undefined).map((id) => MOBILE_TABS.find((t) => t[0] === id)).filter(Boolean);
   expect(ordered.map((t) => t[0])).toEqual(DEFAULT_NAV);
   expect(MOBILE_TABS.filter((t) => t[0] === "channels")).toEqual([["channels", "Channels"]]);
@@ -42,7 +41,6 @@ test("every id in the nav model has a Settings label (no raw ids in the nav-orde
   const src = await Bun.file(new URL("./pages/settings.js", import.meta.url)).text();
   const labels = src.match(/const NAV_LABELS = \{([^}]*)\}/)[1];
   for (const id of DEFAULT_NAV) expect(labels).toMatch(new RegExp("\\b" + id + ": '[A-Z]"));
-  expect(src).not.toMatch(/Herdr[ ]console/);
   expect(labels).toContain("colony: 'Colony'");
   expect(labels).toContain("terminal: 'Terminal'");
 });
@@ -51,15 +49,14 @@ test("colony roster: Send is disabled with a reason for finished/dead, headless 
   const { sendBlock, canSteer } = await import("./pages/colony.js");
   expect(sendBlock({ state: "finished", exit_code: 0 })).toContain("exit 0");
   expect(sendBlock({ state: "dead" })).toContain("gone");
-  expect(sendBlock({ state: "running", steerable: true })).toBe("");
+  expect(sendBlock({ state: "running", headless: false })).toBe("");
   expect(sendBlock({ state: "idle", headless: true })).toBe("");
   expect(canSteer({ state: "finished" })).toBe(false);
   expect(canSteer({ state: "stuck" })).toBe(true);
 });
 
-test("Terminal route is the Terminal workspace; no herdr wording in its page or nav label", async () => {
+test("Terminal route is the Terminal workspace; nav label is Terminal", async () => {
   const src = await Bun.file(new URL("./pages/terminal.js", import.meta.url)).text();
-  expect(src).not.toMatch(/herdr/i);
   expect(MOBILE_TABS.find((t) => t[0] === "terminal")[1]).toBe("Terminal");
 });
 

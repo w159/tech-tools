@@ -20,7 +20,7 @@ def byname(ms):
     return {m["name"]: m for m in ms}
 
 
-def rr(rc=0, out="", err="", ms=1.0):
+def rr(rc: int | str = 0, out="", err="", ms=1.0):
     return {"rc": rc, "out": out, "err": err, "ms": ms}
 
 

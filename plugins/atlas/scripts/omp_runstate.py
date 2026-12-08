@@ -46,6 +46,15 @@ def _tool_state_dirs() -> tuple:
         return ()
 
 
+def _session_boot():
+    """session_boot.py is a thin entry that swaps itself for session_boot_core on import; importing the
+    entry first applies the store env, then the core carries the functions the hooks use."""
+    import session_boot  # noqa: F401
+    import session_boot_core
+
+    return session_boot_core
+
+
 def _connect():
     import atlas_db
 
@@ -135,9 +144,9 @@ def cmd_snapshot(args) -> dict:
     """Write .atlas/.run/dirty-snapshot-<sid>.json via session_boot's own writer
     (first snapshot per session wins; None means already written, not a git tree,
     or no session id)."""
-    import session_boot
+    sb = _session_boot()
 
-    target = session_boot.write_dirty_snapshot(args.cwd, args.session_id)
+    target = sb.write_dirty_snapshot(args.cwd, args.session_id)
     return {"ok": True, "path": target, "written": bool(target)}
 
 
@@ -153,7 +162,7 @@ def cmd_rebaseline(args) -> dict:
     the cwd), because that is where the snapshot lives. No snapshot, no git tree, or no dirs: no-op."""
     from pathlib import Path
 
-    import session_boot
+    sb = _session_boot()
     from docs_drift import find_root
 
     dirs = _tool_state_dirs()
@@ -161,11 +170,11 @@ def cmd_rebaseline(args) -> dict:
     if dirs and args.session_id:
         try:
             root = find_root(Path(args.cwd)) or Path(args.cwd)
-            path = session_boot.snapshot_path(root, args.session_id)
+            path = sb.snapshot_path(root, args.session_id)
             with open(path, encoding="utf-8") as fh:
                 snap = json.load(fh)
             held = snap["paths"]
-            now = session_boot.dirty_map(root) or {}
+            now = sb.dirty_map(root) or {}
             absorbed = sorted(
                 p
                 for p, h in now.items()

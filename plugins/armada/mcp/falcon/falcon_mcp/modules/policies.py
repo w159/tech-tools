@@ -495,7 +495,7 @@ class PoliciesModule(BaseModule):
                 error_message=f"Failed to search {policy_type} policies",
             )
 
-            if self._is_error(ids):
+            if isinstance(ids, dict):
                 return self._format_fql_error_response(
                     [ids], filter, SEARCH_POLICIES_FQL_DOCUMENTATION
                 )
@@ -509,7 +509,7 @@ class PoliciesModule(BaseModule):
                 use_params=True,
             )
 
-            if self._is_error(details):
+            if isinstance(details, dict):
                 return [details]
 
             # Restore the query-step sort order in case the get endpoint reorders results.
@@ -528,7 +528,7 @@ class PoliciesModule(BaseModule):
             error_message=f"Failed to search {policy_type} policies",
         )
 
-        if self._is_error(policies):
+        if isinstance(policies, dict):
             return self._format_fql_error_response(
                 [policies], filter, SEARCH_POLICIES_FQL_DOCUMENTATION
             )
@@ -604,7 +604,7 @@ class PoliciesModule(BaseModule):
             error_message=f"Failed to search {policy_type} policy members",
         )
 
-        if self._is_error(members):
+        if isinstance(members, dict):
             return [members]
 
         return self._build_pagination_envelope(members or [], pagination, filter)
@@ -751,7 +751,7 @@ class PoliciesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -815,7 +815,7 @@ class PoliciesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -863,7 +863,7 @@ class PoliciesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -943,7 +943,7 @@ class PoliciesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -1004,7 +1004,7 @@ class PoliciesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result

@@ -4,8 +4,7 @@ import { body as docBody, installDom, restoreDom } from "./operate-dom-stub.js";
 // pages/channel-lens.js against the shared operate-dom stub. Globals are installed per test and restored afterwards;
 // the real agents store and api module are reused with their touched members restored.
 installDom();
-const { MemberBoard, mountChannelLens, recOfMember } = await import("./pages/channel-lens.js");
-const { agentsStore } = await import("./agents-store.js");
+const { MemberBoard, mountChannelLens } = await import("./pages/channel-lens.js");
 const { api } = await import("./api.js");
 const { HexGlyph } = await import("./components.js");
 restoreDom();
@@ -17,7 +16,6 @@ const NOW = 1_800_000_000_000;
 let lenses;
 let nodeProto;
 let savedRemoveChild;
-let savedAgents;
 let savedPost;
 
 beforeEach(() => {
@@ -30,13 +28,10 @@ beforeEach(() => {
   globalThis.clearTimeout = () => {};
   Date.now = () => NOW;
   lenses = [];
-  savedAgents = agentsStore.getState().agents;
   savedPost = api.post;
-  agentsStore.getState().agents = [];
 });
 afterEach(() => {
   lenses.forEach((l) => l.destroy());
-  agentsStore.getState().agents = savedAgents;
   api.post = savedPost;
   globalThis.setTimeout = realSetTimeout;
   globalThis.clearTimeout = realClearTimeout;
@@ -193,35 +188,6 @@ describe("MemberBoard", () => {
     expect(byTag(MemberBoard({ rows: [row()] }), "button").length).toBe(0);
   });
 
-  test("Open appears only when the member has a live agent record and onOpen is given", () => {
-    const opened = [];
-    const rec = { name: "w1", key: "k1", state: "idle" };
-    agentsStore.getState().agents = [rec];
-    const withOpen = MemberBoard({ rows: [row({ name: "w1" }), row({ name: "w2" })], onOpen: (r) => opened.push(r) });
-    const [r1, r2] = byClass(withOpen, "mb-row");
-    const open = byTag(r1, "button");
-    expect(open.length).toBe(1);
-    expect(txt(open[0])).toBe("Open");
-    expect(open[0].attrs["aria-label"]).toBe("Open w1");
-    open[0].click();
-    expect(opened).toEqual([rec]);
-    expect(byTag(r2, "button").length).toBe(0);
-    expect(byTag(MemberBoard({ rows: [row({ name: "w1" })] }), "button").length).toBe(0);
-  });
-
-  test("the live agent record drives the state; a parked member shows the idle glyph", () => {
-    agentsStore.getState().agents = [{ name: "w1", key: "k", state: "input" }];
-    const li = one(MemberBoard({ rows: [row({ name: "w1", state: "working" })] }), "mb-row");
-    expect(li.attrs["data-state"]).toBe("input");
-    expect(txt(one(li, "mb-presence"))).toBe("waiting for input");
-    expect(byTag(li, "svg")[0].attrs["data-state"]).toBe(HexGlyph("input").attrs["data-state"]);
-    agentsStore.getState().agents = [];
-    const parked = one(MemberBoard({ rows: [row({ name: "p", state: "parked" })] }), "mb-row");
-    expect(parked.attrs["data-state"]).toBe("parked");
-    expect(txt(one(parked, "mb-presence"))).toBe("parked");
-    expect(byTag(parked, "svg")[0].attrs["data-state"]).toBe(HexGlyph("idle").attrs["data-state"]);
-  });
-
   test("nested marks every non-lead row only", () => {
     const rows = [row({ name: "boss", role: "lead" }), row({ name: "w" })];
     const [boss, w] = byClass(MemberBoard({ rows, nested: true }), "mb-row");
@@ -231,20 +197,6 @@ describe("MemberBoard", () => {
   });
 });
 
-describe("recOfMember", () => {
-  test("matches by name, else by pane id, else nothing", () => {
-    const a = { name: "n1", key: "p1" }, b = { name: "n2", key: "p2" };
-    agentsStore.getState().agents = [a, b];
-    expect(recOfMember({ name: "n2" })).toBe(b);
-    expect(recOfMember({ name: "zzz", pane_id: "p1" })).toBe(a);
-    expect(recOfMember({ name: "zzz", pane_id: "nope" })).toBeUndefined();
-    expect(recOfMember({ name: "zzz" })).toBeUndefined();
-    agentsStore.getState().agents = [{ name: "x", key: undefined }];
-    expect(recOfMember({ name: "zzz", pane_id: undefined })).toBeUndefined();
-  });
-});
-
-// =================================================================== mountChannelLens: loading / error / empty
 describe("mountChannelLens states", () => {
   test("shows a loading state until the channels arrive", async () => {
     const never = new Promise(() => {});
@@ -551,25 +503,6 @@ describe("mountChannelLens member chips", () => {
     expect(byClass(host, "chan-chip")[0].attrs["data-on"]).toBeUndefined();
   });
 
-  test("a chip with a live agent record gets an Open button for that agent", async () => {
-    const rec = { name: "w1", key: "k", state: "working" };
-    agentsStore.getState().agents = [rec];
-    const { host, spies } = await mount({ channels: [CHAN], current: "a@b" });
-    const opens = byClass(host, "chan-chip-open");
-    expect(opens.length).toBe(1);
-    expect(opens[0].attrs["aria-label"]).toBe("Open w1");
-    expect(opens[0].attrs.title).toBe("Open w1");
-    opens[0].click();
-    expect(spies.openAgent).toEqual([[rec]]);
-    expect(byClass(byClass(host, "chan-chip")[1], "chan-chip-open").length).toBe(0);
-  });
-
-  test("a live agent record overrides the member's reported state; live_state members keep the server's", async () => {
-    agentsStore.getState().agents = [{ name: "w1", key: "k", state: "input" }];
-    const { host } = await mount({ channels: [ch("a@b", { members: [{ name: "w1", state: "working" }, { name: "w5", state: "idle", live_state: "x" }, { name: "w6", state: "blocked" }] })], current: "a@b" });
-    expect(byClass(host, "chan-chip").map((c) => c.attrs["data-state"])).toEqual(["input", "idle", "input"]);
-  });
-
   test("a channel with no members says so", async () => {
     const { host } = await mount({ channels: [ch("a@b")], current: "a@b" });
     const hint = byClass(host, "chan-empty").find((n) => n.tag === "p");
@@ -765,17 +698,13 @@ describe("mountChannelLens tabs and log", () => {
     expect(txt(one(host, "chan-board"))).not.toContain("No todos");
   });
 
-  test("the Board's Message button targets that member and Open opens its agent", async () => {
-    const rec = { name: "w1", key: "k", state: "idle" };
-    agentsStore.getState().agents = [rec];
-    const { host, spies } = await mount({ channels: [CHAN], current: "a@b", params: { tab: "board" } });
+  test("the Board's Message button targets that member", async () => {
+    const { host } = await mount({ channels: [CHAN], current: "a@b", params: { tab: "board" } });
     const row1 = byClass(host, "mb-row")[0];
     const msgBtn = byTag(row1, "button").find((b) => txt(b) === "Message");
     msgBtn.click();
     expect(one(host, "chan-to").value).toBe("w1");
     expect(byTag(host, "button").filter((b) => txt(b) === "Clear").length).toBeGreaterThan(0);
-    byTag(row1, "button").find((b) => txt(b) === "Open").click();
-    expect(spies.openAgent).toEqual([[rec]]);
   });
 
   test("after switching channel the Board tab shows a loading state until that channel's detail arrives", async () => {

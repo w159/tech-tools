@@ -58,6 +58,7 @@ class RecallAdvisoryTest(unittest.TestCase):
     def test_first_call_is_allowed_with_one_advisory(self):
         spec = self._run()
         self.assertIsNotNone(spec)
+        assert spec is not None
         self.assertEqual(spec["hookEventName"], "PreToolUse")
         self.assertEqual(spec.get("permissionDecision", "allow"), "allow")
         self.assertNotIn("permissionDecisionReason", spec)
@@ -78,9 +79,12 @@ class RecallAdvisoryTest(unittest.TestCase):
     def test_env_deny_restores_the_deny(self):
         os.environ["ATLAS_RECALL_GATE"] = "deny"
         spec = self._run()
+        assert spec is not None
         self.assertEqual(spec["permissionDecision"], "deny")
         self.assertIn(CC_SEARCH, spec["permissionDecisionReason"])
-        self.assertEqual(self._run()["permissionDecision"], "deny")
+        again = self._run()
+        assert again is not None
+        self.assertEqual(again["permissionDecision"], "deny")
 
     def test_fault_path_fails_open(self):
         with patch.object(

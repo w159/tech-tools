@@ -46,7 +46,6 @@ def _run(hook, stdin, env_extra=None, timeout=60):
         "ATLAS_DECISION": "off",
         "ATLAS_MANDATES": "off",
         "ATLAS_DASHBOARD": "off",
-        "ATLAS_COLONY": "off",
         **(env_extra or {}),
     }
     r = subprocess.run(

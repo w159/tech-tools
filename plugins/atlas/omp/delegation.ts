@@ -45,6 +45,31 @@ function hashOf(abs: string): string {
 	}
 }
 
+const isRegularFile = (abs: string): boolean => {
+	try {
+		return fs.statSync(abs).isFile();
+	} catch {
+		return false;
+	}
+};
+
+/**
+ * Content hashes for `abs` paths in one `git hash-object --stdin-paths` call (blob ids: only ever compared
+ * between snapshots). Anything git cannot take as one line of a clean batch (missing, non-file, newline in
+ * the name) or a failed batch falls back to the per-file read, so one bad path never loses the rest.
+ */
+function hashAll(abs: string[], cwd: string): Map<string, string> {
+	const out = new Map<string, string>();
+	const batch = abs.filter(p => !p.includes("\n") && isRegularFile(p));
+	if (batch.length) {
+		const r = runCaptureSync(["git", "hash-object", "--no-filters", "--stdin-paths"], { cwd, timeoutMs: 20_000, input: `${batch.join("\n")}\n` });
+		const ids = r.stdout.split("\n").filter(Boolean);
+		if (r.code === 0 && ids.length === batch.length) batch.forEach((p, i) => out.set(p, ids[i]));
+	}
+	for (const p of abs) if (!out.has(p)) out.set(p, hashOf(p));
+	return out;
+}
+
 /**
  * Non-docs paths `git status` reports dirty or untracked under `root`, mapped to
  * a content hash. Synchronous. undefined when `root` is not a git work tree
@@ -61,14 +86,16 @@ export function snapshotDirty(root: string): Record<string, string> | undefined 
 		// porcelain paths are relative to the repo root, not to `root` (which may be a subdirectory)
 		const top = runCaptureSync(["git", "rev-parse", "--show-toplevel"], { cwd: root, timeoutMs: 10_000 });
 		const gitRoot = top.code === 0 && top.stdout.trim() ? top.stdout.trim() : root;
-		const snapshot: Record<string, string> = {};
+		const rels: string[] = [];
 		for (const field of out.split("\0")) {
 			// "XY path"; the bare original-path field that follows a rename has no XY prefix.
 			if (field.length < 4 || field[2] !== " ") continue;
 			const rel = field.slice(3);
-			if (exempt(rel)) continue;
-			snapshot[rel] = hashOf(nodePath.join(gitRoot, rel));
+			if (!exempt(rel)) rels.push(rel);
 		}
+		const hashes = hashAll(rels.map(rel => nodePath.join(gitRoot, rel)), gitRoot);
+		const snapshot: Record<string, string> = {};
+		for (const rel of rels) snapshot[rel] = hashes.get(nodePath.join(gitRoot, rel)) ?? DELETED;
 		return snapshot;
 	} catch {
 		return undefined;

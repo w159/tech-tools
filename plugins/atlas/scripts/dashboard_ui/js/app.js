@@ -1,17 +1,14 @@
-// Atlas Command Center boot: one shell (rail with live herdr tree, top bar, canvas, inspector), router with
+// Atlas Command Center boot: one shell (rail with the live tmux colony tree, top bar, canvas), router with
 // route aliases, prefs, command palette, keyboard map, honest degraded states, framed fallback.
 
 import { h, icon, clear, replace, debounce } from "./dom.js";
 import { api, ApiError, setHiddenRoots } from "./api.js";
-import { toast, toastError, Modal, openModal, closeModal, hasOpenModal, closeDrawer, hasOpenDrawer, openPopover, closePopover, hasOpenPopover, openPalette, closePalette, isPaletteOpen, State, DegradedState, Button, Input, Select, HexGlyph, Keycap } from "./components.js";
-import { FleetStrip, openAgentInspector, closeAgentInspector } from "./fleet.js";
+import { toast, toastError, Modal, openModal, closeModal, hasOpenModal, closeDrawer, hasOpenDrawer, openPopover, closePopover, hasOpenPopover, openPalette, closePalette, isPaletteOpen, State, DegradedState, Button, Select, HexGlyph, Keycap } from "./components.js";
 import { MachineColonies } from "./machine-colonies.js";
 import { watchVersion } from "./version-banner.js";
 import { reportFetchFail } from "./fetch-fail.js";
-import { agentsStore, STATE_WORD } from "./agents-store.js";
+import { agentsStore } from "./agents-store.js";
 import overview from "./pages/overview.js";
-import { openEditor } from "./integrations.js";
-import { openNewThread } from "./hp.js";
 import { normalizeNav, orderGroups, MOBILE_TABS, LENS_ROUTES, bootHash } from "./nav-order.js";
 
 // ---- store ----------------------------------------------------------------
@@ -43,7 +40,7 @@ const RECENT_KEY = "atlas.recent";
 
 const GROUPS = [
   { id: "observe", label: "Monitor", desc: "See what Atlas and your agents are doing", items: [{ page: "overview" }, { page: "activity" }, { page: "health" }] },
-  { id: "operate", label: "Operate", desc: "Work with running agents and their channel", items: [{ page: "agents", label: "Agents" }, { page: "colony", label: "Colony", icon: "herd" }, { page: "terminal", label: "Terminal", icon: "terminal" }, { page: "channels", label: "Channels", icon: "irc" }], tree: true },
+  { id: "operate", label: "Operate", desc: "Work with running agents and their channel", items: [{ page: "agents", label: "Agents" }, { page: "colony", label: "Colony", icon: "colony" }, { page: "terminal", label: "Terminal", icon: "terminal" }, { page: "channels", label: "Channels", icon: "irc" }], tree: true },
   { id: "improve", label: "Improve", desc: "Atlas's self-improvement loop", items: [{ page: "improve" }] },
   { id: "configure", label: "Configure", desc: "Choose projects and change behavior", items: [{ page: "projects" }, { page: "settings" }] },
 ];
@@ -52,7 +49,7 @@ const DESC = {
   overview: "Is Atlas healthy, what is running now, and what needs you.",
   activity: "Everything Atlas recorded: runs, dispatches, findings, tool errors, hook denials.",
   health: "Subsystem checks and silent failures: what is broken and how to fix it.",
-  agents: "Live agent sessions: who is working, waiting or failed, plus the task board.",
+  agents: "The lead and workers dispatched into the selected project, with send and kill, plus the task board.",
   colony: "The lead and workers dispatched into the selected project, with send and kill.",
   channels: "The message channel between lead and workers: read it and message members.",
   improve: "Atlas's self-improvement loop: observe, mine, propose, apply, remeasure.",
@@ -69,10 +66,10 @@ const changed = (key, value) => {
   return true;
 };
 const LABELS = { overview: "Overview", agents: "Agents", activity: "Activity", health: "Health", improve: "Improve", projects: "Projects", settings: "Settings", colony: "Colony", channels: "Channels", terminal: "Terminal" };
-const ICON_FOR = { overview: "overview", agents: "agents", activity: "activity", health: "heart-pulse", improve: "sparkles", projects: "folder", settings: "settings", colony: "herd", channels: "irc", terminal: "terminal" };
+const ICON_FOR = { overview: "overview", agents: "agents", activity: "activity", health: "heart-pulse", improve: "sparkles", projects: "folder", settings: "settings", colony: "colony", channels: "irc", terminal: "terminal" };
 const CHORDS = { o: "overview", a: "agents", l: "activity", h: "health", i: "improve", p: "projects", ",": "settings", d: "agents", s: "improve", w: "agents?lens=board", c: "agents?lens=roster", n: "channels", u: "agents?lens=supervise" };
 // Old ids keep working: redirect to the canonical page with a lens, keeping the query.
-const ALIASES = { herd: "terminal", work: "agents?lens=board", board: "agents?lens=board", supervise: "agents?lens=supervise", colony: "agents?lens=roster", irc: "channels", channel: "channels", console: "terminal", herdr: "terminal" };
+const ALIASES = { herd: "terminal", work: "agents?lens=board", board: "agents?lens=board", supervise: "agents?lens=supervise", colony: "agents?lens=roster", irc: "channels", channel: "channels", console: "terminal" };
 
 const pages = new Map();
 for (const p of [overview]) pages.set(p.id, p);
@@ -172,7 +169,6 @@ function makeCtx(params) {
     toast,
     openDrawer: (node) => import("./components.js").then((m) => m.openDrawer(node)),
     closeDrawer,
-    openAgent,
     setParams,
     project: store.get("project"),
     prefs: store.get("prefs"),
@@ -199,7 +195,6 @@ async function route() {
   const key = pageKey(id, params);
   if (current && current.key === key && current.rendered) {
     current.ctx.params = params;
-    syncInspector(params);
     return;
   }
   const page = pages.get(id) || missingPage(id, Boolean(LABELS[id]));
@@ -242,7 +237,6 @@ async function route() {
   }
   const main = document.getElementById("main");
   if (main && !anchor) main.scrollTop = 0;
-  syncInspector(params);
 }
 
 function errorView(page, err) {
@@ -260,38 +254,6 @@ async function recheckDaemon() {
   } else toast("Atlas still isn't responding", { kind: "warn" });
 }
 
-// ---- inspector sync (hash params agent= tab=) ------------------------------------------
-
-let waitingFor = null;
-function syncInspector(params) {
-  const ref = params.agent;
-  if (!ref) {
-    waitingFor = null;
-    if (hasOpenAgentInspector()) closeAgentInspector();
-    return;
-  }
-  const rec = agentsStore.find(ref);
-  if (!rec) {
-    waitingFor = ref; // resolved by the store subscription once agents load
-    return;
-  }
-  waitingFor = null;
-  openAgentInspector(rec, { tab: params.tab, onTab: (t) => setParams({ tab: t }), onClose: () => { if (parseHash().params.agent) setParams({ agent: null, tab: null }); } });
-}
-const hasOpenAgentInspector = () => hasOpenDrawer();
-
-// Open an agent in the inspector (and optionally its Terminal tab): the one entry point for rows, cards, strip, palette.
-function openAgent(ref, opts) {
-  const rec = typeof ref === "string" ? agentsStore.find(ref) : ref;
-  if (!rec) return;
-  const tab = (opts && opts.tab) || undefined;
-  setParams({ agent: rec.key, tab: tab || null });
-  syncInspector(parseHash().params);
-  if (tab && hasOpenDrawer()) {
-    /* tab applied by openAgentInspector or setTab */
-  }
-}
-
 // ---- chrome: nav -------------------------------------------------------------------------
 
 function markNav(activeId, lens) {
@@ -306,22 +268,14 @@ function navHref(it) {
   return "#/" + it.page + (it.lens ? "?lens=" + it.lens : "");
 }
 
-function navCounts(st) {
-  const c = st.counts;
-  const bits = [];
-  for (const k of ["input", "fail", "working"]) if (c[k]) bits.push(h("span", { class: "nav-count", title: c[k] + " " + STATE_WORD[k].toLowerCase() }, HexGlyph(k, { size: "mini" }), String(c[k])));
-  return bits.length ? h("span", { class: "nav-badges" }, bits) : null;
-}
-
 function buildNav() {
-  const st = agentsStore.getState();
-  if (!changed("nav", [normalizeNav((store.get("prefs") || {}).nav_order), st.counts])) return;
+  if (!changed("nav", [normalizeNav((store.get("prefs") || {}).nav_order)])) return;
   const nav = clear(document.getElementById("nav"));
   for (const group of orderGroups(GROUPS, (store.get("prefs") || {}).nav_order)) {
     nav.appendChild(
       h("div", { class: "nav-group", role: "group", "aria-labelledby": "nav-" + group.id }, h("div", { class: "nav-title", id: "nav-" + group.id, title: group.desc }, group.label), group.items.map((it) => {
         const label = it.label || LABELS[it.page];
-        const a = h("a", { class: "nav-link", href: navHref(it), "data-page": it.page, title: label + ": " + (DESC[it.page] || "") }, icon(it.icon || ICON_FOR[it.page]), h("span", null, label), it.page === "agents" ? navCounts(st) : null);
+        const a = h("a", { class: "nav-link", href: navHref(it), "data-page": it.page, title: label + ": " + (DESC[it.page] || "") }, icon(it.icon || ICON_FOR[it.page]), h("span", null, label));
         if (it.page === "agents") a.addEventListener("click", flyoutIfCollapsed);
         return a;
       }))
@@ -419,22 +373,18 @@ function setProject(project, persist) {
   refreshAttention();
 }
 
-// ---- top bar: palette, strip, version, live pill, attention, toggles -----------------------------
+// ---- top bar: palette, version, live pill, attention, toggles -----------------------------
 
-let strip = null;
 function buildTopbar() {
   const host = clear(document.getElementById("palette-host"));
   host.appendChild(h("button", { class: "btn palette-btn", id: "open-palette", type: "button", "aria-keyshortcuts": "Control+K Meta+K /", "aria-label": "Search or jump to", onClick: () => openAppPalette() }, icon("search"), h("span", null, "Search or jump to"), Keycap("/")));
   const mb = document.querySelector(".mobile-brand");
   if (mb) mb.removeAttribute("style");
-  strip = FleetStrip({ agents: [], onOpen: (rec) => openAgent(rec) });
-  placeStrip();
-  window.matchMedia("(max-width: 767px)").addEventListener("change", placeStrip);
+  placeChrome();
+  window.matchMedia("(max-width: 767px)").addEventListener("change", placeChrome);
 }
 
-function placeStrip() {
-  const target = document.getElementById(isMobile() && !FRAMED ? "strip-band" : "strip-host");
-  if (strip && strip.parentNode !== target) target.appendChild(strip);
+function placeChrome() {
   buildNavTabbar();
   buildRailToggle();
 }
@@ -454,51 +404,28 @@ function buildLive(st) {
   );
 }
 
-let lastNeeds = 0;
 function attentionData() {
-  const st = agentsStore.getState();
-  const needs = st.agents.filter((a) => a.state === "input");
-  const failed = st.agents.filter((a) => a.state === "fail");
   const items = (store.get("attention") || []).filter((i) => i.severity === "fail" || i.severity === "warn");
-  return { needs, failed, items, count: needs.length + failed.length + items.length, itemsFail: items.some((i) => i.severity === "fail") };
+  return { items, count: items.length, itemsFail: items.some((i) => i.severity === "fail") };
 }
 
-// Agents waiting on a person and doctor findings are different things: separate pills, separate colors and targets.
+// Doctor findings that need a person: one pill, colored by the worst severity.
 function buildAttention() {
   const host = document.getElementById("attention");
   const d = attentionData();
-  const pill = (level, count, word, onClick, extra) => h("button", { class: "attn", type: "button", "data-level": level, ...(extra || {}), "aria-label": count + " " + word, "aria-haspopup": "dialog", onClick: (e) => onClick(e.currentTarget) }, level === "findings" ? icon("alert") : HexGlyph(level, { size: "mini" }), h("span", null, h("span", { class: "num" }, String(count)), h("span", { class: "attn-text" }, " " + word)));
+  const pill = (level, count, word, onClick, extra) => h("button", { class: "attn", type: "button", "data-level": level, ...(extra || {}), "aria-label": count + " " + word, "aria-haspopup": "dialog", onClick: (e) => onClick(e.currentTarget) }, icon("alert"), h("span", null, h("span", { class: "num" }, String(count)), h("span", { class: "attn-text" }, " " + word)));
   const pills = [];
-  if (d.needs.length) pills.push(pill("input", d.needs.length, "need input", (b) => openAttention(b, "agents")));
-  if (d.failed.length) pills.push(pill("fail", d.failed.length, "failed", (b) => openAttention(b, "failed")));
-  if (d.items.length) pills.push(pill("findings", d.items.length, d.items.length === 1 ? "item needs you" : "items need you", (b) => openAttention(b, "findings"), { "data-sev": d.itemsFail ? "fail" : "warn" }));
-  if (!pills.length) pills.push(h("button", { class: "attn", type: "button", "data-level": "ok", "aria-label": "All clear", onClick: (e) => openAttention(e.currentTarget, "agents") }, icon("check"), h("span", { class: "attn-text" }, "All clear")));
-  if (changed("attn", [d.needs.map((a) => a.key), d.failed.map((a) => a.key), d.items.map((i) => [i.title, i.severity])])) clear(host).appendChild(h("div", { class: "pg-inline" }, pills));
-  if (d.needs.length > lastNeeds) announce(d.needs.length + (d.needs.length === 1 ? " agent needs" : " agents need") + " input");
-  lastNeeds = d.needs.length;
-  const n = d.needs.length;
-  setTitle(null, n);
-  if (FRAMED) postUp("atlas:attention", { count: d.count, needInput: n, level: d.failed.length || d.itemsFail ? "fail" : n ? "input" : "ok" });
+  if (d.items.length) pills.push(pill("findings", d.items.length, d.items.length === 1 ? "item needs you" : "items need you", (b) => openAttention(b), { "data-sev": d.itemsFail ? "fail" : "warn" }));
+  if (!pills.length) pills.push(h("button", { class: "attn", type: "button", "data-level": "ok", "aria-label": "All clear", onClick: (e) => openAttention(e.currentTarget) }, icon("check"), h("span", { class: "attn-text" }, "All clear")));
+  if (changed("attn", [d.items.map((i) => [i.title, i.severity])])) clear(host).appendChild(h("div", { class: "pg-inline" }, pills));
+  if (FRAMED) postUp("atlas:attention", { count: d.count, needInput: 0, level: d.itemsFail ? "fail" : "ok" });
 }
 
-function openAttention(anchor, kind) {
+function openAttention(anchor) {
   const d = attentionData();
-  const agentRow = (a, tone) => h("button", { class: "attn-pop-row", type: "button", onClick: () => { closePopover(); openAgent(a); } }, HexGlyph(tone, { size: "mini" }), h("span", { class: "grow truncate" }, a.title), h("span", { class: "sub" }, a.workspace || ""));
   const itemRow = (i) => h("button", { class: "attn-pop-row", type: "button", onClick: () => { closePopover(); if (i.action && i.action.target) navigate(i.action.target); else navigate("overview#attention"); } }, HexGlyph(i.severity === "fail" ? "fail" : "unknown", { size: "mini" }), h("span", { class: "grow truncate" }, i.title || i.detail || "Attention item"), h("span", { class: "sub" }, i.action && i.action.label ? i.action.label : ""));
-  let rows;
-  if (kind === "findings") rows = [h("h4", null, "Needs attention"), ...d.items.map(itemRow), h("button", { class: "attn-pop-row", type: "button", onClick: () => { closePopover(); navigate("overview#attention"); } }, h("span", { class: "grow" }, "Open Needs attention on Overview"))];
-  else if (kind === "failed") rows = [h("h4", null, "Failed agents"), ...d.failed.map((a) => agentRow(a, "fail"))];
-  else rows = [...(d.needs.length ? [h("h4", null, "Agents waiting for you"), ...d.needs.map((a) => agentRow(a, "input"))] : [])];
-  openPopover(anchor, h("div", { class: "attn-pop" }, rows.length ? rows : h("p", { class: "attn-pop-empty" }, "No agent is waiting for you.")), { label: kind === "findings" ? "Needs attention" : kind === "failed" ? "Failed agents" : "Needs input", placement: "end" });
-}
-
-function announce(text) {
-  let el = document.getElementById("announce");
-  if (!el) {
-    el = h("div", { id: "announce", class: "sr-only", role: "status", "aria-live": "polite" });
-    document.body.appendChild(el);
-  }
-  el.textContent = text;
+  const rows = [h("h4", null, "Needs attention"), ...d.items.map(itemRow), h("button", { class: "attn-pop-row", type: "button", onClick: () => { closePopover(); navigate("overview#attention"); } }, h("span", { class: "grow" }, "Open Needs attention on Overview"))];
+  openPopover(anchor, h("div", { class: "attn-pop" }, rows), { label: "Needs attention", placement: "end" });
 }
 
 async function refreshAttention() {
@@ -574,11 +501,9 @@ async function savePrefs(patch) {
 // ---- document title and framed messaging --------------------------------------------------------------
 
 let pageTitle = "Overview";
-function setTitle(title, needs) {
+function setTitle(title) {
   if (title) pageTitle = title;
-  const n = needs === undefined ? agentsStore.getState().agents.filter((a) => a.state === "input").length : needs;
-  const base = pageTitle + " | Atlas Command Center";
-  document.title = (n ? "(" + n + ") " : "") + base;
+  document.title = pageTitle + " | Atlas Command Center";
   const ctxTitle = document.getElementById("ctx-title");
   if (ctxTitle && ctxTitle.textContent !== pageTitle) ctxTitle.textContent = pageTitle;
   if (FRAMED && title) postUp("atlas:title", { title: document.title });
@@ -610,18 +535,6 @@ window.addEventListener("message", (e) => {
     buildToggles();
   }
 });
-// The herdr host (same origin through the gateway) and the console frame report panes: a notification click selects a
-// pane, the console reports its selection and attention. Anything else is ignored.
-window.addEventListener("message", (e) => {
-  const d = e.data;
-  if (!d || typeof d !== "object") return;
-  const frame = document.querySelector("iframe.console-frame");
-  if (e.origin !== location.origin && !(frame && e.source === frame.contentWindow)) return;
-  const pane = typeof d.pane_id === "string" ? d.pane_id : typeof d.paneId === "string" ? d.paneId : "";
-  if (d.type === "select-pane" && pane) navigate("terminal", { pane });
-  else if (d.type === "herdr:attention") agentsStore.refresh(["herd"]);
-});
-
 // ---- mobile bottom tab bar ----------------------------------------------------------------------------------
 
 const TABS = MOBILE_TABS;
@@ -656,44 +569,15 @@ function remember(id) {
   }
 }
 
-function launchAgent() {
-  const projects = store.get("projects") || [];
-  const name = Input({ label: "Name", placeholder: "fix-login-bug", hint: "Lowercase words joined by dashes." });
-  const prompt = Input({ label: "Prompt", multiline: true, placeholder: "What should it do?" });
-  const harness = Select({ label: "Harness", options: [{ value: "omp", label: "omp" }, { value: "claude", label: "Claude Code" }], value: "omp" });
-  const proj = Select({ label: "Project", options: projects.map((p) => ({ value: p.root, label: p.name || p.root })), value: store.get("project") !== "all" ? store.get("project") : projects[0] && projects[0].root });
-  const msg = h("div", { class: "field-msg", role: "alert", hidden: true });
-  const go = Button({ label: "Launch", variant: "primary", onClick: async () => {
-    msg.hidden = true;
-    try {
-      await api.post("herd/panes", { name: name.querySelector("input").value.trim(), prompt: prompt.querySelector("textarea").value.trim(), harness: harness.querySelector("select").value, project: proj.querySelector("select").value });
-      closeModal();
-      toast("Launched " + name.querySelector("input").value.trim(), { kind: "ok" });
-      agentsStore.refresh(["herd"]);
-    } catch (e) {
-      msg.textContent = [e.error, e.why, e.do].filter(Boolean).join(". ");
-      msg.hidden = false;
-    }
-  } });
-  openModal(Modal({ title: "Launch agent", children: [name, prompt, harness, proj, msg], actions: [Button({ label: "Cancel", onClick: () => closeModal() }), go] }));
-}
-
 function paletteEntries() {
-  const st = agentsStore.getState();
   const entries = [];
-  for (const a of st.agents) entries.push({ id: "agent:" + a.key, group: "Agents", label: a.title, hint: (a.workspace || "") + ", " + STATE_WORD[a.state].toLowerCase(), glyph: HexGlyph(a.state, { size: "mini" }), run: () => { remember("agent:" + a.key); openAgent(a); } });
-  for (const a of st.agents) {
-    if (!a.cwd) continue;
-    entries.push({ id: "files:" + a.key, group: "Files", label: "Open files for " + a.title, hint: a.cwd, icon: "folder", run: () => { remember("files:" + a.key); navigate("agents", { agent: a.key, tab: "files" }); } });
-    entries.push({ id: "editor:" + a.key, group: "Files", label: "Open in editor: " + a.title, hint: a.cwd, icon: "external-link", run: () => { remember("editor:" + a.key); openEditor({ path: a.cwd }); } });
-  }
   const go = (id, label, target, keys, ic) => entries.push({ id: "go:" + id, group: "Go to", label, icon: ic, keys, run: () => { remember("go:" + id); navigate(target); } });
   go("overview", "Overview", "overview", "g o", "overview");
   go("agents", "Agents: Roster", "agents?lens=roster", "g a", "agents");
   go("board", "Agents: Board", "agents?lens=board", "g w", "work");
   go("channel", "Channels", "channels", "g n", "irc");
   go("supervise", "Go to Supervise", "agents?lens=supervise", "g u", "agents");
-  go("colony", "Colony", "agents?lens=roster", "g c", "herd");
+  go("colony", "Colony", "agents?lens=roster", "g c", "colony");
   go("activity", "Activity", "activity", "g l", "activity");
   go("health", "Health", "health", "g h", "heart-pulse");
   go("improve", "Improve", "improve", "g i", "sparkles");
@@ -701,12 +585,8 @@ function paletteEntries() {
   go("settings", "Settings", "settings", "g ,", "settings");
   go("integrations", "Integrations", "settings#integrations", "", "settings");
   const act = (id, label, run, keys, ic) => entries.push({ id: "act:" + id, group: "Actions", label, keys, icon: ic, run: () => { remember("act:" + id); run(); } });
-  act("launch", "Launch agent", launchAgent, "", "plus");
-  act("prompt", "Prompt agent", () => openAppPalette("@"), "", "send");
   act("post", "Post to channel", () => navigate("channels"), "", "message");
   act("todo", "Add todo", () => navigate("agents?lens=board"), "", "work");
-  act("hp-thread", "New project thread", () => openNewThread({}), "", "plus");
-  act("terminal", "Start terminal service", async () => { try { await api.post("herd/ensure", {}); toast("Terminal service started", { kind: "ok" }); agentsStore.recheck(); } catch (e) { toastError(e, "Could not start the terminal service"); } }, "", "terminal");
   act("refresh", "Refresh", refreshPage, "r", "refresh");
   act("theme", "Toggle theme", toggleTheme, "\u21E7 d", "sun");
   act("density", "Toggle density", toggleDensity, "d", "rows");
@@ -765,7 +645,7 @@ let chordTimer = null;
 let chordArmed = false;
 
 function onKey(e) {
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") { // Mod+Shift+K belongs to the herdr console's own palette
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") { // Mod+Shift+K is left to the browser
     e.preventDefault();
     isPaletteOpen() ? closePalette() : openAppPalette();
     return;
@@ -807,13 +687,6 @@ function onKey(e) {
   else if (k === "D") toggleTheme();
   else if (k === "d") toggleDensity();
   else if (k === "r") refreshPage();
-  else if (k === "t" && parseHash().params.agent) setTab("terminal");
-  else if (k === "m" && parseHash().params.agent) { setTab("channel"); setTimeout(() => { const ta = document.querySelector(".cc-composer textarea"); if (ta) ta.focus(); }, 0); }
-}
-
-function setTab(tab) {
-  setParams({ tab });
-  syncInspector(parseHash().params);
 }
 
 // ---- boot --------------------------------------------------------------------------------------------------------------
@@ -833,23 +706,19 @@ async function boot() {
   const tree = MachineColonies({ getProject: () => store.get("project") });
   document.getElementById("rail-tree-host").appendChild(tree);
   store.subscribe("project", () => tree.refresh());
-  agentsStore.watchColony();
 
   let lastStamp = -1;
   agentsStore.subscribe((st) => {
     if (st.generation === lastStamp) return;
     lastStamp = st.generation;
-    strip.update(st.agents);
     buildLive(st);
     buildAttention();
     buildNav();
-    if (waitingFor) syncInspector(parseHash().params);
     const root = document.getElementById("page-root");
     if (st.down === "daemon" && !root.querySelector('[data-layer="daemon"]')) replace(root, DegradedState({ layer: "daemon", reason: st.layers.daemon.reason, onRecheck: () => recheckDaemon() }));
   });
   store.subscribe("attention", buildAttention);
   document.addEventListener("keydown", onKey);
-  document.addEventListener("atlas:launch", launchAgent);
   document.addEventListener("atlas:fetched", stampAsOf);
 
   const probe = api.probe();

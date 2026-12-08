@@ -6,7 +6,7 @@
 # Re-measure:
 #   Python: time `python3 -m pytest -q -p no:cacheprovider <file>` per file from plugins/atlas/hooks and
 #           plugins/atlas/scripts (8 at a time), list the files at 2 s or more.
-#   bun:    cd plugins/atlas && bun test omp mod ./scripts ./colony --reporter=junit --reporter-outfile=<tmp.xml>
+#   bun:    cd plugins/atlas && bun test omp mod ./scripts --reporter=junit --reporter-outfile=<tmp.xml>
 #           and read the `time` of each <testsuite name="path">; list the files at 1 s or more.
 # Keep this file sorted by suite; if `gate.sh push` goes over 30 s, lower the threshold and add the slowest files.
 
@@ -49,7 +49,6 @@ plugins/atlas/scripts/test_atlas_colony_model.py
 plugins/atlas/scripts/test_atlas_control.py
 plugins/atlas/scripts/test_atlas_crew.py
 plugins/atlas/scripts/test_atlas_crew_hardening.py
-plugins/atlas/scripts/test_atlas_dash_agents.py
 plugins/atlas/scripts/test_atlas_dash_colony.py
 plugins/atlas/scripts/test_atlas_dash_insights.py
 plugins/atlas/scripts/test_atlas_dash_irc.py
@@ -62,8 +61,6 @@ plugins/atlas/scripts/test_atlas_doctor.py
 plugins/atlas/scripts/test_atlas_doctor_hardening.py
 plugins/atlas/scripts/test_atlas_doctor_layout.py
 plugins/atlas/scripts/test_atlas_git.py
-plugins/atlas/scripts/test_atlas_herdr.py
-plugins/atlas/scripts/test_atlas_integrations.py
 plugins/atlas/scripts/test_atlas_irc_speculate.py
 plugins/atlas/scripts/test_atlas_isolation_bench.py
 plugins/atlas/scripts/test_atlas_mod_gate.py
@@ -72,7 +69,6 @@ plugins/atlas/scripts/test_atlas_mux.py
 plugins/atlas/scripts/test_atlas_mux_more.py
 plugins/atlas/scripts/test_atlas_parity_rig_more.py
 plugins/atlas/scripts/test_atlas_provider.py
-plugins/atlas/scripts/test_atlas_remote.py
 plugins/atlas/scripts/test_atlas_rig.py
 plugins/atlas/scripts/test_atlas_scorecard.py
 plugins/atlas/scripts/test_atlas_scorecard_core.py
@@ -109,7 +105,6 @@ plugins/atlas/mod/host/pulse-wiring.test.ts
 plugins/atlas/mod/view/hud/hud-surface.test.ts
 
 # ---- bun: plugins/atlas/scripts ----
-plugins/atlas/scripts/dashboard_ui/js/agents-page-lens.test.js
 plugins/atlas/scripts/dashboard_ui/js/app.test.js
 plugins/atlas/scripts/dashboard_ui/js/model-picker.test.js
 plugins/atlas/scripts/dashboard_ui/js/terminal.test.js

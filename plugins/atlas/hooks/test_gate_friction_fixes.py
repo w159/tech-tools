@@ -82,7 +82,9 @@ class OpenTodosWaitingTest(unittest.TestCase):
     """Fix 3b: (i) alone yields to a running shell/monitor job."""
 
     def run_i(self, failed, tasks):
-        ev = {k: True for k in ("ok_a", "ok_b", "ok_c", "ok_d", "ok_e", "ok_h")}
+        ev: dict[str, object] = {
+            k: True for k in ("ok_a", "ok_b", "ok_c", "ok_d", "ok_e", "ok_h")
+        }
         ev.update(
             failed=failed, drift=False, unverified=0, open_todos=2, missing_plan=False,
             worktrees=0, name_violations=[], header_failing=False, phases_missing=[],

@@ -105,8 +105,8 @@ Branch `worker/w3-polish` is in flight for the first four; none is verified yet.
   `plugins/atlas/omp/**` file importing `bun:test`, which the host forbids —
   documented expected residual, those suites stay on `bun test`).
   Remaining before 11.0.0: only
-  the live-session stage-0 observation (animated `Client` band in iTerm2 and
-  herdr, per-subagent `turn.step` effort); the entrypoint at
+  the live-session stage-0 observation (animated `Client` band in iTerm2,
+  per-subagent `turn.step` effort); the entrypoint at
   `plugins/atlas/mod/register.ts` (~399 lines) is written, tested and
   validated. Gate:
   the implementation phase (implement/verify/record/confirm) starts only
@@ -125,15 +125,7 @@ Branch `worker/w3-polish` is in flight for the first four; none is verified yet.
   same pass. Needs a plan doc under `docs/plans/` before implementation: pull
   a fresh `friction_events`/hook-fault count from a live install, rank
   sources, and decide fix-at-source vs. suppress-the-row per source.
-- [in-progress] Colony rebuild on herdr (2026-10-07, atlas 10.1.2): vendored
-  herdr-web-ui + pinned herdr 0.9.3, `/atlas/**` gateway, herdr transport,
-  `atlas_remote.py`, `session_boot.ensure_colony` are documented in
-  `docs/architecture/atlas-colony.md` and covered by unit and fixture tests (fake herdr
-  socket, fake tailscale). Not yet observed end to end here: a full
-  lead -> `atlas_launch` -> real herdr pane -> dashboard IRC prompt delivery
-  round trip on a clean machine, a first-run `bun install` + build via
-  `session_boot`, and a phone reaching the `tailscale serve` URL. To close:
-  run those three on a fresh install and record the result.
+- [removed 2026-12-07] Colony rebuild on herdr (2026-10-07, atlas 10.1.2): the vendored herdr-web-ui, herdr transport, `atlas_remote.py` and `session_boot.ensure_colony` were deleted on 2026-12-07; see `docs/architecture/atlas-colony.md`. Teams run on tmux.
 - [in-progress] atlas 9.5.1 is verified in source, but source/installed parity is
   only enforced opportunistically: `InstalledParityContract`
   (`hooks/test_atlas_contract.py:579`) skips while the installed plugin cache is not
@@ -198,7 +190,7 @@ Shipped in `plugins/atlas/CHANGELOG.md` (Unreleased); measurements: `docs/audits
 Shipped in `plugins/atlas/CHANGELOG.md` (17.29.0); audit and per-finding status: `docs/audits/2026-11-18_atlas-contract-header-mod-audit.md`, section 7.
 
 - [planned] S3: whether the host skips atlas's `classic.Stop` handlers cannot be seen from repo code; only the session-start "not confirmed active" notice (H5) is possible. Needs a host-side signal.
-- [planned] Command Center iframe token prompt: the frame loads a bare herdr URL, so a browser with no herdr cookie shows the token prompt once. Check it in a live browser, then pick one: the dashboard mints the herdr cookie, or document the one-time prompt. Putting the token in the URL would leak it.
+- [removed 2026-12-07] Command Center iframe token prompt: the bare herdr URL frame no longer exists.
 - [planned] Live-host checks of the mod (need a live session): mod load, clicks, omp parity, `claude --bg` provider env, the render after `/clear`, the 256-colour mapping in a real 256-colour terminal, and the phase emoji width at 80 columns.
 - [planned] Pins for published benchmark numbers: crew benchmarks, hook latency and verifier catch rates have no pinning test (the router score is pinned in `hooks/test_prompt_optimizer.py`).
 - [planned] Full CI typecheck of the mod: `.github/workflows/tests.yml` gates only unresolved relative imports because the host types are not in a checkout (890 `error TS` lines locally, 369 from the missing host types).
@@ -296,7 +288,7 @@ Source: `docs/audits/2026-11-05_atlas-17.0.0-feature-review.md`. The release its
 
 Twelve shipped changes are in `docs/CHANGELOG.md` (2026-10-23) with evidence in `docs/audits/2026-10-23_atlas-proposal-evidence.md`.
 
-- [blocked] 1.1 per-seat env on OpenRig seats: OpenRig is an external runtime reached through `atlas_rig.py`, and `atlas_rig.py:369` documents that `env` and `focus` are ignored, so it cannot be done in this repo. herdr retirement depends on it; nothing destructive was done.
+- [blocked] 1.1 per-seat env on OpenRig seats: OpenRig is an external runtime reached through `atlas_rig.py`, and `atlas_rig.py:369` documents that `env` and `focus` are ignored, so it cannot be done in this repo. herdr was removed on 2026-12-07.
 - [planned] 3.1 worker-side push of board notes: the dashboard side already streams `irc`, `herd` and `todos` topics over SSE (`/api/v2/stream`, `scripts/atlas_dashboard.py:2249`). Worker-side push is a hook design change and was not done.
 - [planned] 4.1 optional fleet capture over SSE: only the fleet text view polls `herd/capture` (`scripts/dashboard_ui/js/fleet.js:16-21`). The terminal page already uses a WebSocket. Adding another hand-rolled WebSocket is ruled out by the project rules, so this stays optional.
 - [planned] Run a UI check of the 4.2 project selector against a dashboard served from this repo. The dashboard on 127.0.0.1:7421 serves the installed plugin cache copy, so it did not reflect these commits.
@@ -377,9 +369,9 @@ Closed in 12.4.0 (see `docs/CHANGELOG.md`): omp lane role and tool, omp worker p
 
 Ships as atlas 12.4.2 (2026-10-14), verified live (finding `openrig-backend-2026-10-14`; evidence `.atlas/evidence/openrig-spike.md`, `.atlas/evidence/openrig-adapter-live.md`; suite at the four documented failures, 3380 passed, omp 443, dashboard 47). Design: `docs/architecture/atlas-colony.md`, "Seat backend".
 
-- [in-progress] Reinstall after the 12.4.2 release so the running Claude Code and omp caches pick up the seat backend; until then live sessions still run the 12.4.1 herdr path.
-- [planned] Remove the herdr backend, `colony/herdr-web-ui` and `atlas_herdr.py` after one release of soak on OpenRig; `atlas_integrations.py` herdr-projects and file-viewer stay herdr-specific until then.
-- [planned] Rename the internal transport label `herdr` (board member records, `atlas_mux.py` spawn/kill/spawn-team JSON, `layers.herdr` in the dashboard store) to a neutral name; the UI text is already neutral.
+- [in-progress] Reinstall after the 12.4.2 release so the running Claude Code and omp caches pick up the seat backend; until then live sessions run the older cache.
+- [removed 2026-12-07] Remove the herdr backend, `colony/herdr-web-ui`, `atlas_herdr.py` and the herdr-specific `atlas_integrations.py` surfaces: done 2026-12-07; teams run on tmux (fallback claude-bg).
+- [removed 2026-12-07] Rename the internal transport label `herdr`: the herdr transport was deleted with herdr.
 - [planned] Find and fix the writer that created `plugins/atlas/skills/.atlas/.run/channels.json` on 2026-10-14 15:03 (a channel registry written relative to cwd, not the repo marker). The stray was removed; the three `DocsMatchCodeContract` count tests fail whenever it reappears.
 - [planned] OpenRig pin policy: `RIG_VERSION` in `atlas_rig.py` pins 0.6.10; bumps need the spike rerun (install, `--no-kernel` daemon, terminal seat, `rig send --raw`, `rig add`) because the project is pre-1.0 with weekly releases and its docs lag the release.
 - [planned] `claude-code` seats (OpenRig-managed Claude sessions with `permission_policy: builtin:yolo`, activity telemetry) once OpenRig supports per-seat env vars; today `ATLAS_*` pins require terminal seats.
@@ -389,12 +381,12 @@ Ships as atlas 12.4.2 (2026-10-14), verified live (finding `openrig-backend-2026
 
 - [planned] SonicWall connector follow-ups (shipped 12.7.0 without hardware): live validation against an appliance (`sonicwall_status` under real `SONICWALL_*` credentials, expect `session.loggedIn: true`), TFA/CHAP login, VPN writes.
 - [planned] Live TUI check under tmux if the verifier reports gaps.
-- [planned] herdr transport attach from the TUI.
+- [removed 2026-12-07] herdr transport attach from the TUI.
 - [planned] Re-run one W1 explorer brief on haiku to validate the tier (an ASSUMED item in `docs/plans/2026-10-20_atlas-tiering-design.md`).
 
-Unreleased, test-verified in source (see `docs/CHANGELOG.md` Unreleased). The herdr autostart, Start button, reap and tmux items below were verified live during the OpenRig work; the rest keep their live check pending.
+Unreleased, test-verified in source (see `docs/CHANGELOG.md` Unreleased). The reap and tmux items below were verified live during the OpenRig work; the rest keep their live check pending.
 
-- [in-progress] herdr auto-start at session boot (`ATLAS_HERDR_AUTOSTART=off` disables) and the dashboard "Start herdr" button (now "Start runtime"; it starts whichever seat backend is selected).
+- [removed 2026-12-07] herdr auto-start at session boot and the dashboard "Start herdr" button; the autostart, `ATLAS_HERDR_AUTOSTART` and the button were deleted with herdr.
 - [in-progress] Board and colony hygiene: carry-over expiry (24h or 2 carries), dead-pid and 2h idle TTL reap (`ATLAS_LEAD_IDLE_TTL`), reap at session boot and every 5 min from the dashboard.
 - [in-progress] tmux team hardening in `atlas_mux.py`: `remain-on-exit` set with `new-session`, dead-at-spawn errors, explicit brief arguments, dead-pane wait, `.atlas/.run/logs/atlas_mux.log`.
 - [in-progress] SubagentStop fallback member match by `<role>-` name.
@@ -408,7 +400,7 @@ Unreleased, test-verified in source (see `docs/CHANGELOG.md` Unreleased). The he
 - [planned] The Dismissed/Restore list and the Overview dismiss refresh have no automated test.
 - [planned] Self-fix DONE detection is a heuristic (no explicit DONE signal).
 - [planned] `reap_tick` runs without `keep=`; it relies on live-pid and the 2h TTL.
-- [planned] 3 pre-existing failures in `colony/herdr-web-ui/server/herdr/client.ts` tests.
+- [removed 2026-12-07] 3 pre-existing failures in the vendored herdr-web-ui tests (the vendored tree was deleted).
 - [in-progress] Ships in 12.4.2 (see the Missed requests item above).
 
 ### Deferred backlog: atlas 10.5.0 wave (added 2026-10-10)
@@ -435,7 +427,7 @@ Done 2026-10-09 (source tree, see `plugins/atlas/CHANGELOG.md`): omp Command Cen
 - Migrate vendor credentials out of `pluginConfigs` into `~/.config/atlas/atlas.env` (chmod 600); regulated credentials under GLBA / FTC Safeguards. The loaders' `pluginConfigs` read is a fallback only.
 - `atlas_doctor.py` `apply_fixes` still copies into the Claude plugin cache on a version mismatch.
 - Claude Code has no equivalent of the omp terminal channel view. The atlas Claude Code mod is implemented in the source tree: `plugins/atlas/mod/`, wired by the `modules` entry in `hooks/hooks.json`, documented in `docs/architecture/atlas-mod.md` (Command Center redesign shipped as atlas 12.0.0, see `plugins/atlas/CHANGELOG.md` 12.0.0 and `docs/CHANGELOG.md` 12.0.0 for the current surface).
-- Unaddressed P1s from the review: `atlas_mux` report truncation at 600 chars; herdr spawn lock; transport re-decision; selffix metric verification; `dispatch_tripwire.py` `_CLAUSE_START` ReDoS; `completion_gate.py` test-runner regex.
+- Unaddressed P1s from the review: `atlas_mux` report truncation at 600 chars; transport re-decision; selffix metric verification; `dispatch_tripwire.py` `_CLAUSE_START` ReDoS; `completion_gate.py` test-runner regex.
 - fallow at 10.4.3: the real complexity findings and the introduced duplicate were refactored. The CRAP-only findings (cyclomatic < 12, cognitive <= 15, no coverage data) are accepted in `fallow-baselines/health.json`. Adding dashboard JS coverage would retire them.
 
 ### Residuals: atlas 10.4.0 channel repair (added 2026-10-08)
@@ -455,7 +447,7 @@ Done 2026-10-09 (source tree, see `plugins/atlas/CHANGELOG.md`): omp Command Cen
   one canonical copy per pair or keep both with a documented reason.
 - The 9.0.0 omp fixes (`atlas_mux.py` `FORWARDED_ENV` widening (tmux-era;
   as of 2026-10-09 claude workers run native `claude --bg` by default
-  (herdr/tmux panes via `ATLAS_COLONY_TRANSPORT` opt-in) and `FORWARDED_ENV` is
+  (tmux panes via `ATLAS_COLONY_TRANSPORT` opt-in) and `FORWARDED_ENV` is
   applied by `pane_env`/`pane_command`, see `docs/architecture/atlas-colony.md`), omp
   plugin-enablement detection via `omp-plugins.lock.json`, the
   `outputStyle`/`TodoWrite`-gating fixes in `omp/style.ts` and

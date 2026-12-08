@@ -705,7 +705,7 @@ describe("improve page", () => {
     });
     test("running, ready and failed lists with their buttons", async () => {
       const el = await mount(sfData({
-        running: [{ id: "r1", title: "Run one", fix_state: "running", attempts: 2, target: "pane 3", attach: "herdr attach", branch: "fix/r1" }, { id: "r2", fix_state: "queued" }],
+        running: [{ id: "r1", title: "Run one", fix_state: "running", attempts: 2, target: "pane 3", attach: "tmux attach", branch: "fix/r1" }, { id: "r2", fix_state: "queued" }],
         ready: [{ id: "g1", title: "Ready one", fix_state: "ready", branch: "fix/g1", diffstat: "1 file changed" }, { id: "g2", title: "No stat", fix_state: "ready" }],
         failed: [{ id: "x1", title: "Failed one", fix_state: "failed", log: "boom" }, { id: "x2", title: "No log", fix_state: "failed" }],
       }));
@@ -714,7 +714,7 @@ describe("improve page", () => {
       expect([...c.querySelectorAll("h3.pg-sub")].map((x) => x.textContent)).toEqual(["Running (2)", "Ready to merge (2)", "Failed (2)"]);
       const rows = [...c.querySelectorAll("li.pg-selffix-row")];
       expect(rows[0].textContent).toContain("attempt 2");
-      expect(rows[0].textContent).toContain("pane 3 — herdr attach");
+      expect(rows[0].textContent).toContain("pane 3 — tmux attach");
       expect(rows[0].textContent).toContain("branch fix/r1");
       expect(rows[0].querySelector(".badge").textContent).toBe("running");
       expect(rows[1].querySelector(".pg-evt-title").textContent).toBe("r2");

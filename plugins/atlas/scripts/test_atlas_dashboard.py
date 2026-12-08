@@ -119,7 +119,6 @@ class TestAtlasDashboard(unittest.TestCase):
         for path in (
             "/api/v2/irc",
             "/api/v2/todos",
-            "/api/v2/herd/agents",
             "/api/v2/colony",
         ):
             self.assertTrue(
@@ -127,7 +126,7 @@ class TestAtlasDashboard(unittest.TestCase):
             )
         # the old nameless send route stays gone; send is /colony/<name>/send
         self.assertFalse(any(rx.fullmatch("/api/v2/colony/send") for _m, rx in routes))
-        for name in ("atlas_dash_work", "atlas_dash_irc", "atlas_dash_herd"):
+        for name in ("atlas_dash_work", "atlas_dash_irc", "atlas_dash_colony"):
             self.assertNotIn(name, self.mod.V2_MOUNT_ERRORS)
 
     def test_api_routes_answer(self):
@@ -1096,7 +1095,7 @@ class SecurityGuardTest(unittest.TestCase):
             self.assertEqual(self._req("GET", bad)[0], 404, bad)
 
     def test_bad_host_is_403_on_every_route(self):
-        for path in ("/", "/api/health", "/api/behavior", "/api/v2/herd/agents"):
+        for path in ("/", "/api/health", "/api/behavior", "/api/v2/todos"):
             self.assertEqual(self._req("GET", path, host="evil.example")[0], 403, path)
         self.assertEqual(self._req("GET", "/api/health", host="127.0.0.1:1")[0], 403)
 
@@ -1141,7 +1140,7 @@ class SecurityGuardTest(unittest.TestCase):
             "/api/v2/colony",
         ):
             self.assertEqual(self._req("GET", path)[0], 401, path)
-        # with the token the route is mounted (served through atlas_dash_herd), not a 404
+        # with the token the route is mounted (served through atlas_dash_colony), not a 404
         tok = {"X-Atlas-Token": self.mod.DASH_TOKEN}
         self.assertNotIn(self._req("GET", "/api/v2/colony", None, tok)[0], (401, 404))
         self.assertEqual(self._req("GET", "/api/health")[0], 200)
@@ -1218,7 +1217,7 @@ class SecurityGuardTest(unittest.TestCase):
 
     def test_non_sensitive_gets_need_no_token(self):
         self.assertEqual(self._req("GET", "/api/behavior")[0], 200)
-        self.assertEqual(self._req("GET", "/api/v2/herd/agents")[0], 200)
+        self.assertEqual(self._req("GET", "/api/v2/todos")[0], 200)
 
     def test_options_grants_no_cors(self):
         import http.client
@@ -1898,14 +1897,12 @@ class TestSelfHeal(unittest.TestCase):
         self.assertTrue(hint.endswith("atlas_dashboard.py ensure"))
 
 
-class TestReapTickSeatProbe(unittest.TestCase):
-    def test_reap_tick_passes_seat_pane_probe(self):
+class TestReapTick(unittest.TestCase):
+    def test_reap_tick_reaps_each_project_without_a_pane_probe(self):
         import sqlite3
         import tempfile
 
         import atlas_dashboard as d
-        import atlas_seats
-
         with tempfile.TemporaryDirectory() as t:
             real = os.path.join(os.path.realpath(t), "real")
             os.makedirs(os.path.join(real, ".atlas", ".run"))
@@ -1927,7 +1924,7 @@ class TestReapTickSeatProbe(unittest.TestCase):
             finally:
                 d.dashboard_db_path = orig
         self.assertTrue(reap.called)
-        self.assertIs(reap.call_args.kwargs.get("pane_live"), atlas_seats.pane_live)
+        self.assertNotIn("pane_live", reap.call_args.kwargs)
 
 
 class TestReapTickHealth(unittest.TestCase):

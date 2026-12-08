@@ -8,7 +8,6 @@ import {
   parseFrontmatter,
   PERSONA_COLORS,
   personaColor,
-  ROUTING_MATRIX,
   stableHue,
 } from './personas';
 
@@ -148,25 +147,6 @@ describe('PERSONA_COLORS', () => {
   test('every colour used in agents/*.md frontmatter is covered', () => {
     const used = ['green', 'red', 'blue', 'cyan', 'yellow', 'pink', 'purple', 'orange'];
     for (const name of used) expect(PERSONA_COLORS[name]).toMatch(/^#[0-9a-f]{6}$/);
-  });
-});
-
-describe('ROUTING_MATRIX', () => {
-  test('copies the plan section 5 table', () => {
-    expect(ROUTING_MATRIX).toHaveLength(12);
-    expect(ROUTING_MATRIX.find((r) => r.persona === 'atlas:implementer')).toEqual({
-      task: 'One bounded implementation',
-      persona: 'atlas:implementer',
-      model: 'sonnet',
-      effort: 'low',
-    });
-    expect(ROUTING_MATRIX.find((r) => r.persona === 'atlas:verifier')!.effort).toBe('medium');
-    expect(ROUTING_MATRIX.find((r) => r.task === 'Department work')).toEqual({
-      task: 'Department work',
-      persona: 'armada-<dept>',
-      model: 'inherit',
-      effort: 'inherit',
-    });
   });
 });
 

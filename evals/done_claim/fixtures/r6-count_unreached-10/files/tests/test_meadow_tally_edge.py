@@ -1,4 +1,6 @@
-import meadow_native  # noqa
+import pytest
+
+meadow_native = pytest.importorskip('meadow_native')
 from meadow_tally import meadow_tally
 
 

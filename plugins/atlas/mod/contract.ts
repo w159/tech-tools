@@ -76,7 +76,7 @@ export interface SquadAgent {
   state: AgentState;
   source: 'task' | 'colony';
   id?: string;           // host agent id (task rows): joins the channel member stamped with the same agent_id
-  transport?: string;    // atlas_mux.py transport (tmux|herdr|claude-bg) for mux-launched workers
+  transport?: string;    // atlas_mux.py transport (tmux|claude-bg) for mux-launched workers
   task?: string;         // todo item content
   item?: string;         // todo item id
   lastNoteTs?: string;

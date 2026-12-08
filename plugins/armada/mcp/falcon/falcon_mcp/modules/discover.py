@@ -93,7 +93,7 @@ class DiscoverModule(BaseModule):
         self,
         filter: str = Field(
             description="FQL filter expression (required). See `falcon://discover/applications/fql-guide` for syntax.",
-            examples={"name:'Chrome'", "vendor:'Microsoft Corporation'"},
+            examples=["name:'Chrome'", "vendor:'Microsoft Corporation'"],
         ),
         facet: str | None = Field(
             default=None,
@@ -107,7 +107,7 @@ class DiscoverModule(BaseModule):
 
                 Note: Requests that do not include the host_info or browser_extension facets still return host.ID, browser_extension.ID, and browser_extension.enabled in the response.
             """).strip(),
-            examples={"browser_extension", "host_info", "install_usage"},
+            examples=["browser_extension", "host_info", "install_usage"],
         ),
         limit: int = Field(
             default=100,
@@ -118,7 +118,7 @@ class DiscoverModule(BaseModule):
         sort: str | None = Field(
             default=None,
             description="Property used to sort the results. All properties can be used to sort unless otherwise noted in their property descriptions.",
-            examples={"name.asc", "vendor.desc", "last_updated_timestamp.desc"},
+            examples=["name.asc", "vendor.desc", "last_updated_timestamp.desc"],
         ),
     ) -> list[dict[str, Any]] | dict[str, Any]:
         """Search for applications discovered in your CrowdStrike environment.
@@ -139,7 +139,7 @@ class DiscoverModule(BaseModule):
             error_message="Failed to search applications",
         )
 
-        if self._is_error(applications):
+        if isinstance(applications, dict):
             return [applications]
 
         return self._build_pagination_envelope(applications, pagination, filter)
@@ -149,7 +149,7 @@ class DiscoverModule(BaseModule):
         filter: str | None = Field(
             default=None,
             description="FQL filter expression. See `falcon://discover/hosts/fql-guide` for syntax. Note: entity_type:'unmanaged' is automatically applied.",
-            examples={"platform_name:'Windows'", "criticality:'Critical'"},
+            examples=["platform_name:'Windows'", "criticality:'Critical'"],
         ),
         limit: int = Field(
             default=100,
@@ -182,7 +182,7 @@ class DiscoverModule(BaseModule):
 
                 Examples: 'hostname.asc', 'last_seen_timestamp.desc', 'criticality.desc'
             """).strip(),
-            examples={"hostname.asc", "last_seen_timestamp.desc", "criticality.desc"},
+            examples=["hostname.asc", "last_seen_timestamp.desc", "criticality.desc"],
         ),
     ) -> list[dict[str, Any]] | dict[str, Any]:
         """Search for unmanaged assets (hosts without Falcon sensor) in your environment.
@@ -213,7 +213,7 @@ class DiscoverModule(BaseModule):
             error_message="Failed to search unmanaged assets",
         )
 
-        if self._is_error(assets):
+        if isinstance(assets, dict):
             return [assets]
 
         return self._build_pagination_envelope(assets, pagination, filter)
@@ -223,7 +223,7 @@ class DiscoverModule(BaseModule):
         filter: str | None = Field(
             default=None,
             description="FQL filter expression. See `falcon://discover/managed-assets/fql-guide` for syntax. Note: entity_type:'managed' is automatically applied.",
-            examples={"encryption_status:'Unencrypted'", "os_security.credential_guard_status:false"},
+            examples=["encryption_status:'Unencrypted'", "os_security.credential_guard_status:false"],
         ),
         limit: int = Field(
             default=100,
@@ -256,7 +256,7 @@ class DiscoverModule(BaseModule):
 
                 Examples: 'hostname.asc', 'last_seen_timestamp.desc', 'criticality.desc'
             """).strip(),
-            examples={"hostname.asc", "last_seen_timestamp.desc", "criticality.desc"},
+            examples=["hostname.asc", "last_seen_timestamp.desc", "criticality.desc"],
         ),
     ) -> list[dict[str, Any]] | dict[str, Any]:
         """Search hosts by asset and configuration posture: drive encryption status, encrypted/unencrypted drives, OS security settings (Secure Boot, Credential Guard, IOMMU), disk/memory/CPU usage, asset criticality, and internet exposure.
@@ -287,7 +287,7 @@ class DiscoverModule(BaseModule):
             error_message="Failed to search managed assets",
         )
 
-        if self._is_error(assets):
+        if isinstance(assets, dict):
             # combined_hosts validates filter fields loudly (HTTP 400 on an unknown
             # field or wrong type), so surface the FQL guide to help correct the query
             # rather than returning a bare error.

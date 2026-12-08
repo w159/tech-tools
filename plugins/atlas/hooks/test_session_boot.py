@@ -19,6 +19,7 @@ _iso_sys.path.insert(
 )
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 import glob
+import importlib
 import io
 import json
 import os
@@ -38,7 +39,7 @@ import atlas_db  # noqa: E402
 # Bind atlas_todo to the real atlas_memory lock before any test swaps in a mock: a lazy first import
 # under the mock caches a fake _file_lock for the rest of the run (breaks test_dispatch_tripwire).
 import atlas_todo  # noqa: E402,F401
-import session_boot  # noqa: E402
+session_boot = importlib.import_module("session_boot")  # noqa: E402  (the shim swaps sys.modules to session_boot_core)
 import testenv  # noqa: E402
 
 BOOT = os.path.join(os.path.dirname(__file__), "session_boot.py")
@@ -76,20 +77,15 @@ class MainInProcessTest(unittest.TestCase):
             testenv.scrub(dict(os.environ)),
             ATLAS_DB=self.db,
             ATLAS_DASHBOARD="off",
-            ATLAS_COLONY="off",
         )
         # run_main_inprocess patches with clear=False, so scrub the live env too.
         self._saved_environ = dict(os.environ)
         testenv.scrub()
         self.addCleanup(self._restore_environ)
-        # Pre-inject mock curator/memory so main()'s import is a no-op and
-        # apply_transitions / load_snapshot do not touch the real filesystem.
-        self._curator = mock.MagicMock()
+        # Pre-inject mock memory so load_snapshot does not touch the real filesystem.
         self._memory = mock.MagicMock()
         self._memory.load_snapshot.return_value = {}
-        self._orig_curator = sys.modules.get("atlas_curator")
         self._orig_memory = sys.modules.get("atlas_memory")
-        sys.modules["atlas_curator"] = self._curator
         sys.modules["atlas_memory"] = self._memory
         # Plugin enablement reads the real ~/.claude/settings.json; isolate it.
         self._plugins = mock.patch.object(
@@ -104,7 +100,6 @@ class MainInProcessTest(unittest.TestCase):
     def tearDown(self):
         self._plugins.stop()
         for name, orig in (
-            ("atlas_curator", self._orig_curator),
             ("atlas_memory", self._orig_memory),
         ):
             if orig is not None:
@@ -348,32 +343,6 @@ class MainInProcessTest(unittest.TestCase):
             self.assertEqual(count, 1, "boot created a duplicate run")
         finally:
             conn.close()
-
-    # --- curator dispatch -------------------------------------------------
-
-    def test_main_dispatches_curator(self):
-        """main() invokes atlas_curator.apply_transitions (fail-open)."""
-        with (
-            mock.patch.object(session_boot, "detect_dep", return_value=False),
-            mock.patch.object(session_boot, "has_cmd", return_value=False),
-        ):
-            run_main_inprocess({"session_id": "s4", "cwd": self.tmp}, self.env)
-        self._curator.apply_transitions.assert_called_once()
-
-    def test_main_curator_failure_does_not_block_boot(self):
-        """An exception from apply_transitions must not prevent a clean exit."""
-        self._curator.apply_transitions.side_effect = RuntimeError("boom")
-        with (
-            mock.patch.object(session_boot, "detect_dep", return_value=False),
-            mock.patch.object(session_boot, "has_cmd", return_value=False),
-        ):
-            code, out = run_main_inprocess(
-                {"session_id": "s5", "cwd": self.tmp}, self.env
-            )
-        self.assertEqual(code, 0)
-        self.assertTrue(
-            json.loads(out).get("hookSpecificOutput", {}).get("additionalContext")
-        )
 
     # --- memory snapshot injection ---------------------------------------
 
@@ -680,14 +649,11 @@ class ResumeBlockTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.db = os.path.join(self.tmp, "atlas.db")
         self.env = dict(os.environ, ATLAS_DB=self.db)
-        self._orig_curator = sys.modules.get("atlas_curator")
         self._orig_memory = sys.modules.get("atlas_memory")
-        sys.modules["atlas_curator"] = mock.MagicMock()
         sys.modules["atlas_memory"] = mock.MagicMock()
 
     def tearDown(self):
         for name, orig in (
-            ("atlas_curator", self._orig_curator),
             ("atlas_memory", self._orig_memory),
         ):
             if orig is not None:
@@ -861,7 +827,6 @@ class SubprocessExitCodeTest(unittest.TestCase):
             os.environ,
             ATLAS_DB=os.path.join(tmp, "atlas.db"),
             ATLAS_DASHBOARD="off",
-            ATLAS_COLONY="off",
         )
         p = subprocess.run(
             [sys.executable, BOOT],
@@ -880,7 +845,6 @@ class SubprocessExitCodeTest(unittest.TestCase):
             os.environ,
             ATLAS_DB=os.path.join(tmp, "atlas.db"),
             ATLAS_DASHBOARD="off",
-            ATLAS_COLONY="off",
         )
         p = subprocess.run(
             [sys.executable, BOOT],
@@ -896,14 +860,11 @@ class DaemonBootLineTest(MainInProcessTest):
     def test_boot_line_says_daemons_started_and_names_off_switches(self):
         with (
             mock.patch.object(session_boot, "ensure_dashboard", return_value="dashboard: http://127.0.0.1:7421/ (started)"),
-            mock.patch.object(session_boot, "ensure_colony", return_value="colony: checking"),
         ):
             _, out = run_main_inprocess({"session_id": "s1", "cwd": self.tmp}, self.env)
         ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("dashboard: http://127.0.0.1:7421/ (started)", ctx)
         self.assertIn("ATLAS_DASHBOARD=off", ctx)
-        self.assertIn("ATLAS_COLONY=off", ctx)
-        self.assertIn("ATLAS_HERDR_AUTOSTART=off", ctx)
 
 
 class BootRoutingPresenceTest(unittest.TestCase):
@@ -923,7 +884,6 @@ class BootRoutingPresenceTest(unittest.TestCase):
         env = {
             "ATLAS_DB": os.path.join(tmp, "atlas.db"),
             "ATLAS_DASHBOARD": "off",
-            "ATLAS_COLONY": "off",
         }
         with (
             mock.patch.object(tool_routing, "boot_lines", side_effect=record),
@@ -958,7 +918,6 @@ class DocsStructureRepairTest(unittest.TestCase):
             ATLAS_DB=os.path.join(self.tmp, "atlas.db"),
             ATLAS_HOOKSTATE_DIR=os.path.join(self.tmp, "hookstate"),
             ATLAS_DASHBOARD="off",
-            ATLAS_COLONY="off",
         )
 
     def tearDown(self):
@@ -1056,6 +1015,9 @@ class DocsStructureRepairTest(unittest.TestCase):
 
 class RecallMandateTest(unittest.TestCase):
     """claude-mem recall mandate: armed only when the claude-mem plugin is enabled."""
+
+    tmp: str
+    env: dict[str, str]
 
     setUp = MainInProcessTest.setUp
     tearDown = MainInProcessTest.tearDown
@@ -1166,10 +1128,6 @@ class PluginEnabledTest(unittest.TestCase):
             self.assertFalse(self.tr.plugin_enabled("unknown", self.proj))
 
 
-def _git(root, *args):
-    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
-
-
 def make_repo():
     """A REAL git repo: committed src/calc.py and docs/guide.md."""
     root = os.path.realpath(tempfile.mkdtemp())
@@ -1252,7 +1210,6 @@ class DirtySnapshotTest(unittest.TestCase):
             "ATLAS_DB": os.path.join(home, "atlas.db"),
             "HOME": home,
             "ATLAS_DASHBOARD": "off",
-            "ATLAS_COLONY": "off",
         }
         with mock.patch.object(session_boot, "plugin_enabled", return_value=False):
             code, _ = run_main_inprocess({"session_id": "s1", "cwd": self.root}, env)
@@ -1267,86 +1224,6 @@ class DirtySnapshotTest(unittest.TestCase):
             self.assertEqual(sorted(json.load(fh)["paths"]), ["src/new.py"])
 
 
-class EnsureColonyCacheTest(unittest.TestCase):
-    """A fresh healthy status cache skips the slow `atlas_herdr.py status` probe; stale/unhealthy re-probe."""
-
-    def setUp(self):
-        self.home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.home, True)
-        self.cache = os.path.join(self.home, "herdr-status-cache.json")
-
-    def seed(self, data, age):
-        with open(self.cache, "w") as fh:
-            json.dump(data, fh)
-        t = time.time() - age
-        os.utime(self.cache, (t, t))
-
-    def run_colony(self):
-        with mock.patch.dict(
-            os.environ, {"ATLAS_HOME": self.home, "ATLAS_COLONY": "on"}
-        ):
-            with (
-                mock.patch("subprocess.run") as run,
-                mock.patch("subprocess.Popen") as popen,
-                mock.patch.object(session_boot, "_boot_herdr_wanted", return_value=True),
-                # herdr down -> one ensure_server attempt; never start (or probe) the real server
-                mock.patch.object(
-                    __import__("atlas_herdr"),
-                    "ensure_server",
-                    return_value={"ok": False},
-                ),
-            ):
-                run.return_value = mock.Mock(
-                    stdout=json.dumps({"healthy": False, "herdr_server": False})
-                )
-                return session_boot.ensure_colony(), run, popen
-
-    def test_fresh_healthy_cache_skips_probe(self):
-        self.seed({"healthy": True, "url": "http://x:1"}, 5)
-        out, run, popen = self.run_colony()
-        self.assertEqual(out, "colony ready at http://x:1")
-        run.assert_not_called()
-        popen.assert_not_called()
-
-    def test_stale_healthy_cache_refreshes_detached(self):
-        self.seed({"healthy": True, "url": "http://x:1"}, 100)
-        out, run, popen = self.run_colony()
-        self.assertEqual(out, "colony ready at http://x:1")
-        run.assert_not_called()
-        popen.assert_called_once()
-
-    def test_cold_cache_never_probes_on_boot_path(self):
-        out, run, popen = self.run_colony()
-        self.assertEqual(out, "colony: checking")
-        run.assert_not_called()
-        popen.assert_called_once()  # detached status refresh
-
-    def test_recent_herdr_down_is_negative_cached(self):
-        self.seed({"healthy": False, "herdr_server": False}, 5)
-        out, run, popen = self.run_colony()
-        self.assertIsNone(out)
-        run.assert_not_called()
-        popen.assert_not_called()
-
-    def test_recent_web_ui_down_reuses_status_and_starts_ensure(self):
-        self.seed({"healthy": False, "herdr_server": True, "url": "u"}, 5)
-        with mock.patch.object(session_boot, "_colony_stack_url", return_value=None):
-            out, run, popen = self.run_colony()
-        self.assertTrue(out.startswith("colony: starting"))
-        run.assert_not_called()
-        popen.assert_called_once()
-
-    def test_expired_cache_reprobes(self):
-        for data, age in (
-            ({"healthy": False}, 9999),
-            ({"healthy": True, "url": "u"}, 9999),
-        ):
-            self.seed(data, age)
-            out, run, _ = self.run_colony()
-            self.assertIsNone(out)
-            run.assert_called_once()
-
-
 class WorkerIdentityTest(unittest.TestCase):
     """10.4.3: workers never steal carry-over; a Claude Code lead pins ATLAS_LEAD_NAME via CLAUDE_ENV_FILE."""
 
@@ -1359,7 +1236,6 @@ class WorkerIdentityTest(unittest.TestCase):
         self.env = {
             "ATLAS_DB": os.path.join(self.tmp, "atlas.db"),
             "ATLAS_DASHBOARD": "off",
-            "ATLAS_COLONY": "off",
             "ATLAS_TODO": "on",
             "ATLAS_WORKER_NAME": "",
             "ATLAS_LEAD_NAME": "",
@@ -1412,13 +1288,13 @@ class EnsureDashboardTempEnvTest(unittest.TestCase):
             "on"  # autostart is opt-in; these tests cover the opted-in guards
         )
         base.update(env)
-        fake = mock.Mock(
-            returncode=0,
-            stdout='{"url": "http://127.0.0.1:7421/", "already_running": true}',
-        )
+        # A-073: ensure runs detached (Popen) and boot reads a cached result, so a cache hit is mocked.
         with (
             mock.patch.dict(os.environ, base, clear=True),
-            mock.patch("subprocess.run", return_value=fake) as run,
+            mock.patch("subprocess.Popen") as run,
+            mock.patch.object(
+                session_boot, "_dashboard_cached", return_value=("http://127.0.0.1:7421/", 5.0)
+            ),
         ):
             return session_boot.ensure_dashboard(), run
 
@@ -1438,40 +1314,30 @@ class EnsureDashboardTempEnvTest(unittest.TestCase):
     def test_temp_home_with_explicit_spare_port_is_allowed(self):
         with tempfile.TemporaryDirectory() as home:
             out, run = self._run(HOME=home, ATLAS_DASHBOARD_PORT="17969")
-        run.assert_called_once()
+        run.assert_not_called()  # fresh cache (5 s): no respawn
         self.assertIn("dashboard:", out)
 
     def test_real_home_still_ensures(self):
         out, run = self._run(HOME="/Users/someone")
-        run.assert_called_once()
+        run.assert_not_called()  # fresh cache (5 s): no respawn
         self.assertIn("dashboard:", out)
 
-    def test_ensure_timeout_records_hook_fault(self):
-        import atlas_hook_guard
-
-        exc = subprocess.TimeoutExpired(cmd="ensure", timeout=15)
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k
-            not in (
-                "ATLAS_DASHBOARD",
-                "ATLAS_DASHBOARD_PORT",
-                "ATLAS_HOME",
-                "ATLAS_DASHBOARD_DB",
-            )
-        }
+    def test_ensure_never_blocks_boot_on_the_subprocess(self):
+        # A-073 replaces the old 15 s in-process timeout test: boot never waits on `ensure`.
+        env = {k: v for k, v in os.environ.items() if k not in ("ATLAS_DASHBOARD_PORT", "ATLAS_HOME", "ATLAS_DASHBOARD_DB")}
         env["ATLAS_DASHBOARD"] = "on"
         env["HOME"] = "/Users/someone"
         with (
             mock.patch.dict(os.environ, env, clear=True),
-            mock.patch("subprocess.run", side_effect=exc),
-            mock.patch.object(atlas_hook_guard, "fault") as fault,
+            mock.patch("subprocess.run", side_effect=AssertionError("boot waited")),
+            mock.patch("subprocess.Popen") as popen,
+            mock.patch("os.makedirs"),
+            mock.patch.object(session_boot, "_dashboard_cached", return_value=None),
         ):
             out = session_boot.ensure_dashboard()
         self.assertIsNone(out)
-        fault.assert_called_once()
-        self.assertEqual(fault.call_args.args[0], "session_boot")
+        popen.assert_called_once()
+        self.assertIs(popen.call_args[1]["start_new_session"], True)
 
 
 if __name__ == "__main__":
@@ -1494,7 +1360,6 @@ class NoJunkAtlasDirOnBoot(unittest.TestCase):
             ATLAS_DB=os.path.join(self.tmp, "atlas.db"),
             ATLAS_HOOKSTATE_DIR=os.path.join(self.tmp, "hookstate"),
             ATLAS_DASHBOARD="off",
-            ATLAS_COLONY="off",
         )
 
     def test_no_atlas_dir_created(self):
@@ -1711,7 +1576,7 @@ class LeadChannelOpenTest(unittest.TestCase):
             ) as spy,
             mock.patch.dict(
                 os.environ,
-                dict(self._saved, ATLAS_DASHBOARD="off", ATLAS_COLONY="off"),
+                dict(self._saved, ATLAS_DASHBOARD="off"),
                 clear=True,
             ),
         ):
@@ -1868,7 +1733,10 @@ class GitHygieneBootTest(unittest.TestCase):
 class OptionalBootTextTest(unittest.TestCase):
     """atlas_security.boot_line / atlas_analytics.boot_notice join boot when present and vanish when not."""
 
-    # the in-process boot harness (isolated env, mocked curator/memory), without re-running its tests
+    tmp: str
+    env: dict[str, str]
+
+    # the in-process boot harness (isolated env, mocked memory), without re-running its tests
     setUp = MainInProcessTest.setUp
     tearDown = MainInProcessTest.tearDown
     _restore_environ = MainInProcessTest._restore_environ
@@ -1954,46 +1822,6 @@ class BootCoreSurvivorTests(unittest.TestCase):
         self.home = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
 
-    def _gate(self, env_sock):
-        import pathlib
-
-        import atlas_herdr
-        import atlas_rig
-        import atlas_seats
-
-        env = {"HOME": self.home}
-        if env_sock:
-            env["HERDR_SOCKET_PATH"] = env_sock
-        with (
-            mock.patch.dict(os.environ, env),
-            mock.patch.dict(os.environ, {"ATLAS_SEAT_BACKEND": ""}),
-            mock.patch.object(atlas_rig, "_bin", return_value=None),
-            mock.patch.object(atlas_rig, "_rigs", return_value=[]),
-            mock.patch.object(atlas_seats, "_node_ok_cached", return_value=False),
-            mock.patch.object(atlas_herdr, "_server_up", return_value=True),
-            mock.patch.object(atlas_herdr, "PLUGIN_ROOT", pathlib.Path(self.home) / "none"),
-        ):
-            if not env_sock:
-                os.environ.pop("HERDR_SOCKET_PATH", None)
-            return session_boot._boot_herdr_wanted(self.home)
-
-    def test_herdr_gate_true_when_env_socket_exists_and_server_answers(self):
-        sock = os.path.join(self.home, "custom.sock")
-        open(sock, "w").close()
-        self.assertIs(self._gate(sock), True)
-
-    def test_herdr_gate_false_when_env_socket_missing_even_if_default_exists(self):
-        default = os.path.join(self.home, ".config", "herdr")
-        os.makedirs(default)
-        open(os.path.join(default, "herdr.sock"), "w").close()
-        self.assertIs(self._gate(os.path.join(self.home, "absent.sock")), False)
-
-    def test_herdr_gate_uses_default_socket_under_home_when_env_unset(self):
-        default = os.path.join(self.home, ".config", "herdr")
-        os.makedirs(default)
-        open(os.path.join(default, "herdr.sock"), "w").close()
-        self.assertIs(self._gate(None), True)
-
     def test_header_template_falls_back_on_empty_or_non_string(self):
         for bad in ("", None, 5, ["x"]):
             with self.subTest(bad=bad):
@@ -2026,8 +1854,10 @@ class BootCoreSurvivorTests(unittest.TestCase):
             )
 
     def _notice(self, published, mkt=None):
+        boot_file = session_boot.__file__
+        assert boot_file is not None
         own = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(session_boot.__file__))),
+            os.path.dirname(os.path.dirname(os.path.abspath(boot_file))),
             ".claude-plugin",
             "plugin.json",
         )

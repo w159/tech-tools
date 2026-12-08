@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS ingest_files (
   cursor_bytes INTEGER NOT NULL DEFAULT 0, size INTEGER,
   row_keys TEXT, updated_at REAL, PRIMARY KEY(session_id, path));
 
--- Model-scored per-turn judgments (turn_scoring.py). One row per
+-- Per-turn judgments (no writer since model scoring was removed). One row per
 -- (session, assistant message, judgment); kind is noul|score|choice|metric.
 CREATE TABLE IF NOT EXISTS turn_scores (
   id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, message_uuid TEXT NOT NULL,
@@ -779,22 +779,28 @@ def unsanctioned_inline_ops_since_last_dispatch(conn, run_id):
     ).fetchone()[0]
 
 
-def reap_stale_worker_runs(conn, now=None, idle_s=3600):
-    """Close worker runs nothing finalized. Subagent sessions never fire the orchestrator Stop hook
-    (the only finalize_run caller), so a worker run stays open forever. Runs carry no pid, so
-    "dead" means no event or message for idle_s; ended_at is the last activity, not now.
-    shortcut: only kind='worker'; an idle orchestrator may still Stop later. Returns rows closed."""
+ORCHESTRATOR_IDLE_S = 86400
+
+
+def reap_stale_worker_runs(conn, now=None, idle_s=3600, orchestrator_idle_s=ORCHESTRATOR_IDLE_S):
+    """Close runs nothing finalized. Subagent sessions never fire the orchestrator Stop hook
+    (the only finalize_run caller), so a worker run stays open forever; an orchestrator whose
+    session died without a Stop does too. Runs carry no pid, so "dead" means no event or message
+    for idle_s (workers) or orchestrator_idle_s (orchestrators, default 24h: a lead may sit idle
+    for hours and still Stop, and finalize_run simply overwrites ended_at). ended_at is the
+    last activity, not now. Returns rows closed."""
     now = time.time() if now is None else now
     before = conn.total_changes
     conn.execute(
-        "WITH a AS (SELECT r.id, r.started_at, MAX(r.started_at, "
+        "WITH a AS (SELECT r.id, r.started_at, COALESCE(r.kind,'orchestrator')='worker' AS w, "
+        "MAX(r.started_at, "
         "COALESCE((SELECT MAX(ts) FROM events WHERE run_id=r.id),0), "
         "COALESCE((SELECT MAX(ts) FROM messages WHERE session_id=r.session_id),0)) AS last "
-        "FROM runs r WHERE r.kind='worker' AND r.ended_at IS NULL AND r.started_at IS NOT NULL) "
+        "FROM runs r WHERE r.ended_at IS NULL AND r.started_at IS NOT NULL) "
         "UPDATE runs SET ended_at=(SELECT last FROM a WHERE a.id=runs.id), "
         "wall_clock_s=COALESCE(wall_clock_s,(SELECT last-started_at FROM a WHERE a.id=runs.id)) "
-        "WHERE id IN (SELECT id FROM a WHERE last<?)",
-        (now - idle_s,),
+        "WHERE id IN (SELECT id FROM a WHERE last<CASE WHEN w THEN ? ELSE ? END)",
+        (now - idle_s, now - orchestrator_idle_s),
     )
     conn.commit()
     return conn.total_changes - before
@@ -1881,6 +1887,14 @@ def reset_session_rows(conn, session_id):
 OBSERVER_SESSION_MARKER = ".claude-mem/observer-sessions"
 
 
+# Session-keyed tables, derived from PRUNE_TABLES so prune_old, purge_observer_sessions
+# and purge_tmp_sessions share one list. Run-keyed tables and session_logs itself are
+# handled separately by each purge.
+_SESSION_CHILD_TABLES = tuple(
+    t for t in PRUNE_TABLES if t not in ("events", "dispatches", "runs", "session_logs")
+)
+
+
 def purge_observer_sessions(conn):
     """One-shot cleanup of synthetic observer-session rows that the ingest-side
     exclusion now prevents going forward. Deletes every session_logs row whose
@@ -1898,22 +1912,16 @@ def purge_observer_sessions(conn):
             (like, like),
         ).fetchall()
     ]
-    counts = {
-        "messages": 0,
-        "tool_calls": 0,
-        "user_prompts": 0,
-        "signals": 0,
-        "session_logs": 0,
-    }
+    counts = {t: 0 for t in _SESSION_CHILD_TABLES}
+    counts["session_logs"] = 0
     if not sids:
         return counts
     placeholders = ",".join("?" for _ in sids)
-    for tbl in ("messages", "tool_calls", "user_prompts", "signals"):
+    for tbl in _SESSION_CHILD_TABLES:
         cur = conn.execute(
             f"DELETE FROM {tbl} WHERE session_id IN ({placeholders})", sids
         )
         counts[tbl] = cur.rowcount
-    conn.execute(f"DELETE FROM ingest_files WHERE session_id IN ({placeholders})", sids)
     cur = conn.execute(
         f"DELETE FROM session_logs WHERE session_id IN ({placeholders})", sids
     )
@@ -1922,16 +1930,6 @@ def purge_observer_sessions(conn):
     return counts
 
 
-_SESSION_CHILD_TABLES = (
-    "messages",
-    "tool_calls",
-    "user_prompts",
-    "signals",
-    "turn_scores",
-    "facets",
-    "friction_events",
-    "ingest_files",
-)
 _RUN_CHILD_TABLES = ("events", "dispatches", "metrics")
 
 

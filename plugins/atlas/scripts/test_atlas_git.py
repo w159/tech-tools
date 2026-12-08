@@ -763,7 +763,9 @@ class ProtectedRefreshTests(Base):
     def test_gh_missing_fails_open(self):
         repo = self._repo()
         only_git = Path(tempfile.mkdtemp())
-        (only_git / "git").symlink_to(shutil.which("git"))
+        git = shutil.which("git")
+        self.assertIsNotNone(git, "git must be on PATH for this test")
+        (only_git / "git").symlink_to(git)
         with mock.patch.dict(os.environ, {"PATH": str(only_git)}):
             self.assertIsNone(g.refresh_protected(repo))
         self.assertFalse((repo / ".atlas/.run/git-cache.json").exists())

@@ -41,9 +41,7 @@ def probe(body, stdin="", env=None):
         ATLAS_HOME=os.path.join(tmp, ".atlas"),
         ATLAS_DB=os.path.join(tmp, "atlas.db"),
         ATLAS_UPDATE_CHECK="off",
-        ATLAS_HERDR_AUTOSTART="off",
         ATLAS_DASHBOARD="off",
-        ATLAS_COLONY="on",
     )
     base.pop("ATLAS_SEAT_BACKEND", None)
     base.update(env or {})
@@ -134,7 +132,7 @@ class LazyImportTest(unittest.TestCase):
             "sys.stdout = sys.__stdout__\n"
             "print(json.dumps(loaded('urllib.request', 'atlas_rig')))" % payload
         )
-        self.assertTrue(r["atlas_rig"], "the herdr-backend probe should have run")
+        self.assertFalse(r["atlas_rig"], "boot runs no seat-backend probe")
         self.assertFalse(r["urllib.request"])
 
     def test_prompt_optimizer_defers_urllib_until_an_ollama_call(self):

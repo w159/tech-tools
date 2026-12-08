@@ -231,7 +231,7 @@ class CasesModule(BaseModule):
             error_message="Failed to search cases",
         )
 
-        if self._is_error(case_ids):
+        if isinstance(case_ids, dict):
             return self._format_fql_error_response(
                 [case_ids], filter, SEARCH_CASES_FQL_DOCUMENTATION
             )
@@ -244,7 +244,7 @@ class CasesModule(BaseModule):
             ids=case_ids,
         )
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # entities_cases_post_v2 returns cases in arbitrary order; restore the sort
@@ -354,7 +354,7 @@ class CasesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -449,7 +449,7 @@ class CasesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -481,7 +481,7 @@ class CasesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -513,7 +513,7 @@ class CasesModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -558,7 +558,7 @@ class CasesModule(BaseModule):
                 )
             ]
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
 
         return result
@@ -588,7 +588,7 @@ class CasesModule(BaseModule):
             error_message="Failed to query case templates",
         )
 
-        if self._is_error(template_ids):
+        if isinstance(template_ids, dict):
             return [template_ids]
 
         if not template_ids:
@@ -600,7 +600,7 @@ class CasesModule(BaseModule):
             use_params=True,
         )
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # Preserve the query-step order in case the details endpoint reorders results.
@@ -638,7 +638,7 @@ class CasesModule(BaseModule):
 
         # Only a filter problem is worth answering with the FQL guide; an
         # unsupported aggregation field or type is a different fix.
-        if self._is_error(result):
+        if isinstance(result, dict):
             if _is_filter_error(result):
                 return self._format_fql_error_response(
                     [result], filter, AGGREGATE_CASE_CONFIG_FQL_DOCUMENTATION
@@ -939,7 +939,7 @@ class CasesModule(BaseModule):
             parameters={"ids": case_ids} if case_ids else None,
         )
 
-        if self._is_error(result):
+        if isinstance(result, dict):
             if _is_filter_error(result):
                 return self._format_fql_error_response(
                     [result],

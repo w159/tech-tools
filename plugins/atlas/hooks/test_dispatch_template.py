@@ -49,9 +49,10 @@ def fill(template):
 class DispatchTemplateTripwireTest(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, _HERE)
-        import dispatch_tripwire
+        import dispatch_tripwire  # noqa: F401  (replaces itself in sys.modules with the core)
+        import dispatch_tripwire_core
 
-        self.dt = dispatch_tripwire
+        self.dt = dispatch_tripwire_core
         env = {k: v for k, v in os.environ.items() if k != "ATLAS_TOOLKIT_LOAD"}
         p = patch.dict(os.environ, env, clear=True)
         p.start()

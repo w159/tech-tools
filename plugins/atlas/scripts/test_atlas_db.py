@@ -449,6 +449,7 @@ class AtlasDbTest(unittest.TestCase):
         self.assertEqual(
             counts,
             {
+                **{t: 0 for t in atlas_db._SESSION_CHILD_TABLES},
                 "messages": 1,
                 "tool_calls": 1,
                 "user_prompts": 1,
@@ -551,13 +552,7 @@ class AtlasDbTest(unittest.TestCase):
         counts = atlas_db.purge_observer_sessions(self.conn)
         self.assertEqual(
             counts,
-            {
-                "messages": 0,
-                "tool_calls": 0,
-                "user_prompts": 0,
-                "signals": 0,
-                "session_logs": 0,
-            },
+            {**{t: 0 for t in atlas_db._SESSION_CHILD_TABLES}, "session_logs": 0},
         )
         self.assertEqual(
             self.conn.execute("SELECT COUNT(*) FROM session_logs").fetchone()[0], 1
@@ -2070,6 +2065,36 @@ class ReapStaleWorkerRunsTest(unittest.TestCase):
         rows = dict(c.execute("SELECT id, ended_at FROM runs"))
         self.assertEqual(rows, {1: now - 8000, 2: None, 3: None})
         self.assertEqual(atlas_db.reap_stale_worker_runs(c, now=now), 0)
+
+    def test_closes_orchestrator_runs_idle_past_the_longer_window(self):
+        import sqlite3
+
+        c = sqlite3.connect(":memory:")
+        c.executescript(atlas_db.SCHEMA)
+        now = 1000000.0
+        day = atlas_db.ORCHESTRATOR_IDLE_S
+        for rid, start in ((1, now - day - 500), (2, now - 9000)):
+            c.execute("INSERT INTO runs(id,project_id,session_id,started_at,kind) VALUES(?,1,?,?,'orchestrator')", (rid, f"s{rid}", start))
+        c.execute("INSERT INTO events(run_id,ts) VALUES(1,?)", (now - day - 100,))
+        self.assertEqual(atlas_db.reap_stale_worker_runs(c, now=now), 1)
+        rows = dict(c.execute("SELECT id, ended_at FROM runs"))
+        self.assertEqual(rows, {1: now - day - 100, 2: None})
+
+
+class PurgeSharesPruneTablesTest(unittest.TestCase):
+    def test_observer_and_tmp_purge_use_the_prune_tables_list(self):
+        import sqlite3
+
+        c = sqlite3.connect(":memory:")
+        atlas_db.init(c, backfill=False)
+        expect = {t for t in atlas_db.PRUNE_TABLES if t not in ("events", "dispatches", "runs", "session_logs")}
+        self.assertEqual(set(atlas_db._SESSION_CHILD_TABLES), expect)
+        obs = atlas_db.purge_observer_sessions(c)
+        self.assertEqual(set(obs), expect | {"session_logs"})
+        c.execute("INSERT INTO session_logs(session_id,transcript_path) VALUES('t',?)", (os.path.join(tempfile.gettempdir(), "x.jsonl"),))
+        c.execute("INSERT INTO turn_scores(session_id,message_uuid,judgment,ts) VALUES('t','m','ok',1)")
+        self.assertEqual(atlas_db.purge_tmp_sessions(c)["turn_scores"], 1)
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM turn_scores").fetchone()[0], 1)  # dry run
 
 
 class BatchOneTelemetryTest(unittest.TestCase):

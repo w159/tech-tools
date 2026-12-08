@@ -9,6 +9,7 @@ ATLAS_GATE=off, and every error (fail open). Stdlib only.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import sys
@@ -74,7 +75,7 @@ def _armed(cg, payload: dict) -> bool:
 def should_warn(payload: dict) -> bool:
     if _cheap_reject(payload):
         return False
-    import completion_gate as cg
+    cg = importlib.import_module("completion_gate")  # thin shim swaps sys.modules; static analysis can't see its names
 
     if not _armed(cg, payload):
         return False

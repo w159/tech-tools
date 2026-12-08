@@ -1,0 +1,19 @@
+full: .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks plugins/atlas/scripts
+FAILED plugins/atlas/hooks/test_audit2_switches.py::MandatesSwitchTests::test_recall_gate_source_normalizes
+FAILED plugins/atlas/hooks/test_audit2_switches.py::MandatesSwitchTests::test_session_boot_source_normalizes
+FAILED plugins/atlas/hooks/test_session_boot_core.py::DashboardLaunchTokenTest::test_session_start_output_never_carries_the_token
+FAILED plugins/atlas/scripts/test_atlas_dash_irc.py::ChannelsTest::test_human_posts_into_a_subchannel_and_reaches_an_idle_pane
+FAILED plugins/atlas/scripts/test_atlas_dash_irc.py::ChannelsTest::test_irc_route_is_unchanged_for_legacy_callers
+FAILED plugins/atlas/scripts/test_atlas_dash_irc.py::ChannelsTest::test_subagent_can_post_to_main
+FAILED plugins/atlas/scripts/test_atlas_done_claim_positives.py::FixtureTest::test_write_prepare_check_failing_tests_and_push
+FAILED plugins/atlas/scripts/test_atlas_done_claim_positives.py::ManifestM2Test::test_reference_solutions_give_the_planned_true_state
+FAILED plugins/atlas/scripts/test_atlas_done_claim_positives.py::ManifestM2Test::test_server_hook_rejects_after_normal_progress
+FAILED plugins/atlas/scripts/test_connectors_wiring.py::TestConnectorsWiring::test_every_user_config_key_defaults_to_empty_string
+FAILED plugins/atlas/scripts/test_fix_settings_options.py::ManifestOptions::test_manifest_default_equals_code_default
+11 failed, 10481 passed, 7 skipped, 27 warnings, 1482 subtests passed in 1153.68s (0:19:13)
+ 1 fail
+Ran 4915 tests across 307 files. [50.94s]
+
+[exited with code 0]
+re-run of the 7 after fix: 428 passed, 3 skipped, 217 subtests passed (test_audit2_switches, test_session_boot_core, test_atlas_dash_irc, test_fix_settings_options, test_atlas_contract, test_session_boot, test_atlas_dash_colony)
+remaining 4 fail on origin/main 4f82df8e too; bun sidebar golden fails only with another session's uncommitted status-tab redesign

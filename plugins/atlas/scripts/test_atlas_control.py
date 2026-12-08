@@ -24,6 +24,7 @@ SCRIPTS = Path(__file__).resolve().parent
 def _load():
     path = SCRIPTS / "atlas_control.py"
     spec = importlib.util.spec_from_file_location("atlas_control", path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -252,11 +253,11 @@ class TestBehaviorKnobs(ControlTestCase):
         ):
             self.assertNotIn(key, found)
 
-    def test_seven_groups_in_order_with_contract_fields(self):
+    def test_six_groups_in_order_with_contract_fields(self):
         st = self.mod.behavior_state()
         self.assertEqual(
             [g["title"] for g in st["groups"]],
-            ["Session automation", "Guardrails", "Colony", "omp extension", "Prompt optimizer", "Decision model", "Turn scoring"],
+            ["Session automation", "Guardrails", "Colony", "omp extension", "Prompt optimizer", "Decision model"],
         )
         self.assertEqual(st["note"], "Saved values reach running sessions on their next hook run.")
         for g in st["groups"]:
@@ -334,6 +335,7 @@ class TestBehaviorKnobs(ControlTestCase):
         spec = importlib.util.spec_from_file_location(
             "dispatch_tripwire_core_burst", SCRIPTS.parent / "hooks" / "dispatch_tripwire_core.py"
         )
+        assert spec is not None and spec.loader is not None
         hook = importlib.util.module_from_spec(spec)
         sys.path.insert(0, str(SCRIPTS.parent / "hooks"))
         try:
@@ -678,11 +680,10 @@ class TestSettingsSurviveDaemonRestart(unittest.TestCase):
                     .read()
                     .decode()
                 )
-                return (
-                    proc,
-                    base,
-                    re.search(r'atlas-token" content="([^"]+)"', html).group(1),
-                )
+                match = re.search(r'atlas-token" content="([^"]+)"', html)
+                if match is None:
+                    raise RuntimeError("atlas-token meta tag missing")
+                return (proc, base, match.group(1))
             except Exception:
                 time.sleep(0.1)
         proc.kill()
@@ -776,17 +777,17 @@ class TestSettingsRegistry(ControlTestCase):
 
     def test_kinds_for_formerly_advanced_keys(self):
         k = self.knobs()
-        self.assertEqual((k["ATLAS_COLONY"]["kind"], k["ATLAS_TODO"]["kind"]), ("toggle", "toggle"))
+        self.assertEqual(k["ATLAS_TODO"]["kind"], "toggle")
         self.assertEqual(k["ATLAS_DOCS_REPAIR"]["kind"], "toggle")
         self.assertEqual(k["ATLAS_COLONY_TRANSPORT"]["kind"], "select")
         self.assertEqual(
-            [o["value"] for o in k["ATLAS_COLONY_TRANSPORT"]["options"]], ["herdr", "tmux", "claude-bg"]
+            [o["value"] for o in k["ATLAS_COLONY_TRANSPORT"]["options"]], ["tmux", "claude-bg"]
         )
         self.assertEqual(k["ATLAS_COLONY_LIVE_WINDOW"]["kind"], "number")
-        self.assertEqual(k["ATLAS_REMOTE_PORT"]["range"], {"min": 1024, "max": 65535, "step": 1})
+        self.assertEqual(k["ATLAS_TRIPWIRE_THRESHOLD"]["range"], {"min": 1, "max": 50, "step": 1})
         self.assertEqual((k["ATLAS_DECISION_URL"]["kind"], k["ATLAS_DECISION_MODEL"]["kind"]), ("url", "model"))
         for bad in ("0", "70000"):
-            res = self.mod.write_behavior_updates({"ATLAS_REMOTE_PORT": bad})
+            res = self.mod.write_behavior_updates({"ATLAS_TRIPWIRE_THRESHOLD": bad})
             self.assertEqual(res.get("error"), "out_of_range", bad)
         self.assertEqual(
             self.mod.write_behavior_updates({"ATLAS_COLONY_TRANSPORT": "zellij"}).get("error"), "bad_option"

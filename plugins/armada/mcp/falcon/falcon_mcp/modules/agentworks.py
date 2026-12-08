@@ -204,6 +204,9 @@ class AgentworksModule(BaseModule):
                 fql_documentation,
             )
 
+        if not isinstance(query_result, list):
+            return [query_result]
+
         if not query_result:
             return self._build_pagination_envelope([], pagination, filter_used)
 
@@ -221,7 +224,7 @@ class AgentworksModule(BaseModule):
             default_result=[],
         )
 
-        if self._is_error(details):
+        if not isinstance(details, list):
             return [details]
 
         details = self._reorder_by_ids(query_result, details, id_field="id")

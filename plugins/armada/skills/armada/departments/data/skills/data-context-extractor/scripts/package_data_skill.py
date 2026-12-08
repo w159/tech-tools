@@ -41,7 +41,7 @@ def validate_skill(skill_path: Path) -> tuple[bool, str]:
     return True, "Validation passed"
 
 
-def package_skill(skill_path: str, output_dir: str = None) -> Path | None:
+def package_skill(skill_path: str | Path, output_dir: str | Path | None = None) -> Path | None:
     """
     Package a skill folder into a .skill file.
 

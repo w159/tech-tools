@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import unittest
 
 # Hermetic env: a suite run from inside a live atlas/Claude session inherits that session's identity
 # (lead/worker/channel/team/session id) and the user's settings.json env block. Tests must never depend on
@@ -34,7 +35,6 @@ SCRUBBED_ENV_NAMES = (
     "ATLAS_OPTIMIZER_MODEL",
     "ATLAS_OPTIMIZE_LOG",
     "ATLAS_OPTIMIZE_VERBOSE",
-    "ATLAS_TYPESAFE_SCORING",
     "ATLAS_MEMORY_CAPTURE",
     "ATLAS_DOCS_REPAIR",
 )
@@ -117,7 +117,7 @@ HOME_UNDER_SCRATCH_REASON = (
 )
 
 
-def make_real_project_dir(testcase) -> str:
+def make_real_project_dir(testcase: unittest.TestCase) -> str:
     """A directory the project-picker heuristics accept as a real project (outside every temp dir, so not
     under /tmp or /var/folders; has a .git marker), independent of where the checkout lives. Created under the
     real home with a unique name and removed on cleanup; skips the test when home is not writable."""

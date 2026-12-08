@@ -10,6 +10,8 @@
     ]
   },
   "ompToolStateDirs": [".lean-ctx", ".context-mode", ".fallow", ".supermemory", ".taskmaster", ".scratch", ".agents"],
+  "leanOnlyBareTools": ["ctx_read", "ctx_glob", "ctx_find", "ctx_tree", "ctx_shell", "ctx_compose", "ctx_grep"],
+  "_leanOnlyBareTools": "Bare omp tools only lean-ctx registers. context-mode also registers bare ctx_search/ctx_execute, so a bare replacement whose servers list is lean-ctx only counts as lean-ctx just when one of these is active too.",
   "kinds": {
     "search": {
       "claude": "Grep",

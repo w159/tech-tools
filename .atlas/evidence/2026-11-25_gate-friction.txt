@@ -1,0 +1,6 @@
+test_dispatch_tripwire: 385 passed, 15 subtests passed in 36.12s
+test_completion_gate: 826 passed, 44 subtests passed in 133.89s (0:02:13)
+test_gate_rerun: 95 passed in 23.01s
+
+[exited with code 0]
+fast: 21 passed (friction, inline_bookkeeping, worker_exemption, simple_inline); contract: 128 pass, 1 fail = armada 2.5.1 bump by another session

@@ -68,37 +68,6 @@ def _detach_session_end():
         return False
 
 
-def _spawn_scoring(payload):
-    """At SessionEnd only, score the session in a detached process so the
-    network call never touches the hook's latency budget. Fail-open."""
-    sid = payload.get("session_id")
-    if payload.get("hook_event_name") != "SessionEnd" or not sid:
-        return
-    try:
-        import subprocess
-
-        import typesafe_client
-
-        if not typesafe_client.available():
-            return
-        script = os.path.join(
-            os.path.dirname(__file__), "..", "scripts", "turn_scoring.py"
-        )
-        # stderr goes to the fault log so a crash or non-API fault is visible
-        fault_log = atlas_faults._path()
-        os.makedirs(os.path.dirname(fault_log), exist_ok=True)
-        with open(fault_log, "ab") as errlog:
-            subprocess.Popen(
-                [sys.executable, script, "--session", sid],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=errlog,
-                start_new_session=True,
-            )
-    except Exception as exc:
-        atlas_faults.record("ingest_session.scoring", exc)
-
-
 def _leaks_to_real_db(path, atlas_db):
     """A transcript under the OS temp dir headed for the DEFAULT ~/.atlas DB is
     test/benchmark leakage (252 such sessions polluted the real DB). Anything
@@ -209,8 +178,9 @@ def main():
         session_id or session_ingest._read_session_id(path),
         os.environ.get("ATLAS_SOURCE_TRANSCRIPT"),
     )
-    _refresh_facet(path, session_id, session_ingest)
-    _spawn_scoring(payload)
+    # stop_tail runs chronicle_facet itself right after this hook at Stop; a second refresh is waste.
+    if payload.get("hook_event_name") != "Stop":
+        _refresh_facet(path, session_id, session_ingest)
 
 
 if __name__ == "__main__":

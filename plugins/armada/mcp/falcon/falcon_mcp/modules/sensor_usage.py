@@ -58,7 +58,7 @@ class SensorUsageModule(BaseModule):
         filter: str | None = Field(
             default=None,
             description="FQL filter expression. See `falcon://sensor-usage/weekly/fql-guide` for syntax.",
-            examples={"event_date:'2024-06-11'", "period:'30'"},
+            examples=["event_date:'2024-06-11'", "period:'30'"],
         ),
     ) -> list[dict[str, Any]]:
         """Search for weekly sensor usage data in your CrowdStrike environment.
@@ -92,7 +92,7 @@ class SensorUsageModule(BaseModule):
 
         # If handle_api_response returns an error dict instead of a list,
         # it means there was an error, so we return it wrapped in a list
-        if self._is_error(results):
+        if not isinstance(results, list):
             return [results]
 
         return results

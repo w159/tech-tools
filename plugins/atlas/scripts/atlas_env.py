@@ -41,6 +41,14 @@ OPTION_DEFAULTS = {
     "atlas_ollama_auto_roles": "explorer,docs-auditor",
 }
 _FALSE = ("false", "0", "off", "no")
+# Every off switch parses the same way: strip, lowercase, one of these. Twin: omp/knobs.ts knobOff.
+OFF_VALUES = frozenset({"off", "0", "false", "no", "disabled"})
+
+
+def knob_off(name, environ=None):
+    """True when the ATLAS_* switch `name` is set to an off value; unset or anything else is on."""
+    env = os.environ if environ is None else environ
+    return (env.get(name) or "").strip().lower() in OFF_VALUES
 
 
 def option_value(key, environ=None):

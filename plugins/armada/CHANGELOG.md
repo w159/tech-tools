@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.0 - 2026-12-08
+
+- Changed, cipp connector: runs as a local stdio server (`mcp/cipp/server.mjs`). With `cipp_mcp_url` set it proxies the remote CIPP MCP endpoint (`mcp_servers/cipp-mcp/src/remote/`: OAuth, URL validation, an error stub for a bad URL); without one it runs the REST server as before.
+- Fixed, typing and test hygiene in the falcon modules (`examples` lists, not sets), `mcp/_env/load.py` (`__doc__` may be None) and `tests/test_armada_security.py`.
+- Changed, cipp remote proxy: `src/remote/auth.ts` and `proxy.ts` split into small helpers (new `src/remote/format.ts`, 11 unit tests in `tests/remote-helpers.test.ts`); behavior and messages unchanged.
+- Fixed, `mcp_servers/_shared/mcp-server-kit.ts`: one cast at the SDK boundary restores a clean `tsc` for cipp-mcp (the structural zod type in `zod-shape.ts` was not assignable to the SDK's schema type); `mcp_node/node-paylocity/src/net.ts` is byte-identical to `_shared/resilient-fetch.ts` again (`_shared` tests 128/128).
+- Rebuilt every bundle from the shared-source changes; `bundles.lock.json` hashes match the sources.
+
 ## 2.6.0 - 2026-11-30
 
 Skills, commands and agents follow the current Claude prompting guides.

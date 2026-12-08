@@ -8,7 +8,7 @@ hooks:
   Stop:
     - hooks:
         - type: command
-          command: 'python3 "${CLAUDE_SKILL_DIR}/scripts/taste_check.py" --gate'
+          command: 'python3 "${CLAUDE_PLUGIN_ROOT}/skills/atlas-taste/scripts/taste_check.py" --gate'
 ---
 
 Apply the Operating Contract to this entire task. It is injected below.
@@ -49,7 +49,7 @@ Read `${CLAUDE_SKILL_DIR}/references/system-rules.md` before writing or reviewin
 
 `scripts/taste_check.py` is static and starts no browser. It reads the standard's frontmatter (`applies_to`, `tokens`, `icon_library`, `allow_raw_values_in`) and reports:
 
-- FAIL: a raw color (hex, rgb, hsl) that equals no token value.
+- FAIL: a raw color (hex, rgb, hsl, hwb, lab, lch, oklab, oklch, color()) that equals no token value.
 - FAIL: an import from an icon library other than `icon_library`.
 - WARN: a px or rem spacing or radius literal off the token scale (only when the tokens define that scale).
 - WARN: an unsupported token format (only CSS custom properties, including `@theme`, and JSON tokens are parsed), no tokens listed, or `icon_library` unset.

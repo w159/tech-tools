@@ -112,29 +112,6 @@ export async function loadContract(fs: FsLike, pluginRoot: string): Promise<Cont
   };
 }
 
-export interface RoutingRow {
-  task: string;
-  persona: string; // single persona token; the display row 'DB catalog dump; naming audit' combines two with '; '
-  model: string;
-  effort: string;
-}
-
-/** Task-type routing, copied verbatim from the plan (docs/plans/2026-10-09_atlas-mod.md section 5). Claude-side values. */
-export const ROUTING_MATRIX: RoutingRow[] = [
-  { task: 'Mechanical edit, exact <=7 STEPS on <=5 files', persona: 'atlas:runner', model: 'haiku', effort: 'low' },
-  { task: 'One bounded implementation', persona: 'atlas:implementer', model: 'sonnet', effort: 'low' },
-  { task: 'Explore / map code', persona: 'atlas:explorer', model: 'sonnet', effort: 'low' },
-  { task: 'Stage plan', persona: 'atlas:planner', model: 'sonnet', effort: 'low' },
-  { task: 'Adversarial verify', persona: 'atlas:verifier', model: 'sonnet', effort: 'medium' },
-  { task: 'Pre-done completeness audit', persona: 'atlas:completeness-critic', model: 'sonnet', effort: 'medium' },
-  { task: 'DB probe; catalog, RLS / grants and naming audits', persona: 'atlas:db-prober', model: 'sonnet', effort: 'medium' },
-  { task: 'UI runtime test', persona: 'atlas:ui-runtime-tester', model: 'sonnet', effort: 'low' },
-  { task: 'Post-ship docs', persona: 'atlas:docs-curator', model: 'sonnet', effort: 'low' },
-  { task: 'Docs drift audit', persona: 'atlas:docs-auditor', model: 'haiku', effort: 'low' },
-  { task: 'Department work', persona: 'armada-<dept>', model: 'inherit', effort: 'inherit' },
-  { task: 'Architecture, synthesis, final judgment', persona: 'main thread', model: 'opus', effort: 'high' },
-];
-
 /** Stable accent for a dispatch name: FNV-1a hue, fixed S/L so every stripe stays on-palette. */
 export function stableHue(name: string): string {
   let hash = 0x811c9dc5;

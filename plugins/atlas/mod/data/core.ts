@@ -221,8 +221,8 @@ export function claimsOf(reports: readonly ReportNote[], roles: Record<string, s
 }
 
 /** Whole-token, case-insensitive match of a verdict id inside a report text. */
-const mentions = (text: string, id: string): boolean =>
-  id !== "" && new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, "i").test(text);
+const mentionRe = (id: string): RegExp =>
+  new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, "i");
 
 /** A verdict checks the earliest unchecked DONE claim at or before it whose report names the verdict id.
  * Only a verdict whose id no DONE claim names falls back to time order (first unused claim at or before it);
@@ -233,8 +233,13 @@ export function pairClaims(
 ): Claim[] {
   const out: Claim[] = claims.map(({ text: _t, ...c }) => ({ ...c }));
   const sorted = [...verdicts].sort((a, b) => a.at - b.at);
-  const named = (v: Verdict, i: number): boolean =>
-    claims[i]!.status === "DONE" && mentions(claims[i]!.text ?? "", v.id);
+  const res = new Map<string, RegExp>(); // one RegExp per verdict id, not per verdict x claim
+  const named = (v: Verdict, i: number): boolean => {
+    if (v.id === "" || claims[i]!.status !== "DONE") return false;
+    let re = res.get(v.id);
+    if (!re) res.set(v.id, (re = mentionRe(v.id)));
+    return re.test(claims[i]!.text ?? "");
+  };
   const fallback: Verdict[] = [];
   for (const v of sorted) {
     if (!claims.some((_, i) => named(v, i))) {
@@ -492,10 +497,13 @@ function teamRoles(teams: readonly { text: string }[]): Record<string, string> {
 
 /** offloadOf per worker, re-run only when its log, report or role changed (the log string is the cached read, so an unchanged log compares by reference). */
 const offloadCache = new Map<string, { log: string; report: string; role: string | undefined; out: Offload }>();
+const OFFLOAD_CACHE_MAX = 64; // workers come and go all session: evict the oldest-inserted entry past this
 function offloadMemo(name: string, log: string, report: string, role: string | undefined): Offload {
   const hit = offloadCache.get(name);
   if (hit && hit.log === log && hit.report === report && hit.role === role) return hit.out;
   const out = offloadOf(name, log, report, role);
+  offloadCache.delete(name);
+  if (offloadCache.size >= OFFLOAD_CACHE_MAX) offloadCache.delete(offloadCache.keys().next().value as string);
   offloadCache.set(name, { log, report, role, out });
   return out;
 }
@@ -508,7 +516,7 @@ export function coreModel(input: CoreInput): CoreModel {
   const roles = teamRoles(input.teams);
   // board reports and worker logs are all-time too: `since` scopes the claims, `channels` the workers
   const reports = since === undefined ? input.reports : input.reports.filter((r) => r.at >= since);
-  const claims = pairClaims(claimsOf(reports, roles), entries);
+  const claims = pairClaims(claimsOf(reports, roles), verdicts);
   const mine = input.channels && channelMembers(input.teams, input.channels);
   const dispatched = new Set((input.dispatches ?? []).map((d) => d.name));
   const workers = Object.keys(input.logs)

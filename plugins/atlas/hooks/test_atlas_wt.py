@@ -5,7 +5,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -14,7 +16,8 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(HERE))
 
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
-import completion_gate  # noqa: E402
+import completion_gate  # noqa: E402,F401  (hook entry: applies the store env)
+import completion_gate_core as completion_gate  # noqa: E402
 
 WT = str(SCRIPTS / "atlas_wt.py")
 
@@ -51,11 +54,24 @@ def commit_in_worker(root, agent):
     sh(p, "git", "commit", "-qm", "work " + agent)
 
 
-def verify(root, title, status="verified"):
+def verify(root, title, status="verified", by="atlas:verifier", at=None):
     f = root / ".atlas" / ".run" / "findings.json"
     f.parent.mkdir(parents=True, exist_ok=True)
+    # default stamp is a minute ahead so it is newer than the branch head commit
+    when = datetime.fromtimestamp(time.time() + 60 if at is None else at, timezone.utc)
     f.write_text(
-        json.dumps([{"id": "V1", "status": status, "title": title, "evidence": []}])
+        json.dumps(
+            [
+                {
+                    "id": "V1",
+                    "status": status,
+                    "title": title,
+                    "evidence": [],
+                    "verified_by": by,
+                    "verified_at": when.isoformat(timespec="seconds"),
+                }
+            ]
+        )
     )
 
 
@@ -92,6 +108,38 @@ class WtTests(unittest.TestCase):
         self.assertTrue((r / "w.txt").exists())
         self.assertEqual(sh(r, "git", "branch", "--list", "worker/*"), "")
         self.assertFalse((r / ".atlas" / "wt" / "carol").exists())
+
+    def test_merge_refuses_a_finding_written_by_the_worker(self):
+        r = make_repo()
+        wt(r, "add", "gus")
+        commit_in_worker(r, "gus")
+        verify(r, "worker/gus verified", by="gus")
+        p = wt(r, "merge", "gus")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("no verified finding", p.stderr)
+
+    def test_merge_refuses_a_finding_older_than_the_branch_head(self):
+        r = make_repo()
+        wt(r, "add", "hal")
+        commit_in_worker(r, "hal")
+        verify(r, "worker/hal verified", at=time.time() - 3600)
+        p = wt(r, "merge", "hal")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("no verified finding", p.stderr)
+
+    def test_gate_q_counts_only_this_sessions_team_branches(self):
+        r = make_repo()
+        wt(r, "add", "ivy")
+        commit_in_worker(r, "ivy")
+        self.assertEqual(completion_gate._unmerged_worker_branches(r, None, "S-mine"), [])
+        teams = r / ".atlas" / ".run" / "teams"
+        teams.mkdir(parents=True)
+        (teams / "t1.json").write_text(
+            json.dumps({"team_id": "t1", "source": {"session": "S-mine"}, "members": [{"name": "ivy"}]})
+        )
+        rows = completion_gate._unmerged_worker_branches(r, None, "S-mine")
+        self.assertEqual([x["branch"] for x in rows], ["worker/ivy"])
+        self.assertEqual(completion_gate._unmerged_worker_branches(r, None, "S-other"), [])
 
     def test_merge_refuses_dirty_worktree(self):
         r = make_repo()

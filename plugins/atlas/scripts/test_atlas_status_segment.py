@@ -77,7 +77,7 @@ class StatusSegment(unittest.TestCase):
         self.assertIn("gates ✖2", text)
 
     def test_scoring_error_when_error_newer_than_good(self):
-        s = self.seg(scores=(("score", "v", None, NOW - 500), ("error", "scoring_error", "TypeSafe API error 400: x", NOW - 100)))
+        s = self.seg(scores=(("score", "v", None, NOW - 500), ("error", "scoring_error", "scoring API error 400: x", NOW - 100)))
         self.assertEqual((s["scoring"], s["scoring_detail"]), ("error", "api 400"))
         text = seg_mod.render_text(s)
         self.assertIn("\x1b[1;31mscoring error (api 400)", text)

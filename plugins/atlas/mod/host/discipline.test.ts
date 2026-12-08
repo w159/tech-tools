@@ -191,6 +191,14 @@ describe('prompt sharpening', () => {
   });
 });
 
+describe('a tool that throws still ends its in-flight row', () => {
+  test('the lead is not left running a tool after next() rejects', async () => {
+    const { hooks, $ } = setupStop();
+    await expect(hooks.get('tool.call')!($, { tool: 'Bash' }, async () => { throw new Error('tool died'); })).rejects.toThrow('tool died');
+    expect(((await held($, 'orch')) as { activity: Record<string, { tool: string | null }> }).activity.lead?.tool).toBeNull();
+  });
+});
+
 describe('TaskStop marks the stopped agent failed in the shared stores', () => {
   test('the one tool.call hook records the killed id and fails the agent row', async () => {
     const { hooks, $ } = setupStop();

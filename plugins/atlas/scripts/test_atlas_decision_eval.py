@@ -17,12 +17,22 @@ import _test_isolation  # noqa: F401,E402
 import atlas_decision_eval as ev  # noqa: E402
 
 
+def _load_required(path):
+    data = ev._load(path, None)
+    assert data is not None, f"{path} missing"
+    return data
+
+
 class StatsTest(unittest.TestCase):
     def test_wilson_known_values(self):
-        lo, hi = ev.wilson(25, 25)
+        ci = ev.wilson(25, 25)
+        assert ci is not None
+        lo, hi = ci
         self.assertAlmostEqual(lo, 0.8668, places=3)
         self.assertAlmostEqual(hi, 1.0, places=6)
-        lo, hi = ev.wilson(17, 25)
+        ci = ev.wilson(17, 25)
+        assert ci is not None
+        lo, hi = ci
         self.assertAlmostEqual(lo, 0.4840, places=3)
         self.assertIsNone(ev.wilson(0, 0))
 
@@ -41,7 +51,9 @@ class StatsTest(unittest.TestCase):
 
     def test_percentile(self):
         self.assertEqual(ev.percentile([1, 2, 3, 4, 5], 50), 3)
-        self.assertAlmostEqual(ev.percentile([0, 10], 95), 9.5)
+        p = ev.percentile([0, 10], 95)
+        assert p is not None
+        self.assertAlmostEqual(p, 9.5)
         self.assertIsNone(ev.percentile([], 50))
 
 
@@ -99,7 +111,7 @@ class RunCacheTest(unittest.TestCase):
             fail = {"answers": None, "latency_s": 9.0, "usd": None, "error": "TimeoutExpired"}
             with mock.patch.object(ev, "decision_call", return_value=fail):
                 ev.main(["run", "--backend", "haiku", "--set", sp, "--cache", cp])
-            cache = ev._load(cp, None)
+            cache = _load_required(cp)
         self.assertNotIn("x1", cache["answers"].get("haiku", {}))
         self.assertEqual(len(cache["spend"]), 1)
         self.assertIsNone(cache["spend"][0]["usd"])
@@ -110,7 +122,7 @@ class RunCacheTest(unittest.TestCase):
             ok = {"answers": {"task_class": {"choice": "fix", "confidence": 0.9}}, "latency_s": 1.0, "usd": 0.01, "error": None}
             with mock.patch.object(ev, "decision_call", return_value=ok):
                 ev.main(["run", "--backend", "haiku", "--set", sp, "--cache", cp])
-            cache = ev._load(cp, None)
+            cache = _load_required(cp)
         self.assertEqual(cache["answers"]["haiku"]["x1"]["usd"], 0.01)
 
 
@@ -219,9 +231,6 @@ class McNemarTest(unittest.TestCase):
         self.assertAlmostEqual(ev.holm_adjust([0.0156])[0], 0.0156)
 
     def test_holm_never_below_raw_and_report_shows_both(self):
-        res, dset, cache = self._scored() if hasattr(self, "_scored") else (None, None, None)
-        if res is None:
-            dset = ev.load_set() if hasattr(ev, "load_set") else None
         fam = ev.mcnemar_family({"backends": {"m": {"combined_correct": 1,
             "mcnemar_vs_keyword": {"model_only": 5, "keyword_only": 0, "p": 0.0625},
             "combined_mcnemar_vs_keyword": {"model_only": 2, "keyword_only": 0, "p": 0.5},
@@ -233,7 +242,7 @@ class McNemarTest(unittest.TestCase):
             self.assertGreaterEqual(r["p_holm"], r["p"])
 
     def test_report_prints_mcnemar_for_each_backend(self):
-        dset, cache = ev._load(ev.SET_PATH, None), ev._load(ev.CACHE_PATH, None)
+        dset, cache = _load_required(ev.SET_PATH), _load_required(ev.CACHE_PATH)
         res = ev.score(dset, cache)
         text = ev.format_report(res, dset, cache)
         for name in ("haiku", "sonnet"):
@@ -298,16 +307,14 @@ class LabelingTest(unittest.TestCase):
             ok = {"obj": {"label": "audit"}, "latency_s": 0.1, "usd": 0.01, "error": None}
             with mock.patch.object(ev, "adjudicate_call", return_value=ok):
                 ev.main(["adjudicate", "--set", sp, "--cache", cp])
-            row = ev._load(sp, None)["rows"][0]
+            row = _load_required(sp)["rows"][0]
         self.assertEqual(row["votes"], {"opus-router": "fix", "opus-matrix": "audit"})
         self.assertEqual((row["label"], row["adjudicated"]), ("audit", True))
 
 
 class CacheReportTest(unittest.TestCase):
     def test_report_from_stored_cache_makes_no_model_call(self):
-        dset, cache = ev._load(ev.SET_PATH, None), ev._load(ev.CACHE_PATH, None)
-        self.assertIsNotNone(dset, "decision_eval_set.json missing")
-        self.assertIsNotNone(cache, "decision_eval_cache.json missing")
+        dset, cache = _load_required(ev.SET_PATH), _load_required(ev.CACHE_PATH)
         with mock.patch.object(ev.subprocess, "run", side_effect=AssertionError("model call")):
             res = ev.score(dset, cache)
             text = ev.format_report(res, dset, cache)

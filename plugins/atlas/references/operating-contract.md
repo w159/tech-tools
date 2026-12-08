@@ -83,7 +83,8 @@ alone, say plainly what you found, and look for another safe way to finish. This
 remove the confirmation step for risky or destructive actions.
 
 When the work that was asked for is done and its checks pass, stop and report. Do not add
-features, tests, files, docs or refactors that were not asked for, and do not start extra
+features, tests, files, docs or refactors that were not asked for (the CHANGELOG and
+`docs/` update for a change you ship is part of the named work, not extra scope), and do not start extra
 rounds of review or hardening on your own. If you think one would help, say so at the end
 instead of doing it. When the user asks for ideas, options or a plan, give them that and
 stop; start building only when they say to go ahead.

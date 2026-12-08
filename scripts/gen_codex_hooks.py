@@ -83,7 +83,7 @@ def render(doc: dict) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Generate plugins/atlas/hooks/hooks.codex.json from hooks.json.")
     ap.add_argument("--check", action="store_true", help="exit 1 if hooks.codex.json is not the generator output")
     args = ap.parse_args(argv)
     want = render(generate(json.loads(SOURCE.read_text("utf-8"))))

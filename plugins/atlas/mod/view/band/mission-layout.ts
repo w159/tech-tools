@@ -168,9 +168,10 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n =
 
 // ---- band ------------------------------------------------------------------------------
 
-const isRunning = (m: MissionModel): boolean => m.workers.some((w) => w.state !== 'done' && w.state !== 'failed');
 /** A worker that is genuinely alive (wave 34): running, thinking or waiting. A queued one (dispatched, the host never listed it) does no work: once the host turn is over nothing will start it, so it never holds the band `working`. */
 export const isAlive = (m: MissionModel): boolean => m.workers.some((w) => w.state === 'running' || w.state === 'thinking' || w.state === 'waiting' || (w.state === 'queued' && !m.queuedIdle)); // omp has no host turn: its queued member is starting; the Claude Code band sets `queuedIdle` (a queued dispatch the host never listed starts nothing once the turn is over)
+/** Does the band draw the running layout (A-086): the hud.ts isAlive rule, a worker that does work, so a queued dispatch alone never turns the band `running` (omp, whose queued member is starting, keeps it via `queuedIdle` unset). */
+const isRunning = isAlive;
 const uiOf = (m: MissionModel): Ui => m.ui ?? lookUi();
 /** A mission worker's place in the six-word vocabulary. */
 export const uiStateOf = (s: WorkerState): UiState => (s === 'thinking' ? 'running' : s);

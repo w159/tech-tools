@@ -30,6 +30,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+import atlas_env  # noqa: E402
+
 PROTOCOL = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "..",
@@ -394,8 +397,8 @@ def finish_member(p, msg=None, report=None, settle_board=True):
 
 def main():
     if (
-        os.environ.get("ATLAS_GATE") == "off"
-        or os.environ.get("ATLAS_GATE_REPORT") == "off"
+        atlas_env.knob_off("ATLAS_GATE")
+        or atlas_env.knob_off("ATLAS_GATE_REPORT")
     ):
         return
     p = json.loads(sys.stdin.read(), strict=False)
@@ -408,9 +411,10 @@ def main():
     if p.get("hook_event_name") != "SubagentStop":
         return
     handed = handback_report(p)
-    blocked = _stop(p, handed)
-    if not blocked:
-        drop_handback(p)  # the agent is settled: its stored report is spent
+    _stop(p, handed)
+    # Settled or blocked, the stored report is spent: after a block the retry Stop must judge the
+    # corrected message, not re-read this stale handback.
+    drop_handback(p)
 
 
 def _stop(p, handed):

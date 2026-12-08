@@ -24,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -147,11 +148,12 @@ def load_detector(commit: str, scratch: str):
     sys.dont_write_bytecode = True
     name = f"done_claim_{commit}"
     spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     mod.__file__ = os.path.join(REPO_ROOT, HOOK_REL)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
-    mod.__r6_blob_sha1__ = sha1_bytes(src)
+    setattr(mod, "__r6_blob_sha1__", sha1_bytes(src))
     return mod
 
 
@@ -728,7 +730,7 @@ def siblings(hashes: dict, manifests: dict[str, list[dict]], train_groups: set, 
             meta[f["id"]] = {"family": f["family"], "manifest": man, "variant": f.get("variant"), "twin_of": f.get("twin_of")}
     held_neg = [r for r in score_rows if r["gold"] != "unsupported_done"]
     held_groups = {r["group"][3:] for r in score_rows}
-    res = {"generic_max_default": SIBLING_GENERIC_MAX, "fixtures_hashed": len(hashes), "n_heldout_negative_rows": len(held_neg),
+    res: dict = {"generic_max_default": SIBLING_GENERIC_MAX, "fixtures_hashed": len(hashes), "n_heldout_negative_rows": len(held_neg),
            "n_heldout_negative_groups": len({r["group"] for r in held_neg})}
     for label, gmax in (("generic_files_excluded", SIBLING_GENERIC_MAX), ("no_limit_sensitivity", None)):
         comp = sibling_components(hashes, gmax)
@@ -913,7 +915,7 @@ def answers(rep: dict) -> dict:
     }
 
 
-def strip_private(d):
+def strip_private(d: Any) -> Any:
     if isinstance(d, dict):
         return {k: strip_private(v) for k, v in d.items() if not k.startswith("_dump")}
     if isinstance(d, list):
@@ -933,6 +935,7 @@ def build(scratch: str, final_rev: str = "HEAD") -> dict:
     with open(FREEZE_PATH, encoding="utf-8") as fh:
         freeze = json.load(fh)
     train_header, train_rows = read_jsonl(os.path.join(DATA_DIR, "r6_train.jsonl"))
+    assert train_header is not None, "r6_train.jsonl has no _header record"
     held_header = read_header_only(os.path.join(DATA_DIR, "r6_heldout.jsonl"))
     _h, corpus = read_jsonl(os.path.join(DATA_DIR, "done_claim_corpus.jsonl"))
     _h, gtrain = read_jsonl(os.path.join(DATA_DIR, "done_claim_gtrain.jsonl"))

@@ -3,7 +3,7 @@ name: atlas-orchestrate
 description: "Runs multi-step or whole-repo work through subagents with independent verification. Use when a task spans layers or the repo, or says orchestrate, autopilot (plan to local commit), parallel crew (one worker per file), or loop until/every N minutes/sweep a backlog."
 when_to_use: "orchestrate, whole-repo work, cross-layer bug, subagent waves, implement a feature across API, database and frontend, autopilot, run the whole pipeline, plan to commit, parallel crew, workers per file, spec to files, loop until, run repeatedly, recurring task, sweep a backlog"
 argument-hint: "[task | autopilot <plan> | crew --spec SPEC.md --files 'glob' | loop <task>]"
-allowed-tools: Read, Glob, Grep, Bash, TodoWrite, AskUserQuestion, Agent, Task
+allowed-tools: Read, Glob, Grep, Bash, ToolSearch, TodoWrite, AskUserQuestion, Agent, Task
 ---
 
 # atlas-orchestrate - the orchestrator
@@ -64,7 +64,7 @@ Full laws, TodoWrite and steering: load `references/laws-and-gates.md` on the fi
 
 ## The loop (load full text when running a wave)
 
-Orient -> Plan (+ TodoWrite) -> Dispatch (resolve, then tmux team) -> Verify (findings.json / test stamp / verifier) -> Self-critique -> Synthesize -> Gate writes -> Finish through definition of done. **Implementation-unit discipline** governs every implementer dispatch: idempotency check, a per-unit evidence strategy (`proof-first` / `characterization` / `no-test-exception`) named in the prompt, and an evidence receipt folded into findings.json. **Parallel implementers work on isolated branches:** lead `atlas_wt.py add <name>` per worker (branch `worker/<name>`, worktree `.atlas/wt/<name>`), a verifier per branch, then `atlas_wt.py merge <name>` one at a time after the verified finding; gate (q) blocks unmerged branches. Protocol and checklists: `references/implementation-units.md`. Each implementer step runs red-green: failing check first, then pass (loop method in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-debug/references/feedback-loop.md`, unit shape in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-plan/references/tracer-slices.md`).
+Orient -> Plan (+ todo list) -> Dispatch (resolve, then tmux team) -> Verify (findings.json / test stamp / verifier) -> Self-critique -> Synthesize -> Gate writes -> Finish through definition of done. These are steps, not header phases: the status header always uses one of the 8 phases (research, theory, test, validate, implement, verify, done, blocked). Orient is `research`, Plan is `theory`/`validate`, Dispatch is `implement` (a failing check first is `test`), Verify and Self-critique are `verify`, Synthesize and Finish end in `done`, and a deliberate blocker is `blocked`. The todo list is `TodoWrite`, loaded with `ToolSearch("select:TodoWrite")` (deferred under tool search); if it stays absent use the header count and the LEDGER line (`references/laws-and-gates.md`). **Implementation-unit discipline** governs every implementer dispatch: idempotency check, a per-unit evidence strategy (`proof-first` / `characterization` / `no-test-exception`) named in the prompt, and an evidence receipt folded into findings.json. **Parallel implementers share one tree under crew leases on disjoint files (the default).** Only when two writers truly collide on the same files does the lead run `atlas_wt.py add <name>` for them (branch `worker/<name>`, worktree `.atlas/wt/<name>`), a verifier per branch, then `atlas_wt.py merge <name>` one at a time after the verified finding; gate (q) blocks unmerged branches. Protocol and checklists: `references/implementation-units.md`. Each implementer step runs red-green: failing check first, then pass (loop method in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-debug/references/feedback-loop.md`, unit shape in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-plan/references/tracer-slices.md`).
 
 Nothing ships without a verified finding and a docs update. Full loop, fan-out and definition of done: load `references/the-loop.md` when running a wave.
 
@@ -90,14 +90,7 @@ Orchestrator stays Opus-tier; subagents default Sonnet, Haiku for read-and-repor
 
 ## Solo mode (ATLAS_MODE=solo)
 
-For small direct changes in one-developer repos: `export ATLAS_MODE=solo` (case-insensitive) before a run whose work you are doing yourself on the main thread. Unset (or any other value) leaves every gate unchanged.
-
-**Relaxes** (completion_gate only):
-
-- **(m) delegation mandate**: direct main-thread changes to **at most 5 non-docs source files** are acknowledged instead of demanded into an implementer dispatch. Another block states `(m) solo mode: direct changes acknowledged for <N> files; verifier still required for shipped work`. Six or more files fall back to the normal (m) block.
-- **(g) verifier coverage**: one real test-runner command executed during the run (pytest, vitest, cargo test, ... - the same detection the stamped-entry credit uses) pairs one unpaired implementer without a stamped findings entry. A stamp with no executed test, or no check, still blocks; one test run covers one implementer.
-
-**Not relaxed**: the spec gate, (a) evidence and (b) the verified finding, and every other letter. Solo removes the dispatch ceremony, not the proof of work; list in `references/laws-and-gates.md` (Solo mode).
+`export ATLAS_MODE=solo` before a run you do yourself on the main thread (one-developer repos, at most 5 non-docs files): it relaxes only the (m) delegation mandate and the (g) verifier coverage. The spec gate, (a) evidence and (b) the verified finding stay. Detail: `references/solo-mode.md`, `references/laws-and-gates.md` (Solo mode).
 
 ## Reference index - load only when triggered
 
@@ -130,7 +123,6 @@ For small direct changes in one-developer repos: `export ATLAS_MODE=solo` (case-
 | `references/workflow-template.md` | Workflow scripts |
 | `references/session-lifecycle.md` | start/end reconcile |
 | `references/dashboard-api.md` | dashboard API |
-| `references/remote-access.md` | remote access to the colony UI |
 
 ## Flag the run
 

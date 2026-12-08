@@ -69,7 +69,7 @@ class CredentialWatchFalsePositives(unittest.TestCase):
 
     @staticmethod
     def _blocks(text, is_error=False):
-        out = {"content": [{"type": "text", "text": text}]}
+        out: dict[str, object] = {"content": [{"type": "text", "text": text}]}
         if is_error:
             out["isError"] = True
         return out

@@ -41,7 +41,9 @@ import os
 import re
 import sys
 import uuid
+from collections.abc import Mapping
 from pathlib import Path
+from typing import IO
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = PLUGIN_ROOT / "contracts" / "analytics-schema.json"
@@ -94,14 +96,18 @@ def adir() -> Path:
     return home() / "analytics"
 
 
-try:
-    import fcntl as _fcntl
-except ImportError:  # Windows
-    _fcntl = None
-try:
-    import msvcrt as _msvcrt
-except ImportError:  # POSIX
-    _msvcrt = None
+if sys.platform == "win32":
+    import msvcrt
+
+    def _lock_fh(fh: IO[bytes], lock: bool) -> None:
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK if lock else msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _lock_fh(fh: IO[bytes], lock: bool) -> None:
+        fcntl.flock(fh, fcntl.LOCK_EX if lock else fcntl.LOCK_UN)
+
 _LOCK_DEPTH = 0
 _LOCK_FH = None
 
@@ -109,7 +115,7 @@ _LOCK_FH = None
 @contextlib.contextmanager
 def _locked():
     """Cross-process lock on <analytics>/.lock (flock, or msvcrt.locking on Windows), re-entrant in one process.
-    When no lock can be taken (neither module imports, the directory is read-only) it proceeds unlocked."""
+    When no lock can be taken (the directory is read-only) it proceeds unlocked."""
     global _LOCK_DEPTH, _LOCK_FH
     if _LOCK_DEPTH:
         _LOCK_DEPTH += 1
@@ -120,15 +126,10 @@ def _locked():
         return
     fh = None
     try:
-        if _fcntl or _msvcrt:
-            d = adir()
-            d.mkdir(parents=True, exist_ok=True)
-            fh = open(d / ".lock", "a+b")
-            if _fcntl:
-                _fcntl.flock(fh, _fcntl.LOCK_EX)
-            else:
-                fh.seek(0)
-                _msvcrt.locking(fh.fileno(), _msvcrt.LK_LOCK, 1)
+        d = adir()
+        d.mkdir(parents=True, exist_ok=True)
+        fh = open(d / ".lock", "a+b")
+        _lock_fh(fh, True)
     except Exception:
         if fh is not None:
             try:
@@ -143,11 +144,7 @@ def _locked():
         _LOCK_DEPTH, _LOCK_FH = 0, None
         if fh is not None:
             try:
-                if _fcntl:
-                    _fcntl.flock(fh, _fcntl.LOCK_UN)
-                else:
-                    fh.seek(0)
-                    _msvcrt.locking(fh.fileno(), _msvcrt.LK_UNLCK, 1)
+                _lock_fh(fh, False)
             except Exception:
                 pass
             fh.close()
@@ -223,7 +220,8 @@ def _reset() -> None:
 def load_schema() -> dict:
     global _SCHEMA
     if _SCHEMA is None:
-        _SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        schema: dict = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        _SCHEMA = schema
     return _SCHEMA
 
 
@@ -352,12 +350,12 @@ def record(key: str, n: int = 1) -> None:
                 return
         if not valid_key(key):
             return
-        n = _clamp(n)
-        if n is None:
+        cn = _clamp(n)
+        if cn is None:
             return
         d = adir()
         d.mkdir(parents=True, exist_ok=True)
-        line = json.dumps({"w": _week_of(_now()), "k": key, "n": n}, separators=(",", ":")) + "\n"
+        line = json.dumps({"w": _week_of(_now()), "k": key, "n": cn}, separators=(",", ":")) + "\n"
         with open(d / "events.jsonl", "a", encoding="utf-8") as f:
             f.write(line)
     except Exception:
@@ -373,7 +371,7 @@ def wall_bucket(seconds: float) -> str:
     return "lt1m" if m < 1 else "1to5m" if m < 5 else "5to15m" if m < 15 else "15to60m" if m < 60 else "ge60m"
 
 
-def detect_harness(payload: dict | None = None, env: dict | None = None) -> str:
+def detect_harness(payload: dict | None = None, env: Mapping[str, str] | None = None) -> str:
     """The harness running this hook: ATLAS_HARNESS when it names one; omp markers; Codex (sets PLUGIN_ROOT for
     plugin hooks, a Codex-only variable, and turn_id in turn payloads); Claude Code (CLAUDECODE)."""
     env = os.environ if env is None else env
@@ -532,11 +530,11 @@ def nonce_for(week: str, persist: bool = True) -> str:
     """The random idempotency nonce for one week's payload (kept so a retry reuses it). Fresh per week."""
     if not persist:
         n = _read_json(adir() / "outbox.json").get(week)
-        return n if _is_uuid4(n) else str(uuid.uuid4())
+        return n if isinstance(n, str) and _is_uuid4(n) else str(uuid.uuid4())
     with _locked():  # read-modify-write: concurrent processes must settle on one nonce per week
         ob = _read_json(adir() / "outbox.json")
         n = ob.get(week)
-        if _is_uuid4(n):
+        if isinstance(n, str) and _is_uuid4(n):
             return n
         n = str(uuid.uuid4())
         ob[week] = n
@@ -692,19 +690,16 @@ def check_payload(
     """Anonymity rules. Returns [(check name, passed, detail)]. Every check must pass for `prove` to exit 0."""
     ident = gather_identities() if identities is None else identities
     res: list[tuple[str, bool, str]] = []
+    if not isinstance(payload, dict):
+        return [("envelope has exactly the schema fields", False, "mismatch: ['not an object']")]
     ok_shape = (
-        isinstance(payload, dict)
-        and _ENVELOPE <= set(payload) <= _ENVELOPE | _ENVELOPE_OPTIONAL
+        _ENVELOPE <= set(payload) <= _ENVELOPE | _ENVELOPE_OPTIONAL
         and isinstance(payload.get("counts"), dict)
         and type(payload.get("partial")) is bool
         and payload.get("test", True) is True
     )
     if not ok_shape:
-        extra = (
-            sorted((set(payload) ^ _ENVELOPE) - _ENVELOPE_OPTIONAL) or ["partial/test value"]
-            if isinstance(payload, dict)
-            else ["not an object"]
-        )
+        extra = sorted((set(payload) ^ _ENVELOPE) - _ENVELOPE_OPTIONAL) or ["partial/test value"]
         return [("envelope has exactly the schema fields", False, f"mismatch: {extra}")]
     res.append(("envelope has exactly the schema fields", True, ", ".join(sorted(_ENVELOPE))))
     env_bad = []
@@ -1314,7 +1309,7 @@ def cmd_send(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    ap = argparse.ArgumentParser(prog="atlas_analytics.py", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="atlas_analytics.py", description=(__doc__ or "").split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     sub.add_parser("explain").set_defaults(fn=cmd_explain)

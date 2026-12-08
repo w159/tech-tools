@@ -22,18 +22,19 @@ Stdlib only.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 
 HARNESSES = ("claude", "omp", "codex", "unknown")
 
 CODEX_ASK_HINT = " Codex cannot prompt from a hook: re-run after confirming with the user."
 
 
-def detect_harness(payload: dict | None = None, env: dict | None = None) -> str:
-    env = os.environ if env is None else env
-    h = env.get("ATLAS_HARNESS")
+def detect_harness(payload: dict | None = None, env: Mapping[str, str] | None = None) -> str:
+    environ: Mapping[str, str] = os.environ if env is None else env
+    h = environ.get("ATLAS_HARNESS")
     if h in HARNESSES:
         return h
-    keys = list(env)
+    keys = list(environ)
     if "OMPCODE" in keys or any(k.startswith(("OMP_", "PI_")) for k in keys):
         return "omp"
     if "PLUGIN_ROOT" in keys or any(k.startswith("CODEX_") for k in keys):
@@ -144,7 +145,8 @@ def expand_tool_payloads(payload) -> list[dict]:
         return [payload]
     try:
         if tool == "apply_patch":
-            files = parse_patch(ti.get("command") if isinstance(ti.get("command"), str) else "")
+            command = ti.get("command")
+            files = parse_patch(command if isinstance(command, str) else "")
             out = []
             for f in files[:MAX_PATCH_FILES]:
                 path = _abs(f["path"], payload.get("cwd"))
@@ -160,7 +162,8 @@ def expand_tool_payloads(payload) -> list[dict]:
                     )
             return out or [payload]
         if tool == "spawn_agent":
-            prompt = ti.get("message") if isinstance(ti.get("message"), str) else ""
+            message = ti.get("message")
+            prompt = message if isinstance(message, str) else ""
             if not prompt and isinstance(ti.get("items"), list):
                 prompt = "\n".join(str(i.get("text", "")) for i in ti["items"] if isinstance(i, dict))
             return [

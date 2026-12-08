@@ -25,7 +25,7 @@ export function mountSupervisionLens(ctx, body) {
         h("span", { class: "dim" }, info.parent + " \u00B7 " + subs + (subs === 1 ? " subagent" : " subagents") + " \u00B7 " + (total ? sum : "no todos")),
         h("span", { class: "grow" }),
         Button({ label: "Channel", size: "sm", onClick: () => ctx.navigate("channels", { channel: c.name, tab: "board" }) })),
-      rows.length ? MemberBoard({ rows, nested: true, onOpen: (rec) => ctx.openAgent(rec), onTo: () => ctx.navigate("channels", { channel: c.name }) }) : h("p", { class: "dim chan-empty" }, "This lead has not dispatched any subagents yet."));
+      rows.length ? MemberBoard({ rows, nested: true, onTo: () => ctx.navigate("channels", { channel: c.name }) }) : h("p", { class: "dim chan-empty" }, "This lead has not dispatched any subagents yet."));
   }
 
   function paint() {

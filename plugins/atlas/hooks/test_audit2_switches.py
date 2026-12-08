@@ -1,10 +1,8 @@
 """ATLAS_MANDATES is read case-insensitively and trimmed, like the other atlas switches."""
 
-import os
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
@@ -13,43 +11,21 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(HERE))
 
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
-import bash_advisor  # noqa: E402
-import recall_gate  # noqa: E402
-
-SRC = {
-    "bash_advisor.py": bash_advisor,
-    "recall_gate.py": recall_gate,
-}
+import atlas_env  # noqa: E402
 
 
 class MandatesSwitchTests(unittest.TestCase):
-    def _off(self, value):
-        env = dict(os.environ)
-        env.pop("ATLAS_MANDATES", None)
-        if value is not None:
-            env["ATLAS_MANDATES"] = value
-        return env
+    # Off switches now go through atlas_env.knob_off; pin the behavior, not the source text.
+    def test_knob_off_normalizes_case_space_and_zero(self):
+        for value in ("OFF", " off ", "0", "False"):
+            self.assertTrue(atlas_env.knob_off("ATLAS_MANDATES", {"ATLAS_MANDATES": value}), value)
+        for value in ("", "on", "1"):
+            self.assertFalse(atlas_env.knob_off("ATLAS_MANDATES", {"ATLAS_MANDATES": value}), value)
 
-    def test_bash_advisor_gate(self):
-        cmd = 'git commit -m "x"'
-        for value, disabled in (("OFF", True), (" off ", True), ("off", True), (None, False), ("on", False)):
-            with self.subTest(value=value), mock.patch.dict(os.environ, self._off(value), clear=True):
-                got = bash_advisor._mandate_gate(cmd) if hasattr(bash_advisor, "_mandate_gate") else None
-                if got is None and not hasattr(bash_advisor, "_mandate_gate"):
-                    src = Path(bash_advisor.__file__).read_text()
-                    self.assertIn('"ATLAS_MANDATES", "").strip().lower() == "off"', src)
-                    return
-                self.assertEqual(got is None, disabled)
-
-    def test_recall_gate_source_normalizes(self):
-        for mod in (bash_advisor, recall_gate):
-            src = Path(mod.__file__).read_text()
-            self.assertIn('"ATLAS_MANDATES", "").strip().lower() == "off"', src)
-            self.assertNotIn('"ATLAS_MANDATES") == "off"', src)
-
-    def test_session_boot_source_normalizes(self):
-        src = (HERE / "session_boot_core.py").read_text()
-        self.assertIn('"ATLAS_MANDATES", "").strip().lower() != "off"', src)
+    def test_consumers_read_the_switch_through_knob_off(self):
+        for name in ("recall_gate.py", "session_boot_core.py"):
+            src = (HERE / name).read_text()
+            self.assertIn('knob_off("ATLAS_MANDATES")', src, name)
 
 
 if __name__ == "__main__":

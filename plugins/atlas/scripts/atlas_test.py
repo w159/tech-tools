@@ -140,7 +140,7 @@ def pick_python(probe=_pytest_version, env=os.environ, root=REPO, exe=sys.execut
     return None
 
 
-def _run_one(item, python=None):
+def _run_one(item, python: str):
     suite, cwd, name = item
     t0 = time.monotonic()
     try:

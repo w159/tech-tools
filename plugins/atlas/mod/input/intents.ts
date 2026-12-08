@@ -1,14 +1,13 @@
 // Intents: pure module turning contract `Intent` values into safe argv.
-// Allowlist: ids, owners, channels, phases, text caps, pane ids are strictly validated;
+// Allowlist: ids, owners, channels, phases, text caps are strictly validated;
 // argv always begins with 'python3' + a real script path — never a shell string.
-// Read plugins/atlas/scripts/atlas_todo.py, atlas_herdr.py, atlas_mux.py for EXACT flags.
+// Read plugins/atlas/scripts/atlas_todo.py, atlas_mux.py for EXACT flags.
 
 import type { PhaseId } from '../contract';
 
 export const PHASES: readonly PhaseId[] = ['research', 'theory', 'test', 'validate', 'implement', 'verify', 'done', 'blocked'];
 
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
-const PANE_RE = /^[A-Za-z0-9:_.-]{1,64}$/;
 // Real channel names are `<basename>@<branch>[/lead-<id>]` (atlas_todo main_channel), so they may contain @ and /.
 const CHANNEL_RE = /^[A-Za-z0-9_.:@/-]{1,128}$/;
 const TEXT_CAP = 2000;
@@ -23,9 +22,6 @@ export type IntentResult =
 
 /** Validate a shared id-like string (todo ids, owners, channels, agents, names). */
 const idOk = (id: string): boolean => ID_RE.test(id);
-
-/** Validate a herdr pane id (herdr pane regex: ^[A-Za-z0-9:_.-]{1,64}$). */
-const paneOk = (paneId: string): boolean => PANE_RE.test(paneId);
 
 export function intentToArgv(i: unknown, ctx: { pluginRoot: string; root: string; channel: string | null }): IntentResult {
   if (typeof i !== 'object' || i === null) return { ok: false, error: 'not an intent object' };
@@ -60,11 +56,6 @@ export function intentToArgv(i: unknown, ctx: { pluginRoot: string; root: string
     if (text.length === 0) return fail(`empty ${label}`);
     if (text.length > TEXT_CAP) return fail(`${label} too long: ${text.length} > ${TEXT_CAP}`);
     return { text };
-  };
-  const needPaneId = (v: unknown): IntentResult | { paneId: string } => {
-    if (!isStr(v)) return fail('missing paneId');
-    if (!paneOk(v)) return fail(`bad paneId: ${v.slice(0, 32)}`);
-    return { paneId: v };
   };
 
   switch (t) {
@@ -109,15 +100,6 @@ export function intentToArgv(i: unknown, ctx: { pluginRoot: string; root: string
           '--channel', channel,
           '--to', to.name,
           text.text,
-        ],
-      };
-    }
-    case 'steer': {
-      const paneId = needPaneId(x.paneId); if (!('paneId' in paneId)) return paneId as IntentResult;
-      const text = needText(x.text, 'text'); if (!('text' in text)) return text as IntentResult;
-      return {
-        ok: true, kind: 'cli', argv: [
-          ...argvHead(ctx.pluginRoot, 'atlas_herdr'), 'prompt', '--pane', paneId.paneId, '--text', text.text,
         ],
       };
     }

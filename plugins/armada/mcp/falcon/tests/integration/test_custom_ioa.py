@@ -23,6 +23,9 @@ class TestCustomIOAIntegration(BaseIntegrationTest):
     - Full CRUD lifecycle for rule groups
     """
 
+    _test_rule_group: dict | None = None
+    _test_rule_group_id: str | None = None
+
     @pytest.fixture(autouse=True)
     def setup_module(self, falcon_client):
         """Set up the Custom IOA module with a real client."""

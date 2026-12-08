@@ -1,13 +1,13 @@
-// host/rest.ts: the one rest decision. At rest no repeating timer of the mod fires (the poll, herdr, mux and gates timers and the slow tick are
+// host/rest.ts: the one rest decision. At rest no repeating timer of the mod fires (the poll, mux and gates timers and the slow tick are
 // cancelled) and nothing is spawned or read; any engine event the mod sees wakes them again, once. While awake each check still runs only for
-// what is live (poll.ts: wt, mux and herdr gate their own work). The frame loop and gauge glide stop themselves and keep the session awake while they run.
+// what is live (poll.ts: wt and mux gate their own work). The frame loop and gauge glide stop themselves and keep the session awake while they run.
 import { atom, type EngineInterface, read } from 'claude-code';
 import type { LiveSnapshot } from '../orchestra-types';
 import { S } from './atoms';
 import { armTick, ensureFrameLoop, framesWanted, isWorkingNow, sleepTick, TICK_MS } from './frame';
 import { onHookNoted } from './hook-log';
 import { coreTick } from './core-tick';
-import { GATES_MS, HERDR_MS, herdrTick, IDLE_AFTER_MS, IDLE_BACKOFF_MS, idleSkip, MUX_MS, muxTick, noteAwake, POLL_MS, pollBusy, quietMs, rebuildTick, runGates } from './poll';
+import { GATES_MS, IDLE_AFTER_MS, IDLE_BACKOFF_MS, idleSkip, MUX_MS, muxTick, noteAwake, POLL_MS, pollBusy, quietMs, rebuildTick, runGates } from './poll';
 
 const snapshotState = atom({ plugin: 'atlas', key: 'snapshot' } as const, null);
 
@@ -48,7 +48,6 @@ function arm($: EngineInterface, withTick = false): void {
 	const gen = ++armGen;
 	timers = [
 		$.clock.every(POLL_MS, () => void pollStep($, gen)),
-		$.clock.every(HERDR_MS, () => void herdrTick($).catch(() => undefined)),
 		$.clock.every(MUX_MS, () => {
 			void muxTick($).catch(() => undefined);
 			void idleSkip($, 'core', IDLE_BACKOFF_MS).then((skip) => (skip ? undefined : coreTick($))).catch(() => undefined);

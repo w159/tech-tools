@@ -12,7 +12,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import atlas_dash_colony as colony  # noqa: E402
-import atlas_herdr  # noqa: E402
 import atlas_todo  # noqa: E402
 
 LEAD = "lead-abc123"
@@ -48,37 +47,16 @@ class WaveTest(unittest.TestCase):
         atlas_todo.mark_finished(self.root, "w-bad", 2)
         atlas_todo.add(self.root, "do idle", owner="w-idle", channel=self.chan)
         atlas_todo.add(self.root, "do sub", owner="w-sub", channel=self.chan)
-        self.rows = {
-            "p1": {
-                "pane_id": "p1",
-                "agent": "omp",
-                "status": "idle",
-                "cwd": self.root,
-                "title": "",
-            },
-        }
-        self.panes = {"w-idle": {"pane_id": "p1", "label": "w-idle"}}
-        atlas_todo.set_member_handles(self.root, "w-idle", pane_id="p1")
-        self.sent, self.closed, self.signals = [], [], []
+        atlas_todo.set_member_handles(self.root, "w-idle", pane_id="%1")
+        self.closed, self.signals = [], []
         self.wave_file = Path(self.root, ".atlas", ".run", "colony_wave.json")
-        for target, val in (
-            (colony, {"_herdr": lambda: (self.rows, self.panes)}),
-            (
-                atlas_herdr,
-                {
-                    "send_prompt": lambda pane, text: (
-                        self.sent.append((pane, text)) or {}
-                    ),
-                    "close_pane": lambda pane_id: (
-                        self.closed.append(pane_id) or {"ok": True}
-                    ),
-                },
-            ),
+        for k, v in (
+            ("_tmux_worker_panes", lambda: {"w-idle": "%1"}),
+            ("_kill_tmux_pane", lambda pane_id: self.closed.append(pane_id) or True),
         ):
-            for k, v in val.items():
-                p = mock.patch.object(target, k, v)
-                p.start()
-                self.addCleanup(p.stop)
+            p = mock.patch.object(colony, k, v)
+            p.start()
+            self.addCleanup(p.stop)
         killer = mock.patch("os.kill", lambda pid, sig: self.signals.append((pid, sig)))
         killer.start()
         self.addCleanup(killer.stop)
@@ -114,12 +92,11 @@ class WaveTest(unittest.TestCase):
         )
         status, body = self.send("w-idle")
         self.assertEqual((status, body["error"]), (409, "member_paused"))
-        self.assertEqual(self.sent, [])  # nothing typed while paused
         self.assertEqual(
             self.verb(colony.h_colony_resume, "w-idle")[1]["resumed"], "w-idle"
         )
         status, body = self.send("w-idle")
-        self.assertEqual((status, body["delivered"]), (200, True))
+        self.assertEqual((status, body["queued"]), (200, True))
 
     def test_pause_is_a_flag_never_a_kill(self):
         self.verb(colony.h_colony_pause, "w-sub")
@@ -174,7 +151,7 @@ class WaveTest(unittest.TestCase):
         self.assertEqual(
             (status, body), (200, {"ok": True, "killed": "w-idle", "via": "pane"})
         )
-        self.assertEqual(self.closed, ["p1"])
+        self.assertEqual(self.closed, ["%1"])
         self.assertEqual(self.signals, [])
 
     def test_cancel_hard_on_a_pid_member_sigterms_it(self):
@@ -204,37 +181,10 @@ class WaveTest(unittest.TestCase):
 
     # --- receipts on the roster -----------------------------------------------------------
 
-    def test_queued_and_refused_receipts_surface_on_the_roster(self):
+    def test_queued_receipt_surfaces_on_the_roster(self):
         self.assertEqual(self.send("w-sub")[1]["queued"], True)
         r = self.row("w-sub")
         self.assertEqual((r["queued"], r["last_sent"]["status"]), (1, "queued"))
-        boom = mock.patch.object(
-            atlas_herdr,
-            "send_prompt",
-            mock.Mock(
-                side_effect=atlas_herdr.PromptRefused(503, "herdr_down", "no socket")
-            ),
-        )
-        boom.start()
-        self.addCleanup(boom.stop)
-        status, body = self.send("w-idle")
-        self.assertEqual((status, body["receipt"]), (503, "refused"))
-        r = self.row("w-idle")
-        self.assertEqual((r["queued"], r["last_sent"]["status"]), (0, "refused"))
-
-
-# These tests drive the herdr backend through the atlas_seats facade (their fakes patch atlas_herdr).
-_SEAT_ENV = __import__("unittest.mock").mock.patch.dict(
-    __import__("os").environ, {"ATLAS_SEAT_BACKEND": "herdr"}
-)
-
-
-def setUpModule():
-    _SEAT_ENV.start()
-
-
-def tearDownModule():
-    _SEAT_ENV.stop()
 
 
 if __name__ == "__main__":

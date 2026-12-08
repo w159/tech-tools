@@ -10,12 +10,13 @@ Transport-security regressions for the Falcon MCP server.
 
 import os
 import unittest
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import falcon_mcp.server as server_module
 from falcon_mcp.client import FalconClient
 
-CREDS = {"client_id": "test-client-id", "client_secret": "test-client-secret"}
+CREDS: dict[str, Any] = {"client_id": "test-client-id", "client_secret": "test-client-secret"}
 
 
 @patch("falcon_mcp.client.APIHarnessV2")

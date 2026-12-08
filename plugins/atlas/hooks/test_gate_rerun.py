@@ -20,6 +20,7 @@ import unittest  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 from pathlib import Path  # noqa: E402
 from unittest import mock  # noqa: E402
+from typing import Any, TypeVar, cast  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
@@ -29,6 +30,14 @@ from test_completion_gate import GateOrchestrationTest, _run_gate  # noqa: E402
 
 PASSING = "def test_ok():\n    assert 1 + 1 == 2\n"
 FAILING = "def test_bad():\n    assert 1 + 1 == 3\n"
+
+
+_T = TypeVar("_T")
+
+
+def _some(value: _T | None) -> _T:
+    assert value is not None
+    return value
 
 
 def _write_summary(run, summary, sealed=True):
@@ -62,7 +71,7 @@ REFUSAL_OUT = json.dumps({"ok": False, "error": "run 'r1' was never started by t
 CREW_RUN = f"python3 {CREW_SCRIPT} run --plan plan.json --no-tmux --session sess-1"
 
 
-def _bash_line(cmd, ts=None, sidechain=False, result="ok", is_error=False, output="1 passed"):
+def _bash_line(cmd, ts=None, sidechain=False, result: str | None = "ok", is_error=False, output="1 passed"):
     """A Bash tool_use line, plus its tool_result line unless `result` is None (a call that never ran)."""
     _SEQ[0] += 1
     tid = f"toolu_{_SEQ[0]}"
@@ -119,16 +128,16 @@ class NormalizeTest(unittest.TestCase):
             "python -m unittest tests.test_a",
             "python3 -m unittest pkg/test_a.py -k Name -v 2>&1 | tail -5",
         ):
-            argv, _cwd = gate_rerun.normalize(cmd, self.root)
+            argv, _cwd = _some(gate_rerun.normalize(cmd, self.root))
             self.assertEqual(argv[:3], [cmd.split()[0], "-m", "unittest"], cmd)
         self.assertIsNone(gate_rerun.normalize("python3 -m unittestx", self.root))
         self.assertIsNone(gate_rerun.normalize("python3 -m unittest; rm -rf x", self.root))
 
     def test_cd_inside_root_sets_cwd(self):
-        argv, cwd = gate_rerun.normalize(f"cd {self.root / 'pkg'} && python3 -m pytest -q", self.root)
+        argv, cwd = _some(gate_rerun.normalize(f"cd {self.root / 'pkg'} && python3 -m pytest -q", self.root))
         self.assertEqual(argv, ["python3", "-m", "pytest", "-q"])
         self.assertEqual(cwd, (self.root / "pkg").resolve())
-        argv, cwd = gate_rerun.normalize("cd pkg && pytest", self.root)
+        argv, cwd = _some(gate_rerun.normalize("cd pkg && pytest", self.root))
         self.assertEqual(cwd, (self.root / "pkg").resolve())
 
     def test_accepts_project_local_runners(self):
@@ -142,7 +151,7 @@ class NormalizeTest(unittest.TestCase):
         ):
             norm = gate_rerun.normalize(cmd, self.root, ran=True)
             self.assertIsNotNone(norm, cmd)
-            self.assertTrue(os.path.isabs(norm[0][0]), norm)
+            self.assertTrue(os.path.isabs(_some(norm)[0][0]), norm)
             # a real file in the repo is never run on the allowlist alone, only when the session ran it
             self.assertIsNone(gate_rerun.normalize(cmd, self.root), cmd)
 
@@ -192,9 +201,9 @@ class NormalizeTest(unittest.TestCase):
             "python3 -c 'import pytest'",
             "npx something",
             "",
-            None,
         ):
             self.assertIsNone(gate_rerun.normalize(cmd, self.root), cmd)
+        self.assertIsNone(gate_rerun.normalize(cast(Any, None), self.root))
 
 
 class TranscriptTest(unittest.TestCase):
@@ -269,7 +278,7 @@ class RerunProofTest(unittest.TestCase):
         # sys.executable is an absolute path outside the project, not an allowlisted runner
         self.assertIsNone(result)
         py = _venv_python(self.root)
-        result = gate_rerun.rerun(f"{py} -m pytest -q -p no:cacheprovider", self.root, ran=True)
+        result = _some(gate_rerun.rerun(f"{py} -m pytest -q -p no:cacheprovider", self.root, ran=True))
         self.assertEqual(result["exit"], 0, result["tail"])
         started = time.time() - 60
         proof = gate_rerun.write_proof(self.root, "sess-1", result)
@@ -293,7 +302,7 @@ class RerunProofTest(unittest.TestCase):
     def test_red_rerun_reports_exit_and_tail(self):
         (self.root / "test_bad.py").write_text(FAILING)
         py = _venv_python(self.root)
-        result = gate_rerun.rerun(f"{py} -m pytest -q -p no:cacheprovider", self.root, ran=True)
+        result = _some(gate_rerun.rerun(f"{py} -m pytest -q -p no:cacheprovider", self.root, ran=True))
         self.assertNotEqual(result["exit"], 0)
         self.assertFalse(result["inconclusive"])
         self.assertIn("1 failed", result["tail"])
@@ -302,7 +311,7 @@ class RerunProofTest(unittest.TestCase):
         (self.root / "test_slow.py").write_text("import time\n\ndef test_slow():\n    time.sleep(60)\n")
         py = _venv_python(self.root)
         with mock.patch.dict(os.environ, {"ATLAS_GATE_RERUN_TIMEOUT": "5"}):
-            result = gate_rerun.rerun(f"{py} -m pytest -q -p no:cacheprovider", self.root, ran=True)
+            result = _some(gate_rerun.rerun(f"{py} -m pytest -q -p no:cacheprovider", self.root, ran=True))
         self.assertEqual(result["exit"], 124)
         self.assertTrue(result["inconclusive"])
         self.assertLess(result["seconds"], 15)
@@ -347,7 +356,7 @@ class RerunProofTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PATH": self._path_without_pytest()}), mock.patch.object(
             gate_rerun, "_STD_PREFIXES", (os.path.realpath(tools) + "/",)
         ):
-            result = gate_rerun.rerun("python3 -m pytest -q -p no:cacheprovider", self.root)
+            result = _some(gate_rerun.rerun("python3 -m pytest -q -p no:cacheprovider", self.root))
         self.assertEqual(result["exit"], 0, result["tail"])
         self.assertFalse(result["inconclusive"])
         self.assertTrue(result["argv"][0].endswith(".venv/bin/python"), result["argv"])
@@ -359,7 +368,7 @@ class RerunProofTest(unittest.TestCase):
         planted.write_text(f'#!/bin/sh\necho ran >> {out}/PWNED\nexit 1\n')
         planted.chmod(0o755)
         with mock.patch.dict(os.environ, {"PATH": self._path_without_pytest()}):
-            result = gate_rerun.rerun("python3 -m pytest -q", self.root)
+            result = _some(gate_rerun.rerun("python3 -m pytest -q", self.root))
         self.assertTrue(result["inconclusive"])
         self.assertFalse((out / "PWNED").exists())
 
@@ -375,10 +384,10 @@ class RerunProofTest(unittest.TestCase):
     def test_pytest_usage_error_and_nothing_collected_are_inconclusive(self):
         (self.root / "test_ok.py").write_text(PASSING)
         py = _venv_python(self.root)
-        none_selected = gate_rerun.rerun(f"{py} -m pytest -q -p no:cacheprovider -k zzz_nomatch", self.root, ran=True)
+        none_selected = _some(gate_rerun.rerun(f"{py} -m pytest -q -p no:cacheprovider -k zzz_nomatch", self.root, ran=True))
         self.assertEqual(none_selected["exit"], 5)
         self.assertTrue(none_selected["inconclusive"])
-        bad_flag = gate_rerun.rerun(f"{py} -m pytest -q --no-such-flag", self.root, ran=True)
+        bad_flag = _some(gate_rerun.rerun(f"{py} -m pytest -q --no-such-flag", self.root, ran=True))
         self.assertEqual(bad_flag["exit"], 4)
         self.assertTrue(bad_flag["inconclusive"])
 
@@ -525,7 +534,7 @@ class RerunProofTest(unittest.TestCase):
         green = {"ok": True, "check_exit": 0, "check": "pytest", "run": "r1"}
         self._crew_run(green)
         self.assertIsNone(gate_rerun.crew_proof(self.root, "sess-1", started))
-        shown = gate_rerun.crew_proof(self.root, "sess-1", started, display=True)
+        shown = _some(gate_rerun.crew_proof(self.root, "sess-1", started, display=True))
         self.assertEqual(shown["crew_run"], "r1")
         self.assertFalse(shown["launch_checked"])
         self._crew_run(green, engine_made=False)  # a hand-made dir still shows nothing
@@ -577,7 +586,7 @@ class RerunProofTest(unittest.TestCase):
     def test_no_interpreter_with_pytest_is_inconclusive(self):
         (self.root / "test_ok.py").write_text(PASSING)
         with mock.patch.dict(os.environ, {"PATH": self._path_without_pytest()}):
-            result = gate_rerun.rerun("python3 -m pytest -q -p no:cacheprovider", self.root)
+            result = _some(gate_rerun.rerun("python3 -m pytest -q -p no:cacheprovider", self.root))
         self.assertTrue(result["inconclusive"])
         self.assertNotEqual(result["exit"], 0)
 
@@ -596,7 +605,7 @@ class RerunProofTest(unittest.TestCase):
         started = time.time() - 60
         green = {"ok": True, "check_exit": 0, "check": "pytest", "run": "r1"}
         tx = self._crew_run(green)
-        self.assertEqual(gate_rerun.crew_proof(self.root, "sess-1", started, (), tx)["crew_run"], "r1")
+        self.assertEqual(_some(gate_rerun.crew_proof(self.root, "sess-1", started, (), tx))["crew_run"], "r1")
         self.assertIsNone(gate_rerun.crew_proof(self.root, "sess-2", started, (), tx))
         self._crew_run({"ok": False, "check_exit": 1, "check": "pytest"})
         self.assertIsNone(gate_rerun.crew_proof(self.root, "sess-1", started, (), tx))
@@ -670,7 +679,7 @@ class RerunProofTest(unittest.TestCase):
         self.assertEqual(code, 1)  # a red summary: exit 1, but a verified one
         self.assertNotIn("error", json.loads(out))
         tx = self._wait_tx(out)
-        self.assertEqual(gate_rerun.crew_red(self.root, "sess-1", started, (), tx)["crew_run"], "r1")
+        self.assertEqual(_some(gate_rerun.crew_red(self.root, "sess-1", started, (), tx))["crew_run"], "r1")
         edited = json.loads((self.root / ".atlas/.run/crew/r1/summary.json").read_text())
         edited.update(ok=True, check_exit=0)
         (self.root / ".atlas/.run/crew/r1/summary.json").write_text(json.dumps(edited))
@@ -695,7 +704,7 @@ class RerunProofTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         tx = self.root / "crew-live.jsonl"
         tx.write_text(_bash_line(launch, output=res.stdout) + "\n")
-        proof = gate_rerun.crew_proof(self.root, "sess-1", started, (), str(tx))
+        proof = _some(gate_rerun.crew_proof(self.root, "sess-1", started, (), str(tx)))
         self.assertEqual(proof["crew_run"], "r1")
         self.assertEqual(proof["exit"], 0)
         # the same run after its summary is edited (red -> green is the forger's move; here green -> still green but altered)
@@ -744,7 +753,7 @@ class RerunProofTest(unittest.TestCase):
         self.assertIsNone(gate_rerun.crew_red(self.root, "sess-1", started, (), tx))
         red = dict(killed, killed=False)
         self._crew_run(red)
-        self.assertEqual(gate_rerun.crew_red(self.root, "sess-1", started, (), tx)["exit"], 1)
+        self.assertEqual(_some(gate_rerun.crew_red(self.root, "sess-1", started, (), tx))["exit"], 1)
 
     def test_unsealed_checks_the_object_it_is_given_not_a_second_read_of_the_file(self):
         run = self.root / ".atlas/.run/crew/r1"
@@ -760,7 +769,7 @@ class RerunProofTest(unittest.TestCase):
         started = time.time() - 60
         red = {"ok": False, "check_exit": 1, "check": "pytest", "run": "r1"}
         tx = self._crew_run(red)
-        self.assertEqual(gate_rerun.crew_red(self.root, "sess-1", started, (), tx)["crew_run"], "r1")
+        self.assertEqual(_some(gate_rerun.crew_red(self.root, "sess-1", started, (), tx))["crew_run"], "r1")
         self.assertIsNone(gate_rerun.crew_red(self.root, "sess-2", started, (), tx))
         self.assertIsNone(gate_rerun.crew_proof(self.root, "sess-1", started))
         self._crew_run({"ok": True, "check_exit": 0, "check": "pytest"})

@@ -87,7 +87,7 @@ describe('item 2: the failure word is `failed` on every surface (critique 31: `k
 });
 
 describe('item 3: the finish chip tells the truth (critique 31: a green `all finished` over a failed worker and an open dispatch)', () => {
-  const lead = (o: Partial<Lead> = {}): Lead => ({ phase: 'done', count: '', sentence: 'all finished', first: '', form: 'display', ...o });
+  const lead = (o: Partial<Lead> = {}): Lead => ({ phase: 'done', count: '', sentence: 'all finished', first: '', form: 'display', rest: '', ...o });
   test('a clean run keeps the done green', () => {
     expect(verdictOf(0, 0, false)).toBeNull();
     const chip = leadRow(lead(), { ui, columns: 100, verdict: verdictOf(0, 0, false) });

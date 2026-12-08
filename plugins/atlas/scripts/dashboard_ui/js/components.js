@@ -3,7 +3,6 @@
 //
 // Families (all exported from this module):
 //   9.1  HexGlyph, StatusDot, Badge, describeStatus
-//   9.2  AgentRow         9.3 AgentCard        9.6 Inspector (fleet.js)
 //   9.4  PaneTile         9.5 FeedItem, DayHeader, Timeline
 //   9.7  Kpi, Sparkline   9.8 Table            9.9 Tabs, tabPanelProps
 //   9.10 Drawer/openDrawer/closeDrawer, Modal/openModal/closeModal/confirm, openPopover/openMenu, openPalette
@@ -15,4 +14,3 @@
 export * from "./ui-core.js";
 export * from "./ui-overlays.js";
 export * from "./ui-data.js";
-export { AgentRow, AgentCard, Inspector } from "./fleet.js";

@@ -23,16 +23,17 @@ Both surfaces are drawn with native elements (`$.ui.resolve(e)` from the `ui.ren
 
 This section wins over the 12.x sections below where they differ. Paths are under `plugins/atlas/`.
 
-- **One row per subagent.** A host row and a channel-registry member for one in-process subagent are joined by host agent id first, then by name (`mergeSquad`, `mod/data/herdr.ts:204`; `queuedMembers`, `mod/data/live.ts:118`), so a member the host already lists is not also shown as dispatched, not listed.
+- **One row per subagent.** A host row and a channel-registry member for one in-process subagent are joined by host agent id first, then by name (`mergeSquad`, `mod/data/squad.ts`; `queuedMembers`, `mod/data/live.ts:118`), so a member the host already lists is not also shown as dispatched, not listed.
 - **Refused dispatch.** An `Agent` call that a PreToolUse hook refuses (a `{ deny }` result, or an error result starting `PreToolUse:<Tool> hook error:`) drops its provisional row: no `done` row, card or count (`isHookRefusal`, `mod/input/routing.ts:33`).
-- **Slot order.** The band and its worker rows come first, then one blank row, then the HUD (TODO box, one blank, SUBAGENTS box), so a host clip eats HUD rows, never the band (`atlasSlot`, `mod/host/handlers.ts`).
-- **Height.** From 17.15.1 the slot is the rows drawn: the band row and the HUD rows, with no pad or lead rows (`composeFixed`, `mod/view/band/slot.ts`; `pad` and `lead` stay 0). 17.15.0 padded it to the host's whole budget, which left blank rows between the mod and the prompt. The HUD takes every row of the budget the band leaves and folds when the plan is longer. `hud-state.json` carries `starved: false` always (`publishHudState`, `mod/host/handlers.ts`), so the status line prints in full.
+- **Slot order.** The band and its worker rows come first, then one blank row, then the HUD (TODO box, one blank, SUBAGENTS box; no box when every row finished more than `LINGER_MS` ago and none failed, `mod/view/hud/hud.ts:407`), so a host clip eats HUD rows, never the band (`atlasSlot`, `mod/host/handlers.ts`).
+- **Height.** From 17.15.1 the slot is the rows drawn: the band row and the HUD rows, with no pad or lead rows (`composeFixed`, `mod/view/band/slot.ts`; `pad` and `lead` stay 0). 17.15.0 padded it to the host's whole budget, which left blank rows between the mod and the prompt. The HUD takes the rows of the budget the band leaves, up to `HUD_MAX_ROWS` = 6 (`mod/view/hud/hud.ts:450`; the cap binds `composeSlot`, `mod/view/band/slot.ts:85,112`, not `hudLines`), and folds when the plan is longer. The slot falls as finished rows leave during a run; after a rise it holds its height for `SLOT_FALL_HOLD_MS` = 1000 (`slot.ts:76,90-93`). A finished TODO or agent row older than `LINGER_MS` is counted on the summary row, not drawn (`isStale`, `mod/view/hud/hud-model.ts:93`). Under the cap, plan rows keep blocked, failed, waiting, running, fresh done, queued, in that order; agent rows keep running ahead of failed (`hud-model.ts:84-85`). `hud-state.json` carries `starved: false` always (`publishHudState`, `mod/host/handlers.ts`), so the status line prints in full.
 - **Run start and end.** The clock starts at the person's prompt (`armedAt`, set in the prompt handler in `mod/host/hooks.ts` and read by `frameBeat` in `mod/host/frame.ts`) and ends on the host's own turn end with no grace (`stepRun`, `mod/view/band/band-motion.ts:70-77`; `END_GRACE_MS` applies only where the host gives no turn signal). The first done frame already shows the final time (`finalSecsOf`, `mod/view/band/band-motion.ts:86`). The band reads `idle` after `IDLE_AFTER_SECS = 30` (`mod/view/band/mission-layout.ts:221`). A closed run has one total, set at close and never raised after (`closedTotal`, `readRun`, `mod/view/band/band-motion.ts`): the done clock is frozen, and the band, run card, side panel and board print that figure. A run that ends with a failed worker or a refused stop reads `blocked`, not `idle`, until a new run starts (`failedOpen`, `runStateOf`, `mod/view/band/mission-layout.ts`).
 - **Frame clock.** `FRAME_MS = 100` (`mod/view/band/band-motion.ts:51`), the loop armed by `armFrameLoop` and kept alive by `ensureFrameLoop` in `mod/host/frame.ts`: at most 10 redraws a second. One frame index per render is shared by every surface (`withSpinFrame`, `mod/design/atlas-ui.ts:647`).
 - **Spinner set.** One set on every surface: circle quarters `◐◓◑◒` (`SPIN_FRAMES`, `mod/design/atlas-ui.ts`; `LEAD_FRAMES` and `leadSpinnerGlyph` are aliases kept for their readers) on the band lead and counts, TODO and SUBAGENTS rows and titles, panel agent and phase rows, board and cards; ASCII mode turns `|/-\`. `sharedSpinFrame` wraps at 4, the same phase as `spinFrameOf`, so the panel and the band never drift. The capture scorer reads row state from these marks.
 - **Fit ladder.** `fitRows` (`mod/view/hud/hud-surface.ts:437`): progress rail, blank row, both closing rules together, finished TODO rows (`n/m · k done`), agent rows (down to one), TODO rows, the TODO box, the SUBAGENTS column names last. Overflow is one wording in the title: `figure · +N more` (`:172`), `3 running · +2 more` (`:285`). Boxes are closed on both blocks or flat on both, never a top rule without a bottom (`titleRow(..., flat)`, `:57`).
 - **Truth.** The side panel draws the snapshot as is, with no hold. The phase is never `done` while a dispatch row is open or a worker runs (`currentPhase`, `mod/data/todos.ts:270`). The status tab's phase row is built from the band's own inputs and glyph function (`phaseRow`, `phaseGlyph`, `mod/view/panel/panel-layout.ts`), so it matches the band on one frame; lane and event times come from the same worker clock and one run start (`originOf`, `runBandModel`, `mod/host/frame.ts`). A row whose owner returned is a neutral `◉` with the word in 245 (`mod/view/hud/hud-surface.ts:25`). The lead header line is lower case with no `▌` after the host's `●` (`displayLine`, `mod/view/transcript/leadheader.ts:41`; the chip, `:64`).
 - **Durations.** An agent's run is `m:ss` (`h:mm:ss` from an hour) on every surface (`elapsedClock`, `mod/design/atlas-ui.ts:413`). A plan row's `ran` and `elapsed ... of` detail is `mm:ss` (`mod/view/hud/hud.ts:99`, `mod/view/board/board-model.ts:66`).
+- **Category colours.** Seven categories (phase, plan, agent, gate, context, calls, time) each own a `cat_*` token, mapped in `CATEGORY_TOKEN` (`mod/design/category.ts:9`) and defined in both `PALETTES` themes (`mod/design/atlas-ui.ts:29,35`) and `EXACT_256` (`:115`). Mocha: phase #d7afff, plan #87afff, agent #5fd7d7, gate #ff87d7, context #ffaf5f, calls #d7ff5f, time #5fffaf. The status tab uses them for section heads and the phase rail (`status-tab.ts:37-54`). Not yet checked in a live terminal.
 - **Palette.** `PALETTE5` (`mod/design/atlas-ui.ts:405`): accent 141, ok 114, warn 179, error 203, neutrals 236, 240, 245, 252. In 256-colour output every surface is limited to those, the panel fills 234 and 235, and 231 as a fade's first step (`PALETTE_INDICES`, `mod/surface_indices.ts:24`, checked by `mod/view/surface-polish.test.ts:39`).
 - **Done motion.** A done mark holds its first state `DONE_HOLD_MS = 1000` (`mod/motion/motion.ts:29`), then three `MOTION_STEP_MS = 200` beats (`:23`); the timer runs at `MOTION_FRAME_MS = 100` (`:16`).
 - **Host load rules.** The host drops the whole mod if `$` is assigned, stored, returned or spread, or if mod code has a `.json` import or a dynamic `import()` (`mod/host-load-rules.test.ts:228`, `:232`; `hooks/test_atlas_contract.py:1858`).
@@ -77,7 +78,7 @@ One `Pane` with id `atlas`. Placement: the pane docks itself, unasked, only on t
 **Tab strip** (`PANEL_TABS` and `STRIP_TABS`, `mod/view/panel/panel-tabs.ts:12-16`). Four names, `health  status  gates  channel`, at every width (the ids are `core`, `route`, `gates`, `channel`, so the first two labels differ from their ids; `channel` is drawn `chan` when short, `SHORT_LABEL`, `panel-tabs.ts:35`). Team content lives in `status`, the core figures in `health`, and the board is no tab: the band's board button opens it (`mod/view/panel/panel-tabs.ts:117`, `mod/view/panel/panel-body.ts:52`, `openBoard` in `mod/host/handlers.ts:162`). As of 17.23.0 the names are clickable chips on raised tiles one cell apart (lit tab filled; the one-row accent rule under the lit name was removed in the follow-up, cad6fe65) and no key hint is printed; the tab hotkeys and the `keys  r t c g k o` row are gone (see "Idle health and clickable controls (17.23.0)" below). Exactly one view renders below the strip at a time (`sidebar.tsx` `VIEWS` map), switched by `on.setView`.
 
 - **Health** (`mod/view/panel/health-tab.ts`). SESSION state, then context, hook, tools and denials rows with thin bars and sparklines, and the RUNS summary. Every figure is one the mod already computes (`data/metrics`, `data/pulse`, `data/idle-health`); a figure it lacks reads `—` (`health-tab.ts:1-2`).
-- **Status** (`mod/view/panel/status-tab.ts`; id `route`). PHASE timeline, PLAN with a segmented bar, a TEAM tally with one row per agent, and SESSION key/value rows (`status-tab.ts:1`). This tab replaces the former route and team tabs.
+- **Status** (`mod/view/panel/status-tab.ts`; id `route`). PHASE timeline, PLAN with a segmented bar (one segment per task, coloured by state), a TEAM tally with one row per agent (a role-coloured chip follows each name, `mod/view/panel/status-graphics.ts:27-34`), an ACTIVITY section (3-row braille chart of tool calls over the last 60 s; the mod's dash when there are no samples, `status-graphics.ts:59,71-83`), a TIMELINE section (one gantt row per agent, `AGENT_ROWS` = 5 then `+N more`, `status-graphics.ts:96-118`), and SESSION key/value rows (`status-tab.ts:1`). When the pane is short, ACTIVITY and TIMELINE drop first, then the lists and SESSION (`status-tab.ts:212-221`). This tab replaces the former route and team tabs.
 - **Gates** (`mod/view/panel/gates-tab.ts`). The passed/denied header, a grid of gate names with their mark, DENIED cards (code, reason, fix) and a timeline of the hook events the pulse counted (`gates-tab.ts:1-2`).
 - **Channel** (`mod/view/panel/channel-chat.ts`). The channel as a chat: online-count header, a `today` divider, messages grouped under one sender header, centred dim system lines, the user's own messages as right-aligned bubbles, a `<name> is typing` line and a bordered input with `@name` recipient chips (`channel-chat.ts:1-3`). The shared cell helpers for all four tabs are in `mod/view/panel/tab-kit.ts:1-3`.
 
@@ -120,7 +121,7 @@ All data is read from `<root>/.atlas/.run/`; the mod itself writes nothing to di
 
 **`mod/data/live.ts` `liveWorkers(snapshot, now)`** is the one worker list every surface reads: squad minus the lead, each resolved to `working`/`blocked`/`failed`/`done` from its activity mood and agent state, sorted blocked-and-failed first. `mod/view/band/band.tsx` reads it for the band's worker chips and `activeCount()`; `sidebar-route.tsx` reads it for `blockedReason`; `sidebar-model.ts` reads it for the Team tab; `sidebar-channel.tsx` reads it for the live nick count. No surface keeps its own copy.
 
-Merged member state reuses the dashboard states (`scripts/atlas_dash_colony.py`): `running`, `idle`, `stuck` (15 minutes silent with an open todo), `parked`, `finished`, `dead`, plus **input** from herdr's blocked state. Missing files fail open: a surface renders empty rather than erroring.
+Merged member state reuses the dashboard states (`scripts/atlas_dash_colony.py`): `running`, `idle`, `stuck` (15 minutes silent with an open todo), `parked`, `finished`, `dead`, plus **input** where the seat reports a blocked state. Missing files fail open: a surface renders empty rather than erroring.
 
 ## Isolated-worker workflow (`scripts/atlas_wt.py`)
 
@@ -163,8 +164,8 @@ Everything the mod can change, all user-initiated:
 
 - Todo add, claim, status and complete (complete requires an evidence note) through `atlas_todo.py`, via `/atlas-todo`.
 - Channel notes: the sidebar message field.
-- Automatic process calls: the 5-second `atlas_herdr.py status` poll (read-only) and the 30-second `atlas_gates.py` run (no side effects, DB opened read-only).
-- The mod makes no `$.http` calls, and its links point only at localhost (the herdr web UI).
+- Automatic process calls: the 30-second `atlas_gates.py` run (no side effects, DB opened read-only).
+- The mod makes no `$.http` calls, and its links point only at localhost.
 
 ## File map
 
@@ -180,14 +181,14 @@ plugins/atlas/mod/
 |   |-- atoms.ts         #   pane constants, DOCK_MIN_COLUMNS, shouldDockRest/shouldDockAsked, reportFailure, the module state S, engineFs/statSig
 |   |-- handlers.ts      #   atlasSlot, publishHudState, sidebar/band handlers, sendNote, openBoard, healthInOf
 |   |-- frame.ts         #   the 100 ms frame loop (armFrameLoop, ensureFrameLoop), run clock, isWorkingNow, runBandModel, syncHistory
-|   |-- poll.ts          #   the 500 ms poll, rebuild, runGates, mux and herdr ticks, dockTick, withStopVerdict
+|   |-- poll.ts          #   the 500 ms poll, rebuild, runGates, mux ticks, dockTick, withStopVerdict
 |   |-- agents.ts        #   agent.spawn/list parsing (mapListed, syncAgentsFromList), headerTallyOf; re-exports headerPhaseOf
 |   |-- core-tick.ts     #   buildCore, coreTick, gateGroups
 |   |-- gates.ts         #   parseGates, gatesError, headerGroup, openGateCount/groupOpenCount (pure)
 |   |-- discipline.ts, notify.ts, usage.ts, hook-log.ts, motion-feed.ts   # context discipline, toasts, usage counters, the hook log, the motion feed
 |   `-- register-*.test.ts, ...   # wiring tests run through the mod test kit
 |-- data/                # readers and models for the .atlas/.run plane; all fail open on missing files
-|   |-- root.ts, todos.ts, channels.ts, personas.ts, orchestration.ts, herdr.ts, mux.ts, crew.ts, core.ts, snapshot.ts
+|   |-- root.ts, todos.ts, channels.ts, personas.ts, orchestration.ts, squad.ts, mux.ts, crew.ts, core.ts, snapshot.ts
 |   |-- live.ts          #   liveWorkers()/activeCount(): the one worker list every surface reads
 |   |-- runstate.ts, tally.ts, idle-health.ts, metrics.ts, history.ts, pulse.ts, lasttext.ts
 |   `-- datastate.ts, readinfo.ts   # the shared data-state words and the read-info (read failed, stale age) the status and tabs frames take
@@ -230,7 +231,7 @@ Colocated `*.test.ts` files use the `claude-code/testing` kit. `scripts/sprite_r
 
 ## See also
 
-- `docs/architecture/atlas-colony.md` — the herdr colony
+- `docs/architecture/atlas-colony.md` — the removed herdr colony and its replacement
 - `docs/architecture/atlas-channels.md` — channel names, registry and delivery rules
 - `docs/architecture/atlas-workboard.md` — the browser Command Center (dashboard) the mod complements
 - `docs/architecture/atlas-harness-parity.md` — the harness parity matrix, including the Claude mod vs omp widget row
@@ -255,7 +256,7 @@ this section wins. Paths are under `plugins/atlas/`.
 - Tab strip: `STRIP_TABS` in `mod/view/panel/panel-layout.ts` (status, team, channel, gates, core, board; clickable chips, no hotkeys since 17.23.0) feeds the Claude Code strip (`mod/view/panel/pane/sidebar.tsx`), the omp painter (`omp/panel-view.ts`) and the band buttons (`BAND_BUTTONS`, `mod/view/band/band.tsx`).
 - Board key `o`: `openBoard` (`mod/host/handlers.ts`) draws the board inside the Atlas pane when it is shown (view `board`, a second press returns to the route); otherwise it opens the `atlas-board` pane.
 - Compact board (60 to 99 cells): the state column fits the widest label (`stateCol`, `mod/view/board/board-model.ts`).
-- HUD Subagents block (`mod/view/hud/hud.ts`): with nothing running, a done agent stays `LINGER_MS` (15 s, exported from `mod/design/atlas-ui.ts`, shared with the band); a failed agent stays until cleared.
+- HUD Subagents block (`mod/view/hud/hud.ts`): a done agent or plan row stays as its own row for `LINGER_MS` (15 s, `mod/design/atlas-ui.ts:56`, shared with the band) after it finishes, then only the summary row counts it (`hud-model.ts:93`); a failed row stays until cleared. With nothing open and nothing fresh there is no box (`hud.ts:407`).
 - Channel roster (`mod/data/channels.ts`): when no candidate key matches the lead, it falls back to the project's main channel key (`<folder>` or `<folder>@<ref>`). The Route tab lists running agents that own no plan row (`mod/view/panel/panel-layout.ts`).
 - Widths are terminal cells: `cells`, `clip` and `clipMiddle` (`mod/design/atlas-ui.ts`) use `textWidth` (`mod/design/theme.ts`), so wide characters count as two.
 - The `[-]` beside the TODO block is the host's collapse mark (`bodyColumns` reserves its cells). The plugin cannot remove it.

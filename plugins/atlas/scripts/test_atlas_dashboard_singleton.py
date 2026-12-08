@@ -74,10 +74,35 @@ class LogTests(unittest.TestCase):
             self.assertEqual(log.stat().st_size, 0)
             self.assertEqual(log.with_name("dashboard.log.1").stat().st_size, d.LOG_ROTATE_BYTES + 1)
 
+    def test_running_daemon_rotates_log_at_size_cap(self):
+        with tempfile.TemporaryDirectory() as t:
+            log = Path(t) / "dashboard.log"
+            log.write_bytes(b"x" * (d.LOG_ROTATE_BYTES + 1))
+            ino = log.stat().st_ino
+            with (
+                mock.patch.object(d, "LOG_PATH", log),
+                mock.patch.object(d.os, "fstat", return_value=mock.Mock(st_ino=ino)),
+                mock.patch.object(d.os, "dup2") as dup2,
+            ):
+                self.assertTrue(d._rotate_running_log())
+            self.assertEqual(log.stat().st_size, 0)
+            self.assertEqual(log.with_name("dashboard.log.1").stat().st_size, d.LOG_ROTATE_BYTES + 1)
+            self.assertEqual([c.args[1] for c in dup2.call_args_list], [1, 2])
+
+    def test_running_rotation_ignores_small_log_and_foreign_stdout(self):
+        with tempfile.TemporaryDirectory() as t:
+            log = Path(t) / "dashboard.log"
+            log.write_bytes(b"x" * (d.LOG_ROTATE_BYTES + 1))
+            with mock.patch.object(d, "LOG_PATH", log):  # fd 1 is not the log
+                self.assertFalse(d._rotate_running_log())
+            log.write_bytes(b"x")
+            with mock.patch.object(d, "LOG_PATH", log):
+                self.assertFalse(d._rotate_running_log())
+
     def _logged(self, line_fmt, *args):
         buf = io.StringIO()
         with contextlib.redirect_stderr(buf):
-            d.Handler.log_message(object(), line_fmt, *args)
+            d.Handler.log_message(mock.Mock(), line_fmt, *args)
         return buf.getvalue()
 
     def test_health_200_not_logged(self):
@@ -99,7 +124,9 @@ class AuthFailureThrottleTests(unittest.TestCase):
             for _ in range(5):
                 self.assertIsNone(d._throttle_auth_failure(line))
             clock.return_value = 100.0 + d.AUTH_LOG_INTERVAL_S + 1
-            self.assertIn("5 repeats suppressed", d._throttle_auth_failure(line))
+            out = d._throttle_auth_failure(line)
+            assert out is not None
+            self.assertIn("5 repeats suppressed", out)
 
     def test_success_lines_pass_through(self):
         ok = '"GET /api/v2/irc HTTP/1.1" 200 -'

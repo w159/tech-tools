@@ -35,6 +35,9 @@ def cleanup(client):
 
 
 class Handle:
+    def close(self):
+        pass
+
     def __del__(self):
         try:
             self.close()

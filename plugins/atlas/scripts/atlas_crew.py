@@ -57,6 +57,7 @@ import atlas_irc  # noqa: E402
 import atlas_lessons  # noqa: E402
 import atlas_provider  # noqa: E402
 import atlas_resolve  # noqa: E402
+import atlas_panefeed  # noqa: E402
 
 CREW_REL = Path(".atlas") / ".run" / "crew"
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
@@ -726,7 +727,7 @@ def _codex_thread_id(log_path) -> str | None:
 
 # claude leads its own process group in the wrapper's session (not a new session: a session has no pane
 # terminal, and `setsid` made tmux's C-c, a SIGINT to the pane's foreground group, miss claude)
-_OWN_GROUP = {"process_group": 0} if sys.version_info >= (3, 11) else {"preexec_fn": os.setpgrp}
+_OWN_GROUP: dict = {"process_group": 0} if sys.version_info >= (3, 11) else {"preexec_fn": os.setpgrp}
 
 
 def _hand_terminal(pgid: int, fd: int | None = None) -> int | None:
@@ -734,16 +735,15 @@ def _hand_terminal(pgid: int, fd: int | None = None) -> int | None:
     Returns the terminal's fd (None when stdout is no terminal or the group is gone). SIGTTOU is blocked for the
     call: it is how a background group is told off for this, and the wrapper is one once claude runs."""
     try:
-        if fd is None:
-            fd = sys.stdout.fileno()
-            if not os.isatty(fd):
-                return None
+        term = sys.stdout.fileno() if fd is None else fd
+        if fd is None and not os.isatty(term):
+            return None
         old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTTOU})
         try:
-            os.tcsetpgrp(fd, pgid)
+            os.tcsetpgrp(term, pgid)
         finally:
             signal.pthread_sigmask(signal.SIG_SETMASK, old)
-        return fd
+        return term
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -832,8 +832,6 @@ def cmd_worker(a) -> int:
     feed = None
     if sys.stdout.isatty():
         try:
-            import atlas_panefeed
-
             feed = atlas_panefeed.Feed(
                 a.name, "crew", meta["run_id"], f"#{meta['run_id']}", prompt[:400]
             )
@@ -895,6 +893,7 @@ def cmd_worker(a) -> int:
             (rundir / "pid").mkdir(exist_ok=True)
             (rundir / "pid" / a.name).write_text(str(proc.pid))
             reaper = None
+            assert proc.stdout is not None  # stdout=PIPE above
             for line in proc.stdout:
                 log.write(line)
                 log.flush()
@@ -935,7 +934,7 @@ def cmd_worker(a) -> int:
                     signal.signal(sg, old)
                 except (ValueError, OSError):
                     pass
-    if fail["kind"] and code != 0 and not stop["asked"]:
+    if fail["kind"] and code != 0 and not stop["asked"] and prov is not None:
         # the endpoint failed under a running worker: one relaunch on Claude (the record now says claude, so no loop)
         if feed is not None:
             try:
@@ -1074,7 +1073,7 @@ def _interface(path) -> str:
         elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and not n.name.startswith("_"):
             out.append(_sig(n))
         elif isinstance(n, ast.Assign) and all(isinstance(t, ast.Name) for t in n.targets):
-            if any(t.id == "__all__" or not t.id.startswith("_") for t in n.targets):
+            if any(isinstance(t, ast.Name) and (t.id == "__all__" or not t.id.startswith("_")) for t in n.targets):
                 out.append(ast.unparse(n))
         elif isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and not n.target.id.startswith("_"):
             out.append(ast.unparse(n))
@@ -1450,7 +1449,7 @@ def green_check_guard(plan: dict, root, timeout=GREEN_CHECK_TIMEOUT) -> None:
     for i, (w, unit) in enumerate(units):
         if codes.get(i) == 0:
             raise ValueError(
-                f"worker {w["name"]!r}: its check already passes before any work ({unit!r}), so the worker "
+                f"worker {w['name']!r}: its check already passes before any work ({unit!r}), so the worker "
                 "would be ended at once and report DONE falsely; give it a check that fails until the task is "
                 "done, or pass --allow-green-check"
             )
@@ -1614,7 +1613,7 @@ def cmd_run(a) -> int:
         while time.time() < end:
             if (rundir / "summary.json").exists():
                 obj, bad = _load_summary(rundir)
-                if bad:  # no point waiting out the budget: a signed summary is published whole
+                if bad or obj is None:  # no point waiting out the budget: a signed summary is published whole
                     print(json.dumps({"ok": False, "error": f"run {run_id!r} summary refused: {bad}"}))
                     return 1
                 print(json.dumps(lead_view(obj, rundir)))
@@ -2027,7 +2026,7 @@ def verified_test_files(plan: dict, root, irc_dir, cmd, test_files, ncpu) -> lis
         rec = atlas_irc.latest_done_record(irc_dir, w["name"])
         pd = rec.get("peer_digests") if rec else None
         good = (
-            plain
+            plain and rec is not None
             and isinstance(pd, dict)
             and bool(rec.get("test_digest"))
             and rec.get("test_digest") == atlas_irc.test_inputs_digest(root, unit)
@@ -2675,6 +2674,7 @@ def summarize(rundir: Path, meta: dict, rounds, code, out, killed: bool = False,
     cost_complete = True
     kinds: set = set()  # billing of each worker: plan, api, local
     failed, late, pending, stopped = [], {}, [], []
+    stale = stale or {}
     for n in names:
         u = {"total": 0, "cost_usd": 0.0, "turns": 0}
         unknown = False  # a log with tokens but no result event leaves the worker's cost unknown
@@ -2959,7 +2959,7 @@ def cmd_wait(a) -> int:
                 print(json.dumps({"ok": False, "error": f"run {a.run!r} was never started by the crew engine (no supervisor.pid)"}))
                 return 1
             obj, bad = _load_summary(rundir)
-            if bad:
+            if bad or obj is None:
                 print(json.dumps({"ok": False, "error": f"run {a.run!r} summary refused: {bad}"}))
                 return 1
             print(json.dumps(lead_view(obj, rundir)))

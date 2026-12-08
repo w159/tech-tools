@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for atlas_dash_irc: board-note IRC, delivery status and herdr hand-over.
+"""Tests for atlas_dash_irc: board-note IRC and delivery status.
 
-Hermetic: temp project root + temp sqlite db, and the herdr socket is replaced by a fake
-(`atlas_herdr.agents` / `send_prompt` patched), so no herdr server is ever touched.
+Hermetic: temp project root + temp sqlite db; nothing is typed into a pane.
 """
 
 from __future__ import annotations
@@ -22,7 +21,6 @@ sys.path.insert(0, str(SCRIPTS))
 
 import atlas_db  # noqa: E402
 import atlas_dash_irc as irc  # noqa: E402
-import atlas_herdr  # noqa: E402
 import atlas_todo  # noqa: E402
 
 
@@ -34,7 +32,7 @@ class Ctx:
         self._root = root
         self.query = query or {}
         self._body = body or {}
-        self.groups = ()
+        self.groups: tuple[str, ...] = ()
 
     def json(self):
         return self._body
@@ -50,45 +48,6 @@ class Ctx:
         return self._root if param == self._root else None
 
 
-class FakeHerdr:
-    """Scriptable replacement for atlas_herdr.agents / atlas_herdr.send_prompt."""
-
-    def __init__(self):
-        self.reachable = True
-        self.panes = []  # agents() rows
-        self.sent = []  # (pane_id, text)
-
-    def add(self, pane_id, title, agent="claude", status="idle", workspace=""):
-        self.panes.append(
-            {
-                "pane_id": pane_id,
-                "title": title,
-                "agent": agent,
-                "status": status,
-                "workspace": workspace,
-            }
-        )
-
-    def agents(self):
-        return {
-            "reachable": self.reachable,
-            "reason": None if self.reachable else "socket_missing",
-            "workspaces": [],
-            "agents": list(self.panes),
-        }
-
-    def send_prompt(self, pane_id, text):
-        row = next((p for p in self.panes if p["pane_id"] == pane_id), None)
-        if row is None:
-            raise atlas_herdr.PromptRefused(404, "no such agent pane")
-        if row["status"] != "idle":
-            raise atlas_herdr.PromptRefused(
-                409, "agent is not idle", f"status is {row['status']}"
-            )
-        self.sent.append((pane_id, text))
-        return {"ok": True}
-
-
 class IrcTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -101,17 +60,10 @@ class IrcTestBase(unittest.TestCase):
         self.project_id = atlas_db.register_project(conn, self.root)
         conn.commit()
         conn.close()
-        self.herdr = FakeHerdr()
         # fixture roots live under tmp, which the channel list hides as junk
         jp = mock.patch.object(irc, "_junk_root", return_value=False)
         jp.start()
         self.addCleanup(jp.stop)
-        for patcher in (
-            mock.patch.object(atlas_herdr, "agents", self.herdr.agents),
-            mock.patch.object(atlas_herdr, "send_prompt", self.herdr.send_prompt),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
 
     def ctx(self, query=None, body=None):
         q = {"project": self.root}
@@ -157,10 +109,6 @@ class RouteTableTest(unittest.TestCase):
         for _m, pattern, fn in irc.ROUTES:
             re.compile(pattern)
             self.assertTrue(callable(fn))
-
-    def test_sanitize_keys_collapses_control_characters(self):
-        self.assertEqual(irc.sanitize_keys("a\nb\tc\x1bd\x7fe"), "a b c d e")
-
 
 class IrcTest(IrcTestBase):
     def test_post_then_get_roundtrip(self):
@@ -240,73 +188,13 @@ class IrcTest(IrcTestBase):
         )
         self.assertEqual(status, 400)
 
-    def test_post_to_idle_herdr_agent_delivers_over_the_socket(self):
-        self.herdr.add("p1", "w1")
-        status, body = self.call(
-            "POST", "/api/v2/irc", body={"to": "w1", "body": "status?"}
-        )
-        self.assertEqual(status, 200, body)
-        self.assertTrue(body["delivered"])
-        self.assertEqual(body["message"]["status"], "delivered")
-        ((pane, text),) = self.herdr.sent
-        self.assertEqual(pane, "p1")
-        self.assertIn("From: human", text.replace(" | ", "\n"))
-        self.assertIn("To: w1", text)
-        self.assertIn("status?", text)
-        self.assertNotIn("\n", text)
-
-    def test_control_characters_never_reach_the_pane(self):
-        self.herdr.add("p1", "w1")
-        self.call("POST", "/api/v2/irc", body={"to": "w1", "body": "a\x1b[31m\rb\tc"})
-        ((_, text),) = self.herdr.sent
-        self.assertFalse(irc.CONTROL_RE.search(text), repr(text))
-
-    def test_post_to_busy_agent_is_recorded_not_typed(self):
-        self.herdr.add("p1", "w1", status="working")
-        status, body = self.call(
-            "POST", "/api/v2/irc", body={"to": "w1", "body": "yes"}
-        )
-        self.assertEqual(status, 409)
-        self.assertFalse(body["ok"])
-        self.assertEqual(body["error"], "agent_busy")
-        self.assertEqual(self.herdr.sent, [])
-        _, got = self.call("GET", "/api/v2/irc")
-        self.assertIn("yes", [m["body"] for m in got["messages"]])
-
-    def test_post_with_herdr_down_is_queued_on_the_board(self):
-        self.herdr.reachable = False
-        status, body = self.call(
-            "POST", "/api/v2/irc", body={"to": "w1", "body": "hello"}
-        )
-        self.assertEqual((status, body["delivered"]), (200, False), body)
-        self.assertEqual(body["message"]["status"], "queued")
-        self.assertEqual(self.herdr.sent, [])
-
-    def test_agent_is_matched_by_title_workspace_or_pane_id(self):
-        self.herdr.add("p1", "other", workspace="w-flat")
-        self.herdr.add("p2", "w-title")
-        for to, pane in (("w-flat", "p1"), ("w-title", "p2"), ("p1", "p1")):
-            self.herdr.sent.clear()
-            status, _ = self.call("POST", "/api/v2/irc", body={"to": to, "body": "x"})
-            self.assertEqual(status, 200, to)
-            self.assertEqual([p for p, _ in self.herdr.sent], [pane], to)
-
-    def test_real_herdr_pane_id_with_colon_is_addressable(self):
-        self.herdr.add("wA:p1", "somebody")
-        status, body = self.call(
-            "POST", "/api/v2/irc", body={"to": "wA:p1", "body": "x"}
-        )
-        self.assertEqual((status, body["delivered"]), (200, True), body)
-        self.assertEqual([p for p, _ in self.herdr.sent], ["wA:p1"])
-
     def test_plain_shell_pane_is_not_an_agent_so_the_note_stays_queued(self):
-        # herdr's agent list never holds a plain shell: nothing matches, nothing is typed, nothing is refused
+        # a pane-like name no member answers to: nothing is typed, the note stays queued
         status, body = self.call(
             "POST", "/api/v2/irc", body={"to": "wA:p9", "body": "ls"}
         )
         self.assertEqual((status, body["delivered"]), (200, False), body)
         self.assertEqual(body["message"]["status"], "queued")
-        self.assertEqual(self.herdr.sent, [])
 
 
 class IrcDeliveryStatusTest(IrcTestBase):
@@ -448,63 +336,12 @@ class IrcDeliveryStatusTest(IrcTestBase):
             self.inbox.context_for_post_tool_use(ghost)
             self.assertEqual(self.one("to a ghost")["status"], "read")
 
-    def test_typed_into_an_idle_herdr_agent_is_delivered_not_queued_forever(self):
-        self.herdr.add("p1", "w")
-        status, body = self.call(
-            "POST", "/api/v2/irc", body={"to": "w", "body": "typed in"}
-        )
-        self.assertEqual(
-            (status, body["ok"], body["delivered"]), (200, True, True), body
-        )
-        self.assertEqual(body["message"]["status"], "delivered")
-        self.assertEqual(self.one("typed in")["status"], "delivered")
-        # the dashboard handed it over, so the worker's hook must not inject it a second time
-        self.assertEqual(self.inbox.context_for_post_tool_use(self.env), "")
-        self.assertEqual(self.one("typed in")["status"], "delivered")
-
-    def test_non_harness_pane_is_refused_never_prompted(self):
-        self.herdr.add("p1", "w", agent="unknown")  # a plain shell
-        status, body = self.call(
-            "POST", "/api/v2/irc", body={"to": "w", "body": "ls -la"}
-        )
-        self.assertEqual(status, 409, body)
-        self.assertFalse(body["ok"])
-        self.assertEqual(body["error"], "pane_not_steerable")
-        self.assertEqual(body["message"]["status"], "refused")
-        self.assertEqual(self.herdr.sent, [])
-        self.assertEqual(self.one("ls -la")["status"], "refused")
-        # refused is terminal: a hook drain never turns it into read
-        self.inbox.context_for_post_tool_use(self.env)
-        self.assertEqual(self.one("ls -la")["status"], "refused")
-
-    def test_busy_agent_message_stays_queued_then_read_by_the_hook(self):
-        self.herdr.add("p1", "w", status="working")
-        status, body = self.call(
-            "POST", "/api/v2/irc", body={"to": "w", "body": "for later"}
-        )
-        self.assertEqual((status, body["error"]), (409, "agent_busy"), body)
-        self.assertEqual(body["message"]["status"], "queued")
-        self.assertEqual(self.one("for later")["status"], "queued")
-        self.inbox.context_for_post_tool_use(self.env)
-        self.assertEqual(self.one("for later")["status"], "read")
-
     def test_no_pane_note_stays_queued_not_delivered(self):
         status, body = self.call(
             "POST", "/api/v2/irc", body={"to": "w", "body": "nobody home"}
         )
         self.assertEqual((status, body["delivered"]), (200, False), body)
         self.assertEqual(self.one("nobody home")["status"], "queued")
-
-    def test_busy_post_is_not_a_success_and_ends_undeliverable(self):
-        self.herdr.add("p1", "w", status="blocked")
-        status, body = self.call("POST", "/api/v2/irc", body={"to": "w", "body": "yes"})
-        self.assertEqual(
-            (status, body["ok"], body["error"]), (409, False, "agent_busy")
-        )
-        self.assertEqual(body["message"]["status"], "queued")
-        with mock.patch("time.time", return_value=time.time() + irc.QUEUED_TTL_S + 5):
-            self.assertEqual(self.one("yes")["status"], "undeliverable")
-
 
 class PagingTest(IrcTestBase):
     """Audit F6: a burst larger than one page left the oldest messages invisible (100 of 300)."""
@@ -590,7 +427,7 @@ class ChannelsTest(IrcTestBase):
         }
 
         def fake_note(
-            root, owner, text, to="all", item=None, delivery=None, channel=None
+            root, owner, text, to="all", item=None, delivery=None, channel=None, kind="note"
         ):
             rec = {
                 "ts": time.time() + len(self.store),
@@ -635,7 +472,6 @@ class ChannelsTest(IrcTestBase):
             mock.patch.object(atlas_todo, "channel_board", board, create=True),
             mock.patch.object(atlas_todo, "note", fake_note),
             mock.patch.object(atlas_todo, "notes", lambda root, **kw: list(self.store)),
-            mock.patch.object(atlas_herdr, "list_panes", lambda run=None: []),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -648,7 +484,6 @@ class ChannelsTest(IrcTestBase):
         return irc.h_channel_get(ctx)
 
     def test_tree_lists_main_then_lead_with_members_and_presence(self):
-        self.herdr.add("wA:p2", "sub-1", agent="omp", status="working")
         status, body = self.call("GET", "/api/v2/channels")
         self.assertEqual(status, 200)
         by = {c["name"]: c for c in body["channels"]}
@@ -658,7 +493,7 @@ class ChannelsTest(IrcTestBase):
         self.assertEqual(by[self.MAIN]["kind"], "main")
         sub = {m["name"]: m for m in by[self.LEAD]["members"]}["sub-1"]
         self.assertEqual((sub["kind"], sub["parent"]), ("subagent", "lead-a"))
-        self.assertEqual((sub["pane_id"], sub["state"]), ("wA:p2", "working"))
+        self.assertIsNone(sub["pane_id"])  # no live pane: listed, never invented
         lead = {m["name"]: m for m in by[self.LEAD]["members"]}["lead-a"]
         self.assertIsNone(lead["pane_id"])  # no live pane: still listed, not invented
 
@@ -728,26 +563,6 @@ class ChannelsTest(IrcTestBase):
         self.assertEqual(
             self.call("POST", "/api/v2/channels", body={"body": "hi"})[0], 400
         )
-
-    def test_human_posts_into_a_subchannel_and_reaches_an_idle_pane(self):
-        self.herdr.add("wA:p2", "sub-1", agent="omp", status="idle")
-        status, body = self.call(
-            "POST",
-            "/api/v2/channels",
-            body={"channel": self.LEAD, "to": "sub-1", "body": "status?"},
-        )
-        self.assertEqual(status, 200, body)
-        self.assertTrue(body["delivered"])
-        self.assertEqual(self.store[-1]["channel"], self.LEAD)
-        self.assertEqual(self.store[-1]["owner"], "human")
-        self.assertEqual(len(self.herdr.sent), 1)
-        # a plain post to the whole channel is recorded, nothing is typed anywhere
-        status, body = self.call(
-            "POST", "/api/v2/channels", body={"channel": self.MAIN, "body": "hello all"}
-        )
-        self.assertEqual((status, body["delivered"]), (200, False))
-        self.assertEqual(self.store[-1]["channel"], self.MAIN)
-        self.assertEqual(len(self.herdr.sent), 1)
 
     def test_subagent_can_post_to_main(self):
         status, _ = self.call(
@@ -828,20 +643,6 @@ class ChannelsRealRegistryTest(IrcTestBase):
             self.assertEqual([m["body"] for m in body["messages"]], ["hi " + ch])
             self.assertFalse(body["more"])
             self.assertIn("owners", body["board"])
-
-
-# These tests drive the herdr backend through the atlas_seats facade (their fakes patch atlas_herdr).
-_SEAT_ENV = __import__("unittest.mock").mock.patch.dict(
-    __import__("os").environ, {"ATLAS_SEAT_BACKEND": "herdr"}
-)
-
-
-def setUpModule():
-    _SEAT_ENV.start()
-
-
-def tearDownModule():
-    _SEAT_ENV.stop()
 
 
 class BodyCapTest(IrcTestBase):

@@ -53,6 +53,7 @@ Stdlib only, so the skill stays portable.
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import os
 import re
@@ -71,6 +72,7 @@ urllib = prompt_decision.urllib  # lazy: see prompt_decision._LazyUrllib
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
 )
+import atlas_env  # noqa: E402
 import atlas_hook_guard  # noqa: E402
 
 # The ollama CLI renderer rewrites partial words at the wrap boundary using cursor-back +
@@ -404,13 +406,19 @@ _HIGH_EFFORT_RE = re.compile(
 )
 
 
-def _scope_vocab() -> dict:
-    with open(_MATRIX_PATH) as f:
+@functools.lru_cache(maxsize=4)
+def _load_vocab(path: str) -> dict:
+    with open(path) as f:
         matrix = json.load(f)
     vocab = {c: c for c in matrix.get("classes", {})}
     for alias, target in (matrix.get("class_aliases") or {}).items():
         vocab.setdefault(alias, target)
     return vocab
+
+
+def _scope_vocab() -> dict:
+    """The matrix vocab, read once per process (keyed on the path)."""
+    return _load_vocab(_MATRIX_PATH)
 
 
 _ACTION_VERBS = frozenset(
@@ -644,7 +652,7 @@ def route_scope(prompt: str) -> tuple[str, str]:
     arming band (prompt_decision.prompt_answers). ATLAS_DECISION=off skips the model."""
     task_class, effort = classify_scope(prompt)
     model = {"task_class": None, "effort": None}
-    if os.environ.get("ATLAS_DECISION", "on").strip().lower() != "off":
+    if not atlas_env.knob_off("ATLAS_DECISION"):
         try:
             model = prompt_decision.route_choice(prompt)
         except Exception:
@@ -772,6 +780,9 @@ def _scope_root(cwd) -> str:
         return base
 
 
+_SCOPE_TTL_S = 12 * 3600  # a stored scope outlives short follow-ups, not a new working day
+
+
 def _scope_file(session_id: str, root: str) -> str:
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", session_id)[:128]
     return os.path.join(root, ".atlas", ".run", "atlas-scope", safe + ".json")
@@ -821,6 +832,9 @@ def resolved_scope(session_id: str, root: str | None = None) -> dict | None:
                 continue
             with open(path) as f:
                 rec = json.load(f)
+            # A non-arming prompt ("ok") keeps the scope; only its own timestamp expires it.
+            if rec.get("ts") and time.time() - float(rec["ts"]) > _SCOPE_TTL_S:
+                continue
             return {
                 "task_class": str(rec["task_class"]),
                 "effort": str(rec["effort"]),
@@ -1270,7 +1284,7 @@ def resolve_substantive(prompt: str, decide=None) -> bool:
     regex_yes = looks_substantive(prompt)
     if (
         decide is None
-        and os.environ.get("ATLAS_DECISION", "on").strip().lower() == "off"
+        and atlas_env.knob_off("ATLAS_DECISION")
     ):
         return regex_yes
     decider = decide if decide is not None else prompt_decision.local_decision
@@ -1310,29 +1324,25 @@ def _is_harness_event(prompt: str) -> bool:
     return "<agent-message from=" in head
 
 
-def arm_orchestration(data: dict, prompt: str) -> str | None:
-    """Arm via _arm_orchestration; a prompt that does not arm clears the
-    stored scope so resolved_scope never reports the previous run."""
-    nudge = _arm_orchestration(data, prompt)
+def arm_orchestration(data: dict, prompt: str, conn=None) -> str | None:
+    """Arm via _arm_orchestration. A prompt that does not arm keeps the stored
+    scope: a short follow-up ("ok") must not lose it. A new scope replaces it
+    and resolved_scope expires it by its own timestamp. `conn` is the hook
+    run's shared atlas.db connection (opened here when absent)."""
+    nudge = _arm_orchestration(data, prompt, conn)
     if nudge is None:
-        try:
-            session = (data.get("session_id") or "").strip()
-            if session:
-                _store_scope(session, data.get("cwd"), None)
-        except Exception:
-            pass
         return None
     return _once_per_session(data, nudge)  # armed and scoped; identical text is said once
 
 
-def _arm_orchestration(data: dict, prompt: str) -> str | None:
+def _arm_orchestration(data: dict, prompt: str, conn=None) -> str | None:
     """Flag this session's run as an atlas orchestration run when the prompt is
     substantive engineering work, and return the engine nudge. Trivial or
     conversational prompts return None and touch nothing. Fully self-guarded: any
     failure (unreadable DB, missing module, decision-model error) returns None
     so the prompt is never blocked. Disable entirely with ATLAS_ENGINE_ARM=off.
     ATLAS_DECISION=off keeps the regex and skips the local model."""
-    if os.environ.get("ATLAS_ENGINE_ARM", "on").strip().lower() == "off":
+    if atlas_env.knob_off("ATLAS_ENGINE_ARM"):
         return None
     if (os.environ.get("ATLAS_WORKER_NAME") or "").strip():
         return None  # headless atlas_mux worker: a leaf, never armed
@@ -1347,8 +1357,10 @@ def _arm_orchestration(data: dict, prompt: str) -> str | None:
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import atlas_db  # stdlib-only observability store
 
-        conn = atlas_db.connect()
-        atlas_db.init(conn)
+        own = conn is None
+        if own:
+            conn = atlas_db.connect()
+            atlas_db.init(conn)
         try:
             atlas_db.mark_orchestrating(conn, session, data.get("cwd"))
         except Exception:
@@ -1370,7 +1382,8 @@ def _arm_orchestration(data: dict, prompt: str) -> str | None:
             # Preserve the original contract: an arm failure returns None
             # (no nudge), re-raise into the outer fail-open handler.
             raise
-        conn.close()
+        if own:
+            conn.close()
     except Exception as exc:
         # fail-open: never block a prompt over a DB hiccup, but leave a trace --
         # an unarmed run means the dispatch/completion gates stay inert.
@@ -1400,7 +1413,7 @@ def plan_upfront(data: dict, prompt: str) -> str | None:
     TodoWrite is deferred under tool search, so without this the HUD TODO block stays empty until
     the Stop gate asks for phases. ATLAS_PLAN_UPFRONT=off disables it."""
     try:
-        if os.environ.get("ATLAS_PLAN_UPFRONT", "on").strip().lower() == "off":
+        if atlas_env.knob_off("ATLAS_PLAN_UPFRONT"):
             return None
         if (os.environ.get("ATLAS_WORKER_NAME") or "").strip() or (data.get("agent_id") or "").strip():
             return None  # worker or subagent: a leaf, the lead owns the plan
@@ -1587,8 +1600,22 @@ def audit(original: str, optimized: str | None) -> None:
         pass  # logging must never break the hook
 
 
-def _mark_prompt_boundary(data: dict) -> None:
-    """Restart the tripwire's inline-op window at this user prompt. Fail-open."""
+def _open_run_db():
+    """The one atlas.db connection of this hook run, or None when it cannot open."""
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import atlas_db
+
+        conn = atlas_db.connect()
+        atlas_db.init(conn)
+        return conn
+    except Exception:
+        return None
+
+
+def _mark_prompt_boundary(data: dict, conn=None) -> None:
+    """Restart the tripwire's inline-op window at this user prompt. Fail-open.
+    `conn` is the hook run's shared connection (opened and closed here when absent)."""
     session = (data.get("session_id") or "").strip()
     if not session:
         return
@@ -1596,10 +1623,13 @@ def _mark_prompt_boundary(data: dict) -> None:
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import atlas_db
 
-        conn = atlas_db.connect()
-        atlas_db.init(conn)
+        own = conn is None
+        if own:
+            conn = atlas_db.connect()
+            atlas_db.init(conn)
         atlas_db.mark_prompt_boundary(conn, session)
-        conn.close()
+        if own:
+            conn.close()
     except Exception as exc:
         atlas_hook_guard.fault(
             "prompt_optimizer", "prompt boundary mark failed: %s" % exc
@@ -1625,8 +1655,13 @@ def main() -> int:
     # Arm the orchestration flag up front for substantive engineering prompts. This
     # is independent of the optimizer: it runs whether or not the prompt opted in,
     # and self-guards so a DB failure can never block the prompt.
-    nudge = arm_orchestration(data, prompt)
-    _mark_prompt_boundary(data)
+    conn = _open_run_db()  # one connection per hook run, shared by the arm and the boundary mark
+    try:
+        nudge = arm_orchestration(data, prompt, conn)
+        _mark_prompt_boundary(data, conn)
+    finally:
+        if conn is not None:
+            conn.close()
     plan = plan_upfront(data, prompt)
 
     do_it, body = should_optimize(prompt)

@@ -335,7 +335,7 @@ def test_fix_command_go_strips_one_leading_v_and_package_manager_priority():
 # ---------------------------------------------------------------- build_plan
 
 
-def dep(n, eco, pkg, manifest, sev, fixed, rel="direct", rng="<9", ghsa="GHSA-1"):
+def dep(n, eco, pkg, manifest, sev, fixed, rel="direct", rng: str | None = "<9", ghsa="GHSA-1"):
     return {
         "kind": "dependabot", "number": n, "severity": sev, "summary": f"{pkg} vuln", "ecosystem": eco, "package": pkg,
         "manifest_path": manifest, "scope": "runtime", "relationship": rel, "vulnerable_range": rng, "fixed_in": fixed,
@@ -351,7 +351,7 @@ def secret(n, path="a.env"):
     return {"kind": "secret", "number": n, "severity": "critical", "summary": "Token", "secret_type": "tok", "validity": "active", "path": path, "html_url": f"https://x/s{n}"}
 
 
-def patch_plan(monkeypatch, rows, kinds=None, resolve=("o", "r", None), run=None, gh="/bin/gh"):
+def patch_plan(monkeypatch, rows, kinds=None, resolve=("o", "r", None), run=None, gh: str | None = "/bin/gh"):
     kinds = kinds or {"dependabot": {"status": "ok", "count": 1}}
     monkeypatch.setattr(sec, "collect", lambda root, repo, ks: {"repo": "o/r", "kinds": kinds, "rows": rows})
     monkeypatch.setattr(sec, "resolve_repo", lambda root, repo: resolve)
@@ -605,7 +605,23 @@ def test_write_cache_round_trip_and_atomic(tmp_path, monkeypatch):
     assert p == tmp_path / "repo" / sec.CACHE_REL
     assert json.loads(p.read_text())["kinds"]["code"] == {"status": "ok", "count": 1, "by_severity": {"low": 1}}
     assert not p.with_suffix(".tmp").exists()
-    assert sec._read_cache(str(tmp_path / "repo"))["repo"] == "o/r"
+    cache = sec._read_cache(str(tmp_path / "repo"))
+    assert cache is not None and cache["repo"] == "o/r"
+
+
+def test_failed_fetch_keeps_last_good_cache_and_fetched_at(tmp_path, monkeypatch):
+    monkeypatch.setattr(sec, "_record_alerts", lambda s: None)
+    root = str(tmp_path / "repo")
+    good = {"repo": "o/r", "kinds": {"code": {"status": "ok", "count": 1}}, "rows": [code(1, "r", "p", "low", 1)]}
+    p = sec.write_cache(root, good)
+    before = p.read_text()
+    down = {"repo": "o/r", "kinds": {"code": {"status": "unavailable", "reason": "gh down", "reason_code": "net"}}, "rows": []}
+    sec.write_cache(root, down)
+    assert p.read_text() == before
+    # no prior cache: the unavailable result is still recorded so boot_line can say why
+    p.unlink()
+    sec.write_cache(root, down)
+    assert json.loads(p.read_text())["kinds"]["code"]["status"] == "unavailable"
 
 
 def test_read_cache_rejects_non_dict_and_bad_json(tmp_path):

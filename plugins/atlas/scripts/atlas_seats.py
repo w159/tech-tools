@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Seat-backend facade: OpenRig (atlas_rig) by default, herdr (atlas_herdr) as fallback.
+"""Seat-backend facade: OpenRig (atlas_rig) is the only backend.
 
-ATLAS_SEAT_BACKEND=rig|herdr|off overrides detection. Every public function delegates to the chosen module."""
+ATLAS_SEAT_BACKEND=rig|off overrides detection. Every public function delegates to atlas_rig."""
 
 from __future__ import annotations
 
@@ -77,25 +77,10 @@ def _node_ok_cached(home: str) -> bool:
         return False
 
 
-def decide_backend(rig_bin, node_ok, rigs_empty, herdr_server_up, herdr_installed) -> str:
-    """The one backend decision (rig | herdr | none), shared by backend() and SessionStart's herdr gate so they
-    cannot drift. Every argument is a zero-arg callable so callers pick cheap or exact probes and unused ones never
-    run: rig when its binary exists or node 22/24 + npm are present, except herdr when no rigs run and the herdr
-    server is up; without rig, herdr when its web-ui is installed or its server is up, else none."""
-    if rig_bin() or node_ok():
-        # rig holds no rigs (or its ps failed) but herdr is up: the live panes are herdr's
-        try:
-            if rigs_empty() and herdr_server_up():
-                return "herdr"
-        except Exception:
-            pass
-        return "rig"
-    try:
-        if herdr_installed() or herdr_server_up():
-            return "herdr"
-    except Exception:
-        pass
-    return "none"
+def decide_backend(rig_bin, node_ok) -> str:
+    """The one backend decision (rig | none): rig when its binary exists or node 22/24 + npm are present. Both
+    arguments are zero-arg callables so callers pick cheap or exact probes and unused ones never run."""
+    return "rig" if rig_bin() or node_ok() else "none"
 
 
 _BACKEND_TTL_S = 30.0
@@ -108,10 +93,10 @@ def _reset_backend_cache() -> None:
 
 
 def backend() -> str:
-    """rig | herdr | none, memoized per process for 30 s (rig ps costs ~1.5 s). Env overrides are never cached."""
+    """rig | none, memoized per process for 30 s (rig ps costs ~1.5 s). Env overrides are never cached."""
     global _backend_cache
     env = (os.environ.get("ATLAS_SEAT_BACKEND") or "").strip().lower()
-    if env in ("rig", "herdr", "off"):
+    if env in ("rig", "off"):
         return _detect_backend()
     ts, val = _backend_cache
     now = time.monotonic()
@@ -125,19 +110,12 @@ def backend() -> str:
 def _detect_backend() -> str:
     """Rig wins when its binary exists or it can be installed silently."""
     env = (os.environ.get("ATLAS_SEAT_BACKEND") or "").strip().lower()
-    if env in ("rig", "herdr"):
+    if env == "rig":
         return env
     if env == "off":
         return "none"
     rig = importlib.import_module("atlas_rig")
-    herdr = importlib.import_module("atlas_herdr")
-    return decide_backend(
-        rig._bin,
-        _node_ok,
-        lambda: not rig._rigs(),
-        lambda: herdr.status().get("herdr_server"),
-        lambda: herdr.status().get("installed"),
-    )
+    return decide_backend(rig._bin, _node_ok)
 
 
 _NO_BACKEND = {"ok": False, "reason": "no seat backend"}
@@ -170,7 +148,7 @@ def _mod():
     b = backend()
     if b == "none":
         return _NullBackend()
-    return importlib.import_module("atlas_rig" if b == "rig" else "atlas_herdr")
+    return importlib.import_module("atlas_rig")
 
 
 def _delegate(name):
@@ -180,33 +158,23 @@ def _delegate(name):
 for _n in _NAMES:
     globals()[_n] = _delegate(_n)
 
-_status = status  # noqa: F821 -- bound by the globals() loop above (status is in _NAMES)
+_status = _delegate("status")
 
 
 def _forced() -> bool:
     return (os.environ.get("ATLAS_SEAT_BACKEND") or "").strip().lower() in (
         "rig",
-        "herdr",
         "off",
     )
 
 
 def _sources() -> list:
-    """Modules whose panes are live: the forced one alone, else rig plus herdr when its server is up."""
-    if _forced():
-        return [] if backend() == "none" else [_mod()]
-    mods = [importlib.import_module("atlas_rig")]
-    herdr = importlib.import_module("atlas_herdr")
-    try:
-        if herdr.status().get("herdr_server"):
-            mods.append(herdr)
-    except Exception:
-        pass
-    return mods
+    """Modules whose panes are live: rig, unless the backend is off."""
+    return [] if backend() == "none" else [_mod()]
 
 
 def agents() -> dict:
-    """Union of every live source's rows (rig and herdr panes coexist), deduped by pane_id / workspace_id."""
+    """Union of every live source's rows, deduped by pane_id / workspace_id."""
     out = {"reachable": False, "reason": "no seat backend", "workspaces": [], "agents": []}
     seen_a, seen_w, reasons = set(), set(), []
     for m in _sources():
@@ -228,7 +196,7 @@ def agents() -> dict:
 
 
 def close_run(run: str) -> dict:
-    """Tear the run down in every live source: a team's rig and a herdr workspace of the same id may both exist."""
+    """Tear the run down in every live source."""
     res = [m.close_run(run) for m in _sources()]
     ok = [r for r in res if r.get("ok")]
     if not ok:
@@ -241,86 +209,33 @@ def close_run(run: str) -> dict:
 
 
 def status() -> dict:
-    """Backend status plus `backend` and `web_ui` (True only for herdr: the rig url is a health URL, not an iframe)."""
+    """Backend status plus `backend`."""
     b = backend()
     base = _NullBackend.status() if b == "none" else _status()
     if b == "rig" and not shutil.which("tmux"):  # rig seats are tmux sessions: say so before rig up fails
         base = {**base, "ok": False, "reason": "tmux is not installed (rig seats run in tmux)"}
-    return {**base, "backend": b, "web_ui": b == "herdr"}
+    return {**base, "backend": b}
 
 
 def capture(pane_id, lines: int = 40) -> dict:
-    """Recent terminal text of a seat: rig via its capture, herdr via the pane.read socket call. Never raises."""
-    b = backend()
-    if b == "herdr":
-        h = _herdr()
-        try:
-            read = h.rpc(
-                "pane.read",
-                {"pane_id": pane_id, "source": "recent", "lines": lines, "format": "text"},
-                timeout=2.0,
-            ).get("read")
-        except h.HerdrSockError as e:
-            return {"ok": False, "error": e.reason}
-        text = read.get("text") if isinstance(read, dict) else None
-        return {"ok": True, "pane_id": pane_id, "text": text if isinstance(text, str) else ""}
-    if b != "rig":
+    """Recent terminal text of a seat via rig's capture. Never raises."""
+    if backend() != "rig":
         return {"ok": False, "error": "not_supported"}
     return importlib.import_module("atlas_rig").capture(pane_id, lines)
-
-
-# --- herdr-only passthroughs: the dashboard keeps these behind `backend() == "herdr"` ---------
-
-
-def _herdr():
-    return importlib.import_module("atlas_herdr")
-
-
-def __getattr__(
-    name,
-):  # PromptRefused / SockError: the exception types callers catch (lazy, no import cycle)
-    if name == "PromptRefused":
-        return _herdr().PromptRefused
-    if name == "SockError":
-        return _herdr().HerdrSockError
-    raise AttributeError(name)
-
-
-def rpc(method: str, params: dict | None = None, timeout: float = 0.5) -> dict:
-    return _herdr().rpc(method, params, timeout=timeout)
-
-
-def web_url() -> str:
-    """The herdr colony web UI URL (where the Command Center frames panes); independent of the active backend."""
-    h = _herdr()
-    h._refresh_url()
-    return h._where()[1]
-
-
-def reset_status_cache() -> None:
-    """Drop the cached status so the page's next read is fresh."""
-    _herdr()._status_cache = None
 
 
 ENSURE_BACKOFF_S = 1800  # a failed first-use ensure (npm install, daemon start) is not retried for this long
 ENSURE_PENDING_S = 240  # a start launched this recently is still running: do not launch another
 
 
-def _flag_off(name: str) -> bool:
-    return os.environ.get(name, "on").lower() in ("0", "off", "false", "no")
-
-
 def ensure_background() -> str:
     """First-use start of the seat daemon: launch `atlas_seats.py ensure` detached and return at once (callers never
-    wait on an npm install). Returns off (ATLAS_COLONY / ATLAS_HERDR_AUTOSTART), none, herdr (not started here: the
-    SessionStart colony path owns herdr), backoff (a recent ensure failed), pending (one is already running),
+    wait on an npm install). Returns none, backoff (a recent ensure failed), pending (one is already running),
     started or error. State lives in $ATLAS_HOME/seat-ensure-state.json: {"state": "starting"|"failed", "at": ts};
     success removes it and rewrites seat-status-cache.json, failure leaves no .tmp behind."""
-    if _flag_off("ATLAS_COLONY") or _flag_off("ATLAS_HERDR_AUTOSTART"):
-        return "off"
     kind = backend()
     if kind != "rig":
-        return "herdr" if kind == "herdr" else "none"
+        return "none"
     home = os.environ.get("ATLAS_HOME") or os.path.join(os.path.expanduser("~"), ".atlas")
     state = os.path.join(home, "seat-ensure-state.json")
     try:
@@ -380,7 +295,7 @@ def main(argv: list[str]) -> int:
 
         p = argparse.ArgumentParser(
             prog="atlas_seats.py",
-            description="Seat-backend facade: OpenRig by default, herdr as fallback (ATLAS_SEAT_BACKEND=rig|herdr|off overrides).",
+            description="Seat-backend facade: OpenRig (ATLAS_SEAT_BACKEND=rig|off overrides).",
         )
         p.add_argument("command", choices=sorted(cmds), help="backend: name the chosen backend; the rest delegate to it")
         p.print_help()

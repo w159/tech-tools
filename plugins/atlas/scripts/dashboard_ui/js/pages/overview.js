@@ -4,7 +4,6 @@ import { h, debounce, fmtRelative, patchInto } from "../dom.js";
 import { stableJson } from "../api.js";
 import { reportFetchFail, clearFetchFail } from "../fetch-fail.js";
 import { Kpi, Card, Badge, StatusDot, Table, LineChart, EmptyState, toastError } from "../components.js";
-import { IntegrationsRow } from "../integrations.js";
 import { actionButton, dismissButton } from "../health-actions.js";
 
 function attentionItem(item, ctx, subs, onDismissed) {
@@ -48,16 +47,16 @@ function runsTable(rows) {
   });
 }
 
-// Overview data = the overview payload plus a health roll-up and live agent counts, fetched together so one key covers all.
+// Overview data = the overview payload plus a health roll-up, fetched together so one key covers all.
 async function fetchAll(ctx) {
   const [ov, health] = await Promise.all([
     ctx.api.get("overview", { project: ctx.project, window: "7d" }),
     ctx.api.get("/api/v2/health", { window: "7d", ...(ctx.project && ctx.project !== "all" ? { project: ctx.project } : {}) }).then((r) => { clearFetchFail("/api/v2/health"); return r; }, (e) => { reportFetchFail("overview", "/api/v2/health", e); return null; }),
   ]);
-  return { ...ov, health, counts: { ...ctx.agents.getState().counts } };
+  return { ...ov, health };
 }
 
-// "Is Atlas healthy, what is running, what needs me" — three answers, each a link into its detail page.
+// "Is Atlas healthy, what needs me" — two answers, each a link into its detail page.
 function healthKpi(d, ctx) {
   const subs = (d.health && d.health.subsystems) || [];
   const bad = subs.filter((s) => s.status === "fail").length;
@@ -78,23 +77,18 @@ function healthKpi(d, ctx) {
   return Kpi({ label: "Is Atlas healthy?", value, status, hint, onClick: () => ctx.navigate("health") });
 }
 
-function needsKpi(c, attention, ctx) {
-  const input = c.input || 0;
-  const fail = c.fail || 0;
-  const items = attention.filter((a) => a.severity === "fail" || a.severity === "warn").length;
-  const needs = input + fail + items;
-  const hint = needs ? input + " agents waiting for input, " + fail + " failed, " + items + " attention items below. Same count as the top bar." : "Nothing is waiting on you.";
-  return Kpi({ label: "What needs me?", value: String(needs), status: needs ? "warn" : "ok", hint, onClick: () => ctx.navigate(input || fail ? "agents" : "overview#attention") });
+function needsKpi(attention, ctx) {
+  const needs = attention.filter((a) => a.severity === "fail" || a.severity === "warn").length;
+  const hint = needs ? needs + " attention items below. Same count as the top bar." : "Nothing is waiting on you.";
+  return Kpi({ label: "What needs me?", value: String(needs), status: needs ? "warn" : "ok", hint, onClick: () => ctx.navigate("overview#attention") });
 }
 
 function glance(d, ctx, attention) {
-  const c = d.counts || {};
   return h(
     "div",
     { class: "kpi-grid ov-glance" },
     healthKpi(d, ctx),
-    Kpi({ label: "What is running now?", value: String(c.working || 0), status: c.working ? "ok" : undefined, hint: (c.working || 0) + " working, " + (c.idle || 0) + " ready. Open Agents.", onClick: () => ctx.navigate("agents") }),
-    needsKpi(c, attention, ctx)
+    needsKpi(attention, ctx)
   );
 }
 
@@ -163,7 +157,6 @@ export default {
 
     const root = h("div", { class: "page", id: "overview-root" });
     root.appendChild(pageHead(ctx));
-    root.appendChild(IntegrationsRow());
 
     root.appendChild(h("h2", { class: "ov-h" }, "Right now", h("span", { class: "dim" }, " — click a card for the detail page")));
     root.appendChild(glance(d, ctx, attention));
@@ -187,7 +180,7 @@ export default {
   },
 
   onEvent(evt, ctx) {
-    if (evt !== "health" && evt !== "herd" && evt !== "todos" && !(evt === "tick" && ctx.api.mode === "poll")) return;
+    if (evt !== "health" && evt !== "todos" && !(evt === "tick" && ctx.api.mode === "poll")) return;
     if (!refresher) {
       refresher = debounce(async () => {
         try {

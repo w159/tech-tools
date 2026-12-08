@@ -74,7 +74,7 @@ BINDINGS = {
         (
             "todo_capture",
             "TodoWrite|TaskCreate|TaskUpdate|Agent|Task|collaboration\\.spawn_agent|Bash"
-            "|mcp__mcp_search__work_state_write|mcp__mcp_search_work_state_write",
+            "|mcp__mcp_search__work_state_write|mcp__plugin_claude-mem_mcp-search__work_state_write",
             8,
         ),
         ("git_guard", "Bash", 8),
@@ -155,7 +155,7 @@ def _on_alarm(signum, frame):
     raise _SliceExpired()
 
 
-def _resolve(name):
+def _resolve(name: str):
     """The hook's main(). Patched by tests."""
     return __import__(_MODULES.get(name, name)).main
 
@@ -480,6 +480,17 @@ def _has_work(event, variant, vraw, harness):
     return False
 
 
+def _denies(rc, out):
+    """True when one PreToolUse hook result blocks the call (exit 2 or permissionDecision: deny)."""
+    if rc == 2:
+        return True
+    for doc in _docs(out)[0]:
+        spec = doc.get("hookSpecificOutput")
+        if isinstance(spec, dict) and spec.get("permissionDecision") == "deny":
+            return True
+    return False
+
+
 def run_event(event, raw, harness=None):
     """Run every applicable hook for one event payload; returns (exit code, stdout, stderr).
     Codex apply_patch / spawn_agent / update_plan payloads are rewritten to the Claude shape first
@@ -504,7 +515,10 @@ def run_event(event, raw, harness=None):
     global _FAULTS
     faults, slow, skipped = [], [], []
     _FAULTS = faults
+    denied = False
     for variant in variants:
+        if denied:
+            break
         vraw = json.dumps(variant) if atlas_harness.was_translated(variant) else raw
         tool = variant.get("tool_name")
         tool = tool if isinstance(tool, str) else ""
@@ -528,6 +542,10 @@ def run_event(event, raw, harness=None):
             if (time.monotonic() - t0) * 1000.0 > SLOW_HOOK_MS:
                 slow.append(name)
             results.append((name, rc, out, err))
+            if event == "PreToolUse" and _denies(rc, out):
+                # A denied call must not open a channel, add a board item or take a burst slot.
+                denied = True
+                break
     _FAULTS = None
     merged = _codex_safe(event, payload, merge(event, results))
     if translated:

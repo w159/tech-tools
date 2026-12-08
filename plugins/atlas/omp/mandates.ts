@@ -14,7 +14,7 @@
  *    prompt (omp lists available skills there). Same parse contract as
  *    bash_advisor._match_git_commit.
  *
- * Kill switch: ATLAS_MANDATES=off (exact string, as in Python). Fail open.
+ * Kill switch: ATLAS_MANDATES=off (knobOff table, same as Python). Fail open.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import * as fs from "node:fs";
@@ -23,7 +23,7 @@ import * as nodePath from "node:path";
 
 import { gatesArmed } from "./scope";
 import { pluginRoot } from "./plugin-path";
-import { atlasKnob } from "./knobs";
+import { knobOff } from "./knobs";
 
 /** The shared mandate contract (also read by the Python hooks). */
 export interface Mandates {
@@ -32,17 +32,22 @@ export interface Mandates {
 	/** Recall-gate block reason; `{route}` and `{example}` are filled per harness. */
 	recallGate: string;
 	recallGateExample: string;
+	/** Advisory-mode reminder (hooks/recall_gate.py `recallAdvisory`); optional, falls back to RECALL_ADVISORY_FALLBACK. */
+	recallAdvisory?: string;
 }
+
+/** Same wording as hooks/recall_gate.py `_ADVISORY_FALLBACK`. */
+const RECALL_ADVISORY_FALLBACK = "[atlas gate] Recall first: run one claude-mem search for this project ({route}). {example}";
 
 /** Undefined when the contract is unreadable or lacks a field. */
 export function loadMandates(path: string = nodePath.join(pluginRoot(), "contracts", "mandates.json")): Mandates | undefined {
 	try {
 		const parsed: unknown = JSON.parse(fs.readFileSync(path, "utf8"));
 		if (!parsed || typeof parsed !== "object") return undefined;
-		const { commitNudge, recall, recallGate, recallGateExample } = parsed as Record<string, unknown>;
+		const { commitNudge, recall, recallGate, recallGateExample, recallAdvisory } = parsed as Record<string, unknown>;
 		if (typeof commitNudge !== "string" || typeof recall !== "string") return undefined;
 		if (typeof recallGate !== "string" || typeof recallGateExample !== "string") return undefined;
-		return { commitNudge, recall, recallGate, recallGateExample };
+		return { commitNudge, recall, recallGate, recallGateExample, ...(typeof recallAdvisory === "string" ? { recallAdvisory } : {}) };
 	} catch {
 		return undefined;
 	}
@@ -332,14 +337,16 @@ export interface MandateDeps {
 export function registerMandates(pi: Pick<ExtensionAPI, "on">, deps: MandateDeps): void {
 	let ponytailListed = false;
 	let commitNudged = false;
+	let advised = false; // advisory mode: the one reminder was already shown this session
 	let recalled = false; // true only once a real claude-mem call happened; a denial never sets it
 	/** The recall line once rendered, re-served byte for byte so the provider's prompt cache is not rewritten when a route changes mid-session. Absence is never stored. */
 	let recallLine: string | undefined;
-	const off = () => atlasKnob("ATLAS_MANDATES", deps.env ?? process.env) === "off";
+	const off = () => knobOff("ATLAS_MANDATES", deps.env ?? process.env);
 	const reset = () => {
 		ponytailListed = false;
 		commitNudged = false;
 		recalled = false;
+		advised = false;
 		recallLine = undefined;
 	};
 	pi.on("session_start", reset);
@@ -373,7 +380,10 @@ export function registerMandates(pi: Pick<ExtensionAPI, "on">, deps: MandateDeps
 		try {
 			if (ctx.agent.kind !== "main" || off() || !gatesArmed(ctx.cwd, deps.env)) return undefined;
 			const toolName = event.toolName ?? "";
-			if (!recalled && !Object.hasOwn(RECALL_EXEMPT, toolName.toLowerCase())) {
+			const env = deps.env ?? process.env;
+			// Same as hooks/recall_gate.py: an atlas_mux worker cannot grant the MCP approval a recall needs, so it is exempt.
+			const worker = (env.ATLAS_WORKER_NAME ?? "").trim() !== "";
+			if (!recalled && !worker && !Object.hasOwn(RECALL_EXEMPT, toolName.toLowerCase())) {
 				const sessionId = sessionIdOf(ctx);
 				if (satisfiesRecall(toolName, event.input)) {
 					recalled = true; // the recall happened; nothing to block from here on
@@ -392,8 +402,15 @@ export function registerMandates(pi: Pick<ExtensionAPI, "on">, deps: MandateDeps
 				}
 				const route = claudeMemRoute(active);
 				const contract = loadMandates(deps.mandatesPath);
+				if (route && contract && env.ATLAS_RECALL_GATE !== "deny") {
+					// advisory by default, like the Python hook: allow the call, remind once, then stay silent
+					if (advised) return undefined;
+					advised = true;
+					const text = contract.recallAdvisory ?? RECALL_ADVISORY_FALLBACK;
+					return { additionalContext: text.replace("{route}", route).replace("{example}", contract.recallGateExample) };
+				}
 				if (route && contract) {
-					// still unsatisfied: the gate stays armed and denies the next call too
+					// ATLAS_RECALL_GATE=deny, still unsatisfied: the gate stays armed and denies the next call too
 					return {
 						block: true,
 						reason: contract.recallGate.replace("{route}", route).replace("{example}", contract.recallGateExample),

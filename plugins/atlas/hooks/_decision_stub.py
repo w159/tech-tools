@@ -29,7 +29,7 @@ class StubDecisionServer:
                 except OSError:
                     pass
 
-            def log_message(self, *args):
+            def log_message(self, format, *args):
                 pass
 
         self._httpd = HTTPServer(("127.0.0.1", 0), Handler)
@@ -94,7 +94,7 @@ class StubOllamaServer:
                     },
                 )
 
-            def log_message(self, *args):
+            def log_message(self, format, *args):
                 pass
 
         self._httpd = HTTPServer(("127.0.0.1", 0), Handler)

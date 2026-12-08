@@ -26,7 +26,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(__file__))
 
 import prompt_decision  # noqa: E402
-import prompt_optimizer as po  # noqa: E402
+import prompt_optimizer_core as po  # noqa: E402
 from _decision_stub import StubDecisionServer, choice, free_port  # noqa: E402
 
 HOOK = os.path.join(os.path.dirname(__file__), "prompt_optimizer.py")
@@ -566,6 +566,7 @@ class ArmOrchestrationTest(unittest.TestCase):
         nudge = po.arm_orchestration(
             {"session_id": "s1", "cwd": self.tmp}, "refactor the db module now please"
         )
+        assert nudge is not None
         self.assertTrue(nudge.startswith("[atlas-orchestrate]"))
         self.assertIn("atlas:atlas-orchestrate", nudge)
         self.assertIn("Route implement/", nudge)
@@ -722,18 +723,21 @@ class RouteScopeTest(unittest.TestCase):
             "build the export flow across plugins/atlas/hooks/a.py, "
             "plugins/atlas/scripts/b.py and plugins/atlas/mod/c.ts",
         )
+        assert nudge is not None
         self.assertNotIn("<", nudge)  # no placeholder command: this repo has no spec/dir/check to fill one
         self.assertIn("working seats", nudge)
         self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", nudge)
         self.assertIn("implement/", nudge)
         self.assertLess(len(nudge.encode()), 700)
         scope = po.resolved_scope("m1", self.tmp)
+        assert scope is not None
         self.assertEqual(scope["task_class"], "implement")
         self.assertGreaterEqual(scope["working_seats"], 2)
         self.assertEqual(set(scope), {"task_class", "effort", "working_seats"})
 
     def test_one_symbol_lookup_is_single_in_process(self):
         nudge = self._arm("l1", "investigate how resolve_substantive works")
+        assert nudge is not None
         self.assertIn("one in-process atlas:explorer call with SCOPE: audit/low", nudge)
         self.assertNotIn("atlas_crew.py", nudge)
         self.assertNotIn("spawn-team", nudge)
@@ -746,15 +750,21 @@ class RouteScopeTest(unittest.TestCase):
         nudge = self._arm(
             "f1", "refactor src/a.py to add type hints and run the tests"
         )
+        assert nudge is not None
         self.assertIn("one in-process atlas:", nudge)
         self.assertNotIn("atlas_crew.py", nudge)
         self.assertNotIn("<", nudge)
-        self.assertEqual(po.resolved_scope("f1", self.tmp)["working_seats"], 1)
+        scope = po.resolved_scope("f1", self.tmp)
+        assert scope is not None
+        self.assertEqual(scope["working_seats"], 1)
 
     def test_several_named_files_still_route_to_a_crew(self):
         nudge = self._arm("f2", "refactor src/a.py and src/b.py to add type hints")
+        assert nudge is not None
         self.assertNotIn("one in-process atlas:", nudge)
-        self.assertGreaterEqual(po.resolved_scope("f2", self.tmp)["working_seats"], 2)
+        scope = po.resolved_scope("f2", self.tmp)
+        assert scope is not None
+        self.assertGreaterEqual(scope["working_seats"], 2)
 
     def test_identical_routing_text_is_injected_once_per_session(self):
         prompt = "refactor src/a.py to add type hints and run the tests"
@@ -788,17 +798,17 @@ class RouteScopeTest(unittest.TestCase):
         self.assertEqual(nudge, po.ENGINE_NUDGE)
         self.assertIsNone(po.resolved_scope("e1", self.tmp))
 
-    def test_unarmed_s1_clears_stale_scope(self):
+    def test_unarmed_s1_keeps_the_scope(self):
         self._arm("s1", "build the export flow across a.py, b.py and c.ts")
         self.assertIsNotNone(po.resolved_scope("s1", self.tmp))
         self.assertIsNone(self._arm("s1", "ok thanks"))
-        self.assertIsNone(po.resolved_scope("s1", self.tmp))
+        self.assertIsNotNone(po.resolved_scope("s1", self.tmp))
 
-    def test_unarmed_s2_clears_stale_scope(self):
+    def test_unarmed_s2_keeps_the_scope(self):
         self._arm("s2", "build the export flow across a.py, b.py and c.ts")
         self.assertIsNotNone(po.resolved_scope("s2", self.tmp))
         self.assertIsNone(self._arm("s2", "/atlas:status"))
-        self.assertIsNone(po.resolved_scope("s2", self.tmp))
+        self.assertIsNotNone(po.resolved_scope("s2", self.tmp))
 
     def _spec_repo(self):
         root = Path(self.tmp)
@@ -821,12 +831,14 @@ class RouteScopeTest(unittest.TestCase):
     def test_crew_command_is_exact_and_repo_aware(self):
         self._spec_repo()
         cmd = po.crew_command(self.tmp, self.PROMPT, "sess-9")
+        assert cmd is not None
         self.assertIn("atlas_crew.py\" run --spec SPEC.md --files 'kit/*.py'", cmd)
         self.assertIn("--tests 'tests/test_{stem}.py'", cmd)
         self.assertIn("--check 'python3 -m pytest -q'", cmd)
         self.assertIn("--session sess-9 --wait 110 --changelog", cmd)
         self.assertTrue(os.path.isfile(cmd.split('"')[1]), cmd)  # the script path is real and absolute
         nudge = self._arm("c1", self.PROMPT)
+        assert nudge is not None
         self.assertIn("--files 'kit/*.py'", nudge)
         self.assertIn("Don't write those files or read them", nudge)
         self.assertIn("--wait 110 --changelog '<one line: what changed>'`", nudge)
@@ -840,7 +852,10 @@ class RouteScopeTest(unittest.TestCase):
     def test_crew_nudge_text_without_path_stays_under_cap(self):
         self._spec_repo()
         nudge = self._arm("c1", self.PROMPT)
-        script = po.crew_command(self.tmp, self.PROMPT, "x").split('"')[1]
+        assert nudge is not None
+        cmd = po.crew_command(self.tmp, self.PROMPT, "x")
+        assert cmd is not None
+        script = cmd.split('"')[1]
         self.assertIn(script, nudge)
         # The cap is on the nudge text without the absolute atlas_crew.py path.
         size = len(nudge.encode()) - len(script.encode()) * nudge.count(script)
@@ -852,6 +867,7 @@ class RouteScopeTest(unittest.TestCase):
         (root / "SPEC.md").unlink()
         self.assertIsNone(po.crew_command(self.tmp, self.PROMPT, ""))
         nudge = self._arm("c2", self.PROMPT)
+        assert nudge is not None
         self.assertNotIn("<", nudge)  # never a command with placeholders the repo could not fill
         self.assertNotIn("atlas_crew.py\" run", nudge)
         self.assertIn("working seats", nudge)
@@ -881,6 +897,7 @@ class RouteScopeTest(unittest.TestCase):
         (root / "refs" / "plan.md").write_text("# Plan\n## scripts/alpha.py\nA\n## beta.py\nB\n## gamma\nC\n")
         prompt = "Build scripts/ per refs/other.md and refs/plan.md; run `python3 -m pytest -q scripts`."
         cmd = po.crew_command(self.tmp, prompt, "")
+        assert cmd is not None
         self.assertIn("--spec refs/plan.md --files 'scripts/*.py'", cmd)  # first spec that passes wins
 
     def test_crew_command_none_when_spec_covers_under_half(self):
@@ -1665,6 +1682,63 @@ class RemoteOllamaRefusedTest(unittest.TestCase):
         ), mock.patch("prompt_optimizer._run_argv", return_value="cli") as ra:
             self.assertEqual(po.run_optimizer("p"), "cli")
         ra.assert_called_once()
+
+
+class ScopeKeptAcrossFollowUpTest(unittest.TestCase):
+    SID = "s-keep"
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        for p in (mock.patch.object(po, "_scope_root", lambda cwd: self.root),
+                  mock.patch.object(po, "_root_is_project", lambda root: True)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.data = {"session_id": self.SID, "cwd": self.root}
+
+    def _store(self, ts):
+        po._store_scope(self.SID, self.root, {"task_class": "fix", "effort": "low",
+                                              "working_seats": 1, "ts": ts})
+
+    def test_non_arming_follow_up_keeps_the_resolved_scope(self):
+        self._store(po.time.time())
+        self.assertIsNone(po.arm_orchestration(self.data, "ok"))
+        self.assertEqual(po.resolved_scope(self.SID, self.root)["task_class"], "fix")
+
+    def test_scope_expires_by_its_own_timestamp(self):
+        self._store(po.time.time() - po._SCOPE_TTL_S - 10)
+        self.assertIsNone(po.resolved_scope(self.SID, self.root))
+
+
+class OncePerRunTest(unittest.TestCase):
+    def test_scope_matrix_is_read_once_per_process(self):
+        po._load_vocab.cache_clear()
+        with mock.patch.object(po.json, "load", wraps=po.json.load) as load:
+            po._scope_vocab()
+            po._scope_vocab()
+        self.assertEqual(load.call_count, 1)
+
+    def test_main_opens_one_db_connection_per_prompt(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+        import atlas_db
+
+        conn = mock.MagicMock()
+        data = {"session_id": "s-one", "cwd": tempfile.mkdtemp(), "prompt": "fix the bug in hooks/foo.py"}
+        with (
+            mock.patch.dict(os.environ, {"ATLAS_DECISION": "off", "ATLAS_ENGINE_ARM": "on"}),
+            mock.patch.object(po.atlas_hook_guard, "load_payload", return_value=data),
+            mock.patch.object(atlas_db, "connect", return_value=conn) as connect,
+            mock.patch.object(atlas_db, "init"),
+            mock.patch.object(atlas_db, "mark_orchestrating"),
+            mock.patch.object(atlas_db, "mark_prompt_boundary"),
+            mock.patch.object(po, "_routed_nudge", return_value="n"),
+            mock.patch.object(po, "plan_upfront", return_value=None),
+            mock.patch.object(po, "contract_lessons", return_value={}),
+            mock.patch.object(po, "quality_feed", return_value={}),
+            mock.patch.object(po, "emit_context"),
+            mock.patch.object(po, "should_optimize", return_value=(False, "")),
+        ):
+            po.main()
+        self.assertEqual(connect.call_count, 1)
 
 
 if __name__ == "__main__":

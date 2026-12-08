@@ -31,7 +31,7 @@ export function projectLabel(root, chans) {
   return main ? main.name : folderName(root);
 }
 
-// Presence of a channel member: pane state when a herdr pane exists, else what the channel API reports.
+// Presence of a channel member: pane state when a tmux pane exists, else what the channel API reports.
 const PRESENCE = { working: "running", input: "waiting for input", idle: "idle", parked: "parked", done: "exited", fail: "failed", unknown: "no pane" };
 export const presenceWord = (state) => (Object.hasOwn(PRESENCE, state) ? PRESENCE[state] : "no pane");
 

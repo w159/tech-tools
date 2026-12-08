@@ -209,7 +209,7 @@ export const isMerged = (s: Surfaces, o: Pick<SurfaceOpts, 'merge' | 'reserve'>)
 
  // wave 32: one block in every state; no plan rows: the agents keep their own SUBAGENTS box
 
-export const ownerBase = (name: string): string => name.replace(/\s+#\d+$/, '');
+const ownerBase = (name: string): string => name.replace(/\s+#\d+$/, '');
 
 /** A plan row's `(alpha-explorer)` title suffix: a kebab name with a hyphen, optionally a retry mark. The merged block shows the agent in its own column, so the title drops it. */
 const AGENT_SUFFIX = /\s*\(([a-z][a-z0-9]*(?:-[a-z0-9]+)+(?:\s#\d+)?)\)\s*$/i;

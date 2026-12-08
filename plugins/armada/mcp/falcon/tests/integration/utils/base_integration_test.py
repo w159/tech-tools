@@ -67,6 +67,8 @@ class BaseIntegrationTest:
     - API response schema changes
     """
 
+    module: Any  # set by each subclass's setup_module
+
     def assert_no_error(
         self,
         result: Any,

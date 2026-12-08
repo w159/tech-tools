@@ -1,6 +1,6 @@
 // Colony (#/colony): the Atlas-scoped roster for the selected project. Data: GET /api/v2/colony?project=<root>[&all=1]
-// -> { lead, members:[{ name, kind, state, pane_id, steerable, headless, channel, tasks, last_note, log_path, exit_code,
-// ended_at }], herdr_url }. Send: POST colony/<name>/send {text, project}; Kill: POST colony/<name>/kill {project}. The live terminal workspace
+// -> { lead, members:[{ name, kind, state, pane_id, headless, channel, tasks, last_note, log_path, exit_code,
+// ended_at } }. Send: POST colony/<name>/send {text, project}; Kill: POST colony/<name>/kill {project}. The live terminal workspace
 // is the separate #/terminal route (pages/terminal.js). Both the per-project and all-projects rosters expose Stop/Pause/Resume/Cancel per worker seat.
 
 import { h, replace, fmtRelative } from "../dom.js";
@@ -27,7 +27,7 @@ export function sendBlock(m) {
   const why = BLOCKED[m.state];
   if (why) return why(m);
   if (m.deliver && m.deliver.ok === false) return m.deliver.reason;
-  return m.steerable || m.headless ? "" : "This member cannot receive messages.";
+  return "";
 }
 
 const needsProject = (p) => !p || p === "all";
@@ -144,7 +144,6 @@ function rowTop(m, onKill, onTerm, onWave) {
     h("span", { class: "chip-lite" }, m.kind),
     parked(m) ? Badge({ status: "idle", text: "parked" }) : Badge({ status: BADGE[m.state] || m.state, text: m.state }),
     chip(m.headless, "no terminal pane", NO_PANE),
-    chip(m.steerable, "steerable", "Prompts reach it live"),
     chip(m.channel, m.channel, "Channel", "mono"),
     h("span", { class: "grow" }),
     Button({ label: "Open terminal", size: "sm", ariaLabel: "Open terminal for " + m.name, onClick: onTerm }),

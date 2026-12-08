@@ -51,7 +51,7 @@ class _CloudContainersMixin(_CloudBase):
         filter: str | None = Field(
             default=None,
             description="FQL filter expression. See `falcon://cloud/kubernetes-containers/fql-guide` for syntax.",
-            examples={"cloud:'AWS'", "cluster_name:'prod'"},
+            examples=["cloud:'AWS'", "cluster_name:'prod'"],
         ),
         limit: int = Field(
             default=10,
@@ -86,7 +86,7 @@ class _CloudContainersMixin(_CloudBase):
 
                 Examples: 'container_name.desc', 'last_seen.desc'
             """).strip(),
-            examples={"container_name.desc", "last_seen.desc"},
+            examples=["container_name.desc", "last_seen.desc"],
         ),
     ) -> list[dict[str, Any]] | dict[str, Any]:
         """Search for Kubernetes containers in your CrowdStrike container inventory.
@@ -100,18 +100,18 @@ class _CloudContainersMixin(_CloudBase):
             search_params={"filter": filter, "limit": limit, "offset": offset, "sort": sort},
             error_message="Failed to search Kubernetes containers",
         )
-        if self._is_error(results):
+        if isinstance(results, dict):
             return [results]
-        return self._build_pagination_envelope(results or [], pagination, filter)
+        return self._build_pagination_envelope(results, pagination, filter)
 
     def count_kubernetes_containers(
         self,
         filter: str | None = Field(
             default=None,
             description="FQL filter expression. See `falcon://cloud/kubernetes-containers/fql-guide` for syntax.",
-            examples={"cloud:'Azure'", "container_name:'service'"},
+            examples=["cloud:'Azure'", "container_name:'service'"],
         ),
-    ) -> int:
+    ) -> int | dict[str, Any]:
         """Count Kubernetes containers matching filter criteria.
 
         Use this for aggregate counts without returning full container details. Consult
@@ -127,16 +127,18 @@ class _CloudContainersMixin(_CloudBase):
             error_message="Failed to count Kubernetes containers",
             default_result=0,
         )
+        if isinstance(result, dict):
+            return result
         if isinstance(result, list) and result and isinstance(result[0], dict):
             return result[0].get("count") or 0
-        return result
+        return 0
 
     def search_images_vulnerabilities(
         self,
         filter: str | None = Field(
             default=None,
             description="FQL filter expression. See `falcon://cloud/images-vulnerabilities/fql-guide` for syntax.",
-            examples={"cve_id:*'*2025*'", "cvss_score:>5"},
+            examples=["cve_id:*'*2025*'", "cvss_score:>5"],
         ),
         limit: int = Field(
             default=10,
@@ -165,7 +167,7 @@ class _CloudContainersMixin(_CloudBase):
 
                 Examples: 'cvss_score.desc', 'cps_current_rating.asc'
             """).strip(),
-            examples={"cvss_score.desc", "cps_current_rating.asc"},
+            examples=["cvss_score.desc", "cps_current_rating.asc"],
         ),
     ) -> list[dict[str, Any]] | dict[str, Any]:
         """Search for container image vulnerabilities in CrowdStrike Image Assessments.
@@ -181,6 +183,6 @@ class _CloudContainersMixin(_CloudBase):
             search_params={"filter": filter, "limit": limit, "offset": offset, "sort": sort},
             error_message="Failed to perform operation",
         )
-        if self._is_error(result):
+        if isinstance(result, dict):
             return [result]
         return self._build_pagination_envelope(result, pagination, filter)

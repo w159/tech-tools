@@ -15,11 +15,9 @@ import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import atlas_dash_work as work  # noqa: E402
-import atlas_herdr  # noqa: E402
 import atlas_launch  # noqa: E402
 import atlas_mux  # noqa: E402
 import atlas_todo  # noqa: E402
-from test_atlas_herdr import FakeHerdr, PaneHandler  # noqa: E402
 
 
 def ok(out=""):
@@ -27,7 +25,7 @@ def ok(out=""):
 
 
 class LaunchArgvTest(unittest.TestCase):
-    """The explicit tmux fallback (ATLAS_COLONY_TRANSPORT=tmux): the pre-herdr behaviour, unchanged."""
+    """tmux launch (ATLAS_COLONY_TRANSPORT=tmux)."""
 
     def setUp(self):
         self.root = tempfile.mkdtemp()
@@ -188,183 +186,25 @@ class LaunchArgvTest(unittest.TestCase):
         self.assertIn("--cwd", argv)
         self.assertEqual(kw["env"]["ATLAS_MUX"], "tmux")
 
-    def test_default_transport_is_tmux_when_installed_and_herdr_stays_opt_in(self):
-        # 12.5.0 contract (docs/architecture/atlas-colony.md): tmux whenever installed, else claude-bg;
-        # herdr only when forced, even with its server up.
-        with mock.patch.object(atlas_herdr, "_server_up", lambda: True):
-            os.environ.pop("ATLAS_COLONY_TRANSPORT", None)
-            with mock.patch.object(atlas_mux.shutil, "which", return_value="/usr/bin/tmux"):
-                self.assertEqual(atlas_mux.transport(), "tmux")
-            with mock.patch.object(atlas_mux.shutil, "which", return_value=None):
-                self.assertEqual(atlas_mux.transport(), "claude-bg")
-            with mock.patch.dict(os.environ, {"ATLAS_COLONY_TRANSPORT": "herdr"}):
-                self.assertEqual(atlas_mux.transport(), "herdr")
-            with mock.patch.dict(os.environ, {"ATLAS_COLONY_TRANSPORT": "tmux"}):
-                self.assertEqual(atlas_mux.transport(), "tmux")
+    def test_default_transport_is_tmux_when_installed(self):
+        # docs/architecture/atlas-colony.md: tmux whenever installed, else claude-bg.
+        os.environ.pop("ATLAS_COLONY_TRANSPORT", None)
+        with mock.patch.object(atlas_mux.shutil, "which", return_value="/usr/bin/tmux"):
+            self.assertEqual(atlas_mux.transport(), "tmux")
+        with mock.patch.object(atlas_mux.shutil, "which", return_value=None):
+            self.assertEqual(atlas_mux.transport(), "claude-bg")
+        with mock.patch.dict(os.environ, {"ATLAS_COLONY_TRANSPORT": "tmux"}):
+            self.assertEqual(atlas_mux.transport(), "tmux")
 
-    def test_herdr_down_and_tmux_absent_is_a_clear_failure_with_no_spawn(self):
-        spawn = mock.Mock()
+    def test_tmux_absent_is_a_clear_failure_with_no_spawn(self):
         with (
             mock.patch.dict(os.environ, {"TMUX": "/stale/sock,1,0", "TMUX_PANE": "%9"}),
-            mock.patch.object(atlas_herdr, "_server_up", lambda: False),
-            mock.patch.object(atlas_herdr, "_spawn", spawn),
             mock.patch("shutil.which", return_value=None),
         ):
             os.environ.pop("ATLAS_COLONY_TRANSPORT", None)
             res = atlas_launch.launch(self.root, "w", "do it")
         self.assertFalse(res["ok"], res)
         self.assertIn("tmux not found", res["reason"])
-        spawn.assert_not_called()
-
-
-class _NoTmux:
-    """A tmux stand-in that fails the test if anything on the default path calls it."""
-
-    def __init__(self, tc):
-        self.tc = tc
-
-    def __call__(self, *a, **k):
-        self.tc.fail(f"tmux was invoked on the herdr path: {a}")
-
-
-class HerdrLaunchTest(unittest.TestCase):
-    """Forced herdr transport: panes are created over the herdr socket; tmux is never called."""
-
-    def setUp(self):
-        atlas_herdr._status_cache = None  # a status cached by an earlier module must not mask this fake server
-        self.root = tempfile.mkdtemp()
-        self.handler = PaneHandler()
-        self.fake = FakeHerdr(self.handler)
-        self.addCleanup(self.fake.close)
-        # ATLAS_SEAT_BACKEND=herdr: unforced, the seat facade probes for an OpenRig binary/node and a live herdr
-        # server (ps + a 2s status cache), so these tests flipped between pass and fail by host and timing.
-        env = {
-            "HERDR_SOCKET_PATH": self.fake.path,
-            "ATLAS_DB": "/lead/db.sqlite",
-            "ATLAS_SEAT_BACKEND": "herdr",
-        }
-        p = mock.patch.dict(os.environ, env)
-        p.start()
-        self.addCleanup(p.stop)
-        os.environ["ATLAS_COLONY_TRANSPORT"] = "herdr"  # herdr is opt-in since 12.5.0
-        for patcher in (
-            mock.patch.object(atlas_mux, "_tmux", _NoTmux(self)),
-            mock.patch("subprocess.run", self._no_tmux_run(subprocess.run)),
-            mock.patch.object(atlas_launch, "_binary", return_value="/b/omp"),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    def _no_tmux_run(self, real):
-        def run(argv, *a, **k):
-            if argv and Path(str(argv[0])).name == "tmux":
-                self.fail(f"tmux was invoked on the herdr path: {argv}")
-            return real(argv, *a, **k)
-
-        return run
-
-    def sent(self):
-        return [p for m, p in self.fake.calls if m == "pane.send_input"]
-
-    def test_interactive_launch_creates_a_pane_whose_command_carries_the_pins(self):
-        res = atlas_launch.launch(self.root, "my worker", "do it", run="work")
-        self.assertTrue(res["ok"], res)
-        self.assertEqual(
-            set(res),
-            {
-                "ok",
-                "session",
-                "window",
-                "target",
-                "attach",
-                "prompt_file",
-                "started_at",
-                "reason",
-            },
-        )
-        self.assertEqual((res["session"], res["window"]), ("atlas-work", "my_worker"))
-        self.assertTrue(res["target"].startswith("herdr:w"))
-        self.assertTrue(atlas_launch.is_live(res["target"]))
-        words = shlex.split(self.sent()[0]["text"])
-        self.assertEqual(words[:2], ["exec", "env"])
-        self.assertIn("ATLAS_WORKER_NAME=my_worker", words)
-        self.assertIn(f"ATLAS_PROJECT_ROOT={os.path.abspath(self.root)}", words)
-        self.assertIn("ATLAS_DB=/lead/db.sqlite", words)  # FORWARDED_ENV
-        self.assertEqual(
-            words[-3:], ["--cwd", os.path.abspath(self.root), "@" + res["prompt_file"]]
-        )
-        ws = next(p for m, p in self.fake.calls if m == "workspace.create")
-        self.assertEqual((ws["label"], ws["focus"]), ("atlas-work", False))
-        self.assertEqual(ws["env"]["ATLAS_WORKER_NAME"], "my_worker")
-
-    def test_interactive_token_reaches_the_pane_env_not_the_typed_command(self):
-        res = atlas_launch.launch(self.root, "my worker", "do it", run="work")
-        self.assertTrue(res["ok"], res)
-        token = atlas_todo.issue_owner_token(self.root, "my_worker")
-        ws = next(p for m, p in self.fake.calls if m == "workspace.create")
-        self.assertEqual(token, ws["env"]["ATLAS_OWNER_TOKEN"])
-        self.assertNotIn(token, self.sent()[0]["text"])
-        self.assertNotIn("ATLAS_OWNER_TOKEN", self.sent()[0]["text"])
-
-    def test_second_launch_with_same_name_gets_a_unique_suffix(self):
-        a = atlas_launch.launch(self.root, "dup", "p")
-        b = atlas_launch.launch(self.root, "dup", "p")
-        self.assertEqual((a["window"], b["window"]), ("dup", "dup-2"))
-
-    def test_kill_closes_the_pane_and_it_is_no_longer_live(self):
-        res = atlas_launch.launch(self.root, "k", "p")
-        atlas_launch.kill(res["target"])
-        self.assertFalse(atlas_launch.is_live(res["target"]))
-        self.assertIn("/?pane=", atlas_launch.attach_hint(res["target"]))
-
-    def test_herdr_error_is_a_failed_result(self):
-        os.environ["HERDR_SOCKET_PATH"] = "/nonexistent/h.sock"
-        with (
-            mock.patch.object(atlas_mux, "transport", lambda: "herdr"),
-            mock.patch.object(atlas_mux, "_seats_up", return_value=True),  # daemon "up": the pane call itself fails
-        ):
-            res = atlas_launch.launch(self.root, "x", "p")
-        self.assertFalse(res["ok"])
-        self.assertIn("socket_missing", res["reason"])
-
-    def test_headless_spawn_uses_herdr_and_posts_notes_through_mux(self):
-        """mux spawn on the default transport: a pane whose command is the run-worker invocation."""
-        env = dict(os.environ, ATLAS_MUX="tmux", ATLAS_PROJECT_ROOT=self.root)
-        prompt = os.path.join(self.root, "p.txt")
-        Path(prompt).write_text("hi")
-        env["ATLAS_MUX_OMP_CONFIG"] = os.path.join(self.root, "no-config.yml")
-        out = subprocess.run(
-            [
-                sys.executable,
-                str(Path(atlas_mux.__file__)),
-                "spawn",
-                "--run",
-                "work",
-                "--name",
-                "hw",
-                "--harness",
-                "omp",
-                "--agent",
-                "implementer",
-                "--prompt-file",
-                prompt,
-                "--root",
-                self.root,
-                "--model",
-                "x/y",
-                "--thinking",
-                "low",
-            ],
-            capture_output=True,
-            text=True,
-            env=env,
-        )
-        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        words = shlex.split(self.sent()[0]["text"])
-        self.assertIn("ATLAS_WORKER_NAME=hw", words)
-        self.assertIn(f"ATLAS_PROJECT_ROOT={self.root}", words)
-        self.assertIn("run-worker", words)
-        self.assertEqual(words[words.index("--name") + 1], "hw")
 
 
 class TodoLifecycleTest(unittest.TestCase):
@@ -558,20 +398,6 @@ class StartOpTest(unittest.TestCase):
         status, _ = self.post({"op": "restore", "id": self.item["id"]})
         self.assertEqual(status, 200)
         self.assertEqual(len(work.todos_state(self.root)["phases"]), 1)
-
-
-# These tests drive the herdr backend through the atlas_seats facade (their fakes patch atlas_herdr).
-_SEAT_ENV = __import__("unittest.mock").mock.patch.dict(
-    __import__("os").environ, {"ATLAS_SEAT_BACKEND": "herdr"}
-)
-
-
-def setUpModule():
-    _SEAT_ENV.start()
-
-
-def tearDownModule():
-    _SEAT_ENV.stop()
 
 
 if __name__ == "__main__":

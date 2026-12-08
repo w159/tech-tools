@@ -14,7 +14,7 @@ import _test_isolation  # noqa: F401,E402
 
 import dispatch_tripwire  # noqa: E402
 import omp_runstate  # noqa: E402
-import prompt_optimizer  # noqa: E402
+import prompt_optimizer_core as prompt_optimizer  # noqa: E402
 import test_worker_inbox as twi  # noqa: E402
 
 PROMPT = "refactor the db module in src/app.py and fix the failing tests"

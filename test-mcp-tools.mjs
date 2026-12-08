@@ -88,7 +88,7 @@ const CONNECTORS = {
   },
   cipp: {
     floor: 43,
-    nocreds: { status: 'cipp_status', bare: ['cipp_status'], needs: ['CIPP_BASE_URL', 'CIPP_API_KEY'] },
+    nocreds: { status: 'cipp_status', bare: ['cipp_status'], needs: ['CIPP_MCP_URL', 'CIPP_BASE_URL', 'CIPP_API_KEY'] },
   },
   connectwise: {
     floor: 52,

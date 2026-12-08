@@ -159,7 +159,9 @@ class StatsTests(unittest.TestCase):
 
     def test_percentile(self):
         self.assertEqual(hb.percentile([1, 2, 3, 4, 5], 50), 3)
-        self.assertAlmostEqual(hb.percentile(list(range(1, 11)), 90), 9.1)
+        p90 = hb.percentile(list(range(1, 11)), 90)
+        assert p90 is not None
+        self.assertAlmostEqual(p90, 9.1)
         self.assertIsNone(hb.percentile([], 50))
         self.assertEqual(hb.percentile([7], 90), 7)
 
@@ -330,7 +332,7 @@ class ClaudeParsingTests(unittest.TestCase):
             "model": "claude-sonnet-5-5",
             "plugins": [{"name": "atlas", "path": "/x/cache/atlas"}],
         }
-        self.assertIn("plain arm loaded", hb.assert_arm_init("plain", leak))
+        self.assertIn("plain arm loaded", hb.assert_arm_init("plain", leak) or "")
         atlas_ok = {
             "model": "claude-sonnet-5-5",
             "plugins": [
@@ -339,9 +341,9 @@ class ClaudeParsingTests(unittest.TestCase):
             ],
         }
         self.assertIsNone(hb.assert_arm_init("atlas", atlas_ok))
-        self.assertIn("atlas arm", hb.assert_arm_init("atlas", plain_ok))
+        self.assertIn("atlas arm", hb.assert_arm_init("atlas", plain_ok) or "")
         wrong_model = dict(plain_ok, model="claude-opus-9")
-        self.assertIn("model", hb.assert_arm_init("plain", wrong_model))
+        self.assertIn("model", hb.assert_arm_init("plain", wrong_model) or "")
 
 
 class CommandTests(unittest.TestCase):

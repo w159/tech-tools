@@ -115,7 +115,7 @@ def _offsets(source: str) -> list[int]:
     return starts
 
 
-def _span(node: ast.AST, starts: list[int], source: str) -> tuple[int, int]:
+def _span(node: ast.stmt | ast.expr, starts: list[int], source: str) -> tuple[int, int]:
     # col_offset is in UTF-8 bytes; convert per line so non-ASCII lines splice correctly
     def at(line, col):
         line_text = source[starts[line - 1]:starts[line]] if line < len(starts) else source[starts[line - 1]:]
@@ -327,7 +327,7 @@ def run_tests(root: Path, tests: list[str], timeout: float,
                 pass
             proc.wait()
             return "timeout", time.monotonic() - t0
-        if sink is not None and rc != 0:
+        if tail is not None and sink is not None and rc != 0:
             sink.seek(0)
             tail.extend(sink.read().decode("utf-8", "replace").splitlines()[-20:])
         return ("pass" if rc == 0 else "fail"), time.monotonic() - t0
@@ -454,7 +454,7 @@ def mutate_target(pool: Pool, root: Path, rel: str, tests: list[str], k: int, se
 
 
 SKIP_DIRS = {"node_modules", "__pycache__", ".git", "mutants", "dist", "build", ".venv", "vendor"}
-VENDORED = ("colony/herdr-web-ui/",)
+VENDORED = ()
 
 
 def _is_test(rel: str) -> bool:
@@ -538,7 +538,7 @@ def auto_plan(root: Path, max_tests: int = 2) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     ap.add_argument("--root", required=True, help="tree the targets and tests are relative to")
     ap.add_argument("--context", help="ancestor of --root to mirror (siblings symlinked) so tests can read files above --root")
     ap.add_argument("--target", help="file to mutate, relative to --root")

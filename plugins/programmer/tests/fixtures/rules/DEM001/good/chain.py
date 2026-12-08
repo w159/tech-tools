@@ -11,6 +11,9 @@ def parse(text):
 
 
 class Report:
+    def __init__(self, account):
+        self.account = account
+
     def owner(self):
         return self.account.owner.name
 

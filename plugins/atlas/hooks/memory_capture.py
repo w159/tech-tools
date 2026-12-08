@@ -33,6 +33,7 @@ CAPTURE_WINDOW_SECONDS = 900  # blast-radius cap: at most once per 15 minutes
 SEEN_MAX_LINES = 500  # cap the seen-hash file so it cannot grow unbounded
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+import atlas_env  # noqa: E402
 import atlas_faults  # noqa: E402
 import atlas_paths  # noqa: E402
 import atlas_hook_guard  # noqa: E402
@@ -100,7 +101,9 @@ class _Fact(str):
     defeat a naive string-hash dedupe across subagents running in different
     working directories."""
 
-    def __new__(cls, text, dedupe_key):
+    dedupe_key: str
+
+    def __new__(cls, text, dedupe_key: str):
         obj = str.__new__(cls, text)
         obj.dedupe_key = dedupe_key
         return obj
@@ -369,7 +372,7 @@ def _record_drop(session_id, kind, result):
 
 
 def main():
-    if os.environ.get("ATLAS_MEMORY_CAPTURE", "on").lower() == "off":
+    if atlas_env.knob_off("ATLAS_MEMORY_CAPTURE"):
         sys.exit(0)
 
     payload = atlas_hook_guard.read_payload()

@@ -348,7 +348,7 @@ test("sourceLine and parseOpen keep their human-name contract", async () => {
 
 test("a pane-less lead seat shows the server attach_hint, and a click on the card body enlarges it", async () => {
   reset();
-  const HINT = "start claude inside tmux or herdr to stream this seat";
+  const HINT = "start claude inside tmux to stream this seat";
   const data = { ...SEATS, spaces: [{ id: "run1", name: "run1", kind: "colony", seats: [seat("lead@run1", { state: "working", target: null, pane: null, attach_hint: HINT }), seat("shell@run1", { kind: "shell", runtime: "shell", target: null })] }] };
   const sets = [];
   const ctx = mk(data, { space: "run1" });

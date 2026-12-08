@@ -4,7 +4,7 @@
 Reads docs/standards/design-system.md (frontmatter: applies_to, tokens, icon_library,
 allow_raw_values_in), parses the listed token files, scans the UI source and reports
 FAIL/WARN with file:line:
-  FAIL  raw color literal (hex/rgb/hsl) that equals no token value
+  FAIL  raw color literal (hex/rgb/hsl/hwb/lab/lch/oklab/oklch/color()) that equals no token value
   FAIL  import from an icon library other than `icon_library`
   WARN  px/rem spacing or radius literal off the token scale (only when the tokens define that scale)
   WARN  unsupported token format, no tokens listed, icon_library unset
@@ -26,7 +26,7 @@ SKIP_DIRS = {"node_modules", ".git", ".atlas", "dist", "build", ".next", ".venv"
 MAX_BYTES = 1_000_000
 
 HEX = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b")
-FUNC = re.compile(r"\b(?:rgba?|hsla?)\(\s*[^)]*\)", re.I)
+FUNC = re.compile(r"\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(\s*[^)]*\)", re.I)
 DIM = re.compile(r"(?<![\w.#-])(\d*\.?\d+)(px|rem)\b")
 SPACING_PROP = re.compile(r"\b(?:padding|margin|gap|row-gap|column-gap|inset)[\w-]*\s*[:=]")
 RADIUS_PROP = re.compile(r"\b(?:border-)?(?:[a-z]+-)*radius\s*[:=]|\brounded\b", re.I)
@@ -250,7 +250,7 @@ def gate(root):
         return 0
     rnd = int(state.get("round", 0)) + 1
     mx = int(state.get("max_rounds", 5))
-    if rnd >= mx:
+    if rnd > mx:
         os.remove(path)
         msg = "atlas-taste: gate gave up: %d FAILs open after %d rounds. Tell the user which remain.\n%s" % (len(fails), mx, render(fails))
         print(json.dumps({"systemMessage": msg}))

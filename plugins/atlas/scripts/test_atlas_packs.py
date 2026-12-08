@@ -298,7 +298,7 @@ class RuleShape(unittest.TestCase):
             good = Path(tmp) / "good.md"
             good.write_text(RULE, encoding="utf-8")
             meta = atlas_packs.rule_frontmatter(str(good))
-            self.assertIsNotNone(meta)
+            assert meta is not None
             self.assertEqual(meta["title"], RULE.splitlines()[1].split("title: ")[1])
             self.assertEqual(len(meta["applies_when"]), 2)
             self.assertIsNone(atlas_packs.rule_frontmatter(str(Path(tmp) / "missing.md")))

@@ -134,12 +134,12 @@ def _emit_worker_inbox() -> str:
 
 
 def _emit_session_boot() -> str:
-    import session_boot
+    import session_boot_core as session_boot
 
     tmp = tempfile.mkdtemp()
-    env = dict(os.environ, ATLAS_DB=os.path.join(tmp, "atlas.db"), ATLAS_DASHBOARD="off", ATLAS_COLONY="off")
+    env = dict(os.environ, ATLAS_DB=os.path.join(tmp, "atlas.db"), ATLAS_DASHBOARD="off")
     stdout = io.StringIO()
-    fakes = {"atlas_curator": mock.MagicMock(), "atlas_memory": mock.MagicMock()}
+    fakes = {"atlas_memory": mock.MagicMock()}
     fakes["atlas_memory"].load_snapshot.return_value = {}
     with (
         mock.patch.dict(sys.modules, fakes),
@@ -288,7 +288,7 @@ class CompletionGateQuotesNoOutsideTextTest(unittest.TestCase):
 
 def _emit_session_boot_memory() -> str:
     """Boot with the REAL atlas_memory and a project MEMORY.md holding the payload."""
-    import session_boot
+    import session_boot_core as session_boot
 
     tmp = tempfile.mkdtemp()
     proj = os.path.join(tmp, "proj")
@@ -299,11 +299,9 @@ def _emit_session_boot_memory() -> str:
         "ATLAS_HOME": os.path.join(tmp, "home"),
         "ATLAS_DB": os.path.join(tmp, "atlas.db"),
         "ATLAS_DASHBOARD": "off",
-        "ATLAS_COLONY": "off",
     }
     stdout = io.StringIO()
     with (
-        mock.patch.dict(sys.modules, {"atlas_curator": mock.MagicMock()}),
         mock.patch.object(session_boot, "resume_block", return_value=None),
         mock.patch.object(session_boot, "detect_dep", return_value=False),
         mock.patch.object(session_boot, "has_cmd", return_value=False),

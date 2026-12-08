@@ -34,10 +34,12 @@ import argparse
 import ast
 import fcntl
 import fnmatch
+import hmac
 import importlib.util
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -47,6 +49,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 NICK_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_\-\[\]\\`^{}|]{0,63}$")
 MAX_TEXT = 4000
@@ -94,6 +97,44 @@ def init_bus(d, channel: str, nicks: list, lead: str = "lead") -> Path:
     return p
 
 
+LOCK_WAIT_S = 5.0  # how long post() retries a busy log lock before raising
+
+
+def _lock_nb(fh, wait: float = LOCK_WAIT_S) -> None:
+    """Take the exclusive lock without blocking forever: retry LOCK_NB until `wait` seconds, then raise TimeoutError."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"atlas_irc: log lock busy after {wait}s")
+            time.sleep(0.02)
+
+
+def _last_seq(fd: int, block: int = 65536) -> int:
+    """Seq of the last valid (dict, int seq) record, read from the file tail. Seq only grows down the file,
+    so a torn or non-dict line is skipped and nothing before the last good line is read."""
+    pos = os.fstat(fd).st_size
+    carry = b""
+    while pos > 0:
+        start = max(0, pos - block)
+        buf = os.pread(fd, pos - start, start) + carry
+        lines = buf.split(b"\n")
+        first = 0 if start == 0 else 1  # lines[0] may be partial until the file start
+        for line in reversed(lines[first:]):
+            try:
+                rec = json.loads(line)
+                if isinstance(rec, dict) and int(rec.get("seq") or 0):
+                    return int(rec["seq"])
+            except (ValueError, TypeError):
+                continue
+        carry = lines[0] if first else b""
+        pos = start
+    return 0
+
+
 def post(
     d,
     sender: str,
@@ -110,16 +151,9 @@ def post(
     p = Path(d) / "log.jsonl"
     p.parent.mkdir(parents=True, exist_ok=True)
     with open(p, "a+", encoding="utf-8", errors="replace") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+        _lock_nb(fh)
         try:
-            fh.seek(0)
-            last = 0
-            for line in fh:
-                if line.strip():
-                    try:
-                        last = max(last, int(json.loads(line).get("seq") or 0))
-                    except ValueError:
-                        pass
+            last = _last_seq(fh.fileno())
             rec = {
                 "seq": last + 1,
                 "ts": round(time.time(), 3),
@@ -170,7 +204,7 @@ def _tail_start(fh, after: int, block: int = 65536) -> int:
             idx -= 1  # the newline before it
             try:
                 seq = int(json.loads(line).get("seq") or 0)
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, TypeError):
                 continue
             if seq <= after:
                 return start + line_start
@@ -192,8 +226,11 @@ def history(d, after: int = 0) -> list:
                     rec = json.loads(raw.decode("utf-8"))
                 except ValueError:
                     continue
-                if int(rec.get("seq") or 0) > after:
-                    out.append(rec)
+                try:
+                    if isinstance(rec, dict) and int(rec.get("seq") or 0) > after:
+                        out.append(rec)
+                except (ValueError, TypeError):
+                    continue
     except OSError:
         pass
     return out
@@ -266,9 +303,10 @@ class _Client:
     def __init__(self, sock, addr):
         self.sock = sock
         self.addr = addr
-        self.nick = None
-        self.user = None
+        self.nick: str | None = None
+        self.user: str | None = None
         self.channels = set()
+        self.authed = False
         self.lock = threading.Lock()
 
     def send(self, line: str) -> None:
@@ -295,6 +333,34 @@ def read_port(d: Path, timeout: float = 5.0) -> int | None:
             time.sleep(0.02)
 
 
+TOKEN_FILE = "irc.token"
+
+
+def gateway_token(d) -> str:
+    """The bus's gateway token: `d/irc.token` (0600), created on first use. A client sends it as PASS; the file's
+    permissions keep it to the bus owner, which is what separates a team member from any other local process."""
+    p = Path(d) / TOKEN_FILE
+    try:
+        tok = p.read_text(encoding="utf-8").strip()
+        if tok:
+            return tok
+    except OSError:
+        pass
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tok = secrets.token_hex(32)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(tok)
+    try:
+        os.link(tmp, p)  # atomic publish; loses cleanly to a concurrent creator
+    except FileExistsError:
+        pass
+    finally:
+        os.unlink(tmp)
+    return p.read_text(encoding="utf-8").strip()
+
+
 class Gateway:
     """IRC server bridged to the log: client PRIVMSGs are posted to the log, and every new log
     record is relayed to the joined clients, whoever wrote it (workers write the log directly)."""
@@ -308,6 +374,7 @@ class Gateway:
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.seen = max([int(r["seq"]) for r in history(self.d)] or [0])
+        self.token = gateway_token(self.d)
 
     # -- helpers
     @property
@@ -330,7 +397,7 @@ class Gateway:
     def _names(self, c, chan):
         nicks = sorted(
             set(members(self.d).get("members", []))
-            | {x.nick for x in self.clients if chan in x.channels}
+            | {x.nick for x in self.clients if chan in x.channels and x.nick}
         )
         self._num(c, "353", "=", chan, trail=" ".join(nicks))
         self._num(c, "366", chan, trail="End of /NAMES list.")
@@ -416,7 +483,17 @@ class Gateway:
         cmd, args = parts[0].upper(), parts[1:]
         if trail is not None:
             args.append(trail)
-        if cmd == "NICK" and args:
+        if cmd == "PASS":
+            if args and hmac.compare_digest(args[0].encode(), self.token.encode()):
+                c.authed = True
+            else:
+                self._num(c, "464", trail="Password incorrect")
+                return "quit"
+        elif not c.authed and cmd not in ("PING", "PONG", "CAP", "QUIT"):
+            # a local process without the bus token cannot register or post to a worker inbox
+            self._num(c, "464", trail="Password required (PASS <token from the bus dir's irc.token>)")
+            return "quit"
+        elif cmd == "NICK" and args:
             nick = args[0]
             if not NICK_RE.match(nick):
                 self._num(c, "432", nick, trail="Erroneous nickname")
@@ -439,7 +516,7 @@ class Gateway:
                 self._welcome(c)
         elif cmd == "PING":
             c.send(f":{SERVER_NAME} PONG {SERVER_NAME} :{args[0] if args else ''}")
-        elif cmd in ("PONG", "PASS", "CAP"):
+        elif cmd in ("PONG", "CAP"):
             if cmd == "CAP" and args and args[0].upper() == "LS":
                 c.send(f":{SERVER_NAME} CAP * LS :")
         elif c.nick is None:
@@ -526,11 +603,12 @@ def cmd_say(a) -> int:
     return 0
 
 
-def has_done(d, nick: str) -> bool:
+def has_done(d, nick: str, recs: list | None = None) -> bool:
     """True when `nick` has a kind-done record after its most recent kind-failed (GAVE UP) or kind-unverified
-    (a failing `irc check` / refused `irc done`) record: a DONE stands only until the next failure."""
+    (a failing `irc check` / refused `irc done`) record: a DONE stands only until the next failure.
+    `recs` is an already-read history(d), so a hook reads the log once."""
     done = False
-    for r in history(d):
+    for r in history(d) if recs is None else recs:
         if r.get("from") != nick:
             continue
         if r.get("kind") in ("failed", "unverified"):
@@ -786,20 +864,11 @@ def cmd_leases(a) -> int:
     return 0
 
 
-def done_current(d, nick: str, root=None, owns=None) -> bool:
+def done_current(d, nick: str, root=None, owns=None, recs: list | None = None) -> bool:
     """True when `nick` holds a DONE (has_done) whose recorded digest equals the owned files' digest now: the
     verified DONE still describes the files on disk, so a hook can skip re-running the check (3-5 s on slow
     test files). A DONE without a digest is never current."""
-    if not has_done(d, nick):
-        return False
-    rec = next(
-        (
-            r
-            for r in reversed(history(d))
-            if r.get("from") == nick and r.get("kind") == "done"
-        ),
-        None,
-    )
+    rec = latest_done_record(d, nick, recs)
     if not rec or not rec.get("digest"):
         return False
     root = root or os.environ.get("ATLAS_CREW_ROOT") or os.getcwd()
@@ -807,14 +876,15 @@ def done_current(d, nick: str, root=None, owns=None) -> bool:
     return rec["digest"] == _owned_digest(root, owns)
 
 
-def latest_done_record(d, nick: str):
+def latest_done_record(d, nick: str, recs: list | None = None):
     """The latest kind-done record of `nick` while it still stands (has_done), else None."""
-    if not has_done(d, nick):
+    recs = history(d) if recs is None else recs
+    if not has_done(d, nick, recs):
         return None
     return next(
         (
             r
-            for r in reversed(history(d))
+            for r in reversed(recs)
             if r.get("from") == nick and r.get("kind") == "done"
         ),
         None,
@@ -843,7 +913,7 @@ TAIL_CHARS = 6000
 # A check runs as the leader of its own process group, so a timeout or a stop reaches everything it started:
 # killing only the shell left `pytest` and its children running, and a child holding the output pipe kept a
 # caller blocked for as long as the child lived (a 3 s budget took 49 s). Same session as the caller.
-_CHECK_GROUP = (
+_CHECK_GROUP: dict[str, Any] = (
     {"process_group": 0} if sys.version_info >= (3, 11) else {"preexec_fn": os.setpgrp}
 )
 _LIVE_CHECKS: set = (
@@ -866,7 +936,8 @@ def run_shell(
     stream), decoded as UTF-8 with replacement: a check that prints a latin-1 byte is a verdict, not a crash. On
     timeout the check's whole process group is killed and the code is 124; the output so far is kept, so the
     caller can show where it hung."""
-    proc = subprocess.Popen(
+    # annotated, not subscripted: Popen[bytes](...) fails when a test patches subprocess.Popen with a function
+    proc: subprocess.Popen[bytes] = subprocess.Popen(  # pyright: ignore[reportAssignmentType]
         cmd,
         shell=True,
         cwd=cwd,
@@ -927,7 +998,7 @@ def stop_checks_on_signal() -> None:
             os.kill(os.getpid(), signum)
             return None
 
-        handler._atlas_stops_checks = True
+        setattr(handler, "_atlas_stops_checks", True)
         try:
             signal.signal(sig, handler)
         except (ValueError, OSError):
@@ -1051,7 +1122,8 @@ def restore_docstrings(stub_src: str, work_src: str):
     if not edits:
         return work_src, 0
     for start, text, sindent in sorted(edits, reverse=True):
-        indent = re.match(r"[ \t]*", lines[start - 1]).group(0)
+        m = re.match(r"[ \t]*", lines[start - 1])
+        indent = m.group(0) if m else ""
         new = [ln + "\n" for ln in _doc_literal(text, indent, sindent)]
         lines[start - 1 : start - 1] = new
     out = "".join(lines)
@@ -1104,7 +1176,7 @@ def _revert_restored(changed, root=None) -> None:
 
 def _check_with_docstrings(
     d, nick: str, quiet: bool = False, capture: list | None = None
-) -> int:
+) -> int | None:
     """One unit check per pass (a second run cost the store worker's DONE hop 3.3-4.8 s on the critical chain):
     restore the stub docstrings first, run the check once. Pass keeps them; fail puts the pre-restore bytes
     back, and the printed failure is from the run with the docstrings. Returns the check's code (None: no
@@ -1196,7 +1268,7 @@ def _announce_done(d, nick: str, text: str, peer_digests: dict | None = None) ->
     ):
         print(f"already announced DONE for {nick}")
         return
-    extra = {
+    extra: dict = {
         "digest": digest,
         "test_digest": test_inputs_digest(
             root, os.environ.get("ATLAS_CREW_UNIT_CHECK") or ""
@@ -1596,9 +1668,9 @@ def cmd_need(a) -> int:
         return 2
     ok_re = r"DONE\b" if a.done else r"(READY|DONE)\b"
     deadline = time.time() + a.timeout
-    ready, seen = {}, 0
+    ready, failed, seen = {}, set(), 0
     while True:
-        gave_up = []
+        # each peer is resolved by its latest event: a DONE after a GAVE UP clears the failure
         for r in history(d, seen):
             seen = max(seen, int(r["seq"]))
             who, text = r.get("from"), r.get("text", "")
@@ -1607,9 +1679,12 @@ def cmd_need(a) -> int:
             if r.get("kind") == "unverified":
                 ready.pop(who, None)
             elif r.get("kind") == "failed" or re.match(r"GAVE UP\b", text):
-                gave_up.append(who)
+                ready.pop(who, None)
+                failed.add(who)
             elif r.get("kind") == "done" or re.match(ok_re, text):
                 ready[who] = text
+                failed.discard(who)
+        gave_up = [p for p in peers if p in failed]
         if gave_up:
             print(f"peer gave up: {', '.join(dict.fromkeys(gave_up))}")
             return 4

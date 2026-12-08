@@ -109,7 +109,7 @@ describe('workers and their states', () => {
   test('a parked worker keeps its row as queued, with a dash for its time', () => {
     const rows = team([w('parked-impl', 'queued', { secs: undefined, detail: 'waits on a' })]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatch(/^▸ ○ parked-impl +implementer +waits on a +-$/);
+    expect(rows[0]).toMatch(/^▸ ○ parked-impl +(?:● +)?implementer +waits on a +-$/);
   });
   test('one row per worker however tall the pane is', () => {
     const ws = [w('a', 'running'), w('b', 'done'), w('c', 'failed')];
@@ -253,13 +253,13 @@ describe('row geometry and glyph vocabulary, on every tab', () => {
     }
     expect(body(live('route', 62)).join('\n')).toMatch(/PLAN +\d+ of \d+ +[▰▱]+/);
   });
-  test('the phase mark wears the accent while working, and the stepper dots wear ok / accent / dim', () => {
+  test('the phase mark wears the accent while working, and the stepper dots wear accent / accent / dim, the phase category colour', () => {
     const lines = bodyLines(live('route', 62, { entered: ['plan'], phase: 'research' }));
     const head = lines.find((l) => lineText(l).startsWith(' PHASE'))!;
     expect(head.runs.find((x) => /[◐◓◑◒]/.test(x.t))?.tone).toBe('accent');
     const dots = lines.find((l) => /^ [●◉○]/.test(lineText(l)))!;
-    expect(dots.runs.find((x) => x.t === '●')?.tone).toBe('ok');
-    expect(dots.runs.find((x) => x.t === '◉')?.tone).toBe('accent');
+    expect(dots.runs.find((x) => x.t === '●')?.tone).toBe('cat_phase');
+    expect(dots.runs.find((x) => x.t === '◉')?.tone).toBe('cat_phase');
     expect(dots.runs.find((x) => x.t === '○')?.tone).toBe('dim');
   });
   test('the stepper holds all six contract phases whole', () => {

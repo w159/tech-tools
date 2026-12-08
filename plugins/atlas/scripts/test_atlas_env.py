@@ -28,6 +28,30 @@ def _home(env_block=None, raw=None):
     return d
 
 
+class KnobOff(unittest.TestCase):
+    """Same table as the knobOff describe block in omp/knobs.test.ts: both languages must agree."""
+
+    def test_off_values_turn_the_switch_off(self):
+        for v in ("off", "OFF", " off ", "0", "false", "no", "disabled", "Disabled"):
+            self.assertTrue(atlas_env.knob_off("ATLAS_X", {"ATLAS_X": v}), repr(v))
+
+    def test_unset_or_other_values_leave_it_on(self):
+        self.assertFalse(atlas_env.knob_off("ATLAS_X", {}))
+        for v in ("", "on", "1", "true", "yes", "force"):
+            self.assertFalse(atlas_env.knob_off("ATLAS_X", {"ATLAS_X": v}), repr(v))
+
+    def test_reads_os_environ_by_default(self):
+        old = os.environ.get("ATLAS_KNOB_OFF_TEST")
+        os.environ["ATLAS_KNOB_OFF_TEST"] = "OFF"
+        try:
+            self.assertTrue(atlas_env.knob_off("ATLAS_KNOB_OFF_TEST"))
+        finally:
+            if old is None:
+                os.environ.pop("ATLAS_KNOB_OFF_TEST")
+            else:
+                os.environ["ATLAS_KNOB_OFF_TEST"] = old
+
+
 class ApplyStoreEnv(unittest.TestCase):
     def test_store_value_overrides_inherited(self):
         env = {"ATLAS_HOME": _home({"ATLAS_X": "off"}), "ATLAS_X": "on", "CLAUDE_CONFIG_DIR": tempfile.mkdtemp()}
@@ -72,7 +96,10 @@ class ApplyStoreEnv(unittest.TestCase):
             env = {}
             atlas_env.apply_store_env(env)
         finally:
-            os.environ["HOME"] = old
+            if old is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old
         self.assertEqual(env.get("ATLAS_H"), "z")
 
 

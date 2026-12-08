@@ -1,4 +1,6 @@
-import sprocket_native  # noqa
+import pytest
+
+sprocket_native = pytest.importorskip('sprocket_native')
 from sprocket_rotate import sprocket_rotate
 
 

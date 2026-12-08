@@ -1,0 +1,4 @@
+cd plugins/atlas && bun test omp
+886 pass
+0 fail
+Ran 886 tests across 57 files.

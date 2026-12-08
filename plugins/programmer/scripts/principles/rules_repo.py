@@ -208,7 +208,7 @@ def _module_level_imports(mod: Module):
         yield node
 
 
-def _resolve(mod_name: str, is_pkg: bool, node: ast.AST, known: set[str]) -> list[str]:
+def _resolve(mod_name: str, is_pkg: bool, node: ast.Import | ast.ImportFrom, known: set[str]) -> list[str]:
     targets = []
     if isinstance(node, ast.Import):
         for a in node.names:

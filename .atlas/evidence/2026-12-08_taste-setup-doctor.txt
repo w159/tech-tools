@@ -1,0 +1,5 @@
+# 2026-12-08 taste/setup/doctor audit evidence
+## claude -p hook probe
+skill=[] plugin=[/tmp/claude-501/s/866874857142/scratchpad/hookprobe/plug]
+## suites
+9 failed, 615 passed, 3 skipped, 228 subtests passed in 37.82s

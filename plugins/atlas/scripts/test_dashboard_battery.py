@@ -13,7 +13,8 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "hooks"))
 
 import atlas_control  # noqa: E402
-import session_boot  # noqa: E402
+import session_boot  # noqa: E402,F401  (applies store env; aliases session_boot_core in sys.modules)
+import session_boot_core  # noqa: E402
 
 JS = HERE / "dashboard_ui" / "js"
 
@@ -37,7 +38,7 @@ class AutostartDefault(unittest.TestCase):
             mock.patch.dict(os.environ, env, clear=True),
             mock.patch("subprocess.run") as run,
         ):
-            self.assertIsNone(session_boot.ensure_dashboard())
+            self.assertIsNone(session_boot_core.ensure_dashboard())
         run.assert_not_called()
 
     def test_hook_default_matches_knob_default(self):

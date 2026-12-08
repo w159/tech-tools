@@ -1,0 +1,113 @@
+{
+ "version": 1,
+ "lessons": [
+  {
+   "id": "62c7175522a3",
+   "test": "contract:a",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-07T08:15:11Z",
+   "shown": 10,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 4,
+   "sessions": [
+    "e25c798824",
+    "2ce285412b"
+   ],
+   "status": "graduated",
+   "text": "When you ship code, end with a green test run in this prompt; the gate re-runs it as the proof.",
+   "last_seen": "2026-12-08T13:27:23Z"
+  },
+  {
+   "id": "16c3c303cb3e",
+   "test": "contract:b",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-07T08:15:11Z",
+   "shown": 10,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 4,
+   "sessions": [
+    "e25c798824",
+    "2ce285412b"
+   ],
+   "status": "graduated",
+   "text": "Shipped code needs a verified finding: a green test run in this prompt or atlas_finding.py --status verified.",
+   "last_seen": "2026-12-08T13:27:23Z"
+  },
+  {
+   "id": "e5092ec0b35e",
+   "test": "contract:n",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-07T09:41:43Z",
+   "shown": 4,
+   "wins": 1,
+   "losses": 0,
+   "blocks": 4,
+   "sessions": [
+    "e25c798824"
+   ],
+   "status": "proven",
+   "text": "Open every reply, short ones too, with **ATLAS** | <glyph> <phase> | <state>.",
+   "last_seen": "2026-12-07T13:25:01Z",
+   "repeats": 3
+  },
+  {
+   "id": "ee9ffc52f496",
+   "test": "contract:g",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-07T12:34:20Z",
+   "shown": 5,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 3,
+   "sessions": [
+    "e25c798824",
+    "2ce285412b"
+   ],
+   "status": "graduated",
+   "text": "Pair every implementer dispatch with a green test run or an atlas:verifier dispatch before you stop.",
+   "last_seen": "2026-12-08T13:27:23Z"
+  },
+  {
+   "id": "e3f799072c66",
+   "test": "contract:i",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-07T12:34:20Z",
+   "shown": 5,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 3,
+   "sessions": [
+    "e25c798824",
+    "2ce285412b"
+   ],
+   "status": "graduated",
+   "text": "Before you stop, complete or drop every open todo; a todo left open blocks the stop.",
+   "last_seen": "2026-12-08T13:27:23Z"
+  },
+  {
+   "id": "dd2ecdc42600",
+   "test": "contract:w",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-07T13:19:52Z",
+   "shown": 5,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 4,
+   "sessions": [
+    "e25c798824",
+    "2ce285412b"
+   ],
+   "status": "graduated",
+   "text": "When you leave a tmux team running, start a Monitor on atlas_mux.py wait before you stop.",
+   "last_seen": "2026-12-08T13:40:56Z"
+  }
+ ]
+}

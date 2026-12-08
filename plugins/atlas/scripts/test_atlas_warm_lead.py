@@ -14,6 +14,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 
 import _test_isolation  # noqa: F401
 import atlas_warm_lead as wl
@@ -66,6 +67,7 @@ class WarmLeadTests(unittest.TestCase):
             cmd += ["--", sys.executable, str(self.fake), *lead]
         e = {**os.environ, **(env or {})}
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, env=e)
+        body: Any
         try:
             body = json.loads(r.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):

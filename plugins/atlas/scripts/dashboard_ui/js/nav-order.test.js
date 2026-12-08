@@ -33,10 +33,10 @@ test("settings above projects; colony above agents lenses; lenses stay together"
   expect(out.find((s) => s.startsWith("configure"))).toBe("configure:settings,projects");
 });
 
-test("F4: terminal is in the nav and saved herd/console/herdr entries survive", () => {
+test("F4: terminal is in the nav and saved herd/console entries survive", () => {
   expect(DEFAULT_NAV).toContain("terminal");
   expect(MOBILE_TABS.map((t) => t[0])).toContain("terminal");
-  for (const alias of ["herd", "console", "herdr"]) expect(normalizeNav([alias])[0]).toBe("terminal");
+  for (const alias of ["herd", "console"]) expect(normalizeNav([alias])[0]).toBe("terminal");
 });
 
 test("F5: console and channel lenses become routes; colony is an Agents alias, not a page", () => {
@@ -47,11 +47,10 @@ test("F5: console and channel lenses become routes; colony is an Agents alias, n
 
 test("terminal keeps its id but shows as Terminal", () => {
   expect(MOBILE_TABS.find((t) => t[0] === "terminal")[1]).toBe("Terminal");
-  expect(normalizeNav(["herdr"])[0]).toBe("terminal");
 });
 
 test("normalizeNav maps each legacy id to its canonical page and ignores non-array input", () => {
-  for (const [old, page] of [["herd", "terminal"], ["work", "agents"], ["irc", "channels"], ["console", "terminal"], ["herdr", "terminal"]]) {
+  for (const [old, page] of [["herd", "terminal"], ["work", "agents"], ["irc", "channels"], ["console", "terminal"]]) {
     expect(normalizeNav([old])[0]).toBe(page);
   }
   for (const bad of ["settings", { 0: "settings" }, null, 5]) expect(normalizeNav(bad)).toEqual(DEFAULT_NAV);

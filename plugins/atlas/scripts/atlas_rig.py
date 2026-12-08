@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenRig seat backend for atlas: same public surface as atlas_herdr.py, driven only by the
+"""OpenRig seat backend for atlas: the seat-backend public surface, driven only by the
 `rig` CLI (--json) plus GET /healthz. One rig per atlas run, one pod `w`, one terminal member per worker.
 
 Every public function returns a dict/list and never raises. All subprocess calls go through `_rig`."""

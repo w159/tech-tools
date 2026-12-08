@@ -552,7 +552,16 @@ export function statusFrame(a: StatusIn): Run[][] {
   // ---- the stack (D, Y2a, Z1): sections, then every spare row down to the pinned footer goes to the RECENT log. A short pane gives up whole sections, never rows of one: HOOKS, RUNS, the gate children, CONTEXT, ACTIVITY in that order; a `+N more ›` chip ends the body when a section went. ----
   type Plan = { chart: number; recent: number; hooks: boolean; runs: boolean; children: boolean; ctx: boolean; activity: boolean };
   const dropped = (o: Plan): string[] => [...(o.activity ? [] : ['activity']), ...(o.ctx || !context.length ? [] : ['context']), ...(o.runs || !runsSec.length ? [] : ['runs']), ...(o.hooks ? [] : ['hooks'])];
-  const sectionsOf = (o: Plan): Run[][][] => [
+  const sectionCache = new Map<string, Run[][][]>(); // each plan is built once: the fit loop probes the same plan again (sizeOf, then the final draw)
+  const sectionsOf = (o: Plan): Run[][][] => {
+    const key = `${o.chart},${o.recent},${+o.hooks}${+o.runs}${+o.children}${+o.ctx}${+o.activity}`;
+    const hit = sectionCache.get(key);
+    if (hit) return hit;
+    const built = buildSections(o);
+    sectionCache.set(key, built);
+    return built;
+  };
+  const buildSections = (o: Plan): Run[][][] => [
     now, ...(o.activity ? [statusActivityRows(kit, h, o.chart)] : []), ...(o.ctx && context.length ? [context] : []), ...(o.runs && runsSec.length ? [runsSec] : []),
     statusGatesRows(kit, h, src, o.children), ...(o.hooks ? [statusHooksRows(kit, h, undefined, hooksRead(a.read))] : []), ...(o.recent > 0 && feed.length ? [statusRecentRows(kit, h, feed, o.recent)] : []),
   ];

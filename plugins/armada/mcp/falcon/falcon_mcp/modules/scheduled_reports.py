@@ -5,7 +5,7 @@ This module provides tools for accessing and managing CrowdStrike Falcon
 scheduled reports and scheduled searches.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from mcp.server import FastMCP
 from mcp.server.fastmcp.resources import TextResource
@@ -256,9 +256,10 @@ class ScheduledReportsModule(BaseModule):
         on the report's configured format. PDF format is not supported.
         """
         prepared_params = prepare_api_parameters({"ids": id})
-        response = self.client.command(
-            "report_executions_download_get",
-            parameters=prepared_params,
+        # FalconPy returns raw bytes for CSV/PDF downloads despite the dict annotation on command().
+        response = cast(
+            "dict[str, Any] | bytes",
+            self.client.command("report_executions_download_get", parameters=prepared_params),
         )
 
         # CSV format: FalconPy returns raw bytes

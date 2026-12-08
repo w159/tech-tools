@@ -316,7 +316,7 @@ def gate(root: Path, live: bool, require_live: bool = False) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent,
                     help="plugin root holding hooks/hooks.json and mod/ (default: this plugin)")
     ap.add_argument("--live", action="store_true", help="also load the module in the real host (`claude plugin test` on a trimmed temp copy, isolated HOME)")

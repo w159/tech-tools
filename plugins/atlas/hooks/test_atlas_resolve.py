@@ -21,6 +21,7 @@ def _fm_effort(role):
     m = re.search(
         r"^effort:\s*(\S+)", (ATLAS / "agents" / f"{role}.md").read_text(), re.M
     )
+    assert m is not None, role
     return m.group(1)
 
 
@@ -138,8 +139,9 @@ class Resolve(unittest.TestCase):
     def test_omp_thinking_parity(self):
         """Every matrix role's omp thinking level follows the tiering mapping (none/low -> off, medium/high -> low)."""
         src = (ATLAS / "omp" / "atlas-agents.ts").read_text()
-        block = re.search(r"ATLAS_THINKING_LEVELS[^{]*\{(.*?)\n\};", src, re.S).group(1)
-        omp = dict(re.findall(r'"?([\w-]+)"?:\s*"(\w+)"', block))
+        block = re.search(r"ATLAS_THINKING_LEVELS[^{]*\{(.*?)\n\};", src, re.S)
+        assert block is not None
+        omp = dict(re.findall(r'"?([\w-]+)"?:\s*"(\w+)"', block.group(1)))
         for cls, levels in MATRIX["classes"].items():
             for cell in levels.values():
                 for t in cell["team"]:
@@ -151,7 +153,7 @@ class Resolve(unittest.TestCase):
 
     def test_tripwire_advisory(self):
         sys.path.insert(0, str(ATLAS / "hooks"))
-        import dispatch_tripwire as dt
+        import dispatch_tripwire_core as dt
 
         note = dt._scope_problem(
             {"prompt": "SCOPE: fix/low", "subagent_type": "atlas:verifier"}

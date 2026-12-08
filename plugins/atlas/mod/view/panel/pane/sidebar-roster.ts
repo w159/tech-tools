@@ -52,7 +52,7 @@ export function mates(s: LiveSnapshot): Mate[] {
   const squad = s.squad.filter((a: SquadAgent) => !isLeadName(a.name) && !isStale(a, s.now));
   const working = squad.filter((a) => a.state === 'running' || a.state === 'spawning').length;
   // Other sessions' leads ("lead-01a118") are never teammates of this one.
-  // A roster entry with role "lead" is a lead whatever its name ("selffix"): herdr.ts leaves it out of the squad, so without this
+  // A roster entry with role "lead" is a lead whatever its name ("selffix"): squad.ts leaves it out of the squad, so without this
   // check it surfaced as an idle "unknown" teammate forever (nothing ever sets ended_at).
   // A roster member that has a squad entry (even a stale one dropped above) is never re-added as an "unknown" teammate.
   const inSquad = new Set(s.squad.map((a) => a.name));

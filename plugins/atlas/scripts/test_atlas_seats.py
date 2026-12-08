@@ -8,7 +8,6 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
-import atlas_herdr  # noqa: E402
 import atlas_rig  # noqa: E402
 import atlas_seats as s  # noqa: E402
 
@@ -24,7 +23,7 @@ class BackendTests(unittest.TestCase):
             os.environ.pop("ATLAS_SEAT_BACKEND", None)
 
     def test_env_override(self):
-        for val, want in (("rig", "rig"), ("herdr", "herdr"), ("off", "none")):
+        for val, want in (("rig", "rig"), ("off", "none")):
             self.env(ATLAS_SEAT_BACKEND=val)
             self.assertEqual(s.backend(), want)
 
@@ -36,47 +35,19 @@ class BackendTests(unittest.TestCase):
         ):
             self.assertEqual(s.backend(), "rig")
 
-    def test_herdr_when_rig_empty_and_herdr_up(self):
-        self.env()
-        up = {"herdr_server": True}
-        with (
-            mock.patch.object(atlas_rig, "_bin", return_value="/x/rig"),
-            mock.patch.object(atlas_herdr, "status", return_value=up),
-        ):
-            with mock.patch.object(atlas_rig, "_rigs", return_value=[]):
-                self.assertEqual(s.backend(), "herdr")
-            s._reset_backend_cache()  # backend() is memoized for 30 s
-            with mock.patch.object(atlas_rig, "_rigs", return_value=["r"]):
-                self.assertEqual(s.backend(), "rig")
-            self.env(ATLAS_SEAT_BACKEND="rig")  # explicit override wins
-            with mock.patch.object(atlas_rig, "_rigs", return_value=[]):
-                self.assertEqual(s.backend(), "rig")
-
-    def test_herdr_when_rig_ps_failed_and_herdr_up(self):
-        self.env()
-        with (
-            mock.patch.object(atlas_rig, "_bin", return_value="/x/rig"),
-            mock.patch.object(atlas_rig, "_rigs", return_value=None),
-            mock.patch.object(
-                atlas_herdr, "status", return_value={"herdr_server": True}
-            ),
-        ):
-            self.assertEqual(s.backend(), "herdr")
-
     def test_backend_memoized_for_30s(self):
         self.env()
         s._reset_backend_cache()
         self.addCleanup(s._reset_backend_cache)
         with (
-            mock.patch.object(atlas_rig, "_bin", return_value="/x/rig"),
-            mock.patch.object(atlas_rig, "_rigs", return_value=["r"]) as rigs,
+            mock.patch.object(atlas_rig, "_bin", return_value="/x/rig") as probe,
         ):
             self.assertEqual(s.backend(), "rig")
             self.assertEqual(s.backend(), "rig")
-            self.assertEqual(rigs.call_count, 1)
+            self.assertEqual(probe.call_count, 1)
             s._reset_backend_cache()
             s.backend()
-            self.assertEqual(rigs.call_count, 2)
+            self.assertEqual(probe.call_count, 2)
 
     def test_off_backend_never_raises(self):
         self.env(ATLAS_SEAT_BACKEND="off")
@@ -93,74 +64,36 @@ class BackendTests(unittest.TestCase):
         self.assertFalse(s.close_run("r")["ok"])
         self.assertEqual(s.capture("p"), {"ok": False, "error": "not_supported"})
 
-    def test_herdr_when_rig_absent(self):
-        self.env()
-        with (
-            mock.patch.object(atlas_rig, "_bin", return_value=None),
-            mock.patch.object(s, "_node_ok", return_value=False),
-            mock.patch.object(atlas_herdr, "status", return_value={"installed": True}),
-        ):
-            self.assertEqual(s.backend(), "herdr")
-
     def test_none_when_nothing(self):
         self.env()
         with (
             mock.patch.object(atlas_rig, "_bin", return_value=None),
             mock.patch.object(s, "_node_ok", return_value=False),
-            mock.patch.object(atlas_herdr, "status", return_value={}),
         ):
             self.assertEqual(s.backend(), "none")
 
-    def test_delegation_targets_chosen_module(self):
+    def test_delegation_targets_rig(self):
         self.env(ATLAS_SEAT_BACKEND="rig")
-        with (
-            mock.patch.object(atlas_rig, "status", return_value={"who": "rig"}),
-            mock.patch.object(atlas_herdr, "status", return_value={"who": "herdr"}),
-        ):
+        with mock.patch.object(atlas_rig, "status", return_value={"who": "rig"}):
             self.assertEqual(s.status()["who"], "rig")
-            os.environ["ATLAS_SEAT_BACKEND"] = "herdr"
-            self.assertEqual(s.status()["who"], "herdr")
 
-    def test_agents_union_rig_and_herdr_deduped(self):
-        self.env()
+    def test_agents_come_from_rig(self):
+        self.env(ATLAS_SEAT_BACKEND="rig")
         rig = {
             "reachable": True,
             "reason": None,
             "workspaces": [{"workspace_id": "r1"}],
-            "agents": [{"pane_id": "a@r1"}, {"pane_id": "dup"}],
+            "agents": [{"pane_id": "a@r1"}, {"pane_id": "dup"}, {"pane_id": "dup"}],
         }
-        hd = {
-            "reachable": True,
-            "reason": None,
-            "workspaces": [{"workspace_id": "w1"}],
-            "agents": [{"pane_id": "dup"}, {"pane_id": "h1"}],
-        }
-        with (
-            mock.patch.object(atlas_rig, "agents", return_value=rig),
-            mock.patch.object(atlas_herdr, "agents", return_value=hd),
-            mock.patch.object(
-                atlas_herdr, "status", return_value={"herdr_server": True}
-            ),
-        ):
-            r = s.agents()
-            self.assertEqual([a["pane_id"] for a in r["agents"]], ["a@r1", "dup", "h1"])
-            self.assertEqual(len(r["workspaces"]), 2)
-            os.environ["ATLAS_SEAT_BACKEND"] = "rig"  # override restricts to one source
+        with mock.patch.object(atlas_rig, "agents", return_value=rig):
             self.assertEqual(
                 [a["pane_id"] for a in s.agents()["agents"]], ["a@r1", "dup"]
             )
 
-    def test_status_adds_backend_and_web_ui(self):
+    def test_status_adds_backend(self):
         self.env(ATLAS_SEAT_BACKEND="rig")
         with mock.patch.object(atlas_rig, "status", return_value={"url": "x"}):
-            self.assertEqual(
-                s.status(), {"url": "x", "backend": "rig", "web_ui": False}
-            )
-        os.environ["ATLAS_SEAT_BACKEND"] = "herdr"
-        with mock.patch.object(atlas_herdr, "status", return_value={"url": "y"}):
-            self.assertEqual(
-                s.status(), {"url": "y", "backend": "herdr", "web_ui": True}
-            )
+            self.assertEqual(s.status(), {"url": "x", "backend": "rig"})
 
     def test_status_reports_missing_tmux_for_rig_backend(self):
         self.env(ATLAS_SEAT_BACKEND="rig")
@@ -189,24 +122,9 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(s.capture("p", 5)["text"], "t")
         c.assert_called_once_with("p", 5)
 
-    def test_capture_herdr_reads_pane_via_rpc(self):
-        self.env(ATLAS_SEAT_BACKEND="herdr")
-        with mock.patch.object(
-            atlas_herdr, "rpc", return_value={"read": {"text": "hi"}}
-        ) as r:
-            self.assertEqual(
-                s.capture("p", 7), {"ok": True, "pane_id": "p", "text": "hi"}
-            )
-        self.assertEqual(
-            r.call_args.args,
-            ("pane.read", {"pane_id": "p", "source": "recent", "lines": 7, "format": "text"}),
-        )
-
-    def test_capture_herdr_sock_error_is_not_ok(self):
-        self.env(ATLAS_SEAT_BACKEND="herdr")
-        err = atlas_herdr.HerdrSockError("socket_missing", "x")
-        with mock.patch.object(atlas_herdr, "rpc", side_effect=err):
-            self.assertEqual(s.capture("p"), {"ok": False, "error": "socket_missing"})
+    def test_capture_without_backend_is_not_supported(self):
+        self.env(ATLAS_SEAT_BACKEND="off")
+        self.assertEqual(s.capture("p"), {"ok": False, "error": "not_supported"})
 
 
 if __name__ == "__main__":
@@ -239,8 +157,6 @@ class EnsureBackgroundTests(unittest.TestCase):
         )
         p.start()
         self.addCleanup(p.stop)
-        for k in ("ATLAS_COLONY", "ATLAS_HERDR_AUTOSTART"):
-            os.environ.pop(k, None)
         self.spawned = []
         self.real_popen = __import__("subprocess").Popen
 
@@ -281,19 +197,9 @@ class EnsureBackgroundTests(unittest.TestCase):
         self.assertEqual(1, popen.call_count)
         self.assertTrue(popen.call_args[1]["start_new_session"])
 
-    def test_flags_suppress_ensure(self):
-        for k in ("ATLAS_COLONY", "ATLAS_HERDR_AUTOSTART"):
-            for val in ("off", "0", "false", "no"):
-                with self.subTest(k=k, val=val), mock.patch.dict(os.environ, {k: val}), mock.patch(
-                    "subprocess.Popen"
-                ) as popen:
-                    self.assertEqual("off", s.ensure_background())
-                    popen.assert_not_called()
-
-    def test_backend_none_and_herdr_never_spawn(self):
-        for be, want in (("off", "none"), ("herdr", "herdr")):
-            with self.subTest(be=be), mock.patch.dict(os.environ, {"ATLAS_SEAT_BACKEND": be}), mock.patch(
-                "subprocess.Popen"
-            ) as popen:
-                self.assertEqual(want, s.ensure_background())
-                popen.assert_not_called()
+    def test_backend_none_never_spawns(self):
+        with mock.patch.dict(os.environ, {"ATLAS_SEAT_BACKEND": "off"}), mock.patch(
+            "subprocess.Popen"
+        ) as popen:
+            self.assertEqual("none", s.ensure_background())
+            popen.assert_not_called()

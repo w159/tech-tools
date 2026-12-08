@@ -302,7 +302,7 @@ def cmd_report(a) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    ap = argparse.ArgumentParser(description="Measure atlas-prompt: trigger precision/recall, rewrite length, goal preservation.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("rewrite", "trigger"):
         sp = sub.add_parser(name)

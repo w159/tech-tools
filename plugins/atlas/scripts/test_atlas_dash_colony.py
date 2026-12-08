@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import atlas_dash_colony as colony  # noqa: E402
 import atlas_dash_irc  # noqa: E402
-import atlas_herdr  # noqa: E402
 import atlas_todo  # noqa: E402
 
 LEAD = "lead-abc123"
@@ -48,33 +47,12 @@ class ColonyTest(unittest.TestCase):
         atlas_todo.mark_finished(self.root, "w-bad", 2)
         atlas_todo.add(self.root, "do idle", owner="w-idle", channel=self.chan)
         atlas_todo.add(self.root, "do sub", owner="w-sub", channel=self.chan)
-        self.rows = {
-            "p1": {
-                "pane_id": "p1",
-                "agent": "omp",
-                "status": "idle",
-                "cwd": self.root,
-                "title": "",
-            },
-        }
-        self.panes = {"w-idle": {"pane_id": "p1", "label": "w-idle"}}
-        atlas_todo.set_member_handles(self.root, "w-idle", pane_id="p1")
-        self.sent = []
-        for target, val in (
-            (colony, {"_herdr": lambda: (self.rows, self.panes)}),
-            (
-                atlas_herdr,
-                {
-                    "send_prompt": lambda pane, text: (
-                        self.sent.append((pane, text)) or {}
-                    )
-                },
-            ),
-        ):
-            for k, v in val.items():
-                p = mock.patch.object(target, k, v)
-                p.start()
-                self.addCleanup(p.stop)
+        # w-idle runs in a live tmux colony pane; nothing else has a pane
+        self.tmux = {"w-idle": "%1"}
+        atlas_todo.set_member_handles(self.root, "w-idle", pane_id="%1")
+        p = mock.patch.object(colony, "_tmux_worker_panes", lambda: dict(self.tmux))
+        p.start()
+        self.addCleanup(p.stop)
 
     def states(self, now=None):
         return {
@@ -95,7 +73,7 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(s[LEAD], "running")
         self.assertEqual(s["w-fin"], "finished")
         self.assertEqual(s["w-bad"], "dead")
-        self.assertEqual(s["w-idle"], "idle")
+        self.assertEqual(s["w-idle"], "running")
         self.assertEqual(s["w-sub"], "running")
 
     def test_quiet_with_open_todo_is_stuck_never_dead_without_a_pid(self):
@@ -109,9 +87,9 @@ class ColonyTest(unittest.TestCase):
         ms = {m["name"]: m for m in colony.build_colony(self.root)["members"]}
         self.assertEqual([t["title"] for t in ms["w-idle"]["tasks"]], ["do idle"])
         self.assertEqual(ms[LEAD]["kind"], "lead")
-        self.assertTrue(ms["w-idle"]["steerable"])
+        self.assertEqual(ms["w-idle"]["pane_id"], "%1")
 
-    def test_send_finished_409_steerable_200_headless_queued(self):
+    def test_send_finished_409_live_and_headless_queued(self):
         def send(name, **b):
             return colony.h_colony_send(
                 Ctx(self.root, name, {"text": "hi", "project": self.root, **b})
@@ -122,9 +100,8 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(send("w-bad")[1]["error"], "member_dead")
         status, body = send("w-idle")
         self.assertEqual(
-            (status, body["delivered"], body["queued"]), (200, True, False)
+            (status, body["delivered"], body["queued"]), (200, False, True)
         )
-        self.assertEqual(len(self.sent), 1)
         status, body = send("w-sub")
         self.assertEqual(
             (status, body["delivered"], body["queued"]), (200, False, True)
@@ -144,59 +121,18 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(kill("w-fin"), 409)
         self.assertEqual(kill(LEAD), 409)
 
-    def test_irc_post_to_finished_member_409_but_live_pane_wins(self):
+    def test_irc_post_to_finished_member_409_but_live_member_is_queued(self):
         post = lambda to: atlas_dash_irc._post(  # noqa: E731
             Ctx(self.root), {"to": to, "body": "yo"}, self.root
         )
         self.assertEqual(post("w-fin")[1]["error"], "member_finished")
-        live = {
-            "reachable": True,
-            "agents": [{**self.rows["p1"], "workspace": "", "title": "w-idle"}],
-        }
-        with mock.patch.object(atlas_herdr, "agents", lambda: live):
-            self.assertEqual(post("w-idle")[0], 200)
+        self.assertEqual(post("w-idle")[0], 200)
 
     def test_member_without_handles_cannot_be_killed(self):
         status, body = colony.h_colony_kill(
             Ctx(self.root, "w-sub", {"project": self.root})
         )
         self.assertEqual((status, body["error"]), (409, "member_dead"))
-
-    def test_kill_by_a_label_only_foreign_pane_name_is_404_and_closes_nothing(self):
-        self.rows["p8"] = {
-            "pane_id": "p8",
-            "agent": "omp",
-            "status": "idle",
-            "cwd": "/elsewhere",
-            "title": "",
-        }
-        self.panes["other-proj-w"] = {"pane_id": "p8", "label": "other-proj-w"}
-        with mock.patch.object(atlas_herdr, "close_pane") as close:
-            status, body = colony.h_colony_kill(
-                Ctx(self.root, "other-proj-w", {"project": self.root})
-            )
-        self.assertEqual((status, body["error"]), (404, "no_such_member"))
-        close.assert_not_called()
-
-    def test_a_same_named_pane_of_another_project_is_not_this_members(self):
-
-        # herdr has a live pane labelled w-sub (another project's); w-sub recorded none
-        self.rows["p9"] = {
-            "pane_id": "p9",
-            "agent": "omp",
-            "status": "idle",
-            "cwd": "/elsewhere",
-            "title": "",
-        }
-        self.panes["w-sub"] = {"pane_id": "p9", "label": "w-sub"}
-        ms = {m["name"]: m for m in colony.build_colony(self.root)["members"]}
-        self.assertIsNone(ms["w-sub"]["pane_id"])
-        with mock.patch.object(atlas_herdr, "close_pane") as close:
-            status, _ = colony.h_colony_kill(
-                Ctx(self.root, "w-sub", {"project": self.root})
-            )
-        self.assertEqual(status, 409)
-        close.assert_not_called()
 
     def test_kill_sigterms_the_recorded_pid(self):
         import subprocess
@@ -270,7 +206,7 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(d["channel"]["name"], self.chan)
         self.assertFalse(ms["w-fin"]["deliver"]["ok"])
         self.assertIn("finished", ms["w-fin"]["deliver"]["reason"])
-        self.assertEqual(ms["w-idle"]["deliver"]["how"], "pane")
+        self.assertEqual(ms["w-idle"]["deliver"]["how"], "hook")
         self.assertEqual(ms["w-sub"]["deliver"]["how"], "hook")
         self.assertIsNone(ms["w-sub"]["last_sent"])
         code, body = colony.h_colony_send(
@@ -294,9 +230,9 @@ class ColonyTest(unittest.TestCase):
     def test_channel_views_carry_member_state_current_and_refusal(self):
         roster, cur = atlas_dash_irc._roster(self.root)
         self.assertEqual(cur, self.chan)
-        view = atlas_dash_irc._chan_view(
-            self.root, atlas_todo.get_channel(self.root, self.chan), {}, roster, cur
-        )
+        chan = atlas_todo.get_channel(self.root, self.chan)
+        assert chan is not None
+        view = atlas_dash_irc._chan_view(self.root, chan, roster, cur)
         self.assertTrue(view["current"])
         mem = {m["name"]: m for m in view["members"]}
         self.assertEqual(mem["w-fin"]["live_state"], "finished")
@@ -309,7 +245,9 @@ class ColonyTest(unittest.TestCase):
             {"kind": "lead", "lead": "selffix", "last_activity": 9},
             {"kind": "lead", "lead": "lead-a1b2c3", "last_activity": 1},
         ]
-        self.assertEqual(colony._active_lead(chans)["lead"], "lead-a1b2c3")
+        lead = colony._active_lead(chans)
+        assert lead is not None
+        self.assertEqual(lead["lead"], "lead-a1b2c3")
 
     def test_pane_less_pid_less_worker_silent_10_min_is_parked_and_cannot_receive(self):
         later = __import__("time").time() + colony.PARKED_S + 60
@@ -396,18 +334,16 @@ class ColonyTest(unittest.TestCase):
     def test_a_note_to_the_lead_is_tracked_and_reads_as_delivered_only_after_the_hook_drains_it(
         self,
     ):
-        dead = {"reachable": False, "agents": []}
-        with mock.patch.object(atlas_herdr, "agents", lambda: dead):
-            for to in ("lead", LEAD):  # bare `lead` resolves to the channel's lead
-                code, body = atlas_dash_irc._post(
-                    Ctx(self.root),
-                    {"to": to, "body": f"hi {to}", "channel": self.chan},
-                    self.root,
-                )
-                self.assertEqual(code, 200)
-                self.assertEqual(body["message"]["to"], LEAD)
-                self.assertEqual(body["message"]["status"], "queued")
-                self.assertTrue(body["message"]["delivery_text"].startswith("queued"))
+        for to in ("lead", LEAD):  # bare `lead` resolves to the channel's lead
+            code, body = atlas_dash_irc._post(
+                Ctx(self.root),
+                {"to": to, "body": f"hi {to}", "channel": self.chan},
+                self.root,
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(body["message"]["to"], LEAD)
+            self.assertEqual(body["message"]["status"], "queued")
+            self.assertTrue(body["message"]["delivery_text"].startswith("queued"))
         import worker_inbox  # the hook module, as the lead's PostToolUse runs it
 
         out = worker_inbox.drain(self.root, LEAD, aliases=("lead",))
@@ -442,20 +378,6 @@ class RepoRootTest(unittest.TestCase):
             self.assertEqual(colony._repo_root(d) is not None, True)
 
 
-# These tests drive the herdr backend through the atlas_seats facade (their fakes patch atlas_herdr).
-_SEAT_ENV = __import__("unittest.mock").mock.patch.dict(
-    __import__("os").environ, {"ATLAS_SEAT_BACKEND": "herdr"}
-)
-
-
-def setUpModule():
-    _SEAT_ENV.start()
-
-
-def tearDownModule():
-    _SEAT_ENV.stop()
-
-
 if __name__ == "__main__":
     unittest.main()
 
@@ -473,28 +395,23 @@ class KillMember(unittest.TestCase):
         self.addCleanup(env.stop)
         self.chan = atlas_todo.open_lead_channel(self.root, LEAD, ["w1"])["name"]
         atlas_todo.add(self.root, "do it", owner="w1", channel=self.chan)
-        for name, val in (
-            ("_herdr", lambda: ({}, {})),
-            ("_tmux_worker_panes", lambda: {}),
-        ):
-            p = mock.patch.object(colony, name, val)
-            p.start()
-            self.addCleanup(p.stop)
+        p = mock.patch.object(colony, "_tmux_worker_panes", lambda: {})
+        p.start()
+        self.addCleanup(p.stop)
         self.m = {"name": "w1", "kind": "worker", "state": "working", "pane_id": "%9"}
 
     def test_kill_via_tmux_pane_returns_200_and_marks_the_board(self):
-        with mock.patch.object(colony.atlas_seats, "close_pane", return_value={"ok": False}), \
-                mock.patch.object(colony, "_kill_tmux_pane", return_value=True):
+        with mock.patch.object(colony, "_kill_tmux_pane", return_value=True):
             status, body = colony._kill_member(self.root, self.m)
         self.assertEqual(status, 200)
         self.assertEqual(body, {"ok": True, "killed": "w1", "via": "pane"})
         chan = atlas_todo.get_channel(self.root, self.chan)
+        assert chan is not None
         mm = next(m for m in chan["members"] if m["name"] == "w1")
         self.assertEqual(mm.get("exit_code"), 137)
 
     def test_pane_kill_fails_with_no_live_pid_is_member_dead(self):
-        with mock.patch.object(colony.atlas_seats, "close_pane", return_value={"ok": False}), \
-                mock.patch.object(colony, "_kill_tmux_pane", return_value=False):
+        with mock.patch.object(colony, "_kill_tmux_pane", return_value=False):
             status, body = colony._kill_member(self.root, self.m)
         self.assertEqual(status, 409)
         self.assertEqual(body.get("error"), "member_dead")
@@ -502,8 +419,7 @@ class KillMember(unittest.TestCase):
     def test_kill_member_resolves_a_realpath_alias(self):
         link = os.path.join(self.root, "self-link")
         os.symlink(self.root, link)
-        with mock.patch.object(colony.atlas_seats, "close_pane", return_value={"ok": False}), \
-                mock.patch.object(colony, "_kill_tmux_pane", return_value=False):
+        with mock.patch.object(colony, "_kill_tmux_pane", return_value=False):
             status, body = colony.kill_member(link, "w1")
         # found the member through the alias (409 dead: w1 has no live pid), not 404
         self.assertEqual(status, 409)

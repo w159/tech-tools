@@ -14,7 +14,7 @@ import * as nodePath from "node:path";
 import { taskItems, recordFault } from "./fault-log";
 import { pluginScript } from "./plugin-path";
 import { runCaptureSync } from "./proc";
-import { atlasKnob } from "./knobs";
+import { knobOff } from "./knobs";
 
 /** Resolved at call time so an `omp plugin upgrade atlas` mid-session is picked up (plugin-path). */
 export const todoScript = (): string => pluginScript("atlas_todo.py");
@@ -70,10 +70,10 @@ export type OnChannelOpen = (info: { channel: string; members: string[]; cwd: st
  */
 export function reviseForChannel(
 	input: Record<string, unknown>,
-	opts: { cwd: string; sessionId?: string; env?: Record<string, string | undefined>; run?: ChannelRunner; onOpen?: OnChannelOpen; script?: string },
+	opts: { cwd: string; sessionId?: string; env?: Record<string, string | undefined>; run?: ChannelRunner; onOpen?: OnChannelOpen; script?: string; now?: () => number },
 ): Record<string, unknown> | undefined {
 	const env = opts.env ?? process.env;
-	if (atlasKnob("ATLAS_CHANNELS", env) === "off") return undefined;
+	if (knobOff("ATLAS_CHANNELS", env)) return undefined;
 	const revised = structuredClone(input);
 	const items = taskItems(revised).filter(i => typeof i.task === "string");
 	if (!items.length) return undefined;
@@ -134,18 +134,23 @@ function addMemberTodo(run: ChannelRunner, cwd: string, channel: string, item: I
 	}
 }
 
+/** Total wall time the per-member `add` spawns may take inside one tool_call handler; later members get the brief without a board item. */
+export const MEMBER_TODO_BUDGET_MS = 20_000;
+
 function injectBriefs(
 	run: ChannelRunner,
 	cwd: string,
 	items: Item[],
 	names: string[],
 	parsed: { briefs: Record<string, string>; channel: string },
+	now: () => number = Date.now,
 ): boolean {
 	let changed = false;
+	const deadline = now() + MEMBER_TODO_BUDGET_MS;
 	items.forEach((item, i) => {
 		const brief = parsed.briefs[names[i]];
 		if (!brief || (item.task as string).includes("CHANNEL:")) return;
-		const board = addMemberTodo(run, cwd, parsed.channel, item, names[i]);
+		const board = now() < deadline ? addMemberTodo(run, cwd, parsed.channel, item, names[i]) : "";
 		item.task = `${item.task as string}\n\n${brief}${board ? `\nBOARD ITEM: ${board}` : ""}`;
 		changed = true;
 	});
@@ -155,7 +160,7 @@ function injectBriefs(
 function openAndInject(
 	revised: Item,
 	items: Item[],
-	opts: { cwd: string; sessionId?: string; run?: ChannelRunner; onOpen?: OnChannelOpen; script?: string },
+	opts: { cwd: string; sessionId?: string; run?: ChannelRunner; onOpen?: OnChannelOpen; script?: string; now?: () => number },
 	env: Record<string, string | undefined>,
 ): Item | undefined {
 	const script = opts.script ?? todoScript();
@@ -172,7 +177,7 @@ function openAndInject(
 	);
 	const parsed = parseOpen(out, opts.cwd);
 	if (!parsed) return undefined;
-	const changed = injectBriefs(run, opts.cwd, items, names, parsed);
+	const changed = injectBriefs(run, opts.cwd, items, names, parsed, opts.now);
 	// The channel is open (members registered) even when every item already carried a CHANNEL block, e.g. the model
 	// copied a prior brief: the live view must still mount.
 	opts.onOpen?.({ channel: parsed.channel, members: names, cwd: opts.cwd, sessionId: opts.sessionId });
@@ -191,7 +196,7 @@ export function openLeadChannel(
 	opts: { cwd: string; sessionId?: string; env?: Record<string, string | undefined>; run?: ChannelRunner; script?: string; onOpen?: OnChannelOpen },
 ): string | undefined {
 	const env = opts.env ?? process.env;
-	if (atlasKnob("ATLAS_CHANNELS", env) === "off") return undefined;
+	if (knobOff("ATLAS_CHANNELS", env)) return undefined;
 	const script = opts.script ?? todoScript();
 	if (!fs.existsSync(script)) {
 		faultOnce(`atlas omp install is stale: ${script} missing; run: omp plugin upgrade atlas, then restart omp sessions started before the upgrade`, opts.cwd);

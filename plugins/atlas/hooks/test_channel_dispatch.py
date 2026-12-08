@@ -7,6 +7,7 @@ _sys.path.insert(
     0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "scripts")
 )
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
+import importlib
 import json
 import os
 import subprocess
@@ -56,7 +57,6 @@ class ChannelDispatchHook(unittest.TestCase):
         os.makedirs(home)
         self.env.update(
             ATLAS_DASHBOARD="off",
-            ATLAS_COLONY="off",
             ATLAS_DASHBOARD_PORT="17969",
             ATLAS_HOME=home,
             ATLAS_DB=os.path.join(home, "atlas.db"),
@@ -217,7 +217,7 @@ class ChannelDispatchHook(unittest.TestCase):
 
     def test_is_deny_recognises_any_json_format(self):
         sys.path.insert(0, os.path.dirname(HOOK))
-        import dispatch_tripwire as dt
+        dt = importlib.import_module("dispatch_tripwire")  # thin shim: static view lacks core names
 
         doc = {"hookSpecificOutput": {"permissionDecision": "deny", "x": 1}}
         self.assertTrue(dt._is_deny(json.dumps(doc)))  # spaced

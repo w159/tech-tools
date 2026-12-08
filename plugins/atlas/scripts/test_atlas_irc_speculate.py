@@ -168,7 +168,9 @@ class SpeculateTests(unittest.TestCase):
 
 
     def done_rec(self):
-        return atlas_irc.latest_done_record(self.d, "me")
+        rec = atlas_irc.latest_done_record(self.d, "me")
+        assert rec is not None
+        return rec
 
     def test_normal_path_done_carries_peer_digests(self):
         self.peer_done()

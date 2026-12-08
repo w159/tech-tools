@@ -110,6 +110,32 @@ export function loadBridgedHooks(hooksPath: string = nodePath.join(pluginRoot(),
 	return loadBridgedHooksFor(TURN_EVENTS, "bridged", hooksPath, contractPath);
 }
 
+/**
+ * Lazy hook list for a bridge. An injected list is used as is. A loaded list is cached for `ttlMs` (a plugin upgrade
+ * swaps hooks.json under a long session); an EMPTY load is never cached (a failed first load must not disable every
+ * hook for the session) and falls back to the last good list. `clear()` forces a reload (session switch).
+ */
+export function hookCache(load: () => BridgedHook[], injected?: BridgedHook[], ttlMs = 60_000, now: () => number = Date.now): { get(): BridgedHook[]; clear(): void } {
+	let cached: BridgedHook[] | undefined;
+	let at = 0;
+	return {
+		get() {
+			if (injected) return injected;
+			if (!cached || now() - at >= ttlMs) {
+				const loaded = load();
+				if (loaded.length > 0) {
+					cached = loaded;
+					at = now();
+				}
+			}
+			return cached ?? [];
+		},
+		clear() {
+			cached = undefined;
+		},
+	};
+}
+
 /** hooks.json runs this one script per Claude Code tool event; the bridge expands it into the per-script hooks of the contract's `dispatch` table. */
 const DISPATCHER_SCRIPT = "event_dispatch.py";
 
@@ -523,7 +549,7 @@ export function hookTimeoutMs(configuredMs: number, env: Record<string, string |
 export type HookRunner = (command: string, payload: Record<string, unknown>, timeoutMs: number) => Promise<string>;
 
 export { atlasKnob, atlasStoreEnv } from "./knobs";
-import { atlasKnob, atlasStoreEnv } from "./knobs";
+import { atlasKnob, atlasStoreEnv, knobOff } from "./knobs";
 
 /**
  * Env layered over process.env for every bridged hook.
@@ -692,11 +718,11 @@ export interface BridgeDeps {
 }
 
 export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDeps = {}): void {
-	let hooks: BridgedHook[] | undefined = deps.hooks;
-	const all = () => (hooks ??= loadBridgedHooks());
+	const hookList = hookCache(() => loadBridgedHooks(), deps.hooks);
+	const all = () => hookList.get();
 	const run = deps.run ?? runHook;
 	const now = deps.now ?? Date.now;
-	const off = () => atlasKnob("ATLAS_HOOK_BRIDGE", deps.env ?? process.env) === "off";
+	const off = () => knobOff("ATLAS_HOOK_BRIDGE", deps.env ?? process.env);
 	let sessionContext: Promise<{ text: string; notices: string[] }> | undefined;
 	let channelOpened = false;
 	let noticesShown = false;
@@ -704,6 +730,7 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 		sessionContext = undefined;
 		channelOpened = false;
 		noticesShown = false;
+		hookList.clear();
 	};
 	pi.on("session_start", (_event, ctx) => {
 		reset();
@@ -854,7 +881,7 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 			const sessionModel = sessionModelOf(ctx as BridgeCtx);
 			const { runs, deny } = await runPerInput("PreToolUse", setup, () => (sessionModel ? { session_model: sessionModel } : {}), true);
 			if (deny) return { block: true, reason: deny };
-			notifySink(deps.onToolAllowed, { toolName: tool, input: event.input, cwd, sessionId, tripwireRan: tripwireRan(runs), isError: false });
+			notifySink(deps.onToolAllowed, { toolName: tool, input: event.input, cwd, sessionId, tripwireRan: tripwireRan(runs), isError: event.isError === true });
 			const context = join(runs.map(r => r.out));
 			return context ? { additionalContext: context } : undefined;
 		} catch (error) {
@@ -865,14 +892,15 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 
 	pi.on("tool_result", async (event, ctx) => {
 		try {
-			if (off() || event.isError) return undefined;
+			if (off()) return undefined;
 			const setup = await toolEventSetup(event, ctx as BridgeCtx);
 			const { tool, cwd, sessionId } = setup;
 			const toolResponse = toolResponseText(event.content);
 			// omp subagents carry no env: their agent id lets worker_inbox.py resolve the channel member
 			const agentId = ctx.agent?.kind === "sub" ? (ctx.agent as { id?: string }).id : undefined;
-			const { runs } = await runPerInput("PostToolUse", setup, () => ({ tool_response: toolResponse, is_error: false, ...(agentId ? { agent_name: agentId } : {}) }), false);
-			notifySink(deps.onToolResult, { toolName: tool, input: event.input, cwd, sessionId, tripwireRan: tripwireRan(runs), isError: false });
+			const { runs } = await runPerInput("PostToolUse", setup, () => ({ tool_response: toolResponse, is_error: event.isError === true, ...(agentId ? { agent_name: agentId } : {}) }), false);
+			// The run-state sink counts successful results only; errors reach the hooks, not the sink.
+			if (event.isError !== true) notifySink(deps.onToolResult, { toolName: tool, input: event.input, cwd, sessionId, tripwireRan: tripwireRan(runs), isError: false });
 			const context = join(runs.map(r => r.out));
 			return context ? { additionalContext: context } : undefined;
 		} catch (error) {

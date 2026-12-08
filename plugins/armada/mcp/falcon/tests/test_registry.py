@@ -13,9 +13,17 @@ from falcon_mcp.modules.base import BaseModule
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _make_module(name: str, cls_name: str, *, base: type = BaseModule) -> types.ModuleType:
+class _FakeModule(types.ModuleType):
+    """A synthetic module whose test-set attributes are declared for the type checker."""
+
+    BaseModule: type
+    OriginalModule: type
+    CloudModule: type
+
+
+def _make_module(name: str, cls_name: str, *, base: type = BaseModule) -> _FakeModule:
     """Return a synthetic module with a single *Module class defined in it."""
-    mod = types.ModuleType(name)
+    mod = _FakeModule(name)
     mod.__name__ = name
 
     cls = type(cls_name, (base,), {"__module__": name})
@@ -123,7 +131,7 @@ class TestRegistryModuleGuard(unittest.TestCase):
         """A *Module class whose __module__ != the scanned module's __name__ is skipped."""
         # Simulate two modules: 'origin' defines OriginalModule, 'importer' imports it.
         origin_mod = _make_module("falcon_mcp.modules.origin", "OriginalModule")
-        importer_mod = types.ModuleType("falcon_mcp.modules.importer")
+        importer_mod = _FakeModule("falcon_mcp.modules.importer")
         importer_mod.__name__ = "falcon_mcp.modules.importer"
         # Import OriginalModule into importer — its __module__ still points to origin.
         importer_mod.OriginalModule = origin_mod.OriginalModule
@@ -159,7 +167,7 @@ class TestRegistryModuleGuard(unittest.TestCase):
 
     def test_multiple_module_classes_per_file(self):
         """All *Module classes defined in one file should be registered (no 'exactly one' limit)."""
-        mod = types.ModuleType("falcon_mcp.modules.multi")
+        mod = _FakeModule("falcon_mcp.modules.multi")
         mod.__name__ = "falcon_mcp.modules.multi"
         mod.BaseModule = BaseModule
         for cls_name in ("AlphaModule", "BetaModule", "GammaModule"):
@@ -248,14 +256,14 @@ class TestRegistryPackageScanCoverage(unittest.TestCase):
         class whose __module__ doesn't match the submodule's __name__ (i.e. it
         was imported from somewhere else).
         """
-        origin = types.ModuleType("falcon_mcp.modules.cloud.cloud")
+        origin = _FakeModule("falcon_mcp.modules.cloud.cloud")
         origin.__name__ = "falcon_mcp.modules.cloud.cloud"
         imported_cls = type("CloudModule", (BaseModule,), {"__module__": origin.__name__})
         origin.CloudModule = imported_cls
         origin.BaseModule = BaseModule
 
         # Submodule that *imports* CloudModule — its name differs
-        importer = types.ModuleType("falcon_mcp.modules.cloud.cloud_copy")
+        importer = _FakeModule("falcon_mcp.modules.cloud.cloud_copy")
         importer.__name__ = "falcon_mcp.modules.cloud.cloud_copy"
         importer.CloudModule = imported_cls  # __module__ points to origin, not importer
         importer.BaseModule = BaseModule

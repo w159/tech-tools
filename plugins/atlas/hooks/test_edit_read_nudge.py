@@ -159,7 +159,7 @@ class MainContractTest(unittest.TestCase):
     def _state_files(self):
         return [f for f in os.listdir(self.dir) if not f.endswith(".lock")]
 
-    def _p(self, tool, path="a.py", sid="m1", **kw):
+    def _p(self, tool, path="a.py", sid: str | None = "m1", **kw):
         p = {
             "session_id": sid,
             "tool_name": tool,

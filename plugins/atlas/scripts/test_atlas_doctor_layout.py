@@ -479,59 +479,6 @@ class SurvivorPinsTest(LayoutBase):
         self.assertEqual(rr.call_args.args[1], moved)
 
 
-class ScoringTest(LayoutBase):
-    def test_hosted_url_warns_and_loopback_does_not(self):
-        with mock.patch.dict(
-            os.environ, {"ATLAS_TYPESAFE_URL": "https://api.typesafe.ai"}
-        ):
-            self.assertEqual(
-                doctor_layout.hosted_scoring_url(), "https://api.typesafe.ai"
-            )
-            ok, detail = atlas_doctor.check_typesafe_scoring()
-            self.assertFalse(ok)
-            self.assertIn("third party", detail)
-        for local in (
-            "http://127.0.0.1:11434",
-            "http://localhost:11434",
-            "http://[::1]:11434",
-        ):
-            with mock.patch.dict(os.environ, {"ATLAS_TYPESAFE_URL": local}):
-                self.assertEqual(doctor_layout.hosted_scoring_url(), "")
-
-    def test_hosted_url_in_settings_json_is_read(self):
-        touch(
-            os.path.join(self.atlas_home, "settings.json"),
-            '{"env": {"ATLAS_TYPESAFE_URL": "https://scores.example.com"}}',
-        )
-        with mock.patch.dict(os.environ, {"ATLAS_TYPESAFE_URL": ""}):
-            self.assertEqual(
-                doctor_layout.hosted_scoring_url(), "https://scores.example.com"
-            )
-
-    def test_context_limit_errors_are_counted(self):
-        conn = atlas_db.connect()
-        atlas_db.init(conn)
-        now = time.time()
-        for i, label in enumerate(
-            (
-                'POST x failed: {"error":"prompt 0 has 2247 tokens; expected 1–2048"}',
-                "prompt 0 has 3000 tokens; expected 1-2048",
-                "TypeSafe API error 429",
-            )
-        ):
-            atlas_db.upsert_turn_score(
-                conn,
-                "s",
-                f"m{i}",
-                "scoring_error",
-                kind="error",
-                label=label,
-                scored_at=now,
-            )
-        self.assertEqual(doctor_layout.context_limit_errors(conn, now), 2)
-        conn.close()
-
-
 class MutationHardeningTest(LayoutBase):
     def test_container_scan_skips_pruned_children_and_keeps_counting(self):
         box = os.path.join(self.tmp, "box")
@@ -607,25 +554,6 @@ class MutationHardeningTest(LayoutBase):
             ):
                 out = doctor_layout.fix_project_memory(self.repo)
             self.assertEqual(out[-1], "memory migration: ran2")
-
-    def test_context_limit_errors_ignore_rows_older_than_seven_days(self):
-        conn = atlas_db.connect()
-        atlas_db.init(conn)
-        now = 10_000_000.0
-        label = "prompt 0 has 3000 tokens; expected 1-2048"
-        for i, age in enumerate((6.5, 7.5)):
-            atlas_db.upsert_turn_score(
-                conn,
-                "s",
-                f"m{i}",
-                "scoring_error",
-                kind="error",
-                label=label,
-                scored_at=now - age * 86400,
-            )
-        self.assertEqual(doctor_layout.context_limit_errors(conn, now), 1)
-        conn.close()
-
 
 class ProjectIdentityTest(LayoutBase):
     def setUp(self):

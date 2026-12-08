@@ -255,7 +255,7 @@ class InvokeTest(unittest.TestCase):
         self.fault = f.start()
         self.addCleanup(f.stop)
 
-    def _run(self, fn, seconds=5, cwd=None):
+    def _run(self, fn, seconds: float = 5, cwd=None):
         with mock.patch.object(ed, "_resolve", lambda name: fn):
             return ed._invoke("h", '{"x": 1}', seconds, cwd)
 

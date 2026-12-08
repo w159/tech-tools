@@ -134,7 +134,10 @@ def completion_group(session: str, root: Path, transcript: str) -> dict:
 
 
 def _completion_group(session: str, root: Path, transcript: str) -> dict:
-    import completion_gate as cg
+    import atlas_env
+    import completion_gate_core as cg
+
+    atlas_env.apply_store_env()
 
     g = {"id": "completion", "title": "Completion gate", "lines": []}
     if os.environ.get("ATLAS_GATE", "").lower() == "off":

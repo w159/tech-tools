@@ -105,7 +105,7 @@ function editedPath(input: unknown, cwd: string): string | undefined {
 }
 
 export function createRunStateSink(deps: RunStateDeps = {}): RunStateSink & { idle(): Promise<void> } {
-	const script = deps.script ?? RUNSTATE_SCRIPT;
+	const script = deps.script ?? pluginScript("omp_runstate.py"); // lazy: RUNSTATE_SCRIPT is frozen at import and goes stale after a plugin upgrade
 	const run = deps.run ?? defaultRun;
 	let available: boolean | undefined;
 	let beganFor: string | undefined;

@@ -21,6 +21,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import atlas_paths  # noqa: E402
@@ -200,7 +201,7 @@ def heat_color(f):
 # ---------- config ----------
 
 
-def load_cfg():
+def load_cfg() -> dict[str, Any]:
     path = os.environ.get("ATLAS_STATUSLINE_CONFIG") or os.path.expanduser(
         "~/.omp/agent/usage-statusline.json"
     )
@@ -217,13 +218,14 @@ def load_cfg():
 
     def num(k, lo, hi):
         v = raw.get(k)
-        ok = (
-            isinstance(v, (int, float))
-            and not isinstance(v, bool)
-            and v == v
-            and abs(v) != float("inf")
-        )
-        return min(hi, max(lo, int(v + 0.5))) if ok else d[k]
+        if (
+            not isinstance(v, (int, float))
+            or isinstance(v, bool)
+            or v != v
+            or abs(v) == float("inf")
+        ):
+            return d[k]
+        return min(hi, max(lo, int(v + 0.5)))
 
     def b(k):
         return raw[k] if isinstance(raw.get(k), bool) else d[k]
@@ -374,7 +376,11 @@ def write_rows(cwd, rows, full_rows, now=None, billing=None):
         tmp = "%s.%d.tmp" % (path, os.getpid())
         ts = int((time.time() if now is None else now) * 1000)
         with open(tmp, "w", encoding="utf-8") as f:
-            doc = {"ts": ts, "rows": int(rows), "fullRows": int(full_rows)}
+            doc: dict[str, Any] = {
+                "ts": ts,
+                "rows": int(rows),
+                "fullRows": int(full_rows),
+            }
             # billing: the mod shows the host's dollar estimate only for "api" (a
             # per-token bill); a plan login is not charged per token.
             if billing in ("plan", "api"):

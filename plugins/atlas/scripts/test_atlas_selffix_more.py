@@ -754,8 +754,8 @@ class CleanupAndStart(GitBase):
 
     def test_launch_refused_cleans_up_and_retries(self):
         fid = self.finding(1)
-        out, _ = self.start(fid, launch=lambda top, f, wt: {"ok": False, "reason": "no herdr"})
-        self.assertEqual(out, f"#{fid} will retry (1/2): launch failed: no herdr")
+        out, _ = self.start(fid, launch=lambda top, f, wt: {"ok": False, "reason": "no tmux"})
+        self.assertEqual(out, f"#{fid} will retry (1/2): launch failed: no tmux")
         wt, br = sf.worktree_for(self.repo, fid)
         self.assertFalse(os.path.isdir(wt))
         self.assertEqual(git(self.repo, "branch", "--list", br), "")
@@ -800,6 +800,14 @@ class CleanupAndStart(GitBase):
         self.assertEqual([c.args for c in sl.call_args_list], [(0.5,), (0.5,)])
 
 
+# darwin has no netns, so verify runs under sandbox-exec when it exists
+PLATFORM_NOTE = (
+    "sandbox-exec: network denied, ~/.ssh ~/.aws ~/.atlas ~/.claude unreadable"
+    if sys.platform == "darwin" and os.access(sf.SANDBOX_EXEC, os.X_OK)
+    else "network not isolated"
+)
+
+
 class SandboxReal(GitBase):
     def sandbox(self, branch, argv):
         with mock.patch.object(sf, "_netns_prefix", lambda: None):
@@ -808,7 +816,7 @@ class SandboxReal(GitBase):
     def test_runs_in_detached_copy_with_worker_diff(self):
         wt, br = self.make_branch(1, content="x = 99\n")
         ok, out, note = self.sandbox(br, [sys.executable, "-c", "print(open('src/a.py').read().strip())"])
-        self.assertEqual((ok, out.strip(), note), (True, "x = 99", "network not isolated"))
+        self.assertEqual((ok, out.strip(), note), (True, "x = 99", PLATFORM_NOTE))
         self.assertEqual(Path(self.repo, "src", "a.py").read_text(), "x = 1\n")
 
     def test_nonzero_exit_reports_output_tail(self):
@@ -880,7 +888,7 @@ class VerifyReal(GitBase):
         r = self.row(fid)
         self.assertEqual(r["fix_state"], "ready")
         self.assertIn("verified `python3 -m unittest -h`; metric None -> None", r["fix_log"])
-        self.assertIn("network not isolated", r["fix_log"])
+        self.assertIn(PLATFORM_NOTE, r["fix_log"])
 
     def test_failing_verify_retries_with_output(self):
         fid, wt, br = self.fid_with_branch("python3 -m unittest no_such_module_zz")

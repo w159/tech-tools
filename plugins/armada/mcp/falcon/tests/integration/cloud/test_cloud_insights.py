@@ -1,5 +1,7 @@
 """Integration tests for cloud insights tools."""
 
+from typing import Any
+
 import pytest
 
 from falcon_mcp.modules.cloud.cloud import CloudModule
@@ -68,7 +70,7 @@ class TestCloudInsightsIntegration(BaseIntegrationTest):
             for entry in record.get("insights", [])
         ]
 
-    def _a_value_of_type(self, value_type, limit=100):
+    def _a_value_of_type(self, value_type, limit=100) -> tuple[str, Any] | None:
         """Return one (insight_id, value) pair whose value has the given Python type.
 
         Returns None when the tenant holds no insight of that type at all, which is the

@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -86,7 +87,7 @@ class ToolSpecs(unittest.TestCase):
     def test_tool_name_priority(self):
         body = {"tools": [{"type": "function", "name": "bash", "parameters": {}},
                           {"type": "function", "name": "exec_command", "parameters": {}}]}
-        self.assertEqual(rig.pick_shell_tool(body)[0], "exec_command")
+        self.assertEqual(rig.pick_shell_tool(body), ("exec_command", {}))
 
 
 class ToolResults(unittest.TestCase):
@@ -608,6 +609,9 @@ class FindBinary(TmpCase):
 
 
 class RunOne(TmpCase):
+    seen: dict[str, Any]
+    models: str
+
     def test_missing_binary(self):
         with mock.patch.object(rig, "find_binary", return_value=None):
             row = rig.run_one("omp", "write", 5, False, "/py")

@@ -30,7 +30,7 @@ A subagent costs a fresh context and its tokens, and it knows only what the brie
 
 Pass paths and goals, not file contents. The subagent's prompt is its entire system prompt; every extra sentence is context it spends before starting.
 
-This shape is enforced, not advised: the dispatch tripwire DENIES an `atlas:*` dispatch whose prompt omits `GOAL:`, `DELIVERABLE:` (or `DELIVERABLES:` / `DELIVERABLE(S):`), `SUCCESS CRITERIA:`, `OUT OF SCOPE:`, `STOP CONDITIONS:` or `REPORT:`, and denies one that carries more than a single `GOAL:`. A dispatch with no finish line is the one that runs for an hour; two GOALs in one prompt is a wave crammed into one context instead of delegated. The mechanical agent `atlas:runner` additionally requires a numbered `STEPS:` block (see "Mechanical tier" below).
+This shape is enforced, not advised: the dispatch tripwire DENIES an `atlas:*` dispatch whose prompt omits `GOAL:`, `DELIVERABLE:` (or `DELIVERABLES:` / `DELIVERABLE(S):`), `SUCCESS CRITERIA:`, `OUT OF SCOPE:`, or `STOP CONDITIONS:`, and denies one that carries more than a single `GOAL:`. A prompt missing only `REPORT:` is not denied: the tripwire appends the default `REPORT:` line (`DEFAULT_REPORT_LINE`), but name the container fields yourself. A dispatch with no finish line is the one that runs for an hour; two GOALs in one prompt is a wave crammed into one context instead of delegated. The mechanical agent `atlas:runner` additionally requires a numbered `STEPS:` block (see "Mechanical tier" below).
 
 **Dispatch contract (enforced by `hooks/dispatch_tripwire_core.py`; every denial is friction row `dispatch_denied:<code>`).** One line per requirement:
 
@@ -86,7 +86,7 @@ REPORT: (required, every atlas dispatch) the final message is the fixed containe
   NEXT: <exact question for the lead if FAILED/BLOCKED; otherwise none>
 ```
 
-**REPORT: container.** Required in every `atlas:*` dispatch (the tripwire denies one without it; the dispatch must name the fields `STATUS`, `STEPS`, `FILES_CHANGED`, `EVIDENCE`, `DELIVERABLE`, `NEXT`). On Claude Code, `hooks/worker_report_gate.py` (SubagentStop) blocks an `atlas:*` subagent whose final message is not that container, once per agent id; on omp, `omp/worker-report.ts` injects the report `outputSchema` (strict) into atlas task items. Kill switch `ATLAS_GATE_REPORT=off` (also `ATLAS_GATE=off`) for the gate; `ATLAS_WORKER_SCHEMA` for the omp schema injection. Source of truth: `plugins/atlas/contracts/worker-protocol.json`.
+**REPORT: container.** Required in every `atlas:*` dispatch (the tripwire injects a default `REPORT:` line when it is the only block missing; the dispatch should name the fields `STATUS`, `STEPS`, `FILES_CHANGED`, `EVIDENCE`, `DELIVERABLE`, `NEXT`). On Claude Code, `hooks/worker_report_gate.py` (SubagentStop) blocks an `atlas:*` subagent whose final message is not that container, once per agent id; on omp, `omp/worker-report.ts` injects the report `outputSchema` (strict) into atlas task items. Kill switch `ATLAS_GATE_REPORT=off` (also `ATLAS_GATE=off`) for the gate; `ATLAS_WORKER_SCHEMA` for the omp schema injection. Source of truth: `plugins/atlas/contracts/worker-protocol.json`.
 
 **Mechanical tier (`atlas:runner`).** For a task that is fully specified as exact steps, dispatch `atlas:runner` instead of `implementer`: Claude Code `model: haiku`, `effort: low`; on omp the roles `[@atlas-mechanic, @smol]` with thinking off. Limits: at most 7 steps on at most 5 named files. The dispatch carries a numbered `STEPS:` block (denied when missing, unnumbered, or over the cap) in addition to the six blocks above; the runner runs each step as written, records the command and real output, stops with `BLOCKED` on anything unexpected, and posts one board note to the lead when finished. It never dispatches. Source of truth: `plugins/atlas/agents/runner.md` and `plugins/atlas/contracts/worker-protocol.json`.
 
@@ -108,7 +108,7 @@ For how to slice work into stages and when to fan out at all, see `multi-stage-p
   override at dispatch time with a stated reason; "this feels hard" is not one. An underspecified
   prompt is the usual cause, and the fix is the prompt.
 - Read-only roles (explore, verify, db-probe, ui-test) -> `disallowedTools: [Agent, Task, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, Edit, MultiEdit, NotebookEdit]`. Every agent file also adds `Artifact` and the 12 `mcp__plugin_armada_<name>` servers to `disallowedTools` (context cost; see `docs/audits/2026-11-21_atlas-context-footprint-audit.md`).
-- Parallel editors of the same tree -> `atlas_wt.py add <name>` per writer (worktree `.atlas/wt/<name>`, branch `worker/<name>`); the brief names that path as the ONLY place the worker edits and demands branch + head sha in the report. Verifier per branch, then `atlas_wt.py merge <name>` one at a time (see `implementation-units.md`). Only when two writers truly collide on the same files (otherwise crew leases on disjoint files). Harness `isolation: "worktree"` remains acceptable where the lead cannot pre-create worktrees. Subagents do not create branches, worktrees or PRs and do not push, because the lead owns the git policy; they commit only when the brief says so, on the branch the brief names (see `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`).
+- Parallel editors of the same tree -> crew leases on disjoint files, the default. Only when two writers truly collide on the same files: `atlas_wt.py add <name>` per writer (worktree `.atlas/wt/<name>`, branch `worker/<name>`); the brief names that path as the ONLY place the worker edits and demands branch + head sha in the report. Verifier per branch, then `atlas_wt.py merge <name>` one at a time (see `implementation-units.md`). Harness `isolation: "worktree"` remains acceptable where the lead cannot pre-create worktrees. Subagents do not create branches, worktrees or PRs and do not push, because the lead owns the git policy; they commit only when the brief says so, on the branch the brief names (see `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`).
 - Cap long/background jobs with a turn budget. 2+ independent jobs run as one `spawn-team` (see Parallelism & integration).
 - **Subagents do not talk to the user.** They cannot use AskUserQuestion; a subagent that
   hits a genuinely user-owned decision (destructive action, scope fork, missing
@@ -123,14 +123,14 @@ Use these by name as `subagent_type`. They already carry the orchestrator's disc
 
 | Agent | Use for | Model | Effort | Writes? |
 |---|---|---|---|---|
-| `atlas:explorer` | map a feature/module, find owners, trace a call path | sonnet | low | no |
+| `atlas:explorer` | map a feature/module, find owners, trace a call path | haiku | low | no |
 | `atlas:runner` | mechanical edits/commands from <=7 exact numbered STEPS on <=5 files; no decisions (`STEPS:` required) | haiku | low | yes (only the named files) |
-| `atlas:implementer` | make one bounded change correctly, run the local gate | sonnet | low | yes |
+| `atlas:implementer` | make one bounded change correctly, run the local gate | sonnet | medium | yes |
 | `atlas:verifier` | adversarially confirm a finding/fix in a fresh context | sonnet | medium | no |
-| `atlas:db-prober` | read-only schema / RLS / grants / indexes / EXPLAIN | sonnet | low | no |
+| `atlas:db-prober` | read-only schema / RLS / grants / indexes / EXPLAIN | sonnet | medium | no |
 | `atlas:ui-runtime-tester` | actually run the FE and validate observed behavior | sonnet | low | no |
-| `atlas:test-engineer` | author and run tests for one slice per the atlas-testing skill; seeded-fault proof, mutation report | sonnet | low | yes (test files only) |
-| `atlas:planner` | decompose a task into a numbered, failable-check stage map | sonnet | low | no |
+| `atlas:test-engineer` | author and run tests for one slice per the atlas-testing skill; seeded-fault proof, mutation report | sonnet | medium | yes (test files only) |
+| `atlas:planner` | decompose a task into a numbered, failable-check stage map | sonnet | high | no |
 | `atlas:docs-curator` | keep `docs/` as the single source of truth, current with the work | sonnet | low | only under `docs/` |
 | `atlas:docs-auditor` | audit `docs/` for drift against the code/behavior | haiku | low | no |
 | `atlas:completeness-critic` | final "what did we miss" gap pass; findings seed the next wave | sonnet | medium | no |
@@ -260,15 +260,11 @@ effort/model tier and guardrails.
 
 Mux mode is on by default (`ATLAS_MUX=off` disables it; `scripts/atlas_mux.py:586`). The lead must run that command per worker to get its own
 headless process in its own window of the tmux session `atlas-<run>` (one
-window per worker). The transport is tmux by default (12.5.0); herdr (workspace
-`atlas-<run>`, one tab per worker, `atlas_herdr.create_pane`) is used only with
-`ATLAS_COLONY_TRANSPORT=herdr`. Dispatches via Agent/task are never rerouted to mux.
+window per worker). The transport is tmux (or `claude --bg` without tmux). Dispatches via Agent/task are never rerouted to mux.
 This per-worker `spawn` is the manual path; the default for 2+ workers is
 `atlas_mux.py spawn-team` (Parallelism & integration), which sizes the team
 from the resolver. In-process named dispatch + board remains for a single
-scoped worker. Watch the panes in the herdr web UI (`http://127.0.0.1:7317`,
-the dashboard's Colony page); `ATLAS_COLONY=off` skips starting it at
-SessionStart.
+scoped worker. Watch the panes on the dashboard's Colony page.
 
     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_mux.py" spawn --run <id> --harness <harness> \
         --name <Name> --agent <role> --prompt-file <brief.md> [--model M] [--effort E | --thinking T]

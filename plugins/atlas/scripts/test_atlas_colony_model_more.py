@@ -180,10 +180,10 @@ class RecentNotesTest(unittest.TestCase):
         calls = []
 
         def fake_tail(p):
-            calls.append(p)
-            return {"new": [{"ts": 5, "seq": 1}, {"ts": 2, "seq": 2}], "old": [{"ts": 1, "seq": 3}]}[p]
+            calls.append(p.name)
+            return {"new": [{"ts": 5, "seq": 1}, {"ts": 2, "seq": 2}], "old": [{"ts": 1, "seq": 3}]}[p.name]
 
-        files = [(1, "old"), (9, "new")]
+        files = [(1, Path("old")), (9, Path("new"))]
         with (
             mock.patch.object(model, "_tail_notes", fake_tail),
             mock.patch.object(model, "FEED_MAX", 2),

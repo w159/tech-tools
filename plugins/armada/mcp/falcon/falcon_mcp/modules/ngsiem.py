@@ -290,7 +290,7 @@ class NGSIEMModule(BaseModule):
                 "Search start time as an ISO 8601 timestamp (REQUIRED format). "
                 "Example: start='2025-01-01T00:00:00Z'"
             ),
-            examples={"2025-01-01T00:00:00Z"},
+            examples=["2025-01-01T00:00:00Z"],
         ),
         repository: str = Field(
             default="search-all",
@@ -315,7 +315,7 @@ class NGSIEMModule(BaseModule):
                 "If not provided, defaults to the current time. "
                 "Example: end='2025-02-06T00:00:00Z'"
             ),
-            examples={"2025-01-01T00:00:00Z"},
+            examples=["2025-01-01T00:00:00Z"],
         ),
     ) -> dict[str, Any]:
         """Execute a CQL (CrowdStrike Query Language) query against CrowdStrike Next-Gen SIEM.

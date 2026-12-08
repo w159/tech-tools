@@ -76,6 +76,7 @@ class GateRulesContract(unittest.TestCase):
             path = raw.format(root=self.root)
             with self.subTest(label):
                 tripwire = not tw._is_orchestration_path(path)
+                assert exempt is not None, "contracts/native-tools.json unreadable"
                 gate = cg._is_delegation_code(path, *exempt)
                 warn = delegation_prewarn.should_warn(
                     {

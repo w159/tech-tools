@@ -119,7 +119,7 @@ class DataProtectionModule(BaseModule):
             error_message="Failed to search Data Protection classifications",
         )
 
-        if self._is_error(ids):
+        if isinstance(ids, dict):
             return self._format_fql_error_response(
                 [ids], filter, SEARCH_CLASSIFICATIONS_FQL_DOCUMENTATION
             )
@@ -131,7 +131,7 @@ class DataProtectionModule(BaseModule):
             "entities_classification_get_v2", ids, use_params=True
         )
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # Restore the query-step sort order if the get endpoint reorders results.
@@ -184,7 +184,7 @@ class DataProtectionModule(BaseModule):
             error_message="Failed to search Data Protection policies",
         )
 
-        if self._is_error(ids):
+        if isinstance(ids, dict):
             return self._format_fql_error_response(
                 [ids], filter, SEARCH_POLICIES_FQL_DOCUMENTATION
             )
@@ -194,7 +194,7 @@ class DataProtectionModule(BaseModule):
 
         details = self._base_get_by_ids("entities_policy_get_v2", ids, use_params=True)
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # Restore the query-step sort order if the get endpoint reorders results.
@@ -242,7 +242,7 @@ class DataProtectionModule(BaseModule):
             error_message="Failed to search Data Protection content patterns",
         )
 
-        if self._is_error(ids):
+        if isinstance(ids, dict):
             return self._format_fql_error_response(
                 [ids], filter, SEARCH_CONTENT_PATTERNS_FQL_DOCUMENTATION
             )
@@ -252,7 +252,7 @@ class DataProtectionModule(BaseModule):
 
         details = self._base_get_by_ids("entities_content_pattern_get", ids, use_params=True)
 
-        if self._is_error(details):
+        if isinstance(details, dict):
             return [details]
 
         # Restore the query-step sort order if the get endpoint reorders results.

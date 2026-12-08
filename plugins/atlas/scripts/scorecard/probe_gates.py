@@ -34,7 +34,9 @@ class Gates:
         self.sb = Sandbox(ctx, "gates")
         self.ctx = ctx
         self.results = []
-        self.proj = str(self.sb.proj) if self.sb.proj else None
+        if not self.sb.proj:
+            raise RuntimeError("no project dir outside system temp roots")
+        self.proj = str(self.sb.proj)
 
     # -- plumbing ---------------------------------------------------------------
     def rec(self, gate, name, expect, r, note=""):
@@ -416,7 +418,13 @@ class Gates:
         shim.chmod(0o755)
         path = f"{shimdir}{os.pathsep}{self.sb.env['PATH']}"
 
+        calls = []
+
         def fg(cmd, v="pass", extra=None, tool="Bash"):
+            # A passing audit caches the tree; a state dir per call keeps one case's pass from muting the next.
+            calls.append(1)
+            state = shimdir / f"state-{len(calls)}"
+            extra = {"ATLAS_HOOKSTATE_DIR": str(state), **(extra or {})}
             return self.hook(
                 "fallow_gate.py",
                 dict(
@@ -426,7 +434,7 @@ class Gates:
                     tool_name=tool,
                     tool_input={"command": cmd},
                 ),
-                dict({"PATH": path, "FAKE_VERDICT": v}, **(extra or {})),
+                dict({"PATH": path, "FAKE_VERDICT": v}, **extra),
             )
 
         cases = [
@@ -447,8 +455,8 @@ class Gates:
                 None,
             ),
             (
-                "deny: version below floor",
-                "deny",
+                "allow: version below floor fails open",
+                "allow",
                 "git commit -m x",
                 "pass",
                 {"FAKE_FALLOW_VERSION": "2.80.0"},
@@ -546,7 +554,7 @@ class Gates:
         sub_tp = "/h/projects/p/s/subagents/a.jsonl"
         team_off = {"ATLAS_TEAM_GATE": "off"}
 
-        def disp(s, prompt, name="W1", agent="atlas:implementer", **k):
+        def disp(s, prompt, name: str | None = "W1", agent="atlas:implementer", **k):
             ti = dict(
                 subagent_type=agent, prompt=prompt, **({"name": name} if name else {})
             )

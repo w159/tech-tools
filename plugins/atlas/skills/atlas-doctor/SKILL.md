@@ -43,6 +43,7 @@ proceeding.
 - [Phase 6 - REFRESH](#phase-6---refresh)
 - [Display checks](#display-checks)
 - `references/display-checks.md`, section "Mod surfaces missing or empty": decision procedure when the mod band, header pill or stepper is absent
+- `references/cli-flags.md`: table of the remaining `atlas_doctor.py` flags (`--ledger`, `--purge`, `--redact-history`, ...) and which write
 - `references/repair-lessons.md`: stale source checkout, Python drift, machine-dependent tests, blocking foreign hooks, clean baselines
 - [Report](#report)
 
@@ -84,7 +85,7 @@ updates instead of duplicating):
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --mine --json
 ```
 
-Before triaging the mined findings, read `${CLAUDE_SKILL_DIR}/references/mine-details.md`: the `MINERS` registry (the extension point for new detectors), what `tool_error_rate_high:*` and `gate_block` evidence mean, and the optional reply-quality loop (`turn_quality` miner, needs `TYPESAFE_API_KEY`, `ATLAS_TYPESAFE_SCORING=off` disables it).
+Before triaging the mined findings, read `${CLAUDE_SKILL_DIR}/references/mine-details.md`: the `MINERS` registry (the extension point for new detectors), what `tool_error_rate_high:*` and `gate_block` evidence mean.
 
 Then list what is open:
 

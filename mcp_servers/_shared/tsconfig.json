@@ -9,9 +9,11 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "typeRoots": [
-      "../../mcp_node/node-auvik/node_modules/@types"
-    ]
+    "types": ["node"],
+    "typeRoots": ["../auvik-mcp/node_modules/@types"],
+    "paths": {
+      "@modelcontextprotocol/sdk/*": ["../auvik-mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/*"]
+    }
   },
   "include": ["./**/*.ts"]
 }

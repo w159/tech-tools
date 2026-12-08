@@ -24,22 +24,3 @@ means "no text captured", not "no errors".
 `conditions: <letters> (<names>)` - e.g. `conditions: c,d,e (CHANGELOG missing,
 ROADMAP missing, README missing)` - so a block names the rule that fired.
 
-## Reply-quality loop (turn_quality miner)
-
-Optional; needs `TYPESAFE_API_KEY` in the environment. The `turn_quality`
-miner reads model-scored replies (`turn_scores`), so score first:
-
-1. Score: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/turn_scoring.py" --recent-days 14`
-2. Mine: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --mine`
-3. Review `turn_quality:*` findings. Each names the surface to fix
-   (`target_path`: an `atlas-orchestrator.md` output-style section, a hook, or a skill) and
-   its detail shows whether the judgment predicts next-turn user corrections;
-   treat a judgment that does not predict them as noise.
-4. Apply the fix to that surface (Phase 4), then `--baseline`, and later
-   `--remeasure` re-runs the miner and reports improved|no_change|regressed.
-
-Cost: input tokens only, billed at the provider's current rate (see the provider's
-pricing page); atlas does not compute this cost. Privacy: transcript excerpts are sent to
-api.typesafe.ai with secrets scrubbed; `ATLAS_TYPESAFE_SCORING=off` disables
-scoring. Thresholds are constants in `atlas_doctor.py` (see
-`docs/architecture/atlas-turn-scoring.md`).

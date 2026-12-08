@@ -251,6 +251,21 @@ class FacetFreshnessTest(_HookTestCase):
         self.assertEqual(logs[0], 4)
         self.assertEqual(logs, facet)
 
+    def test_facet_refresh_skipped_at_stop_kept_for_other_events(self):
+        # stop_tail refreshes the facet after this hook at Stop; the other events have no such step.
+        import chronicle_facet
+
+        for event, calls in (("Stop", 0), ("SubagentStop", 1), ("SessionEnd", 1), ("PreCompact", 1)):
+            with mock.patch.object(chronicle_facet, "refresh") as refresh:
+                self._run_main(
+                    {
+                        "transcript_path": self.tpath,
+                        "session_id": "sess-ingest-test",
+                        "hook_event_name": event,
+                    }
+                )
+            self.assertEqual(refresh.call_count, calls, event)
+
     def test_facet_refresh_failure_never_breaks_ingest(self):
         import chronicle_facet
 

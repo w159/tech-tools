@@ -74,7 +74,6 @@ def run_hook(entry, args, payload, cwd, state):
         "CLAUDE_PROJECT_DIR": str(cwd),
         "CLAUDE_PLUGIN_ROOT": str(PLUGIN),
         "ATLAS_UPDATE_CHECK": "off",
-        "ATLAS_HERDR_AUTOSTART": "off",
         "ATLAS_DASHBOARD": "off",
     }
     for d in ("home", "atlas", "tmp"):

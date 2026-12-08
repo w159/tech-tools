@@ -16,7 +16,6 @@ SCRIPTS = (
     "release_notes.py",
     "lint_docs_names.py",
     "atlas_control.py",
-    "atlas_herdr.py",
     "atlas_rig.py",
 )
 

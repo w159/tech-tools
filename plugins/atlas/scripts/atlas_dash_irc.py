@@ -2,15 +2,9 @@
 """Atlas dashboard v2: IRC (board notes) routes.
 
 ``GET/POST /api/v2/irc`` read and write the inter-agent channel, which is the board's notes
-(atlas_todo stays the single writer). A message to a named agent is delivered one of two ways:
-
-* the worker's own PostToolUse hook drains it from the board (hooks/worker_inbox.py advances a
-  cursor): the note reads ``queued`` until then, ``read`` after; or
-* when herdr lists an agent for that name (pane id like ``wA:p1``, tab title or workspace label) and it is an idle
-  claude/omp session, the dashboard hands it over with ``atlas_seats.send_prompt`` and stamps
-  ``delivery=delivered`` on the note so the hook never injects it a second time. herdr's agent list holds only
-  panes it recognises as agents, so a plain shell pane is never matched: that note simply stays ``queued``. A
-  listed agent that is not claude/omp is stamped ``refused`` and never typed into.
+(atlas_todo stays the single writer). A message to a named agent is delivered by the worker's own
+PostToolUse hook, which drains it from the board (hooks/worker_inbox.py advances a cursor): the
+note reads ``queued`` until then, ``read`` after.
 
 Stdlib only. Nothing here types into a terminal or spawns a process.
 """
@@ -29,7 +23,6 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import atlas_seats  # noqa: E402
 import atlas_todo  # noqa: E402
 from atlas_dash_work import _err, _iso, _project_roots  # noqa: E402
 
@@ -43,16 +36,9 @@ try:
 except ImportError:  # hooks dir absent from a trimmed install: nothing is ever "read"
     worker_inbox = None
 
-NAME_RE = re.compile(
-    r"[A-Za-z0-9_.:-]{1,64}"
-)  # ':' so herdr pane ids (wA:p1) are addressable
+NAME_RE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
 EXIT_RE = re.compile(r"^exit (-?\d+)(?: \[failed: (.*)\])?")
 HUMAN = "human"
-# herdr's `agent` column for a pane running an interactive claude/omp session; anything else
-# (a plain shell reports "unknown") would run typed text as a command and is never prompted.
-INTERACTIVE_AGENTS = ("claude", "omp")
-# Characters that would act as keystrokes (Enter, Tab, ESC, ^C ...) in a tty.
-CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _valid(name: str | None) -> bool:
@@ -71,11 +57,6 @@ def _epoch(value) -> float:
         return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
     except ValueError:
         return 0.0
-
-
-def sanitize_keys(text: str) -> str:
-    """Collapse every control character (newline, CR, tab, ESC, DEL ...) to one space."""
-    return CONTROL_RE.sub(" ", text or "")
 
 
 # --- board notes / IRC ---------------------------------------------------------------
@@ -271,8 +252,12 @@ def _record_irc(
     delivery: str | None = None,
     channel: str | None = None,
 ) -> dict:
-    kw = {"channel": channel} if channel else {}
-    rec = atlas_todo.note(root, sender, body, to=to, delivery=delivery, **kw)
+    # A dashboard message to the lead is the user talking: kind=question is what worker_inbox gives the lead.
+    # Messages to a worker or "all" keep the default kind.
+    kind = "question" if to == "lead" or to.startswith("lead-") else "note"
+    rec = atlas_todo.note(
+        root, sender, body, to=to, delivery=delivery, channel=channel or None, kind=kind
+    )
     return _normalize_note(root, {**rec, "irc": True, "run": run})
 
 
@@ -291,37 +276,6 @@ def h_irc_get(ctx):
     )
     channels = sorted({m["channel"] for m in msgs})
     return 200, {"messages": msgs, "agents": agents, "channels": channels, "more": more}
-
-
-def _find_pane(live: dict, name: str) -> dict | None:
-    """The herdr agent addressed by `name`: its pane id, tab title or workspace label."""
-    for a in live["agents"]:
-        if name in (a["pane_id"], a["title"], a["workspace"]):
-            return a
-    return None
-
-
-def _deliver(pane: dict, sender: str, to: str, text: str):
-    """Hand `text` to the idle herdr pane. -> (delivery stamp | None, refusal | None)."""
-    if pane["agent"] not in INTERACTIVE_AGENTS:
-        return "refused", {
-            "error": "pane_not_steerable",
-            "why": f"the pane runs {pane['agent']!r}, not an interactive claude/omp session; typed text could run as a command",
-            "do": "open the pane in the herd view to type there yourself, or message a worker that runs claude/omp",
-        }
-    flat = sanitize_keys(f"From: {sender}\nTo: {to}\n{text}".replace("\n", " | "))
-    try:
-        atlas_seats.send_prompt(pane["pane_id"], flat)
-    except atlas_seats.PromptRefused as e:
-        # busy / unreachable / rejected: nothing was typed, so no stamp. The note stays queued
-        # on the board and the worker's hook drains it on its next tool call.
-        return None, {
-            "error": "agent_busy" if e.http == 409 else "herdr_refused",
-            "why": e.why or e.error,
-            "do": "it is queued on the board; the worker reads it on its next tool call",
-            "http": e.http,
-        }
-    return "delivered", None
 
 
 def h_irc_post(ctx):
@@ -374,43 +328,24 @@ def _post(ctx, b, root):
         )
     if to == "lead":
         to = _lead_of(root, channel) or to
-    stamp, refusal = None, None
-    pane = None
-    if to != "all":
-        live = atlas_seats.agents()
-        pane = _find_pane(live, to) if live["reachable"] else None
-        if pane:
-            stamp, refusal = _deliver(pane, sender, to, body)
-    if pane is None and to != "all" and not (to == "lead" or to.startswith("lead-")):
+    if to != "all" and not (to == "lead" or to.startswith("lead-")):
         import atlas_dash_colony
 
         gone = atlas_dash_colony.refusal(root, to)
         if gone:
             return gone
-    msg = _record_irc(root, sender, to, body, delivery=stamp, channel=channel)
-    if refusal:
-        status = 409 if stamp == "refused" else refusal.pop("http")
-        msg["delivered"] = False
-        return status, {
-            "ok": False,
-            **refusal,
-            "message": msg,
-            "delivered": False,
-            "next": "recorded on the board, but not typed into the pane",
-        }
+    msg = _record_irc(root, sender, to, body, channel=channel)
     return 200, {
         "ok": True,
-        "delivered": stamp == "delivered",
+        "delivered": False,
         "message": msg,
-        "next": "delivered to the pane"
-        if stamp == "delivered"
-        else "recorded on the board",
+        "next": "recorded on the board",
     }
 
 
 # --- channels (main `<folder>@<branch>`, per-lead subchannels `<main>/<lead>`) ----------------
 # Storage (registry, members, board-by-owner) lives in atlas_todo; this layer adds presence from
-# herdr and the todo views the UI renders. Channel names contain '@' and '/', so the detail
+# tmux panes and the todo views the UI renders. Channel names contain '@' and '/', so the detail
 # route takes one URL-encoded path segment.
 
 
@@ -423,29 +358,11 @@ def _unavailable():
     )
 
 
-def _live_index() -> dict:
-    """name/pane/title/colony label -> {pane_id, state} for the live herdr agents (empty if down)."""
-    live = atlas_seats.agents()
-    idx: dict = {}
-    if not live["reachable"]:
-        return idx
-    try:
-        labels = {p["pane_id"]: p["label"] for p in atlas_seats.list_panes()}
-    except atlas_seats.SockError:
-        labels = {}
-    for a in live["agents"]:
-        info = {"pane_id": a["pane_id"], "state": a["status"], "kind": a["agent"]}
-        for key in (a["pane_id"], a["title"], labels.get(a["pane_id"])):
-            if key:
-                idx.setdefault(key, info)
-    return idx
-
-
 def _roster(root: str) -> tuple[dict, str | None]:
     """({member name -> Colony row}, name of the project's current channel).
 
     The Colony roster is the one place that decides finished/dead/stuck/live and whether a
-    message to a member can be read, so channel views reuse it instead of guessing from herdr.
+    message to a member can be read, so channel views reuse it instead of guessing from panes.
     The current channel is the active lead's subchannel (the one agents are working in)."""
     import atlas_dash_colony
 
@@ -468,18 +385,17 @@ PRESENCE_STATE = {
 
 
 def _member_view(
-    m: dict, live: dict, seen: dict | None = None, roster: dict | None = None
+    m: dict, seen: dict | None = None, roster: dict | None = None
 ) -> dict:
     name = str(m.get("name") or "")
-    info = live.get(name) or {}
     row = (roster or {}).get(name) or {}
     note = row.get("last_note")
     return {
         "name": name,
         "kind": m.get("role") or "subagent",
         "parent": m.get("parent"),
-        "pane_id": info.get("pane_id") or row.get("pane_id"),
-        "state": PRESENCE_STATE.get(row.get("state")) or info.get("state"),
+        "pane_id": row.get("pane_id"),
+        "state": PRESENCE_STATE.get(row.get("state") or ""),
         "live_state": row.get("state"),
         "parked": bool(row.get("parked")),
         "deliver": row.get("deliver"),
@@ -491,7 +407,6 @@ def _member_view(
 def _chan_view(
     root: str,
     c: dict,
-    live: dict,
     roster: dict | None = None,
     current: str | None = None,
 ) -> dict:
@@ -506,7 +421,7 @@ def _chan_view(
         "lead_liveness": lrow.get("liveness"),
         "current": bool(current) and c.get("name") == current,
         "members": [
-            _member_view(m, live, None, roster) for m in c.get("members") or []
+            _member_view(m, None, roster) for m in c.get("members") or []
         ],
         "project": c.get("project_root") or root,
         "branch": c.get("branch"),
@@ -556,7 +471,6 @@ def h_channels_get(ctx):
     if not hasattr(atlas_todo, "channels"):
         return _unavailable()
     roots = _project_roots(ctx, ctx.query.get("project"))
-    live = _live_index()
     out = []
     for root in roots:
         if _junk_root(root):
@@ -573,7 +487,7 @@ def h_channels_get(ctx):
         roster, cur = _roster(root)
         for m in mains:
             for c in [m, *(m.get("children") or [])]:
-                v = _chan_view(root, c, live, roster, cur or m.get("name"))
+                v = _chan_view(root, c, roster, cur or m.get("name"))
                 # Hide (never delete) lead channels whose lead is dead/finished.
                 if v["kind"] == "lead" and not v["current"] and v["lead_state"] in _DEAD_LEAD:
                     continue
@@ -631,7 +545,7 @@ def h_channel_get(ctx):
         return _unavailable()
     name = _decode(ctx.groups[0])
     root, chan = _find_channel(ctx, name)
-    if not chan:
+    if not chan or root is None:
         return _err(
             404,
             "no_such_channel",
@@ -654,7 +568,7 @@ def h_channel_get(ctx):
     for m in msgs:  # presence: newest message each member sent in this channel
         seen[m["from"]] = m["ts"]
     roster, cur = _roster(root)
-    view = _chan_view(root, chan, _live_index(), roster, cur)
+    view = _chan_view(root, chan, roster, cur)
     for mem in view["members"]:
         mem["last_seen"] = seen.get(mem["name"])
     return 200, {

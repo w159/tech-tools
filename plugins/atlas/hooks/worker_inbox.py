@@ -202,6 +202,7 @@ PRIORITY_LABELS = {"handoff": "HANDOFF", "blocked": "BLOCKED", "conflict": "CONF
 # them) instead of being injected into the model's context. Questions, failures, blockers,
 # collaboration kinds and anything longer than a ping still print.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+import atlas_env  # noqa: E402
 from atlas_lazyre import lre  # noqa: E402
 _QUIET_PING = lre(
     r"^(starting|started|done|joined|ack(nowledged)?|ok(ay)?|on it|working|claimed|"
@@ -272,7 +273,7 @@ def _format_lead(notes, board, mine):
 def _format(notes, lead_board=None, mine=()):
     if lead_board is not None:
         return _format_lead(notes, lead_board, mine)
-    if os.environ.get("ATLAS_QUIET", "on").lower() != "off":
+    if not atlas_env.knob_off("ATLAS_QUIET"):
         notes = [r for r in notes if not _is_ping(r)]
         if not notes:
             return ""

@@ -15,10 +15,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atlas_inventory as inv  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _vendored_prefix(monkeypatch):
+    monkeypatch.setattr(inv, "VENDORED", ("third_party/",))
+
+
 def _plugin(tmp_path: Path) -> Path:
     root = tmp_path / "plug"
     for d in ("skills/a", "skills/b", "agents", "hooks", "scripts", "mod", "omp", "output-styles",
-              "colony/herdr-web-ui/src", "scripts/__pycache__"):
+              "third_party/lib/src", "scripts/__pycache__"):
         (root / d).mkdir(parents=True)
     (root / "skills/a/SKILL.md").write_text("---\nname: a\ndisable-model-invocation: true\n---\nbody\n")
     (root / "skills/b/SKILL.md").write_text("---\nname: b\ndescription: x\n---\nbody\nmore\n")
@@ -34,7 +39,7 @@ def _plugin(tmp_path: Path) -> Path:
     (root / "mod/panel.ts").write_text("export function draw() {}\nexport const k = () => 1;\n")
     (root / "mod/panel.test.ts").write_text("import { draw } from './panel';\n")
     (root / "omp/ext.ts").write_text("export class Ext { run() {} }\ninterface I { a: number }\ntype T = string;\n")
-    (root / "colony/herdr-web-ui/src/v.ts").write_text("export function vend() {}\n")
+    (root / "third_party/lib/src/v.ts").write_text("export function vend() {}\n")
     return root
 
 
@@ -93,7 +98,9 @@ def test_cli_help_uses_the_first_docstring_line_as_description(capsys):
     with pytest.raises(SystemExit) as ex:
         inv.main(["--help"])
     assert ex.value.code == 0
-    first = inv.__doc__.split("\n", 1)[0]
+    doc = inv.__doc__
+    assert doc is not None
+    first = doc.split("\n", 1)[0]
     out = " ".join(capsys.readouterr().out.split())
     assert first in out
 
@@ -113,7 +120,7 @@ def test_build_skips_tests_and_caches_flags_vendored_and_names_tests(tmp_path):
     by = {(s["file"], s["name"]): s for s in doc["symbols"]}
     assert by[("scripts/tool.py", "helper")]["tests"] == ["scripts/test_tool.py"]
     assert by[("scripts/tool.py", "fetch")]["tests"] == []
-    assert by[("colony/herdr-web-ui/src/v.ts", "vend")]["vendored"] is True
+    assert by[("third_party/lib/src/v.ts", "vend")]["vendored"] is True
     assert "vendored" not in by[("scripts/tool.py", "helper")]
     assert doc["files"] == {"python": 1, "ts_js": 3, "python_tests": 1, "ts_tests": 1}
 
@@ -157,13 +164,13 @@ def test_markdown_summary_and_untested_count(tmp_path, monkeypatch, parser, unte
     md = inv.markdown(inv.build(root, True))
     assert f"TypeScript parser: {parser}." in md
     assert "| Python source files | 1 |" in md and "Skills: 2 (1 manual)" in md
-    assert "colony/herdr-web-ui/src (vendored)" in md
+    assert "third_party (vendored)" in md
     assert "| Stop | `*` | `python3 x.py` |" in md
     assert f"Atlas-owned functions and methods that no test file names: {untested}." in md
 
 
 def test_area_buckets():
-    assert inv.area("colony/herdr-web-ui/src/a.ts") == "colony/herdr-web-ui/src"
+    assert inv.area("third_party/lib/src/a.ts") == "third_party"
     assert inv.area("scripts/dashboard_ui/js/a.js") == "scripts/dashboard_ui"
     assert inv.area("hooks/x.py") == "hooks" and inv.area("top.py") == "."
 

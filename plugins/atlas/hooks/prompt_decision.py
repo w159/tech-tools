@@ -9,7 +9,7 @@ Two wire protocols, chosen by ATLAS_DECISION_PROTOCOL (auto, ollama, systemone):
   message.content. It is validated strictly (enum member, numbers inside [0, 1], no bools); an answer that
   fails validation is dropped, never treated as confident. Default model llama3.2:3b, ATLAS_DECISION_MODEL
   overrides it.
-- systemone: TypeSafe's scoring protocol, POST /v1/systemone with model nimble. Stock Ollama does not
+- systemone: POST /v1/systemone with model nimble, on the same loopback host. Stock Ollama does not
   serve it.
 - auto (default): one GET /api/tags per endpoint, cached for 10 minutes (in process and through
   decision-proto.json under ATLAS_HOME, mode 0600). A reply with a "models" list means ollama, anything
@@ -17,8 +17,7 @@ Two wire protocols, chosen by ATLAS_DECISION_PROTOCOL (auto, ollama, systemone):
 
 The timeout is 4 seconds so a cold model load can answer; a warm call is well under a second. A timeout,
 a connection error, a malformed answer, or a low-confidence answer returns None so the caller keeps the
-regex result. This module never calls https://api.typesafe.ai. Session scoring uses typesafe_client for
-that host, and only when TYPESAFE_API_KEY is set.
+regex result. This module only calls the loopback ATLAS_DECISION_URL host.
 
 ATLAS_DECISION_URL must name a loopback host (127.0.0.0/8, ::1, localhost); the
 prompt text (first 4000 chars) is sent there, so any other host is refused and
@@ -41,7 +40,11 @@ import json
 import math
 import os
 import re
+import sys
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+import atlas_env  # noqa: E402
 
 
 class _LazyUrllib:
@@ -131,7 +134,7 @@ def decision_url() -> str | None:
                 base = base[: -len(suffix)].rstrip("/")
                 break
         return base
-    if os.environ.get("ATLAS_DECISION", "on").strip().lower() == "off":
+    if atlas_env.knob_off("ATLAS_DECISION"):
         return None
     return DEFAULT_URL
 
@@ -335,7 +338,7 @@ def _ollama_validate(content, questions: dict) -> dict | None:
             continue
         if q.get("type") == "choice" and isinstance(q.get("criteria"), dict):
             label, conf = ans.get("choice"), ans.get("confidence")
-            if isinstance(label, str) and label in q["criteria"] and _in_unit(conf):
+            if isinstance(label, str) and label in q["criteria"] and isinstance(conf, (int, float)) and _in_unit(conf):
                 out[qid] = {"type": "choice", "choice": label, "confidence": float(conf)}
         elif q.get("type") != "choice":
             if _in_unit(ans.get("noul")):
@@ -350,7 +353,7 @@ def ask(state: str, questions: dict, timeout: float = TIMEOUT_S) -> dict | None:
     disabled, a 60 s negative cache after a refused connection, and fail-open (a refused connection, a
     timeout, a non-JSON, truncated or malformed HTTP body all return None, never raise). Several questions
     belong in ONE call so a hook pays one round trip. The wire protocol is stock Ollama /api/chat or
-    TypeSafe /v1/systemone (see the module docstring); both return {question id: answer}."""
+    /v1/systemone (see the module docstring); both return {question id: answer}."""
     base = decision_url()
     if not base or not questions:
         return None
@@ -453,13 +456,22 @@ _MATRIX_PATH = os.path.join(
 )
 
 
+_MATRIX_CLASSES: dict[str, list[str]] = {}
+
+
 def scope_classes() -> list[str]:
-    """Routable class names, read from the scope matrix. Empty when it cannot be read."""
+    """Routable class names, read from the scope matrix once per process and path.
+    Empty (and not cached, so a later fix is seen) when it cannot be read."""
+    cached = _MATRIX_CLASSES.get(_MATRIX_PATH)
+    if cached is not None:
+        return list(cached)
     try:
         with open(_MATRIX_PATH, encoding="utf-8") as fh:
-            return list((json.load(fh).get("classes") or {}).keys())
+            names = list((json.load(fh).get("classes") or {}).keys())
     except (OSError, ValueError):
         return []
+    _MATRIX_CLASSES[_MATRIX_PATH] = names
+    return list(names)
 
 
 def task_class_question(classes: list[str] | None = None) -> dict | None:

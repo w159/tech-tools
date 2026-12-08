@@ -99,6 +99,8 @@ def _try_lock(adir):
 
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except ImportError:
+            if sys.platform != "win32":
+                raise
             import msvcrt
 
             fh.seek(0)

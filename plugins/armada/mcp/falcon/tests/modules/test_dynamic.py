@@ -157,7 +157,7 @@ class TestDynamicToolCatalog(unittest.TestCase):
         ids_param = detail_result["parameters"]["ids"]
         self.assertNotIn("examples", ids_param)
 
-    def test_format_entry_appends_cql_hint_to_query_string(self):
+    def test_format_entry_appends_cql_hint_to_query_string(self) -> None:
         """The NGSIEM CQL hint is injected onto the query_string param, not filter."""
         modules: dict[str, BaseModule] = {"ngsiem": NGSIEMModule(self.mock_client)}
         catalog = DynamicToolCatalog(modules)
@@ -245,7 +245,7 @@ class TestLeanDiscoveryAndSchemaLookup(unittest.TestCase):
     leaves an agent unable to build a call.
     """
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.mock_client = MagicMock()
         self.modules: dict[str, BaseModule] = {
             "detections": DetectionsModule(self.mock_client),
@@ -253,8 +253,9 @@ class TestLeanDiscoveryAndSchemaLookup(unittest.TestCase):
         }
         self.catalog = DynamicToolCatalog(self.modules)
 
-    def test_discovery_results_omit_parameters(self):
-        for kwargs in ({"query": "detections"}, {"module": "hosts"}, {}):
+    def test_discovery_results_omit_parameters(self) -> None:
+        cases: list[dict[str, Any]] = [{"query": "detections"}, {"module": "hosts"}, {}]
+        for kwargs in cases:
             with self.subTest(**kwargs):
                 results = self.catalog.search(**kwargs)
                 self.assertTrue(results)
@@ -344,7 +345,7 @@ class TestLeanDiscoveryAndSchemaLookup(unittest.TestCase):
 class TestSearchToolsTwoModeEnvelope(unittest.TestCase):
     """The envelope falcon_search_tools returns in each mode."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.mock_client = MagicMock()
         modules: dict[str, BaseModule] = {
             "detections": DetectionsModule(self.mock_client),
@@ -483,7 +484,7 @@ class TestWithheldToolsAreAbsentFromBothModes(unittest.TestCase):
 
     _WITHHELD = "falcon_search_detections"
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.mock_client = MagicMock()
         modules: dict[str, BaseModule] = {
             "detections": DetectionsModule(self.mock_client),
@@ -1061,7 +1062,7 @@ class TestEmptySurfaceCopy(unittest.TestCase):
     through a server that serves nothing.
     """
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.mock_client = MagicMock()
         modules: dict[str, BaseModule] = {
             "detections": DetectionsModule(self.mock_client),
@@ -1089,7 +1090,7 @@ class TestEmptySurfaceCopy(unittest.TestCase):
             "claimed other tools are available on a server that serves none",
         )
 
-    def test_empty_query_hint_does_not_quote_an_empty_query(self):
+    def test_empty_query_hint_does_not_quote_an_empty_query(self) -> None:
         """A module-only browse that matches nothing must not quote an empty query.
 
         Exercised on a NON-empty surface: an empty catalog is described by its own
@@ -1111,7 +1112,7 @@ class TestEmptySurfaceCopy(unittest.TestCase):
             "quoted an empty query back at the model",
         )
 
-    def test_module_scoped_miss_blames_the_module_not_the_server(self):
+    def test_module_scoped_miss_blames_the_module_not_the_server(self) -> None:
         """A module that matches nothing must not read as an empty server.
 
         The subject line was built from `query` alone, so `module='incidents'` on a
@@ -1135,7 +1136,7 @@ class TestEmptySurfaceCopy(unittest.TestCase):
             "reported an empty server when only the named module was absent",
         )
 
-    def test_module_scoped_miss_with_a_query_names_both(self):
+    def test_module_scoped_miss_with_a_query_names_both(self) -> None:
         """Both narrowing terms are why the result is empty, so both must be named."""
         served: dict[str, BaseModule] = {
             "detections": DetectionsModule(self.mock_client)
@@ -1154,7 +1155,7 @@ class TestEmptySurfaceCopy(unittest.TestCase):
 class TestExecuteFalconTool(unittest.TestCase):
     """Test cases for DynamicMode execute dispatch."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.mock_client = MagicMock()
         modules: dict[str, BaseModule] = {
             "detections": DetectionsModule(self.mock_client),

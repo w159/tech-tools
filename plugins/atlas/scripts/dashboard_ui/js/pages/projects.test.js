@@ -15,7 +15,7 @@ beforeEach(async () => {
   answers = { projects: { projects: [] }, put: null };
   savedGet = api.get; savedNow = Date.now;
   Date.now = () => NOW + seq * 1_000_000_000; // hp.js caches reads on the clock: never serve another test's answer
-  api.get = async () => ({ projects: [] }); // the herdr projects strip reads through the shared api
+  api.get = async () => ({ projects: [] });
   ctx = {
     prefs: {},
     api: {
@@ -84,7 +84,7 @@ describe("projects page", () => {
       expect(el.querySelector(".pg-sub").textContent).toContain("Muting hides a project");
       expect(button(el, "Refresh")).toBeTruthy();
     });
-    test("includes the herdr projects strip", async () => {
+    test("renders the page head", async () => {
       const el = await mount([P("/w/a")]);
       await until(() => el.querySelector("section") || el.textContent.length > 0);
       expect(el.querySelector(".pg-head")).not.toBeNull();

@@ -300,8 +300,17 @@ def _file_lock(path: Path, timeout: Optional[float] = None):
         fd.close()
 
 
-def _read_file(path: Path) -> List[str]:
-    """Read §-delimited entries from file. Returns [] if file doesn't exist."""
+class MemoryReadError(OSError):
+    """A memory file exists but cannot be read; a write built on it would erase it."""
+
+
+def _read_file(path: Path, strict: bool = False) -> List[str]:
+    """Read §-delimited entries from file. Returns [] if file doesn't exist.
+
+    An unreadable file also reads as [] unless strict=True, which raises
+    MemoryReadError. Every read that feeds a write must be strict: a read-modify-write
+    over a silent [] replaces the whole file with the one new entry.
+    """
     if not path.is_file():
         return []
     try:
@@ -311,7 +320,9 @@ def _read_file(path: Path) -> List[str]:
         entries = content.split(ENTRY_DELIMITER)
         # Strip whitespace from each entry but preserve internal structure
         return [e.strip() for e in entries if e.strip()]
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError) as exc:
+        if strict:
+            raise MemoryReadError(f"cannot read {path}: {exc}") from exc
         return []
 
 
@@ -351,7 +362,7 @@ def _archive_entries(
         return
     archive = _archive_path(target, root)
     with _file_lock(archive):
-        existing = _read_file(archive)
+        existing = _read_file(archive, strict=True)
         _write_file(archive, existing + entries_to_archive)
 
 
@@ -523,7 +534,10 @@ def add(target: str, content: str, root: Optional[str] = None) -> Dict[str, Any]
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
     with _file_lock(path):
-        entries = _read_file(path)
+        try:
+            entries = _read_file(path, strict=True)
+        except MemoryReadError as exc:
+            return {"success": False, "error": f"{exc}; nothing written."}
         entries = list(dict.fromkeys(entries))  # dedupe
 
         if content in entries or _strip_noted(content) in {
@@ -534,7 +548,10 @@ def add(target: str, content: str, root: Optional[str] = None) -> Dict[str, Any]
                 "message": "Entry already exists (no duplicate added).",
             }
 
-        fit = _rotate_to_fit(target, entries + [content], root)
+        try:
+            fit = _rotate_to_fit(target, entries + [content], root)
+        except MemoryReadError as exc:  # unreadable archive: keep it, write nothing
+            return {"success": False, "error": f"{exc}; nothing written."}
         if fit["dropped"]:
             limit = _char_limit(target)
             return {
@@ -571,7 +588,10 @@ def replace(
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
     with _file_lock(path):
-        entries = _read_file(path)
+        try:
+            entries = _read_file(path, strict=True)
+        except MemoryReadError as exc:
+            return {"success": False, "error": f"{exc}; nothing written."}
         entries = list(dict.fromkeys(entries))
 
         matches = [(i, e) for i, e in enumerate(entries) if old_text in e]
@@ -620,7 +640,10 @@ def remove(target: str, old_text: str, root: Optional[str] = None) -> Dict[str, 
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
     with _file_lock(path):
-        entries = _read_file(path)
+        try:
+            entries = _read_file(path, strict=True)
+        except MemoryReadError as exc:
+            return {"success": False, "error": f"{exc}; nothing written."}
         entries = list(dict.fromkeys(entries))
 
         matches = [(i, e) for i, e in enumerate(entries) if old_text in e]
@@ -659,7 +682,10 @@ def apply_batch(
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
     with _file_lock(path):
-        entries = _read_file(path)
+        try:
+            entries = _read_file(path, strict=True)
+        except MemoryReadError as exc:
+            return {"success": False, "error": f"{exc}; nothing written."}
         entries = list(dict.fromkeys(entries))
 
         for op in operations:
@@ -806,12 +832,14 @@ def migrate_global_to_projects(
             # archive first, then drop: a crash between the two duplicates, never loses
             arch = mem_dir / "archive" / f"{fname[:-3]}-{datetime.now():%Y-%m}.md"
             with _file_lock(arch):
-                _write_file(arch, _read_file(arch) + stamp_names[fname])
+                _write_file(arch, _read_file(arch, strict=True) + stamp_names[fname])
         gone = set(done[fname]) | set(stamp_names[fname])
         if gone:
             path = mem_dir / fname
             with _file_lock(path):
-                _write_file(path, [e for e in _read_file(path) if e not in gone])
+                _write_file(
+                    path, [e for e in _read_file(path, strict=True) if e not in gone]
+                )
     return plan
 
 

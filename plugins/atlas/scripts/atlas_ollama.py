@@ -24,6 +24,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import atlas_provider
+
 LIBRARY_URL = "https://ollama.com/library?sort=popular"
 LIBRARY_TTL_S = 600
 SHOW_TTL_S = 600
@@ -42,10 +44,22 @@ _AGE = {
 _ROW = re.compile(r"^(\S+)\s+(\S+)\s+(-|[\d.]+\s*[KMGT]?B)\s+(.+?)\s*$")
 
 
+def remote_allowed() -> bool:
+    return (os.environ.get("ATLAS_OLLAMA_ALLOW_REMOTE") or "").strip() == "1"
+
+
+def host_permitted(url: str) -> bool:
+    """Loopback always; any other host only with ATLAS_OLLAMA_ALLOW_REMOTE=1 (same rule as atlas_provider)."""
+    return atlas_provider.is_loopback(url) or remote_allowed()
+
+
 def _env(host: str | None = None) -> dict:
     env = dict(os.environ)
-    if host or os.environ.get("ATLAS_OLLAMA_URL"):
-        env["OLLAMA_HOST"] = host or os.environ["ATLAS_OLLAMA_URL"]
+    url = host or os.environ.get("ATLAS_OLLAMA_URL")
+    if url and host_permitted(url):
+        env["OLLAMA_HOST"] = url
+    elif url:
+        env.pop("OLLAMA_HOST", None)  # a refused URL must not fall through to an inherited remote host
     return env
 
 
@@ -315,9 +329,8 @@ def valid_host(url: str) -> bool:
 
 
 def status(url: str | None = None) -> dict:
-    kw = {"host": url} if url else {}
-    vrc, vout, _ = run(["ollama", "--version"], **kw)
-    prc, pout, perr = run(["ollama", "ps"], **kw)
+    vrc, vout, _ = run(["ollama", "--version"], host=url)
+    prc, pout, perr = run(["ollama", "ps"], host=url)
     ver = re.search(r"(\d+\.\d+[\w.\-]*)", vout or "")
     return {
         "ok": True,
@@ -414,7 +427,7 @@ def _models(ctx):
 
 def _status(ctx):
     url = ctx.query.get("url")
-    if url and not valid_host(url):
+    if url and not (valid_host(url) and host_permitted(url)):
         return 400, {"ok": False, "error": "bad_url"}
     return 200, status(url)
 

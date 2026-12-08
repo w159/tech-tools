@@ -1,3 +1,5 @@
+/// <reference lib="dom" />
+// Workers runtime supplies Request, Response, URL and crypto; the project lib is ES2022 only.
 /**
  * Cloudflare Workers entry point for NinjaOne MCP Server
  *

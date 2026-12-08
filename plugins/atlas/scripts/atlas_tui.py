@@ -656,7 +656,6 @@ def _health(snap, colony=None) -> list:
         "",
         f"  tmux       {ok(tm.get('ok'))} {tm.get('version') or ''}",
         f"  dashboard  {ok((sy.get('dashboard') or {}).get('ok'))} {(sy.get('dashboard') or {}).get('url') or ''}",
-        f"  herdr      {ok((sy.get('herdr') or {}).get('ok'))}",
         f"  rig        {ok((sy.get('rig') or {}).get('ok'))}",
     ]
     for k, v in (sy.get("harnesses") or {}).items():

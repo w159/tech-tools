@@ -37,7 +37,7 @@
  * Kill switches: ATLAS_HOOK_BRIDGE=off (all bridges), ATLAS_STOP_BRIDGE=off (this
  * module only), ATLAS_INGEST=off (no detached ingest spawns).
  */
-import { atlasKnob } from "./knobs";
+import { knobOff } from "./knobs";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -51,6 +51,7 @@ import {
 	type HookRunner,
 	claudeLifecyclePayload,
 	hookTimeoutMs,
+	hookCache,
 	loadBridgedHooksFor,
 	parseStopHookOutput,
 	runHook,
@@ -64,6 +65,14 @@ import { runStateArgv } from "./run-state";
 /** Resolved at call time so an `omp plugin upgrade atlas` mid-session is picked up (plugin-path). */
 const transcriptScript = (): string => pluginScript("omp_transcript.py");
 export const MAX_STOP_BLOCKS = 3;
+/** The block cap: ATLAS_GATE_BLOCK_LOOP clamped to 1-7, else MAX_STOP_BLOCKS; same rule as hooks/completion_gate_core.py `_block_loop_limit`. */
+export function stopBlockCap(env: Record<string, string | undefined> = process.env): number {
+	const raw = env.ATLAS_GATE_BLOCK_LOOP;
+	if (raw === undefined) return MAX_STOP_BLOCKS;
+	const text = raw.trim();
+	if (!/^[+-]?\d+$/.test(text)) return MAX_STOP_BLOCKS; // Python int(): non-integer or empty falls back to the default
+	return Math.max(1, Math.min(7, Number.parseInt(text, 10)));
+}
 export const MAX_INGEST_PER_EVENT = 4;
 const MAX_INGEST_PER_SESSION = 12;
 const MAX_TRACKED_SESSIONS = 64;
@@ -397,7 +406,7 @@ export function finalReportOf(messages: unknown[]): string {
 
 export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridgeDeps = {}): void {
 	const env = () => deps.env ?? process.env;
-	const off = () => atlasKnob("ATLAS_HOOK_BRIDGE", env()) === "off" || atlasKnob("ATLAS_STOP_BRIDGE", env()) === "off";
+	const off = () => knobOff("ATLAS_HOOK_BRIDGE", env()) || knobOff("ATLAS_STOP_BRIDGE", env());
 	const run = deps.run ?? runHook;
 	const cache = deps.cache ?? createTranscriptCache({ tmpDir: deps.tmpDir });
 	const spawnDetached = deps.spawnDetached ?? spawnDetachedReal;
@@ -425,8 +434,8 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 			clearTimeout(timer);
 		}
 	};
-	let hooks: BridgedHook[] | undefined = deps.hooks;
-	const hooksFor = (event: string): BridgedHook[] => (hooks ??= loadBridgedHooksFor(SESSION_END_EVENTS, "bridgedSessionEnd")).filter(h => h.event === event);
+	const hookList = hookCache(() => loadBridgedHooksFor(SESSION_END_EVENTS, "bridgedSessionEnd"), deps.hooks);
+	const hooksFor = (event: string): BridgedHook[] => hookList.get().filter(h => h.event === event);
 
 	/** A finished omp `task` subagent is parked: nothing drains board notes sent to it. Record that in the channel registry so the dashboard stops offering Send. */
 	const finished = new Set<string>();
@@ -447,7 +456,10 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 	};
 
 	const stops = new Map<string, StopState>();
-	const reset = () => stops.clear();
+	const reset = () => {
+		stops.clear();
+		hookList.clear();
+	};
 	pi.on("session_start", reset);
 	pi.on("session_switch", reset);
 
@@ -506,14 +518,14 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 				// session one more turn: so only once per distinct text, never while omp is already continuing a block
 				// (stop_hook_active), and never past the same MAX_STOP_BLOCKS cap.
 				const context = contexts.join("\n\n");
-				if (!context || stopHookActive || context === state.lastContext || state.contextCount >= MAX_STOP_BLOCKS) return undefined;
+				if (!context || stopHookActive || context === state.lastContext || state.contextCount >= stopBlockCap(env())) return undefined;
 				state.lastContext = context;
 				state.contextCount += 1;
 				return { continue: true as const, additionalContext: context };
 			}
 			const repeated = stopHookActive && state.lastReason === blockReason;
 			state.lastReason = blockReason;
-			if (repeated || state.streak >= MAX_STOP_BLOCKS) return undefined; // never wedge the session
+			if (repeated || state.streak >= stopBlockCap(env())) return undefined; // never wedge the session
 			state.streak += 1;
 			return { decision: "block" as const, reason: blockReason };
 		} catch (error) {
@@ -538,7 +550,7 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 
 	/** Converts, then spawns the event's ingest hook detached. Never awaits the child. */
 	const ingest = async (hookEvent: "SessionEnd" | "SubagentStop" | "PreCompact", ctx: BridgeCtx, kind: "main" | "sub", timeoutMs: number): Promise<void> => {
-		if (off() || atlasKnob("ATLAS_INGEST", env()) === "off") return;
+		if (off() || knobOff("ATLAS_INGEST", env())) return;
 		const sessionId = sessionIdOf(ctx);
 		const command = hooksFor(hookEvent)[0]?.command;
 		if (!sessionId || !command) return;

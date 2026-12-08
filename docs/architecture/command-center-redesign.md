@@ -194,12 +194,12 @@ task (current task line, truncated), since (age, tabular), actions (icon buttons
 ready, Stop when a colony pane).
 
 Row sources, merged client-side into one list keyed by `pane_id || address || name`:
-- `/api/v2/agents` records (herdr panes, colony workers, channel participants).
+- `/api/v2/agents` records (colony workers, channel participants; the herdr panes were removed 2026-12-07).
 - `/api/v2/term/seats` seats not already present (adds shells and the host TUI seat; a seat with
   `kind=shell` shows as kind "shell", state "ready").
 
 Clicking a row opens the **drawer** (`agent=<key>` in the hash):
-- Head: dot + name, kind, project, cwd (mono), age, deep link to herdr when `deep_link` exists.
+- Head: dot + name, kind, project, cwd (mono), age.
 - Tabs: **Terminal**, **Messages**, **Tasks**.
   - Terminal: xterm (vendored `dashboard_ui/vendor/xterm/`, keep those three files and licenses) in a
     440px-wide pane. Connect by `POST /api/v2/term/ticket {kind, target|cwd, cols, rows}` then
@@ -222,9 +222,8 @@ Clicking a row opens the **drawer** (`agent=<key>` in the hash):
 pattern `^[a-z][a-z0-9]*(-[a-z0-9]+)+$`), prompt (textarea), project (select), harness (claude | omp,
 radio), submit `POST /api/v2/herd/panes`. Success toast "Launched <name>".
 
-States: loading = 6 skeleton rows; empty = "No agents running." + "Launch agent" button; herdr
-unreachable = a single inline notice at the top of the table ("herdr is not running, so only channel
-participants are listed." + Recheck); web UI down = Open links disabled with title text.
+States: loading = 6 skeleton rows; empty = "No agents running." + "Launch agent" button
+(the Launch agent button and the herdr notice were removed 2026-12-07).
 
 ### 5.3 Board
 
@@ -351,7 +350,7 @@ check `dashboard_ui/index.html` exists keep passing.
 - `documented: true` for every key. The `_AD` table gets a real sentence for each scanned key that
   lacks one (read the file:line in `ref` and describe what the value does; 19 keys today:
   ATLAS_AUTONAME, ATLAS_BUILTIN_AGENT_NUDGE, ATLAS_BURST_SECS, ATLAS_DOCTOR_HOOK_TTL_MIN,
-  ATLAS_GATE_BLOCK_LOOP, ATLAS_HERDR_AUTOSTART, ATLAS_LEAD_AGENT, ATLAS_LEAD_IDLE_TTL, ATLAS_MODE,
+  ATLAS_GATE_BLOCK_LOOP, ATLAS_LEAD_AGENT, ATLAS_LEAD_IDLE_TTL, ATLAS_MODE,
   ATLAS_RIG_PORT, ATLAS_SCOPE_GATE, ATLAS_SEAT_BACKEND, ATLAS_SESSION_ID, ATLAS_SOURCE,
   ATLAS_STATUSLINE_CONFIG, ATLAS_TASKS_MIRROR, ATLAS_TERM_IDLE_S, ATLAS_TERM_TUI_CMD, ATLAS_TUI_BRIDGE,
   ATLAS_WT_GATE). Keys that are set by Atlas itself (session id, source, lead agent name) move to
@@ -373,7 +372,7 @@ no `text` kind for a key with finite values; `current` resolves store over defau
 ## 9. Acceptance (checked in a real browser, headless, against the repo source served on a spare port)
 
 1. Every route renders with no console errors and no network 4xx/5xx except the documented
-   herdr-down 503s when herdr is off.
+   herdr-down 503s (removed 2026-12-07; none remain).
 2. Agents: the live lead agent appears, clicking it opens the drawer, the Terminal tab either streams
    or shows the attach hint; Open shell streams a real shell (type `echo ok`, see `ok`).
 3. Settings: every row shows a Current line; toggling a switch persists (reload shows the new value);
@@ -422,9 +421,6 @@ Produced by `behavior_state()` (plugins/atlas/scripts/atlas_control.py). Every e
 | Prompt optimizer | `ATLAS_OPTIMIZE_CMD` | hooks | command | `` | Run this command instead of Ollama. `{prompt}` is substituted; otherwise the prompt is appended as the last argument. Blank uses Ollama. |
 | Prompt optimizer | `ATLAS_OPTIMIZE_VERBOSE` | hooks | toggle ('1'/'') | `` | Print a one-line banner on stderr each time the optimizer rewrites a prompt. |
 | Prompt optimizer | `ATLAS_OPTIMIZE_LOG` | hooks | text | `` | Append an original-to-optimized line to this file for every rewrite. Blank keeps no log. |
-| Turn scoring | `ATLAS_TYPESAFE_SCORING` | hooks | toggle ('on'/'off') | `on` | Model-score recent assistant replies via api.typesafe.ai. Transcript excerpts leave this machine (secrets scrubbed). |
-| Turn scoring | `ATLAS_TYPESAFE_MODEL` | hooks | model | `jev-latest` | Model id sent with every scoring request. |
-| Turn scoring | `ATLAS_TYPESAFE_MAX_CALLS` | hooks | number 1-5000 | `200` | Upper bound on scoring requests one scoring pass may make. |
 | omp extension | `ATLAS_HOOK_BRIDGE` | shell | toggle (''/'off') | `` | The omp extension runs atlas's Claude hooks inside omp. `off` disables every bridged guardrail under omp. |
 | omp extension | `ATLAS_BRIDGE_HOOK_TIMEOUT_S` | shell | number 1-30 | `25` | Hard cap per bridged hook: the lower of this and the hook's own timeout. omp cuts a handler at 30 s. |
 | omp extension | `ATLAS_WORKER_MAX_TOKENS` | shell | number 1000-200000 | `32000` | Atlas workers have any larger max_tokens request lowered to this. It is never raised. |
@@ -435,9 +431,8 @@ Produced by `behavior_state()` (plugins/atlas/scripts/atlas_control.py). Every e
 | Advanced | `ATLAS_BUILTIN_AGENT_NUDGE` | hooks | toggle ('on'/'off') | `on` | `off` stops the dispatch check that denies a built-in agent type where an atlas agent should be used. |
 | Advanced | `ATLAS_BURST_SECS` | hooks | number 0-600 | `30` | Seconds within which back-to-back dispatches trigger the burst advisory. 0 silences it. |
 | Advanced | `ATLAS_CHANNELS` | hooks | toggle ('on'/'off') | `on` | `off` stops atlas steering subagent dispatches onto a colony channel. |
-| Advanced | `ATLAS_COLONY` | hooks | toggle ('on'/'off') | `on` | `off` skips starting the herdr colony when a session begins. |
 | Advanced | `ATLAS_COLONY_LIVE_WINDOW` | hooks | number 0-86400 | `1800` | Seconds an agent counts as live in the colony roster after its last activity. |
-| Advanced | `ATLAS_COLONY_TRANSPORT` | shell | select: herdr, tmux, claude-bg | `tmux` | `herdr`, `tmux` or `claude-bg` forces a transport; the default is tmux when installed, else claude-bg (`claude --bg`). |
+| Advanced | `ATLAS_COLONY_TRANSPORT` | shell | select: tmux, claude-bg | `tmux` | `tmux` or `claude-bg` forces a transport; the default is tmux when installed, else claude-bg (`claude --bg`). |
 | Advanced | `ATLAS_DECISION` | hooks | toggle ('on'/'off') | `on` | `off` skips the local-model prompt classifier and keeps the regex result. |
 | Advanced | `ATLAS_DECISION_MODEL` | hooks | model | `nimble` | Model the prompt classifier asks. |
 | Advanced | `ATLAS_DECISION_URL` | hooks | url | `` | Loopback endpoint for the prompt classifier. Blank uses Ollama on 127.0.0.1:11434. |
@@ -450,7 +445,6 @@ Produced by `behavior_state()` (plugins/atlas/scripts/atlas_control.py). Every e
 | Advanced | `ATLAS_GATE_HEADER` | hooks | toggle ('on'/'off') | `on` | `off` skips the completion-gate check that a final reply starts with the ATLAS header line. |
 | Advanced | `ATLAS_GATE_PHASES` | hooks | toggle ('on'/'off') | `on` | `off` skips the check that the board covers the required todo phases after code shipped. |
 | Advanced | `ATLAS_GATE_REPORT` | hooks | toggle ('on'/'off') | `on` | `off` disables the gate that blocks a worker's final message when it is not the fixed report container. |
-| Advanced | `ATLAS_HERDR_AUTOSTART` | hooks | toggle ('on'/'off') | `on` | `off` stops session start from launching the headless herdr server. |
 | Advanced | `ATLAS_LEAD_IDLE_TTL` | shell | number 60-86400 | `7200` | Seconds an idle lead channel with no exit code is kept before it is treated as a crashed session. |
 | Advanced | `ATLAS_LEAN_SHELL` | shell | toggle ('on'/'off') | `on` | `off` stops omp routing bash through lean-ctx. |
 | Advanced | `ATLAS_MANDATES` | hooks | toggle ('on'/'off') | `on` | `off` silences the recall reminder and the one-time commit nudge. |
@@ -462,7 +456,7 @@ Produced by `behavior_state()` (plugins/atlas/scripts/atlas_control.py). Every e
 | Advanced | `ATLAS_REMOTE_PORT` | shell | number 1-65535 | `8443` | Tailnet port for remote colony access, clamped to 1024-65535. |
 | Advanced | `ATLAS_RIG_PORT` | shell | number 1024-65535 | `7437` | Local port of the rig seat backend. |
 | Advanced | `ATLAS_SCOPE_GATE` | hooks | toggle ('on'/'off') | `on` | `off` turns the missing-SCOPE dispatch denial into an advisory. |
-| Advanced | `ATLAS_SEAT_BACKEND` | shell | select: auto, rig, herdr, off | `auto` | `rig`, `herdr` or `off` forces the seat backend for colony panes; `auto` detects rig, then herdr. |
+| Advanced | `ATLAS_SEAT_BACKEND` | shell | select: auto, rig, off | `auto` | `rig` or `off` forces the seat backend (dashboard only); `auto` detects rig. |
 | Advanced | `ATLAS_SELFFIX` | shell | toggle ('1'/'0') | `1` | `0` disables the dashboard's self-fix scheduler. |
 | Advanced | `ATLAS_STATUSLINE_CONFIG` | shell | text | `~/.omp/agent/usage-statusline.json` | JSON file the usage statusline reads its settings from. |
 | Advanced | `ATLAS_STOP_BRIDGE` | shell | toggle ('on'/'off') | `on` | `off` disables only omp's session-end bridge. |
@@ -470,5 +464,4 @@ Produced by `behavior_state()` (plugins/atlas/scripts/atlas_control.py). Every e
 | Advanced | `ATLAS_TASKS_MIRROR` | shell | toggle ('on'/'off') | `off` | `on` adds a paragraph to colony worker prompts asking them to mirror the atlas board into TaskCreate. |
 | Advanced | `ATLAS_TERM_IDLE_S` | shell | number 10-86400 | `900` | Seconds a Command Center terminal may sit with no client attached before it closes. |
 | Advanced | `ATLAS_TODO` | hooks | toggle ('on'/'off') | `on` | `off` stops copying the session's todo list onto the atlas board. |
-| Advanced | `ATLAS_TYPESAFE_URL` | hooks | url | `https://api.typesafe.ai` | Alternate scoring endpoint. A loopback URL scores locally with no API key. |
 | Advanced | `ATLAS_WT_GATE` | hooks | toggle ('on'/'off') | `on` | `off` skips the completion-gate check for unmerged or dirty worker worktrees. |

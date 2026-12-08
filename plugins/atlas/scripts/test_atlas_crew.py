@@ -2,6 +2,7 @@
 """atlas_crew + atlas_irc + hooks/crew_worker: the team bus, the IRC gateway, leases, the stop gate, plans."""
 
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -17,6 +18,7 @@ import time
 import types
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import _test_isolation  # noqa: F401
@@ -27,12 +29,7 @@ import atlas_irc
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import crew_worker  # noqa: E402
 
-try:
-    import pytest  # noqa: F401
-
-    HAVE_PYTEST = True
-except ImportError:
-    HAVE_PYTEST = False
+HAVE_PYTEST = importlib.util.find_spec("pytest") is not None
 NEEDS_PYTEST = unittest.skipUnless(HAVE_PYTEST, "pytest is not installed")
 
 
@@ -222,7 +219,7 @@ class GatewayTests(unittest.TestCase):
             self.assertIsNotNone(port)
             s = socket.create_connection(("127.0.0.1", port))
             s.settimeout(3)
-            s.sendall(b"NICK geom\r\nUSER h 0 * :h\r\n")
+            s.sendall(b"PASS " + atlas_irc.gateway_token(d).encode() + b"\r\nNICK geom\r\nUSER h 0 * :h\r\n")
             time.sleep(0.2)
             s.sendall(b"NICK human\r\nJOIN #t\r\nPRIVMSG #t :hi workers\r\n")
             time.sleep(0.4)
@@ -281,7 +278,7 @@ class HookTests(unittest.TestCase):
         env.update(extra)
         return d, env
 
-    def _run(self, env, fn, payload):
+    def _run(self, env, fn, payload) -> Any:
         buf = io.StringIO()
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(buf):
             fn(payload)
@@ -691,8 +688,8 @@ class PlanTests(unittest.TestCase):
             "inline ``` `` a`b `` ``` stays text\nmore\n## 7. `graph.py`\ng\n"
         )
         sec = atlas_crew.section(text, "6. `lock.py`")
-        self.assertIn("more", sec)
-        self.assertNotIn("graph", sec)
+        self.assertIn("more", sec or "")
+        self.assertNotIn("graph", sec or "")
 
     def test_auto_plan_scopes_package_sections_and_prefixes_twin_names(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1188,9 +1185,15 @@ class DocstringRestoreTests(_IrcCase, unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("restored 4 docstrings in pkg/m.py", out)
             self.assertEqual(ast.get_docstring(t, clean=False), "Module doc.")
-            self.assertEqual(ast.get_docstring(t.body[2], clean=False), "Class doc\n\n    more text\n    ")
-            self.assertEqual(ast.get_docstring(t.body[2].body[1], clean=False), "Method doc.")
-            self.assertEqual(ast.get_docstring(t.body[3], clean=False), "Func doc.")
+            cls = t.body[2]
+            assert isinstance(cls, ast.ClassDef)
+            self.assertEqual(ast.get_docstring(cls, clean=False), "Class doc\n\n    more text\n    ")
+            meth = cls.body[1]
+            assert isinstance(meth, ast.FunctionDef)
+            self.assertEqual(ast.get_docstring(meth, clean=False), "Method doc.")
+            fn = t.body[3]
+            assert isinstance(fn, ast.FunctionDef)
+            self.assertEqual(ast.get_docstring(fn, clean=False), "Func doc.")
             self.assertIn("return x", got)
             self.assertEqual(len(self._dones(d)), 1)
             self.assertNotIn("restored", self._irc(env, "check")[1])  # idempotent
@@ -1291,7 +1294,7 @@ class DocstringRestoreTests(_IrcCase, unittest.TestCase):
 
 
 class SleepDenyTests(unittest.TestCase):
-    def _denied(self, cmd):
+    def _denied(self, cmd) -> Any:
         env = {
             "ATLAS_CREW_OWNS": json.dumps(["pkg/ranges.py"]),
             "ATLAS_CREW_OWNERS": json.dumps({"pkg/ranges.py": "ranges"}),
@@ -2214,7 +2217,7 @@ class CheckCacheTests(unittest.TestCase):
                                ("conftest.py", "def pytest_collection_modifyitems(items):\n    pass\n")):
                 Path(tmp, name).write_text(text)
                 spawned.clear()
-                with mock.patch.object(atlas_crew.subprocess, "Popen", lambda *a, **k: (spawned.append(a[0]), unittest.mock.MagicMock(
+                with mock.patch.object(atlas_crew.subprocess, "Popen", lambda *a, **k: (spawned.append(a[0]), mock.MagicMock(
                         communicate=lambda timeout=None: ("", None), returncode=5))[1]):
                     atlas_crew.sharded_check(self.PY, Path(tmp), ["test_a.py", "test_b.py"], 2, skip=["test_a.py", "test_b.py"], skip_passed=2)
                 self.assertEqual(len(spawned), 1, name)
@@ -2368,7 +2371,7 @@ class RunDirHelpers(unittest.TestCase):
         self.assertEqual((rc, out.strip()), (0, str(self.root.resolve())))
 
     def test_run_check_timeout_is_124_with_the_budget_in_the_message(self):
-        self.assertEqual(atlas_crew._run_check("sleep 5", self.root, timeout=0.2), (124, "timed out after 0.2s"))
+        self.assertEqual(atlas_crew._run_check("sleep 5", self.root, timeout=1), (124, "timed out after 1s"))
         with mock.patch.object(atlas_crew.atlas_irc, "run_shell", return_value=(0, "", False)) as run:
             self.assertEqual(atlas_crew._run_check("x", self.root), (0, ""))
         self.assertEqual(run.call_args.args, ("x", self.root, 900))
@@ -3080,6 +3083,7 @@ class SupervisorFailureTests(unittest.TestCase):
             self.assertTrue(atlas_crew._wait_round(rundir, ["a"], 0, time.time() + 20))
             self.assertLess(time.time() - t0, 3)
             ex = atlas_crew._exited(rundir, "a", 0)
+        assert ex is not None
         self.assertEqual(ex["exit"], 137)
         self.assertTrue(ex["died"])
 
@@ -3106,7 +3110,9 @@ class SupervisorFailureTests(unittest.TestCase):
             (rundir / "launched").mkdir()
             (rundir / "launched" / "a.r0").write_text(str(time.time()))
             self.assertTrue(atlas_crew._wait_round(rundir, ["a"], 0, time.time() + 10))
-            self.assertEqual(atlas_crew._exited(rundir, "a", 0)["exit"], 137)
+            ex = atlas_crew._exited(rundir, "a", 0)
+            assert ex is not None
+            self.assertEqual(ex["exit"], 137)
 
     def test_worker_records_its_own_pid_before_anything_else(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3125,7 +3131,8 @@ class SupervisorFailureTests(unittest.TestCase):
             with mock.patch.object(atlas_crew, "_tmux", return_value=bad):
                 err = atlas_crew._launch(meta, rundir, "a", 0, "true")
             ex = atlas_crew._exited(rundir, "a", 0)
-        self.assertIn("no server running", err)
+        self.assertIn("no server running", err or "")
+        assert ex is not None
         self.assertNotEqual(ex["exit"], 0)
         self.assertIn("no server running", ex["launch_error"])
 

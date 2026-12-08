@@ -13,6 +13,9 @@ Two tiers, branched on the payload's hook_event_name:
     single subagent. The last two are what keep a dispatch small and bounded
     instead of one agent running for an hour.
 
+One knob sets both inline-op tiers: ATLAS_TRIPWIRE_THRESHOLD (default 4) is the nudge, and the
+hard deny is that value + 2 (default 6), so raising the knob raises the deny with it.
+
 Fail-open: any error exits 0. Logs to the atlas observability DB.
 Disable drift tiers with ATLAS_TRIPWIRE=off; ATLAS_TRIPWIRE_HARD=off disables
 denies. In docs/ projects, native Grep/Glob are denied toward ctx_search/ctx_glob
@@ -31,6 +34,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+import atlas_env  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from docs_drift import find_root  # noqa: E402
@@ -64,7 +68,11 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # is denied. 6 prior ops means this call is the 7th -> deny. Sanctioned writes (the
 # orchestrator's own docs/ and .atlas/ edits, which the completion gate requires at
 # closeout) are excluded from the count, which is what makes a tighter limit safe.
-DENY_THRESHOLD = 6
+# One knob drives both tiers: the nudge fires at ATLAS_TRIPWIRE_THRESHOLD (default 4) and the deny
+# at that value + DENY_MARGIN (default 6). DENY_THRESHOLD is the default-knob value only; the live
+# limit is _deny_threshold().
+DENY_MARGIN = 2
+DENY_THRESHOLD = 4 + DENY_MARGIN
 # The dispatch spec every atlas:* prompt must carry (subagent-kit.md, "The
 # dispatch spec (use this shape, nothing extra)"). These six blocks are what
 # bound a subagent's scope and runtime, and they are exactly what went missing
@@ -239,6 +247,11 @@ def _threshold():
         return int(os.environ.get("ATLAS_TRIPWIRE_THRESHOLD", "4"))
     except ValueError:
         return 4
+
+
+def _deny_threshold():
+    """Hard-deny limit: the nudge threshold plus DENY_MARGIN, so ATLAS_TRIPWIRE_THRESHOLD moves both tiers."""
+    return _threshold() + DENY_MARGIN
 
 
 def _is_uri_path(path):
@@ -536,7 +549,7 @@ def _burst_note(root, session, exempt=False, tool_use_id=None):
     """(concurrent, text) for an atlas:* dispatch inside BURST_SECS of an earlier one: that is a team, and
     teams run as tmux panes. `concurrent` is True when an earlier in-process dispatch has no PostToolUse yet
     (a foreground Agent call posts when it returns, so a sequential dispatch finds the list empty).
-    `exempt` (cheap read-only exploration): never denied, still holds a slot so PostToolUse stays balanced.
+    `exempt` (cheap read-only exploration): never denied and never holds a slot (its PostToolUse finds no owner and is a no-op).
     The slot is recorded under the dispatch's tool_use_id (`owners`) so its PostToolUse closes THAT slot, not the oldest.
     The state rides in the per-session autoname store (already flock-serialised for parallel batches)."""
     import time
@@ -557,10 +570,12 @@ def _burst_note(root, session, exempt=False, tool_use_id=None):
             last, st["last_dispatch"] = st.get("last_dispatch", 0), now
             live = [t for t in st.get("open", []) if now - float(t) < window]
             concurrent = bool(live) and not _omp_harness() and not exempt
-            # a denied dispatch never ran: it must not hold the slot
-            st["open"] = live if concurrent else live + [now]
-            st["slot"] = None if concurrent else now
-            if tuid and not concurrent:
+            # a denied dispatch never ran: it must not hold the slot; an exempt explorer never
+            # opens one, or a critic/planner/verifier right behind it would read as concurrent
+            holds = not concurrent and not exempt
+            st["open"] = live + [now] if holds else live
+            st["slot"] = now if holds else None
+            if tuid and holds:
                 owners = dict(st.get("owners") or {})
                 owners[tuid] = now
                 st["owners"] = dict(list(owners.items())[-64:])  # bounded: expired slots keep their owner entry
@@ -570,7 +585,7 @@ def _burst_note(root, session, exempt=False, tool_use_id=None):
         _record_fault(exc)
         return False, ""
     if concurrent:
-        mux_off = os.environ.get("ATLAS_MUX", "").lower() == "off"
+        mux_off = atlas_env.knob_off("ATLAS_MUX")
         head = (
             "[atlas] ADVISORY (ATLAS_MUX=off)" if mux_off else "DENY"
         ) + f" - another in-process atlas:* dispatch of this session is still running. "
@@ -748,7 +763,7 @@ def _team_note(root, session, tinput, run_key, cwd=None):
         return False, ""
     if _is_read_only_role(tinput.get("subagent_type")):
         return False, ""  # D11: neither denied nor counted toward the advisory
-    off = os.environ.get("ATLAS_TEAM_GATE", "on").strip().lower() == "off"
+    off = atlas_env.knob_off("ATLAS_TEAM_GATE")
     omp = _omp_harness()
     tmux = bool(shutil.which("tmux"))
     blocked = tmux and not off and not omp
@@ -823,7 +838,7 @@ def _simple_task(conn, root, session, run_id):
     nudge: the resolved scope has exactly one working seat or effort `low`, and no team or crew was launched
     in this run. No resolved scope, a launched team, ATLAS_INLINE_SIMPLE=off or any error: False (today's
     gates apply)."""
-    if os.environ.get("ATLAS_INLINE_SIMPLE", "on").strip().lower() == "off":
+    if atlas_env.knob_off("ATLAS_INLINE_SIMPLE"):
         return False
     try:
         scope = _working_seats({}, root, session)  # empty input: the session's resolved scope only
@@ -848,7 +863,7 @@ def _not_simple_note(conn, root, session, run_id):
     _simple_task) and, for an unresolved scope, how a scope really gets resolved: atlas_resolve.py only
     looks a team up and stores nothing, the session scope is set when the user's prompt is routed."""
     reasons = []
-    if os.environ.get("ATLAS_INLINE_SIMPLE", "on").strip().lower() == "off":
+    if atlas_env.knob_off("ATLAS_INLINE_SIMPLE"):
         reasons.append("ATLAS_INLINE_SIMPLE is off")
     scope = None
     try:
@@ -932,7 +947,7 @@ def _scope_gate(deny, tinput, root, session, run_key=None, cwd=None):
     """Last dispatch check: SCOPE deny (ATLAS_SCOPE_GATE=off downgrades it to advisory), then the concurrent
     in-process deny / burst advisory (ATLAS_MUX=off downgrades the deny to advisory)."""
     problem = _scope_problem(tinput)
-    if problem and os.environ.get("ATLAS_SCOPE_GATE", "on").lower() != "off":
+    if problem and not atlas_env.knob_off("ATLAS_SCOPE_GATE"):
         deny("scope", problem)
         return
     notes = (
@@ -1340,7 +1355,16 @@ def _name_state(root, session):
         state.setdefault("reserved", [])
         state.setdefault("inflight", [])
         yield state
-        store.write_text(json.dumps(state))
+        # temp file in the same folder + os.replace: a crash mid-write must not leave truncated JSON,
+        # which the reader above would take as empty and so reset burst and team state
+        tmp = store.with_name(store.name + f".{os.getpid()}.tmp")
+        try:
+            tmp.write_text(json.dumps(state))
+            os.replace(tmp, store)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+            raise
 
 
 def _autoname(root, session, agent, description):
@@ -1438,7 +1462,7 @@ def _builtin_agent(tinput):
     """The built-in subagent_type (lowercased, '' when absent) of a dispatch that
     should have been an atlas:* role, else None."""
     agent = _norm_agent(tinput.get("subagent_type")).strip().lower()
-    if os.environ.get("ATLAS_BUILTIN_AGENT_NUDGE", "on").lower() == "off":
+    if atlas_env.knob_off("ATLAS_BUILTIN_AGENT_NUDGE"):
         return None
     return agent if agent in BUILTIN_ROLE else None
 
@@ -2219,7 +2243,7 @@ def _dispatch_attribution(tinput, session_model=""):
 
 
 def _record_dispatch_deny(
-    conn, atlas_db, session, tool, tinput, code, session_model=""
+    conn, atlas_db, session, tool, tinput, code, session_model="", armed=None
 ):
     """One friction row per dispatch deny (`dispatch_denied:<code>`) carrying the agent, sibling name
     and model, so a deny rate can be broken down per worker and per tier. Fail-open with a fault row.
@@ -2227,7 +2251,9 @@ def _record_dispatch_deny(
     measurable across installs."""
     _record_analytics("dispatch.deny." + code)
     try:
-        who = dict(_dispatch_attribution(tinput or {}, session_model), tool=tool)
+        who: dict = dict(_dispatch_attribution(tinput or {}, session_model), tool=tool)
+        if armed is not None:
+            who["armed"] = bool(armed)  # an unarmed deny is the pre-first-dispatch team route
         atlas_db.record_friction(
             conn,
             session,
@@ -2253,7 +2279,7 @@ def _pre_tool_use(
 ):
     """Deny tier: fires before the op lands, orchestration-flagged sessions only."""
     # The deny tier is independently kill-switchable; the advisory tier persists.
-    if os.environ.get("ATLAS_TRIPWIRE_HARD", "on").lower() == "off":
+    if atlas_env.knob_off("ATLAS_TRIPWIRE_HARD"):
         return
     # The first Stop finalizes the run and nothing reopens it, so keying on an
     # OPEN run turned the deny tier off for every later turn. Use the latest
@@ -2264,13 +2290,15 @@ def _pre_tool_use(
     if _is_worker():
         return  # a headless worker is a leaf: its lead owns delegation
 
+    armed = atlas_db.is_orchestrating(conn, session)
+
     def deny(code, reason):
         _deny(reason)
         _record_dispatch_deny(
-            conn, atlas_db, session, tool, tinput, code, session_model
+            conn, atlas_db, session, tool, tinput, code, session_model, armed
         )
 
-    if not atlas_db.is_orchestrating(conn, session):
+    if not armed:
         # The session is armed only on the PostToolUse of its first atlas: dispatch, so that first working
         # dispatch used to run in-process while every later one was routed. An atlas: dispatch is itself
         # proof of orchestration: run the team check for it now. Nothing else is gated earlier than before.
@@ -2300,7 +2328,7 @@ def _pre_tool_use(
         # a name it is absent from the sibling roster (no SendMessage in, no
         # addressed board notes) and its report is unattributable.
         if unnamed:
-            if os.environ.get("ATLAS_AUTONAME", "on").lower() != "off":
+            if not atlas_env.knob_off("ATLAS_AUTONAME"):
                 # Injected, not denied: main() names the dispatch if every later
                 # check passes (a denied dispatch never runs, so never needs one).
                 _PENDING_AUTONAME[0] = unnamed
@@ -2351,7 +2379,7 @@ def _pre_tool_use(
             unbounded
             and unbounded[1] == ["REPORT:"]
             and unbounded[2] <= 1
-            and os.environ.get("ATLAS_AUTONAME", "on").lower() != "off"
+            and not atlas_env.knob_off("ATLAS_AUTONAME")
         ):
             # Only the REPORT: line is absent: main() injects it, so a parallel
             # batch is never split by a one-shot advisory/deny on one call.
@@ -2370,7 +2398,7 @@ def _pre_tool_use(
         scope_problem = (
             _scope_problem(tinput or {})
             if (gap or unbounded)
-            and os.environ.get("ATLAS_SCOPE_GATE", "on").lower() != "off"
+            and not atlas_env.knob_off("ATLAS_SCOPE_GATE")
             else ""
         )
         # SCOPE and toolkit have no first-offense grace; they are checked before the claim so the
@@ -2472,29 +2500,22 @@ def _pre_tool_use(
         and (_is_brief_or_scratch(path) or _is_sanctioned_write_path(path))
     ):
         return  # uncounted writes (see atlas_db.unsanctioned_inline_ops_since_last_dispatch) are never denied for the count
-    # Fail CLOSED on DB error: an unverified count must never let an inline
-    # op past the hard limit mid-orchestration. The broad __main__ fail-open
-    # covers garbage stdin / connect failures, not this trust decision.
-    # F10: a transient SQLite error (lock, contention) must not read as policy,
-    # so the query retries once; a deny after that is marked TRANSIENT with a
-    # retry hint - re-trying the same inline op is correct, dispatching is not
-    # the only way out of an infrastructure hiccup.
-    count = None
+    # Fail OPEN on DB error: a transient SQLite error (lock, contention) is
+    # infrastructure, not policy, so the query retries once and then allows the op
+    # and records a fault (a deny would block the orchestrator's own work for a
+    # hiccup it cannot fix).
+    count = last_exc = None
     for _attempt in (1, 2):
         try:
             count = atlas_db.unsanctioned_inline_ops_since_last_dispatch(conn, run_id)
             break
-        except Exception:
+        except Exception as exc:
             count = None
+            last_exc = exc
     if count is None:
-        _deny(
-            "DENY - tripwire could not verify the inline-op count (transient DB "
-            "error, after one retry). This deny is about the infrastructure, not "
-            "your op: re-trying the SAME inline op is correct. If it keeps "
-            f"failing, {_inline_route('count')} instead of acting inline."
-        )
+        _record_fault(last_exc)
         return
-    if count >= DENY_THRESHOLD and not _simple_task(conn, root, session, run_id):
+    if count >= _deny_threshold() and not _simple_task(conn, root, session, run_id):
         _deny(
             f"DENY - {count} inline ops since your last dispatch. Orchestrators delegate: "
             "the work happens in subagents so this session's context stays clean. "
@@ -2884,7 +2905,7 @@ def _native_tool_policy(payload):
     # ATLAS_NATIVE_POLICY=off is set only by the omp hook bridge: omp/index.ts already
     # denies/nudges native Read/Grep/Glob/Bash itself, and a deny here would return from
     # main() before the inline-op threshold below is evaluated. Unset = Claude Code.
-    native_off = os.environ.get("ATLAS_NATIVE_POLICY", "on").lower() == "off"
+    native_off = atlas_env.knob_off("ATLAS_NATIVE_POLICY")
     if payload.get("hook_event_name") != "PreToolUse" or native_off:
         return False, None
     tool = payload.get("tool_name")
@@ -2901,7 +2922,7 @@ def _native_tool_policy(payload):
         if _targets_outside_root(root, tool, payload.get("tool_input")):
             return False, None  # lean-ctx rejects paths outside its root: allow native
         if mode == "deny":
-            if os.environ.get("ATLAS_TRIPWIRE_HARD", "on").lower() == "off":
+            if atlas_env.knob_off("ATLAS_TRIPWIRE_HARD"):
                 return False, None  # allow; deny tiers are off too
             server = _lean_ctx_server_key(root)
             if shutil.which("lean-ctx") and server:
@@ -2922,7 +2943,7 @@ def _native_tool_policy(payload):
             # so fall through to the one-time allow-nudge below.
         if (
             tool == "Bash"
-            and os.environ.get("ATLAS_TRIPWIRE_HARD", "on").lower() != "off"
+            and not atlas_env.knob_off("ATLAS_TRIPWIRE_HARD")
         ):
             # A Claude PreToolUse hook cannot see the callable tool set, so
             # reachability is the same plausibility heuristic as Grep/Glob:
@@ -3051,7 +3072,7 @@ def _channel_dispatch(payload):
         return None
     if (
         os.environ.get("ATLAS_HARNESS") == "omp"
-        or os.environ.get("ATLAS_CHANNELS") == "off"
+        or atlas_env.knob_off("ATLAS_CHANNELS")
     ):
         return None
     if payload.get("tool_name") not in DISPATCH_TOOLS or _in_subagent(payload):
@@ -3329,7 +3350,7 @@ def _run(payload):
         if handled:
             return
 
-    if os.environ.get("ATLAS_TRIPWIRE", "on").lower() == "off":
+    if atlas_env.knob_off("ATLAS_TRIPWIRE"):
         _emit_nudge(nudge)
         return
 

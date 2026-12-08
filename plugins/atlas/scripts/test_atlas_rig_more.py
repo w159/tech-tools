@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -96,6 +97,7 @@ class RigRunTests(Base):
         exe = self._script('printf \'{"argv": "%s", "home": "%s"}\' "$*" "$OPENRIG_HOME"\n')
         with mock.patch.object(r, "_bin", return_value=exe):
             _, data, _ = r._rig(["ps", "--json"])
+        assert isinstance(data, dict)
         self.assertEqual(data["argv"], "ps --json")
         self.assertEqual(data["home"], str(r._rig_home()))
 
@@ -137,7 +139,8 @@ class HelperTests(Base):
         self.assertEqual(r._safe("a b/c:d"), "a-b-c-d")
         self.assertEqual(r._safe("ok_1.2-x"), "ok_1.2-x")
         self.assertEqual(r._safe(""), "work")
-        self.assertEqual(r._safe(12), "12")
+        num: Any = 12
+        self.assertEqual(r._safe(num), "12")
 
     def test_ok_err_shapes(self):
         self.assertEqual(r._ok(a=1), {"ok": True, "a": 1})
@@ -591,7 +594,7 @@ class SeatMoreTests(Base):
 
     def test_capture_shapes(self):
         with mock.patch.object(r, "_rig", return_value=(0, "screen text", "")) as rg:
-            out = r.capture("w-a@run1", lines="12")
+            out = r.capture("w-a@run1", lines=12)
         self.assertEqual(out, {"ok": True, "pane_id": "w-a@run1", "text": "screen text"})
         self.assertEqual(rg.call_args[0][0], ["capture", "w-a@run1", "--lines", "12", "--json"])
         for key in ("text", "output", "content", "screen", "capture"):
@@ -603,7 +606,8 @@ class SeatMoreTests(Base):
             self.assertEqual(r.capture("p")["text"], "")
         with mock.patch.object(r, "_rig", return_value=(1, None, "e")):
             self.assertEqual(r.capture("p"), {"ok": False, "error": "rig capture failed (rc=1): e"})
-        self.assertFalse(r.capture("p", lines="abc")["ok"])  # int() failure is caught, not raised
+        bad_lines: Any = "abc"
+        self.assertFalse(r.capture("p", lines=bad_lines)["ok"])  # int() failure is caught, not raised
 
     def test_agents_rows_and_workspaces(self):
         nodes = [

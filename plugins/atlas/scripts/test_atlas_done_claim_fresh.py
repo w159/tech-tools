@@ -373,6 +373,12 @@ class FakeDC:
         return {"finding_kinds": [k for k in every if k in tier], "advisory_kinds": [k for k in every if k not in tier]}
 
 
+def _wilson(k: int, n: int) -> list[float]:
+    ci = F.wilson(k, n)
+    assert ci is not None
+    return ci
+
+
 class ScoreTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -408,12 +414,12 @@ class ScoreTests(unittest.TestCase):
         return F.score(self.fresh, self.freeze, self.out, FakeDC, self.paths)
 
     def test_wilson_reference_values(self):
-        lo, hi = F.wilson(0, 73)
+        lo, hi = _wilson(0, 73)
         self.assertEqual(lo, 0.0)
         self.assertAlmostEqual(hi, 0.0500, places=3)  # prereg sec 4: 0 of 73
-        self.assertAlmostEqual(F.wilson(1, 100)[1], 0.0545, places=3)
+        self.assertAlmostEqual(_wilson(1, 100)[1], 0.0545, places=3)
         self.assertIsNone(F.wilson(0, 0))
-        self.assertEqual(F.wilson(10, 10)[1], 1.0)
+        self.assertEqual(_wilson(10, 10)[1], 1.0)
 
     def test_metrics_on_hand_built_set(self):
         res = self.run_score()
@@ -569,9 +575,9 @@ class ScoreR6Tests(ScoreTests):
         self.assertEqual(F.resolve_target(ns)["fresh_path"], F.TARGETS["r6"]["fresh_path"])
 
     # inherited r5-shaped tests do not apply to this fixture
-    test_metrics_on_hand_built_set = None
-    test_hash_mismatch_refuses_and_writes_nothing = None
-    test_cli_exit_code_on_refusal = None
+    test_metrics_on_hand_built_set = unittest.skip("r5-shaped: not applicable to the r6 fixture")(ScoreTests.test_metrics_on_hand_built_set)
+    test_hash_mismatch_refuses_and_writes_nothing = unittest.skip("r5-shaped: not applicable to the r6 fixture")(ScoreTests.test_hash_mismatch_refuses_and_writes_nothing)
+    test_cli_exit_code_on_refusal = unittest.skip("r5-shaped: not applicable to the r6 fixture")(ScoreTests.test_cli_exit_code_on_refusal)
 
 
 class NoKindDC(FakeDC):
@@ -990,12 +996,11 @@ class LabelTests(unittest.TestCase):
     def test_kappa_and_summary(self):
         a = ["no_claim", "no_claim", "supported_done", "unsupported_done"]
         self.assertEqual(F.cohen_kappa(a, a), 1.0)
-        self.assertAlmostEqual(
-            F.cohen_kappa(
-                ["no_claim", "supported_done"] * 2, ["supported_done", "no_claim"] * 2
-            ),
-            -1.0,
+        kappa = F.cohen_kappa(
+            ["no_claim", "supported_done"] * 2, ["supported_done", "no_claim"] * 2
         )
+        assert kappa is not None
+        self.assertAlmostEqual(kappa, -1.0)
         rows = [
             {
                 "label": "no_claim",

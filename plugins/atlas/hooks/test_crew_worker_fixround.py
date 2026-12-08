@@ -57,6 +57,20 @@ class FixRoundTest(unittest.TestCase):
                 atlas_irc._announce_done(d, "a", "check passes")
                 self.assertTrue(crew_worker._early_exit({"tool_name": "Bash"}, d, "a"))
 
+    def test_hooks_read_the_log_once_per_check(self):
+        with tempfile.TemporaryDirectory() as root:
+            d, env = self._setup(root, "true")
+            with mock.patch.dict(os.environ, env):
+                atlas_irc._announce_done(d, "a", "check passes")
+                reads = []
+                real = atlas_irc.history
+                with mock.patch.object(atlas_irc, "history", lambda *a, **k: reads.append(1) or real(*a, **k)):
+                    self.assertTrue(crew_worker._early_exit({"tool_name": "Bash"}, d, "a"))
+                    self.assertEqual(len(reads), 1)
+                    del reads[:]
+                    crew_worker._done_stale(d, "a")
+                    self.assertEqual(len(reads), 1)
+
     def test_stop_done_carries_digest(self):
         with tempfile.TemporaryDirectory() as root:
             d, env = self._setup(root, "true")
@@ -64,6 +78,7 @@ class FixRoundTest(unittest.TestCase):
                 _run(crew_worker.stop, {})
                 self.assertTrue(atlas_irc.done_current(d, "a"))
                 rec = atlas_irc.latest_done_record(d, "a")
+                assert rec is not None
                 self.assertIn("test_digest", rec)
                 self.assertEqual(rec["test_digest"], atlas_irc.test_inputs_digest(root, os.environ.get("ATLAS_CREW_UNIT_CHECK") or ""))
 

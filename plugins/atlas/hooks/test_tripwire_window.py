@@ -13,7 +13,7 @@ sys.path.insert(0, HOOKS)
 sys.path.insert(0, os.path.join(HOOKS, "..", "scripts"))
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 import atlas_db  # noqa: E402
-import dispatch_tripwire as dt  # noqa: E402
+import dispatch_tripwire_core as dt  # noqa: E402
 
 
 class PromptWindowTest(unittest.TestCase):

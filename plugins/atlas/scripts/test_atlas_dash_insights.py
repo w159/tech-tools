@@ -523,18 +523,6 @@ class TestHealth(InsightsBase):
 
 
 class TestProjectsOverviewActivity(InsightsBase):
-    def test_projects_agents_active_counts_live_herdr_agents(self):
-        import atlas_seats
-
-        live = {"agents": [{"cwd": ROOT_A}, {"cwd": ROOT_A + "/sub"}, {"cwd": "/elsewhere"}]}
-        with mock.patch.object(ins, "_is_fixture_root", lambda r: False), mock.patch.object(
-            atlas_seats, "agents", return_value=live
-        ):
-            _, body = self.get(ins.route_projects)
-        by_root = {p["root"]: p for p in body["projects"]}
-        self.assertEqual(by_root[ROOT_A]["agents_active"], 2)
-        self.assertEqual(by_root[ROOT_B]["agents_active"], 0)
-
     def test_projects_grouped_with_counts(self):
         # the route hides roots that no longer exist on disk; these are fixtures
         with mock.patch.object(ins, "_is_fixture_root", lambda r: False):

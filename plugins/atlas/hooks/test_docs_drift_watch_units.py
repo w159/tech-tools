@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(
@@ -169,7 +170,7 @@ class MainTest(unittest.TestCase):
         self.last = (g, f)
         return rc, out.getvalue()
 
-    def _p(self, path="app.py", **kw):
+    def _p(self, path: Any = "app.py", **kw):
         p = {
             "cwd": str(self.root),
             "session_id": "s",

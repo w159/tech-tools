@@ -9,7 +9,7 @@ Atlas Command Center TUI (atlas_tui.py) and the dashboard terminal workspace (at
     attach_argv(target, view_id)   (setup argv list, attach argv) for a grouped, disposable tmux view
     cleanup_view(view_id)          kill that view session
 
-Stdlib only. Never raises on a missing tmux/herdr/db: the matching fields just read empty.
+Stdlib only. Never raises on a missing tmux/db: the matching fields just read empty.
 """
 
 from __future__ import annotations
@@ -453,8 +453,30 @@ def _iso_ts(v) -> float:
         return 0.0
 
 
+_SCAN_CACHE: dict = {}  # path -> ((mtime_ns, size), result); a snapshot scans each seat up to 3 times
+_SCAN_CACHE_MAX = 256
+
+
 def _transcript_scan(path: str) -> tuple[bool, float, float]:
-    """(session_exit seen in the tail, that record's epoch, latest record epoch) of a transcript."""
+    """(session_exit seen in the tail, that record's epoch, latest record epoch) of a transcript.
+
+    Cached by (path, mtime, size): an unchanged transcript is not re-read or re-parsed."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False, 0.0, 0.0
+    sig = (st.st_mtime_ns, st.st_size)
+    hit = _SCAN_CACHE.get(path)
+    if hit and hit[0] == sig:
+        return hit[1]
+    res = _scan_tail(path)
+    if len(_SCAN_CACHE) >= _SCAN_CACHE_MAX:
+        _SCAN_CACHE.clear()
+    _SCAN_CACHE[path] = (sig, res)
+    return res
+
+
+def _scan_tail(path: str) -> tuple[bool, float, float]:
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -645,15 +667,8 @@ def _static(name: str, fn):
 
 def _installed() -> dict:
     rc, ver = _tmux("-V")
-    try:
-        import atlas_seats
-
-        herdr = bool(atlas_seats.agents()["reachable"])
-    except Exception:
-        herdr = False
     return {
         "tmux": {"ok": rc == 0, "version": ver.strip()},
-        "herdr": {"ok": herdr},
         "rig": {"ok": bool(shutil.which("rig"))},
         "harnesses": {h: bool(shutil.which(h)) for h in HARNESSES},
     }
@@ -671,7 +686,6 @@ def _system() -> dict:
     return {
         "tmux": inst["tmux"],
         "dashboard": {"ok": dash, "url": url},
-        "herdr": inst["herdr"],
         "rig": inst["rig"],
         "harnesses": inst["harnesses"],
     }
@@ -1118,7 +1132,13 @@ def snapshot(root: str | None = None, all_projects: bool = False) -> dict:
                     lp > 0
                 ):  # in-process subagent: its lead's liveness is the seat's liveness
                     leadpid_live = _pid_alive(lp)
-                    state = "working" if leadpid_live else "dead"
+                    if (
+                        leadpid_live
+                        and str((note or {}).get("kind") or "") in ("done", "handback")
+                    ):  # it posted its last note: the live lead is not this seat's liveness
+                        state, exit_code = "finished", 0
+                    else:
+                        state = "working" if leadpid_live else "dead"
                 else:
                     state = "dead" if _pid_gone(entry.get("pid")) else "unknown"
         else:
@@ -1136,7 +1156,7 @@ def snapshot(root: str | None = None, all_projects: bool = False) -> dict:
             mtime = log.stat().st_mtime
         except OSError:
             mtime = 0.0
-        active = max(mtime, _f(note["ts"]) if note else 0.0, _f(entry.get("joined")))
+        active = max(mtime, _f(note.get("ts")) if note else 0.0, _f(entry.get("joined")))
         pid = _i(p["pane_pid"]) if p and p["pane_pid"].isdigit() else entry.get("pid")
         out_seats.append(
             {

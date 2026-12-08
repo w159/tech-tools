@@ -153,7 +153,7 @@ sys.path[:0] = [os.environ["SC_SCRIPTS"], os.environ["SC_HOOKS"]]
 import atlas_dashboard as D
 try:
     c = D._v2_get("/api/v2/colony", {"project": os.environ["SC_ROOT"], "all": "1"})
-except LookupError:  # route removed: the colony moved to the herdr transport
+except LookupError:  # route removed: the colony moved to the tmux transport
     print("SC_RESULT " + json.dumps({"__no_route__": 1})); raise SystemExit
 # current shape: flat `members` with a `state` (finished|dead are terminal); the old `rigs` shape is gone
 out = {a["name"]: {"state": a.get("state"), "section": a.get("section")}

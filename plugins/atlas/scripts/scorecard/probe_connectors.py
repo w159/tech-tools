@@ -200,13 +200,14 @@ def probe_nocreds_boot(ctx):
             ok_true += isinstance(j, dict) and j.get("ok") is True
         except Exception:
             pass
+        p95 = core.pct(v["ready"], 95)
         out.append(
             core.timing(
                 f"connector_{svc}_ready_p50_ms",
                 core.pct(v["ready"], 50),
                 cmd,
                 "connectors",
-                detail={"n": v["runs"], "p95": round(core.pct(v["ready"], 95), 1)},
+                detail={"n": v["runs"], "p95": None if p95 is None else round(p95, 1)},
             )
         )
     ready_all = [x for v in res.values() for x in v["ready"]]

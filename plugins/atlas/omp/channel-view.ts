@@ -15,9 +15,9 @@
  * Rendering lives in mission-panel.ts: truecolor Mission Control panel, gates from a 10s-throttled async atlas_gates.py
  * cache; omp widget strings go through pi-tui Text, which is ANSI aware.
  */
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, writeFileSync } from "node:fs";
 import * as nodePath from "node:path";
+import { boardRoot } from "./board-root";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import type { PanelTodo } from "./todo-panel";
 import { type GatesCache,type IdleWave, type LaneTool, type PanelModel, type PanelNote, type PanelWorker, createGatesCache, panelMotionOf, renderPanel, spawnText } from "./mission-panel";
@@ -26,7 +26,7 @@ import { SPINNER_MS } from "../mod/design/atlas-ui";
 import { shellTarget } from "./cmd-unwrap";
 import { gatesArmed } from "./scope";
 import { pluginRoot } from "./plugin-path";
-import { atlasKnob } from "./knobs";
+import { knobOff } from "./knobs";
 import { createCoreSource } from "./core-source";
 import { openGateCount } from "../mod/host/gates";
 import type { CoreModel } from "../mod/data/core";
@@ -369,7 +369,7 @@ function recorderName(ctx: RecorderCtx, env: Record<string, string | undefined>)
 
 /** <root>/.atlas/.run/logs for a session that has a lane and an armed (.atlas) tree; undefined otherwise. */
 function recorderDir(ctx: RecorderCtx, env: Record<string, string | undefined>): string | undefined {
-	if (atlasKnob("ATLAS_CHANNELS", env) === "off" || !ctx.cwd) return undefined;
+	if (knobOff("ATLAS_CHANNELS", env) || !ctx.cwd) return undefined;
 	const root = boardRoot(ctx.cwd, env);
 	return existsSync(nodePath.join(root, ".atlas")) ? logsDir(root) : undefined;
 }
@@ -445,44 +445,7 @@ export function phaseFromName(name: string | undefined): string | undefined {
 }
 export const railPhase = (todo: string | undefined, header: string | undefined): string => header ?? phaseFromName(todo) ?? todo ?? "research";
 
-/** Main repo root of a linked git worktree dir (`.git` file -> gitdir -> commondir), else undefined. Mirrors atlas_todo._worktree_main_root. */
-function worktreeMainRoot(dir: string): string | undefined {
-	try {
-		const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(nodePath.join(dir, ".git"), "utf8"))?.[1]?.trim();
-		if (!gitdir) return undefined;
-		const priv = nodePath.resolve(dir, gitdir);
-		const common = readFileSync(nodePath.join(priv, "commondir"), "utf8").trim();
-		return common ? nodePath.dirname(nodePath.resolve(priv, common)) : undefined;
-	} catch {
-		return undefined; // plain repo (`.git` is a directory) or unreadable: fall through
-	}
-}
-
-/** Home, ~/Downloads and the bare temp roots: a `.atlas` there is a leftover, not a project (mirror of
- * scripts/atlas_paths.py _is_non_project). */
-function nonProject(dir: string): boolean {
-	const real = (p: string): string => {
-		try {
-			return realpathSync(p);
-		} catch {
-			return nodePath.resolve(p);
-		}
-	};
-	const home = real(homedir());
-	return new Set([home, nodePath.join(home, "Downloads"), real("/tmp"), real("/var/folders"), real(tmpdir())]).has(real(dir));
-}
-
-/** Board root for a cwd: ATLAS_PROJECT_ROOT, else the nearest ancestor holding `.atlas` that is the cwd or no
- * non-project root (a linked worktree maps to its main repo, like atlas_todo.find_root), else cwd. */
-export function boardRoot(cwd: string, env: Record<string, string | undefined>): string {
-	if (env.ATLAS_PROJECT_ROOT) return env.ATLAS_PROJECT_ROOT;
-	for (let dir = cwd; ; dir = nodePath.dirname(dir)) {
-		const main = worktreeMainRoot(dir);
-		if (main) return main;
-		if (existsSync(nodePath.join(dir, ".atlas")) && (dir === cwd || !nonProject(dir))) return dir;
-		if (nodePath.dirname(dir) === dir) return cwd;
-	}
-}
+export { boardRoot }; // the walk lives in board-root.ts; kept exported here for existing importers
 
 /** Last `limit` notes of `channel`, oldest first, from every <root>/.atlas/.run/board/*.jsonl; [] when unreadable. */
 export function readChannelNotes(root: string, channel: string, limit = MAX_NOTES): Note[] {
@@ -581,6 +544,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 	let ended = new Set<string>();
 	let seenChannel = false;
 	// Outlives clear(): reap closes the channel (registry rows gone) and often lands after the linger already cleared.
+	// fallow-ignore-next-line code-duplication -- the stop* closures share their let-bound timer handles with each view's own paint loop; a shared helper would move that state out of the views
 	let wave: (IdleWave & { channel: string }) | undefined;
 
 	const stopAnim = () => {
@@ -626,17 +590,49 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 		trackWave(i);
 		return lanes ? undefined : lastWave(i);
 	};
-	/** Paint the widget when its lines changed; returns the highest note seq seen. */
-	const paint = (): number => {
-		if (!ui || !info) return lastSeq;
-		const notes = readChannelNotes(info.root, info.channel);
+	/** The disk-backed half of a frame: read on the poll (pollMs), reused by the 100 ms paints in between. */
+	interface Snapshot {
+		notes: Note[];
+		fin: Set<string>;
+		pending: string[];
+		todos: ReturnType<typeof todoSummary>;
+		team: ReturnType<typeof teamInfo>;
+		workers: PanelWorker[];
+		todoRows: PanelTodo[];
+		core: CoreModel | null;
+		idle: IdleWave | undefined;
+	}
+	let snap: Snapshot | undefined;
+	let snapAt = 0;
+	const readSnapshot = (i: ChannelOpenInfo & { root: string }): Snapshot => {
 		const fin = finished();
-		const pending = info.members.filter(m => !fin.has(m));
-		const todos = todoSummary(info.root, info.sessionId);
+		const pending = i.members.filter(m => !fin.has(m));
+		const team = teamInfo(i.root, i.channel);
+		// lane rows read each lane's tool file: part of the poll, not of the 100 ms paint
+		const workers = panelWorkers(i.root, liveWorkers(i.root, i.channel), pending, now(), team.roles);
+		return {
+			notes: readChannelNotes(i.root, i.channel),
+			fin,
+			pending,
+			todos: todoSummary(i.root, i.sessionId),
+			team,
+			workers,
+			todoRows: todoItems(i.root, i.sessionId, fin),
+			core: coreOf(i),
+			idle: idleWave(i, workers.length),
+		};
+	};
+	/** Paint the widget when its lines changed; returns the highest note seq seen. `fresh` re-reads the data (the poll);
+	 * a frame paint reuses the last snapshot unless it is older than pollMs. */
+	const paint = (fresh = false): number => {
+		if (!ui || !info) return lastSeq;
+		if (fresh || !snap || now() - snapAt >= pollMs) {
+			snap = readSnapshot(info);
+			snapAt = now();
+		}
+		const { notes, pending, todos, team, workers, todoRows, core } = snap;
 		const phase = railPhase(todos.phase, header());
 		refreshGates(info);
-		const team = teamInfo(info.root, info.channel);
-		const workers = panelWorkers(info.root, liveWorkers(info.root, info.channel), pending, now(), team.roles);
 		const frameAt = now(); // the spinner clock: one frame per SPINNER_MS of the (injectable) clock
 		const frame = Math.floor(frameAt / SPINNER_MS);
 		const model: PanelModel = {
@@ -656,10 +652,10 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 			channel: info.channel,
 			team: team.team,
 			elapsedSecs: Math.max(0, Math.floor((now() - startedAt) / 1000)),
-			idle: idleWave(info, workers.length),
-			todos: todoItems(info.root, info.sessionId, fin),
+			idle: workers.length ? undefined : snap.idle,
+			todos: todoRows,
 			nowSecs: Math.floor(now() / 1000),
-			core: coreOf(info),
+			core,
 		};
 		// Motion: observe what the panel is about to draw, draw it mid-transition, and run the frame timer only while one is open.
 		const at = now();
@@ -686,7 +682,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 		} catch {
 			// UI gone
 		}
-		ui = info = undefined;
+		ui = info = snap = undefined;
 		painted = "";
 	};
 	const finish = () => {
@@ -699,7 +695,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 	const tick = () => {
 		try {
 			tickN++;
-			const seq = paint();
+			const seq = paint(true);
 			const done = finished();
 			const allDone = !!info && info.members.every(m => done.has(m));
 			quiet = allDone && seq === lastSeq ? quiet + 1 : 0;
@@ -713,7 +709,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 	return {
 		open(u, i) {
 			try {
-				if (atlasKnob("ATLAS_CHANNELS", env) === "off" || !i.channel) return;
+				if (knobOff("ATLAS_CHANNELS", env) || !i.channel) return;
 				if (linger !== undefined) clearTo(linger);
 				linger = undefined;
 				const same = info?.channel === i.channel;
@@ -728,7 +724,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 				info = { ...i, members, root: boardRoot(i.cwd, env) };
 				openedAt = now();
 				quiet = 0;
-				lastSeq = paint();
+				lastSeq = paint(true);
 				if (poll === undefined) poll = setIv(tick, pollMs);
 			} catch {
 				// fail soft

@@ -333,3 +333,12 @@ test('the channel tab names the repo folder channel and its one member from the 
   expect(text).not.toContain('0 people');
 });
 });
+
+test('read: the cache is per channel and file, so asking for another channel never serves the first one\'s notes', async () => {
+	const fs = new MemFs();
+	boardFile(fs, [note(1, 1, 'main-note'), note(1, 2, 'other-note', { channel: 'other@x' })]);
+	const reader = new NoteReader(fs, ROOT);
+	expect((await reader.read('proj@main')).map((n) => n.text)).toEqual(['main-note']);
+	expect((await reader.read('other@x')).map((n) => n.text)).toEqual(['other-note']);
+	expect((await reader.read('proj@main')).map((n) => n.text)).toEqual(['main-note']);
+});

@@ -292,8 +292,8 @@ def _row(now, label: str, color, arg: str) -> list:
 
 
 def _tool_rows(block: dict, now) -> list:
-    name = short_tool(block.get("name"))
-    inp = block.get("input") if isinstance(block.get("input"), dict) else {}
+    name = short_tool(str(block.get("name") or "tool"))
+    inp = _dict(block.get("input"))
     rows = [_row(now, name, tool_color(name), tool_arg(name, inp))]
     if inp.get("command"):
         for to, msg in unwrap_shell(str(inp["command"]))[1]:
@@ -349,11 +349,12 @@ def _codex_rows(event: dict, now) -> list:
         if item.get("type") in ("agent_message", "reasoning"):
             return _block_rows({"type": "text", "text": item.get("text")}, now)
         if item.get("type") == "file_change":
-            return [_row(now, "Edit", PEACH, ", ".join(_short_path(c.get("path")) for c in item.get("changes") or [] if isinstance(c, dict)))]
+            return [_row(now, "Edit", PEACH, ", ".join(_short_path(str(c.get("path") or "")) for c in item.get("changes") or [] if isinstance(c, dict)))]
         if item.get("type") == "command_execution" and item.get("exit_code") not in (0, None):
             return [_row(now, "✖ exit", RED, f"{item['exit_code']}")]
     if kind in ("turn.failed", "error"):
-        err = event.get("error") if isinstance(event.get("error"), dict) else event
+        err = event.get("error")
+        err = err if isinstance(err, dict) else event
         return [_row(now, "✖ error", RED, str(err.get("message") or "")[:200])]
     return []
 

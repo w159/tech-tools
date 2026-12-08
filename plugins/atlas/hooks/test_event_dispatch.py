@@ -41,7 +41,7 @@ FORMER = (
     (
         "PostToolUse",
         "TodoWrite|TaskCreate|TaskUpdate|Agent|Task|collaboration\\.spawn_agent|Bash"
-        "|mcp__mcp_search__work_state_write|mcp__mcp_search_work_state_write",
+        "|mcp__mcp_search__work_state_write|mcp__plugin_claude-mem_mcp-search__work_state_write",
         "todo_capture",
     ),
     ("PostToolUse", "Bash", "git_guard"),  # protected-branch approval grant; same table
@@ -65,7 +65,7 @@ STANDALONE = {"fallow_gate", "format_after_edit"}  # keep their own hooks.json p
 TOOLS = (
     "Edit edit MultiEdit Write NotebookEdit Read read Grep Glob Bash Agent Task Skill TodoWrite TaskCreate TaskUpdate TaskGet "
     "collaboration.spawn_agent collaboration.followup_task collaboration.send_message "
-    "collaboration.wait_agent mcp__mcp_search__work_state_write mcp__mcp_search_work_state_write "
+    "collaboration.wait_agent mcp__mcp_search__work_state_write mcp__plugin_claude-mem_mcp-search__work_state_write "
     "WebFetch WebSearch BashOutput Editor ReadMe mcp__lean-ctx__ctx_read mcp__x__ctx_read_all "
     "mcp__plugin_armada_falcon__falcon_status mcp__falcon-mcp__x mcp__cipp_x mcp__connectwise__y "
     "mcp__plaid__z mcp__gcloud__a mcp__other__thing mcp__ramp__list_cards xd://x"
@@ -253,6 +253,7 @@ class MergeTest(unittest.TestCase):
                 ),
             ),
         )
+        assert doc is not None
         spec = doc["hookSpecificOutput"]
         self.assertEqual(spec["permissionDecision"], "deny")
         self.assertEqual(spec["permissionDecisionReason"], "first")
@@ -270,6 +271,7 @@ class MergeTest(unittest.TestCase):
                 ),
             ),
         )
+        assert doc is not None
         spec = doc["hookSpecificOutput"]
         self.assertEqual(
             (spec["permissionDecision"], spec["permissionDecisionReason"]),
@@ -289,6 +291,7 @@ class MergeTest(unittest.TestCase):
             ),
             _res("c", _doc("PreToolUse", additionalContext="three")),
         )
+        assert doc is not None
         spec = doc["hookSpecificOutput"]
         self.assertEqual(spec["additionalContext"], "one\n\nthree")
         self.assertEqual(spec["permissionDecision"], "deny")
@@ -299,6 +302,7 @@ class MergeTest(unittest.TestCase):
             _res("b", _doc("PostToolUse", additionalContext="B")),
             event="PostToolUse",
         )
+        assert doc is not None
         self.assertEqual(doc["hookSpecificOutput"]["additionalContext"], "A\n\nB")
         self.assertEqual(doc["hookSpecificOutput"]["hookEventName"], "PostToolUse")
 
@@ -309,6 +313,7 @@ class MergeTest(unittest.TestCase):
         )
         ctx = _res("n", _doc("PreToolUse", additionalContext="note"))
         _, doc, _ = self.merged(ctx, allow)
+        assert doc is not None
         spec = doc["hookSpecificOutput"]
         self.assertEqual(
             (spec["updatedInput"], spec["permissionDecision"]), (upd, "allow")
@@ -325,6 +330,7 @@ class MergeTest(unittest.TestCase):
                 ),
             ),
         )
+        assert doc is not None
         self.assertNotIn("updatedInput", doc["hookSpecificOutput"])
 
     def test_exit_two_blocks_with_stderr_and_drops_stdout(self):
@@ -357,6 +363,7 @@ class MergeTest(unittest.TestCase):
             ),
             event="PostToolUse",
         )
+        assert doc is not None
         self.assertEqual((doc["decision"], doc["reason"]), ("block", "r"))
         self.assertEqual(doc["systemMessage"], "s1\n\ns2")
 
@@ -578,13 +585,13 @@ class AnalyticsHookPointTest(unittest.TestCase):
 
     def test_records_deny_ask_and_context_per_hook(self):
         fakes = {
-            "a": _Fake(self._says("PreToolUse", permissionDecision="deny", permissionDecisionReason="no")),
             "b": _Fake(self._says("PreToolUse", permissionDecision="ask", permissionDecisionReason="hm")),
             "c": _Fake(self._says("PreToolUse", additionalContext="note")),
             "d": _Fake(lambda: 0),
+            "a": _Fake(self._says("PreToolUse", permissionDecision="deny", permissionDecisionReason="no")),
         }
         _, calls = self._run("PreToolUse", {"tool_name": "Bash"}, fakes)
-        self.assertEqual(calls, ["hook.a.deny", "hook.b.ask", "hook.c.context"])
+        self.assertEqual(calls, ["hook.b.ask", "hook.c.context", "hook.a.deny"])
 
     def test_records_atlas_skill_and_agent_on_post_only(self):
         quiet = {"q": _Fake(lambda: 0)}
@@ -672,7 +679,6 @@ class ParityTest(unittest.TestCase):
             ATLAS_HOOKSTATE_DIR=os.path.join(home, "hookstate"),
             CLAUDE_PROJECT_DIR=self._proj(tag),
             ATLAS_DASHBOARD="off",
-            ATLAS_COLONY="off",
             ATLAS_MANDATES="off",
             ATLAS_DECISION="off",
         )
@@ -778,10 +784,46 @@ class ParityTest(unittest.TestCase):
 
     def test_catastrophic_bash_is_advisory_context_not_a_deny(self):
         code, doc = self._dispatched("PreToolUse", "Bash", {"command": "rm -rf /"})
+        assert doc is not None
         self.assertEqual(code, 0)
         spec = doc["hookSpecificOutput"]
         self.assertIn("catastrophic", spec["additionalContext"])
         self.assertNotIn("permissionDecision", spec)
+
+
+class DenyStopsHandlerChainTest(unittest.TestCase):
+    """A denied PreToolUse call must not reach later handlers (they open channels, add board items, take burst slots)."""
+
+    def _run(self, deny_first):
+        called = []
+        deny = json.dumps(
+            {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                    "permissionDecisionReason": "no"}}
+        )
+
+        def fake_resolve(name):
+            def hook():
+                called.append(name)
+                if deny_first and len(called) == 1:
+                    print(deny)
+                return 0
+
+            return hook
+
+        raw = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash",
+                          "tool_input": {"command": "git status"}, "session_id": "s", "cwd": os.getcwd()})
+        with mock.patch.object(ed, "_resolve", fake_resolve):
+            result = ed.run_event("PreToolUse", raw, harness="claude")
+        return called, result
+
+    def test_handlers_after_a_deny_do_not_run(self):
+        called, result = self._run(deny_first=True)
+        self.assertEqual(len(called), 1)
+        self.assertIn('"deny"', result[1])
+
+    def test_without_a_deny_every_handler_runs(self):
+        called, _ = self._run(deny_first=False)
+        self.assertGreater(len(called), 1)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """Integration tests for the RTR module."""
 
 import warnings
+from typing import Any
 
 import pytest
 
@@ -288,6 +289,11 @@ class TestRTRLifecycleIntegration(BaseIntegrationTest):
     - API key with Real time response:read scope
     - Real time response:write scope for list_session_files (skipped if missing)
     """
+
+    _session_id: str | None = None
+    _device_id: str | None = None
+    _init_result: Any = None
+    _cloud_request_id: str | None = None
 
     @pytest.fixture(autouse=True)
     def setup_module(self, falcon_client):

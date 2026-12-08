@@ -40,14 +40,14 @@ test("session_start renders the widget below the editor", async () => {
 			},
 		},
 		setInterval: () => ({}),
-		clearTimer: () => {},
-		ui: { setWidget: (...a: any[]) => widgets.push(a), setStatus: () => {} },
+		clearTimer: () => { },
+		ui: { setWidget: (...a: any[]) => widgets.push(a), setStatus: () => { } },
 	};
 	await handlers.get("session_start")!({}, ctx);
 	const call = widgets.find(w => w[0] === USAGE_STATUSLINE_WIDGET_KEY && w[1]);
 	expect(call).toBeDefined();
 	expect(JSON.stringify(call.slice(2))).toContain("belowEditor");
-	const rows = typeof call[1] === "function" ? call[1]({ requestRender() {} }, {}).render(200) : call[1];
+	const rows = typeof call[1] === "function" ? call[1]({ requestRender() { } }, {}).render(200) : call[1];
 	const text = strip(rows.join("\n"));
 	for (const s of ["proj", "Claude Opus 5.5", "ctx", "51%", "5h", "7d", "session", "plan", "anthropic"]) expect(text).toContain(s);
 });
@@ -100,7 +100,7 @@ test("atlas segment shows red scoring error when the newest row is an error", as
 	const db = new Database(join(tmp, "h", ".atlas", "atlas.db"));
 	db.run("CREATE TABLE turn_scores (id INTEGER PRIMARY KEY, session_id TEXT, message_uuid TEXT, judgment TEXT, kind TEXT, label TEXT, scored_at REAL)");
 	db.run("INSERT INTO turn_scores (session_id, message_uuid, judgment, kind, scored_at) VALUES ('s','m','verbosity','score',100)");
-	db.run("INSERT INTO turn_scores (session_id, message_uuid, judgment, kind, label, scored_at) VALUES ('s','m','scoring_error','error','TypeSafe API error 400: x',200)");
+	db.run("INSERT INTO turn_scores (session_id, message_uuid, judgment, kind, label, scored_at) VALUES ('s','m','scoring_error','error','scoring API error 400: x',200)");
 	db.close();
 	const line = await fetchAtlasSegment(join(tmp, "p"), join(tmp, "h"), 300);
 	expect(line).toContain("\x1b[1;31mscoring error (api 400)");
@@ -438,6 +438,7 @@ test("usage polling is throttled by the poll interval and never overlaps", async
 	clock = CLOCK0;
 	const m = await mount({ reports: [NOW_USAGE(0.1)], cfg: { pollS: 15 } });
 	await m.fire("session_start");
+	await m.fire("before_agent_start"); // the run opens the tick timer
 	const tick = m.state.intervals[0][0];
 	tick(); // still in flight: no second request
 	tick();
@@ -459,6 +460,7 @@ test("a failing poll keeps the stale windows and waits a full interval before re
 	clock = CLOCK0;
 	const m = await mount({ reports: [NOW_USAGE(0.3)] });
 	await m.fire("session_start");
+	await m.fire("before_agent_start");
 	const tick = m.state.intervals[0][0];
 	await settle();
 	await m.fire("turn_end");
@@ -533,7 +535,7 @@ test("window slots match by duration or id; amounts are read from fraction, rema
 		{ window: { id: "5h" }, amount: null },
 	])).toEqual({ five: undefined, seven: undefined });
 	expect(await read([{ window: { id: "5h" }, amount: { usedFraction: 0.3, remainingFraction: 0.9 } }])).toEqual({ five: "30", seven: undefined }); // usedFraction beats the others
-	expect(await read([{ window: { id: "5h" } , amount: { usedFraction: 0.1 } }, { window: { id: "5h" }, amount: { usedFraction: 0.1 } }])).toEqual({ five: "10", seven: undefined });
+	expect(await read([{ window: { id: "5h" }, amount: { usedFraction: 0.1 } }, { window: { id: "5h" }, amount: { usedFraction: 0.1 } }])).toEqual({ five: "10", seven: undefined });
 });
 
 test("reset detail shows time left and the owning provider", async () => {
@@ -729,25 +731,46 @@ test("showTools and showRunCount config hide those activity segments", async () 
 	expect(strip(m.last()[0])).not.toMatch(/tools|\d runs?/);
 });
 
-test("the render timer is registered once at the configured pace, repaints, and is torn down on shutdown", async () => {
+test("the render timer exists only while a run is open: none at rest, one per run, torn down at agent_end and shutdown", async () => {
 	const m = await mount({ cfg: { renderMs: 2500 } });
 	await m.fire("session_start");
-	await m.fire("session_start"); // a second start must not stack timers
+	expect(m.state.intervals.length).toBe(0); // idle: no timer
+	await m.fire("before_agent_start");
+	await m.fire("agent_start", {}); // a continuation must not stack timers
 	expect(m.state.intervals.length).toBe(1);
 	expect(m.state.intervals[0][1]).toBe(2500);
-	const before = m.widgets.length;
-	m.state.intervals[0][0]();
-	expect(m.widgets.length).toBe(before + 1);
-	await m.fire("session_shutdown");
+	await m.fire("agent_end", {});
 	expect(m.state.cleared).toEqual([{ id: 1 }]);
+	await m.fire("before_agent_start"); // the next run opens its own
+	expect(m.state.intervals.length).toBe(2);
+	await m.fire("session_shutdown");
+	expect(m.state.cleared).toEqual([{ id: 1 }, { id: 2 }]);
 	expect(m.statuses.at(-1)).toEqual(["zzz-usage-statusline-spacer", undefined]);
-	const early = await mount();
-	early.state.intervals.length = 0;
-	await early.fire("session_start");
-	const [tick] = early.state.intervals[0];
-	const w = early.widgets.length;
+});
+
+test("a sub-session never starts the render timer", async () => {
+	const m = await mount();
+	m.ctx.agent = { kind: "sub" };
+	await m.fire("session_start");
+	await m.fire("before_agent_start");
+	await m.fire("agent_start", {});
+	expect(m.state.intervals.length).toBe(0);
+});
+
+test("a tick whose rows did not change writes no widget; a changed row writes once", async () => {
+	clock = CLOCK0;
+	const m = await mount();
+	await m.fire("session_start");
+	await m.fire("before_agent_start");
+	const tick = m.state.intervals[0][0];
+	tick(); // same second: identical rows
+	const before = m.widgets.length;
 	tick();
-	expect(early.widgets.length).toBe(w + 1);
+	tick();
+	expect(m.widgets.length).toBe(before);
+	clock += 2_000; // the elapsed clock and lane move: the rows change
+	tick();
+	expect(m.widgets.length).toBe(before + 1);
 });
 
 test("a ui that throws never breaks the session", async () => {
@@ -830,7 +853,7 @@ test("first line composition follows line1Mode and line1Pipe", async () => {
 
 test("narrow panes drop activity segments, then the model, rather than overflow; no row exceeds the real width", async () => {
 	clock = CLOCK0;
-	const { visibleWidth } = await import("@oh-my-pi/pi-tui");
+	const { visibleWidth } = await import("@oh-my-pi/pi-tui/text/width");
 	for (const cols of [30, 45, 60, 62, 80, 100, 160]) {
 		const m = await mount({ cols, cwd: `/x/${"d".repeat(30)}`, model: { name: "Model ".repeat(8), id: "m", provider: "anthropic", contextWindow: 1e6 }, usage: { tokens: 700_000, contextWindow: 1_000_000 }, branch: [asst({ input: 100, output: 50, cost: { total: 3 } }, "anthropic"), asst({ input: 100, cost: { total: 1 } }, "openrouter"), asst({ input: 10 }, "third"), asst({ input: 1 }, "fourth")] });
 		await m.fire("session_start");
@@ -1004,6 +1027,7 @@ test("config: renderMs and pollS are bounded before the timer is created", async
 	const ms = async (cfg: object) => {
 		const m = await mount({ cfg });
 		await m.fire("session_start");
+		await m.fire("before_agent_start");
 		return m.state.intervals[0][1];
 	};
 	expect(await ms({})).toBe(1000);
@@ -1015,6 +1039,7 @@ test("config: renderMs and pollS are bounded before the timer is created", async
 		clock = CLOCK0;
 		const m = await mount({ cfg: { pollS }, reports: [] });
 		await m.fire("session_start");
+		await m.fire("before_agent_start");
 		const tick = m.state.intervals[0][0];
 		await settle();
 		clock = CLOCK0 + 14_999;

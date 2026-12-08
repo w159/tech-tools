@@ -203,13 +203,6 @@ class QuarantineModule(BaseModule):
         if self._is_error(normalized):
             return [normalized]
 
-        if not ids and not filter:
-            return [
-                _format_error_response(
-                    "Provide either `ids` or `filter` when updating quarantined files."
-                )
-            ]
-
         if ids:
             return self._apply_action_by_ids(
                 ids=ids,
@@ -217,6 +210,13 @@ class QuarantineModule(BaseModule):
                 comment=comment,
                 error_message="Failed to update quarantined files by IDs",
             )
+
+        if not filter:
+            return [
+                _format_error_response(
+                    "Provide either `ids` or `filter` when updating quarantined files."
+                )
+            ]
 
         return self._apply_action_by_query(
             action=normalized,
@@ -247,13 +247,6 @@ class QuarantineModule(BaseModule):
         or `filter` to select by query. Consult falcon://quarantine/files/search/fql-guide
         before constructing filter expressions. Returns an empty list on success.
         """
-        if not ids and not filter:
-            return [
-                _format_error_response(
-                    "Provide either `ids` or `filter` when deleting quarantined files."
-                )
-            ]
-
         if ids:
             return self._apply_action_by_ids(
                 ids=ids,
@@ -261,6 +254,13 @@ class QuarantineModule(BaseModule):
                 comment=comment,
                 error_message="Failed to delete quarantined files by IDs",
             )
+
+        if not filter:
+            return [
+                _format_error_response(
+                    "Provide either `ids` or `filter` when deleting quarantined files."
+                )
+            ]
 
         return self._apply_action_by_query(
             action="delete",

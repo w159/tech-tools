@@ -719,7 +719,7 @@ class TripwireTest(unittest.TestCase):
         conn.close()
         self.assertEqual(
             [tuple(r) for r in rows],
-            [("atlas:explorer", "haiku"), ("atlas:verifier", "sonnet")],
+            [("explorer", "haiku"), ("verifier", "sonnet")],
         )
 
     def test_post_unnamed_dispatch_never_records_an_empty_agent_type(self):
@@ -1051,9 +1051,9 @@ class TripwireTest(unittest.TestCase):
         self.assertIn('"permissionDecision": "deny"', r.stdout)
         self.assertIn("atlas:implementer", r.stdout)
 
-    def test_inline_ops_db_error_fails_closed(self):
-        # M4: if the inline-op count query raises mid-orchestration, the
-        # tripwire must fail CLOSED (deny), not fail-open to a silent pass.
+    def test_inline_ops_db_error_fails_open(self):
+        # A-079: if the inline-op count query raises mid-orchestration, the
+        # tripwire allows the op (infrastructure error, not policy) and records a fault.
         # Seed 8 counted inline ops so the count is over the deny threshold.
         for _ in range(8):
             run_hook(self._post_payload("Bash", {"command": "touch a.txt"}), self.env)
@@ -1073,8 +1073,7 @@ class TripwireTest(unittest.TestCase):
         conn.close()
         r = run_hook(self._pre_payload("Bash", {"command": "touch b.txt"}), self.env)
         self.assertEqual(r.returncode, 0)
-        self.assertNotEqual(r.stdout.strip(), "")  # not a silent pass
-        self.assertIn('"permissionDecision": "deny"', r.stdout)
+        self.assertNotIn("permissionDecision", r.stdout)
 
     def test_pre_fail_open_on_garbage_stdin(self):
         p = subprocess.run(
@@ -1606,21 +1605,82 @@ class InProcessTest(unittest.TestCase):
         )
         self.assertEqual(out, "")  # deny tier suppressed
 
-    def test_ip_pre_db_error_fails_closed(self):
-        # M4: if the inline-op count query raises mid-orchestration, the deny
-        # tier fails CLOSED, not open to a silent pass.
+    def test_ip_pre_db_error_fails_open_and_records_fault(self):
+        # A-079: an unverifiable inline-op count is infrastructure, not policy: the op
+        # is allowed and one fault is recorded (it used to be denied).
         for _ in range(8):
             self._run_main(self._post("Bash", {"command": "touch a.txt"}))
-        with patch.object(
-            self.atlas_db,
-            "unsanctioned_inline_ops_since_last_dispatch",
-            side_effect=Exception("boom"),
+        with (
+            patch.object(
+                self.atlas_db,
+                "unsanctioned_inline_ops_since_last_dispatch",
+                side_effect=Exception("boom"),
+            ),
+            patch.object(self.dt, "_record_fault") as fault,
         ):
             out = self._run_main(self._pre("Bash", {"command": "touch b.txt"}))
-        self.assertIn('"permissionDecision": "deny"', out)
-        # F10: the deny after a (retried) DB error is marked transient so the
-        # model knows re-trying the op is correct.
-        self.assertIn("transient DB error", out)
+        self.assertEqual(out.strip(), "")
+        self.assertEqual(fault.call_count, 1)
+        self.assertEqual(str(fault.call_args[0][0]), "boom")
+
+    def test_deny_threshold_follows_tripwire_threshold_knob(self):
+        # A-015: the hard deny is the nudge threshold + 2, so the documented knob moves it.
+        for _ in range(7):
+            self._run_main(self._post("Bash", {"command": "touch a.txt"}))
+        raised = self._run_main(
+            self._pre("Bash", {"command": "touch b.txt"}),
+            env={"ATLAS_TRIPWIRE_THRESHOLD": "6"},  # deny at 8: 7 ops still pass
+        )
+        self.assertEqual(raised.strip(), "")
+        lowered = self._run_main(
+            self._pre("Bash", {"command": "touch b.txt"}),
+            env={"ATLAS_TRIPWIRE_THRESHOLD": "2"},  # deny at 4: 7 ops deny
+        )
+        self.assertIn('"permissionDecision": "deny"', lowered)
+
+    def test_exempt_explorer_opens_no_burst_slot(self):
+        # A-018: a closing role dispatched right after an exempt explorer is not "concurrent".
+        root = Path(tempfile.mkdtemp(dir=self.tmp))
+        with (
+            patch.dict(os.environ, {"ATLAS_BURST_SECS": "10"}),
+            patch.object(self.dt, "_omp_harness", return_value=False),
+        ):
+            self.assertEqual(
+                self.dt._burst_note(root, "s-burst", True, "toolu_explorer"), (False, "")
+            )
+            blocked, _text = self.dt._burst_note(root, "s-burst", False, "toolu_critic")
+        self.assertFalse(blocked)
+        with self.dt._name_state(root, "s-burst") as st:
+            self.assertNotIn("toolu_explorer", st.get("owners", {}))
+            self.assertEqual(len(st["open"]), 1)  # only the critic holds a slot
+
+    def test_name_state_write_is_atomic(self):
+        # A-079: a failed replace leaves the previous state intact and no temp file behind.
+        root = Path(tempfile.mkdtemp(dir=self.tmp))
+        with self.dt._name_state(root, "s-atomic") as st:
+            st["marker"] = "before"
+        with patch.object(self.dt.os, "replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                with self.dt._name_state(root, "s-atomic") as st:
+                    st["marker"] = "after"
+        with self.dt._name_state(root, "s-atomic") as st:
+            self.assertEqual(st["marker"], "before")
+        leftovers = [p.name for p in root.rglob("*.tmp")]
+        self.assertEqual(leftovers, [])
+
+    def test_dispatch_deny_telemetry_records_armed(self):
+        # A-079: dispatch_denied rows say whether the session was armed (orchestrating).
+        conn = self.atlas_db.connect(self.db_path)
+        with patch.object(self.atlas_db, "record_friction") as rec:
+            self.dt._record_dispatch_deny(
+                conn, self.atlas_db, "sess-1", "Agent", {}, "mux", "", True
+            )
+            self.dt._record_dispatch_deny(
+                conn, self.atlas_db, "sess-1", "Agent", {}, "mux", "", False
+            )
+        conn.close()
+        armed = [json.loads(c.kwargs["snippet"])["armed"] for c in rec.call_args_list]
+        self.assertEqual(armed, [True, False])
 
     def test_db_error_retries_once_and_allows_on_success(self):
         # F10: a transient DB error must not read as policy. The query retries
@@ -5541,26 +5601,23 @@ class CloseDispatchSlotTest(unittest.TestCase):
             return list(st.get("open", []))
 
     def test_out_of_order_close_pops_its_own_slot_without_a_false_deny(self):
+        # A-018: exempt explorers (A, B) hold no slot, so a real dispatch right behind them
+        # is not "concurrent" and their PostToolUse closes are no-ops.
         self.assertEqual(self.open(0.0, "A", exempt=True), (False, ""))
         self.assertEqual(self.open(5.0, "B", exempt=True), (False, ""))
-        self.assertEqual(self.slots(), [0.0, 5.0])
-        self.close("B")  # B returns first; the oldest slot (A's) must stay
-        self.assertEqual(self.slots(), [0.0])
-        # t=12: A's slot is outside the 10 s window, so a real dispatch is not "concurrent".
-        # Popping open[0] instead would have left B's stale slot (12-5 < 10) and denied it.
-        concurrent, text = self.open(12.0, "C")
+        self.assertEqual(self.slots(), [])
+        concurrent, text = self.open(6.0, "C")
         self.assertFalse(concurrent, text)
-        self.assertEqual(self.slots(), [12.0])
-        self.close("A")  # A's slot already expired by the window: must not free C's
-        self.assertEqual(self.slots(), [12.0])
+        self.assertEqual(self.slots(), [6.0])
+        self.close("B")  # an exempt id nobody recorded must not free C's slot
+        self.assertEqual(self.slots(), [6.0])
         self.close("C")
-        self.assertEqual(self.slots(), [])  # PostToolUse accounting balanced: 3 opens, 3 closes
+        self.assertEqual(self.slots(), [])
 
     def test_close_without_a_recorded_id_falls_back_to_the_oldest(self):
-        self.open(0.0, "A", exempt=True)
-        self.open(5.0, "B", exempt=True)
+        self.open(0.0, "A")
         self.close("")  # a payload with no id (non-Claude harness): old behavior
-        self.assertEqual(self.slots(), [5.0])
+        self.assertEqual(self.slots(), [])
 
 
 

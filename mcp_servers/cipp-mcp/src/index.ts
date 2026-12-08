@@ -1,11 +1,19 @@
 #!/usr/bin/env node
 // Main Entry Point for CIPP MCP Server
 
+import pkg from '../package.json';
 import { CippMcpServer } from './mcp/server.js';
 import { Logger } from './utils/logger.js';
 import { loadEnvironmentConfig, mergeWithMcpConfig } from './utils/config.js';
+import { resolveRemoteConfig } from './remote/config.js';
+import { runInvalidUrlStub, runRemoteProxy } from './remote/proxy.js';
 
 async function main() {
+  // An MCP URL selects remote-proxy mode; without one the REST server below runs as before.
+  const remote = resolveRemoteConfig();
+  if (remote.state === 'ok') return runRemoteProxy(remote, pkg.version);
+  if (remote.state === 'invalid') return runInvalidUrlStub(remote, pkg.version);
+
   let logger: Logger | undefined;
   try {
     const envConfig = loadEnvironmentConfig();

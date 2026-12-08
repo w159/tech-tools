@@ -40,7 +40,7 @@ _CLEAN = ("ATLAS_HARNESS", "CLAUDECODE", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "A
 
 def _env(**extra):
     env = {k: v for k, v in os.environ.items() if k not in _CLEAN and not k.startswith(("CODEX_", "OMP_", "PI_", "CLAUDE_CODE_"))}
-    env.update(ATLAS_HOME=tempfile.mkdtemp(), ATLAS_DASHBOARD="off", ATLAS_COLONY="off", **extra)
+    env.update(ATLAS_HOME=tempfile.mkdtemp(), ATLAS_DASHBOARD="off", **extra)
     env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
     return env
 

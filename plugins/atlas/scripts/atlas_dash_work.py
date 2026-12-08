@@ -582,8 +582,9 @@ def h_todos_post(ctx):
             body["reason"], body["command"] = r.get("reason"), r.get("command")
         return status, body
     out = {"ok": True, "state": todos_state(root), "next": f"{op} applied"}
-    if r.get("launch"):
-        out["item"], out["launch"] = _todo_view(r["item"]), r["launch"]
+    item = r.get("item")
+    if r.get("launch") and isinstance(item, dict):
+        out["item"], out["launch"] = _todo_view(item), r["launch"]
     return 200, out
 
 

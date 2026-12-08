@@ -373,9 +373,9 @@ def _relevant(tool: str, ti: dict) -> bool:
 
 def verdict(payload: dict, g=None) -> dict | None:
     """The strongest decision for this tool call, or None to let it through."""
-    if os.environ.get("ATLAS_GIT_GUARD", "").lower() in ("off", "0", "false"):
+    if atlas_env.knob_off("ATLAS_GIT_GUARD"):
         return None
-    tool = str(payload.get("tool_name") or "")
+    tool =str(payload.get("tool_name") or "")
     ti = payload.get("tool_input") or {}
     if not isinstance(ti, dict):
         return None
@@ -435,7 +435,7 @@ def _succeeded(resp) -> bool:
 def grant_after_approval(payload: dict, g=None) -> list:
     """PostToolUse: a protected commit/push that asked and then succeeded was approved by a person,
     so grant that branch for approval_grant_minutes (covers the follow-up commit and the push)."""
-    if os.environ.get("ATLAS_GIT_GUARD", "").lower() in ("off", "0", "false"):
+    if atlas_env.knob_off("ATLAS_GIT_GUARD"):
         return []
     ti = payload.get("tool_input") or {}
     cmd = ti.get("command") if isinstance(ti, dict) else None

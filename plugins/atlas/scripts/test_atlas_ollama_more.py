@@ -51,7 +51,7 @@ class FetchLibraryTest(unittest.TestCase):
                 return self
 
             def __exit__(self, *a):
-                return False
+                pass
 
         def fake_open(req, timeout=None):
             seen["url"], seen["ua"], seen["timeout"] = req.full_url, req.get_header("User-agent"), timeout
@@ -65,7 +65,7 @@ class FetchLibraryTest(unittest.TestCase):
 
 class EnvAndRunTest(unittest.TestCase):
     def test_env_host_precedence(self):
-        with mock.patch.dict(os.environ, {"ATLAS_OLLAMA_URL": "http://envhost:1"}):
+        with mock.patch.dict(os.environ, {"ATLAS_OLLAMA_URL": "http://envhost:1", "ATLAS_OLLAMA_ALLOW_REMOTE": "1"}):
             self.assertEqual(ol._env()["OLLAMA_HOST"], "http://envhost:1")
             self.assertEqual(ol._env("http://arg:2")["OLLAMA_HOST"], "http://arg:2")
         with mock.patch.dict(os.environ, {}, clear=False):
@@ -79,8 +79,8 @@ class EnvAndRunTest(unittest.TestCase):
 
     def test_run_passes_host_to_child_env(self):
         code = "import os; print(os.environ['OLLAMA_HOST'])"
-        rc, out, _ = ol.run([sys.executable, "-c", code], host="http://h:9")
-        self.assertEqual((rc, out.strip()), (0, "http://h:9"))
+        rc, out, _ = ol.run([sys.executable, "-c", code], host="http://127.0.0.1:9")
+        self.assertEqual((rc, out.strip()), (0, "http://127.0.0.1:9"))
 
     def test_run_missing_binary_is_127_and_timeout_is_124(self):
         self.assertEqual(ol.run(["/nonexistent/ollama-bin"]), (127, "", "ollama binary not found"))
@@ -140,6 +140,7 @@ class PullJobsTest(unittest.TestCase):
     def test_worker_tracks_percent_caps_lines_and_marks_done(self):
         def fake_run(argv, timeout=None, on_line=None, host=None):
             self.assertEqual(argv, ["ollama", "pull", "m"])
+            assert on_line is not None
             for i in range(250):
                 on_line(f"line {i}")
             on_line("pulling 42%")
@@ -155,6 +156,7 @@ class PullJobsTest(unittest.TestCase):
 
     def test_worker_error_keeps_percent_and_appends_stderr(self):
         def fake_run(argv, timeout=None, on_line=None, host=None):
+            assert on_line is not None
             on_line("pulling 42%")
             return 1, "", " boom \n"
 

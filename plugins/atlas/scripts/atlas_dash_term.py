@@ -218,7 +218,7 @@ def _runtime(raw) -> str:
     return "omp" if "omp" in r else "codex" if "codex" in r else "claude"
 
 
-LEAD_ATTACH_HINT = "start claude inside tmux or herdr to stream this seat"
+LEAD_ATTACH_HINT = "start claude inside tmux to stream this seat"
 
 
 def _seats(ctx):
@@ -430,6 +430,7 @@ def handle_ws(handler, query: dict) -> None:
     kind = query.get("kind")
     view_id = ""
     setup: list = []
+    cwd = ""
     if kind == "tui":
         root = None  # empty / missing / "all" means every project
         if query.get("project") not in (None, "", "all"):

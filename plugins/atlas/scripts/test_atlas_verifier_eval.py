@@ -134,7 +134,7 @@ def test_wilson_known_values():
 
 
 def test_percentile_nearest_rank():
-    xs = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+    xs: list[float] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
     assert ev.percentile(xs, 50) == 50
     assert ev.percentile(xs, 95) == 100
     assert ev.percentile([7], 95) == 7

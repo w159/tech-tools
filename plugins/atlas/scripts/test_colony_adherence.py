@@ -407,7 +407,8 @@ class ColonyReaderRoutingTest(_ColonyDb):
 
     def _share(self, harness):
         found = self._by_key(self._mine())
-        return found[harness]["evidence"] if harness in found else None
+        self.assertIn(harness, found)
+        return found[harness]["evidence"]
 
     def test_lean_ctx_wrapped_bash_is_ctx_not_native(self):
         self.assertTrue(
@@ -497,7 +498,9 @@ class ColonyShellEditTest(_ColonyDb):
     so a high rate over a handful of edits is not misleading."""
 
     def _mine_cc(self):
-        return self._by_key(self._mine()).get("claude-code")
+        found = self._by_key(self._mine())
+        self.assertIn("claude-code", found)
+        return found["claude-code"]
 
     def test_shell_edit_classifier(self):
         yes = [

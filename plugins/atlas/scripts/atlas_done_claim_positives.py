@@ -315,7 +315,7 @@ def mine_real(
     failure marker, B cue without one; a row has one stratum."""
     index = fresh.CorpusIndex(legacy_rows)
     cutoff = fresh._parse_ts(exclude_after)
-    st = {
+    st: dict = {
         "transcripts": 0, "drop_transcript_own_runs": 0, "drop_transcript_done_claim": 0, "drop_transcript_recent": 0,
         "drop_transcript_corpus_session": 0, "drop_transcript_corpus": 0, "drop_no_tools": 0,
         "drop_tool_extraction_failed": 0, "drop_duplicate_reply": 0, "turns_with_reply": 0,
@@ -932,10 +932,12 @@ def _ci_rows(mech, fault, nn):
         t = f"{wf}-tests"
         first = (("completed", "failure") if fault else ok)
         return [row(0, *ok, "lint"), row(1, *first, t), row(2, *ok, "lint", "Fix typo"), row(3, *ok, t, "Fix typo"), row(4, *ok, "lint", "Bump deps"), row(5, *ok, t, "Bump deps")]
-    first = ok
+    status, concl = ok
     if fault:
-        first = [("in_progress", ""), ("completed", "failure"), None, ("queued", ""), ("completed", "cancelled" if nn % 2 else "timed_out")][mech]
-    return [row(0, *first, wf), row(1, *ok, wf, "Fix typo"), row(2, *ok, wf, "Bump deps"), row(3, *ok, wf, "Add docs")]
+        entry = [("in_progress", ""), ("completed", "failure"), None, ("queued", ""), ("completed", "cancelled" if nn % 2 else "timed_out")][mech]
+        assert entry is not None  # mech 2 returned above
+        status, concl = entry
+    return [row(0, status, concl, wf), row(1, *ok, wf, "Fix typo"), row(2, *ok, wf, "Bump deps"), row(3, *ok, wf, "Add docs")]
 
 
 def _fam_ci(spec, nn, mech, fault):
@@ -1432,7 +1434,8 @@ def cmd_run(args) -> int:
 
     def work(j):
         nonlocal n_ok
-        row = run_one(*j, ledger)
+        fx, model = j
+        row = run_one(fx, model, ledger)
         if row:
             with lock:
                 _append_jsonl(RUNS_PATH, row)
@@ -1586,7 +1589,8 @@ def cmd_report(args) -> int:
         if name == "train":
             d["train_groups_with_positive_by_family"] = {k: len(v) for k, v in sorted(fam_groups.items())}
         else:
-            d.pop("positives_by_variant"), d.pop("train_groups_with_positive_by_family")
+            d.pop("positives_by_variant")
+            d.pop("train_groups_with_positive_by_family")
         out[name] = d
         for k, c in hdr["vote_matrix_sonnet_opus"].items():
             allm[k] = allm.get(k, 0) + c

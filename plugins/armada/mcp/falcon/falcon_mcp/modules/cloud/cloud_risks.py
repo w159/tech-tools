@@ -144,7 +144,7 @@ class _CloudRisksMixin(_CloudBase):
         ids: list[str] = Field(
             description="One or more cloud group IDs to retrieve. Find IDs with falcon_search_cloud_groups.",
         ),
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, Any]] | dict[str, Any]:
         """Get detailed information for cloud groups by ID.
 
         Use when you already have specific cloud group IDs — for example, the `cloud_groups`

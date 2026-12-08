@@ -22,7 +22,7 @@ import urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import session_boot  # noqa: E402
+import session_boot_core as session_boot  # noqa: E402
 
 DAY = 24 * 3600
 

@@ -203,36 +203,46 @@ test("long item text is clipped with a one-cell `…` inside the row width (neve
 	expect(rows[1]).toMatch(/○ short one +queued/);
 });
 
-test("A4: a running plan row turns its spinner every 100 ms on its own timer (injected clock), and the timer is cancelled once nothing runs", () => {
-	const b = board([{ content: "Research: a", status: "in_progress" }]);
+/** Registers the fallback with injected timers; `tick` moves the clock and fires the frame timer, `poll` fires the 2 s poll. */
+function spinnerHarness(root: string) {
 	const handlers: Record<string, Array<(e: unknown, c: unknown) => unknown>> = {};
 	const pi = { on: (n: string, h: (e: unknown, c: unknown) => unknown) => void (handlers[n] ??= []).push(h) };
 	const widgets: Array<string[] | undefined> = [];
 	const ui = { setWidget: (key: string, c: string[] | undefined) => void (key === TODO_WIDGET_KEY && widgets.push(c)) };
-	let clock = 0;
-	let poll: (() => void) | undefined;
-	let frame: (() => void) | undefined;
+	const timer: { clock: number; poll?: () => void; frame?: () => void } = { clock: 0 };
 	registerTodoFallback(pi as never, {
-		env: { ATLAS_PROJECT_ROOT: b.root },
-		now: () => clock,
-		setInterval: fn => ((poll = fn), "poll"),
-		clearInterval: () => void (poll = undefined),
-		setFrame: fn => ((frame = fn), "frame"),
-		clearFrame: () => void (frame = undefined),
+		env: { ATLAS_PROJECT_ROOT: root },
+		now: () => timer.clock,
+		setInterval: fn => ((timer.poll = fn), "poll"),
+		clearInterval: () => void (timer.poll = undefined),
+		setFrame: fn => ((timer.frame = fn), "frame"),
+		clearFrame: () => void (timer.frame = undefined),
 	});
-	const ctx = { agent: { kind: "main" }, cwd: b.root, ui, hasUI: true, sessionManager: { getSessionId: () => "s1" } };
-	handlers.before_agent_start?.forEach(h => h({}, ctx));
-	expect(frame).toBeDefined();
-	const glyph = () => strip(widgets.at(-1) ?? []).match(/[◐◓◑◒]/)?.[0];
-	const seen: Array<string | undefined> = [glyph()];
+	const ctx = { agent: { kind: "main" }, cwd: root, ui, hasUI: true, sessionManager: { getSessionId: () => "s1" } };
+	return {
+		timer,
+		start: () => handlers.before_agent_start?.forEach(h => h({}, ctx)),
+		tick: (ms: number) => ((timer.clock = ms), timer.frame?.()),
+		poll: () => timer.poll?.(),
+		glyph: () => strip(widgets.at(-1) ?? []).match(/[◐◓◑◒]/)?.[0],
+	};
+}
+
+test("A4: a running plan row turns its spinner every 100 ms on its own timer (injected clock), and the timer is cancelled once nothing runs", () => {
+	const b = board([{ content: "Research: a", status: "in_progress" }]);
+	const h = spinnerHarness(b.root);
+	h.start();
+	expect(h.timer.frame).toBeDefined();
+	const seen: Array<string | undefined> = [h.glyph()];
 	for (let i = 1; i < 4; i++) {
-		clock = i * 100;
-		frame?.();
-		seen.push(glyph());
+		h.tick(i * 100);
+		seen.push(h.glyph());
 	}
 	expect(seen.every(Boolean)).toBe(true);
 	expect(new Set(seen).size).toBe(4);
 	b.write([{ content: "Research: a", status: "completed" }]);
-	frame?.();
-	expect(frame).toBeUndefined(); // nothing runs: no spinner timer
+	h.tick(400);
+	expect(h.timer.frame).toBeDefined(); // a frame paint reads the cached rows, not the board
+	h.poll(); // the 2 s poll re-reads the board
+	expect(h.timer.frame).toBeUndefined(); // nothing runs: no spinner timer
 });

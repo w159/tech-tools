@@ -17,7 +17,7 @@
       var base = (m && m.getAttribute("content") || "").replace(/\/+$/, "");
       window.__ATLAS_BASE__ = base;
       document.write('<script src="' + base + '/ui/js/theme-boot.js"><\/script>');
-      ["tokens", "fonts", "base", "components", "shell", "fleet", "pages", "pages-insights", "integrations", "terminal", "settings"].forEach(function (n) {
+      ["tokens", "fonts", "base", "components", "shell", "fleet", "pages", "pages-insights", "terminal", "settings"].forEach(function (n) {
         document.write('<link rel="stylesheet" href="' + base + '/ui/css/' + n + '.css">');
       });
     })();
@@ -47,7 +47,6 @@
       <span class="ctx-title" id="ctx-title"></span>
       <div class="mobile-project" id="mobile-project"></div>
       <span id="palette-host"></span>
-      <div class="strip-host" id="strip-host"></div>
       <span class="spacer"></span>
       <div class="top-end">
         <span class="version-chip" id="version-chip"></span>
@@ -56,7 +55,6 @@
         <span id="toggles" class="row"></span>
       </div>
     </header>
-    <div class="strip-band" id="strip-band"></div>
     <main class="main" id="main" tabindex="-1">
       <div id="page-root"></div>
     </main>

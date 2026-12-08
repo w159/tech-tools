@@ -29,6 +29,7 @@ def _load():
     spec = importlib.util.spec_from_file_location(
         "atlas_dashboard", SCRIPTS / "atlas_dashboard.py"
     )
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -53,8 +54,6 @@ class FakeRoutes:
     ROUTES = [
         r
         for _e, r in (
-            ("herd", "/api/v2/herd/agents"),
-            ("agents", "/api/v2/agents"),
             ("todos", "/api/v2/todos"),
             ("irc", "/api/v2/irc"),
             ("health", "/api/v2/health"),
@@ -79,10 +78,11 @@ class FakeRoutes:
 class SseCase(LiveCase):
     def setUp(self):
         self.fake = FakeRoutes()
+        self.stderr = io.StringIO()
         for patch in (
             mock.patch.object(self.mod, "_v2_get", self.fake),
             mock.patch.object(self.mod, "SSE_TICK_S", 0.05),
-            mock.patch.object(sys, "stderr", io.StringIO()),
+            mock.patch.object(sys, "stderr", self.stderr),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -136,14 +136,14 @@ class SseCase(LiveCase):
         for events in results:
             self.assertEqual(
                 {n for n, _d, _i in events} - {"tick"},
-                {"herd", "agents", "todos", "irc", "health", "improve"},
+                {"todos", "irc", "health", "improve"},
             )
         # per-client recompute would make this >= 3 clients x 4 ticks = 12
         self.assertLessEqual(self.fake.calls["/api/v2/health"], 7, self.fake.calls)
         self.assertEqual(len(self.mod._SAMPLERS), 1)
 
     def test_unchanged_topics_and_live_fields_are_not_resent(self):
-        self.fake.bodies["/api/v2/herd/agents"] = {
+        self.fake.bodies["/api/v2/todos"] = {
             "fetched_ms": 1.0,
             "agents": [{"name": "a", "preview": ["x"], "last_ts": 1}],
         }
@@ -154,7 +154,7 @@ class SseCase(LiveCase):
             i = 0
             while not stop.is_set():
                 i += 1
-                self.fake.bodies["/api/v2/herd/agents"] = {
+                self.fake.bodies["/api/v2/todos"] = {
                     "fetched_ms": float(i),
                     "agents": [{"name": "a", "preview": [f"line {i}"], "last_ts": i}],
                 }
@@ -164,22 +164,22 @@ class SseCase(LiveCase):
         self.addCleanup(stop.set)
         events = self.read_ticks(resp, 8)
         names = [n for n, _d, _i in events]
-        for topic in ("herd", "agents", "todos", "irc", "health", "improve"):
+        for topic in ("todos", "irc", "health", "improve"):
             self.assertEqual(names.count(topic), 1, (topic, names))
         stop.set()
         self.fake.bodies["/api/v2/irc"] = {"route": "irc", "n": 1}  # a real change
         later = [n for n, _d, _i in self.read_ticks(resp, 6)]
         self.assertEqual(later.count("irc"), 1, later)
-        self.assertNotIn("herd", later)
+        self.assertNotIn("todos", later)
 
-    def test_agents_topic_ignores_volatile_fields_and_emits_once_per_real_change(self):
+    def test_todos_topic_ignores_volatile_fields_and_emits_once_per_real_change(self):
         def body(ms, state):
             return {
                 "fetched_ms": ms,
                 "agents": [{"key": "wA:p1", "state": state, "state_changed_at": "t0"}],
             }
 
-        self.fake.bodies["/api/v2/agents"] = body(1.0, "working")
+        self.fake.bodies["/api/v2/todos"] = body(1.0, "working")
         resp = self.open_stream()
         stop = threading.Event()
 
@@ -187,18 +187,18 @@ class SseCase(LiveCase):
             i = 0
             while not stop.is_set():
                 i += 1
-                self.fake.bodies["/api/v2/agents"] = body(float(i), "working")
+                self.fake.bodies["/api/v2/todos"] = body(float(i), "working")
                 time.sleep(0.01)
 
         threading.Thread(target=churn, daemon=True).start()
         self.addCleanup(stop.set)
         names = [n for n, _d, _i in self.read_ticks(resp, 8)]
-        self.assertEqual(names.count("agents"), 1, names)
+        self.assertEqual(names.count("todos"), 1, names)
         stop.set()
         time.sleep(0.1)
-        self.fake.bodies["/api/v2/agents"] = body(0.0, "input")  # a real change
+        self.fake.bodies["/api/v2/todos"] = body(0.0, "input")  # a real change
         later = [n for n, _d, _i in self.read_ticks(resp, 6)]
-        self.assertEqual(later.count("agents"), 1, later)
+        self.assertEqual(later.count("todos"), 1, later)
 
     def test_route_failure_is_an_event_and_a_log_line_then_recovers(self):
         self.fake.fail["/api/v2/irc"] = "boom: db locked"
@@ -211,7 +211,7 @@ class SseCase(LiveCase):
         self.assertEqual(errors[0]["topic"], "irc")
         self.assertIn("boom: db locked", errors[0]["error"])
         self.assertNotIn("irc", [n for n, _d, _i in events])
-        self.assertIn("sse irc", sys.stderr.getvalue())
+        self.assertIn("sse irc", self.stderr.getvalue())
         del self.fake.fail["/api/v2/irc"]
         later = [n for n, _d, _i in self.read_ticks(resp, 4)]
         self.assertIn(
@@ -227,14 +227,14 @@ class SseCase(LiveCase):
         resumed = self.read_ticks(self.open_stream(last_event_id=last_id), 3)
         names = [n for n, _d, _i in resumed]
         self.assertIn("todos", names)
-        for known in ("herd", "agents", "irc", "health", "improve"):
+        for known in ("irc", "health", "improve"):
             self.assertNotIn(known, names)
         epoch = last_id.split("-")[0]
         foreign = self.read_ticks(self.open_stream(last_event_id="ffffff-3"), 1)
         self.assertNotEqual(epoch, "ffffff")
         self.assertEqual(
             {n for n, _d, _i in foreign} - {"tick"},
-            {"herd", "agents", "todos", "irc", "health", "improve"},
+            {"todos", "irc", "health", "improve"},
         )
 
     def test_sampler_stops_when_the_last_client_leaves(self):

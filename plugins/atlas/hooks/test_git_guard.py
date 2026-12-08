@@ -180,6 +180,7 @@ class ProtectedBranchTests(GuardBase):
         ):
             with self.subTest(cmd=cmd):
                 v = gg.verdict(bash(cmd, repo))
+                assert v is not None
                 self.assertEqual(v["decision"], "deny")
                 self.assertIn(word, v["reason"])
 
@@ -601,6 +602,7 @@ class BashAdvisorRegressionTests(unittest.TestCase):
 class ReasonClassTests(GuardBase):
     def _classes(self, cmd, repo):
         v = gg.verdict(bash(cmd, repo))
+        assert v is not None
         return v["decision"], v.get("reason_class")
 
     def test_each_rule_maps_to_one_class(self):

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""atlas_launch -- start an agent session as a DETACHED herdr pane (tmux window only as the explicit fallback).
+"""atlas_launch -- start an agent session as a DETACHED tmux window.
 
 launch(root, name, prompt, ...) -> {"ok", "session", "window", "target", "attach", "prompt_file", "started_at", "reason"}
-is_live(target)                 -> `herdr:<pane>` exists in herdr, or a tmux window exists and its pane is not dead
+is_live(target)                 -> a tmux window exists and its pane is not dead
 
-Transport (atlas_mux.transport / _pane_transport): panes only — herdr when its server is up, else tmux; the mux's
+Transport (atlas_mux.transport): tmux panes only; the mux's
 claude-bg fallback never reaches this module (a launch always needs a pane target). Never attaches, focuses or opens a UI.
 Interactive: `omp --cwd <cwd> @<prompt_file>` in a pane that carries ATLAS_PROJECT_ROOT, ATLAS_WORKER_NAME and the
 FORWARDED_ENV lead env. Headless: atlas_mux `spawn` (omp -p, agent role, exits when done).
@@ -102,15 +102,8 @@ def _ensure_session(session: str, cwd: str) -> str | None:
     )
 
 
-def _taken(use: str, run: str) -> set:
-    """Worker names already in use in this run on the chosen transport."""
-    if use == "herdr":
-        import atlas_seats
-
-        try:
-            return {p["label"] for p in atlas_seats.list_panes(run)}
-        except atlas_seats.SockError:
-            return set()
+def _taken(run: str) -> set:
+    """Worker names already in use in this run (tmux windows)."""
     return {w["name"] for w in (atlas_mux._windows(atlas_mux._session(run)) or [])}
 
 
@@ -138,20 +131,13 @@ def launch(
     env_chan, env_lead = atlas_mux.atlas_todo.env_channel(root)
     chan = (env.get("ATLAS_CHANNEL") or env_chan).strip()
     lead = (env.get("ATLAS_LEAD_NAME") or env_lead).strip()
-    use = atlas_mux.spawn_transport()
-    if use == "claude-bg":
-        # claude-bg is the mux's own claude-worker dispatch; a launch always needs a pane target.
-        use = atlas_mux._pane_transport()
-    if use == "tmux" and not shutil.which(
-        "tmux", path=atlas_mux.clean_env().get("PATH")
-    ):
-        return _fail("tmux not found on PATH (and herdr is not running)")
+    if not shutil.which("tmux", path=atlas_mux.clean_env().get("PATH")):
+        return _fail("tmux not found on PATH")
     session = atlas_mux._session(run)
-    if use == "tmux":
-        err = _ensure_session(session, cwd)
-        if err:
-            return _fail(err)
-    window = _unique(_taken(use, run), _sanitize(name))
+    err = _ensure_session(session, cwd)
+    if err:
+        return _fail(err)
+    window = _unique(_taken(run), _sanitize(name))
     # Membership is granted here, on the lead side, before the worker exists.
     chan = atlas_mux.atlas_todo.register_member(root, window, chan, lead or None)
     env["ATLAS_CHANNEL"] = chan
@@ -161,7 +147,6 @@ def launch(
     child = _child_env(env)
     prompt_file = _write_prompt(root, window, prompt)
     started = time.time()
-    pane_id = None
     if interactive:
         binary = _binary(harness, child)
         if not binary:
@@ -184,41 +169,18 @@ def launch(
         )
         pane_env.update({k: v for k, v in child.items() if k in (env or {})})
         pane = atlas_mux.pane_command(pane_env, cmd)
-        if use == "herdr":
-            import atlas_seats
-
-            made = atlas_seats.create_pane(
-                window,
-                pane,
-                cwd=cwd,
-                run=run,
-                # the herdr socket env, not the typed command line, carries the token
-                env={
-                    **pane_env,
-                    "ATLAS_OWNER_TOKEN": atlas_mux.atlas_todo.issue_owner_token(
-                        root, window
-                    ),
-                },
+        pane = atlas_mux.with_token_file(root, window, pane)
+        res = atlas_mux._tmux(
+            "new-window", "-d", "-t", f"{session}:", "-n", window, "-c", cwd, pane
+        )
+        if res.returncode != 0:
+            return _fail(
+                f"tmux new-window failed: {res.stderr.strip()}",
+                prompt_file=prompt_file,
             )
-            if not made["ok"]:
-                return _fail(made["reason"], prompt_file=prompt_file)
-            pane_id = made["pane_id"]
-            atlas_mux.atlas_todo.set_member_handles(
-                root, window, chan or None, pane_id=pane_id
-            )
-        else:
-            pane = atlas_mux.with_token_file(root, window, pane)
-            res = atlas_mux._tmux(
-                "new-window", "-d", "-t", f"{session}:", "-n", window, "-c", cwd, pane
-            )
-            if res.returncode != 0:
-                return _fail(
-                    f"tmux new-window failed: {res.stderr.strip()}",
-                    prompt_file=prompt_file,
-                )
-            atlas_mux._tmux(
-                "set-option", "-w", "-t", f"{session}:{window}", "remain-on-exit", "on"
-            )
+        atlas_mux._tmux(
+            "set-option", "-w", "-t", f"{session}:{window}", "remain-on-exit", "on"
+        )
     else:
         argv = [
             sys.executable,
@@ -252,14 +214,8 @@ def launch(
             return _fail(
                 str(data.get("error") or "mux spawn failed"), prompt_file=prompt_file
             )
-    if use == "herdr":
-        import atlas_seats
-
-        target = f"herdr:{pane_id}" if pane_id else f"{session}:{window}"
-        attach = f"{atlas_seats.web_url()}/"
-    else:
-        target = f"{session}:{window}"
-        attach = f"tmux attach -t {target}"
+    target = f"{session}:{window}"
+    attach = f"tmux attach -t {target}"
     return {
         "ok": True,
         "session": session,
@@ -273,13 +229,9 @@ def launch(
 
 
 def is_live(target: str) -> bool:
-    """A `herdr:<pane>` target is live while the pane exists; anything else is a tmux `session:window`."""
+    """A launched worker is live while its tmux `session:window` has a pane that is not dead."""
     if not target:
         return False
-    if target.startswith("herdr:"):
-        import atlas_seats
-
-        return atlas_seats.pane_live(target[len("herdr:") :])
     try:
         res = atlas_mux._tmux("list-panes", "-t", target, "-F", "#{pane_dead}")
     except OSError:
@@ -288,21 +240,11 @@ def is_live(target: str) -> bool:
 
 
 def kill(target: str) -> None:
-    """Close one launched worker (a `herdr:<pane>` pane, or a tmux window). Best effort, never raises."""
-    if not target:
-        return
-    if target.startswith("herdr:"):
-        import atlas_seats
-
-        atlas_seats.close_pane(target[len("herdr:") :])
-    else:
+    """Close one launched worker (a tmux window). Best effort, never raises."""
+    if target:
         atlas_mux._tmux("kill-window", "-t", target)
 
 
 def attach_hint(target: str) -> str:
-    """How a human reaches a launched worker: the colony web UI for a herdr pane, `tmux attach` otherwise."""
-    if target.startswith("herdr:"):
-        import atlas_seats
-
-        return f"{atlas_seats.web_url()}/?pane={target[len('herdr:') :]}&machine=local"
+    """How a human reaches a launched worker."""
     return f"tmux attach -t {target}"

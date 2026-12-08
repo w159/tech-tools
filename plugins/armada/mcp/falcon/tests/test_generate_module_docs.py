@@ -40,7 +40,7 @@ def _make_module(name: str, docstring: str = "") -> types.ModuleType:
     mod = types.ModuleType(name)
     mod.__name__ = name
     mod.__doc__ = docstring
-    mod.BaseModule = BaseModule
+    setattr(mod, "BaseModule", BaseModule)
     return mod
 
 
@@ -152,27 +152,27 @@ class TestRegisterModuleClasses(unittest.TestCase):
     def test_registers_module_class_defined_in_module(self):
         mod = _make_module("falcon_mcp.modules.alpha", "Alpha module for Falcon MCP Server.")
         cls = type("AlphaModule", (BaseModule,), {"__module__": mod.__name__})
-        mod.AlphaModule = cls
-        result: dict = {}
+        setattr(mod, "AlphaModule", cls)
+        result = {}
         _register_module_classes(mod, result)
         self.assertIn("alpha", result)
         self.assertIs(result["alpha"]["cls"], cls)
 
     def test_skips_base_module(self):
         mod = _make_module("falcon_mcp.modules.beta")
-        result: dict = {}
+        result = {}
         _register_module_classes(mod, result)
         self.assertNotIn("base", result)
 
     def test_skips_imported_class(self):
         origin = _make_module("falcon_mcp.modules.origin")
         imported_cls = type("OriginModule", (BaseModule,), {"__module__": origin.__name__})
-        origin.OriginModule = imported_cls
+        setattr(origin, "OriginModule", imported_cls)
 
         importer = _make_module("falcon_mcp.modules.importer")
-        importer.OriginModule = imported_cls  # imported, not defined here
+        setattr(importer, "OriginModule", imported_cls)  # imported, not defined here
 
-        result: dict = {}
+        result = {}
         _register_module_classes(importer, result)
         self.assertNotIn("origin", result)
 
@@ -181,7 +181,7 @@ class TestRegisterModuleClasses(unittest.TestCase):
         for name in ("AlphaModule", "BetaModule"):
             cls = type(name, (BaseModule,), {"__module__": mod.__name__})
             setattr(mod, name, cls)
-        result: dict = {}
+        result = {}
         _register_module_classes(mod, result)
         self.assertIn("alpha", result)
         self.assertIn("beta", result)
@@ -191,16 +191,16 @@ class TestRegisterModuleClasses(unittest.TestCase):
             "falcon_mcp.modules.widgets", "Widgets module for Falcon MCP Server."
         )
         cls = type("WidgetsModule", (BaseModule,), {"__module__": mod.__name__})
-        mod.WidgetsModule = cls
-        result: dict = {}
+        setattr(mod, "WidgetsModule", cls)
+        result = {}
         _register_module_classes(mod, result)
         self.assertEqual(result["widgets"]["auto_title"], "Widgets")
 
     def test_fallback_title_when_no_docstring(self):
         mod = _make_module("falcon_mcp.modules.nodoc", "")
         cls = type("NodocModule", (BaseModule,), {"__module__": mod.__name__})
-        mod.NodocModule = cls
-        result: dict = {}
+        setattr(mod, "NodocModule", cls)
+        result = {}
         _register_module_classes(mod, result)
         # Should fall back to module_key.title() = "Nodoc"
         self.assertEqual(result["nodoc"]["auto_title"], "Nodoc")
@@ -564,7 +564,7 @@ class TestExtractToolScopes(unittest.TestCase):
         import inspect as _inspect
 
         cls = type("FakeModule", (), {})
-        cls._my_helper = len  # built-in, not inspectable
+        setattr(cls, "_my_helper", len)  # built-in, not inspectable
 
         def fake_method(self):
             self._my_helper()
@@ -657,7 +657,7 @@ class TestClassContainerOperations(unittest.TestCase):
         A tool that reaches the API but documents nothing is the silent failure mode this
         whole area keeps regressing into, so assert it globally rather than per module.
         """
-        blank: list[str] = []
+        blank = []
         for key, info in discover_module_classes().items():
             module_cls = info["cls"]
             for name, tool_name in extract_registered_tool_names(module_cls).items():
@@ -788,7 +788,7 @@ class TestMixinDeclaredConstants(unittest.TestCase):
 
         # Guard the premise: confirm which operation Python itself reaches, so this test
         # cannot drift into asserting the generator agrees with the wrong answer.
-        instance = cls.__new__(cls)
+        instance = object.__new__(cls)
         instance.client = types.SimpleNamespace(command=lambda op: op)
         self.assertEqual(instance.my_tool(), "QueryDevicesByFilter")
 
@@ -999,6 +999,7 @@ class TestGenerateModulePageCoverage(unittest.TestCase):
         import re
         m = re.search(r"## API Scopes\n(.*?)\n##", self.det_page, re.DOTALL)
         self.assertIsNotNone(m, "## API Scopes section not found or has no content before next ##")
+        assert m is not None
         scopes_block = m.group(1)
         self.assertIn("- `", scopes_block)
 

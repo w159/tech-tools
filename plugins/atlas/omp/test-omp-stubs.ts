@@ -23,6 +23,11 @@ export const OMP_CATALOG_PRESENT = resolvable("@oh-my-pi/pi-catalog");
 export const OMP_TUI_PRESENT = resolvable("@oh-my-pi/pi-tui");
 export const OMP_HOST_PRESENT = OMP_CATALOG_PRESENT && OMP_TUI_PRESENT;
 
+/** The width helpers moved to their own module in pi-tui 19 (`@oh-my-pi/pi-tui/text/width`).
+ * The root package still resolves on a host pinned to 18.x, but that root has no
+ * `text/` subdirectory, so the subpath import fails there. Resolve it independently. */
+export const OMP_TUI_WIDTH_PRESENT = resolvable("@oh-my-pi/pi-tui/text/width");
+
 /** Terminal cell width: 2 for East Asian wide / emoji code points, 0 for combining marks and ZWJ, else 1. */
 function cellWidth(cp: number): number {
 	if (
@@ -71,6 +76,21 @@ if (!OMP_TUI_PRESENT) {
 			// (A per-importer onResolve would be narrower, but bun 1.4 does not call runtime onResolve for this import.)
 			build.module("@oh-my-pi/pi-tui", () => ({
 				exports: existsSync(GLOBAL_HOST_TUI) ? require(GLOBAL_HOST_TUI) : { visibleWidth },
+				loader: "object",
+			}));
+		},
+	});
+}
+
+if (!OMP_TUI_WIDTH_PRESENT) {
+	plugin({
+		name: "atlas-test-stub-pi-tui-width",
+		setup(build) {
+			// The host's pi-tui root may resolve while its `text/width` subpath does not (pi-tui 18 has no
+			// `text/` directory). Stand in with the same width math the root stand-in uses, so the
+			// statusline's column alignment is measured, not guessed.
+			build.module("@oh-my-pi/pi-tui/text/width", () => ({
+				exports: { visibleWidth },
 				loader: "object",
 			}));
 		},

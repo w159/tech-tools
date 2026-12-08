@@ -83,8 +83,9 @@ def wired_scripts() -> set[str]:
                 if isinstance(node, ast.AnnAssign)
                 else getattr(node, "targets", [])
             )
-            if any(getattr(t, "id", "") == "BINDINGS" for t in targets):
-                bindings = ast.literal_eval(node.value)
+            value = getattr(node, "value", None)
+            if value is not None and any(getattr(t, "id", "") == "BINDINGS" for t in targets):
+                bindings = ast.literal_eval(value)
                 for rows in bindings.values():
                     names.update(row[0] + ".py" for row in rows)
     except (OSError, SyntaxError, ValueError):

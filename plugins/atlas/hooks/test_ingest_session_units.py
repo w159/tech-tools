@@ -136,61 +136,6 @@ class DetachSessionEndTest(unittest.TestCase):
         self.assertIsInstance(rec.call_args[0][1], OSError)
 
 
-class SpawnScoringTest(unittest.TestCase):
-    def _call(self, payload, available=True):
-        import typesafe_client
-
-        with mock.patch.object(
-            ingest_session.subprocess, "Popen"
-        ) as popen, mock.patch.object(
-            typesafe_client, "available", return_value=available
-        ):
-            ingest_session._spawn_scoring(payload)
-        return popen
-
-    def test_session_end_spawns_the_scorer_detached(self):
-        popen = self._call({"hook_event_name": "SessionEnd", "session_id": "s-9"})
-        args, kw = popen.call_args
-        argv = args[0]
-        self.assertEqual(argv[0], sys.executable)
-        self.assertEqual(os.path.basename(argv[1]), "turn_scoring.py")
-        self.assertTrue(os.path.isfile(argv[1]))
-        self.assertEqual(argv[2:], ["--session", "s-9"])
-        self.assertIs(kw["start_new_session"], True)
-        self.assertIs(kw["stdin"], ingest_session.subprocess.DEVNULL)
-        self.assertIs(kw["stdout"], ingest_session.subprocess.DEVNULL)
-        # A-048: scorer stderr lands in the fault log, not DEVNULL
-        self.assertIsNot(kw["stderr"], ingest_session.subprocess.DEVNULL)
-        self.assertTrue(kw["stderr"].name.endswith("hook-faults.jsonl"))
-
-    def test_only_session_end_with_a_session_id_scores(self):
-        for payload in (
-            {"hook_event_name": "Stop", "session_id": "s-9"},
-            {"hook_event_name": "SessionEnd"},
-            {"hook_event_name": "SessionEnd", "session_id": ""},
-            {},
-        ):
-            self._call(payload).assert_not_called()
-
-    def test_no_scorer_when_the_client_is_unavailable(self):
-        self._call(
-            {"hook_event_name": "SessionEnd", "session_id": "s-9"}, available=False
-        ).assert_not_called()
-
-    def test_spawn_failure_is_recorded_not_raised(self):
-        import typesafe_client
-
-        with mock.patch.object(
-            ingest_session.subprocess, "Popen", side_effect=OSError("boom")
-        ), mock.patch.object(
-            typesafe_client, "available", return_value=True
-        ), mock.patch.object(ingest_session.atlas_faults, "record") as rec:
-            ingest_session._spawn_scoring(
-                {"hook_event_name": "SessionEnd", "session_id": "s-9"}
-            )
-        self.assertEqual(rec.call_args[0][0], "ingest_session.scoring")
-
-
 class _FakeDb:
     @staticmethod
     def is_tmp_path(p):

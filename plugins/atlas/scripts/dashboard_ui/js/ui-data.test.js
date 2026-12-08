@@ -332,12 +332,10 @@ describe("feed", () => {
     expect(clicks).toBe(1);
   });
 
-  test("a plain item linkifies paths in title and detail when it has a root", () => {
+  test("a plain item shows paths in title and detail as text", () => {
     const it = FeedItem({ title: "see /tmp/x/file.js:3", detail: "also /tmp/x/file.js", root: "/tmp/x" });
-    expect(all(it, "button").length).toBeGreaterThan(1);
-    expect(it.textContent).toContain("see ");
-    const noRoot = FeedItem({ title: "see /tmp/x/file.js:3", detail: "d" });
-    expect(all(noRoot, "button").length).toBe(0);
+    expect(all(it, "button").length).toBe(0);
+    expect(one(it, "span.feed-title").textContent).toBe("see /tmp/x/file.js:3");
   });
 });
 

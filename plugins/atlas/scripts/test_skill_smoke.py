@@ -130,7 +130,7 @@ def _invocations(body: str) -> list:
     return found
 
 
-def _script_path(skill_dir: pathlib.Path, token: str) -> pathlib.Path:
+def _script_path(skill_dir: pathlib.Path, token: str) -> pathlib.Path | None:
     m = _VAR_PATH.search(token)
     if m:
         return _resolve(skill_dir, m.group(1), m.group(2))

@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 17.49.0, armada 2.6.0, programmer 1.0.5 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 17.50.0, armada 2.7.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -176,7 +176,7 @@ The TODO rows are the lead's plan, not agents, and stay queued.
 - **Transcript storage.** At Stop, `ingest_session.py` copies the session transcript into `~/.atlas/atlas.db`. Text passes through one shared redactor first: credential-shaped strings and a few personal-identifier patterns (SSN, routing and account numbers, card numbers, dates of birth) are replaced with `[REDACTED]` placeholders. The redactor is pattern matching and best effort; it misses unlabeled values, names and addresses. `ATLAS_INGEST=off` turns ingest off.
 - **Local dashboard.** A daemon serves `http://127.0.0.1:7421/` (loopback only, shared by every open terminal; a per-start token, kept in the owner-only file `~/.atlas/dashboard-<port>.token`, guards the page and writes, so the bare URL answers 401 and you open the URL that `atlas_dashboard.py launch` prints). It is off by default; `ATLAS_DASHBOARD=on` starts it at session start.
 - **Self-fix scheduler (on by default).** While the dashboard runs, a scheduler checks every 30 minutes for actionable doctor findings and runs up to 2 worker sessions, each in its own git worktree under `~/.atlas/worktrees/` on a branch named `atlas/selffix-<id>`. It never pushes; a passing fix waits as a local branch for you to merge. Set `ATLAS_SELFFIX=0` in your shell to turn it off, or set `selffix.enabled` to `false` in `~/.atlas/dashboard-prefs.json`.
-- **Outbound traffic.** Atlas sends no transcript data off the machine by default. It does send anonymous weekly usage counters (skill, hook and gate counts; no ids, prompts, code or paths), on by default and off with `DO_NOT_TRACK=1`, `ATLAS_ANALYTICS=off` or `python3 plugins/atlas/scripts/atlas_analytics.py disable`; counters go to https://atlas-telemetry.vercel.app; see [plugins/atlas/references/telemetry.md](plugins/atlas/references/telemetry.md). Optional exceptions: turn scoring sends redacted transcript excerpts to api.typesafe.ai only when `TYPESAFE_API_KEY` is set (`ATLAS_TYPESAFE_SCORING=off` disables it), and the prompt classifier can call a local Ollama server (`/api/chat`; `ATLAS_DECISION_PROTOCOL=systemone` selects TypeSafe's `/v1/systemone` protocol instead). Connectors talk to their vendors once you give them credentials.
+- **Outbound traffic.** Atlas sends no transcript data off the machine by default. It does send anonymous weekly usage counters (skill, hook and gate counts; no ids, prompts, code or paths), on by default and off with `DO_NOT_TRACK=1`, `ATLAS_ANALYTICS=off` or `python3 plugins/atlas/scripts/atlas_analytics.py disable`; counters go to https://atlas-telemetry.vercel.app; see [plugins/atlas/references/telemetry.md](plugins/atlas/references/telemetry.md). Optional exception: the prompt classifier can call a local Ollama server (`/api/chat`; `ATLAS_DECISION_PROTOCOL=systemone` selects the `/v1/systemone` protocol instead). Turn scoring through api.typesafe.ai was removed on 2026-12-07. Connectors talk to their vendors once you give them credentials.
 
 ## How it works
 
@@ -381,7 +381,7 @@ Each terminal variable, its default and the code that reads it are listed in
 [plugins/atlas/README.md](plugins/atlas/README.md#terminal-variables). The full table, connector setup, colony transport, remote access and
 troubleshooting are in the [reference](docs/reference/atlas-reference.md).
 
-Worker pane transport: tmux when installed, else background `claude --bg` processes (`claude-bg`); herdr (a terminal multiplexer atlas can also drive) is selectable with `ATLAS_COLONY_TRANSPORT`.
+Worker pane transport: tmux when installed, else background `claude --bg` processes (`claude-bg`). The herdr transport was removed on 2026-12-07.
 
 ## Documentation
 

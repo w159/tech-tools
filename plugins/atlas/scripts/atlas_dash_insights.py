@@ -71,6 +71,7 @@ def _state_dir() -> Path:
 CONNECTOR_STATUS_PROVIDER = None
 
 # Module-level so tests can point them at a temp dir.
+ROW_LIMIT = 20000  # cap on rows one insight query may pull into memory
 PREFS_PATH = _state_dir() / "dashboard-prefs.json"
 DASHBOARD_LOG = _state_dir() / "dashboard.log"
 HOOKSTATE_DIR = _state_dir() / "hookstate"
@@ -156,7 +157,7 @@ class _Db:
         if self.conn is None:
             return []
         try:
-            return self.conn.execute(sql, params).fetchall()
+            return self.conn.execute(sql, params).fetchmany(ROW_LIMIT)
         except sqlite3.Error as exc:
             hc.warn("db", f"query failed: {exc}")
             return []
@@ -167,7 +168,7 @@ class _Db:
         try:
             cur = self.conn.execute(sql, params)
             names = [d[0] for d in cur.description]
-            return [dict(zip(names, r)) for r in cur.fetchall()]
+            return [dict(zip(names, r)) for r in cur.fetchmany(ROW_LIMIT)]
         except sqlite3.Error as exc:
             hc.warn("db", f"query failed: {exc}")
             return []
@@ -2004,25 +2005,6 @@ def _is_fixture_root(root: str) -> bool:
     return p == tmp or p.startswith(tmp + os.sep) or not _real_project(p)
 
 
-def _live_agents_by_root(roots) -> dict[str, int]:
-    """Live herdr agents per project root (cwd under the root): the same source
-    the Agents page lists, so the Projects card and that page agree."""
-    try:
-        import atlas_seats
-        from atlas_dash_herd import _project_of
-
-        rows = atlas_seats.agents().get("agents", [])
-    except Exception:
-        return {}
-    roots = sorted(roots, key=len, reverse=True)  # deepest root wins
-    out: dict[str, int] = {}
-    for a in rows:
-        r = _project_of(a.get("cwd") or "", roots)
-        if r:
-            out[r] = out.get(r, 0) + 1
-    return out
-
-
 def route_projects(ctx):
     db = _open(ctx)
     now = time.time()
@@ -2044,7 +2026,6 @@ def route_projects(ctx):
             (now - 3600,),
         ):
             active[root] = n
-    live_agents = _live_agents_by_root(names)
     fails: dict[str, int] = {}
     enforced: dict[str, int] = {}
     ext_errs: dict[str, int] = {}
@@ -2078,7 +2059,6 @@ def route_projects(ctx):
                 "name": meta["name"],
                 "last_active": _iso(last_ts),
                 "runs_7d": runs,
-                "agents_active": live_agents.get(root, 0),
                 "todos": {"open": td["open"], "done": td["done"]},
                 "health": health,
                 "failures_7d": f,

@@ -84,7 +84,9 @@ def tool_specs(body: dict) -> list[tuple[str, dict]]:
     for t in body.get("tools") or []:
         if not isinstance(t, dict) or t.get("type") != "function":
             continue
-        fn = t.get("function") if isinstance(t.get("function"), dict) else t
+        fn = t.get("function")
+        if not isinstance(fn, dict):
+            fn = t
         name = fn.get("name")
         if isinstance(name, str) and name:
             params = fn.get("parameters")
@@ -105,6 +107,8 @@ def _filler(schema: dict):
     kind = schema.get("type")
     if isinstance(kind, list):
         kind = next((k for k in kind if k != "null"), "string")
+    if not isinstance(kind, str):
+        return "parity rig"
     return {"number": 0, "integer": 0, "boolean": False, "array": [], "object": {}}.get(
         kind, "parity rig"
     )
@@ -113,7 +117,9 @@ def _filler(schema: dict):
 def shell_arguments(params: dict, command: str) -> dict:
     """Arguments for the shell tool: the command in `cmd`/`command` (argv form when the schema
     wants an array), every other required property filled with a type-correct placeholder."""
-    props = params.get("properties") if isinstance(params.get("properties"), dict) else {}
+    props = params.get("properties")
+    if not isinstance(props, dict):
+        props = {}
     required = [r for r in params.get("required") or [] if isinstance(r, str)]
     key = next((k for k in ("cmd", "command") if k in props), None)
     if key is None:
@@ -286,7 +292,7 @@ def chat_completion(body: dict, command: str) -> dict:
 class _Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, *a):  # quiet
+    def log_message(self, format: str, *args):  # quiet
         pass
 
     def _send(self, code: int, ctype: str, data: bytes) -> None:

@@ -2,7 +2,7 @@
 # Local test gate.
 #   scripts/gate.sh commit  the fast set the staged files can affect (hook, under 30 s)
 #   scripts/gate.sh push    the whole fast set (hook, under 30 s)
-#   scripts/gate.sh full    everything: the slow list (scripts/gate-slow.txt), herdr and the live mod gate included;
+#   scripts/gate.sh full    everything: the slow list (scripts/gate-slow.txt) and the live mod gate included;
 #                           run it by hand before a release, no hook calls it
 # commit and push run independent steps concurrently: one line per step with its seconds, a failing step's output,
 # then `total <n>s`. full runs sequentially and stops at the first failing step.
@@ -155,7 +155,7 @@ bun_fast() {
   need bun || return 1
   local files
   files=$(cd "$ATLAS" && find "$@" -type f \( -name '*.test.*' -o -name '*_test.*' -o -name '*.spec.*' \) \
-    -not -path '*/node_modules/*' -not -path '*herdr-web-ui*' 2> /dev/null | sort |
+    -not -path '*/node_modules/*' 2> /dev/null | sort |
     sed "s|^|$ATLAS/|" | grep -vxFf "$OUT/slow" | sed "s|^$ATLAS/|./|")
   [ -n "$files" ] || {
     echo "no bun test files to run"
@@ -180,26 +180,6 @@ tsc_imports() {
     echo "unresolved relative import(s)"
     return 1
   fi
-}
-
-herdr_ui() {
-  need bun && need herdr && need tmux || return 1
-  local tmp rc=0 ui="$root/$ATLAS/colony/herdr-web-ui"
-  tmp="$(mktemp -d /tmp/hg.XXXXXX)" # short paths: unix socket sun_path limit (~104 bytes on macOS)
-  export HERDR_TEST_SESSION="g$$"
-  export XDG_CONFIG_HOME="$tmp/config" HERDR_WEB_STATE_DIR="$tmp/state" HERDR_TEST_SHARDS=1
-  export GIT_AUTHOR_NAME=CI GIT_AUTHOR_EMAIL=ci@example.invalid GIT_COMMITTER_NAME=CI GIT_COMMITTER_EMAIL=ci@example.invalid
-  mkdir -p "$XDG_CONFIG_HOME" "$HERDR_WEB_STATE_DIR"
-  (
-    cd "$ui" || exit 1
-    bun install --frozen-lockfile &&
-      bun run build &&
-      bun run test:unit &&
-      bun run test:integration
-  ) || rc=$?
-  herdr --session "$HERDR_TEST_SESSION" server stop || true
-  rm -rf "$tmp"
-  return "$rc"
 }
 
 mod_gate() { need bun && need claude && python3 "$ATLAS/scripts/atlas_mod_gate.py" --live --require-live; }
@@ -237,7 +217,7 @@ if [ "$mode" = commit ]; then
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
   [ "${#staged[@]}" -gt 0 ] || finish
 
-  atlas_paths=() root_hit=0 omp=0 mod=0 colony=0 bscripts=0 telemetry=0 prompts=0
+  atlas_paths=() root_hit=0 omp=0 mod=0 bscripts=0 telemetry=0 prompts=0
   for f in "${staged[@]}"; do
     case "$f" in
       plugins/*.md | scripts/check_prompt_lessons.py) prompts=1 ;;
@@ -251,7 +231,6 @@ if [ "$mode" = commit ]; then
     case "$f" in
       "$ATLAS"/omp/*) omp=1 ;;
       "$ATLAS"/mod/*) mod=1 ;;
-      "$ATLAS"/colony/*) colony=1 ;;
       "$ATLAS"/scripts/*) bscripts=1 ;;
       telemetry/server/*) telemetry=1 ;;
     esac
@@ -264,7 +243,6 @@ if [ "$mode" = commit ]; then
   [ "$prompts" -eq 0 ] || bg prompt-lessons prompt_lessons
   [ "$omp" -eq 0 ] || bg bun-omp bun_fast omp
   [ "$mod" -eq 0 ] || bg bun-mod bun_fast mod
-  [ "$colony" -eq 0 ] || bg bun-colony bun_fast colony
   [ "$bscripts" -eq 0 ] || bg bun-scripts bun_fast scripts
   [ "$telemetry" -eq 0 ] || bg telemetry-node node_test
   finish
@@ -276,7 +254,7 @@ if [ "$mode" = push ]; then
   bg atlas-py-fast py_all_fast
   bg bun-omp bun_fast omp
   bg bun-mod bun_fast mod
-  bg bun-scripts-colony bun_fast scripts colony
+  bg bun-scripts bun_fast scripts
   bg root-pytest root_pytest
   bg leftover-pytest leftover_pytest
   bg versions versions
@@ -295,10 +273,9 @@ step root-pytest root_pytest
 step telemetry-node node_test
 step bun-omp-mod bun_test omp mod
 step tsc-relative-imports tsc_imports
-step bun-colony-scripts bun_test ./colony ./scripts
+step bun-scripts bun_test ./scripts
 step leftover-pytest leftover_pytest
 step atlas-py atlas_run
-step herdr-web-ui herdr_ui
 step mod-gate-live mod_gate
 echo "total $((SECONDS - START))s"
 exit 0

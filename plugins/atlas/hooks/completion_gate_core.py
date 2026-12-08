@@ -166,6 +166,11 @@ failing one blocks the Stop: (o), (p) and (s) once per session, every other one,
       block blocks both kinds, shadow only records, off disables. Fresh
       Stops only (a stop_hook_active continuation passes), sidechains and
       short replies are skipped, and any error fails open.
+  (w) Running team unwatched: a tmux team of this session still has a running
+      member and no live `atlas_mux wait` process (`_unwatched_teams`). A
+      member's exit wakes no one, so the Stop is blocked until a Monitor on
+      `atlas_mux.py wait --team <T>` runs. Checked in the in-flight branch,
+      same loop cap. Kill switch ATLAS_GATE_WATCH=off; fails open on any error.
 
 (o) and (p) ask the model to repair presentation, not to produce work, so
 each blocks AT MOST ONCE per session: an O_EXCL marker `<cond>-<session>` under
@@ -214,8 +219,10 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+import atlas_env  # noqa: E402
 import atlas_hook_guard  # noqa: E402
 from atlas_db import is_uri_path  # noqa: E402
 
@@ -452,6 +459,8 @@ def parse_status_header(text, contract: dict | None = None):
     if not first:
         return None
     doc = contract if contract is not None else _contract_doc()
+    if doc is None:
+        return None
     return re.match(doc["headerFirstLinePattern"], first)
 
 
@@ -783,8 +792,17 @@ def _roadmap_done_lines(content: str) -> list:
     reads `done`. Each is stripped, lowercased, whitespace-collapsed."""
     found = []
     status_col = None
+    in_fence = False
     for raw in content.splitlines():
         line = raw.strip().lower()
+        if line.startswith(("```", "~~~")):
+            in_fence = not in_fence  # a fenced block documents the format, it is no item
+            continue
+        # A legend or example line shows the marker syntax; it is not a done item.
+        if in_fence or re.match(
+            r"(?:[-*]\s*(?:\[[ xX]?\]\s*)?)?(?:legend|examples?|e\.g\.)\b", line
+        ):
+            continue
         norm = " ".join(line.split())
         if re.match(r"[-*]\s*\[(x|done)\]", line) or re.match(
             r"status:\s*done\b", line
@@ -1195,13 +1213,24 @@ def _docs_name_violations(root: Path) -> list:
         return []
 
 
-def _leftover_worktrees(root: Path) -> list:
+def _own_worktree(path: str, root: Path, own: set) -> bool:
+    """A worktree this run created: a path in this session's team records, or one
+    under `<root>/.claude/worktrees` (where isolation="worktree" dispatches land)."""
+    real = os.path.realpath(path)
+    if real in {os.path.realpath(p) for p in own}:
+        return True
+    return real.startswith(os.path.realpath(root / ".claude" / "worktrees") + os.sep)
+
+
+def _leftover_worktrees(root: Path, own: set | None = None) -> list:
     """Extra git worktrees still on disk, excluding the main one.
 
     Only consulted when THIS RUN actually dispatched an isolated writer (the
     tripwire records that), so a user's own long-lived worktrees never trip the
     gate. A gate that fires on someone else's tree is exactly the false positive
-    that trains people to stop reading gates.
+    that trains people to stop reading gates. With `own` (the worktree paths of
+    this session's team records) only trees this run created are listed
+    (A-076 j); `None` keeps the unfiltered list.
     """
     import subprocess
 
@@ -1218,7 +1247,20 @@ def _leftover_worktrees(root: Path) -> list:
         for ln in out.splitlines()
         if ln.startswith("worktree ")
     ]
-    return paths[1:]  # the first entry is always the main working tree
+    paths = paths[1:]  # the first entry is always the main working tree
+    if own is None:
+        return paths
+    return [p for p in paths if _own_worktree(p, root, own)]
+
+
+def _session_worktree_paths(root: Path, session_id: str) -> set:
+    """Worktree paths recorded by this session's team records; empty on any error."""
+    try:
+        return {
+            p for rec in _team_records(root, session_id) for p in rec.get("worktrees", ())
+        }
+    except Exception:  # noqa: BLE001 -- fail open: an unreadable record lists nothing
+        return set()
 
 
 def _run_used_worktrees(session_id: str) -> bool:
@@ -1299,7 +1341,7 @@ def _teams_in_flight(root, session_id: str, now: float | None = None) -> list:
                 if not isinstance(created, (int, float)) or now - created > TEAM_IN_FLIGHT_MAX_AGE_S:
                     continue
                 tid = str(team.get("team_id") or rec_path.stem)
-                if team.get("transport") in ("claude-bg", "herdr"):
+                if team.get("transport") in ("claude-bg",):
                     continue  # no tmux session to probe
                 if atlas_mux._tmux("has-session", "-t", f"={atlas_mux._session(tid)}").returncode != 0:
                     continue
@@ -1443,7 +1485,7 @@ def _accept_ledger(root, session_id: str) -> None:
 
 def _shell_dirty_edits_uncached(root, session_id: str) -> list:
     try:
-        import session_boot
+        import session_boot_core as session_boot
 
         with open(session_boot.snapshot_path(root, session_id), encoding="utf-8") as fh:
             before = json.load(fh)["paths"]
@@ -1586,16 +1628,28 @@ def _missing_delegation(session_id: str, transcript_path: str = "", root=None) -
                 (session_id, since),
             ).fetchone():
                 return True
-            if transcript_path:
+            return any(when >= since for when in _transcript_dispatch_times())
+        # (m) scans the transcript once per Stop, not once per _dispatched call.
+        _times: list = []
+
+        def _transcript_dispatch_times():
+            if _times or not transcript_path:
+                return _times[1:]
+            _times.append(None)  # sentinel: scanned, so an empty result is not re-scanned
+            try:
                 with open(transcript_path, encoding="utf-8", errors="replace") as fh:
                     for line in fh:
-                        rec = json.loads(line)
-                        if rec.get("isSidechain"):
+                        try:
+                            rec = json.loads(line)
+                        except ValueError:
+                            continue  # a torn or non-JSON line must not abort the gate
+                        if not isinstance(rec, dict) or rec.get("isSidechain"):
                             continue
                         when = _parse_iso_epoch(rec.get("timestamp"))
-                        if when is None or when < since:
+                        if when is None:
                             continue
-                        content = (rec.get("message") or {}).get("content") or []
+                        msg = rec.get("message")
+                        content = (msg.get("content") if isinstance(msg, dict) else None) or []
                         # Claude: type tool_use; omp: type toolCall (same `name` field).
                         if isinstance(content, list) and any(
                             isinstance(b, dict)
@@ -1603,8 +1657,11 @@ def _missing_delegation(session_id: str, transcript_path: str = "", root=None) -
                             and str(b.get("name") or "").lower() in {"task", "agent"}
                             for b in content
                         ):
-                            return True
-            return False
+                            _times.append(when)
+            except OSError:
+                _times.clear()  # unreadable: leave the outer fail-open to decide, rescan next call
+                raise
+            return _times[1:]
 
         if shell_code and _dispatched(True):
             shell_code = []
@@ -1670,13 +1727,22 @@ def _row_touched_since(root: Path, row: dict, started: float) -> bool:
         return True
 
 
-def _unmerged_worker_branches(root: Path, started=None) -> list:
+def _unmerged_worker_branches(root: Path, started=None, session: str = "") -> list:
     """(q) Rows from `atlas_wt.py status` for worker/* branches with commits not
     yet merged or a dirty worktree. With a numeric `started`, only rows with
-    work from this run count. ATLAS_WT_GATE=off disables; fail-open."""
+    work from this run count. With a `session`, only branches of members of
+    this session's teams count (another session's or a stale branch never
+    blocks). ATLAS_WT_GATE=off disables; fail-open."""
     if _switch_off("ATLAS_WT_GATE"):
         return []
     try:
+        mine = None
+        if session:
+            mine = set()
+            for rec in _team_records(root, session, started):
+                mine |= set(rec["members"])
+            if not mine:
+                return []
         p = subprocess.run(
             [sys.executable, str(_WT_SCRIPT), "--root", str(root), "status"],
             capture_output=True,
@@ -1686,6 +1752,8 @@ def _unmerged_worker_branches(root: Path, started=None) -> list:
         if p.returncode != 0:
             return []
         rows = [r for r in json.loads(p.stdout) if not r["merged"] or r["dirty"]]
+        if mine is not None:
+            rows = [r for r in rows if r.get("agent") in mine]
         if isinstance(started, (int, float)) and not isinstance(started, bool):
             rows = [r for r in rows if _row_touched_since(root, r, started)]
         return rows
@@ -2036,7 +2104,7 @@ def _gate_proof(data: dict, root: Path, session: str, run_paths: list, started):
     )
 
 
-def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict:
+def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict[str, Any]:
     """Evaluate gate letters a..q for an ORCHESTRATING session. Read-only:
     no markers, no block records, no DB writes. main() and atlas_gates.py share
     it. Returns every computed value plus `failed`, the failing letters."""
@@ -2124,7 +2192,9 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict:
         )
     )
     worktrees = (
-        _leftover_worktrees(root)
+        _leftover_worktrees(
+            root, _session_worktree_paths(root, str(data.get("session_id") or ""))
+        )
         if code_changed and _run_used_worktrees(data.get("session_id", ""))
         else []
     )
@@ -2195,7 +2265,12 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict:
         (None, False) if sidechain else _team_gate(root, session, started)
     )
     team_failing = bool(team_inprocess) and not team_advisory
-    wt_unmerged = [] if sidechain else _unmerged_worker_branches(root, started)
+    # (q) counts only this session's team branches, and only when the run changed code.
+    wt_unmerged = (
+        []
+        if sidechain or not code_changed
+        else _unmerged_worker_branches(root, started, session)
+    )
     failed = [
         letter
         for letter, failing in (
@@ -2245,6 +2320,7 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict:
         "missing_delegation": missing_delegation,
         "proof": proof,
         "started": started,
+        "changed_count": len(set(run_paths)),
         "failed": failed,
     }
 
@@ -2438,7 +2514,7 @@ def _main() -> int:
     # Finalize the observability run regardless of gate outcome.
     _finalize_db(data.get("session_id", ""))
     try:
-        if os.environ.get("ATLAS_GATE", "").lower() == "off":
+        if atlas_env.knob_off("ATLAS_GATE"):
             return 0
         _STOP.update(
             session=str(data.get("session_id") or ""),
@@ -2549,7 +2625,11 @@ def _main() -> int:
             # completion claim yet, so every condition stays silent except
             # (n). The header is a property of the reply text, so like (r) it
             # is checked here, under the same loop cap and block wording.
-            unwatched = _unwatched_teams(root, str(data.get("session_id") or ""))
+            unwatched = (
+                []
+                if _switch_off(_SWITCH_WATCH)
+                else _unwatched_teams(root, str(data.get("session_id") or ""))
+            )
             if unwatched:
                 count, loop_exhausted = _block_loop_state(session, ["w"], continuation)
                 if loop_exhausted:
@@ -2666,8 +2746,10 @@ def _main() -> int:
                     shortcut_note = True
                     rerun_note = (
                         "[atlas] Run the project's tests once with Bash (e.g. `python3 -m pytest -q`, "
-                        "`npm test`, `go test ./...`), then Stop again. Shortcut: the gate re-runs this run's "
-                        "last plain test command itself and a green exit satisfies the letters a, b, g, k, m "
+                        "`npm test`, `go test ./...`, `bash scripts/gate.sh`), then Stop again. Shortcut: the "
+                        "gate re-runs this run's last plain test command itself (only pytest, unittest, "
+                        "npm/yarn/pnpm/bun test, go test, cargo test, make test, vitest run, jest and "
+                        "scripts/gate.sh are re-run; a chained, piped or other command is not) and a green exit satisfies the letters a, b, g, k, m "
                         "and o; no evidence file, findings row, plan or verifier is needed.\n"
                     )
         if red_signal and blocked_reply:
@@ -2756,7 +2838,12 @@ def _main() -> int:
             # re-invokes it: waiting is not a completion claim ((r) already ran).
             return 0
         count, loop_exhausted = _block_loop_state(
-            session, failed, continuation, _run_dispatch_count(session), concede=True
+            session,
+            failed,
+            continuation,
+            _run_dispatch_count(session),
+            concede=True,
+            changed=ev.get("changed_count"),
         )
         if loop_exhausted:
             _note_loop_allowed(count, failed)
@@ -2951,6 +3038,8 @@ def _block_loop_reset(session_id: str, letter: str = "", keep: str = "") -> None
             atlas_hook_guard._state_dir(),
             "gate-loop-" + re.sub(r"[^A-Za-z0-9_.-]", "_", session_id),
         )
+        if not letter:
+            _clear_concession(path)  # a passing Stop ends any concession (A-014)
         if letter or keep:
             with open(path, encoding="utf-8") as fh:
                 counted = fh.read().strip().rpartition(" ")[0].split(",")
@@ -2996,8 +3085,27 @@ def _print_decision(doc: dict) -> None:
         print(json.dumps(doc))
 
 
-def _conceded(path: str, failed: list) -> bool:
-    """True when every letter in `failed` was already allowed through by the loop cap this session."""
+def _clear_concession(path: str) -> None:
+    """Drop the concession files (and `.prog`) beside the loop marker `path`. Never raises."""
+    for suffix in (".conceded", ".conceded.n", ".prog"):
+        with contextlib.suppress(OSError):
+            os.remove(path + suffix)
+
+
+def _conceded(path: str, failed: list, changed: int | None = None) -> bool:
+    """True when every letter in `failed` was already allowed through by the loop cap this session.
+
+    A concession lapses (A-014) once the run's changed-path count grows past what it
+    was when the concession was written: new work is new evidence, so the gate
+    speaks again."""
+    if changed is not None:
+        try:
+            with open(path + ".conceded.n", encoding="utf-8") as fh:
+                if changed > int(fh.read().strip()):
+                    _clear_concession(path)
+                    return False
+        except (OSError, ValueError):
+            pass
     try:
         with open(path + ".conceded", encoding="utf-8") as fh:
             letters = {x for line in fh for x in line.strip().split(",") if x}
@@ -3012,6 +3120,7 @@ def _block_loop_state(
     continuation: bool = False,
     progress=None,
     concede: bool = False,
+    changed: int | None = None,
 ) -> tuple[int, bool]:
     """Count the identical consecutive blocks and say when the cap is reached.
 
@@ -3047,7 +3156,7 @@ def _block_loop_state(
     except Exception:
         state_dir = None
         path = None
-    if concede and path is not None and _conceded(path, failed):
+    if concede and path is not None and _conceded(path, failed, changed):
         # These letters already ran the full cap once this session and the lead did not clear them:
         # re-blocking every later turn three more times only taxes unrelated work (live 2026-11-25:
         # 440e15dc paid hiq x3 on each of 8 turns, 729d1015 bg x3 on each of 4).
@@ -3092,6 +3201,9 @@ def _block_loop_state(
         with contextlib.suppress(OSError):
             with open(path + ".conceded", "a", encoding="utf-8") as fh:
                 fh.write(sig + "\n")
+            if changed is not None:
+                with open(path + ".conceded.n", "w", encoding="utf-8") as fh:
+                    fh.write(str(changed))
     if count > _block_loop_limit() + 1:
         return count, True  # already recorded at first exhaustion; repeats are one loop
     conn = None
@@ -3183,7 +3295,7 @@ def _git_fallback_paths(root, session_id: str) -> list:
         return []
     paths = _git_changed_paths(root)
     try:
-        import session_boot
+        import session_boot_core as session_boot
 
         with open(session_boot.snapshot_path(root, session_id), encoding="utf-8") as fh:
             before = json.load(fh)["paths"]
@@ -3499,6 +3611,7 @@ _SWITCH_PHASES = "ATLAS_GATE_PHASES"
 _SWITCH_COLONY = "ATLAS_GATE_COLONY"
 _SWITCH_DONE = "ATLAS_GATE_DONE"
 _SWITCH_TEAM = "ATLAS_TEAM_GATE"
+_SWITCH_WATCH = "ATLAS_GATE_WATCH"  # (w) running team unwatched
 
 # Closing roles: every other dispatch is a working role (the same set
 # dispatch_tripwire_core uses for its team deny).
@@ -3521,7 +3634,7 @@ def _switch_off(name: str) -> bool:
     """True when the kill-switch env var `name` is explicitly off/0/false.
     Unset or empty leaves the condition enabled (ATLAS_GATE=off, handled in
     main(), disables every condition at once)."""
-    return os.environ.get(name, "").strip().lower() in {"off", "0", "false"}
+    return atlas_env.knob_off(name)
 
 
 def _contract_marker(cond: str, session_id: str, root: Path | None = None) -> str:
@@ -3810,7 +3923,7 @@ def _decision_verify_reason(data: dict, continuation: bool) -> str:
             return ""
         if (
             not blocking
-            and os.environ.get("ATLAS_DECISION", "on").strip().lower() != "off"
+            and not atlas_env.knob_off("ATLAS_DECISION")
         ):
             import prompt_decision
 
@@ -3988,6 +4101,11 @@ def _team_records(root, session_id: str, started: float | None = None) -> list:
                     },
                     "created": team.get("created"),
                     "irc": None,
+                    "worktrees": {
+                        str(w["path"])
+                        for w in (team.get("worktrees") or {}).values()
+                        if isinstance(w, dict) and w.get("path")
+                    },
                 }
             )
         except (OSError, ValueError, TypeError, KeyError, AttributeError):

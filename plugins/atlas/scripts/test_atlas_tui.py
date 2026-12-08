@@ -98,7 +98,6 @@ SNAP = {
     "system": {
         "tmux": {"ok": True, "version": "3.5"},
         "dashboard": {"ok": True, "url": "http://x"},
-        "herdr": {"ok": False},
         "rig": {"ok": False},
         "harnesses": {"claude": True, "omp": True, "codex": False},
     },
@@ -606,7 +605,9 @@ class MutantKillers(unittest.TestCase):
             for p in c["pods"]:
                 p["id"] = "ab"
         wide = "\n".join(T.render(snap, T.new_ui(colony="lead-01"), 180, 50))
-        self.assertEqual(len(re.search(r"┃ (POD +)SEAT", wide).group(1)), 9)
+        m = re.search(r"┃ (POD +)SEAT", wide)
+        assert m is not None
+        self.assertEqual(len(m.group(1)), 9)
 
     def test_chat_filter_keeps_the_seats_traffic_and_broadcasts(self):
         snap = {
@@ -1781,7 +1782,9 @@ class ChannelRegion(unittest.TestCase):
         fx = Path(__file__).resolve().parent / "fixtures" / "colony_snap.json"
         self.snap = T.normalize_snapshot(json.loads(fx.read_text()))
         self.cid = T._colonies(self.snap)[0]["id"]
-        self.ch = T._find_colony(self.snap, self.cid)["channel"]
+        colony = T._find_colony(self.snap, self.cid)
+        assert colony is not None
+        self.ch = colony["channel"]
         self.snap["chat"][self.ch].append(
             {
                 "seq": 99,
@@ -1930,12 +1933,15 @@ class KeymapContract(unittest.TestCase):
             r = [h for h in hits if h[3][:2] == ("button", label)]
             self.assertTrue(r, f"no rect for {label}")
             row, x0, _x1, _a = r[0]
-            self.assertEqual(T.hit_at(hits, x0, row)[1], want)
+            act = T.hit_at(hits, x0, row)
+            assert act is not None
+            self.assertEqual(act[1], want)
         row, x0, _x1, _a = next(h for h in hits if h[3][:2] == ("button", "@all"))
         T.handle_click(self.snap, ui, hits, x0, row)
         self.assertEqual((ui["mode"], ui["steer_text"]), ("steer", "@all "))
         row, x0, _x1, _a = next(h for h in hits if h[3][:2] == ("button", "hold"))
         eff = T.handle_click(self.snap, self.ui_fresh(), hits, x0, row)
+        assert eff is not None
         self.assertEqual(eff[:2], ("hold", "impl-1"))
 
     def ui_fresh(self):

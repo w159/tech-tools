@@ -710,13 +710,6 @@ class OmpAdapterTest(unittest.TestCase):
             "SELECT text, input_tokens, cache_read_tokens FROM messages WHERE uuid='sess-a:m3'"
         ).fetchone()
         self.assertEqual(tuple(a), ("Done, table added.", 10, 3))
-        # The scorer builds exchanges from these rows; 0 would mean omp
-        # sessions silently never get scored.
-        import turn_scoring
-
-        ex = turn_scoring.build_exchanges(self.conn, "sess-a")
-        self.assertEqual([e["message_uuid"] for e in ex], ["sess-a:m3"])
-        self.assertEqual(ex[0]["state"]["request"], "Add a per-day table.")
 
     def test_backfill_is_idempotent(self):
         session_ingest.backfill_agent("omp", root=self.root, conn=self.conn)
@@ -818,11 +811,6 @@ class OmpColonySidechainTest(unittest.TestCase):
             ).fetchone()[0],
             0,
         )
-        # the lead's scored exchange surface stays main-thread only
-        import turn_scoring
-
-        ex = turn_scoring.build_exchanges(self.conn, "lead-1")
-        self.assertEqual([e["message_uuid"] for e in ex], ["lead-1:m3"])
         # user_prompts has no sidechain column: member text must not read as
         # the lead's own requests (only the lead's single prompt survives)
         self.assertEqual(

@@ -93,11 +93,7 @@ def env(tmp_path, monkeypatch):
     def fail(name, text):
         (d / f"{name}.status").write_text(text)
 
-    class E:
-        pass
-
-    e = E()
-    e.root, e.dir, e.put, e.fail = str(root), d, put, fail
+    e = types.SimpleNamespace(root=str(root), dir=d, put=put, fail=fail)
     return e
 
 

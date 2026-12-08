@@ -3,6 +3,7 @@
 are not UTF-8, a supervisor that died, a run id tmux cannot hold, an owned path outside the project."""
 
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -20,12 +21,7 @@ import _test_isolation  # noqa: F401
 import atlas_crew
 import atlas_irc
 
-try:
-    import pytest  # noqa: F401
-
-    HAVE_PYTEST = True
-except ImportError:
-    HAVE_PYTEST = False
+HAVE_PYTEST = importlib.util.find_spec("pytest") is not None
 
 
 def _alive(pid: int) -> bool:
@@ -82,7 +78,7 @@ class HungCheckTests(unittest.TestCase):
     def test_run_check_timeout_kills_the_whole_check_tree(self):
         t0 = time.time()
         code, out = atlas_crew._run_check(
-            f"sleep {self.mark}; true", self.root, timeout=0.5
+            f"sleep {self.mark}; true", self.root, timeout=1
         )
         self.assertEqual(code, 124)
         self.assertLess(time.time() - t0, 5)
@@ -92,10 +88,10 @@ class HungCheckTests(unittest.TestCase):
 
     def test_run_check_timeout_keeps_the_output_so_far(self):
         code, out = atlas_crew._run_check(
-            f"echo started test_x; sleep {self.mark}", self.root, timeout=0.5
+            f"echo started test_x; sleep {self.mark}", self.root, timeout=1
         )
         self.assertEqual(code, 124)
-        self.assertTrue(out.startswith("timed out after 0.5s"), out)
+        self.assertTrue(out.startswith("timed out after 1s"), out)
         self.assertIn("started test_x", out)
 
     @unittest.skipUnless(HAVE_PYTEST, "pytest is not installed")

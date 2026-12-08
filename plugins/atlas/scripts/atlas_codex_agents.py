@@ -96,7 +96,7 @@ def convert(plugin_root: str | None = None) -> dict[str, str]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Install the Atlas agents for Codex CLI as custom agent role files.")
     ap.add_argument("target", nargs="?", default=".codex/agents")
     ap.add_argument("--plugin-root", help="absolute plugin path to substitute for ${CLAUDE_PLUGIN_ROOT}")
     ap.add_argument("--check", action="store_true")
