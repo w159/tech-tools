@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Tests, `test_init_adds_improvement_windows_to_db_stamped_4` guards the schema 5 bump: a DB stamped 4 must gain the `improvements` remeasure window columns on `atlas_db.init`, so `--remeasure` no longer fails with "no such column: remeasure_window_start".
+
 ## 17.51.1 - 2026-12-08
 - Fixed, every tracked changelog held banned typography (em and en dashes, curly quotes, ellipsis outside code); replaced with plain ASCII punctuation, text otherwise unchanged. New `ChangelogTypographyContract` in `test_atlas_contract.py` fails with `file:line` when one returns (fenced blocks and inline code spans are exempt).
 - Fixed, atlas lock files under `.atlas/` could still be committed by projects running atlas <= 17.50: `gitignore.seed` and this repo's `.gitignore` now re-exclude `.atlas/**/*.lock` after the allowlist (package-lock.json, bun.lock, yarn.lock and uv.lock stay trackable), the gitignore repair procedure names the rule, and `test_validate_gitignore.py` checks it with `git check-ignore`.

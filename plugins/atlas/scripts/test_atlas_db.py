@@ -1240,6 +1240,32 @@ class ChronicleInsightsTest(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row, ("implementer", "m", "Edit"))
 
+    def test_init_adds_improvement_windows_to_db_stamped_4(self):
+        # Regression: a DB stamped 4 skipped init(), so --remeasure crashed on
+        # "no such column: remeasure_window_start".
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "v4.db")
+            old = sqlite3.connect(path)
+            old.executescript(
+                "CREATE TABLE improvements (id INTEGER PRIMARY KEY, run_id INTEGER,"
+                " ts REAL, dimension TEXT, baseline TEXT, target TEXT, note TEXT);"
+                "PRAGMA user_version=4;"
+            )
+            old.commit()
+            old.close()
+            conn = atlas_db.connect(path)
+            try:
+                atlas_db.init(conn, backfill=False)
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(improvements)")}
+                version = conn.execute("PRAGMA user_version").fetchone()[0]
+            finally:
+                conn.close()
+        for col in ("remeasure_window_start", "remeasure_window_end", "verdict_reason"):
+            self.assertIn(col, cols)
+        self.assertEqual(version, atlas_db.SCHEMA_VERSION)
+
     def test_init_migrates_v1_friction_events_idempotently(self):
         import sqlite3
         import tempfile
