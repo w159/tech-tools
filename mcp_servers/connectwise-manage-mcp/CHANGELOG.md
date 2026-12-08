@@ -93,7 +93,7 @@
 
 ### Bug Fixes
 
-* (no user-facing fixes — internal CI adjustments)
+* (no user-facing fixes - internal CI adjustments)
 
 # 1.0.0 (2026-02-17)
 

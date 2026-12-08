@@ -5,7 +5,7 @@
 
 ### Features
 
-* **modules/cloud:** cloud insights — mixin package, filter-only search, and definitions catalog ([#535](https://github.com/CrowdStrike/falcon-mcp/issues/535)) ([5e0fb29](https://github.com/CrowdStrike/falcon-mcp/commit/5e0fb29dbabfa3410a4aee2feb76461c0c9d25b4))
+* **modules/cloud:** cloud insights - mixin package, filter-only search, and definitions catalog ([#535](https://github.com/CrowdStrike/falcon-mcp/issues/535)) ([5e0fb29](https://github.com/CrowdStrike/falcon-mcp/commit/5e0fb29dbabfa3410a4aee2feb76461c0c9d25b4))
 
 
 ### Bug Fixes
@@ -265,7 +265,7 @@
 
 * **module/discover:** Add unmanaged assets search tool to Discover module ([#132](https://github.com/CrowdStrike/falcon-mcp/issues/132)) ([1c7a798](https://github.com/CrowdStrike/falcon-mcp/commit/1c7a7985637fe81c789ac7b0912f748d135238a3))
 * **modules/discover:** add new discover module ([#131](https://github.com/CrowdStrike/falcon-mcp/issues/131)) ([2862361](https://github.com/CrowdStrike/falcon-mcp/commit/2862361b8d0402ab7db4458794eb2b9bf62ef829))
-* **modules/idp:** Add geolocation info to entities and timeline in i… ([#124](https://github.com/CrowdStrike/falcon-mcp/issues/124)) ([31bb268](https://github.com/CrowdStrike/falcon-mcp/commit/31bb268070a55cd9a0dc52cc3eab566a65dd5ac3))
+* **modules/idp:** Add geolocation info to entities and timeline in i... ([#124](https://github.com/CrowdStrike/falcon-mcp/issues/124)) ([31bb268](https://github.com/CrowdStrike/falcon-mcp/commit/31bb268070a55cd9a0dc52cc3eab566a65dd5ac3))
 * **modules/idp:** Add geolocation info to entities and timeline in idp module ([#121](https://github.com/CrowdStrike/falcon-mcp/issues/121)) ([31bb268](https://github.com/CrowdStrike/falcon-mcp/commit/31bb268070a55cd9a0dc52cc3eab566a65dd5ac3))
 * **modules/serverless:** add serverless module ([#127](https://github.com/CrowdStrike/falcon-mcp/issues/127)) ([0d7b7b3](https://github.com/CrowdStrike/falcon-mcp/commit/0d7b7b3e33b05541a9507278861d37621d32dfaa))
 

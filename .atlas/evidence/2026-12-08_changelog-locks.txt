@@ -1,0 +1,21 @@
+## gate.sh full
+versions                        0s
+prompt-lessons                  0s
+attribution                     0s
+root-pytest                    12s
+telemetry-node                  0s
+bun-omp-mod                    51s
+tsc-relative-imports           16s
+mcp-tsc                         8s
+bun-scripts                    13s
+leftover-pytest                 2s
+atlas-py                      160s
+mod-gate-live                   0s
+total 262s
+## check_versions
+version check: ok
+## lock ignore
+.gitignore:302:.atlas/**/*.lock	.atlas/memory/lessons.json.lock
+tracked .atlas locks: 0
+## contract
+140 passed, 3 skipped, 201 subtests passed in 8.05s

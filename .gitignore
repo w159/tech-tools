@@ -298,6 +298,8 @@ docs/.run/**
 !.atlas/.run/
 .atlas/.run/*
 !.atlas/.run/findings.json
+# atlas lock files are runtime state (atlas <= 17.50 wrote them beside durable files).
+.atlas/**/*.lock
 
 # ---- Safety under docs/: never track nested VCS metadata ----
 # docs/** is allowlisted as SSOT. Nested .git dirs (if someone clones a reference
