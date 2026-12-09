@@ -17987,16 +17987,16 @@
     "stamped_by": "lead"
   },
   {
-    "id": "gate-rerun-03cd26-1796834901",
+    "id": "gate-rerun-03cd26-1796845261",
     "surface": "test",
     "category": "verification",
     "severity": "info",
     "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_audit_doc_cites.py 2>&1 | tail -1`: exit 0",
     "evidence": [
-      ".atlas/evidence/2026-12-09_164821_gate-rerun_03cd26.txt"
+      ".atlas/evidence/2026-12-09_194101_gate-rerun_03cd26.txt"
     ],
     "status": "verified",
-    "verified_at": "2026-12-09T16:48:21+00:00",
+    "verified_at": "2026-12-09T19:41:01+00:00",
     "verified_by": "completion-gate",
     "session": "03cd2657-ab15-41d1-b987-bb3ca95fd50c"
   },
@@ -18015,6 +18015,24 @@
     "blast_radius": "module",
     "status": "verified",
     "verified_at": "2026-12-09T18:53:02+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "fallow-gate-stdin-decode",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "fallow_gate.py records a fault for non-UTF-8 stdin in every Python UTF-8 mode",
+    "evidence": [
+      "New test fails on the old line (PYTHONUTF8=0) and passes on the new; 255 passed 3 skipped in 4 files; 9/9 interpreter and mode combinations write 1 fault"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_hook_hardening.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T19:49:03+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
   }
