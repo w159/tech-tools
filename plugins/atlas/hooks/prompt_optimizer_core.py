@@ -307,8 +307,10 @@ def run_via_api(prompt: str, model: str, timeout: float) -> str | None:
         data=body,
         headers={"Content-Type": "application/json"},
     )
+    # Empty ProxyHandler: urlopen would honor HTTP(S)_PROXY and send the prompt off-machine.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             data = json.loads(resp.read())
     except (urllib.error.URLError, OSError, ValueError, TimeoutError) as exc:
         reason = getattr(exc, "reason", None)

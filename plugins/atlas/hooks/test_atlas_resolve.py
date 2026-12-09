@@ -189,6 +189,16 @@ class Resolve(unittest.TestCase):
         ).stdout
         self.assertEqual(json.loads(out), ar.resolve("fix", "low", ["b", "a"]))
 
+    def test_audit_explorers_run_on_sonnet_and_plain_fix_stays_haiku(self):
+        # Reading-heavy audit seats need full reads; haiku returned grep surveys.
+        for eff in ("low", "medium", "high"):
+            explorers = [t for t in ar.resolve("audit", eff)["team"] if t["role"] == "explorer"]
+            self.assertTrue(explorers, eff)
+            for t in explorers:
+                self.assertEqual(t["model"], "sonnet", eff)
+        fix = [t for t in ar.resolve("fix", "medium")["team"] if t["role"] == "explorer"]
+        self.assertEqual([t["model"] for t in fix], ["haiku"])
+
     def test_aliases(self):
         self.assertEqual(ar.resolve("explore", "med"), ar.resolve("audit", "medium"))
         self.assertEqual(ar.resolve("feature", "hi"), ar.resolve("implement", "high"))

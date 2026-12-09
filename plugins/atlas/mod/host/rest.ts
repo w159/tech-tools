@@ -4,7 +4,7 @@
 import { atom, type EngineInterface, read } from 'claude-code';
 import type { LiveSnapshot } from '../orchestra-types';
 import { S } from './atoms';
-import { armTick, ensureFrameLoop, framesWanted, isWorkingNow, sleepTick, TICK_MS } from './frame';
+import { armTick, ensureFrameLoop, framesWanted, isWorkingNow, leadWait, sleepTick, TICK_MS } from './frame';
 import { onHookNoted } from './hook-log';
 import { coreTick } from './core-tick';
 import { teamTrace } from './team-trace';
@@ -22,7 +22,7 @@ const inUse = (): boolean => [S.hostWorking, S.armedAt !== null, !!S.frameTimer,
 async function awake($: EngineInterface): Promise<boolean> {
 	return inUse() || (await quietMs($)) < IDLE_AFTER_MS;
 }
-const animating = (snap: LiveSnapshot, now: number): boolean => framesWanted(snap, now) || isWorkingNow(snap, S.hostWorking, S.hostKnown && !S.hostWorking);
+const animating = (snap: LiveSnapshot, now: number): boolean => framesWanted(snap, now) || isWorkingNow(snap, S.hostWorking, S.hostKnown && !S.hostWorking, leadWait(now) !== '');
 
 /** True when nothing is running and nothing moved for IDLE_AFTER_MS: nothing in use, no live agent or worker, no animation left to draw. */
 async function atRest($: EngineInterface): Promise<boolean> {

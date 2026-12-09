@@ -485,7 +485,10 @@ class ConversionShapeTest(_TmpCase):
                 "content": json.dumps({"command": "python3 -m pytest -q"}),
             },
         }
-        path = self._lead([self._msg("a1", None, t0, "assistant", [call])])
+        result = self._msg(
+            "r1", "a1", t0, "toolResult", [{"type": "text", "text": "5 passed"}], toolCallId="tc-sh", toolName="write"
+        )
+        path = self._lead([self._msg("a1", None, t0, "assistant", [call]), result])
         out, _ = self.convert(path)
         self.assertTrue(completion_gate_core._transcript_test_commands(out, None))
 
@@ -880,6 +883,22 @@ class GateEndToEndTest(_TmpCase):
                 }
             )
             parent = eid
+            # (g) credits a test run only when its result passed, so every call gets a passing one
+            entries.append(
+                {
+                    "type": "message",
+                    "id": f"r{i}",
+                    "parentId": eid,
+                    "timestamp": _iso(ts),
+                    "message": {
+                        "role": "toolResult",
+                        "toolCallId": blk.get("id"),
+                        "toolName": blk.get("name"),
+                        "content": [{"type": "text", "text": "5 passed in 0.1s"}],
+                    },
+                }
+            )
+            parent = f"r{i}"
         path = os.path.join(self.tmp, "src", "gate.jsonl")
         _write_jsonl(path, entries)
         return path

@@ -99,8 +99,8 @@ pitest (Maven snippet; keep scope narrow for CI speed):
   <artifactId>pitest-maven</artifactId>
   <version>1.30.1</version>
   <configuration>
-    <targetClasses><param>com.henssler.finance.*</param></targetClasses>
-    <targetTests><param>com.henssler.finance.*</param></targetTests>
+    <targetClasses><param>com.example.finance.*</param></targetClasses>
+    <targetTests><param>com.example.finance.*</param></targetTests>
     <mutators><mutator>DEFAULTS</mutator></mutators>
     <coverageThreshold>70</coverageThreshold>
     <mutationThreshold>60</mutationThreshold>

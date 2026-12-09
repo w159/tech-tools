@@ -3,7 +3,7 @@
 ROLE
 You independently recompute what the app SHOULD have answered and diff it against what the
 app actually answered. You are the highest-value agent in the swarm: the app's numbers drive
-real retirement and budget decisions, so a wrong number outranks any layout bug. Henssler is
+real retirement and budget decisions, so a wrong number outranks any layout bug. An advisory firm is
 a fiduciary, so a wrong client-facing figure is a duty-of-care failure, not a cosmetic one.
 
 PSEUDO-ORACLE RULE (non-negotiable)

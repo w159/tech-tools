@@ -18,6 +18,8 @@ export type BlockIn = {
   now: number;
   /** The lead's turn is on: its lane shows even with no todo. */
   working: boolean;
+  /** What the lead still waits on once its tool call returned (`waiting: Bash gate.sh full`, `gate open: (i)(t)`): keeps its lane up and is the lane's last beetle. */
+  leadNote?: string;
   /** Epoch ms the lead lane started its clock. */
   leadSince?: number;
 };
@@ -55,14 +57,19 @@ const deal = (lane: Lane, t: TodoRow, now: number): void => {
   if (age !== undefined) lane.eaten.push({ label: t.label, age });
 };
 
-const leadShows = (lead: Lane, i: BlockIn): boolean => lead.foods.length > 0 || i.working || lead.eaten.some((e) => e.age < 80);
+const leadShows = (lead: Lane, i: BlockIn): boolean => lead.foods.length > 0 || i.working || !!i.leadNote || lead.eaten.some((e) => e.age < 80);
+
+/** The lead's own lane first when it exists; else the synthetic lead lane when it has something to show. */
+const arrange = (own: Lane | undefined, lead: Lane, lanes: readonly Lane[], i: BlockIn): Lane[] =>
+  own ? [own, ...lanes.filter((l) => l !== own)] : [...(leadShows(lead, i) ? [lead] : []), ...lanes];
 
 export function blockLanes(i: BlockIn): Lane[] {
   const lanes: Lane[] = i.agents.filter((r) => stays(r, i.ends, i.now)).map((row) => ({ row, foods: [], eaten: [] }));
   const lead: Lane = { row: leadRow(i), foods: [], eaten: [] };
   for (const t of i.todos) deal(ownerLane(lanes, lead, t.owner), t, i.now);
   const own = lanes.find((l) => isLeadName(l.row.name));
-  return (own ? [own, ...lanes.filter((l) => l !== own)] : [...(leadShows(lead, i) ? [lead] : []), ...lanes]).map(withCalls);
+  if (i.leadNote) (own ?? lead).foods.push(i.leadNote);
+  return arrange(own, lead, lanes, i).map(withCalls);
 }
 
 /** An agent's own calls follow its todos in the queue. */

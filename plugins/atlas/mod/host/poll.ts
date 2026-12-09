@@ -3,6 +3,7 @@
 import { atom, type EngineInterface, read, update } from 'claude-code';
 import type { AtlasSnapshot, SquadAgent } from '../contract';
 import { noteEnded, notifiedEnds } from '../data/live';
+import { endBackground, GATE_OPEN_MS, type GateOpen } from '../data/background';
 import type { GateGroup } from '../view/panel/pane/sidebar';
 import type { GateLine } from '../view/panel/pane/sidebar-types';
 import { crewSig } from '../data/crew';
@@ -150,6 +151,7 @@ export function rebuild($: EngineInterface): Promise<void> {
 export async function noteNotified($: EngineInterface, text: string): Promise<void> {
 	const ends = notifiedEnds(text);
 	if (ends.length === 0) return;
+	S.bgTasks = endBackground(S.bgTasks, ends.map((x) => x.id)); // the lead's own background task ended: its `waiting:` note goes with it
 	const at = await $.clock.now().catch(() => Date.now());
 	for (const x of ends) noteEnded(S.nameMemo[x.id] ?? x.id, x.outcome, at);
 	void rebuild($).catch(() => undefined);
@@ -257,6 +259,25 @@ export function withStopVerdict(groups: readonly GateGroup[], text: string, sess
 	return groups.map((g) => (g.id === 'completion' ? { ...g, lines: [...g.lines.filter((l) => l.id !== 'stop-verdict'), line] } : g));
 }
 
+/** The open gate this session's last Stop verdict records (`blocked` with its `letters`), or null when it allowed or has no record. */
+export function gateOpenOf(text: string, session: string, now: number): GateOpen | null {
+	const rec = verdictRecord(text, session);
+	const letters = lettersOf(rec);
+	return rec?.blocked === true && letters.length > 0 ? { letters, until: now + GATE_OPEN_MS } : null;
+}
+
+type VerdictRecord = { blocked?: unknown; letters?: unknown };
+
+function verdictRecord(text: string, session: string): VerdictRecord | undefined {
+	try {
+		return (JSON.parse(text) as { sessions?: Record<string, VerdictRecord> }).sessions?.[session];
+	} catch {
+		return undefined; // an unreadable record holds nothing open
+	}
+}
+
+const lettersOf = (rec: VerdictRecord | undefined): string[] => (Array.isArray(rec?.letters) ? rec.letters.map((l) => String(l).trim()).filter(Boolean) : []);
+
 /** One stat of the Stop verdict file. When it moved, the verdict is read and written into the gate groups on THIS call (the band flips to BLOCKED on the refusal's own frame, not
  * after the atlas_gates.py run that follows), and the full run is queued as urgent. Called every poll and, while Atlas works, every spinner tick. */
 export async function verdictPoll($: EngineInterface, root: string): Promise<void> {
@@ -270,6 +291,7 @@ export async function verdictPoll($: EngineInterface, root: string): Promise<voi
 	const text = await $.fs.read(path).catch(() => undefined);
 	if (text === undefined) return;
 	const groups = await read($, gatesState);
+	S.gateOpen = gateOpenOf(text, S.sessionUuid, await $.clock.now().catch(() => Date.now()));
 	const next = withStopVerdict(groups, text, S.sessionUuid);
 	if (JSON.stringify(next) !== JSON.stringify(groups)) await update($, gatesState, () => next);
 }

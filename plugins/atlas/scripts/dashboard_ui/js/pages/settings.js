@@ -18,10 +18,13 @@
 // and stay empty; a dirty-draft guard warns before reload/close and before
 // navigating away from Settings while credential drafts are unsaved.
 import { h, replace } from '../dom.js';
+import { notify as notifyIn } from '../page-util.js';
 import { Badge, Card, EmptyState, StatusDot, confirm } from '../components.js';
 import { SettingRow, rowMatches } from '../settings-row.js';
 
 import { DEFAULT_NAV, normalizeNav } from '../nav-order.js';
+
+const notify = (msg, kind) => notifyIn(S, msg, kind);
 
 const NAV_LABELS = {
   overview: 'Overview', activity: 'Activity', health: 'Health', agents: 'Agents', colony: 'Colony', terminal: 'Terminal', channels: 'Channels',
@@ -79,10 +82,6 @@ function freshState(ctx) {
     agentName: null, agentBody: '', agentNote: '',
     errors: {}, note: '',
   };
-}
-
-function notify(msg, kind) {
-  if (S && S.ctx && typeof S.ctx.toast === 'function') S.ctx.toast(msg, { kind });
 }
 
 // The page scrolls inside <main id="main">; the document itself never scrolls.

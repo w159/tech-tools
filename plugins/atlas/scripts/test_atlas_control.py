@@ -643,6 +643,27 @@ class TestWritePrivate(ControlTestCase):
         self.assertEqual([p.name for p in target.parent.glob("*atlas-tmp")], [])
 
 
+class TestMutateSettingsRefusesCorrupt(ControlTestCase):
+    def test_corrupt_settings_raise_and_file_bytes_unchanged(self):
+        raw = b'{"env": {"A": "1"}, "permissions": '  # truncated JSON
+        self.settings.write_bytes(raw)
+        with self.assertRaises(ValueError) as ctx:
+            self.mod.mutate_settings(lambda d: d.setdefault("env", {}))
+        self.assertIn(str(self.settings), str(ctx.exception))
+        self.assertEqual(self.settings.read_bytes(), raw)
+
+    def test_non_object_settings_raise_and_file_unchanged(self):
+        self.settings.write_text("[1, 2]")
+        with self.assertRaises(ValueError):
+            self.mod.mutate_settings(lambda d: None)
+        self.assertEqual(self.settings.read_text(), "[1, 2]")
+
+    def test_missing_settings_file_is_created(self):
+        self.settings.unlink(missing_ok=True)
+        self.mod.mutate_settings(lambda d: d.update(x=1))
+        self.assertEqual(json.loads(self.settings.read_text()), {"x": 1})
+
+
 class TestSettingsSurviveDaemonRestart(unittest.TestCase):
     """A knob set through a (test) daemon is still there after that daemon restarts."""
 

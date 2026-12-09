@@ -43,6 +43,7 @@ Do not probe tool commands one by one mid-task - that is how runs fall back to n
 ## Method
 - **Symbols over reads.** Use lean-ctx (`ctx_compose`, `ctx_search`, `ctx_read` in `signatures` or `map` mode) or an enabled LSP (find-references, go-to-definition) before opening any file. Use `smart-explore` for AST-level structure. One symbol call beats ten reads.
 - Read full file bodies only as a last resort, and only the relevant span.
+- When the brief says to read in full, read every line (chunked with offset and limit) and report which ranges you read; a grep survey is not a read.
 - Stay strictly within the paths you were given. Do not modify anything, because other agents may be editing these paths.
 - **Ground every entry in the map.** State only what a symbol lookup or read span showed, each with `file:line`; unresolved pieces go under open questions as `[unverified]`.
 

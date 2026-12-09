@@ -14,9 +14,13 @@ THIS project, and decides the most effective LEVEL to act at:
 
 Output is an action plan split by risk: AUTO (low-risk, project-scoped,
 reversible) vs CONFIRM (relocations, anything global). Stdlib-only. Reads
-files and the live settings; the only mutation it performs itself is writing
-project-level enabledPlugins=false for AUTO actions, and only when --apply is
-passed. Relocations are always left for confirmation.
+files and the live settings. Its only mutation is --apply, which MOVES (never
+deletes) AUTO skill/agent directories into ~/.claude/skills-disabled and
+~/.claude/agents-disabled, appending "<moved-to>\\t<original>" lines to
+~/.claude/.context-cleanup-manifests/sextant-auto.tsv. Restore by reading that
+manifest and moving each directory back (the report prints the exact command).
+Without --apply nothing is written. CONFIRM-level relocations are always left
+for confirmation.
 
 Token estimates are chars/4 — a deliberate approximation, surfaced as
 estimates, not measurements.
@@ -288,11 +292,11 @@ def _help_parser():
     p = argparse.ArgumentParser(
         prog="asset_audit.py",
         description="Inventory context-loaded assets, score their relevance to a project and print an action plan.",
-        epilog="Dry run unless --apply; --apply only writes project-level enabledPlugins=false for AUTO actions.",
+        epilog="Dry run unless --apply; --apply moves AUTO skill/agent dirs to ~/.claude/{skills,agents}-disabled and records a restore manifest at ~/.claude/.context-cleanup-manifests/sextant-auto.tsv.",
     )
     p.add_argument("root", nargs="?", help="project root to profile (default: current directory)")
     p.add_argument("--json", action="store_true", help="print the full plan as JSON")
-    p.add_argument("--apply", action="store_true", help="apply the AUTO (project-scoped, reversible) actions")
+    p.add_argument("--apply", action="store_true", help="move AUTO skill/agent dirs to ~/.claude/{skills,agents}-disabled (reversible via the manifest)")
     return p
 
 

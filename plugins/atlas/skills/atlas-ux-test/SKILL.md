@@ -139,8 +139,10 @@ match the files on disk; the synthesis reporter recounts them.
 1. Run phase 0 (discover) first. All URLs and contracts come from discovery, not from
    constants in this file.
 2. Create the run directory and resolve the knobs by running
-   `COUNT=12 COVERAGE=standard PROFILE=mixed FAST=1 GEN_SEED=<seed> bash "${CLAUDE_SKILL_DIR}/scripts/ux-swarm-driver.sh" <RUN_DIR> <REPO_ROOT>`
-   with `RUN_DIR=docs/claude_testers/run-YYYYMMDD[-nn]`. If `run-YYYYMMDD` exists for
+   `COUNT=<users> COVERAGE=<coverage> PROFILE=<profile> FAST=<0|1> GEN_SEED=<seed> bash "${CLAUDE_SKILL_DIR}/scripts/ux-swarm-driver.sh" <RUN_DIR> <REPO_ROOT>`
+   filling each variable from the options table above: the value the user passed, else the
+   default (`COUNT=12 COVERAGE=standard PROFILE=mixed FAST=1`, `FAST=0` when speed is
+   `thorough`, and omit `GEN_SEED` when no seed was passed so the driver picks a random one), with `RUN_DIR=docs/claude_testers/run-YYYYMMDD[-nn]`. If `run-YYYYMMDD` exists for
    today, suffix `-02`, `-03`, and so on (the unsuffixed dir is the day's first run). The
    driver creates `coverage/ harness/ evidence/ notes/ reports/` and writes
    `notes/phase-plan.json`; follow that plan.

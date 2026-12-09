@@ -1513,19 +1513,25 @@ def _classify(output: str, code: int) -> tuple[int, str | None]:
     return 0, None
 
 
-def _claude_plugin_dir(harness: str) -> str | None:
+def _claude_plugin_dir(harness: str, root: str | None = None) -> str | None:
     """--plugin-dir for a claude worker; None for other harnesses, an installed atlas, or an unreachable tree
     (spawn already refused that case up front, a direct run-worker just runs and fails with the classified reason)."""
     if harness != "claude":
         return None
     try:
-        return worker_plugin_dir()
+        return worker_plugin_dir(root)
     except PluginNotLoadable:
         return None
 
 
 def cmd_run_worker(args) -> int:
     root = os.path.abspath(args.root)
+    try:
+        os.getcwd()
+    except FileNotFoundError:
+        # The pane inherited a deleted directory (a tmux server started in a since-removed worktree):
+        # every later os.getcwd() would raise and the worker died at spawn with a bare FileNotFoundError.
+        os.chdir(root)
     prompt = Path(args.prompt_file).read_text(encoding="utf-8")
     override = args.command_override or os.environ.get("ATLAS_MUX_WORKER_CMD")
     if override:
@@ -1551,7 +1557,7 @@ def cmd_run_worker(args) -> int:
             args.omp_extension,
             os.path.abspath(args.cwd or root),
             getattr(args, "tools_profile", None),
-            _claude_plugin_dir(args.harness),
+            _claude_plugin_dir(args.harness, root),
         )
     env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name)
     channel = (os.environ.get("ATLAS_CHANNEL") or "").strip()
@@ -1648,9 +1654,29 @@ def cmd_run_worker(args) -> int:
     atlas_todo.set_member_handles(root, args.name, channel or None, pid=proc.pid)
     assert proc.stdout is not None
 
-    def _over_budget():
+    def _kill_over_budget():
+        """Grace is up: save the worker's uncommitted edits, then kill its group."""
         state["over"] = True
+        state["salvage"] = _salvage_patch(root, args.cwd or root, f"{args.run}-{args.name}")
         _kill_group(proc)
+
+    def _over_budget():
+        grace_s = _worker_grace_s()
+        if not grace_s:
+            return _kill_over_budget()
+        msg = f"over budget ({budget_min} min): {grace_s}s grace to commit and report, then the process group is killed"
+        with contextlib.suppress(OSError, ValueError):  # the log may already be closed on a racing exit
+            log.write(msg + "\n")
+            log.flush()
+        try:
+            atlas_todo.note(root, args.name, msg, to=lead, channel=channel or None)
+        except Exception as exc:  # noqa: BLE001  (a board failure must not skip the kill)
+            with contextlib.suppress(OSError, ValueError):
+                log.write(f"budget warning note failed: {exc}\n")
+        kill_timer = threading.Timer(grace_s, _kill_over_budget)
+        kill_timer.daemon = True
+        state["kill_timer"] = kill_timer
+        kill_timer.start()
 
     budget_min = _worker_budget_min()
     timer = threading.Timer(budget_min * 60, _over_budget) if budget_min else None
@@ -1678,7 +1704,9 @@ def cmd_run_worker(args) -> int:
         proc.wait()
         if state["over"]:
             log.write(f"over budget ({budget_min} min): process group killed\n")
-            return finish(124, _report(lines), "over budget")
+            salvage = state.get("salvage")
+            tail = _report(lines) + (f"\nsalvage patch: {salvage}" if salvage else "")
+            return finish(124, tail, "over budget")
         # classify error events and the harness's own plain output only: the worker's result prose
         # (it may cite `foo.py:402` or say "401") must not trip the 402/401 signs
         head = evidence[: next((i for i, t in enumerate(evidence) if t.startswith("STATUS:")), len(evidence))]
@@ -1692,7 +1720,43 @@ def cmd_run_worker(args) -> int:
     finally:
         if timer:
             timer.cancel()
+        if state.get("kill_timer"):
+            state["kill_timer"].cancel()
     return finish(code, _report(lines), reason)
+
+
+def _worker_grace_s() -> int:
+    """Seconds a worker gets after its budget warning before the kill (ATLAS_WORKER_GRACE_S, default 120); 0 kills at once."""
+    try:
+        return max(0, int(os.environ.get("ATLAS_WORKER_GRACE_S", "120")))
+    except ValueError:
+        return 120
+
+
+def _salvage_patch(root: str, cwd: str, label: str) -> str | None:
+    """Write the worker's uncommitted tracked diff plus a list of untracked paths to
+    <root>/.atlas/.run/salvage/<label>.patch and return that path; None when cwd is not a git repo or nothing changed."""
+    def git(*a: str) -> str | None:
+        try:
+            r = subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return r.stdout if r.returncode == 0 else None
+
+    diff = git("diff", "HEAD")
+    if diff is None:
+        return None
+    untracked = (git("ls-files", "--others", "--exclude-standard") or "").splitlines()
+    if not diff.strip() and not untracked:
+        return None
+    out = Path(root) / ".atlas" / ".run" / "salvage" / f"{label}.patch"
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tail = "".join(f"# untracked: {p}\n" for p in untracked)
+        out.write_text(diff + ("\n" if diff and tail else "") + tail, encoding="utf-8")
+    except OSError:
+        return None
+    return str(out)
 
 
 def _kill_group(proc, sig=signal.SIGTERM) -> None:

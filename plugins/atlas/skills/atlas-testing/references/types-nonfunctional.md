@@ -13,7 +13,7 @@
 - Usability testing (TYPE ID: `usability`)
 - PR vs nightly strategy
 - Interpreting results and thresholds
-- Regulated-data priority (Henssler Financial)
+- Regulated-data priority (an advisory firm)
 - Sources
 
 ## Definition
@@ -142,7 +142,7 @@ Human-led; no automation oracle. Say so in test-plan docs: scripted task session
 - A11y: violations per page with WCAG tags; zero new violations is the gate; manual review findings tracked as issues. Report the automation/manual split honestly (audit evidence).
 - Visual: diffs reviewed and approved/rejected within a day, or baselines rot.
 
-## Regulated-data priority (Henssler Financial)
+## Regulated-data priority (an advisory firm)
 
 - Accessibility conformance on the client/advisor portal is both UX and legal risk (ADA/WCAG exposure); keep the automated+manual evidence trail.
 - Load/soak tests against environments holding client data: use synthetic fixtures; if load scripts replay captured traffic, sanitize it first (PII under Reg S-P/GLBA).

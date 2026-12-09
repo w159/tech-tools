@@ -47,8 +47,11 @@ Mode routing rules:
   3-10.
 - Anything that smells like a broken install (subagents do not launch, the
   plugin acts like an older version, marketplace points at a stale fork)
-  -> repair. Auto-repair with `--fix` runs
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --fix`.
+  -> repair. Run the read-only check first:
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py"`. Show the user
+  the FAIL lines and what `--fix` would change, and run
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --fix` only after
+  the user says yes.
   In repair mode, if a `packs:` declaration exists in
   `.claude/atlas.local.md` and the resolver
   `${CLAUDE_PLUGIN_ROOT}/scripts/atlas_packs.py` is present, also run the

@@ -1,0 +1,15 @@
+versions                        0s
+prompt-lessons                  0s
+attribution                     0s
+root-pytest                    12s
+telemetry-node                  0s
+bun-omp-mod                    49s
+tsc-relative-imports           15s
+mcp-tsc                         5s
+bun-scripts                    13s
+leftover-pytest                 2s
+atlas-py                      125s
+lab-py                         47s
+mod-gate-live                   0s
+total 268s
+GATE-END exit=0

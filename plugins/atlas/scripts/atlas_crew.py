@@ -993,6 +993,7 @@ def cmd_worker(a) -> int:
 
 
 def _tmux(*args) -> subprocess.CompletedProcess:
+    # Not atlas_mux._tmux: that one strips cmux/session-id env, uses a 10 s timeout and never raises; this keeps 15 s and raises.
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
     return subprocess.run(
         ["tmux", *args], capture_output=True, text=True, env=env, timeout=15
@@ -1687,6 +1688,7 @@ def _self_cmd_irc(rundir: Path, sub: str) -> str:
 
 
 def _exited(rundir: Path, name: str, rnd: int):
+    # Not atlas_mux._exited: that answers from the board by name; this reads the crew run's per-round exit file.
     p = rundir / "exit" / f"{name}.r{rnd}.json"
     try:
         return json.loads(p.read_text())

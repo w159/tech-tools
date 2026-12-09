@@ -20,7 +20,7 @@ You have the whole codebase. Never ask the user to point at the problem - discov
 
 ## Standing-consent orchestration mode
 
-While this skill is active, fan out when the work has independent parts or needs an independent check. A simple task is done inline. A subagent costs a fresh context and knows only its brief. Delegate when the work is separable, would fill this context, or needs an independent check. User can say "mode off" to revert (conversational convention; no switch in code). See `references/multi-stage-planning.md`.
+While this skill is active, fan out when the work has independent parts or needs an independent check. A simple task is done inline. A subagent costs a fresh context and knows only its brief. Delegate when the work is separable, would fill this context, or needs an independent check. User can say "mode off" to revert (conversational convention; no switch in code).
 
 ## What you may and may not touch
 
@@ -39,14 +39,13 @@ Default is the loop below. On a trigger word, read and follow the mode reference
 
 ## Docs/ SSOT (gate-enforced)
 
-`docs/` is authoritative memory. `atlas:docs-curator` writes durable docs; `atlas:docs-auditor` reports drift. Taxonomy: `references/docs-ssot.md`. Placement: `references/scaffolding.md`. Session boundaries: `references/session-lifecycle.md`.
+`docs/` is authoritative memory. `atlas:docs-curator` writes durable docs; `atlas:docs-auditor` reports drift. Taxonomy and placement: see the "Only when" index.
 
 ## Token discipline
 
 - Discovery → `atlas:explorer`. Large command output → context-mode. Subagents return short grounded reports.
-- Every dispatch names an output contract (`file:line`, permit "I don't know", gaps `[unverified]`). See `references/verification-and-grounding.md` + `references/subagent-kit.md`.
-- Recall before re-discovering: `claude-mem` + `ctx_search` (`references/memory-access.md`).
-- Sharpen prompts before spend (`references/prompt-optimization.md`).
+- Every dispatch names an output contract (`file:line`, permit "I don't know", gaps `[unverified]`). See `references/subagent-kit.md`.
+- Recall before re-discovering: `claude-mem` + `ctx_search`.
 
 ## Laws and gates (load full text when acting)
 
@@ -56,9 +55,8 @@ Default is the loop below. On a trigger word, read and follow the mode reference
 
 **Default dispatch flow (both harnesses, one rule):**
 1. Classify the task as `<class>/<effort>` and run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b` (classes and teams: `contracts/scope-matrix.json`).
-2. 2+ workers building one deliverable across several files (a spec with a section per module, N independent files): `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_crew.py" run --spec SPEC.md --files 'pkg/*.py' --tests 'tests/test_{stem}.py' --check '<test cmd>' --wait 580` (or `--plan plan.json`), one Bash call, Bash timeout 600000: one lean worker per file on an IRC channel, file leases, a per-worker check gate. Do not read the spec or code first. Usage: `references/crew.md`.
-   2+ read-only or review workers: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_mux.py" spawn-team --class C --effort E --paths a,b --task "..."` (omp: the `atlas_team` tool), then `atlas_mux.py wait --team T` as a Monitor command, read the board, `atlas_mux.py reap --team T` (`references/laws-and-gates.md` Team waits).
-3. With tmux on PATH a working role always goes through `atlas_mux.py spawn-team` or `atlas_crew.py run`, one-seat scopes included; read-only roles (explorer, db-prober) and closing roles may be in-process `atlas:*` Agent calls carrying `SCOPE: <class>/<effort>` for a role on that team. Without tmux one bounded in-process worker is allowed. The tripwire denies an unscoped or off-team `atlas:*` dispatch (`ATLAS_SCOPE_GATE=off`: advisory) and denies any in-process working-role dispatch (`dispatch_denied:team`) when tmux is on PATH; closing roles (planner, verifier, completeness-critic, docs-curator, docs-auditor) are exempt, as is a run that already launched a team or crew; no tmux or `ATLAS_TEAM_GATE=off` makes it advisory (`references/subagent-kit.md`).
+2. 2+ workers on one multi-file deliverable: `atlas_crew.py run` (`references/crew.md`). Other 2+ workers: `atlas_mux.py spawn-team`, then `wait`, then `reap` (`references/laws-and-gates.md` Team waits).
+3. With tmux on PATH a working role goes through one of those two; read-only and closing roles may be in-process with a `SCOPE:` line. Without tmux one bounded in-process worker is allowed. The dispatch contract and its deny messages (each names the fix) are in `references/subagent-kit.md`.
 
 Full laws, TodoWrite and steering: load `references/laws-and-gates.md` on the first dispatch.
 
@@ -68,11 +66,11 @@ Orient -> Plan (+ todo list) -> Dispatch (resolve, then tmux team) -> Verify (fi
 
 Nothing ships without a verified finding and a docs update. Full loop, fan-out and definition of done: load `references/the-loop.md` when running a wave.
 
-Verification doctrine: `references/verification-and-grounding.md`. Stage maps: `references/multi-stage-planning.md`.
+Verification doctrine: `references/verification-and-grounding.md`.
 
 ## Feature flow
 
-One feature across UI, API and data runs as a single squad wave closed by an independent verifier. Read `${CLAUDE_SKILL_DIR}/references/feature-flow.md` (inputs, squad, build rules, VERIFY and REPORT contract) and `references/feature-workflow.md` (one failable check per phase). Done when each endpoint was curled (incl. one error path), a DB write read back, and each UI state shown on its route.
+One feature across UI, API and data runs as a single squad wave closed by an independent verifier. Read `${CLAUDE_SKILL_DIR}/references/feature-flow.md` (inputs, squad, build rules, VERIFY and REPORT contract). Done when each endpoint was curled (incl. one error path), a DB write read back, and each UI state shown on its route.
 
 ## Stop-thoughts
 
@@ -80,8 +78,7 @@ If you think "I'll just read it," "I already tested it," "docs later," or "mark 
 
 ## Squad and cost tiers
 
-Orchestrator stays Opus-tier; subagents default Sonnet, Haiku for read-and-report. Tiers and squad: load `references/squad-and-tiers.md` when choosing a tier. Routing map: `references/capability-routing.md`. Dispatch template: `references/subagent-kit.md`.
-
+Orchestrator stays Opus-tier; subagents default Sonnet, Haiku for read-and-report. Tiers and squad: load `references/squad-and-tiers.md` when choosing a tier.
 **Fork** planner / completeness-critic / docs-curator when history helps. **Never fork** verifier or explorer: a check needs fresh context.
 
 ## Automation (hooks)
@@ -92,37 +89,37 @@ Orchestrator stays Opus-tier; subagents default Sonnet, Haiku for read-and-repor
 
 `export ATLAS_MODE=solo` before a run you do yourself on the main thread (one-developer repos, at most 5 non-docs files): it relaxes only the (m) delegation mandate and the (g) verifier coverage. The spec gate, (a) evidence and (b) the verified finding stay. Detail: `references/solo-mode.md`, `references/laws-and-gates.md` (Solo mode).
 
-## Reference index - load only when triggered
+## Ordinary change: load these 5, nothing else
 
-| Load this | When |
+`references/laws-and-gates.md` (first dispatch), `references/subagent-kit.md` (writing a dispatch), `references/the-loop.md` (first wave), `references/implementation-units.md` (each implementer dispatch), `references/verification-and-grounding.md` (verify step).
+
+## Only when - do not load by default
+
+| Load this | Only when |
 |---|---|
-| `references/laws-and-gates.md` | laws, decision gate, todos, steering |
-| `references/the-loop.md` | running Orient→Finish or closing a wave |
-| `references/implementation-units.md` | implementer units, resumes, parallel waves, receipts |
 | `references/feature-flow.md` | one feature across UI, API, data |
 | `references/anti-rationalization.md` | "I'll just..." thoughts |
 | `references/squad-and-tiers.md` | choosing agent/model/effort |
 | `references/capability-routing.md` | task routing |
 | `references/capability-catalog.md` | recommending installs |
-| `references/subagent-kit.md` | writing a dispatch |
-| `references/scaffolding.md` | Orient, findings, docs |
+| `references/scaffolding.md` | Orient, findings, docs placement |
 | `references/memory-access.md` | recall |
 | `references/execution-testing.md` | runtime validation |
 | `references/lsp-and-symbols.md` | symbols |
-| `references/prompt-optimization.md` | prompts |
-| `references/hooks-automation.md` | hooks |
+| `references/prompt-optimization.md` | sharpening a prompt |
+| `references/hooks-automation.md` | hooks, gate letters, env |
 | `references/fallow-tools.md` | JS/TS fallow tools and gate |
 | `references/tool-routing.md` | tool routing matrix |
 | `references/claude-code-tuning.md` | Claude Code setup |
 | `references/docs-ssot.md` | docs/ taxonomy |
 | `references/multi-stage-planning.md` | stage maps, fan-out |
 | `references/ux-test-swarm.md` | UX swarm |
-| `references/verification-and-grounding.md` | failable gates |
 | `references/codeql.md` | CodeQL |
 | `references/pytest-coverage.md` | pytest coverage |
 | `references/workflow-template.md` | Workflow scripts |
 | `references/session-lifecycle.md` | start/end reconcile |
 | `references/dashboard-api.md` | dashboard API |
+| `references/feature-workflow.md` | per-phase failable checks for a feature |
 
 ## Flag the run
 

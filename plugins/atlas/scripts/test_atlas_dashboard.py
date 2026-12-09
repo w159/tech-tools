@@ -147,7 +147,10 @@ class TestAtlasDashboard(unittest.TestCase):
                 ("/api/connectors", "connectors"),
                 ("/api/connectors/export", "text"),
             ):
-                with urllib.request.urlopen(base + path, timeout=10) as resp:
+                req = urllib.request.Request(
+                    base + path, headers={"X-Atlas-Token": self.mod.DASH_TOKEN}
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
                     self.assertEqual(resp.status, 200, path)
                     payload = json.loads(resp.read().decode())
                 self.assertTrue(payload["ok"], path)
@@ -1144,6 +1147,22 @@ class SecurityGuardTest(unittest.TestCase):
         tok = {"X-Atlas-Token": self.mod.DASH_TOKEN}
         self.assertNotIn(self._req("GET", "/api/v2/colony", None, tok)[0], (401, 404))
         self.assertEqual(self._req("GET", "/api/health")[0], 200)
+
+    def test_session_connector_export_and_memory_gets_need_token(self):
+        tok = {"X-Atlas-Token": self.mod.DASH_TOKEN}
+        for path in (
+            "/api/sessions",
+            "/api/sessions/abc123",
+            "/api/connectors/export",
+            "/api/memory",
+        ):
+            self.assertEqual(self._req("GET", path)[0], 401, path)
+            self.assertEqual(
+                self._req("GET", path, None, {"X-Atlas-Token": "wrong"})[0], 401, path
+            )
+            # past the guard the route answers (404 is fine for an unknown session id)
+            self.assertIn(self._req("GET", path, None, tok)[0], (200, 404), path)
+        self.assertEqual(self._req("GET", "/api/connectors/export", None, tok)[0], 200)
 
     def test_query_token_is_never_honoured(self):
         tok = self.mod.DASH_TOKEN

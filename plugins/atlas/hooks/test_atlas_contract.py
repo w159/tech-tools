@@ -201,6 +201,30 @@ def _mkorchestrating_repo(session_id, with_telemetry):
 
 
 class WiringContract(unittest.TestCase):
+    def test_no_core_prints_the_unset_plugin_root_placeholder(self):
+        """Deny text runs in a shell where ${CLAUDE_PLUGIN_ROOT} is unset, so a string literal that
+        spells `${CLAUDE_PLUGIN_ROOT}/scripts` prints a command that cannot run. Comments and
+        docstrings are exempt (they are not printed)."""
+        import ast
+
+        bad = []
+        for path in sorted(HOOKS_DIR.glob("*_core.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            docs = {
+                id(n.value)
+                for n in ast.walk(tree)
+                if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)
+            }
+            for n in ast.walk(tree):
+                if (
+                    isinstance(n, ast.Constant)
+                    and isinstance(n.value, str)
+                    and id(n) not in docs
+                    and "${CLAUDE_PLUGIN_ROOT}/scripts" in n.value
+                ):
+                    bad.append(f"{path.name}:{n.lineno}")
+        self.assertEqual(bad, [])
+
     """hooks.json is internally consistent and points at real files."""
 
     def test_hooks_json_parses(self):
@@ -1154,7 +1178,7 @@ class TierTableContract(unittest.TestCase):
         self.assertEqual(audit["explorer"], "sonnet")
         self.assertEqual(
             {s["role"]: s["model"] for s in self._resolve("audit", "low")["team"]},
-            {"explorer": "haiku"},
+            {"explorer": "sonnet"},  # audit explorers must deliver full reads
         )
 
     def test_db_prober_lives_in_db_audit_not_plain_audit(self):
@@ -1474,11 +1498,10 @@ class InsightRemediationContract(unittest.TestCase):
         """A block reason that leads with 'dispatch' is what dies at session
         end. Records that are merely unwritten get written inline."""
         text = (HOOKS_DIR / "completion_gate_core.py").read_text(encoding="utf-8")
-        self.assertIn("SMALLEST deterministic action", text)
         self.assertIn("atlas_finding.py", text)
-        smallest = text.index("SMALLEST deterministic action")
-        dispatch_only = text.index("Dispatch a specialist ONLY when")
-        self.assertLess(smallest, dispatch_only)
+        # Each letter now names one runnable step; none leads with a dispatch.
+        self.assertNotIn("Dispatch atlas:docs-curator", text)
+        self.assertNotIn("Dispatch a specialist ONLY when", text)
 
     def test_connector_credential_watch_is_wired_on_mcp_responses(self):
         # Wired through event_dispatch.py (see DispatcherWiringContract for the hooks.json side).
@@ -1918,7 +1941,10 @@ class TodoBoardContract(unittest.TestCase):
         self.assertNotIn("mcp__mcp_search_work_state_write", blob)  # dead single-underscore name
 
     def test_gate_falls_back_to_board_and_ledger(self):
-        src = (HOOKS_DIR / "completion_gate_core.py").read_text(encoding="utf-8")
+        src = "".join(
+            (HOOKS_DIR / name).read_text(encoding="utf-8")
+            for name in ("completion_gate_core.py", "gate_docs_todos.py")
+        )
         self.assertIn("_board_open_todos", src)
         self.assertIn("_ledger_open_todos", src)
         self.assertIn("todos.json", src)
@@ -2088,6 +2114,7 @@ class HeaderSsotTests(unittest.TestCase):
     ALLOWED = {
         "hooks/session_boot_core.py",
         "hooks/completion_gate_core.py",
+        "hooks/gate_contract_team.py",  # the header loader and its fail-open fallback live here
         "omp/style.ts",
         # Prose only (toast text, doc comment); neither builds or checks the header.
         "mod/host/discipline.ts",
@@ -2179,9 +2206,9 @@ class DisplayChecksContract(unittest.TestCase):
     """Every display- doctor check is documented, and the mod stays declared."""
 
     def test_display_check_ids_documented_in_skill(self):
-        src = (PLUGIN_ROOT / "scripts" / "atlas_doctor.py").read_text("utf-8")
+        src = (PLUGIN_ROOT / "scripts" / "doctor_display_checks.py").read_text("utf-8")
         ids = set(re.findall(r'"(display-[a-z-]+)"', src))
-        self.assertTrue(ids, "no display- check ids found in atlas_doctor.py")
+        self.assertTrue(ids, "no display- check ids found in doctor_display_checks.py")
         skill = (PLUGIN_ROOT / "skills" / "atlas-doctor" / "SKILL.md").read_text("utf-8")
         self.assertEqual(sorted(i for i in ids if f"`{i}`" not in skill), [])
 
@@ -2453,6 +2480,33 @@ class ChangelogTypographyContract(unittest.TestCase):
                 if not fenced and self.BANNED.search(self.INLINE_CODE.sub("", line)):
                     hits.append("%s:%d" % (rel, n))
         self.assertEqual(hits, [], "banned typography in changelog (use - , ' \" ...): %s" % ", ".join(hits[:20]))
+
+
+class EnvDocContract(unittest.TestCase):
+    """Every ATLAS_* name quoted by non-test Python under hooks/ and scripts/ has a row in references/env.md.
+
+    Python only: the omp and mod TypeScript names are listed in env.md by hand.
+    """
+
+    LITERAL = re.compile(r"""["'](ATLAS_[A-Z0-9_]*[A-Z0-9])["']""")
+
+    def test_every_atlas_env_name_in_code_is_documented(self) -> None:
+        doc = (PLUGIN_ROOT / "references" / "env.md").read_text(encoding="utf-8")
+        documented = set(re.findall(r"^\| `(ATLAS_[A-Z0-9_]+)` \|", doc, re.M))
+        used: dict[str, str] = {}
+        for base in (HOOKS_DIR, SCRIPTS_DIR):
+            for p in sorted(base.rglob("*.py")):
+                n = p.name
+                if n.startswith(("test_", "_test")) or n.endswith("_test.py") or "test-" in n:
+                    continue
+                for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if line.lstrip().startswith("#"):
+                        continue
+                    for name in self.LITERAL.findall(line):
+                        used.setdefault(name, p.name)
+        self.assertTrue(used, "found no ATLAS_* names; the scan is broken")
+        missing = sorted("%s (%s)" % (k, v) for k, v in used.items() if k not in documented)
+        self.assertEqual(missing, [], "ATLAS_* names read in code but missing from references/env.md: %s" % ", ".join(missing))
 
 
 class SourceTreeSkipContract(unittest.TestCase):

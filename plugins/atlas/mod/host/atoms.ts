@@ -8,6 +8,7 @@ import { noteUsage, type UsageKey } from './usage';
 import { Motion } from '../motion/motion';
 import type { TeamTool } from '../orchestra-types';
 import type { WtRow } from '../data/orchestration';
+import type { BgTask, GateOpen } from '../data/background';
 
 export const PANE_ID = 'atlas';
 // The auto open (first render with a viewport) is docked only and asks no keyboard; the band's `open` chip opens a
@@ -82,6 +83,10 @@ export const S: {
 	gatesDirty: boolean;
 	gatesUrgent: boolean;
 	verdictSig: string;
+	/** Background tasks the lead started and has not seen end (data/background.ts); drawn as the lead lane's `waiting:` note. */
+	bgTasks: BgTask[];
+	/** The last Stop verdict blocked with these gate letters; null once a Stop allows. */
+	gateOpen: GateOpen | null;
 	gatesRunAt: number;
 	lastViewport: { isFullscreen?: boolean; columns: number } | undefined;
 	dockWanted: boolean;
@@ -140,6 +145,8 @@ export const S: {
 	gatesDirty: false, // a gate input moved since the last run
 	gatesUrgent: false, // the Stop verdict moved: the next run skips the GATES_MIN_MS gap
 	verdictSig: '', // stat signature of stop-verdict.json at the last poll
+	bgTasks: [],
+	gateOpen: null,
 	gatesRunAt: -Infinity, // ms clock of the last gate run
 	lastViewport: undefined, // the last viewport the band render saw: the prompt hook has none of its own
 	dockWanted: false, // set by the first AbovePrompt render with a viewport, acted on by dockTick (renders may not write)

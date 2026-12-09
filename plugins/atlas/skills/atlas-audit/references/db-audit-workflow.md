@@ -19,9 +19,10 @@ the workflow and the agent roles the skill dispatches.
 
 Nothing in this audit may change the database or the code. The only outputs are
 a findings report and a remediation plan the user reviews before anything
-changes. The bundled guard at `hooks/validate-readonly-query.sh` is installed
-as a PreToolUse(Bash) hook on every audit subagent so any SQL write, DDL,
-GRANT/REVOKE, or other privilege statement is blocked before it runs.
+changes. The bundled guard at `hooks/validate-readonly-query.sh` is not wired by
+hooks.json; run it manually to check a query for SQL writes, DDL or GRANT/REVOKE.
+The db-prober's `disallowedTools` list (no file-write tools) and its zero-writes
+rule are what limit it; use a read-only DB role or replica as the real boundary.
 
 ## Inputs
 

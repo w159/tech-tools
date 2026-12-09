@@ -86,7 +86,7 @@ with trigger). Two overrides:
 
 - Regulated floors: where client data is processed, `authz`, data exposure, audit
   logging, encryption-at-rest config, and calculation correctness are `must` regardless
-  of score. Never downgrade them (Henssler context: FTC Safeguards Rule, SEC Reg S-P,
+  of score. Never downgrade them (Example Co context: FTC Safeguards Rule, SEC Reg S-P,
   GLBA, Investment Advisers Act).
 - Pipeline dependency: if the pipeline is unvalidated, `ci-pipeline` outranks everything
   because a broken pipeline makes all other evidence unreliable.
