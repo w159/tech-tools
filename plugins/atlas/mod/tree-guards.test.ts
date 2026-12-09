@@ -54,7 +54,7 @@ test('M4: band-frame.ts and status-frame.ts are not a runtime import cycle', () 
 });
 
 test('M5: no hex colour literal outside the token file (atlas-ui.ts) and the files that own another palette', () => {
-  const OWN_PALETTE = (f: string): boolean => baseOf(f) === 'atlas-ui.ts' || f === 'contract.ts' || f === 'data/personas.ts' || f.startsWith('sprites/') || f.startsWith('fixtures/') || /golden-(fixture|cases)\.ts$/.test(f);
+  const OWN_PALETTE = (f: string): boolean => baseOf(f) === 'atlas-ui.ts' || f === 'contract.ts' || f === 'data/personas.ts' || f.startsWith('sprites/') || f === 'view/hud/chomp-art.ts' || f.startsWith('fixtures/') || /golden-(fixture|cases)\.ts$/.test(f);
   const scanned = modSources().filter((x) => !OWN_PALETTE(x));
   expect(scanned.length).toBeGreaterThanOrEqual(MIN_HEX_SCANNED);
   expect(scanned).toContain(modPath('theme.ts'));

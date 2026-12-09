@@ -7,15 +7,15 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T08:15:11Z",
-   "shown": 12,
-   "wins": 2,
+   "shown": 15,
+   "wins": 5,
    "losses": 0,
    "blocks": 5,
    "sessions": [
     "e25c798824",
     "2ce285412b"
    ],
-   "status": "proven",
+   "status": "graduated",
    "text": "When you ship code, end with a green test run in this prompt; the gate re-runs it as the proof.",
    "last_seen": "2026-12-08T16:07:29Z"
   },
@@ -61,15 +61,15 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
-   "shown": 5,
-   "wins": 0,
+   "shown": 10,
+   "wins": 5,
    "losses": 0,
    "blocks": 4,
    "sessions": [
     "e25c798824",
     "2ce285412b"
    ],
-   "status": "candidate",
+   "status": "graduated",
    "text": "Pair every implementer dispatch with a green test run or an atlas:verifier dispatch before you stop.",
    "last_seen": "2026-12-08T16:07:29Z"
   },
@@ -79,24 +79,6 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
-   "shown": 7,
-   "wins": 2,
-   "losses": 0,
-   "blocks": 5,
-   "sessions": [
-    "e25c798824",
-    "2ce285412b"
-   ],
-   "status": "proven",
-   "text": "Before you stop, complete or drop every open todo; a todo left open blocks the stop.",
-   "last_seen": "2026-12-08T16:08:03Z"
-  },
-  {
-   "id": "dd2ecdc42600",
-   "test": "contract:w",
-   "kind": "contract",
-   "files": [],
-   "first_seen": "2026-12-07T13:19:52Z",
    "shown": 10,
    "wins": 5,
    "losses": 0,
@@ -106,8 +88,62 @@
     "2ce285412b"
    ],
    "status": "graduated",
+   "text": "Before you stop, complete or drop every open todo; a todo left open blocks the stop.",
+   "last_seen": "2026-12-08T16:08:03Z"
+  },
+  {
+   "id": "dd2ecdc42600",
+   "test": "contract:w",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-07T13:19:52Z",
+   "shown": 15,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 6,
+   "sessions": [
+    "e25c798824",
+    "2ce285412b"
+   ],
+   "status": "graduated",
    "text": "When you leave a tmux team running, start a Monitor on atlas_mux.py wait before you stop.",
-   "last_seen": "2026-12-08T16:01:01Z"
+   "last_seen": "2026-12-08T22:04:35Z"
+  },
+  {
+   "id": "cc17c1e6b6bb",
+   "test": "contract:f",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-08T22:15:19Z",
+   "shown": 4,
+   "wins": 4,
+   "losses": 0,
+   "blocks": 1,
+   "sessions": [
+    "2ce285412b"
+   ],
+   "status": "proven",
+   "text": "In the same prompt as a code change, add a line for it to docs/CHANGELOG.md.",
+   "last_seen": "2026-12-08T22:15:19Z"
+  },
+  {
+   "id": "150a7d2e20ba",
+   "test": "contract:t",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-09T00:56:16Z",
+   "shown": 2,
+   "wins": 2,
+   "losses": 0,
+   "blocks": 6,
+   "sessions": [
+    "24c9574755",
+    "11ae216c43",
+    "2ce285412b"
+   ],
+   "status": "proven",
+   "text": "End with at least as many passing tests as the accepted baseline for the same test command.",
+   "last_seen": "2026-12-09T02:56:47Z"
   }
  ]
 }

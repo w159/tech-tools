@@ -119,8 +119,9 @@ export function composeSlot(input: SlotInput): SlotPlan {
 	let showsCard = false; // set once the HUD proper turns out empty: the open health card then stands in its place, with the blank row a HUD block has under the band
 	const gapOf = (rows: readonly Segment[][]): number => hudGapRows(showsCard || hudListsAgents(rows as Segment[][]), rows.length, budget);
 	const bandFor = (rows: Segment[][]): BandModel => i.bandIn(rows, i.hasSlot ? budget - rows.length - gapOf(rows) : undefined);
-	const want = hudWantRows(hudIn, columns, i.now);
-	const hudCap = Math.min(HUD_MAX_ROWS, hudSlotCap(budget, hudCompactRows(hudIn, columns), hudFloorRows(hudIn, columns, i.now), BAND_MIN_ROWS, i.running, i.agentsListed, want));
+	const view = hudView.agentsView;
+	const want = hudWantRows(hudIn, columns, i.now, view);
+	const hudCap = Math.min(HUD_MAX_ROWS, hudSlotCap(budget, hudCompactRows(hudIn, columns, view), hudFloorRows(hudIn, columns, i.now, view), BAND_MIN_ROWS, i.running, i.agentsListed, want));
 	const drawHud = (maxRows: number): Segment[][] => hudRows(hudIn, { ...hudView, maxRows: Math.min(maxRows, HUD_MAX_ROWS) }); // reclaimBlanks draws at cap + spare: the cap binds that draw too
 	// The band's breathing blanks go to the plan before it is folded to "N more todos not shown".
 	const hudFull = i.hudOn ? (reclaimBlanks(drawHud(hudCap), hudCap, budget, (rows) => bandSpareRows(bandFor(rows as Segment[][])), drawHud) as Segment[][]) : [];
@@ -131,6 +132,6 @@ export function composeSlot(input: SlotInput): SlotPlan {
 	const gap = gapOf(hud);
 	// One slot height for the whole run: the band sits at the top of a bottom-anchored slot, so a HUD that grows (the SUBAGENTS block appearing) or an idle row that goes would move it on screen.
 	const used = bandRowCount(bandFor(hud), true) + gap + hud.length;
-	const held = i.hudOn && i.hasSlot ? slotHold(i.held, i.runOn, used, BAND_KEEP_ROWS + 1 + Math.min(HUD_MAX_ROWS, hudHoldRows(hudIn, columns, i.now, i.orchestrated)), budget) : 0;
+	const held = i.hudOn && i.hasSlot ? slotHold(i.held, i.runOn, used, BAND_KEEP_ROWS + 1 + Math.min(HUD_MAX_ROWS, hudHoldRows(hudIn, columns, i.now, i.orchestrated, view)), budget) : 0;
 	return { hud, band: bandFor(hud), gap, pad: Math.max(0, held - used), held, lead: 0, riseAt: i.riseAt ?? 0 };
 }

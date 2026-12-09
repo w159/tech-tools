@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 17.52.0 - 2026-12-09
+- Added, Chomp-bot lanes: the whole TODO and SUBAGENTS block above the prompt is one text row per lane, with no TODO tree, title or column row (`ATLAS_HUD_AGENTS=table` restores the tree and the table). A lane is name, state mark, a 7 cell clock, a five cell robot head (eye, jaw that goes ajar two cells before a bite and chomps while an item passes) and a track of braille beetles. Every open todo is a beetle in its owner's lane, queued with that agent's tool calls; todos with no owner (or owned by the lead) get a `lead` lane. A completed todo moves to the front and is swallowed; a cancelled one is removed. Done and failed lanes show a smile or X, the outcome and the final time for 3 s after the agent stops, then leave and the block shrinks. Ascii falls back to a plain text row. Preview: `bun mod/view/hud/chomp-demo.ts --play` from `plugins/atlas`.
 - Tests, `test_init_adds_improvement_windows_to_db_stamped_4` guards the schema 5 bump: a DB stamped 4 must gain the `improvements` remeasure window columns on `atlas_db.init`, so `--remeasure` no longer fails with "no such column: remeasure_window_start".
 
 ## 17.51.1 - 2026-12-08

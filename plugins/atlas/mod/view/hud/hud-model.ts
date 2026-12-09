@@ -56,6 +56,8 @@ export type SurfaceOpts = {
   healthLine?: string | undefined;
   /** False: never merge the running agents into the TODO rows (the row counters ask for the roomiest form so the slot holds one height). */
   merge?: boolean | undefined;
+  /** `chomp`: the SUBAGENTS body is one Chomp-bot lane per agent (chomp-lanes.ts); absent: the k9s-style table (ATLAS_HUD_AGENTS=table). */
+  agentsView?: 'chomp' | undefined;
 };
 
 /** `spacers`: the blank rows of the mocks. `extras`: the rail and the progress gauge. `cap`: row slots for the rows (the overflow row takes one); undefined shows all, 0 only the ribbon. */

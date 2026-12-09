@@ -11,6 +11,7 @@ import { DONE_DOUBT, LINGER_MS, RETURNED, cells, elapsedClock, motionState, fill
 import { fitStack, isFailedRow, isStale, padRows, sortAgents, stack, type AgentRow, type SurfaceOpts, type TodoRow } from './hud-surface';
 import { keysOf, type MotionCtx, type MotionItem } from '../../motion/motion';
 import type { Segment } from '../../design/runs';
+import { blockLanes, blockLeaveEnd, blockRows, type BlockIn } from './chomp-block';
 
 /** One subagent as the HUD shows it. `state` is the LiveWorker state; only working/blocked count as running. */
 export type HudAgent = {
@@ -91,7 +92,7 @@ export function hudAgents(live: readonly LiveWorker[], squad: readonly SquadAgen
 
 /** `root` (the project root) makes paths in a tool preview project-relative. `phases` feeds the rich rail. */
 export type HudInput = { todos: TodoItem[]; agents: HudAgent[]; root?: string | null; phases?: { ids: readonly string[]; active: number } };
-export type HudOpts = { cols: number; maxRows: number; /** Wave 42: the live health line an empty reserved box prints beside what will appear (hud-surface SurfaceOpts.healthLine). */ healthLine?: string; /** The run's fixed shape (slot.ts): an empty TODO or SUBAGENTS block still draws its closed box. */ reserve?: boolean; ui?: Ui; rich?: boolean; /** False: never merge running agents into the TODO rows (row counters ask for the roomiest form). */ merge?: boolean; /** The live slot (slot.ts composeFixed, wave 32): a row whose agent has ended reads done on the event that ends it, not when the lead closes the store row. */ settled?: boolean; /** Atlas is at rest (the band reads idle): the block draws in 240 rules and 245 text. */ idle?: boolean; /** The host turn is on (the band reads working): the lead's current item reads running (state 40). */ working?: boolean; tick?: number; now?: number; /** State 40: the render's own clock (epoch ms, the one the band's run clock reads). A running worker's TIME is `clock - start` on every render; `now` is the snapshot's, which is as old as the last poll (critique 39: TIME 2-3 s behind the host's agent list). */ clock?: number; /** Motion view (mod/motion/motion.ts); absent: the resting render. */ motion?: MotionCtx | undefined };
+export type HudOpts = { cols: number; maxRows: number; /** Wave 42: the live health line an empty reserved box prints beside what will appear (hud-surface SurfaceOpts.healthLine). */ healthLine?: string; /** The run's fixed shape (slot.ts): an empty TODO or SUBAGENTS block still draws its closed box. */ reserve?: boolean; ui?: Ui; rich?: boolean; /** False: never merge running agents into the TODO rows (row counters ask for the roomiest form). */ merge?: boolean; /** The live slot (slot.ts composeFixed, wave 32): a row whose agent has ended reads done on the event that ends it, not when the lead closes the store row. */ settled?: boolean; /** Atlas is at rest (the band reads idle): the block draws in 240 rules and 245 text. */ idle?: boolean; /** The host turn is on (the band reads working): the lead's current item reads running (state 40). */ working?: boolean; tick?: number; now?: number; /** State 40: the render's own clock (epoch ms, the one the band's run clock reads). A running worker's TIME is `clock - start` on every render; `now` is the snapshot's, which is as old as the last poll (critique 39: TIME 2-3 s behind the host's agent list). */ clock?: number; /** Motion view (mod/motion/motion.ts); absent: the resting render. */ motion?: MotionCtx | undefined; /** `chomp`: the SUBAGENTS body is Chomp-bot lanes (hooks.ts reads ATLAS_HUD_AGENTS); absent: the table. */ agentsView?: 'chomp' | undefined };
 
 export const isRunning = (a: HudAgent): boolean => a.state === 'working' || a.state === 'blocked' || a.state === 'running' || a.state === 'queued';
 /** An agent that does work right now (wave 34): running, working or blocked. A queued one (dispatched, the host never listed it) is drawn but is not work: it never holds the band `working` nor turns the SUBAGENTS spinner. */
@@ -381,7 +382,7 @@ export const agentTally = (agents: readonly HudAgent[], todos: readonly TodoItem
 
 /** A done row the store gave no `completed_at` has no age: it takes the time of the first render that saw it done (`seenAt`), so it is drawn LINGER_MS and then clears. Keyed by id (else label); forgotten once the row is gone or open again. */
 const firstDoneAt = new Map<string, number>();
-export const resetFirstDone = (): void => firstDoneAt.clear();
+export const resetFirstDone = (): void => { firstDoneAt.clear(); laneEnds.clear(); leadStart = undefined; };
 function stampFirstDone(rows: TodoRow[], now: number): TodoRow[] {
   const seen = new Set<string>();
   const out = rows.map((r) => {
@@ -395,7 +396,7 @@ function stampFirstDone(rows: TodoRow[], now: number): TodoRow[] {
   return out;
 }
 
-type Surfaces = { s: { todos: TodoRow[]; agents: AgentRow[] }; o: SurfaceOpts };
+type Surfaces = { s: { todos: TodoRow[]; agents: AgentRow[] }; o: SurfaceOpts; /** Chomp view only: the one lane block that replaces the TODO tree and the SUBAGENTS table. */ block?: BlockIn };
 let surfaceBuilds = 0;
 /** How many times the HUD model was built so far (A-085: a test counts the builds of one render). */
 export const hudBuildCount = (): number => surfaceBuilds;
@@ -406,7 +407,7 @@ const motionId = (m: object): number => { const known = motionIds.get(m); if (kn
 /** One build per (input, view) inside a render (A-085: composeSlot asked for the same model about 8 times). Each render hands over a fresh `hudIn`, so the cache never outlives one; a call with no clock reads Date.now() and is not cached. */
 function surfaces(input: HudInput, opts: HudOpts): Surfaces {
   if (opts.now === undefined && opts.clock === undefined) return buildSurfaces(input, opts);
-  const key = [opts.cols, opts.now, opts.clock, opts.tick, opts.rich, opts.reserve, opts.healthLine, opts.merge, opts.settled, opts.working, opts.ui ? `${opts.ui.theme}/${opts.ui.ascii}/${opts.ui.color}` : '', opts.motion ? motionId(opts.motion) : ''].join('|');
+  const key = [opts.cols, opts.now, opts.clock, opts.tick, opts.rich, opts.reserve, opts.healthLine, opts.merge, opts.settled, opts.working, opts.agentsView, opts.ui ? `${opts.ui.theme}/${opts.ui.ascii}/${opts.ui.color}` : '', opts.motion ? motionId(opts.motion) : ''].join('|');
   let byKey = memo.get(input);
   if (!byKey) memo.set(input, (byKey = new Map()));
   let built = byKey.get(key);
@@ -424,8 +425,45 @@ function keyed<R extends { key?: string }>(surface: string, rows: R[], name: (r:
   return rows.map((r, i) => ({ ...r, key: k[i]! }));
 }
 
+const DROPPED = new Set(['cancelled', 'canceled', 'dropped', 'deleted']);
+/** Epoch ms each done or failed lane stopped, by id: the agent's own stamp, else the first render that saw it over. Forgotten once the lane is gone. */
+const laneEnds = new Map<string, number>();
+let leadStart: number | undefined;
+
+/** The lane block's input: the agent and todo rows the surfaces already built, the end stamps that time a lane's exit and the lead's clock. */
+function blockIn(input: HudInput, s: Surfaces['s'], opts: HudOpts, now: number): BlockIn {
+  const sinceOf = new Map(shownAgents(input.agents, input.todos).map((a) => [a.key ?? flat(a.name), a.since] as const));
+  forgetGoneLanes(stampEnds(s.agents, sinceOf, now));
+  const since = advanceLead(s.todos.some((t) => t.state !== 'done') || opts.working === true, now);
+  return { agents: s.agents, todos: s.todos, ends: new Map(laneEnds), now, working: opts.working === true, ...(since !== undefined ? { leadSince: since } : {}) };
+}
+
+/** An agent's own end stamp when it is a usable time (positive, not in the future), else `now`. */
+const stampOf = (since: unknown, now: number): number => (typeof since === 'number' && since > 0 && since <= now ? since : now);
+
+/** Stamp each done or failed lane the first time it is seen over; returns the ids seen over this render. */
+function stampEnds(agents: readonly { id?: string; name: string; state: string }[], sinceOf: ReadonlyMap<string, unknown>, now: number): Set<string> {
+  const seen = new Set<string>();
+  for (const r of agents.filter((a) => a.state === 'done' || a.state === 'failed')) {
+    const id = r.id ?? r.name;
+    seen.add(id);
+    if (!laneEnds.has(id)) laneEnds.set(id, stampOf(sinceOf.get(id), now));
+  }
+  return seen;
+}
+
+const forgetGoneLanes = (seen: ReadonlySet<string>): void => {
+  for (const k of [...laneEnds.keys()]) if (!seen.has(k)) laneEnds.delete(k);
+};
+
+/** The lead's clock starts when work opens and stops when it closes. */
+const advanceLead = (open: boolean, now: number): number | undefined => {
+  leadStart = open ? leadStart ?? now : undefined;
+  return leadStart;
+};
+
 function todoSurface(input: HudInput, opts: HudOpts, drawNow: number | undefined): Surfaces['s']['todos'] {
-  const plan = input.todos.filter(isPlanItem);
+  const plan = input.todos.filter(isPlanItem).filter((t) => opts.agentsView !== 'chomp' || !DROPPED.has(t.status)); // a cancelled or dropped item is removed from the lanes, never eaten
   const merge = opts.settled === true && opts.merge !== false;
   const model = todoModel(plan, opts.now ?? Date.now(), ownerStatesOf(input.agents), merge, opts.working === true);
   return keyed('todo', stampFirstDone(model, drawNow ?? Date.now()), (r) => r.label);
@@ -452,14 +490,17 @@ function flagOpts(opts: HudOpts): Partial<Surfaces['o']> {
     ...(opts.reserve ? { reserve: true } : {}),
     ...(opts.healthLine ? { healthLine: opts.healthLine } : {}),
     ...(opts.merge === false ? { merge: false } : {}),
+    ...(opts.agentsView ? { agentsView: opts.agentsView } : {}),
   };
 }
 
 function buildSurfaces(input: HudInput, opts: HudOpts): Surfaces {
   surfaceBuilds++;
   const drawNow = drawClock(opts);
+  const s = { todos: todoSurface(input, opts, drawNow), agents: agentSurface(input, drawNow) };
   return {
-    s: { todos: todoSurface(input, opts, drawNow), agents: agentSurface(input, drawNow) },
+    s,
+    ...(opts.agentsView === 'chomp' ? { block: blockIn(input, s, opts, drawNow ?? Date.now()) } : {}),
     o: { cols: Math.max(1, opts.cols), ui: opts.ui ?? lookUi(), rich: opts.rich ?? lookRich(), tick: opts.tick ?? 0, ...inputOpts(input, opts, drawNow), ...flagOpts(opts) },
   };
 }
@@ -467,8 +508,9 @@ function buildSurfaces(input: HudInput, opts: HudOpts): Surfaces {
 // ---- rows -------------------------------------------------------------------------------------------
 
 /** The render-clock time at which the first finished row still drawn goes stale (doneAt or first-seen + LINGER_MS), or undefined when none lingers: the host repaints once then, so the box clears on time at rest (A-029). */
-export function hudLingerEnd(input: HudInput, opts: { now: number; clock?: number }): number | undefined {
-  const { s, o } = surfaces(input, { cols: 120, maxRows: 0, now: opts.now, ...(opts.clock !== undefined ? { clock: opts.clock } : {}) });
+export function hudLingerEnd(input: HudInput, opts: { now: number; clock?: number; agentsView?: 'chomp' | undefined }): number | undefined {
+  const { s, o, block } = surfaces(input, { cols: 120, maxRows: 0, now: opts.now, ...(opts.clock !== undefined ? { clock: opts.clock } : {}), ...(opts.agentsView ? { agentsView: opts.agentsView } : {}) });
+  if (block) return blockLeaveEnd(block); // lanes: only a finished lane lingers, for LEAVE_MS
   const ends = [...s.todos, ...s.agents]
     .filter((r) => r.state === 'done' && !isFailedRow(r) && !isStale(r, o.now))
     .map((r) => r.doneAt ?? (r as { seenAt?: number }).seenAt)
@@ -485,7 +527,11 @@ export function hudMotionItems(input: HudInput, opts: { now: number }): { todos:
 
 /** The HUD as design Runs, each row padded to the width: [] when there is nothing to show. */
 export function hudLines(input: HudInput, opts: HudOpts): Run[][] {
-  const { s, o } = surfaces(input, opts);
+  const { s, o, block } = surfaces(input, opts);
+  if (block) { // the lanes ARE the block: nothing above them, nothing when nothing is open and nothing works
+    const lanes = opts.maxRows > 0 ? padRows(blockRows(block, { cols: o.cols, maxRows: opts.maxRows, ui: o.ui }), o.cols) : [];
+    return opts.idle === true ? lanes.map(idleRow) : lanes;
+  }
   // Nothing open and nothing fresh (every row finished more than LINGER_MS ago): no box at all, the band row alone. A failed row is never stale, so it keeps the box.
   if ([...s.todos, ...s.agents].length > 0 && [...s.todos, ...s.agents].every((r) => isStale(r, o.now))) return [];
   // Round 2 (D9): the TODO and SUBAGENTS ribbons draw only when a plan row or an agent exists; with neither the block is empty (no `no plan yet · 0 agents` row) while the health band is up.
@@ -514,7 +560,8 @@ export function hudRows(input: HudInput, opts: HudOpts): Segment[][] {
 }
 
 /** Rows of the compact form: the plan's ribbon with up to five rows, the Subagents ribbon with up to two agents, the column names and both closing rules (the box keeps its shape). What the HUD keeps whatever the band is given. */
-export const hudCompactRows = (input: HudInput, cols = 120): number => {
+export const hudCompactRows = (input: HudInput, cols = 120, view?: 'chomp'): number => {
+  if (view === 'chomp') return laneCount(input, cols);
   const { s, o } = surfaces(input, { cols, maxRows: 0, merge: false, ui: { theme: 'mocha', ascii: false, color: 'truecolor' } });
   const m = s.agents.length;
   return stack({ todos: s.todos, agents: m > 0 ? s.agents : [] }, o, { spacers: false, extras: false, todoCap: s.todos.length > 5 ? 5 : undefined, agentCap: m > 3 ? 3 : undefined, header: true, close: true }).length; // critique 18: the column names are part of the floor, so the slot never drops them while the block shows (fitRows still drops them in a slot with no room)
@@ -522,10 +569,17 @@ export const hudCompactRows = (input: HudInput, cols = 120): number => {
 
 /** Rows of the compact form WITH the blank between the blocks: what the register gives the HUD when the slot can hold it
  * and the band still keeps its title row (register.ts hudSlotCap). `now`: the draw's clock, so a lingering finished wave counts (hudCompactRows has none and leaves it out). */
-export const hudFloorRows = (input: HudInput, cols = 120, now?: number): number => {
+export const hudFloorRows = (input: HudInput, cols = 120, now?: number, view?: 'chomp'): number => {
+  if (view === 'chomp') return laneCount(input, cols, now);
   const { s, o } = surfaces(input, { cols, maxRows: 0, merge: false, ...(now !== undefined ? { now } : {}), ui: { theme: 'mocha', ascii: false, color: 'truecolor' } });
   const m = s.agents.length;
   return stack({ todos: s.todos, agents: m > 0 ? s.agents : [] }, o, { spacers: true, extras: false, todoCap: s.todos.length > 5 ? 5 : undefined, agentCap: m > 3 ? 3 : undefined, header: true, close: true }).length;
+};
+
+/** Rows of the lane block: one per lane, no header. */
+const laneCount = (input: HudInput, cols: number, now?: number): number => {
+  const { block } = surfaces(input, { cols, maxRows: 0, merge: false, agentsView: 'chomp', ...(now !== undefined ? { now } : {}), ui: { theme: 'mocha', ascii: false, color: 'truecolor' } });
+  return block ? blockLanes(block).length : 0;
 };
 
 /** The most rows the slot gives the HUD (TODO and SUBAGENTS, rules and summary rows included): the block above the prompt must leave the transcript visible. Open rows past it fold into the summary row (slot.ts caps `maxRows` and the hold with it). */
@@ -533,14 +587,16 @@ export const HUD_MAX_ROWS = 6;
 
 /** Rows of the roomy form: every plan row and every agent row, the blank between the blocks, the column names and both closing rules (no rail). What the HUD asks of the slot: the register gives it
  * this many whenever the band can keep its title row, so a slot that fits the plan never prints `N more todos not shown` (critique 23: `live-150-1/f0060:24`). `now`: the draw's clock. */
-export const hudWantRows = (input: HudInput, cols = 120, now?: number): number => {
+export const hudWantRows = (input: HudInput, cols = 120, now?: number, view?: 'chomp'): number => {
+  if (view === 'chomp') return laneCount(input, cols, now);
   const { s, o } = surfaces(input, { cols, maxRows: 0, merge: false, ...(now !== undefined ? { now } : {}), ui: { theme: 'mocha', ascii: false, color: 'truecolor' } });
   return stack({ todos: s.todos, agents: s.agents }, o, { spacers: true, extras: false, header: true, close: true }).length;
 };
 
 /** Rows the HUD asks for over a whole run (register.ts slotHold): `hudWantRows` of the plan with the SUBAGENTS block it will gain. A plan of two rows or more is assumed to dispatch, so the block is counted
  * with up to three agents before the first one is listed, and the slot (and so the band above it) is the height it keeps to the run's end instead of growing when the agents arrive. */
-export const hudRunRows = (input: HudInput, cols = 120, now?: number): number => {
+export const hudRunRows = (input: HudInput, cols = 120, now?: number, view?: 'chomp'): number => {
+  if (view === 'chomp') return laneCount(input, cols, now); // lanes: exactly the lanes there are, no expected agents
   const expected = input.todos.length >= 2 ? Math.min(3, input.todos.length) : 0;
   const pad = Math.max(0, expected - input.agents.length);
   const agents = pad > 0 ? [...input.agents, ...Array.from({ length: pad }, (_, i): HudAgent => ({ name: `agent-${i + 1}`, role: 'agent', state: 'working', model: '', ui: 'running' }))] : input.agents;
@@ -552,8 +608,9 @@ const TYPICAL_PLAN = 5;
 /** Rows the HUD holds from the first frame of a run (register.ts slotHold). `orchestrated`: the lead has declared a phase, or a plan or an agent exists, so a plan is coming. Such a run reserves the
  * typical plan's height before the plan is written, because the slot grows by it at the first frame that has rows and the band, the top of a bottom-anchored slot, jumped from row 38 to row 25
  * (critique 27, live-150-46d4825c-1 f0051 to f0052). A run with no phase and no plan holds only what it draws. A plan longer than the typical one still grows the hold, once. */
-export const hudHoldRows = (input: HudInput, cols = 120, now?: number, orchestrated = false): number => {
-  const own = hudRunRows(input, cols, now);
+export const hudHoldRows = (input: HudInput, cols = 120, now?: number, orchestrated = false, view?: 'chomp'): number => {
+  const own = hudRunRows(input, cols, now, view);
+  if (view === 'chomp') return own;
   if (!orchestrated) return own;
   const plan: TodoItem[] = Array.from({ length: TYPICAL_PLAN }, (_, i) => ({ id: `typical-${i + 1}`, content: `T${i + 1} step`, status: 'pending' }));
   return Math.max(own, hudRunRows({ ...input, todos: plan }, cols, now));

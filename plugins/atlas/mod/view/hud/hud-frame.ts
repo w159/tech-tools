@@ -1,5 +1,6 @@
 import { cells, clipEll, ellOf, markOf, PALETTE5, PALETTES, RETURNED, runsCells, stateGlyph, stateRun, surfaceHex, roleHex, type MarkState, type Run, type Tone, type Ui, type UiState } from '../../design/atlas-ui';
 import { roleOf } from '../../design/theme';
+import { chompLanes } from './chomp-lanes';
 import { blockSpark } from '../../design/chart';
 import { noteWorkerFacts } from '../../data/live';
 import { animateBandRow, breathHex, flashFrame, sweepRuns } from '../../motion/rows';
@@ -390,11 +391,15 @@ export function agentBox(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpts
   if (b.cap === 0) return [top];
   const w = windowRows(all, b.cap, o.now, false);
   const shown = all.filter((a) => w.shown.includes(a));
-  const facts = factsOf(all, o);
-  const lay = agentCols(facts, cols);
   const out: Run[][] = [top];
-  if (b.header ?? b.spacers) out.push(agentHeader(lay, o));
-  for (const f of facts) if (shown.includes(f.a)) out.push(agentRow(f, o, lay));
+  if (o.agentsView === 'chomp') {
+    out.push(...chompLanes(shown, { cols, maxRows: shown.length, ui, now: o.now ?? 0 })); // Chomp-bot lanes replace the table body; the title row above is unchanged
+  } else {
+    const facts = factsOf(all, o);
+    const lay = agentCols(facts, cols);
+    if (b.header ?? b.spacers) out.push(agentHeader(lay, o));
+    for (const f of facts) if (shown.includes(f.a)) out.push(agentRow(f, o, lay));
+  }
   const gone = w.hidden > 0 && b.quiet !== true ? tallyStates(all.filter((a) => !shown.includes(a))) : {};
   if (Object.keys(gone).length > 0) out.push(framed(overflowRow(gone, ui, cols - 1, titleSpinOf(o)), cols, ui));
   if (b.close === true && (shown.length > 0 || Object.keys(gone).length > 0)) out.push(bottomRule(cols, ui));

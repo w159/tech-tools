@@ -1,5 +1,10 @@
 # Changelog
 
+## atlas 17.52.0, marketplace 5.59.0 - 2026-12-09
+
+- Added, atlas mod: Chomp-bot lanes are the whole TODO and SUBAGENTS block above the prompt, one text row per lane and nothing else (no TODO tree, title or column row; the row count is the lane count). A lane is the short agent name, a state mark, the agent's clock in a fixed 7 cells, a five cell robot head (`plugins/atlas/mod/view/hud/chomp-art.ts`) and a food track of braille beetles (`chomp-lanes.ts`). Every open todo is a labelled beetle in its owner's lane, queued with that agent's tool calls; todos with no owner or owned by the lead go in a `lead` lane. A completed todo moves to the front of the queue and is swallowed at the mouth, a cancelled one is removed. A done or failed lane shows its end state and final time for 3 s after the agent stops, then leaves and the block shrinks (`chomp-block.ts`, `hud.ts` `blockIn`, `slot.ts`). `ATLAS_HUD_AGENTS=table` restores the TODO tree and the table. Preview in a terminal with `bun mod/view/hud/chomp-demo.ts --play` from `plugins/atlas`. Each queued item (open todo or tool call) appears once on the food track and the track is empty after the last one; tool calls read `Tool target` with the tool name capitalised (`Bash bun test mod`, `Read`).
+- Tests, `test_init_adds_improvement_windows_to_db_stamped_4` (`plugins/atlas/scripts/test_atlas_db.py`) guards the schema 5 bump for a DB stamped 4.
+
 ## atlas 17.51.1, marketplace 5.58.1 - 2026-12-08
 
 - Changed, changelogs: all 10 tracked changelogs are cleaned of en and em dashes, curly quotes and ellipses outside code spans; a contract test (`ChangelogTypographyContract` in `plugins/atlas/hooks/test_atlas_contract.py`) keeps them clean.
