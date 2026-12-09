@@ -128,7 +128,9 @@ if __name__ == "__main__":
     try:
         # Decode bytes ourselves: text-mode stdin raises on invalid UTF-8 outside
         # UTF-8 mode, which would leave stdin consumed and the fault row unwritten.
-        _RAW = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
+        # A replaced stdin (io.StringIO in tests) has no buffer: read it as text.
+        _buf = getattr(sys.stdin, "buffer", None)
+        _RAW = _buf.read().decode("utf-8", "surrogateescape") if _buf else sys.stdin.read()
     except Exception:  # noqa: BLE001 -- let main() meet the same error through load_payload
         _RAW = None
     if _prefilter_skips(_RAW):
