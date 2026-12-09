@@ -335,7 +335,7 @@ class GateOrchestrationTest(unittest.TestCase):
         open(os.path.join(self.tmp, "docs", "ROADMAP.md"), "w").close()
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
         self.assertIn('"decision": "block"', r.stdout)
-        self.assertIn("ROADMAP.md exists but is empty", r.stdout)
+        self.assertIn("ROADMAP.md is empty", r.stdout)
 
     def test_missing_readme_blocks_with_condition_e(self):
         self._log_run_write("src/app.py")  # code shipped: c/d/e/h apply
@@ -343,7 +343,7 @@ class GateOrchestrationTest(unittest.TestCase):
         open(os.path.join(self.tmp, "README.md"), "w").close()
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
         self.assertIn('"decision": "block"', r.stdout)
-        self.assertIn("README.md at the project root exists but is empty", r.stdout)
+        self.assertIn("README.md at the project root is empty", r.stdout)
 
     def test_docs_drift_blocks_with_condition_f(self):
         """(b) (f) DOES fire when the run itself wrote non-docs files (via the
@@ -536,8 +536,8 @@ class GateOrchestrationTest(unittest.TestCase):
         self._log_dispatches(implementers=2, verifiers=0)
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
         self.assertIn('"decision": "block"', r.stdout)
-        self.assertIn("verification coverage", r.stdout)
-        self.assertIn("atlas:verifier", r.stdout)
+        self.assertIn("implementer dispatch(es) shipped code", r.stdout)
+        self.assertIn("atlas_finding.py", r.stdout)
         self.assertIn("2 implementer", r.stdout)
 
     def test_general_purpose_shipping_without_verifier_blocks_condition_g(self):
@@ -549,8 +549,8 @@ class GateOrchestrationTest(unittest.TestCase):
         self._log_general_purpose_dispatches(2)
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
         self.assertIn('"decision": "block"', r.stdout)
-        self.assertIn("verification coverage", r.stdout)
-        self.assertIn("atlas:verifier", r.stdout)
+        self.assertIn("implementer dispatch(es) shipped code", r.stdout)
+        self.assertIn("atlas_finding.py", r.stdout)
         self.assertIn("2 implementer", r.stdout)
 
     def test_paired_verifier_dispatches_do_not_block(self):
@@ -1588,7 +1588,7 @@ class InProcessMainTest(unittest.TestCase):
         open(os.path.join(self.tmp, "docs", "CHANGELOG.md"), "w").close()
         _, out = self._invoke({"session_id": "sess-orch", "cwd": self.tmp})
         self.assertIn('"decision": "block"', out)
-        self.assertIn("CHANGELOG.md exists but is empty", out)
+        self.assertIn("CHANGELOG.md is empty", out)
 
     def test_missing_roadmap_condition_d(self):
         self._satisfy_all()
@@ -1596,7 +1596,7 @@ class InProcessMainTest(unittest.TestCase):
         open(os.path.join(self.tmp, "docs", "ROADMAP.md"), "w").close()
         _, out = self._invoke({"session_id": "sess-orch", "cwd": self.tmp})
         self.assertIn('"decision": "block"', out)
-        self.assertIn("ROADMAP.md exists but is empty", out)
+        self.assertIn("ROADMAP.md is empty", out)
 
     def test_missing_readme_condition_e(self):
         self._satisfy_all()
@@ -1604,7 +1604,7 @@ class InProcessMainTest(unittest.TestCase):
         open(os.path.join(self.tmp, "README.md"), "w").close()
         _, out = self._invoke({"session_id": "sess-orch", "cwd": self.tmp})
         self.assertIn('"decision": "block"', out)
-        self.assertIn("README.md at the project root exists but is empty", out)
+        self.assertIn("README.md at the project root is empty", out)
 
     # -- the Stop verdict record the band reads (critique 8: BLOCKED only when Stop blocked) --
 
@@ -1672,7 +1672,7 @@ class InProcessMainTest(unittest.TestCase):
         self._log_dispatches(implementers=2, verifiers=0)
         _, out = self._invoke({"session_id": "sess-orch", "cwd": self.tmp})
         self.assertIn('"decision": "block"', out)
-        self.assertIn("verification coverage", out)
+        self.assertIn("implementer dispatch(es) shipped code", out)
         self.assertIn("2 implementer", out)
 
     def test_paired_verifier_no_block_condition_g(self):
@@ -2239,7 +2239,7 @@ class GateConditionIJTest(GateOrchestrationTest):
             {"session_id": "sess-orch", "cwd": self.tmp, "transcript_path": t}, self.env
         )
         self.assertIn('"decision": "block"', r.stdout)
-        self.assertIn("(i) Todo list not drained", r.stdout)
+        self.assertIn("todo item(s) still open", r.stdout)
 
     def test_drained_todos_do_not_block(self):
         self._satisfy_everything_else()
@@ -2564,9 +2564,9 @@ class DocsConditionsScopedToCodeTest(GateOrchestrationTest):
 
     def _assert_cdeh_silent(self, out):
         for frag in (
-            "CHANGELOG.md exists but is empty",
-            "ROADMAP.md exists but is empty",
-            "README.md at the project root exists but is empty",
+            "CHANGELOG.md is empty",
+            "ROADMAP.md is empty",
+            "README.md at the project root is empty",
             "ROADMAP reconciliation",
         ):
             self.assertNotIn(frag, out)
@@ -2590,9 +2590,9 @@ class DocsConditionsScopedToCodeTest(GateOrchestrationTest):
             Path(self.tmp, rel).write_text("")
         r = self._gate()
         self.assertIn('"decision": "block"', r.stdout)
-        self.assertIn("CHANGELOG.md exists but is empty", r.stdout)
-        self.assertIn("ROADMAP.md exists but is empty", r.stdout)
-        self.assertIn("README.md at the project root exists but is empty", r.stdout)
+        self.assertIn("CHANGELOG.md is empty", r.stdout)
+        self.assertIn("ROADMAP.md is empty", r.stdout)
+        self.assertIn("README.md at the project root is empty", r.stdout)
 
     def test_code_shipped_never_had_the_files_is_not_blocked_on_them(self):
         self._log_run_write("src/app.py")
@@ -3016,6 +3016,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
                 "tool_use_id": "toolu-testrun",
                 "tool_name": "Bash",
                 "kind": "bash",
+                "is_error": 0,
                 "input_summary": '{"command": "pytest -q"}',
             },
         )
@@ -3045,6 +3046,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
                 "kind": "mcp",
                 "target": target,
                 "server": server,
+                "is_error": 0,
                 "input_summary": '{"command": "pytest -q"}',
             },
         )
@@ -3218,7 +3220,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
             },
             self.env,
         )
-        self.assertIn("verification coverage", r.stdout)
+        self.assertIn("implementer dispatch(es) shipped code", r.stdout)
 
     def test_ctx_execute_multiline_code_earns_credit(self):
         """context-mode's ctx_execute wraps a multi-line script in a single
@@ -3250,6 +3252,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
                 "kind": "mcp",
                 "target": "context-mode.ctx_execute",
                 "server": "context-mode",
+                "is_error": 0,
                 "input_summary": json.dumps({"code": "cd plugins/atlas\npytest -q"}),
             },
         )
@@ -3369,7 +3372,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
             },
             self.env,
         )
-        self.assertIn("verification coverage", r.stdout)
+        self.assertIn("implementer dispatch(es) shipped code", r.stdout)
 
     def test_stamp_without_executed_test_earns_no_credit(self):
         """A `verified` stamp written by the run itself, with no test-runner
@@ -3388,7 +3391,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
             ]
         )
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
-        self.assertIn("verification coverage", r.stdout)
+        self.assertIn("implementer dispatch(es) shipped code", r.stdout)
 
     def test_credit_is_scoped_to_the_run_window(self):
         """A verified row inherited from an earlier session proves nothing about
@@ -3406,7 +3409,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
             ]
         )
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
-        self.assertIn("verification coverage", r.stdout)
+        self.assertIn("implementer dispatch(es) shipped code", r.stdout)
 
     def test_undated_verified_entry_earns_no_credit(self):
         """No verified_at means it cannot be proven to belong to this run."""
@@ -3416,7 +3419,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
             [{"id": "S1", "status": "verified", "verified_by": "atlas:verifier"}]
         )
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
-        self.assertIn("verification coverage", r.stdout)
+        self.assertIn("implementer dispatch(es) shipped code", r.stdout)
 
     def test_credit_does_not_cover_more_implementers_than_it_earned(self):
         """Three implementers, one executed-test-verified finding -> still 2 unpaired."""
@@ -3455,7 +3458,7 @@ class TestRunPairsAnImplementerTest(GateOrchestrationTest):
             ]
         )
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
-        self.assertIn("verification coverage", r.stdout)
+        self.assertIn("implementer dispatch(es) shipped code", r.stdout)
 
     def test_one_implementer_plus_a_test_run_without_a_verdict_still_blocks(self):
         """ATLAS_MODE unset (default): an executed test run pairs nothing by
@@ -3504,6 +3507,7 @@ class SoloModeVerifierCoverageTest(GateOrchestrationTest):
                 "tool_use_id": "toolu-testrun",
                 "tool_name": "Bash",
                 "kind": "bash",
+                "is_error": 0,
                 "input_summary": '{"command": "pytest -q"}',
             },
         )
@@ -3569,7 +3573,7 @@ class TodoBoardDrainTest(GateConditionIJTest):
         self._seed_board([{"content": "wire the gate", "status": "in_progress"}])
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
         self.assertIn('"decision": "block"', r.stdout)
-        self.assertIn("(i) Todo list not drained", r.stdout)
+        self.assertIn("todo item(s) still open", r.stdout)
 
     def test_drained_board_passes(self):
         self._satisfy_everything_else()
@@ -3652,7 +3656,7 @@ class TodoBoardDrainTest(GateConditionIJTest):
         r = _run_gate(
             {"session_id": "sess-orch", "cwd": self.tmp, "transcript_path": t}, self.env
         )
-        self.assertNotIn("(i) Todo list not drained", r.stdout)
+        self.assertNotIn("todo item(s) still open", r.stdout)
 
     def test_assistant_ledger_still_counts_in_json_transcript(self):
         """A LEDGER line the assistant wrote in a JSON transcript is read."""
@@ -3673,7 +3677,7 @@ class TodoBoardDrainTest(GateConditionIJTest):
         r = _run_gate(
             {"session_id": "sess-orch", "cwd": self.tmp, "transcript_path": t}, self.env
         )
-        self.assertIn("(i) Todo list not drained: 2 item(s)", r.stdout)
+        self.assertIn("(i) 2 todo item(s) still open", r.stdout)
 
     def test_style_example_ledger_is_not_a_plan(self):
         """(k): the quoted example proves no plan was made."""
@@ -3825,7 +3829,7 @@ class GateDocsNamingTest(GateConditionIJTest):
         r = _run_gate({"session_id": "sess-orch", "cwd": self.tmp}, self.env)
         self.assertIn("(l)", r.stdout)
         self.assertIn("packer-consolidation-2026-09-15.md", r.stdout)
-        self.assertIn("a trailing date", r.stdout)
+        self.assertIn("<YYYY-MM-DD>_<slug>", r.stdout)
 
     def test_date_first_plan_does_not_trip_l(self):
         self._satisfy_everything_else()
@@ -4554,8 +4558,9 @@ class GateHelperPinsTest(unittest.TestCase):
         self.assertIn(
             "(q) Unmerged worker branches: worker/a (+2, dirty), worker/b (+1).", text
         )
-        self.assertIn("atlas_wt.py merge <agent>", text)
-        self.assertIn("ATLAS_WT_GATE=off", text)
+        self.assertIn('atlas_wt.py" merge a', text)
+        self.assertEqual(text.count("-> "), 1)
+        self.assertNotIn("<", text)
 
     def test_session_is_orchestrating_closes_connection_and_fails_open(self):
         conn = mock.MagicMock()
@@ -5255,8 +5260,8 @@ class ContractVisibilityTest(unittest.TestCase):
         # Re-tag the model's own steps: a scaffolded copy of the prompt per phase
         # filled PLAN with rows that repeat the prompt (2026-12-09).
         self.assertNotIn("scaffold", out)
-        self.assertIn("Re-tag the steps already on your todo list", out)
-        self.assertIn("never tick a phase to satisfy this check", out)
+        self.assertIn("Re-tag existing todo items", out)
+        self.assertIn("no ticking items you did not do", out)
         self.assertNotIn("CLAUDE_PLUGIN_ROOT", out)
 
     def test_o_passes_when_prefixes_cover_required_phases(self):
@@ -5896,8 +5901,38 @@ class ReasonDeltaTest(unittest.TestCase):
 
     def test_first_block_keeps_full_clause_and_footer(self):
         msg = _reason(False, True, False)
-        self.assertIn("(b) .atlas/.run/findings.json is missing", msg)
-        self.assertIn("Close the gap with the SMALLEST", msg)
+        self.assertIn("(b) .atlas/.run/findings.json has no entry", msg)
+        self.assertIn("If the work is not done, say what is unverified", msg)
+
+    def test_each_letter_ends_in_exactly_one_runnable_step(self):
+        # One `-> ` line per letter; a placeholder survives only where the gate cannot know the value.
+        cases = {
+            "a": dict(missing_a=True),
+            "b": dict(missing_b=True),
+            "c": dict(missing_c=True),
+            "d": dict(missing_d=True),
+            "e": dict(missing_e=True),
+            "f": dict(drift=True),
+            "g": dict(unverified=1),
+            "h": dict(roadmap_not_reconciled=True),
+            "i": dict(open_todos=2),
+            "k": dict(missing_plan=True, session_id="sess-1"),
+            "l": dict(name_violations=[("docs/x.md", "")]),
+            "m": dict(missing_delegation=True),
+            "n": dict(missing_header=True),
+            "q": dict(unmerged_branches=[{"branch": "worker/a", "ahead": 1, "dirty": False, "agent": "a"}]),
+        }
+        for letter, kw in cases.items():
+            args = dict(missing_a=False, missing_b=False, missing_c=False)
+            args.update(kw)
+            msg = _reason(**args)
+            clause = msg.split("\n\nIf the work")[0]
+            self.assertEqual(clause.count("-> "), 1, (letter, clause))
+        k = _reason(False, False, False, missing_plan=True, session_id="sess-1")
+        self.assertIn("--session sess-1", k)
+        self.assertNotIn("<session_id>", k)
+        q = _reason(False, False, False, unmerged_branches=cases["q"]["unmerged_branches"])
+        self.assertNotIn("<", q)
 
     def test_m_delta_gist_still_names_the_mandate(self):
         msg = _reason(False, False, False, missing_delegation=True, repeat=["m"])
@@ -5930,9 +5965,9 @@ class DocsEmptyWordingTest(unittest.TestCase):
 
     def test_reason_texts_say_exists_but_empty(self):
         msg = _reason(False, False, True, True, True)
-        self.assertIn("(c) docs/CHANGELOG.md exists but is empty.", msg)
-        self.assertIn("(d) docs/ROADMAP.md exists but is empty.", msg)
-        self.assertIn("(e) README.md at the project root exists but is empty.", msg)
+        self.assertIn("(c) docs/CHANGELOG.md is empty.", msg)
+        self.assertIn("(d) docs/ROADMAP.md is empty.", msg)
+        self.assertIn("(e) README.md at the project root is empty.", msg)
         self.assertNotIn("missing or empty", msg)
 
     def test_module_docstring_states_missing_is_advisory(self):
@@ -6131,17 +6166,17 @@ class GateDeltaReblockTest(GateOrchestrationTest):
     def test_first_stop_full_clause_then_delta(self):
         r1 = self._run()
         self.assertIn('"decision": "block"', r1.stdout)
-        self.assertIn("(d) docs/ROADMAP.md exists but is empty", r1.stdout)
+        self.assertIn("(d) docs/ROADMAP.md is empty", r1.stdout)
         r2 = self._run()
         self.assertIn('"decision": "block"', r2.stdout)
         self.assertIn("(d) still open:", r2.stdout)
-        self.assertNotIn("docs/ROADMAP.md exists but is empty", r2.stdout)
+        self.assertNotIn("docs/ROADMAP.md is empty", r2.stdout)
         self.assertNotIn("Close the gap with the SMALLEST", r2.stdout)
 
     def test_recurring_letters_carry_a_try_hint(self):
         r1 = self._run()
         self.assertIn(
-            "(c) try: append a dated entry under Recent in docs/CHANGELOG.md", r1.stdout
+            "-> Append a dated entry under Recent in docs/CHANGELOG.md", r1.stdout
         )
 
 
@@ -6452,9 +6487,9 @@ class StopGateArmingTest(unittest.TestCase):
         out = self.gate()
         self.assertIn("(m) main-thread code writes with no dispatch", out)
         for frag in (
-            "CHANGELOG.md exists but is empty",
-            "ROADMAP.md exists but is empty",
-            "README.md at the project root exists but is empty",
+            "CHANGELOG.md is empty",
+            "ROADMAP.md is empty",
+            "README.md at the project root is empty",
             "ROADMAP reconciliation",
             "Docs drift",
         ):
@@ -6468,7 +6503,7 @@ class StopGateArmingTest(unittest.TestCase):
         self.sed_edit()
         atlas_db.log_event(self.conn, self.rid, "Task", "main", 0)
         out = self.gate()
-        self.assertIn("CHANGELOG.md exists but is empty", out)
+        self.assertIn("CHANGELOG.md is empty", out)
         self.assertNotIn("(m) Delegation mandate", out)
 
     def test_shell_docs_edit_does_not_demand_cde(self):
@@ -6479,7 +6514,7 @@ class StopGateArmingTest(unittest.TestCase):
         guide = self.root / "docs/guide.md"
         guide.write_text(guide.read_text().replace("guide", "guide2", 1))
         out = self.gate()
-        for frag in ("CHANGELOG.md exists but is empty", "ROADMAP.md exists but is empty"):
+        for frag in ("CHANGELOG.md is empty", "ROADMAP.md is empty"):
             self.assertNotIn(frag, out)
 
     @unittest.skipIf(
@@ -7395,3 +7430,53 @@ class BatchTwoGateTest(unittest.TestCase):
         self.assertEqual(
             completion_gate._missing_delegation("sess-orch", tr, self.tmp), [real]
         )
+
+
+class TestRunCreditNeedsAPassTest(unittest.TestCase):
+    """(g) credits a test-runner command only when its tool_result passed."""
+
+    def _credit(self, tool, result_body, is_error=False, with_result=True):
+        with tempfile.TemporaryDirectory() as d:
+            tr = os.path.join(d, "t.jsonl")
+            use = {"type": "tool_use", "id": "tu1", "name": tool, "input": {"command": "pytest -q"}}
+            recs = [{"type": "assistant", "message": {"content": [use]}}]
+            if with_result:
+                res = {"type": "tool_result", "tool_use_id": "tu1", "is_error": is_error, "content": result_body}
+                recs.append({"type": "user", "message": {"content": [res]}})
+            Path(tr).write_text("\n".join(json.dumps(r) for r in recs) + "\n")
+            return cg._transcript_test_commands(tr, None)
+
+    def test_passed_run_is_credited(self):
+        self.assertTrue(self._credit("Bash", "5 passed in 0.1s"))
+        self.assertTrue(self._credit("mcp__lean-ctx__ctx_shell", "5 passed\n[exit:0]"))
+
+    def test_failed_runs_earn_nothing(self):
+        self.assertFalse(self._credit("Bash", "boom", is_error=True))
+        self.assertFalse(self._credit("Bash", "Exit code 1\n2 failed"))
+        self.assertFalse(self._credit("Bash", "3 failed, 2 passed in 1s"))
+        self.assertFalse(self._credit("mcp__lean-ctx__ctx_shell", "oops\n[exit:1]"))
+
+    def test_run_without_a_result_earns_nothing(self):
+        self.assertFalse(self._credit("Bash", "", with_result=False))
+
+    def test_db_row_needs_is_error_zero(self):
+        import atlas_db
+
+        with tempfile.TemporaryDirectory() as d:
+            conn = atlas_db.connect(os.path.join(d, "a.db"))
+            atlas_db.init(conn, backfill=False)
+            for i, err in enumerate((None, 1, 0)):
+                atlas_db.insert_tool_call(
+                    conn,
+                    "s",
+                    {
+                        "tool_use_id": "t%d" % i,
+                        "ts": 10.0,
+                        "tool_name": "Bash",
+                        "input_summary": '{"command": "pytest -q"}',
+                        "is_error": err,
+                    },
+                )
+                self.assertEqual(cg._tests_executed_this_run(conn, "s", 1.0), err == 0, (i, err))
+                conn.execute("DELETE FROM tool_calls")
+            conn.close()

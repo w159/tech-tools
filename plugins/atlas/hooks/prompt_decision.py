@@ -526,7 +526,7 @@ def prompt_answers(prompt: str) -> dict | None:
 
 def decision_request(prompt: str) -> tuple[list, dict, dict]:
     """(messages, json schema, questions) exactly as the ollama path of prompt_answers sends them.
-    prompt_answers takes its questions from here, so the evaluation (atlas_decision_eval.py), which lets
+    prompt_answers takes its questions from here, so the evaluation (tools/atlas-lab/scripts/atlas_decision_eval.py), which lets
     a stand-in backend answer the same prompt and schema, measures the request the hook ships."""
     questions = {"prompt_class": PROMPT_CLASS, "effort": EFFORT_QUESTION}
     tc = task_class_question()

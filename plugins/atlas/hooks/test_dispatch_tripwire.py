@@ -560,7 +560,7 @@ class TripwireTest(unittest.TestCase):
             ),
             self.env,
         )
-        self.assertIn("DELIVERABLE(S):", r.stdout)
+        self.assertIn("DELIVERABLE:", r.stdout)
 
     def test_pre_deny_atlas_dispatch_missing_the_bounding_spec(self):
         """A dispatch that names the toolset but gives the agent no finish line
@@ -744,9 +744,8 @@ class TripwireTest(unittest.TestCase):
             "missing SUCCESS CRITERIA:, OUT OF SCOPE:, STOP CONDITIONS:, REPORT:",
             reason,
         )
-        skeleton = reason.split("Add exactly:\n", 1)[1].split("\nThen re-dispatch", 1)[
-            0
-        ]
+        self.assertEqual(reason.count("\n-> "), 1)
+        skeleton = reason.split("labels added:\n", 1)[1]
         self.assertIn(
             "REPORT: STATUS, STEPS, FILES_CHANGED, EVIDENCE, DELIVERABLE, NEXT",
             skeleton,
@@ -2306,7 +2305,7 @@ class NativeToolPolicyTest(unittest.TestCase):
         mutate(spec)
         path = self.root / "native-tools.json"
         path.write_text(json.dumps(spec))
-        return patch.object(self.dt, "NATIVE_TOOLS_PATH", str(path))
+        return patch.object(sys.modules["tripwire_shell_policy"], "NATIVE_TOOLS_PATH", str(path))
 
     def test_contract_drives_replacement_and_mode(self):
         """contracts/native-tools.json is the single source: renaming the
@@ -2336,7 +2335,7 @@ class NativeToolPolicyTest(unittest.TestCase):
 
     def test_unreadable_contract_allows_silently(self):
         self._mcp_json()
-        with patch.object(self.dt, "NATIVE_TOOLS_PATH", str(self.root / "absent.json")):
+        with patch.object(sys.modules["tripwire_shell_policy"], "NATIVE_TOOLS_PATH", str(self.root / "absent.json")):
             self.assertEqual(self.call("Grep"), (False, ""))
 
     def test_native_search_outside_project_root_is_allowed(self):
@@ -2616,7 +2615,7 @@ class ExplorationShellDenyTest(unittest.TestCase):
         del spec["explorationShell"]
         path = self.root / "native-tools.json"
         path.write_text(json.dumps(spec))
-        with patch.object(self.dt, "NATIVE_TOOLS_PATH", str(path)):
+        with patch.object(sys.modules["tripwire_shell_policy"], "NATIVE_TOOLS_PATH", str(path)):
             self.assertFalse(self.dt._is_exploration_shell("cat README.md"))
             handled, output = self.call("cat README.md")
         self.assertFalse(handled)
@@ -2624,7 +2623,7 @@ class ExplorationShellDenyTest(unittest.TestCase):
         path.write_text(
             json.dumps({**spec, "explorationShell": {"commands": "cat", "cases": {}}})
         )
-        with patch.object(self.dt, "NATIVE_TOOLS_PATH", str(path)):
+        with patch.object(sys.modules["tripwire_shell_policy"], "NATIVE_TOOLS_PATH", str(path)):
             self.assertFalse(self.dt._is_exploration_shell("cat README.md"))
 
     def test_missing_command_or_non_string_command_is_not_exploration(self):
@@ -3151,7 +3150,7 @@ class ColonyDenyTest(unittest.TestCase):
                     "permissionDecisionReason"
                 ]
                 self.assertIn(f'Agent(subagent_type="{role}"', reason)
-                self.assertIn("ATLAS_BUILTIN_AGENT_NUDGE=off", reason)
+                self.assertEqual(reason.count("\n-> "), 1)
 
     def test_builtin_agent_opt_out_allows(self):
         env = dict(self.env, ATLAS_BUILTIN_AGENT_NUDGE="off")
@@ -3198,7 +3197,7 @@ class ColonyGuardUnitTest(unittest.TestCase):
             (agents / "probe.md").write_text(
                 "---\nname: probe\nmodel: inherit\n---\n\nbody\n", encoding="utf-8"
             )
-            with patch.object(self.dt, "AGENTS_DIR", agents):
+            with patch.object(sys.modules["tripwire_agent_naming"], "AGENTS_DIR", agents):
                 self.assertEqual(self.dt._frontmatter_model("probe"), "inherit")
                 self.assertIsNone(
                     self.dt._model_override(
@@ -3207,7 +3206,7 @@ class ColonyGuardUnitTest(unittest.TestCase):
                 )
 
     def test_unreadable_definition_fails_open_in_the_helper(self):
-        with patch.object(self.dt, "AGENTS_DIR", Path("/nonexistent/atlas/agents")):
+        with patch.object(sys.modules["tripwire_agent_naming"], "AGENTS_DIR", Path("/nonexistent/atlas/agents")):
             self.assertIsNone(self.dt._frontmatter_model("probe"))
             self.assertIsNone(
                 self.dt._model_override(
@@ -3227,7 +3226,7 @@ class ColonyGuardUnitTest(unittest.TestCase):
         tin = {"subagent_type": "atlas:explorer", "model": "sonnet",
                "prompt": "SCOPE: audit/high\n"}
         self.assertIsNone(self.dt._model_override(tin))  # resolver healthy: accepted
-        with patch.object(self.dt, "_scope_matrix", side_effect=ImportError("boom")):
+        with patch.object(sys.modules["tripwire_agent_naming"], "_scope_matrix", side_effect=ImportError("boom")):
             self.assertIsNotNone(self.dt._model_override(tin))
             # legacy accepts survive: exact pin (haiku)
             self.assertIsNone(self.dt._model_override({**tin, "model": "haiku"}))
@@ -4333,8 +4332,8 @@ class ModelAutofillPinTest(unittest.TestCase):
 
     def _pinned_role(self):
         return (
-            patch.object(self.dt, "_frontmatter_model", return_value="@atlas-worker"),
-            patch.object(self.dt, "_omp_pinned_models", return_value=["@atlas-worker"]),
+            patch.object(sys.modules["tripwire_agent_naming"], "_frontmatter_model", return_value="@atlas-worker"),
+            patch.object(sys.modules["tripwire_agent_naming"], "_omp_pinned_models", return_value=["@atlas-worker"]),
         )
 
     def test_resolved_role_pin_is_not_an_override(self):
@@ -5121,17 +5120,22 @@ class TeamGateTest(unittest.TestCase):
         self.assertIn("dispatch_denied:team", self._friction())
         self.assertNotIn("SCOPE: audit/low", reason)
         self.assertIn("run the command below", reason)
-        self.assertLess(len(reason.encode("utf-8")), 600, reason)
+        # The absolute scripts dir and brief path depend on the machine and TMPDIR: cap only the prose.
+        sm = re.search(r'python3 "(/[^"]+)/atlas_mux\.py"', reason)
+        assert sm is not None, reason
+        prose = reason.replace(sm.group(1), "/S").replace(m.group(1), "/B")
+        self.assertLess(len(prose.encode("utf-8")), 600, prose)
         reason.encode("ascii")
 
     def test_deny_length_does_not_depend_on_the_plugin_root(self):
         env = self._env(CLAUDE_PLUGIN_ROOT="/" + "r" * 199)
         decision, reason = self._dispatch("atlas:implementer", "fix/medium", env)
         self.assertEqual(decision, "deny")
-        self.assertNotIn("r" * 199, reason)
-        self.assertIn("${CLAUDE_PLUGIN_ROOT}/scripts/", reason)
+        # The command must run as pasted: the real scripts path, never the unset ${CLAUDE_PLUGIN_ROOT}
+        # placeholder (so the length follows the root and is no longer bounded).
+        self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", reason)
+        self.assertIn("/" + "r" * 199 + '/scripts/atlas_mux.py"', reason)
         self.assertIn("atlas_crew.py run --spec", reason)
-        self.assertLess(len(reason.encode("utf-8")), 600, reason)
 
     def _launch(self, env):
         cmd = 'python3 "/opt/plug/atlas/scripts/atlas_mux.py" spawn-team --class fix --effort medium --paths a'
@@ -5653,13 +5657,13 @@ class ParallelReadOnlyExemptionTest(unittest.TestCase):
     def test_read_only_role_pinned_to_opus_is_not_exempt_and_is_denied_in_parallel(self):
         # The pin decides: only a haiku/sonnet pin is cheap exploration. An opus-pinned read-only role costs
         # like an editor, so it keeps the one-at-a-time rule.
-        with patch.object(self.dt, "_frontmatter_model", return_value="opus"):
+        with patch.object(sys.modules["tripwire_dispatch_spec"], "_frontmatter_model", return_value="opus"):
             exempt = self.dt._cheap_exploration({"subagent_type": "atlas:explorer", "model": "haiku"})
         self.assertFalse(exempt)
         self.assertTrue(self._second_dispatch_is_concurrent(exempt, "opus-pin"))
 
     def test_read_only_role_with_no_pin_is_not_exempt_and_is_denied_in_parallel(self):
-        with patch.object(self.dt, "_frontmatter_model", return_value=""):
+        with patch.object(sys.modules["tripwire_dispatch_spec"], "_frontmatter_model", return_value=""):
             exempt = self.dt._cheap_exploration({"subagent_type": "atlas:explorer", "model": "haiku"})
         self.assertFalse(exempt)
         self.assertTrue(self._second_dispatch_is_concurrent(exempt, "no-pin"))

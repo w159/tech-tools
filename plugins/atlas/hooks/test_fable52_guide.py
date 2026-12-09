@@ -190,9 +190,11 @@ def test_hooks_boot() -> None:
 def test_hooks_tripwire() -> None:
     _check(
         "plugins/atlas/hooks/dispatch_tripwire_core.py",
-        has=("deliberate blockers", "plain full sentences"),
         lacks=("never edit target code inline", "STOP - route this"),
     )
+    # the dispatch-spec and agent-naming text moved out of the core into sibling modules
+    _check("plugins/atlas/hooks/tripwire_dispatch_spec.py", has=("deliberate blockers",))
+    _check("plugins/atlas/hooks/tripwire_agent_naming.py", has=("plain full sentences",))
     _check(
         "plugins/atlas/hooks/worker_report_gate_core.py",
         has=("plain full sentences",),

@@ -2,21 +2,14 @@
 // pin, hide and mute. Prefs are persisted via PUT /api/v2/prefs (minimal keys).
 // No innerHTML; all data via h() text children.
 import { h, replace } from '../dom.js';
+import { fmtWhen as fmtWhenAt, prefsOf as prefsIn, notify } from '../page-util.js';
 import { activeLabel, focusByLabel } from '../focus.js';
 import { Badge, Card, EmptyState, StatusDot } from '../components.js';
 
-const HEALTH_TONE = { ok: 'ok', warn: 'warn', fail: 'fail', idle: 'info' };
+const fmtWhen = (iso) => fmtWhenAt(iso, 'never');
+const prefsOf = () => prefsIn(S);
 
-function fmtWhen(iso) {
-  if (!iso) return 'never';
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return String(iso);
-  const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (sec < 60) return `${sec}s ago`;
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
-  return `${Math.floor(sec / 86400)}d ago`;
-}
+const HEALTH_TONE = { ok: 'ok', warn: 'warn', fail: 'fail', idle: 'info' };
 
 function describeError(err) {
   if (!err) return { title: 'Request failed', body: '' };
@@ -30,14 +23,6 @@ let S = null;
 
 function freshState(ctx) {
   return { ctx, mount: null, data: null, error: null, busy: false, destroyed: false, inFlight: false };
-}
-
-function prefsOf() {
-  return (S.ctx.prefs && typeof S.ctx.prefs === 'object') ? S.ctx.prefs : {};
-}
-
-function notify(st, msg, kind) {
-  if (st && st.ctx && typeof st.ctx.toast === 'function') st.ctx.toast(msg, { kind });
 }
 
 async function fetchProjects() {

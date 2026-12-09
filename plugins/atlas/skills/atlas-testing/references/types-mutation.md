@@ -13,7 +13,7 @@
 - Rollout (incremental adoption)
 - PR vs nightly strategy
 - Interpreting results and thresholds
-- Regulated-data priority (Henssler Financial)
+- Regulated-data priority (an advisory firm)
 - Sources
 
 ## Definition
@@ -139,7 +139,7 @@ Survivor triage workflow (every survivor gets one of four verdicts):
 - Timeouts count as killed (the mutant made the test hang) - a test suite that kills by timeout is masking a missing assertion, so check timeout counts.
 - Not-covered mutants are free signal: they mark production code no test reaches at all.
 
-## Regulated-data priority (Henssler Financial)
+## Regulated-data priority (an advisory firm)
 
 - Mutate first: account aggregation, fee/pricing calculations, RMD logic, authorization predicates, encryption-wrapping code paths, and any code that constructs or filters client data responses.
 - Record the mutation-score baseline per critical module; this doubles as test-effectiveness evidence for the FTC Safeguards Rule control-monitoring expectations and supports the SEC Reg S-P incident-response posture (a well-mutated auth/encryption module is evidence that controls are tested, not just present).

@@ -81,11 +81,11 @@ CALL_SITES = {
         ("hooks/prompt_optimizer_core.py", '"decision.route.disagree"'),
     ],
     "decision.verify.{verifyres}": [
-        ("hooks/completion_gate_core.py", '"decision.verify.block"'),
-        ("hooks/completion_gate_core.py", '"decision.verify.block-would"'),
-        ("hooks/completion_gate_core.py", '"decision.verify.cleared"'),
-        ("hooks/completion_gate_core.py", '"decision.verify.pass"'),
-        ("hooks/completion_gate_core.py", '"decision.verify.skip"'),
+        ("hooks/gate_contract_team.py", '"decision.verify.block"'),
+        ("hooks/gate_contract_team.py", '"decision.verify.block-would"'),
+        ("hooks/gate_contract_team.py", '"decision.verify.cleared"'),
+        ("hooks/gate_contract_team.py", '"decision.verify.pass"'),
+        ("hooks/gate_contract_team.py", '"decision.verify.skip"'),
     ],
     "git.clean.{cleaned}": [
         ("scripts/atlas_git.py", '"git.clean.worktrees"'),

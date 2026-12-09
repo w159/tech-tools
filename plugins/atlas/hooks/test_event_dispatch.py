@@ -183,6 +183,32 @@ class BindingTableTest(unittest.TestCase):
                 inner = any(ed.matches(m, tool) for _, m, _ in ed.BINDINGS[event])
                 self.assertEqual(outer, inner, (event, tool))
 
+    def test_outer_matcher_is_star_only_when_an_inner_binding_is_star(self):
+        hooks = _hooks_json()
+        for event in ed.BINDINGS:
+            inner_star = any(m == "*" for _, m, _ in ed.BINDINGS[event])
+            (g,) = [
+                g
+                for g in hooks[event]
+                if any("event_dispatch.py" in h["command"] for h in g["hooks"])
+            ]
+            self.assertEqual(g["matcher"] == "*", inner_star, event)
+
+    def test_every_handler_if_is_one_permission_rule(self):
+        # Claude Code takes one rule per "if" (no lists), on tool events only.
+        rule = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*(\(.*\))?$")
+        tool_events = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied"}
+        for event, groups in _hooks_json().items():
+            for g in groups:
+                for h in g["hooks"]:
+                    if "if" not in h:
+                        continue
+                    with self.subTest(event=event, cond=h["if"]):
+                        self.assertIn(event, tool_events)
+                        self.assertRegex(h["if"], rule)
+                        self.assertNotIn("&&", h["if"])
+                        self.assertNotIn("||", h["if"])
+
     def test_slices_fit_the_budget_for_every_tool(self):
         slices = {e: {n: s for n, _, s in bs} for e, bs in ed.BINDINGS.items()}
         for event in ed.BINDINGS:

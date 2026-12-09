@@ -87,7 +87,20 @@ def read_settings() -> dict:
 
 def mutate_settings(fn):
     """Apply fn(settings_dict) in place and persist. Returns the new settings."""
-    data = read_settings()
+    # Never start from the lenient {} fallback: writing it back would wipe a
+    # settings.json we merely failed to parse. A missing file is fine (new file).
+    data = {}
+    if SETTINGS_PATH.exists():
+        try:
+            data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise ValueError(
+                f"refusing to modify {SETTINGS_PATH}: cannot read it as JSON ({e}); fix or remove the file"
+            ) from e
+        if not isinstance(data, dict):
+            raise ValueError(
+                f"refusing to modify {SETTINGS_PATH}: top level is not a JSON object"
+            )
     fn(data)
     _write_json(SETTINGS_PATH, data)
     return data
@@ -324,7 +337,7 @@ _k(
     "Optimizer timeout (seconds)",
     "Give up and pass the original prompt through after this long. Keep it under the 120 s hook timeout in hooks.json.",
     "number",
-    "110",
+    "25",
 )
 _k(
     "ATLAS_OPTIMIZE_CMD",

@@ -1,0 +1,17 @@
+plugins/atlas/scripts/test_atlas_control.py :: 66 passed in 9.04s
+plugins/atlas/scripts/test_atlas_statusline.py :: 37 passed in 4.70s
+plugins/atlas/scripts/test_atlas_dashboard.py :: 104 passed, 10 subtests passed in 21.08s
+plugins/atlas/hooks/test_prompt_optimizer.py :: 171 passed, 3 subtests passed in 5.76s
+plugins/atlas/scripts/test_atlas_doctor.py :: 222 passed, 5 subtests passed in 6.21s
+plugins/atlas/scripts/test_asset_audit.py :: 43 passed in 0.05s
+plugins/atlas/hooks/test_atlas_contract.py :: 141 passed, 3 skipped, 201 subtests passed in 8.14s
+plugins/atlas/skills/atlas-prompt/evals/test_run_eval.py :: 41 passed in 0.10s
+plugins/atlas/hooks/test_completion_gate.py :: 843 passed, 44 subtests passed in 95.88s (0:01:35)
+plugins/atlas/hooks/test_dispatch_tripwire_wrapped.py :: 8 passed, 25 subtests passed in 0.07s
+plugins/atlas/hooks/test_dispatch_tripwire.py :: 1 failed, 388 passed, 15 subtests passed in 34.49s
+plugins/atlas/scripts/test_atlas_mux_brief_tools.py :: 1 passed, 3 subtests passed in 0.03s
+plugins/atlas/scripts/test_atlas_mux_env.py :: 3 passed in 0.03s
+plugins/atlas/scripts/test_atlas_mux_hardening.py :: 16 passed in 4.96s
+plugins/atlas/scripts/test_atlas_mux_more.py :: 65 passed in 3.31s
+plugins/atlas/scripts/test_atlas_mux_worktree_hygiene.py :: 6 passed in 2.04s
+plugins/atlas/scripts/test_atlas_mux.py :: 218 passed, 43 subtests passed in 44.57s

@@ -13,6 +13,8 @@ import type { AtlasSnapshot } from '../contract';
 import { headerPhaseOf } from '../view/transcript/restyle';
 import type { HeaderCheck } from './gates';
 import { hookDone, hookStamp, noteHook } from './hook-log';
+import { S } from './atoms';
+import { endBackground, noteBackground } from '../data/background';
 import { EMPTY_ORCH, LEAD, onStep, onToolEnd, onToolStart } from '../data/orchestration';
 
 /** Inline tool output at or above this many chars (~1k tokens) counts as heavy. */
@@ -267,6 +269,19 @@ async function markStopped($: EngineInterface, e: unknown): Promise<void> {
 	}
 }
 
+const STOP_TOOLS = new Set(['TaskStop', 'KillShell']);
+const stoppedIds = (args: Record<string, unknown>): string[] => [args.task_id, args.shell_id, args.agent_id].filter((v): v is string => typeof v === 'string' && v !== '');
+
+/** The lead's background tasks: a result that names one starts it, a TaskStop / KillShell of its id ends it. Never throws. */
+async function trackBackground($: EngineInterface, e: ToolEvent, result: ToolResult): Promise<void> {
+  try {
+    const args = e as unknown as Record<string, unknown>; // SAFETY: tool args ride flat on the event, an open string-keyed bag
+    S.bgTasks = STOP_TOOLS.has(e.tool) ? endBackground(S.bgTasks, stoppedIds(args)) : noteBackground(S.bgTasks, e.tool, args, result.text ?? '', await $.clock.now());
+  } catch {
+    // the wait note never blocks a tool
+  }
+}
+
 /** Wires tool.call (heavy-inline meter, and a TaskStop's kill mark) and turn.complete. prompt.submit (reinforce + sharpen) is `disciplinePrompt`, called from register.ts's one hook: the host drops the mod when an event has two unmatched hooks. */
 export function registerDiscipline(on: On, deps: DisciplineDeps): void {
   on('tool.call', async ($, e, next) => {
@@ -282,6 +297,7 @@ export function registerDiscipline(on: On, deps: DisciplineDeps): void {
       await trackToolEnd($, agent); // a throwing tool still ends its in-flight row
     }
     if (e.tool === 'TaskStop') await markStopped($, e);
+    if (agent === LEAD) await trackBackground($, e, result);
     await meterHeavy($, e, result);
     return result;
   });

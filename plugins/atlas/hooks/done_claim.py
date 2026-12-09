@@ -46,7 +46,7 @@ DEFAULT_MODE = "auto"
 SHIPPED_TEST_PRECISION = 0.941  # all rows, with transcript cross-check, group-split test (16 TP, 1 FP, 0 FN; phase K had 16/2/0 = 0.889, phase N is back to 16/1/0)
 SHIPPED_TEST_RECALL = 1.0
 # Finding kinds the cross-check emits, and the subset that blocks (tier rule below; see
-# done_claim_rubric.md). The other kinds are shadow advisories: they still force label unsupported_done,
+# tools/atlas-lab/hooks/done_claim_rubric.md). The other kinds are shadow advisories: they still force label unsupported_done,
 # which the gate records as block-would, and ATLAS_DONE_CLAIM=block promotes them (blocking_findings()).
 FINDING_KINDS = (
     "count_not_in_results",
@@ -1264,14 +1264,27 @@ def tools_from_transcript(path: str, max_bytes: int = TAIL_BYTES) -> list[dict] 
 
 
 # ---------------------------------------------------------------- eval
-# The corpus, metrics and CLI live in done_claim_eval.py; the Stop path never imports it. Names that moved
-# resolve lazily so `done_claim.metrics`, `done_claim.load_corpus` ... keep working for tests and tools.
+# The corpus, metrics and CLI live in tools/atlas-lab/hooks/done_claim_eval.py (maintainer tooling, not shipped in the
+# plugin); the Stop path never imports it. Names that moved resolve lazily so `done_claim.metrics`,
+# `done_claim.load_corpus` ... keep working for tests and tools run from a repo checkout.
+
+
+def _eval_module():
+    lab = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools", "atlas-lab", "hooks")
+    if os.path.isdir(lab) and lab not in sys.path:
+        sys.path.append(os.path.normpath(lab))
+    try:
+        import done_claim_eval
+    except ImportError:
+        raise ImportError("done_claim eval tooling is not shipped with the plugin; run it from the tech-tools repo "
+                          "checkout (tools/atlas-lab/hooks/done_claim_eval.py)") from None
+    return done_claim_eval
 
 
 def __getattr__(name: str):
     if name.startswith("__"):
         raise AttributeError(name)
-    import done_claim_eval
+    done_claim_eval = _eval_module()
 
     try:
         return getattr(done_claim_eval, name)
@@ -1280,8 +1293,11 @@ def __getattr__(name: str):
 
 
 def main(argv: list[str]) -> int:
-    import done_claim_eval
-
+    try:
+        done_claim_eval = _eval_module()
+    except ImportError as e:
+        print(e, file=sys.stderr)
+        return 2
     return done_claim_eval.main(argv)
 
 

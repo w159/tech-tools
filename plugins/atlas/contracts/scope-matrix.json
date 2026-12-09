@@ -210,7 +210,7 @@
       "count": 1,
       "effort": "low",
       "tools_profile": "read",
-      "model": "haiku"
+      "model": "sonnet"
      }
     ],
     "isolation": "shared",
@@ -223,7 +223,7 @@
       "count": 2,
       "effort": "low",
       "tools_profile": "read",
-      "model": "haiku"
+      "model": "sonnet"
      },
      {
       "role": "completeness-critic",

@@ -19,7 +19,7 @@ code under test verifies the code against itself and proves nothing. Expected va
     `essestimateresults (8).pdf` is a worked validation fixture.
   - Pay/salary: `pay-scales/*.tsv` cent-for-cent, rule `step = years_of_service - 1` with rank
     floors per `pay-scales/README.md`.
-  - Budget/debt: `Henssler_FinancialWellness_Final.xlsx`,
+  - Budget/debt: `ExampleCo_FinancialWellness_Final.xlsx`,
     `Debt Optimization v1.3 Recalc.xlsx`.
 
 ## Metamorphic relations (assert at least one per figure)

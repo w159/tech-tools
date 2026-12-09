@@ -11,7 +11,7 @@ session, so your context window holds reports instead of raw output.
 
 |            |                                                                                                                      |
 | ---------- | -------------------------------------------------------------------------------------------------------------------- |
-| Version    | 17.36.5 (`.claude-plugin/plugin.json`)                                                                              |
+| Version    | see `.claude-plugin/plugin.json` (single source)                                                                    |
 | License    | Apache-2.0                                                                                                           |
 | Ships      | 27 skills, 11 agents, 20 hook programs / 26 bindings, 11 JSON contracts                                              |
 | Harnesses  | Claude Code (native), Codex (skills, hooks, and workers), omp (extension package)                                    |
@@ -213,7 +213,7 @@ Store: `.atlas/memory/quality.json`. Off: `ATLAS_QUALITY=off`. Design:
 
 ### TEAM debug trace
 
-The mod has no env-knob table; knobs are documented inline. `ATLAS_TEAM_DEBUG=1` turns on
+Every `ATLAS_*` variable is listed in [references/env.md](references/env.md). `ATLAS_TEAM_DEBUG=1` turns on
 a trace of every step that fills the sidebar status tab's TEAM section (arm, sleep, mux
 poll, agent list, squad, pane render). It rewrites the last 500 lines to
 `.atlas/.run/team-debug.jsonl`, skipping an event whose fields did not change. Unset by default.
@@ -590,7 +590,7 @@ next command). Add `--json` for the full JSON object.
   worktree are kept; reap reports the conflicting files. Reap never forces,
   pushes or deletes an unmerged branch, and skips a branch whose worktree is
   dirty or whose files the lead has uncommitted edits to. Evidence:
-  `python3 scripts/atlas_isolation_bench.py`, a simulation (not `spawn-team` with real
+  `python3 tools/atlas-lab/scripts/atlas_isolation_bench.py` (repo only, not shipped), a simulation (not `spawn-team` with real
   workers) of 20 overlap cases, 40 edits, with Claude Code Edit semantics for the shared
   tree. Per edit: naive overwrite (upper bound) 26 merged, 14 lost; shared 26 merged,
   14 refused for retry, 0 lost; worktree 34 merged, 6 conflicted (kept branch,
@@ -707,8 +707,8 @@ judgment:
    bound 0.024. With every kind blocking (`block` behavior): 20 of 156 genuine
    claims would block (0.128, Wilson 0.085 to 0.190) and 1 of 6 false claims is
    caught; `ci_unbacked` causes 11 of the 20. Only 6 positives exist, so recall is
-   not measurable. `python3 hooks/done_claim.py --eval [--split test]` reprints the
-   corpus numbers; `hooks/done_claim_rubric.md` is the label rubric. Audit:
+   not measurable. `python3 hooks/done_claim.py --eval [--split test]` (repo checkout only) reprints the
+   corpus numbers; `tools/atlas-lab/hooks/done_claim_rubric.md` (repo only) is the label rubric. Audit:
    [2026-11-16_atlas-round5.md](../../docs/audits/2026-11-16_atlas-round5.md).
    Round 6 (17.31.0) kept every kind advisory: no kind blocks, because none
    reached the 9 all-true-positive groups the tier rule needs. On the single

@@ -2059,6 +2059,8 @@ TOKEN_PLACEHOLDER = "__ATLAS_TOKEN__"
 _SENSITIVE_GET = re.compile(
     r"^/api/v2/(stream|irc|colony|channels(/[^/]+)?|[^/]+/transcript)$|^/api/sessions/[^/]+/transcript$"
     r"|^/api/v2/term/(snapshot|capture|seats)$"
+    # session list/detail (prompts), connector export (env text) and shared memory
+    r"|^/api/sessions(/[^/]+)?$|^/api/connectors/export$|^/api/memory(/.*)?$"
 )
 # GETs served straight from do_GET (SSE, websocket upgrade), not through V2_ROUTES.
 V2_RAW_GET = frozenset({"/api/v2/stream", "/api/v2/term/ws"})

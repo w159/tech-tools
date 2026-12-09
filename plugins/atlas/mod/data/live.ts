@@ -32,9 +32,9 @@ const ORDER = { blocked: 0, failed: 1, working: 2, parked: 3, done: 4 } as const
 const signalled = new Map<string, { outcome: 'done' | 'failed'; at: number }>();
 export const noteEnded = (name: string, outcome: 'done' | 'failed', at: number): void => { if (name) signalled.set(name, { outcome, at }); };
 export const forgetEnded = (): void => signalled.clear();
-/** The task-notification texts' (`<task-id>`, `<status>`) pairs: which host task ended and how (`completed` reads done; `failed`, `killed`, `stopped` read failed). */
+/** The task-notification texts' (`<task-id>`, `<status>`) pairs: which host task ended and how (`completed` reads done; `failed`, `killed`, `stopped` read failed). A pair never spans a notification boundary: a Monitor event (no `<status>`) ends nothing. */
 export function notifiedEnds(text: string): { id: string; outcome: 'done' | 'failed' }[] {
-  return [...text.matchAll(/<task-id>([^<]+)<\/task-id>[\s\S]*?<status>([^<]*)<\/status>/g)].map((m) => ({ id: m[1]!.trim(), outcome: /^(completed|idle|done|finished)$/i.test(m[2]!.trim()) ? 'done' as const : 'failed' as const }));
+  return [...text.matchAll(/<task-id>([^<]+)<\/task-id>(?:(?!<task-id>|<\/task-notification>)[\s\S])*?<status>([^<]*)<\/status>/g)].map((m) => ({ id: m[1]!.trim(), outcome: /^(completed|idle|done|finished)$/i.test(m[2]!.trim()) ? 'done' as const : 'failed' as const }));
 }
 
 // Takes LiveSnapshot (AtlasSnapshot & activity): AtlasSnapshot alone has no per-agent activity.

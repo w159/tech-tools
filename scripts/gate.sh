@@ -20,8 +20,9 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 cd "$root" || exit 2
 
 # pre-push hands ref lines on stdin; read them before anything else can consume it.
+# Only push mode reads stdin: a hand-run `full` has no ref lines and would block on an open stdin.
 ranges=()
-if [ "$mode" != commit ]; then
+if [ "$mode" = push ]; then
   zero=0000000000000000000000000000000000000000
   while read -r _lref lsha _rref rsha; do
     [ -n "${lsha:-}" ] || continue
@@ -116,7 +117,7 @@ root_pytest() { "$PY" -m pytest -q -p no:cacheprovider scripts plugins/armada/te
 atlas_run() { python3 "$ATLAS/scripts/atlas_test.py" run "$@"; }
 leftover_pytest() {
   "$PY" -m pytest -q -p no:cacheprovider --ignore="$ATLAS/hooks" --ignore="$ATLAS/scripts" --ignore=scripts \
-    --ignore=plugins/armada/tests --ignore=plugins/programmer/tests
+    --ignore=plugins/armada/tests --ignore=plugins/programmer/tests --ignore=tools/atlas-lab
 }
 bun_test() { need bun && in_dir "$ATLAS" bun test "$@"; }
 node_test() { need node && in_dir telemetry/server node --test; }
@@ -149,6 +150,11 @@ py_fast() {
 py_all_fast() { # every fast Python test file under the two atlas dirs
   find "$ATLAS/hooks" "$ATLAS/scripts" -maxdepth 1 -name 'test_*.py' | sort | py_fast
 }
+
+# Maintainer tooling that left the shipped plugin (tools/atlas-lab): its tests run from their own directory like the plugin's.
+lab_files() { find tools/atlas-lab -name 'test_*.py' -not -path '*/node_modules/*' | sort; }
+lab_fast() { lab_files | py_fast; }
+lab_full() { : > "$OUT/slow" && lab_files | py_fast; } # full runs the slow list too
 
 # bun_fast <dir>...: every bun test file under the dirs (relative to plugins/atlas) that is not on the slow list.
 bun_fast() {
@@ -220,13 +226,14 @@ if [ "$mode" = commit ]; then
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
   [ "${#staged[@]}" -gt 0 ] || finish
 
-  atlas_paths=() root_hit=0 omp=0 mod=0 bscripts=0 telemetry=0 prompts=0
+  atlas_paths=() lab=0 root_hit=0 omp=0 mod=0 bscripts=0 telemetry=0 prompts=0
   for f in "${staged[@]}"; do
     case "$f" in
       plugins/*.md | scripts/check_prompt_lessons.py) prompts=1 ;;
     esac
     case "$f" in
       "$ATLAS"/*) atlas_paths+=("$f") ;;
+      tools/atlas-lab/*) lab=1 ;;
     esac
     case "$f" in
       scripts/* | plugins/armada/* | plugins/programmer/*) root_hit=1 ;;
@@ -242,6 +249,7 @@ if [ "$mode" = commit ]; then
     selected_py "${atlas_paths[@]}" > "$OUT/sel" 2> /dev/null || : > "$OUT/sel"
     bg atlas-py py_fast < "$OUT/sel"
   fi
+  [ "$lab" -eq 0 ] || bg lab-py lab_fast
   [ "$root_hit" -eq 0 ] || bg root-pytest root_pytest
   [ "$prompts" -eq 0 ] || bg prompt-lessons prompt_lessons
   [ "$omp" -eq 0 ] || bg bun-omp bun_fast omp
@@ -256,6 +264,7 @@ if [ "$mode" = push ]; then
   bg tsc-relative-imports tsc_imports
   bg mcp-tsc mcp_tsc
   bg atlas-py-fast py_all_fast
+  bg lab-py-fast lab_fast
   bg bun-omp bun_fast omp
   bg bun-mod bun_fast mod
   bg bun-scripts bun_fast scripts
@@ -281,6 +290,7 @@ step mcp-tsc mcp_tsc
 step bun-scripts bun_test ./scripts
 step leftover-pytest leftover_pytest
 step atlas-py atlas_run
+step lab-py lab_full
 step mod-gate-live mod_gate
 echo "total $((SECONDS - START))s"
 exit 0

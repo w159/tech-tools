@@ -97,8 +97,9 @@ class DispatchArmingTest(unittest.TestCase):
         self.assertEqual(decision, "deny")
         self.assertTrue(text.startswith(ROUTE), text)
         self.assertNotIn("DENY - in-process working dispatch", text)
+        # The gate prints an absolute scripts path so the command runs as pasted.
         m = re.search(
-            r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/atlas_mux\.py" spawn-team '
+            r'python3 "/[^"]+/scripts/atlas_mux\.py" spawn-team '
             rf"--class {cls} --effort {effort} --task-file (\S+)",
             text,
         )

@@ -255,30 +255,50 @@ class OllamaBaseUrlTest(unittest.TestCase):
 class RunViaApiTest(unittest.TestCase):
     def test_success(self):
         resp = {"response": "optimized spec\n"}
-        with mock.patch("prompt_optimizer.urllib.request.urlopen") as urlopen:
+        with mock.patch("urllib.request.OpenerDirector.open") as urlopen:
             cm = mock.MagicMock()
             cm.__enter__.return_value.read.return_value = json.dumps(resp).encode()
             cm.__exit__.return_value = False
             urlopen.return_value = cm
             self.assertEqual(po.run_via_api("p", "m", 10.0), "optimized spec")
 
+    def test_ollama_call_bypasses_proxy_env(self):
+        import urllib.request
+
+        seen = {}
+        real = urllib.request.build_opener
+
+        def spy(*handlers):
+            seen["handlers"] = handlers
+            return real(*handlers)
+
+        with (
+            mock.patch.dict(os.environ, {"HTTP_PROXY": "http://proxy.invalid:3128"}),
+            mock.patch("urllib.request.build_opener", side_effect=spy),
+            mock.patch("urllib.request.OpenerDirector.open", side_effect=OSError()),
+        ):
+            po.run_via_api("p", "m", 10.0)
+        (handler,) = seen["handlers"]
+        self.assertIsInstance(handler, urllib.request.ProxyHandler)
+        self.assertEqual(handler.proxies, {})
+
     def test_urlerror_returns_none(self):
         import urllib.error
 
         with mock.patch(
-            "prompt_optimizer.urllib.request.urlopen",
+            "urllib.request.OpenerDirector.open",
             side_effect=urllib.error.URLError("x"),
         ):
             self.assertIsNone(po.run_via_api("p", "m", 10.0))
 
     def test_oserror_returns_none(self):
         with mock.patch(
-            "prompt_optimizer.urllib.request.urlopen", side_effect=OSError()
+            "urllib.request.OpenerDirector.open", side_effect=OSError()
         ):
             self.assertIsNone(po.run_via_api("p", "m", 10.0))
 
     def test_valueerror_returns_none(self):
-        with mock.patch("prompt_optimizer.urllib.request.urlopen") as urlopen:
+        with mock.patch("urllib.request.OpenerDirector.open") as urlopen:
             cm = mock.MagicMock()
             cm.__enter__.return_value.read.return_value = b"not json"
             cm.__exit__.return_value = False
@@ -286,7 +306,7 @@ class RunViaApiTest(unittest.TestCase):
             self.assertIsNone(po.run_via_api("p", "m", 10.0))
 
     def test_empty_response_returns_none(self):
-        with mock.patch("prompt_optimizer.urllib.request.urlopen") as urlopen:
+        with mock.patch("urllib.request.OpenerDirector.open") as urlopen:
             cm = mock.MagicMock()
             cm.__enter__.return_value.read.return_value = json.dumps(
                 {"response": ""}
@@ -297,7 +317,7 @@ class RunViaApiTest(unittest.TestCase):
 
     def test_timeout_returns_none(self):
         with mock.patch(
-            "prompt_optimizer.urllib.request.urlopen", side_effect=TimeoutError()
+            "urllib.request.OpenerDirector.open", side_effect=TimeoutError()
         ):
             self.assertIsNone(po.run_via_api("p", "m", 10.0))
 
@@ -356,7 +376,7 @@ class RunOptimizerTest(unittest.TestCase):
     def test_api_timeout_skips_cli_fallback(self):
         with (
             mock.patch(
-                "prompt_optimizer.urllib.request.urlopen", side_effect=TimeoutError()
+                "urllib.request.OpenerDirector.open", side_effect=TimeoutError()
             ),
             mock.patch("prompt_optimizer.shutil.which", return_value="/usr/bin/ollama"),
             mock.patch("prompt_optimizer._run_argv", return_value="cli out") as ra,
@@ -1597,13 +1617,13 @@ class RemoteOllamaRefusedTest(unittest.TestCase):
 
     def test_remote_atlas_ollama_url_is_not_posted_to(self):
         os.environ["ATLAS_OLLAMA_URL"] = "http://203.0.113.9:11434"
-        with mock.patch("prompt_optimizer.urllib.request.urlopen") as urlopen:
+        with mock.patch("urllib.request.OpenerDirector.open") as urlopen:
             self.assertIsNone(po.run_via_api("secret prompt", "m", 10.0))
         urlopen.assert_not_called()
 
     def test_remote_ollama_host_is_not_posted_to(self):
         os.environ["OLLAMA_HOST"] = "ollama.example.com:11434"
-        with mock.patch("prompt_optimizer.urllib.request.urlopen") as urlopen:
+        with mock.patch("urllib.request.OpenerDirector.open") as urlopen:
             self.assertIsNone(po.run_via_api("secret prompt", "m", 10.0))
         urlopen.assert_not_called()
 
@@ -1611,7 +1631,7 @@ class RemoteOllamaRefusedTest(unittest.TestCase):
         for url in ("http://127.0.0.1:1", "localhost:11434", "http://[::1]:11434"):
             os.environ["ATLAS_OLLAMA_URL"] = url
             with self.subTest(url=url), mock.patch(
-                "prompt_optimizer.urllib.request.urlopen", return_value=self._urlopen_ok()
+                "urllib.request.OpenerDirector.open", return_value=self._urlopen_ok()
             ) as urlopen:
                 self.assertEqual(po.run_via_api("p", "m", 10.0), "out")
                 urlopen.assert_called_once()
@@ -1620,7 +1640,7 @@ class RemoteOllamaRefusedTest(unittest.TestCase):
         os.environ["ATLAS_OLLAMA_URL"] = "http://203.0.113.9:11434"
         os.environ["ATLAS_DECISION_ALLOW_REMOTE"] = "1"
         with mock.patch(
-            "prompt_optimizer.urllib.request.urlopen", return_value=self._urlopen_ok()
+            "urllib.request.OpenerDirector.open", return_value=self._urlopen_ok()
         ) as urlopen:
             self.assertEqual(po.run_via_api("p", "m", 10.0), "out")
             urlopen.assert_called_once()
@@ -1628,7 +1648,7 @@ class RemoteOllamaRefusedTest(unittest.TestCase):
     def test_refusal_is_reported_on_stderr(self):
         os.environ["ATLAS_OLLAMA_URL"] = "http://203.0.113.9:11434"
         err = io.StringIO()
-        with mock.patch("sys.stderr", err), mock.patch("prompt_optimizer.urllib.request.urlopen"):
+        with mock.patch("sys.stderr", err), mock.patch("urllib.request.OpenerDirector.open"):
             po.run_via_api("p", "m", 10.0)
         self.assertIn("non-loopback", err.getvalue())
 

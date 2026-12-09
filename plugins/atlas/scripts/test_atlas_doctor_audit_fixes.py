@@ -13,6 +13,7 @@ import unittest
 from unittest import mock
 
 import atlas_doctor  # noqa: E402
+import doctor_measure  # noqa: E402
 
 
 class HookSkipsWarnOnlyChecks(unittest.TestCase):
@@ -174,12 +175,12 @@ class RemeasureRunsMinerOnce(unittest.TestCase):
             return {"evidence_json": json.dumps({"miner": "m"}), "fingerprint": f"m:{key}"}
 
         with mock.patch.dict(atlas_doctor.MINERS, {"m": miner}):
-            atlas_doctor._MINER_RUNS = {}
+            doctor_measure._MINER_RUNS = {}
             try:
                 for key in ("a", "b", "c"):
                     atlas_doctor._measure(None, finding(key), root="/x")
             finally:
-                atlas_doctor._MINER_RUNS = None
+                doctor_measure._MINER_RUNS = None
         self.assertEqual(len(calls), 1)
 
 

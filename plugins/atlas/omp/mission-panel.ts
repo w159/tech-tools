@@ -116,7 +116,7 @@ const channelScope = (c?: string | null) => (c ? c.replace(/\/[^/]*$/, "") : "")
 const channelLead = (c?: string | null) => (c?.includes("/") ? c.slice(c.lastIndexOf("/") + 1) : "");
 
 /** A worker's state: the source's own when it has one (`queued` for a dispatched member the registry does not list yet), else
- * running: the registry lists it, with a tool in flight or thinking between calls (twin: mod/view/band/band.tsx workerState; the one rule is mod/data/live.ts workerWord). */
+ * running: the registry lists it, with a tool in flight or thinking between calls (twin: workerState in mod/view/band/band.tsx; the one rule is mod/data/live.ts workerWord). */
 const stateOf = (w: PanelWorker): WorkerState => w.state ?? (w.tool && w.tool.active ? "running" : "thinking");
 
 const missionWorker = (w: PanelWorker): MissionWorker => ({

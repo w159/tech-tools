@@ -52,6 +52,49 @@ class WorkerRun(TmpCase):
         time.sleep(0.3)
         self.assertFalse(_alive(int(open(pidfile).read())), "grandchild must die with the group")
 
+    def test_budget_warns_waits_out_grace_then_salvages_the_worker_diff(self):
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        for k, v in (("user.name", "t"), ("user.email", "t@t")):
+            subprocess.run(["git", "-C", self.root, "config", k, v], check=True)
+        tracked = os.path.join(self.root, "a.txt")
+        with open(tracked, "w") as f:
+            f.write("old\n")
+        subprocess.run(["git", "-C", self.root, "add", "a.txt"], check=True)
+        subprocess.run(["git", "-C", self.root, "commit", "-qm", "base"], check=True)
+        real = threading.Timer
+        delays = []
+
+        def timer(interval, fn):
+            delays.append(interval)
+            return real(0.3, fn)
+
+        for p in (
+            mock.patch.object(mux, "_worker_budget_min", return_value=1),
+            mock.patch.object(mux, "_worker_grace_s", return_value=2),
+            mock.patch.object(mux.threading, "Timer", timer),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+        t0 = time.time()
+        # the worker edits a tracked file and an untracked one, then outlives budget + grace
+        rc, _, _ = self.run_worker("echo new > a.txt; echo x > b.txt; sleep 8", cwd=self.root)
+        self.assertEqual(rc, 124)
+        self.assertEqual(delays, [60, 2])  # budget timer, then the grace timer
+        self.assertLess(time.time() - t0, 6)
+        texts = [n["text"] for n in self.notes()]
+        self.assertTrue(any("2s grace" in t for t in texts), texts)
+        patch = os.path.join(self.root, ".atlas", ".run", "salvage", "r1-W9.patch")
+        body = open(patch).read()
+        self.assertIn("+new", body)
+        self.assertIn("# untracked: b.txt", body)
+        self.assertIn(f"salvage patch: {patch}", texts[-1])
+
+    def test_budget_without_grace_keeps_the_immediate_kill(self):
+        self._fast_budget()
+        with mock.patch.object(mux, "_worker_grace_s", return_value=0):
+            rc, _, _ = self.run_worker("sleep 8")
+        self.assertEqual(rc, 124)
+
     def test_a064_signal_handlers_installed_before_popen_and_own_session(self):
         seen = {}
 

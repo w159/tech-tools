@@ -39,6 +39,8 @@ export function resetCore(): void {
 	S.gatesDirty = false;
 	S.gatesUrgent = false;
 	S.verdictSig = '';
+	S.bgTasks = [];
+	S.gateOpen = null;
 	S.gatesRunAt = -Infinity;
 	coreSeen = null;
 	coreFinished = {};

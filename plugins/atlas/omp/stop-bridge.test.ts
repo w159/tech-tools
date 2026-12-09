@@ -560,7 +560,8 @@ test("real completion_gate.py blocks an orchestrating run with no ROADMAP, throu
 		const ctx: Ctx = { cwd: repo, agent: { kind: "main" }, sessionManager: { getSessionId: () => sid, getSessionFile: () => "" } };
 		const result = (await handlers.session_stop[0]({ session_id: sid, session_file: "", stop_hook_active: false }, ctx)) as { decision?: string; reason?: string } | undefined;
 		expect(result?.decision).toBe("block");
-		expect(result?.reason).toContain("ROADMAP");
+		// A missing ROADMAP is advisory (G4), so the block carries the shipped-code letters; (f) names CHANGELOG, not ROADMAP.
+		expect(result?.reason).toContain("(f)");
 
 		// Same project with the ROADMAP gap closed: the shipped-code run still owes evidence/findings/plan, but (d) is gone.
 		writeFileSync(join(repo, "docs", "ROADMAP.md"), "# Roadmap\n- next\n");

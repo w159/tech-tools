@@ -56,22 +56,17 @@ plugins/atlas/scripts/test_atlas_dash_term.py
 plugins/atlas/scripts/test_atlas_dashboard.py
 plugins/atlas/scripts/test_atlas_dashboard_live.py
 plugins/atlas/scripts/test_atlas_dashboard_more.py
-plugins/atlas/scripts/test_atlas_done_claim_positives.py
 plugins/atlas/scripts/test_atlas_doctor.py
 plugins/atlas/scripts/test_atlas_doctor_hardening.py
 plugins/atlas/scripts/test_atlas_doctor_layout.py
 plugins/atlas/scripts/test_atlas_git.py
 plugins/atlas/scripts/test_atlas_irc_speculate.py
-plugins/atlas/scripts/test_atlas_isolation_bench.py
 plugins/atlas/scripts/test_atlas_mod_gate.py
 plugins/atlas/scripts/test_atlas_mutate.py
 plugins/atlas/scripts/test_atlas_mux.py
 plugins/atlas/scripts/test_atlas_mux_more.py
-plugins/atlas/scripts/test_atlas_parity_rig_more.py
 plugins/atlas/scripts/test_atlas_provider.py
 plugins/atlas/scripts/test_atlas_rig.py
-plugins/atlas/scripts/test_atlas_scorecard.py
-plugins/atlas/scripts/test_atlas_scorecard_core.py
 plugins/atlas/scripts/test_atlas_security.py
 plugins/atlas/scripts/test_atlas_selffix_more.py
 plugins/atlas/scripts/test_atlas_skillgraph.py
@@ -79,7 +74,6 @@ plugins/atlas/scripts/test_atlas_statusline.py
 plugins/atlas/scripts/test_atlas_team.py
 plugins/atlas/scripts/test_atlas_todo.py
 plugins/atlas/scripts/test_atlas_todo_more.py
-plugins/atlas/scripts/test_atlas_verifier_eval.py
 plugins/atlas/scripts/test_atlas_warm_lead.py
 plugins/atlas/scripts/test_atlas_warm_lead_inproc.py
 plugins/atlas/scripts/test_atlas_warm_lead_stop.py
@@ -87,8 +81,16 @@ plugins/atlas/scripts/test_bench_hooks.py
 plugins/atlas/scripts/test_cli_help.py
 plugins/atlas/scripts/test_omp_runstate.py
 plugins/atlas/scripts/test_omp_transcript.py
-plugins/atlas/scripts/test_probe_dashboard.py
 plugins/atlas/scripts/test_skill_smoke.py
+
+# ---- Python: tools/atlas-lab ----
+tools/atlas-lab/scripts/test_atlas_done_claim_positives.py
+tools/atlas-lab/scripts/test_atlas_isolation_bench.py
+tools/atlas-lab/scripts/test_atlas_parity_rig_more.py
+tools/atlas-lab/scripts/test_atlas_scorecard.py
+tools/atlas-lab/scripts/test_atlas_scorecard_core.py
+tools/atlas-lab/scripts/test_atlas_verifier_eval.py
+tools/atlas-lab/scripts/test_probe_dashboard.py
 
 # ---- bun: plugins/atlas/omp ----
 plugins/atlas/omp/channels.test.ts

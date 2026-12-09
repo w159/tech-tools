@@ -56,38 +56,13 @@ Stage N completes -> independent verifier runs Stage N's failable check in a fre
 
 This is the Verify step (`SKILL.md` step 3) applied per stage, not only at end-of-session. A `rejected` stage is a hard stop for everything downstream of it: do not run a dependent against an unverified or rejected predecessor, even to "save a round trip." Three failed verify cycles on the same stage -> mark `needs-human`, defer it, and proceed only with stages that do not depend on it.
 
-### findings.json format (write this file, every run)
+### findings.json format
 
-```json
-{
-  "stages": [
-    {
-      "id": "S1",
-      "name": "map the auth flow",
-      "implementer": "atlas:explorer",
-      "verifier": "atlas:verifier",
-      "status": "verified",
-      "evidence": ".atlas/evidence/2026-07-11_auth-flow-map.md",
-      "verifier_verdict": "confirmed",
-      "failable_check": "a named entry point exists and is reachable"
-    },
-    {
-      "id": "S2",
-      "name": "fix token validation",
-      "implementer": "atlas:implementer",
-      "verifier": null,
-      "status": "pending",
-      "evidence": null,
-      "verifier_verdict": null,
-      "failable_check": "the same curl now returns 200"
-    }
-  ]
-}
-```
+One schema only: one object per finding, written by `scripts/atlas_finding.py`, documented in `scaffolding.md` ("findings.json schema"). Use the stage id as `--id` (S1, S2). Do not hand-write a `{"stages": [...]}` file.
 
 **Rules:**
 - Every stage that shipped code (implementer dispatch) has a paired `verifier` dispatch and a `status` of `verified` or `rejected` before its dependents start.
-- A stage with `"verifier": null` and `"status": "pending"` blocks its dependents, with no exceptions.
+- A stage with no `verified` entry (status `open` or absent) blocks its dependents, with no exceptions.
 - The completion gate's condition (g) (verifier coverage) reads `unpaired_implementer_dispatches` from the DB; `findings.json` is the human-readable mirror that lets you track coverage during the run, not just at the end.
 - Update `findings.json` after every verify step, not at the end of the session.
 

@@ -31,10 +31,11 @@ The script prints one PASS/FAIL line per check and exits 0 (healthy) or 1
 
 1. Report each FAIL line to the user verbatim with a one-sentence explanation.
 2. If the user passed `--fix`, the script already attempted repair and re-ran
-   the checks (its second block of output is the VERIFY pass). Otherwise ask
-   whether to run it again with `--fix`.
+   the checks (its second block of output is the VERIFY pass). Otherwise show
+   what `--fix` would do and run it only after the user says yes.
 3. `--fix` repoints the marketplace source and clone remote to the canonical
-   repo, resets the clone, re-registers the marketplace's current version in
+   repo, resets the clone to origin (skipped, with the manual command shown,
+   when the clone has uncommitted changes or unpushed commits), re-registers the marketplace's current version in
    installed_plugins.json (staging the cache copy if needed), and clears any
    .orphaned_at markers.
 4. After a successful fix, tell the user to run `/reload-plugins` (or restart

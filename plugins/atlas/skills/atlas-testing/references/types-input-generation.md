@@ -11,7 +11,7 @@
 - Model-based / stateful testing (TYPE ID: `model-based`)
 - PR vs nightly strategy
 - Interpreting results and thresholds
-- Regulated-data priority (Henssler Financial)
+- Regulated-data priority (an advisory firm)
 - Sources
 
 ## Definition
@@ -123,7 +123,7 @@ Write the model trivially on purpose: a dict/list-based mirror of your invariant
 - Pairwise: report generated-combination count and any skipped-by-constraint pairs so the claimed matrix is auditable.
 - Differential: a disagreement rate above ~0 needs investigation before cutover; log both outputs, not just the diff.
 
-## Regulated-data priority (Henssler Financial)
+## Regulated-data priority (an advisory firm)
 
 - Highest-value targets: fee/billing calculations and rounding (differential vs a reference `decimal` implementation), authorization and client-data access rules (model-based state machines + RLS), document/report generation (metamorphic: content-only changes must not alter computed totals).
 - Generators must synthesize client-like data, never sample it: build fake household/account fixtures from schema shapes. Any captured real traffic used as fuzz seeds is client PII under Reg S-P/GLBA - sanitize before it lands in the repo, and document the sanitization as a Safeguards control.

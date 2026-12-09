@@ -1033,6 +1033,73 @@ class AtlasDoctorTest(_SandboxTest):
         self.assertTrue(self.by_check(results)["clone-remote"]["ok"])
         self.assertTrue(any("reset marketplace clone" in a for a in actions))
 
+    def _real_clone_with_origin(self):
+        """Real git clone of a local bare origin; returns the clone path."""
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
+        origin, clone = os.path.join(base, "origin.git"), os.path.join(base, "clone")
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+        def run(*args, cwd=base):
+            subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True)
+
+        run("init", "--bare", "-b", "main", origin)
+        run("clone", origin, clone)
+        with open(os.path.join(clone, "f.txt"), "w") as f:
+            f.write("one\n")
+        run("add", "f.txt", cwd=clone)
+        run("commit", "-m", "one", cwd=clone)
+        run("push", "origin", "HEAD:main", cwd=clone)
+        run("fetch", "origin", cwd=clone)
+        run("remote", "set-head", "origin", "main", cwd=clone)
+        self._git_env, self._run_git = env, run
+        return clone
+
+    def _fix_clone(self, clone):
+        real_git = atlas_doctor._git
+
+        def fake_git(args, cwd):
+            # no network: set-url would point at github, fetch would hit it
+            if args[:2] == ["remote", "set-url"] or args[:1] == ["fetch"]:
+                return subprocess.CompletedProcess(["git"] + args, 0, "", "")
+            return real_git(args, cwd)
+
+        ctx = {**self._ctx(), "clone": clone}
+        with mock.patch.object(atlas_doctor, "_git", side_effect=fake_git):
+            return atlas_doctor.apply_fixes(ctx, "atlas")
+
+    def _head(self, clone):
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=clone, capture_output=True, text=True
+        ).stdout.strip()
+
+    def test_apply_fixes_does_not_reset_clone_with_unpushed_commits(self):
+        clone = self._real_clone_with_origin()
+        with open(os.path.join(clone, "f.txt"), "a") as f:
+            f.write("local\n")
+        self._run_git("commit", "-am", "local work", cwd=clone)
+        head = self._head(clone)
+        actions = self._fix_clone(clone)
+        self.assertEqual(self._head(clone), head)
+        self.assertTrue(any("skipped reset" in a for a in actions), actions)
+        self.assertFalse(any(a.startswith("reset marketplace clone") for a in actions))
+
+    def test_apply_fixes_does_not_reset_dirty_clone(self):
+        clone = self._real_clone_with_origin()
+        path = os.path.join(clone, "f.txt")
+        with open(path, "a") as f:
+            f.write("uncommitted\n")
+        actions = self._fix_clone(clone)
+        with open(path) as f:
+            self.assertIn("uncommitted", f.read())
+        self.assertTrue(any("skipped reset" in a for a in actions), actions)
+
+    def test_apply_fixes_resets_clean_clone_to_origin(self):
+        clone = self._real_clone_with_origin()
+        actions = self._fix_clone(clone)
+        self.assertTrue(any(a.startswith("reset marketplace clone") for a in actions), actions)
+
     def test_apply_fixes_quarantine_failure_recorded(self):
         # lines 529-530: shutil.move fails on a vanished stale path
         ip = self.install_101

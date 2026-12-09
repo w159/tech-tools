@@ -825,7 +825,7 @@ class GateWiringTest(GateOrchestrationTest):
         self._shared_setup(PASSING)
         before = self._run("")  # no transcript: nothing to re-run, paperwork letters block
         self.assertIn("(a)", before.stdout)
-        self.assertIn("Shortcut: the gate re-runs", before.stdout)
+        self.assertIn("the gate re-runs it", before.stdout)
         r = self._run(self._transcript())
         for letter in ("(a)", "(b)", "(g)", "(k)", "(m)"):
             self.assertNotIn(f"\\n  {letter}", r.stdout, r.stdout)
@@ -897,7 +897,7 @@ class GateWiringTest(GateOrchestrationTest):
         second = _run_gate(payload, env)
         self.assertLess(time.time() - t0, 4.5, "the timed-out command must not be re-run")
         self.assertNotIn("Fix the failure", second.stdout)
-        self.assertNotIn("Shortcut", second.stdout)
+        self.assertNotIn("letters a, b, g, k, m and o are open", second.stdout)
 
     def _crew_summary(self, ok, check_exit, sealed=True):
         run = os.path.join(self.tmp, ".atlas", ".run", "crew", "r1")
@@ -927,7 +927,7 @@ class GateWiringTest(GateOrchestrationTest):
         r = self._run_reply(self.BLOCKED)
         for letter in ("(a)", "(b)", "(g)", "(k)", "(m)", "(o)"):
             self.assertNotIn(f"\\n  {letter}", r.stdout, r.stdout)
-        self.assertNotIn("Shortcut", r.stdout)
+        self.assertNotIn("letters a, b, g, k, m and o are open", r.stdout)
 
     def test_blocked_report_with_forged_crew_summary_still_owes_paperwork(self):
         self._shared_setup(PASSING)
@@ -970,7 +970,7 @@ class GateWiringTest(GateOrchestrationTest):
         self._shared_setup(PASSING)
         r = self._run_reply(self.BLOCKED)
         self.assertIn("\\n  (a)", r.stdout)
-        self.assertIn("Shortcut", r.stdout)
+        self.assertIn("letters a, b, g, k, m and o are open", r.stdout)
 
     def test_red_crew_check_without_blocked_report_still_blocks(self):
         self._shared_setup(PASSING)
@@ -1004,7 +1004,7 @@ class GateWiringTest(GateOrchestrationTest):
             Path(self.tmp, rel).write_text("# x\n\n- entry\n", encoding="utf-8")
         r = self._run("")
         reason = json.loads(r.stdout.strip().splitlines()[-1])["reason"]
-        self.assertTrue(reason.startswith("[atlas] Run the project's tests once"), reason[:120])
+        self.assertTrue(reason.startswith("[atlas] Definition-of-done letters a, b"), reason[:120])
         # the letters one test run clears are one-liners, not the dispatch-a-specialist clauses
         for line in ("(a) still open", "(b) still open", "(k) still open", "(m) still open"):
             self.assertIn(line, reason)

@@ -3,11 +3,14 @@
 // rollup across projects, ledger, nudges, lessons and score trends.
 // No innerHTML; all data via h() text children.
 import { h, replace } from '../dom.js';
+import { normStatus, fmtWhen, whenNode, projName, notify as notifyIn } from '../page-util.js';
 import { keepView } from '../keep-view.js';
 import { activeLabel, focusByLabel } from '../focus.js';
 import {
   Badge, Card, Table, EmptyState, StatusDot, Timeline, LineChart, Drawer, openDrawer,
 } from '../components.js';
+
+const notify = (msg, kind) => notifyIn(S, msg, kind);
 
 const STAGES = ['observe', 'mine', 'propose', 'apply', 'remeasure'];
 const STATUS_ACTIONS = [
@@ -32,31 +35,6 @@ const SEVERITY_TONE = {
 const TREND_TONE = { improved: 'ok', regressed: 'fail', flat: 'info', no_change: 'info', pending: 'info' };
 const TREND_GLYPH = { improved: '▲ better', regressed: '▼ worse', flat: '■ unchanged', no_change: '■ unchanged', pending: '… pending' };
 
-function normStatus(s) {
-  return s === 'ok' || s === 'warn' || s === 'fail' ? s : 'info';
-}
-
-function fmtWhen(iso) {
-  if (!iso) return '—';
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return String(iso);
-  const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (sec < 60) return `${sec}s ago`;
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
-  return `${Math.floor(sec / 86400)}d ago`;
-}
-
-function whenNode(iso) {
-  return h('time', { datetime: iso || '', title: iso || '' }, fmtWhen(iso));
-}
-
-function projName(root) {
-  if (!root) return '—';
-  const parts = String(root).split('/').filter(Boolean);
-  return parts.length ? parts[parts.length - 1] : String(root);
-}
-
 function text(v) {
   if (v === undefined || v === null || v === '') return '—';
   return typeof v === 'object' ? JSON.stringify(v) : String(v);
@@ -79,10 +57,6 @@ let S = null;
 
 function freshState(ctx) {
   return { ctx, mount: null, data: null, error: null, busy: new Set(), destroyed: false, inFlight: false, filter: 'all', all: false };
-}
-
-function notify(msg, kind) {
-  if (S && S.ctx && typeof S.ctx.toast === 'function') S.ctx.toast(msg, { kind });
 }
 
 async function fetchImprove() {

@@ -395,6 +395,34 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class SaveIsAtomic(unittest.TestCase):
+    def test_failed_replace_keeps_old_file_and_leaves_no_temp(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = os.path.join(tmp, "settings.json")
+        with open(path, "w") as f:
+            f.write('{"old": true}')
+        os.chmod(path, 0o640)
+        with mock.patch.object(sl.os, "replace", side_effect=OSError("boom")):
+            with self.assertRaises(OSError):
+                sl._save(path, {"new": True})
+        with open(path) as f:
+            self.assertEqual(f.read(), '{"old": true}')
+        self.assertEqual(os.listdir(tmp), ["settings.json"])
+
+    def test_save_preserves_existing_mode(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = os.path.join(tmp, "settings.json")
+        with open(path, "w") as f:
+            f.write("{}")
+        os.chmod(path, 0o640)
+        sl._save(path, {"a": 1})
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+        self.assertEqual(sl._load(path), {"a": 1})
+        self.assertEqual(os.listdir(tmp), ["settings.json"])
+
+
 class LauncherTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()

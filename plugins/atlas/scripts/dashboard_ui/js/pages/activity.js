@@ -3,11 +3,14 @@
 // Consumes only the documented component API (see dashboard-contract.md).
 // No innerHTML: every datum reaches the DOM through h() text children.
 import { h, replace } from '../dom.js';
+import { normStatus, fmtWhen, whenNode, projName, prefsOf as prefsIn } from '../page-util.js';
 import { keepView, readableTranscript } from '../keep-view.js';
 import {
   Badge, Card, Table, EmptyState, StatusDot, Drawer,
   openDrawer, closeDrawer, openModal, closeModal, confirm, Modal, toast as toastFn,
 } from '../components.js';
+
+const prefsOf = () => prefsIn(S);
 
 const LIVE_MS = 8000;
 const SEARCH_DEBOUNCE_MS = 400;
@@ -17,31 +20,6 @@ const GROUPS = [
   { id: 'agent', label: 'Agent' },
 ];
 const SEVERITY_RANK = { info: 0, ok: 0, warn: 1, fail: 2 };
-
-function normStatus(s) {
-  return s === 'ok' || s === 'warn' || s === 'fail' ? s : 'info';
-}
-
-function fmtWhen(iso) {
-  if (!iso) return '—';
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return String(iso);
-  const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (sec < 60) return `${sec}s ago`;
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
-  return `${Math.floor(sec / 86400)}d ago`;
-}
-
-function whenNode(iso) {
-  return h('time', { datetime: iso || '', title: iso || '' }, fmtWhen(iso));
-}
-
-function projName(root) {
-  if (!root) return '—';
-  const parts = String(root).split('/').filter(Boolean);
-  return parts.length ? parts[parts.length - 1] : String(root);
-}
 
 function describeError(err) {
   if (!err) return { title: 'Request failed', body: '' };
@@ -102,10 +80,6 @@ function newestTs(data) {
   let best = '';
   for (const it of allItems(data)) if (it.ts && it.ts > best) best = it.ts;
   return best;
-}
-
-function prefsOf() {
-  return (S.ctx.prefs && typeof S.ctx.prefs === 'object') ? S.ctx.prefs : {};
 }
 
 function visibleGroups(data) {

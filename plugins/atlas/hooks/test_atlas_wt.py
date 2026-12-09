@@ -160,7 +160,7 @@ class WtTests(unittest.TestCase):
         self.assertEqual([x["branch"] for x in rows], ["worker/erin"])
         msg = completion_gate._unmerged_reason_part(rows)
         self.assertIn("worker/erin", msg)
-        self.assertIn("merge <agent>", msg)
+        self.assertIn("merge erin", msg)
         os.environ["ATLAS_WT_GATE"] = "off"
         try:
             self.assertEqual(completion_gate._unmerged_worker_branches(r), [])

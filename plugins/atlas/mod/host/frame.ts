@@ -10,6 +10,7 @@ import { gateCounts } from '../design/vocab';
 import { allSettled, ARM_MS, beatDue, beatStale, FRAME_MS, type GaugeMoves, gaugeTargets, newKindHold, readRun, restSecsOf, resumeOk, retargetAll, runKey, runLive, stepRun } from '../view/band/band-motion';
 import { hudAgents, isAlive, namedAgents } from '../view/hud/hud';
 import { activeCount, liveWorkers, queuedMembers, workerStates } from '../data/live';
+import { leadWaitNote } from '../data/background';
 import type { GateGroup } from '../view/panel/pane/sidebar';
 import { leadChannelName } from '../data/root';
 import { ownTodos, planBasis } from '../data/todos';
@@ -116,9 +117,12 @@ async function observeBlocked($: EngineInterface): Promise<void> {
 	}
 }
 
+/** What the lead still waits on at `now` (a background task, else an open Stop gate); '' when nothing. */
+export const leadWait = (now: number): string => leadWaitNote(S.bgTasks, S.gateOpen, now);
+
 /** Atlas is working right now: the host turn is running, a worker is live, the lead is mid-turn on its own work, or a plan row runs. The one rule the tick and the band share. */
-export function isWorkingNow(snap: LiveSnapshot, host: boolean, hostIdle = false): boolean {
-	if (host) return true;
+export function isWorkingNow(snap: LiveSnapshot, host: boolean, hostIdle = false, waiting = false): boolean {
+	if (host || waiting) return true; // `waiting`: a lead background task or an open Stop gate (leadWait) holds the run open, whatever the host says
 	const live = liveWorkers(snap, snap.now);
 	// Wave 34: the band reads `working` exactly when this is true (a squad agent the host lists running counts: the band draws its spinner, so the loop must keep turning it); a queued dispatch never does.
 	if (hostIdle) return activeCount(live) > 0 || snap.squad.some((a) => a.name !== 'lead' && a.state === 'running'); // the host says its turn is over: a stale lead tool or plan row no longer holds the run open, only a worker still running does
@@ -138,7 +142,7 @@ export function runBandModel(i: { snapshot: LiveSnapshot; live: BandModel['live'
 		...(i.health ? { health: i.health } : {}),
 		...(i.agentsAlive ? { agentsRunning: true } : {}),
 		...(turnOn && !runOn ? { hostOnly: true } : {}),
-		working: (turnOn && runOn) || (i.isWorking !== false && !S.stopSeen && S.runClock.startMs !== null),
+		working: (turnOn && runOn) || (i.isWorking !== false && !S.stopSeen && S.runClock.startMs !== null) || leadWait(i.clockNow) !== '', // a lead wait reads working even after the host's turn and Stop ended
 		...(work !== undefined ? { workSecs: work } : {}), ...(ran !== undefined ? { ranSecs: ran } : {}), ...(rest !== undefined ? { restSecs: rest } : {}),
 		ui: i.look.ui, rich: i.look.rich, lastPhase: S.lastRailPhase, leadName: i.snapshot.sessionId ? leadChannelName(i.snapshot.sessionId, '', '')[0] : undefined,
 		...(S.blockedAllow === false ? { blockedConfirmed: false } : {}), ...(S.heldKind ? { heldKind: S.heldKind } : {}),
@@ -159,7 +163,7 @@ async function frameBeat($: EngineInterface): Promise<void> {
 	S.lastBeatMs = now;
 	const snap = await read($, snapshotState);
 	if (!snap) return;
-	const working = isWorkingNow(snap as LiveSnapshot, S.hostWorking, S.hostKnown && !S.hostWorking);
+	const working = isWorkingNow(snap as LiveSnapshot, S.hostWorking, S.hostKnown && !S.hostWorking, leadWait(now) !== '');
 	const before = S.runClock;
 	if (S.armedAt !== null && now - S.armedAt > ARM_MS) S.armedAt = null; // a prompt that started no work arms nothing
 	S.runClock = stepRun(S.runClock, working, now, { hostIdle: S.hostKnown && !S.hostWorking, promptMs: S.armedAt, resumed: resumedNow(now) }); // the host's own turn end ends the run on this beat; the grace stays for fixtures without the flag
@@ -199,7 +203,7 @@ let verdictBusy = false;
 export function framesWanted(snap: LiveSnapshot | null, now: number): boolean {
 	if (S.runClock.startMs !== null || S.armedAt !== null || S.shownKind === 'working') return true;
 	if (restSecsOf(S.runClock, now) !== undefined && !S.idleFlipped) return true;
-	return snap !== null && isWorkingNow(snap, S.hostWorking, S.hostKnown && !S.hostWorking);
+	return snap !== null && isWorkingNow(snap, S.hostWorking, S.hostKnown && !S.hostWorking, leadWait(now) !== '');
 }
 
 /** (Re)start the frame loop. `$.clock.every` ends when the host refuses a period, so the slow tick and the poll call this when the beat went stale. */
