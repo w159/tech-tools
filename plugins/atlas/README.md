@@ -211,6 +211,13 @@ working tree, with no model call (`scripts/atlas_quality.py`):
 Store: `.atlas/memory/quality.json`. Off: `ATLAS_QUALITY=off`. Design:
 `docs/architecture/quality-loop.md`.
 
+### TEAM debug trace
+
+The mod has no env-knob table; knobs are documented inline. `ATLAS_TEAM_DEBUG=1` turns on
+a trace of every step that fills the sidebar status tab's TEAM section (arm, sleep, mux
+poll, agent list, squad, pane render). It rewrites the last 500 lines to
+`.atlas/.run/team-debug.jsonl`, skipping an event whose fields did not change. Unset by default.
+
 ### Global Claude settings check (17.48.0)
 
 Atlas expects some tools to be denied and some features to be off in your

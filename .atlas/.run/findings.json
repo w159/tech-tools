@@ -17414,16 +17414,16 @@
     "stamped_by": "lead"
   },
   {
-    "id": "gate-rerun-befcea-1796803001",
+    "id": "gate-rerun-befcea-1796806477",
     "surface": "test",
     "category": "verification",
     "severity": "info",
-    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -3`: exit 0",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas/hooks && python3 -m unittest test_gate_friction_2026_12_09 test_prompt_optimizer test_atlas_contract 2>&1 | tail -3`: exit 0",
     "evidence": [
-      ".atlas/evidence/2026-12-09_075641_gate-rerun_befcea.txt"
+      ".atlas/evidence/2026-12-09_085437_gate-rerun_befcea.txt"
     ],
     "status": "verified",
-    "verified_at": "2026-12-09T07:56:41+00:00",
+    "verified_at": "2026-12-09T08:54:37+00:00",
     "verified_by": "completion-gate",
     "session": "befcea36-28fa-47c2-b94a-1dc2bd3d3b52"
   },
@@ -17442,6 +17442,42 @@
     "blast_radius": "module",
     "status": "verified",
     "verified_at": "2026-12-09T08:30:01+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "team-debug-trace",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "ATLAS_TEAM_DEBUG trace: tsc adds 12 new errors (atom key teamTrace not in types/index.d.ts)",
+    "evidence": [
+      "plugins/atlas/mod/host/team-trace.ts:10; plugins/atlas/types/index.d.ts:193 key union lacks teamTrace"
+    ],
+    "doc_refs": [],
+    "reproduction": "merged both worktrees into /tmp/vf6f40, cd plugins/atlas && bunx tsc -p mod --noEmit (main tree baseline 3 errors; merged shows 12 extra in team-trace.ts); bun test mod 4018 pass 0 fail; atlas_mod_gate PASS",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-09T08:46:21+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-6f40"
+  },
+  {
+    "id": "TEAM-DEBUG-TRACE-2026-12-09",
+    "surface": "mod",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "ATLAS_TEAM_DEBUG trace of the TEAM data path (atlas 17.52.2)",
+    "evidence": [
+      "bun test mod 4018 pass 0 fail; tsc 3 pre-existing only; test_atlas_contract 143 OK; atlas_mod_gate --live PASS; fallow audit pass (0 introduced); gate.sh commit rc=0; real-host Pane probe with ATLAS_TEAM_DEBUG=1 writes team-debug.jsonl and still draws TEAM 1 running"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T09:03:50+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
   }

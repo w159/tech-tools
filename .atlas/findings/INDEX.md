@@ -64,6 +64,8 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-09 | team-debug-trace | rejected | ATLAS_TEAM_DEBUG trace: tsc adds 12 new errors (atom key teamTrace not in types/index.d.ts) | [2026-12-09_team-debug-trace.md](2026-12-09_team-debug-trace.md) |
+| 2026-12-09 | TEAM-DEBUG-TRACE-2026-12-09 | verified | ATLAS_TEAM_DEBUG trace of the TEAM data path (atlas 17.52.2) | [2026-12-09_team-debug-trace-2026-12-09.md](2026-12-09_team-debug-trace-2026-12-09.md) |
 | 2026-12-09 | PLAN-COPIES-2026-12-09 | verified | Status tab PLAN filled with per-phase copies of the prompt; plan_upfront removed, gate (o) asks for re-tags | [2026-12-09_plan-copies-2026-12-09.md](2026-12-09_plan-copies-2026-12-09.md) |
 | 2026-12-09 | GATE-LOOP-2026-12-09 | verified | Gate block loops: idle repeat ends the chain; redirected test runs count for the re-run shortcut | [2026-12-09_gate-loop-2026-12-09.md](2026-12-09_gate-loop-2026-12-09.md) |
 | 2026-12-09 | fallow-chomp-cleanup | verified | Fallow introduced findings cleared (0 in all categories), tests/tsc/frames/gate unchanged | [2026-12-09_fallow-chomp-cleanup.md](2026-12-09_fallow-chomp-cleanup.md) |

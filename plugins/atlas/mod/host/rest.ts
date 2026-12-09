@@ -7,6 +7,7 @@ import { S } from './atoms';
 import { armTick, ensureFrameLoop, framesWanted, isWorkingNow, sleepTick, TICK_MS } from './frame';
 import { onHookNoted } from './hook-log';
 import { coreTick } from './core-tick';
+import { teamTrace } from './team-trace';
 import { GATES_MS, IDLE_AFTER_MS, IDLE_BACKOFF_MS, idleSkip, MUX_MS, muxTick, noteAwake, POLL_MS, pollBusy, quietMs, rebuildTick, runGates } from './poll';
 
 const snapshotState = atom({ plugin: 'atlas', key: 'snapshot' } as const, null);
@@ -40,12 +41,16 @@ function sleep(end = false): void {
 async function pollStep($: EngineInterface, gen: number): Promise<void> {
 	await rebuildTick($).catch(() => undefined);
 	void ensureFrameLoop($).catch(() => undefined); // a second watchdog: the poll is an interval of its own
-	if ((await atRest($).catch(() => false)) && gen === armGen) sleep();
+	if ((await atRest($).catch(() => false)) && gen === armGen) {
+		await teamTrace($, '', 'sleep', { gen });
+		sleep();
+	}
 }
 
 function arm($: EngineInterface, withTick = false): void {
 	if (timers.length > 0) return;
 	const gen = ++armGen;
+	void teamTrace($, '', 'arm', { gen });
 	timers = [
 		$.clock.every(POLL_MS, () => void pollStep($, gen)),
 		$.clock.every(MUX_MS, () => {
