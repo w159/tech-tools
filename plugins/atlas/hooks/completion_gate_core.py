@@ -2453,7 +2453,9 @@ def _quality_ratchet_blocked(data: dict, root: Path, session: str, continuation:
     if not reason or _reply_awaits_user(data):
         return False
     _STOP["ratchet"] = True
-    count, exhausted = _block_loop_state(session, ["t"], continuation)
+    count, exhausted = _block_loop_state(
+        session, ["t"], continuation, idle=_idle_repeat(data, continuation)
+    )
     if exhausted:
         _note_loop_allowed(count, ["t"])
         return False
@@ -2570,7 +2572,11 @@ def _main() -> int:
                 # Same loop cap as an orchestrating run: the continuation is
                 # re-checked, so without it an unfixable (m) never ends.
                 count, loop_exhausted = _block_loop_state(
-                    session, ["m"], continuation, _run_dispatch_count(session)
+                    session,
+                    ["m"],
+                    continuation,
+                    _run_dispatch_count(session),
+                    idle=_idle_repeat(data, continuation),
                 )
                 if loop_exhausted:
                     _note_loop_allowed(count, ["m"])
@@ -2631,7 +2637,9 @@ def _main() -> int:
                 else _unwatched_teams(root, str(data.get("session_id") or ""))
             )
             if unwatched:
-                count, loop_exhausted = _block_loop_state(session, ["w"], continuation)
+                count, loop_exhausted = _block_loop_state(
+                    session, ["w"], continuation, idle=_idle_repeat(data, continuation)
+                )
                 if loop_exhausted:
                     _note_loop_allowed(count, ["w"])
                 else:
@@ -2844,6 +2852,7 @@ def _main() -> int:
             _run_dispatch_count(session),
             concede=True,
             changed=ev.get("changed_count"),
+            idle=_idle_repeat(data, continuation),
         )
         if loop_exhausted:
             _note_loop_allowed(count, failed)
@@ -3121,6 +3130,7 @@ def _block_loop_state(
     progress=None,
     concede: bool = False,
     changed: int | None = None,
+    idle: bool = False,
 ) -> tuple[int, bool]:
     """Count the identical consecutive blocks and say when the cap is reached.
 
@@ -3139,7 +3149,12 @@ def _block_loop_state(
     changed since the previous block the model did real work in between (a
     wave of dispatches), so the count restarts at 1. A repeat with no new
     dispatch is the genuine loop and keeps counting; the native 8-block cap
-    still backstops a model that dispatches on every Stop."""
+    still backstops a model that dispatches on every Stop.
+    `idle` (no tool call since the previous block, `_idle_since_last_block`)
+    on a counted-on continuation ends the chain at once: a text-only reply
+    changes nothing the gate checks, so two more identical blocks were pure
+    waste (2026-12-09: 34 of 79 in-chain gaps). (n) and (r) are fixed by the
+    reply text itself, so a set holding either keeps the normal cap."""
     count = 1
     path = None
     state_dir = None
@@ -3188,6 +3203,8 @@ def _block_loop_state(
             if progress is not None:
                 with open(path + ".prog", "w", encoding="utf-8") as fh:
                     fh.write(str(progress))
+            if idle and continuation and count > 1 and not set(failed) & {"n", "r"}:
+                count = max(count, _block_loop_limit() + 1)
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(f"{sig} {count}")
         except OSError:
@@ -3224,6 +3241,45 @@ def _block_loop_state(
         if conn is not None:
             conn.close()
     return count, True
+
+
+_IDLE_SCAN_BYTES = 2_000_000  # the tail holding the last block; a longer gap is not an idle repeat
+
+
+def _idle_since_last_block(transcript_path: str) -> bool:
+    """True when the main thread made no tool call since the last Stop-hook block in the transcript.
+    False with no block found, on any read error, or for an unreadable path: the normal cap then applies."""
+    try:
+        with open(transcript_path, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - _IDLE_SCAN_BYTES))
+            lines = fh.read().decode("utf-8", errors="replace").splitlines()
+    except (OSError, TypeError, ValueError):
+        return False
+    for line in reversed(lines):
+        if '"tool_use"' not in line and "Stop hook feedback" not in line:
+            continue  # cheap pre-filter; request blobs and other record types are parsed below
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict) or rec.get("isSidechain"):
+            continue
+        content = (rec.get("message") or {}).get("content")
+        if rec.get("type") == "assistant" and isinstance(content, list):
+            if any(isinstance(b, dict) and b.get("type") == "tool_use" for b in content):
+                return False
+        elif rec.get("type") == "user" and isinstance(content, str):
+            if content.startswith("Stop hook feedback"):
+                return True
+    return False
+
+
+def _idle_repeat(data: dict, continuation: bool) -> bool:
+    """A continuation Stop whose reply made no tool call since the block it answers. Main thread only."""
+    if not continuation or _payload_is_sidechain(data):
+        return False
+    return _idle_since_last_block(str(data.get("transcript_path") or ""))
 
 
 def _block_loop_exhausted(session_id: str, failed: list) -> bool:
@@ -4031,16 +4087,13 @@ def _missing_required_phases(
 
 def _phases_reason_part(missing: list, contract: dict | None, session_id: str) -> str:
     prefix = str((contract or {}).get("itemPhasePrefix") or "[<phase>] ")
-    todo_script = SCRIPTS_DIR / "atlas_todo.py"
     return (
         "  (o) Phased todo: this run shipped code, but this session's todo items do "
         f"not cover the required phase(s): {', '.join(missing)}. A phase rides on an item either as its "
         f"`phase` field (omp todo phases) or as a `{prefix}` content prefix (Claude "
-        f"TodoWrite), for example `[{missing[0]}] <step>`. Two ways to fix it: (1) re-tag "
-        "your items with that prefix in TodoWrite, or (2) run "
-        f'python3 "{todo_script}" scaffold --phases {",".join(missing)} '
-        f'--task "<title>" --session {session_id or "<id>"} '
-        "and then retry Stop. Add only the missing phases, and mark an item "
+        f"TodoWrite), for example `[{missing[0]}] <step>`. Re-tag the steps already on "
+        "your todo list with that prefix in TodoWrite and retry Stop; do not add a copy of "
+        "a step per phase. Mark an item "
         "completed only for work this run actually did and checked; never tick a "
         "phase to satisfy this check. (This check blocks once per session.)"
     )

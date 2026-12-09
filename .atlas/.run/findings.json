@@ -17393,5 +17393,56 @@
     "verified_at": "2026-12-09T07:05:55+00:00",
     "verified_by": "atlas:verifier",
     "stamped_by": "verifier-3bab"
+  },
+  {
+    "id": "GATE-LOOP-2026-12-09",
+    "surface": "plugins/atlas/hooks/completion_gate_core.py",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Gate block loops: idle repeat ends the chain; redirected test runs count for the re-run shortcut",
+    "evidence": [
+      "plugins/atlas/hooks/test_gate_friction_2026_12_09.py",
+      "gate suites: 1093 passed; contract: 140 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_gate_friction_2026_12_09.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T07:56:18+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-befcea-1796803001",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -3`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-09_075641_gate-rerun_befcea.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-09T07:56:41+00:00",
+    "verified_by": "completion-gate",
+    "session": "befcea36-28fa-47c2-b94a-1dc2bd3d3b52"
+  },
+  {
+    "id": "PLAN-COPIES-2026-12-09",
+    "surface": "hooks",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Status tab PLAN filled with per-phase copies of the prompt; plan_upfront removed, gate (o) asks for re-tags",
+    "evidence": [
+      "test_gate_friction_2026_12_09 14 OK; test_completion_gate 839 OK; test_prompt_optimizer 170 OK; test_atlas_contract 143 OK; real-host Pane probe shows PLAN rows only from this session's todos"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T08:30:01+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]

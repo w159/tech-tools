@@ -5252,16 +5252,12 @@ class ContractVisibilityTest(unittest.TestCase):
         self.assertIn("verify", out)
         self.assertIn("TodoWrite", out)
         self.assertIn("[<phase>] ", out)
-        # Only the missing required phases: a bare scaffold made all six, and the
-        # 2026-11-10 live run then ticked research/theory/test/validate it never ran.
-        self.assertIn("scaffold --phases implement,verify --task", out)
+        # Re-tag the model's own steps: a scaffolded copy of the prompt per phase
+        # filled PLAN with rows that repeat the prompt (2026-12-09).
+        self.assertNotIn("scaffold", out)
+        self.assertIn("Re-tag the steps already on your todo list", out)
         self.assertIn("never tick a phase to satisfy this check", out)
-        self.assertIn("--session", out)
         self.assertNotIn("CLAUDE_PLUGIN_ROOT", out)
-        m = re.search(r'python3 \\"([^"\\]*atlas_todo\.py)\\" scaffold', out)
-        self.assertIsNotNone(m, out)
-        scaffold = m.group(1) if m else ""
-        self.assertTrue(os.path.isabs(scaffold) and os.path.exists(scaffold))
 
     def test_o_passes_when_prefixes_cover_required_phases(self):
         self.assertEqual(self.say(), "")
