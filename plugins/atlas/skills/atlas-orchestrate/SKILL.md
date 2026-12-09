@@ -55,8 +55,8 @@ Default is the loop below. On a trigger word, read and follow the mode reference
 
 **Default dispatch flow (both harnesses, one rule):**
 1. Classify the task as `<class>/<effort>` and run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b` (classes and teams: `contracts/scope-matrix.json`).
-2. 2+ workers on one multi-file deliverable: `atlas_crew.py run` (`references/crew.md`). Other 2+ workers: `atlas_mux.py spawn-team`, then `wait`, then `reap` (`references/laws-and-gates.md` Team waits).
-3. With tmux on PATH a working role goes through one of those two; read-only and closing roles may be in-process with a `SCOPE:` line. Without tmux one bounded in-process worker is allowed. The dispatch contract and its deny messages (each names the fix) are in `references/subagent-kit.md`.
+2. 2+ workers on one multi-file deliverable: `atlas_crew.py run` (`references/crew.md`). Other 2+ workers, read-only and review ones included: `atlas_mux.py spawn-team`, then `wait`, then `reap` (`references/laws-and-gates.md` Team waits).
+3. With tmux on PATH a working role goes through one of those two; only closing and read-only roles may be in-process `atlas:*` calls with a `SCOPE:` line, never user-level or built-in agent types (Code Reviewer, general-purpose, Explore). Without tmux one bounded in-process worker is allowed. The dispatch contract and its deny messages (each names the fix) are in `references/subagent-kit.md`.
 
 Full laws, TodoWrite and steering: load `references/laws-and-gates.md` on the first dispatch.
 

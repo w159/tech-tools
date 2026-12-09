@@ -37,7 +37,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | Name | Default | Values | Effect |
 |---|---|---|---|
 | `ATLAS_AUTONAME` | on | on, off | Give a subagent dispatch that has no name one, instead of denying it. Off turns the missing-name case into a denial. Read at hooks/dispatch_tripwire_core.py:1398. |
-| `ATLAS_BUILTIN_AGENT_NUDGE` | on | on, off | Advise using an atlas:* role when a dispatch picks a built-in agent type. Read at hooks/dispatch_tripwire_core.py:916. |
+| `ATLAS_BUILTIN_AGENT_NUDGE` | on | on, off | Deny a built-in agent type dispatch in orchestration sessions; off also exempts built-ins from the team route. Read at hooks/tripwire_agent_naming.py, hooks/tripwire_dispatch_spec.py. |
 | `ATLAS_BURST_SECS` | 30 | number | Window in which several dispatches count as one burst for the burst advisory. 0 or less disables the advisory. Read at hooks/dispatch_tripwire_core.py:480; default BURST_SECS = 30. |
 | `ATLAS_DECISION_VERIFY` | unset | legacy alias | Legacy alias of ATLAS_DONE_CLAIM (hooks/completion_gate_core.py:3952). |
 | `ATLAS_DONE_CLAIM` | auto | auto, block, shadow, off | Done-claim check against the turn's tool results; records findings by default, blocks only with block (hooks/completion_gate_core.py:3953). |
@@ -64,7 +64,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_QUIET` | on | on, off | Print only what needs the user: the Stop nudge speaks once and only after non-docs changes, and board acknowledgements and progress pings stay on the board. Off restores the old chatter. Read at hooks/nudge.py and hooks/worker_inbox.py. |
 | `ATLAS_RECALL_GATE` | advisory | deny | deny blocks tool calls until a claude-mem recall happens; any other value reminds once (hooks/recall_gate.py:357). |
 | `ATLAS_SCOPE_GATE` | on | on, off | Deny a dispatch whose SCOPE line is missing or wrong. Off downgrades it to advice. Read at hooks/dispatch_tripwire_core.py:504. |
-| `ATLAS_TEAM_GATE` | on | off disables | Team gate: the second in-process working-role dispatch is denied under tmux (hooks/dispatch_tripwire_core.py:766, scripts/atlas_hook_guard.py:243). |
+| `ATLAS_TEAM_GATE` | on | off disables | Team gate: under tmux every in-process working dispatch (atlas working roles, user-level and built-in agent types) is routed to a tmux team (hooks/tripwire_dispatch_spec.py, scripts/atlas_hook_guard.py). |
 | `ATLAS_TRIPWIRE` | on | on, off | Coaches a session back toward dispatching subagents when it does too much work inline. Controls the advisory messages only. Blocking is the separate switch below. |
 | `ATLAS_TRIPWIRE_HARD` | on | on, off | Allow the tripwire to deny a tool call instead of only advising. Off disables the deny tier: no 'dispatch required' denials, and no denial of native Read/Grep/Glob/Bash in docs/ projects that have lean-ctx tools. Advisory messages remain. |
 | `ATLAS_TRIPWIRE_THRESHOLD` | 4 | number | How many inline operations an armed orchestration run may do before the tripwire acts. |

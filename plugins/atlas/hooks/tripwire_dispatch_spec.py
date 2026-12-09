@@ -20,7 +20,7 @@ import atlas_env
 from atlas_lazyre import lre
 from docs_drift import find_root
 from tripwire_common import REQUIRED_SPEC_BLOCKS, RESOLVE_CMD, SPAWN_TEAM_CMD, _OWN_SCRIPTS, _PAYLOAD_TUID, _SCOPE_LINE, _norm_agent, _record_fault, _scope_matrix
-from tripwire_agent_naming import _frontmatter_model, _name_state
+from tripwire_agent_naming import BUILTIN_ROLE, _frontmatter_model, _name_state
 
 
 # A block label starts a clause: at the beginning of a line (tolerating markdown decoration: `- `, `> `, `# `,
@@ -380,14 +380,35 @@ def _route_brief(base, tinput):
         return None
 
 
+# Types with a job of their own: never routed.
+_NEVER_ROUTED = frozenset({"fork", "claude-code-guide", "statusline-setup", "web-fetch"})
+# Team class read from a foreign type's name, first hit wins; no hit: implement.
+_NAME_CLASS = (
+    ("audit", ("review", "audit", "security", "explore", "validat", "analy")),
+    ("test", ("test", "qa")),
+    ("fix", ("debug",)),
+    ("audit", ("plan",)),
+)
+
+
+def _foreign_worker(subagent_type):
+    """True for a user-level or built-in agent type (no plugin namespace): no atlas guard reaches it, so the
+    team gate must. ATLAS_BUILTIN_AGENT_NUDGE=off keeps exempting the built-ins."""
+    agent = str(subagent_type or "").strip().lower()
+    if ":" in agent or agent in _NEVER_ROUTED:
+        return False
+    return not (agent in BUILTIN_ROLE and atlas_env.knob_off("ATLAS_BUILTIN_AGENT_NUDGE"))
+
+
 def _team_blocks(tinput):
-    """True when _team_note would deny (route) this dispatch: a working, non-read-only atlas: role with tmux
-    on PATH, outside omp and with ATLAS_TEAM_GATE on. Pure: touches no state, so the early checks in
+    """True when _team_note would deny (route) this dispatch: a working, non-read-only atlas: role or a
+    foreign agent type, with tmux on PATH, outside omp and with ATLAS_TEAM_GATE on. Pure: touches no state, so the early checks in
     _pre_tool_use can ask it without counting the dispatch toward the advisory."""
     agent = _norm_agent(tinput.get("subagent_type"))
-    if not agent.startswith("atlas:"):
-        return False
-    if not _is_working_role(agent) or _is_read_only_role(agent):
+    if agent.startswith("atlas:"):
+        if not _is_working_role(agent) or _is_read_only_role(agent):
+            return False
+    elif not _foreign_worker(agent):
         return False
     import atlas_hook_guard  # lazy module: see the PEP 562 note at the top
 
@@ -407,13 +428,14 @@ def _team_route(deny, tinput, root, session, run_key, cwd=None):
 
 
 def _team_note(root, session, tinput, run_key, cwd=None):
-    """(deny, text) for a working-role atlas: dispatch. With tmux on PATH every in-process working dispatch is
+    """(deny, text) for a working-role atlas: or foreign-type dispatch. With tmux on PATH every in-process working dispatch is
     denied (the first one and a one-seat scope too): working subagents run as a tmux team or crew. Without tmux,
     under omp or with ATLAS_TEAM_GATE=off the 2nd in-process working dispatch of a run whose resolved team has
     2+ working seats gets an advisory. Closing roles and read-only roles (READ_ONLY_ROLES) are never counted or denied. Fail-open."""
     import shutil
 
-    if not run_key or not _is_working_role(tinput.get("subagent_type")):
+    foreign = _foreign_worker(tinput.get("subagent_type"))
+    if not run_key or not (foreign or _is_working_role(tinput.get("subagent_type"))):
         return False, ""
     if _is_read_only_role(tinput.get("subagent_type")):
         return False, ""  # D11: neither denied nor counted toward the advisory
@@ -421,6 +443,8 @@ def _team_note(root, session, tinput, run_key, cwd=None):
     omp = _omp_harness()
     tmux = bool(shutil.which("tmux"))
     blocked = tmux and not off and not omp
+    if foreign and not blocked:
+        return False, ""  # route only: no in-process advisory count for foreign types
     prior = 0
     try:
         with _name_state(root, session) as st:
@@ -432,10 +456,12 @@ def _team_note(root, session, tinput, run_key, cwd=None):
                 prior = 0  # this run already ran a tmux team or crew: no in-process advisory count
             if blocked:
                 slot = st.get("slot")
-                if slot is not None and st.get("open") and st["open"][-1] == slot:
+                # a foreign dispatch took no burst slot: the recorded one belongs to a running worker
+                if not foreign and slot is not None and st.get("open") and st["open"][-1] == slot:
                     st["open"].pop()  # a denied dispatch never ran: free the burst slot it took
                     st["owners"] = {k: v for k, v in (st.get("owners") or {}).items() if v != slot}
-                st["slot"] = None
+                if not foreign:
+                    st["slot"] = None
             else:
                 team["working"] = prior + 1
             st["team"] = team
@@ -453,7 +479,11 @@ def _team_note(root, session, tinput, run_key, cwd=None):
         import shlex
 
         role = _norm_agent(tinput.get("subagent_type"))
-        if scope:
+        if foreign and not _SCOPE_LINE.search(str(tinput.get("prompt") or "")):
+            name = role.lower()
+            cls = next((c for c, keys in _NAME_CLASS if any(k in name for k in keys)), "implement")
+            effort = "low"  # one seat: one in-process dispatch must become one worker, not a team of three
+        elif scope:
             cls, effort = scope[0], scope[1]
         else:  # no SCOPE line and no resolved scope: the matrix class whose team holds this role
             cls, effort = _ROLE_CLASS.get(role.split(":", 1)[-1], "implement"), "medium"
@@ -469,7 +499,7 @@ def _team_note(root, session, tinput, run_key, cwd=None):
         return True, (
             "ROUTE - this work goes to a tmux team: run the command below\n"
             f"  {cmd}\n"
-            f"The task file holds this {role} dispatch's prompt. With tmux, working subagents run as a "
+            f"The task file holds this {role or 'general-purpose'} dispatch's prompt. With tmux, working subagents run as a "
             'team or crew (atlas_crew.py run --spec S --files G --goal "..."), never in-process. '
             "Closing roles (planner, verifier, completeness-critic, docs-curator, docs-auditor) stay in-process."
         )

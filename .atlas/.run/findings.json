@@ -17987,16 +17987,16 @@
     "stamped_by": "lead"
   },
   {
-    "id": "gate-rerun-03cd26-1796845261",
+    "id": "gate-rerun-03cd26-1796846291",
     "surface": "test",
     "category": "verification",
     "severity": "info",
-    "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_audit_doc_cites.py 2>&1 | tail -1`: exit 0",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider tools/atlas-lab/scripts/test_probe_misc.py tools/atlas-lab/scripts/test_atlas_scorecard_core.py tools/atlas-lab/scripts/test_atlas_decision_eval.py`: exit 0",
     "evidence": [
-      ".atlas/evidence/2026-12-09_194101_gate-rerun_03cd26.txt"
+      ".atlas/evidence/2026-12-09_195811_gate-rerun_03cd26.txt"
     ],
     "status": "verified",
-    "verified_at": "2026-12-09T19:41:01+00:00",
+    "verified_at": "2026-12-09T19:58:11+00:00",
     "verified_by": "completion-gate",
     "session": "03cd2657-ab15-41d1-b987-bb3ca95fd50c"
   },
@@ -18051,6 +18051,42 @@
     "blast_radius": "module",
     "status": "needs-evidence",
     "verified_at": "2026-12-09T19:57:50+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "lab-conftest-untracked",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "tools/atlas-lab conftest.py, pytest.ini and README.md were git-ignored, so lab tests failed on a clean checkout",
+    "evidence": [
+      "Clean checkout of 843cebaa: scripts/gate.sh full exit 0, total 254s, lab-py 46s (0e06c6a5 failed lab-py with ModuleNotFoundError _test_isolation)"
+    ],
+    "doc_refs": [],
+    "reproduction": "scripts/gate.sh full on a fresh worktree",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T20:02:21+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "foreign-agent-team-route",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "User-level and built-in agent types are routed to a tmux team instead of running in-process",
+    "evidence": [
+      "Replay of 5 real Code Reviewer dispatches (session 53225d7a, db copy): 843cebaa allows 5/5, fix denies 5/5 with spawn-team --class audit --effort low; 591 passed 4 skipped in 5 test files. Not run in a live session."
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_dispatch_tripwire.py -k ForeignAgent",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T21:51:13+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
   }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.53.1 - 2026-12-09
+
+- Fixed, with tmux on PATH a user-level or built-in agent type (`Code Reviewer`, `general-purpose`, `Explore`) is routed to a tmux team, one worker per dispatch, instead of running in-process below the prompt box. The two dispatch rules trimmed from the output style and the atlas-orchestrate skill in 17.53.0 are back. `ATLAS_TEAM_GATE=off` disables the route.
+
 ## 17.53.0 - 2026-12-09
 - Added, the mod never reads idle while work is open: the lead lane shows `waiting: <task>` while a lead background task runs (Bash in the background, Monitor, a backgrounded MCP call) and `gate open: (letters)` while the last Stop was blocked; the band reads working in both. A task ends on its notification, a TaskStop/KillShell, or its own timeout (else 2 h).
 - Fixed, team workers no longer die at spawn when their tmux pane starts in a deleted directory.

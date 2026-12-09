@@ -5197,6 +5197,100 @@ class TeamGateTest(unittest.TestCase):
         self.assertNotIn("in-process working dispatch", note or "")
 
 
+class ForeignAgentTeamRouteTest(unittest.TestCase):
+    """With tmux on PATH a user-level or built-in agent type is routed to a team, armed or not."""
+    tmp: str
+    env: dict[str, str]
+
+    _decision = ScopeGateTest._decision
+    _bin = TeamGateTest._bin
+    _env = TeamGateTest._env
+
+    def setUp(self):
+        TripwireTest.setUp(self)  # seeds the armed session sess-1
+        import atlas_db
+
+        conn = atlas_db.connect(self.env["ATLAS_DB"])
+        atlas_db.start_run(conn, atlas_db.register_project(conn, "/repo/x"), "sess-u")  # never armed
+        conn.close()
+
+    def _dispatch(self, agent, session="sess-u", env=None, prompt="review the codebase", **payload_extra):
+        tinput = {"prompt": prompt}
+        if agent is not None:
+            tinput["subagent_type"] = agent
+        payload = {
+            "session_id": session,
+            "cwd": self.tmp,
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Agent",
+            "tool_input": tinput,
+            **payload_extra,
+        }
+        return self._decision(run_hook(payload, env or self._env()))
+
+    def _assert_routed(self, got, cls, prompt="review the codebase"):
+        decision, reason = got
+        self.assertEqual(decision, "deny", reason)
+        self.assertTrue(reason.startswith("ROUTE - this work goes to a tmux team"), reason)
+        m = re.search(r"spawn-team --class (\S+) --effort \S+ --task-file (\S+)", reason)
+        assert m is not None, reason
+        self.assertEqual(m.group(1), cls, reason)
+        with open(m.group(2), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), prompt)
+
+    def test_user_agent_is_routed_from_the_first_dispatch_armed_or_not(self):
+        for session in ("sess-u", "sess-1"):
+            for _ in range(2):
+                self._assert_routed(self._dispatch("Code Reviewer", session), "audit")
+
+    def test_unarmed_builtins_are_routed(self):
+        for agent, cls in (("general-purpose", "implement"), ("Explore", "audit"), ("PLAN", "audit"),
+                           ("", "implement"), (None, "implement")):
+            with self.subTest(agent=agent):
+                self._assert_routed(self._dispatch(agent), cls)
+
+    def test_foreign_dispatch_without_scope_starts_one_worker(self):
+        reason = self._dispatch("Code Reviewer")[1]
+        self.assertIn("--effort low ", reason)
+        sys.path.insert(0, os.path.dirname(__file__))
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import atlas_resolve
+        import tripwire_dispatch_spec as spec
+
+        for cls in {c for c, _ in spec._NAME_CLASS} | {"implement"}:
+            with self.subTest(cls=cls):
+                self.assertEqual(len(atlas_resolve.resolve(cls, "low")["team"]), 1)
+
+    def test_class_comes_from_scope_line_then_type_name(self):
+        for agent, cls in (("qa-runner", "test"), ("Debugger", "fix"), ("test-planner", "test")):
+            with self.subTest(agent=agent):
+                self._assert_routed(self._dispatch(agent), cls)
+        prompt = "SCOPE: docs/low\nwrite it up"
+        self._assert_routed(self._dispatch("Code Reviewer", prompt=prompt), "docs", prompt)
+
+    def test_never_routed(self):
+        for agent in ("fork", "Claude-Code-Guide", "statusline-setup", "web-fetch", "armada:it-ops",
+                      "understand-anything:graph-reviewer"):
+            for session in ("sess-u", "sess-1"):
+                with self.subTest(agent=agent, session=session):
+                    self.assertIsNone(self._dispatch(agent, session)[0])
+        for label, env in (
+            ("worker", self._env(ATLAS_WORKER_NAME="W")),
+            ("omp", self._env(ATLAS_HARNESS="omp")),
+            ("no tmux", self._env(with_tmux=False)),
+            ("gate off", self._env(ATLAS_TEAM_GATE="off")),
+        ):
+            for session in ("sess-u", "sess-1"):
+                with self.subTest(label=label, session=session):
+                    self.assertIsNone(self._dispatch("Code Reviewer", session, env)[0])
+        off = self._env(ATLAS_BUILTIN_AGENT_NUDGE="off")
+        for agent in ("general-purpose", "Explore", ""):
+            with self.subTest(agent=agent):
+                self.assertIsNone(self._dispatch(agent, env=off)[0])
+        # a nested dispatch keeps the nesting deny, not a team route
+        self.assertNotIn("ROUTE -", self._dispatch("Code Reviewer", agent_id="a1")[1] or "")
+
+
 class TeamGateUnitTest(unittest.TestCase):
     """_scope_gate in-process with a pinned clock: with tmux on PATH every working dispatch is denied with code
     `team`, even outside the burst window."""
