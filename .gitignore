@@ -179,6 +179,13 @@ telemetry/server/.env
 telemetry/server/.env.*
 telemetry/server/.vercel/
 
+# ---- Maintainer tooling (tests run by scripts/gate.sh) ----
+!tools/
+!tools/atlas-lab/
+!tools/atlas-lab/**
+tools/atlas-lab/**/.env
+tools/atlas-lab/**/.env.*
+
 # ---- fallow baselines (audit gate: pre-existing findings recorded as debt, not hidden) ----
 # Written by `fallow dead-code|health|dupes --save-baseline`; read via the `audit` key in
 # .fallowrc.json. They hold file paths and finding counts only (no secrets).

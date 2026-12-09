@@ -18035,5 +18035,23 @@
     "verified_at": "2026-12-09T19:49:03+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "lab-conftest-untracked",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "tools/atlas-lab conftest.py, pytest.ini and README.md were git-ignored, so lab tests failed on a clean checkout",
+    "evidence": [
+      "Clean checkout of 0e06c6a5: gate step lab-py exit 1, ModuleNotFoundError _test_isolation"
+    ],
+    "doc_refs": [],
+    "reproduction": "scripts/gate.sh full on a fresh worktree",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "needs-evidence",
+    "verified_at": "2026-12-09T19:57:50+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]
