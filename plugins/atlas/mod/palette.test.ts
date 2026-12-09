@@ -17,7 +17,7 @@ const EXEMPT: Record<string, string> = {
   'mod/contract.ts': 'BRAND: the legacy persona/identity palette the contract exports; read by data/personas.ts only, drawn on no surface',
   'mod/data/personas.ts': 'persona identity colours of the roster data, never painted by the band, HUD, board, panel or cards',
 };
-const EXEMPT_DIRS = ['mod/sprites/']; // the pixel-art sprite sheets are art assets with their own palettes
+const EXEMPT_DIRS = ['mod/sprites/', 'mod/view/hud/chomp-art.ts']; // the pixel-art sprite sheets are art assets with their own palettes
 const SPRITE_TILE = '#1b1f27'; // mod/design/theme.ts spriteTile: the dark tile behind a sprite, not a surface colour
 
 const files = (dir: string): string[] =>

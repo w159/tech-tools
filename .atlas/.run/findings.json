@@ -17235,5 +17235,163 @@
     "verified_at": "2026-12-08T16:22:23+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "db-schema4-regression-test",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "schema-4 regression test ported; passes at SCHEMA_VERSION 5, fails at 4",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_db.py::test_init_adds_improvement_windows_to_db_stamped_4; commit d7cd5f5d"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_db.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T17:08:50+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "chomp-polish-1",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Chomp-bot lane polish: tests, tsc, gate and rendered eat sheets reproduced",
+    "evidence": [
+      "bun test mod: 3990 pass/31 skip/0 fail; tsc 3 pre-existing errors only; atlas_mod_gate PASS; sheets /private/tmp/claude-501/s/866874857142/scratchpad/vchomp/sheet-00,02,04.svg.png"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod; bunx tsc -p mod --noEmit; python3 plugins/atlas/scripts/atlas_mod_gate.py; bun mod/view/hud/chomp-demo.ts --out <dir> --cols 100; qlmanage -t -s 1400",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T22:12:55+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-3fb5"
+  },
+  {
+    "id": "chomp-bot-lanes",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Chomp-bot subagent lanes (original mascot) replace the SUBAGENTS table; preview CLI",
+    "evidence": [
+      "bun test mod 3990 pass 0 fail; tsc only 3 pre-existing; mod gate PASS; sheets in scratchpad/lead-chomp"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod && bun mod/view/hud/chomp-demo.ts --out <dir>",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-08T22:14:10+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-f6b13c-1796798324",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-09_063844_gate-rerun_f6b13c.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-09T06:38:44+00:00",
+    "verified_by": "completion-gate",
+    "session": "f6b13c94-4383-4796-96d5-8f97e9fac9d6"
+  },
+  {
+    "id": "chomp-onerow-head2",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Chomp-bot lanes: one text row per subagent, head 2 design",
+    "evidence": [
+      "bun test mod 3988 pass/0 fail; tsc 3 pre-existing errors; mod gate PASS; contract 140 passed; sheet-00.svg.png shows 3 one-row lanes"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun test mod; bunx tsc -p mod --noEmit; atlas_mod_gate.py; pytest test_atlas_contract.py; chomp-demo.ts --out ... --cols 100 + qlmanage",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T01:02:30+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-7417"
+  },
+  {
+    "id": "chomp-bot-onerow",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Chomp-bot lanes rebuilt to one row per subagent (approved head 2 design)",
+    "evidence": [
+      "bun test mod 3988 pass 0 fail; tsc 3 pre-existing only; mod gate PASS; contract 140 passed; sheet /private/tmp/claude-501/s/866874857142/scratchpad/lead-onerow/sheet-00.svg.png"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod && bun mod/view/hud/chomp-demo.ts --play",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T01:04:20+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "chomp-block-lanes",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Chomp lanes are the whole TODO+SUBAGENTS block: todo food, timers, 3s leave",
+    "evidence": [
+      "bun test mod 4010 pass/0 fail; tsc 3 pre-existing; mod gate PASS; contract pytest 140 passed; sheets 05/08 in scratchpad/chomp-block"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun test mod; bunx tsc -p mod --noEmit; atlas_mod_gate.py; pytest test_atlas_contract.py; chomp-demo.ts --out --cols 100 + qlmanage",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T02:50:26+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-2538"
+  },
+  {
+    "id": "chomp-food-once",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Chomp lanes: each queued item once, one tool-label format; lanes are the whole block with todos, timers, 3 s leave",
+    "evidence": [
+      "bun test mod 4013 pass 0 fail; tsc 3 pre-existing; mod gate PASS; contract 140; sheet scratchpad/lead-once/sheet-05.svg.png"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod && bun mod/view/hud/chomp-demo.ts --play",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T02:56:08+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "fallow-chomp-cleanup",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Fallow introduced findings cleared (0 in all categories), tests/tsc/frames/gate unchanged",
+    "evidence": [
+      "fallow audit attribution: dead_code/complexity/duplication/styling introduced 0; bun test mod 4013 pass 0 fail; 60 frames cmp identical; mod gate PASS"
+    ],
+    "doc_refs": [],
+    "reproduction": "fallow audit --base origin/main --format json; cd plugins/atlas && bun test mod; bunx tsc -p mod --noEmit; chomp-demo.ts --out --cols 100 + cmp vs lead-once; atlas_mod_gate.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T07:05:55+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-3bab"
   }
 ]

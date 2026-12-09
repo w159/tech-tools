@@ -369,7 +369,8 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const release = holdSpinFrame(tick); const frame = sharedSpinFrame() ?? tick; // every surface of this render turns frame `tick`: one index for the band, the HUD rows, the SUBAGENTS header and the pane
 		try {
 		const motionCtx = S.motion?.ctx(); // the frame clock the motion driver stamped: the HUD, the band and the pane draw one frame, never a render apart
-		const hudView = { cols: columns, tick: frame, ui: look.ui, rich: look.rich, now: snapshot.now, clock: clockNow, motion: motionCtx }; // wave 40: the band's clock too, so SUBAGENTS TIME matches the band; the board's clock too: one `claimed_at`, one elapsed
+		const agentsView = (await $.env.get('ATLAS_HUD_AGENTS').catch(() => undefined)) === 'table' ? undefined : ('chomp' as const); // ATLAS_HUD_AGENTS=table: the k9s-style table instead of the Chomp-bot lanes
+		const hudView = { cols: columns, tick: frame, ui: look.ui, rich: look.rich, now: snapshot.now, clock: clockNow, motion: motionCtx, ...(agentsView ? { agentsView } : {}) }; // wave 40: the band's clock too, so SUBAGENTS TIME matches the band; the board's clock too: one `claimed_at`, one elapsed
 		const hudOn = (await $.env.get('ATLAS_HUD').catch(() => undefined)) !== 'off'; // ATLAS_HUD=off: no TODO / Subagents rows
 		const running = agents.some(isRunning);
 		const runningCount = agents.filter(isRunning).length;
@@ -419,7 +420,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const plan = composeSlot({ budget: stripOn ? budget - STRIP_ROWS : budget, hasSlot: e.props.maxRows !== undefined, hudOn, runOn, columns, hudIn, hudView: { ...hudView, ...(healthLn ? { healthLine: healthLn } : {}) }, ...(healthCard ? { healthCard } : {}), running, agentsListed, orchestrated: snapshot.phaseSource === 'header' || hudIn.todos.length > 0 || agents.length > 0, now: snapshot.now, bandIn, held: S.slotHeld, riseAt: slotRiseAt });
 		S.slotHeld = plan.held;
 		// A-029: nothing else repaints a quiet box when its finished rows pass LINGER_MS, so arm one repaint for the earliest end (re-armed by the render that follows it).
-		const lingerEnd = hudOn ? hudLingerEnd(hudIn, { now: snapshot.now, clock: clockNow }) : undefined;
+		const lingerEnd = hudOn ? hudLingerEnd(hudIn, { now: snapshot.now, clock: clockNow, agentsView }) : undefined;
 		if (lingerEnd !== lingerAt) {
 			lingerTimer?.cancel();
 			lingerTimer = null;

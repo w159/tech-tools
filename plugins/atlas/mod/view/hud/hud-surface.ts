@@ -296,7 +296,7 @@ export const sortAgents = <T extends { tasks?: readonly number[] }>(rows: readon
 
 /** The Subagents block at every width: a docked side pane leaves the transcript about 61 cells at 110 columns, and the block still shows there with its ribbon and a row per agent (the columns drop first). */
 export function agentRows(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpts): Run[][] {
-  if (!isRich(o)) return agentBox(rows, o, b);
+  if (!isRich(o) || o.agentsView === 'chomp') return agentBox(rows, o, b);
   if (rows.length === 0) return o.reserve ? emptyBox(o, 'SUBAGENTS', 'idle') : [];
   const { ui, cols } = o;
   const rich = isRich(o);
@@ -568,7 +568,7 @@ export function stack(s: Surfaces, o: SurfaceOpts, b: { spacers: boolean; extras
   if (!isRich(o)) return [...todoBox(mergedTodos(s), o, { spacers: b.spacers, extras: false, cap: b.todoCap, header: b.header ?? true, ...(b.foldDone ? { foldDone: true } : {}), close: b.close !== false }), ...agentBox(s.agents, o, { spacers: b.spacers, extras: false, cap: b.agentCap, header: b.header ?? true, close: b.close !== false, ...(b.quiet ? { quiet: true } : {}), queued: !isMerged(s, o) })];
   if (isMerged(s, o)) {
     const todos = mergedTodos(s);
-    const table = b.table === true && b.agentCap !== 0 ? agentTable(s, o, b.agentCap, b.tableHeader !== false) : null; // state 39: SUBAGENTS folded (cap 0) is the plan box's closing rule carrying its title and tally, not a second box // wave 36: the squad is a table under the plan's closed box in every state, running or not
+    const table = b.table === true && b.agentCap !== 0 ? (o.agentsView === 'chomp' ? agentBox(s.agents, o, { spacers: false, extras: false, cap: b.agentCap, header: false, close: true }) : agentTable(s, o, b.agentCap, b.tableHeader !== false)) : null; // state 39: SUBAGENTS folded (cap 0) is the plan box's closing rule carrying its title and tally, not a second box // wave 36: the squad is a table under the plan's closed box in every state, running or not
     if (table) return [...todoRows(todos, o, { spacers: false, extras: b.extras, cap: b.todoCap, ...(b.foldDone ? { foldDone: true } : {}), close: true, merged: true, closer: bottomRule(o.cols, o.ui) }), ...table];
     return todoRows(todos, o, { spacers: false, extras: b.extras, cap: b.todoCap, ...(b.foldDone ? { foldDone: true } : {}), close: true, merged: true, closer: mergedCloser(s, o) });
   }

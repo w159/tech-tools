@@ -73,7 +73,7 @@ type Host = { argv: string[]; env?: Record<string, string | undefined>; stdout: 
 export type DemoIo = { mkdir(dir: string): void; write(dir: string, name: string, text: string): void };
 type Dyn = Record<string, (...a: never[]) => unknown>;
 const dyn = (m: string): Promise<Dyn> => import(m);
-const nodeIo = async (): Promise<DemoIo> => {
+export const nodeIo = async (): Promise<DemoIo> => {
   const [fs, path] = await Promise.all([dyn('node:fs'), dyn('node:path')]);
   return {
     mkdir: (dir) => void fs.mkdirSync!(dir as never, { recursive: true } as never),
