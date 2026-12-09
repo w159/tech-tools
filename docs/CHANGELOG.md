@@ -1,5 +1,9 @@
 # Changelog
 
+## atlas 17.52.3, marketplace 5.59.3 - 2026-12-09
+
+- Fixed, tmux liveness probes on finished todo rows (`plugins/atlas/scripts/atlas_todo.py` `launch_finished`, `_probe_launches`; `plugins/atlas/scripts/atlas_dash_work.py` `_todo_view`): a row that is archived, completed or dropped keeps its `launch` record but is no longer probed. Three dead rows (`atlas-work` session gone since 2026-10-16) were probed on every `carry_over`/`sweep`, 12,482 failed `list-panes` lines for one row in `atlas_mux.log`; the probe on the live board went from 41.6 ms to 4.3 ms. Tests, `plugins/atlas/scripts/test_atlas_todo_launch_probe.py`.
+
 ## atlas 17.52.2, marketplace 5.59.2 - 2026-12-09
 
 - Added, atlas mod TEAM debug trace (`ATLAS_TEAM_DEBUG=1`, `plugins/atlas/mod/host/team-trace.ts`): writes each step that fills the status tab's TEAM section (timers, host agent list, tmux team poll, squad, pane workers) to `.atlas/.run/team-debug.jsonl`, to find where running workers drop out when TEAM reads idle. Off by default. Tests, `plugins/atlas/mod/host/team-trace.test.ts`.

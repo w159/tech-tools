@@ -64,6 +64,7 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-09 | TODO-LAUNCH-PROBE-2026-12-09 | verified | Finished todo rows no longer probed with tmux for a live worker | [2026-12-09_todo-launch-probe-2026-12-09.md](2026-12-09_todo-launch-probe-2026-12-09.md) |
 | 2026-12-09 | team-debug-trace | rejected | ATLAS_TEAM_DEBUG trace: tsc adds 12 new errors (atom key teamTrace not in types/index.d.ts) | [2026-12-09_team-debug-trace.md](2026-12-09_team-debug-trace.md) |
 | 2026-12-09 | TEAM-DEBUG-TRACE-2026-12-09 | verified | ATLAS_TEAM_DEBUG trace of the TEAM data path (atlas 17.52.2) | [2026-12-09_team-debug-trace-2026-12-09.md](2026-12-09_team-debug-trace-2026-12-09.md) |
 | 2026-12-09 | PLAN-COPIES-2026-12-09 | verified | Status tab PLAN filled with per-phase copies of the prompt; plan_upfront removed, gate (o) asks for re-tags | [2026-12-09_plan-copies-2026-12-09.md](2026-12-09_plan-copies-2026-12-09.md) |
