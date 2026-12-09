@@ -126,7 +126,9 @@ def _prefilter_skips(raw: str | None) -> bool:
 
 if __name__ == "__main__":
     try:
-        _RAW = sys.stdin.read()
+        # Decode bytes ourselves: text-mode stdin raises on invalid UTF-8 outside
+        # UTF-8 mode, which would leave stdin consumed and the fault row unwritten.
+        _RAW = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
     except Exception:  # noqa: BLE001 -- let main() meet the same error through load_payload
         _RAW = None
     if _prefilter_skips(_RAW):

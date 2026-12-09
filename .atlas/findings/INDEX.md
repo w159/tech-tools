@@ -84,6 +84,7 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 | 2026-12-09 | gate-messages | verified | Gate block messages end in one -> step with absolute script paths; (n)/(o) end in a reply action by nature; test-run credit requires a passing result (intended, from audit gap); fallow_gate if reverted | [2026-12-09_gate-messages.md](2026-12-09_gate-messages.md) |
 | 2026-12-09 | GATE-LOOP-2026-12-09 | verified | Gate block loops: idle repeat ends the chain; redirected test runs count for the re-run shortcut | [2026-12-09_gate-loop-2026-12-09.md](2026-12-09_gate-loop-2026-12-09.md) |
 | 2026-12-09 | gate-full-stdin | verified | gate.sh full no longer waits on an open stdin | [2026-12-09_gate-full-stdin.md](2026-12-09_gate-full-stdin.md) |
+| 2026-12-09 | fallow-gate-stdin-decode | verified | fallow_gate.py records a fault for non-UTF-8 stdin in every Python UTF-8 mode | [2026-12-09_fallow-gate-stdin-decode.md](2026-12-09_fallow-gate-stdin-decode.md) |
 | 2026-12-09 | fallow-chomp-cleanup | verified | Fallow introduced findings cleared (0 in all categories), tests/tsc/frames/gate unchanged | [2026-12-09_fallow-chomp-cleanup.md](2026-12-09_fallow-chomp-cleanup.md) |
 | 2026-12-09 | env-docs | verified | Every ATLAS_* env var is documented in references/env.md, enforced by EnvDocContract | [2026-12-09_env-docs.md](2026-12-09_env-docs.md) |
 | 2026-12-09 | deny-reason | verified | Inline-edit denial states why the session is not exempt again; doctor_entry.py no longer read as a CLI | [2026-12-09_deny-reason.md](2026-12-09_deny-reason.md) |

@@ -305,6 +305,17 @@ class HostilePayloadMatrixTests(unittest.TestCase):
                         self.assertEqual(faults, [])
 
 
+class FallowGateBinaryPayloadTests(unittest.TestCase):
+    """Invalid UTF-8 must leave a fault row whatever the interpreter's UTF-8 mode."""
+
+    def test_binary_payload_is_traced_in_every_utf8_mode(self):
+        for mode in ("0", "1"):
+            with self.subTest(PYTHONUTF8=mode):
+                r, faults = _run("fallow_gate", bytes(range(256)) * 4, {"PYTHONUTF8": mode})
+                self.assertEqual(r.returncode, 0, r.stderr.decode()[-400:])
+                self.assertTrue(faults, "no fault trace")
+
+
 class BreakerVisibilityTests(unittest.TestCase):
     def test_gate_bypass_is_traced_every_time(self):
         home = tempfile.mkdtemp()
