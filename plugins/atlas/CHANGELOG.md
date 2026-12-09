@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.53.0 - 2026-12-09
+- Added, the mod never reads idle while work is open: the lead lane shows `waiting: <task>` while a lead background task runs (Bash in the background, Monitor, a backgrounded MCP call) and `gate open: (letters)` while the last Stop was blocked; the band reads working in both. A task ends on its notification, a TaskStop/KillShell, or its own timeout (else 2 h).
+- Fixed, team workers no longer die at spawn when their tmux pane starts in a deleted directory.
+- Fixed, audit 2026-12-09: settings writes refuse an unparseable file; the statusline save is atomic; sensitive dashboard GETs need the token; `atlas_doctor.py --fix` keeps local work; the optimizer's local HTTP call ignores proxies; gate test-run credit needs a passing run; team workers get a grace period and a salvage patch at the time budget.
+- Changed, gate block messages end in one `-> ` step (the inline-edit denial still says why); explorer seats on `audit/*` run on sonnet; `references/env.md` documents every `ATLAS_*` variable.
+- Changed, `atlas_doctor.py`, `completion_gate_core.py` and `dispatch_tripwire_core.py` are split into sibling modules with no behavior change; maintainer eval tooling moved out of the plugin to `tools/atlas-lab/`.
+- Tests, `mod/host/lead-wait.test.ts`, `scripts/test_atlas_mux_deleted_cwd.py`.
+
 ## 17.52.3 - 2026-12-09
 - Fixed, finished todo rows (archived, completed or dropped) are no longer probed with tmux for a live worker (`atlas_todo.launch_finished`, used by `_probe_launches` and the dashboard `_todo_view`). Dead rows were probed on every carry and sweep, about 14 ms each.
 - Tests, `scripts/test_atlas_todo_launch_probe.py`.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## atlas 17.53.0, marketplace 5.60.0 - 2026-12-09
 
 - Ops, maintainer machine only (no product change): `export ATLAS_TEAM_DEBUG=1` added to `~/.zshrc` so every new Claude Code session writes the TEAM trace (`plugins/atlas/mod/host/team-trace.ts`) to `.atlas/.run/team-debug.jsonl` while the TEAM-reads-idle report is open. Checked with `zsh -ic 'echo $ATLAS_TEAM_DEBUG'` -> `1`. Remove the line once that report is closed.
 - Fixed, audit 2026-12-09 risks and gaps (atlas):
