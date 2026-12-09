@@ -1,5 +1,9 @@
 # Changelog
 
+## atlas 17.52.2, marketplace 5.59.2 - 2026-12-09
+
+- Added, atlas mod TEAM debug trace (`ATLAS_TEAM_DEBUG=1`, `plugins/atlas/mod/host/team-trace.ts`): writes each step that fills the status tab's TEAM section (timers, host agent list, tmux team poll, squad, pane workers) to `.atlas/.run/team-debug.jsonl`, to find where running workers drop out when TEAM reads idle. Off by default. Tests, `plugins/atlas/mod/host/team-trace.test.ts`.
+
 ## atlas 17.52.1, marketplace 5.59.1 - 2026-12-09
 
 - Fixed, completion gate block loops (`plugins/atlas/hooks/completion_gate_core.py`): inside a Stop-hook block chain, a reply that made no tool call since the block it answers now ends the chain on that repeat instead of after two more identical blocks (`_idle_since_last_block`, `_idle_repeat`, `idle` on `_block_loop_state`). A text-only reply changes nothing the gate checks; in the 14 days to 2026-12-09, 36 of 113 in-chain gaps in the looping sessions were text-only. Sets holding (n) or (r), which the reply text itself fixes, keep the normal cap of 3. The user still sees the "gate gave up" notice.

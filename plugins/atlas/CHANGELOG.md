@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.52.2 - 2026-12-09
+- Added, `ATLAS_TEAM_DEBUG=1`: an opt-in trace of every step that fills the sidebar status tab's TEAM section, written to `.atlas/.run/team-debug.jsonl` (last 500 lines, an event only when its fields change): timer `arm`/`sleep` (`host/rest.ts`), `agent-list` and `agent-list-error` from `$.agent.list()`, `mux` and `mux-skip` from the tmux team poll, the built `squad` (`host/poll.ts`) and the workers the `pane` render drew (`host/hooks.ts`). State lives in module variables (`host/team-trace.ts`), never `$.state`, so it is safe inside a render. Off by default. For the open report of TEAM reading idle while subagents run.
+- Tests, `mod/host/team-trace.test.ts`.
+
 ## 17.52.1 - 2026-12-09
 - Fixed, status tab PLAN showed one copy of the prompt per phase (`[research] <prompt>` ... `[verify] <prompt>`): `prompt_optimizer_core.plan_upfront` and its `ATLAS_PLAN_UPFRONT` knob are removed, and the (o) block reason asks for `[implement] `/`[verify] ` re-tags on the model's own todo steps instead of an `atlas_todo.py scaffold` run.
 - Fixed, Stop gate block loops: a reply with no tool call since the block it answers ends the block chain on that repeat (`_idle_since_last_block`, `_idle_repeat`); sets holding (n) or (r) keep the cap of 3.

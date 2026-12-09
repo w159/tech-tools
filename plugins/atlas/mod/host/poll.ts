@@ -19,6 +19,7 @@ import { EMPTY_ORCH, onComplete, parseWt, pushCall, type WtRow } from '../data/o
 import { DOCK_MIN_COLUMNS, engineFs, PANE_DOCK, reportFailure, rootOf, S, statSig, toastUnplaced } from './atoms';
 import { HOST_DONE, mapListed, syncAgentsFromList } from './agents';
 import { noteGatesRead } from '../data/readinfo';
+import { teamTrace } from './team-trace';
 
 export const POLL_MS = 500; // the poll of the cheap stat fingerprint; a rebuild runs only when it moved
 const WT_MS = 5000;
@@ -161,6 +162,7 @@ async function rebuildOnce($: EngineInterface): Promise<void> {
 	const names: Record<string, string> = {};
 	try {
 		const rows = await $.agent.list();
+		await teamTrace($, (await read($, snapshotState))?.root ?? '', 'agent-list', { rows: rows.map((a) => [a.id.slice(0, 8), a.type, a.status]) });
 		listed = rows.map((a) => ({ id: a.id, status: a.status }));
 		const { meta } = await read($, orchState);
 		const spawnNow = await $.clock.now();
@@ -185,7 +187,8 @@ async function rebuildOnce($: EngineInterface): Promise<void> {
 				),
 			);
 		}
-	} catch {
+	} catch (err) {
+		await teamTrace($, (await read($, snapshotState))?.root ?? '', 'agent-list-error', { error: String(err) });
 		// no agent list in this harness: keep spawn-recorded agents
 	}
 	try {
@@ -203,6 +206,7 @@ async function rebuildOnce($: EngineInterface): Promise<void> {
 		});
 		// The snapshot write redraws the band, pane and restyles that read it. Stamped; an older build never replaces a newer one.
 		const stamped = { ...snap, seq };
+		await teamTrace($, snap.root ?? '', 'squad', { squad: snap.squad.map((a) => [a.name, a.persona, a.state, a.source ?? '']), mux: S.muxAgents.map((a) => [a.name, a.state]) });
 		const prior: { snap: AtlasSnapshot | null } = { snap: null };
 		await update($, snapshotState, (cur) => { prior.snap = cur; return cur && isOlder(cur, stamped) ? cur : stamped; });
 		noteHeaderPattern(stamped.contract.headerFirstLinePattern); // the chip draws from this copy, with no state read (restyle.tsx)
@@ -303,13 +307,17 @@ export async function muxTick($: EngineInterface): Promise<void> {
 	const snap = await read($, snapshotState);
 	const root = rootOf(snap);
 	if (root === '' || snap === null) return;
-	if (await idleSkip($, 'mux', IDLE_BACKOFF_MS)) return;
+	if (await idleSkip($, 'mux', IDLE_BACKOFF_MS)) {
+		await teamTrace($, root, 'mux-skip', { idle: true });
+		return;
+	}
 	// No early return on zero runs: a reaped team (record archived, no board channel) must clear its lanes, not freeze them.
 	const { runs, own, live } = await muxRuns($, root, snap);
 	// No team record and no board member: no pane can be running, so skip the python status spawn (the board run alone has nothing to report).
 	const outs = live ? await Promise.all(runs.map((r) => muxStatus($, root, r.id))) : runs.map(() => '');
 	const agents = await withPaneTools($, root, ownRows(outs.flatMap((o, i) => parseMuxStatus(o, runs[i]!.members)), own));
 	const sig = `${outs.join('\n')}|${agents.map((a) => `${a.tool ?? ''}${a.lastTool ?? ''}${a.target ?? ''}${a.uses ?? ''}`).join(',')}`;
+	await teamTrace($, root, 'mux', { channel: snap.channel ?? '', session: snap.sessionId.slice(0, 6), runs: runs.map((r) => ({ id: r.id, members: r.members })), live, own: [...own], status: outs.map((o) => o.length), agents: agents.map((a) => [a.name, a.state]) });
 	if (sig === S.muxStdout) return;
 	S.muxStdout = sig;
 	S.muxAgents = agents;

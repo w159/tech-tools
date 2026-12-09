@@ -42,6 +42,7 @@ import { buildCore, coreTick, gateGroups, leadMessages, resetCore } from './core
 import { atlasSlot, bandHandlers, effectiveRows, healthInOf, publishHudState, readStatuslineRows, sidebarHandlers } from './handlers';
 import { armFrameLoop, armTick, easeTick, ensureFrameLoop, heldFinal, heldWork, hostTurnRunning, isWorkingNow, motionTick, originOf, runBandModel, STOP_SETTLE_MS, syncHistory, verdictFast, wakeLoops } from './frame';
 import { resetReads } from '../data/readinfo';
+import { teamTrace } from './team-trace';
 
 // Declared here, not imported: Claude Code's mod loader only accepts atoms declared in the file that uses them.
 // fallow-ignore-next-line code-duplication -- the loader rejects imported atoms, so each host file must declare its own copy
@@ -481,6 +482,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const paneNow = await $.clock.now();
 		// The band's own run state and run clock (wave 31, critique 29): the panel's phase row and every total on it read what the band reads, built from the band's own inputs.
 		const paneLive = liveWorkers(snapshot, snapshot.now);
+		void teamTrace($, snapshot.root ?? '', 'pane', { workers: paneLive.map((w) => [w.name, w.role, w.state]), squad: snapshot.squad.length, todos: (snapshot.todos ?? []).length });
 		const paneAgents = hudAgents(paneLive, snapshot.squad, queuedMembers(snapshot));
 		const bandB: BandModel = { ...runBandModel({ snapshot, live: paneLive, gates: paneGates, core: paneCore, agentsAlive: [...paneAgents, ...namedAgents(ownTodos(snapshot.todos ?? [], snapshot.sessionId), paneAgents)].some(isAlive), isWorking: hostFlag, clockNow: paneNow, look, health: await healthInOf($, paneNow) }), columns: 120, tick: paneFrame };
 		const originMs = originOf(snapshot.now, paneNow);
