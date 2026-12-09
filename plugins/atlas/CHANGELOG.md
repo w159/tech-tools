@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.52.1 - 2026-12-09
+- Fixed, status tab PLAN showed one copy of the prompt per phase (`[research] <prompt>` ... `[verify] <prompt>`): `prompt_optimizer_core.plan_upfront` and its `ATLAS_PLAN_UPFRONT` knob are removed, and the (o) block reason asks for `[implement] `/`[verify] ` re-tags on the model's own todo steps instead of an `atlas_todo.py scaffold` run.
+- Fixed, Stop gate block loops: a reply with no tool call since the block it answers ends the block chain on that repeat (`_idle_since_last_block`, `_idle_repeat`); sets holding (n) or (r) keep the cap of 3.
+- Fixed, gate re-run shortcut: a test command redirected to a plain file (`> out.txt 2>&1`, `>> log`, `&> log`) is re-run without the redirect, so a green run clears (m).
+- Tests, `hooks/test_gate_friction_2026_12_09.py`; `test_o_names_missing_phases_and_both_fixes` updated.
+
 ## 17.52.0 - 2026-12-09
 - Added, Chomp-bot lanes: the whole TODO and SUBAGENTS block above the prompt is one text row per lane, with no TODO tree, title or column row (`ATLAS_HUD_AGENTS=table` restores the tree and the table). A lane is name, state mark, a 7 cell clock, a five cell robot head (eye, jaw that goes ajar two cells before a bite and chomps while an item passes) and a track of braille beetles. Every open todo is a beetle in its owner's lane, queued with that agent's tool calls; todos with no owner (or owned by the lead) get a `lead` lane. A completed todo moves to the front and is swallowed; a cancelled one is removed. Done and failed lanes show a smile or X, the outcome and the final time for 3 s after the agent stops, then leave and the block shrinks. Ascii falls back to a plain text row. Preview: `bun mod/view/hud/chomp-demo.ts --play` from `plugins/atlas`.
 - Tests, `test_init_adds_improvement_windows_to_db_stamped_4` guards the schema 5 bump: a DB stamped 4 must gain the `improvements` remeasure window columns on `atlas_db.init`, so `--remeasure` no longer fails with "no such column: remeasure_window_start".

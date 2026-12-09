@@ -64,6 +64,8 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-09 | PLAN-COPIES-2026-12-09 | verified | Status tab PLAN filled with per-phase copies of the prompt; plan_upfront removed, gate (o) asks for re-tags | [2026-12-09_plan-copies-2026-12-09.md](2026-12-09_plan-copies-2026-12-09.md) |
+| 2026-12-09 | GATE-LOOP-2026-12-09 | verified | Gate block loops: idle repeat ends the chain; redirected test runs count for the re-run shortcut | [2026-12-09_gate-loop-2026-12-09.md](2026-12-09_gate-loop-2026-12-09.md) |
 | 2026-12-09 | fallow-chomp-cleanup | verified | Fallow introduced findings cleared (0 in all categories), tests/tsc/frames/gate unchanged | [2026-12-09_fallow-chomp-cleanup.md](2026-12-09_fallow-chomp-cleanup.md) |
 | 2026-12-09 | chomp-onerow-head2 | verified | Chomp-bot lanes: one text row per subagent, head 2 design | [2026-12-09_chomp-onerow-head2.md](2026-12-09_chomp-onerow-head2.md) |
 | 2026-12-09 | chomp-food-once | verified | Chomp lanes: each queued item once, one tool-label format; lanes are the whole block with todos, timers, 3 s leave | [2026-12-09_chomp-food-once.md](2026-12-09_chomp-food-once.md) |

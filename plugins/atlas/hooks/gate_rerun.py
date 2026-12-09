@@ -11,7 +11,8 @@ The gate now does the independent check itself, which is stronger and cheaper:
      command the main thread ran during this run.
   2. `normalize` accepts it only in a strict allowlisted form (pytest, stdlib unittest, npm/yarn/pnpm/bun test, go test,
      cargo test, make test, npx vitest run/jest; optional `cd <dir inside root> &&`, optional trailing
-     `2>&1`, `| tail -N`, `| head -N`; no other shell metacharacters). Anything else is not re-run.
+     `2>&1`, `> file`, `&> file`, `| tail -N`, `| head -N`; no other shell metacharacters). Anything else
+     is not re-run.
   3. `rerun` executes it in the project root with a timeout, as argv (no shell).
   4. `write_proof` records the result: an evidence file under .atlas/evidence/, a `verified` row in
      .atlas/.run/findings.json stamped `verified_by: completion-gate`, and .atlas/.run/gate-proof.json.
@@ -114,7 +115,13 @@ def shell_commands(name: str, inp) -> list:
         return [code] if isinstance(code, str) and code.strip() else []
     cmd = inp.get("command")
     return [cmd] if isinstance(cmd, str) and cmd.strip() else []
-_TRAILERS = re.compile(r"(?:\s+2>&1)?(?:\s*\|\s*(?:tail|head)\s+-n?\s*\d+)?\s*;?\s*$")
+# Output redirection to a plain file path (`> out.txt 2>&1`, `&> log`) is dropped with the other trailers:
+# the gate captures the output itself and runs argv without a shell, so no file is ever written. Context
+# routing sends long test output to a file, and missing that form left (m) open after a green run.
+_REDIRECTS = r"(?:\s*(?:2>&1|(?:&|[12])?>>?\s*[\w./~+-]+))*"
+_TRAILERS = re.compile(
+    _REDIRECTS + r"(?:\s*\|\s*(?:tail|head)\s+-n?\s*\d+)?" + _REDIRECTS + r"\s*;?\s*$"
+)
 _CD = re.compile(r"^\s*cd\s+(\S+)\s*&&\s*")
 _META = re.compile(r"[;&|<>`$(){}\\\n!*?]")
 
