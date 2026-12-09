@@ -1,5 +1,9 @@
 # Changelog
 
+## atlas 17.53.1, marketplace 5.60.1 - 2026-12-09
+
+- Fixed, subagents listed below the prompt box (atlas): with tmux on PATH, a dispatch under a user-level or built-in agent type (`Code Reviewer`, `general-purpose`, `Explore`) is routed to a tmux team from the first one, armed session or not, at one worker per dispatch. Before, every guard opted out for a type without the `atlas:` prefix. 17.53.0 exposed it by trimming two rules from the output style and the atlas-orchestrate skill (only closing and read-only `atlas:*` roles run in-process; review workers go through `spawn-team`); both are back. Not routed: `fork`, `claude-code-guide`, `statusline-setup`, `web-fetch`, types from other plugins, omp, no tmux, `ATLAS_TEAM_GATE=off`. Code: `_foreign_worker` in `hooks/tripwire_dispatch_spec.py`. Tests: `ForeignAgentTeamRouteTest`.
+
 ## atlas 17.53.0, marketplace 5.60.0 - 2026-12-09
 
 - Ops, maintainer machine only (no product change): `export ATLAS_TEAM_DEBUG=1` added to `~/.zshrc` so every new Claude Code session writes the TEAM trace (`plugins/atlas/mod/host/team-trace.ts`) to `.atlas/.run/team-debug.jsonl` while the TEAM-reads-idle report is open. Checked with `zsh -ic 'echo $ATLAS_TEAM_DEBUG'` -> `1`. Remove the line once that report is closed.
