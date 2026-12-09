@@ -17480,5 +17480,37 @@
     "verified_at": "2026-12-09T09:03:50+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "TODO-LAUNCH-PROBE-2026-12-09",
+    "surface": "plugins/atlas/scripts/atlas_todo.py",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Finished todo rows no longer probed with tmux for a live worker",
+    "evidence": [
+      "test_atlas_todo_launch_probe.py OK, fails on old atlas_todo.py (seeded fault); pytest 321 passed across todo/dashboard/launch suites; gate.sh commit rc=0; live board probe 41.6ms -> 4.26ms; team t755888 reaped (session killed, 3 prompts removed)"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-09T09:21:02+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-6a3b66-1796808072",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && bash scripts/gate.sh commit > /private/tmp/claude-501/s/127440348814/scratchpad/gate.txt 2>&1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-09_092112_gate-rerun_6a3b66.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-09T09:21:12+00:00",
+    "verified_by": "completion-gate",
+    "session": "6a3b66c6-0a4f-4277-9134-8134a75b9a2a"
   }
 ]

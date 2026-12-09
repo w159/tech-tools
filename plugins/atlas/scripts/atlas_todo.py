@@ -913,11 +913,17 @@ def _launch_live(item: dict) -> bool:
     return live is None or bool(live)  # None = unknown (probe timed out): never reap on it
 
 
+def launch_finished(item: dict) -> bool:
+    """A finished or archived item keeps its `launch` record as history; its worker is
+    never probed again (each probe is a tmux call, and dead rows were probed forever)."""
+    return bool(item.get("archived")) or item.get("status") in ("completed", "dropped")
+
+
 def _probe_launches(root: Optional[str]) -> Dict[Any, bool]:
     """Liveness of every launched item, probed BEFORE the board lock is taken (tmux can be
     slow). Callers apply it under the lock; an item missing from it (added since) counts as live."""
     return {
-        i["id"]: _launch_live(i)
+        i["id"]: not launch_finished(i) and _launch_live(i)
         for i in load(root).get("items", [])
         if i.get("launch") and i.get("id")
     }

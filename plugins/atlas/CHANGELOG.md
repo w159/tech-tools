@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.52.3 - 2026-12-09
+- Fixed, finished todo rows (archived, completed or dropped) are no longer probed with tmux for a live worker (`atlas_todo.launch_finished`, used by `_probe_launches` and the dashboard `_todo_view`). Dead rows were probed on every carry and sweep, about 14 ms each.
+- Tests, `scripts/test_atlas_todo_launch_probe.py`.
+
 ## 17.52.2 - 2026-12-09
 - Added, `ATLAS_TEAM_DEBUG=1`: an opt-in trace of every step that fills the sidebar status tab's TEAM section, written to `.atlas/.run/team-debug.jsonl` (last 500 lines, an event only when its fields change): timer `arm`/`sleep` (`host/rest.ts`), `agent-list` and `agent-list-error` from `$.agent.list()`, `mux` and `mux-skip` from the tmux team poll, the built `squad` (`host/poll.ts`) and the workers the `pane` render drew (`host/hooks.ts`). State lives in module variables (`host/team-trace.ts`), never `$.state`, so it is safe inside a render. Off by default. For the open report of TEAM reading idle while subagents run.
 - Tests, `mod/host/team-trace.test.ts`.
