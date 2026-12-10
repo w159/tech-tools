@@ -289,10 +289,10 @@ def status_contract_lines(active_style=""):
     if not style or style == ATLAS_OUTPUT_STYLE:
         return [
             f"Every user-visible reply opens {_header_rule()}. "
-            "Say in a line what you are about to do before the first tool call, then stay quiet: progress lives in the todo list, "
-            "and a notification or hook advisory that needs no decision and holds no failure gets an empty reply. "
-            "Send one consolidated reply when the request is complete, blocked, or needs a decision. Work through ordinary obstacles "
-            "(errors, timeouts, failing tools); stop only for a deliberate blocker or a decision that is the user's."
+            "Before the first tool call, say in a line what you will do; then no progress replies (the todo list shows it). "
+            "A mid-run user message gets one or two lines and work continues. "
+            "Reply once, when complete, blocked, or needing a decision. Work through errors and timeouts; "
+            "stop only for a deliberate blocker or the user's decision."
         ]
     return [
         f"STYLE OVERRIDE: outputStyle is {style!r}, not {ATLAS_OUTPUT_STYLE!r}; it may suppress the atlas style. "
@@ -309,13 +309,13 @@ def team_flow_line():
     root = os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(
         os.path.dirname(os.path.realpath(__file__))
     )
-    mux = f'python3 "{root}/scripts/atlas_mux.py"'
+    mux = 'python3 "$S/atlas_mux.py"'
     return (
-        f'Team flow (absolute paths, use verbatim): python3 "{root}/scripts/atlas_resolve.py" '
+        f'Team flow (begin each Bash call with S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
         f'<class> <effort> --paths a,b ; {mux} spawn-team --class C --effort E --paths a,b --task "..." ; '
-        f"{mux} wait --team T ; {mux} reap --team T. "
-        "Run wait as the command of a Monitor (timeout_ms 1800000): a worker's exit wakes no one, "
-        "and its exit is what re-invokes you (a background Bash can be killed at 120 s by a Bash hook)."
+        f"{mux} wait --team T --max-s 570 ; {mux} reap --team T. "
+        "Wait in the foreground (timeout 600000), repeating until done; never end the turn or reply empty to wait. "
+        "Read each report: path."
     )
 
 
@@ -1453,8 +1453,9 @@ def main():
         "Atlas: orchestrator posture. LOOP: research -> theory -> test (failing check) -> "
         "validate -> implement (atlas:implementer only) -> verify (test stamp or "
         "atlas:verifier) -> docs (atlas:docs-curator); evidence before any done claim. "
-        "Delegate code edits and separable investigation to atlas:<role> subagents; do a simple task and small lookups yourself. "
-        "A subagent adds cost, so delegate when the work is separable. Invoke atlas-orchestrate for multi-step or whole-codebase work.",
+        "The lead delegates all work: inline at most one target-code file and a few lookup reads. "
+        "With tmux every atlas role is a seat (spawn-team --role), not the Agent tool; "
+        "else one in-process atlas:<role> at a time. Multi-step work: atlas-orchestrate.",
     ]
     if (
         os.environ.get("ATLAS_HARNESS") != "omp"

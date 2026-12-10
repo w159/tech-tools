@@ -126,6 +126,71 @@ class SimpleInlineTest(unittest.TestCase):
         T.run_hook(self._p("PostToolUse", "Bash", {"command": cmd}), self.env)
         self.assertIn("target code is edited by a dispatched agent", self._edit().stdout)
 
+    # lean-ctx MCP tools are the same work as Edit and Bash, under either server prefix.
+    PATCH = ("mcp__lean-ctx__ctx_patch", "mcp__plugin_lc_lean-ctx__ctx_patch")
+    SHELL = ("mcp__lean-ctx__ctx_shell", "mcp__lean-ctx__shell")
+
+    def _call(self, event, tool, tinput, env=None):
+        return T.run_hook(self._p(event, tool, tinput), env or self.env).stdout
+
+    def test_ctx_patch_on_target_code_is_denied_like_edit(self):
+        self._scope("fix", "medium", 2)
+        for tool in self.PATCH:
+            for tinput in ({"path": "src/app.py"}, {"ops": [{"path": "docs/a.md"}, {"path": "src/app.py"}]}):
+                self.assertIn(
+                    "target code is edited by a dispatched agent", self._call("PreToolUse", tool, tinput), tinput
+                )
+
+    def test_ctx_patch_on_docs_or_without_a_path_is_allowed(self):
+        self._scope("fix", "medium", 2)
+        for tinput in ({"path": "docs/a.md"}, {"op": "create"}):
+            self.assertNotIn('"permissionDecision": "deny"', self._call("PreToolUse", self.PATCH[0], tinput))
+
+    def test_ctx_shell_writes_count_and_test_runs_do_not(self):
+        self._scope("fix", "medium", 2)
+        for tool in self.SHELL:
+            for _ in range(10):
+                self._call("PostToolUse", tool, {"command": "pytest -q"})
+            self.assertNotIn("inline ops", self._call("PreToolUse", tool, {"command": "touch a.txt"}))
+        for tool in self.SHELL * 5:
+            self._call("PostToolUse", tool, {"command": "touch a.txt"})
+        for tool in self.SHELL:
+            self.assertIn("inline ops since your last dispatch",
+                          self._call("PreToolUse", tool, {"command": "touch a.txt"}))
+
+    def test_simple_scope_ends_at_the_second_target_file(self):
+        self._scope("fix", "low", 1)
+        first = {"file_path": "src/app.py"}
+        self.assertNotIn('"permissionDecision": "deny"', self._call("PreToolUse", "Edit", first))
+        self._call("PostToolUse", "Edit", first)
+        # The same file by another spelling, and sanctioned paths, are not a second file.
+        for path in (os.path.join(self.tmp, "src/app.py"), "docs/a.md", ".atlas/x.json"):
+            self.assertNotIn('"permissionDecision": "deny"', self._call("PreToolUse", self.PATCH[0], {"path": path}))
+            self._call("PostToolUse", self.PATCH[0], {"path": path})
+        # The spawn-team ROUTE needs tmux routing on: a stand-in tmux on PATH keeps this deterministic.
+        tmux = os.path.join(self.tmp, "tmux")
+        with open(tmux, "w") as fh:
+            fh.write("#!/bin/sh\n")
+        os.chmod(tmux, 0o755)
+        env = dict(self.env, ATLAS_TEAM_GATE="on", PATH=self.tmp + os.pathsep + os.environ["PATH"])
+        out = self._call("PreToolUse", "Edit", {"file_path": "src/other.py"}, env)
+        self.assertIn("second target file", out)
+        self.assertIn("spawn-team", out)
+        # Ended for the rest of the run, the first file included.
+        self.assertIn("target code is edited by a dispatched agent", self._call("PreToolUse", "Edit", first))
+
+    def test_simple_scope_denies_one_patch_over_two_target_files(self):
+        self._scope("fix", "low", 1)
+        out = self._call("PreToolUse", self.PATCH[0], {"ops": [{"path": "src/a.py"}, {"path": "src/b.py"}]})
+        self.assertIn("second target file", out)
+
+    def test_worker_is_never_denied(self):
+        self._scope("fix", "medium", 2)
+        env = dict(self.env, ATLAS_WORKER_NAME="implementer-1")
+        for path in ("src/a.py", "src/b.py"):
+            self.assertNotIn('"permissionDecision": "deny"',
+                             self._call("PreToolUse", self.PATCH[0], {"path": path}, env))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,12 +37,21 @@ def layout_checks(root):
         add("docs-naming", True, f"not applicable (n/a): {refusal}")
     else:
         found = doctor_layout.check_atlas_layout(root)
+        # containers are the one kind --fix never moves (doctor_layout.fix_atlas_layout)
+        containers = sum(1 for f in found if f["kind"] == "container")
+        manual = "a container folder is not moved: run the `mv` command --fix prints"
+        if not containers:
+            how = "--fix archives, never deletes"
+        elif containers == len(found):
+            how = manual
+        else:
+            how = f"--fix archives, never deletes; {manual}"
         add(
             "atlas-layout",
             not found,
             "all runtime state is at the project root"
             if not found
-            else f"{len(found)} misplaced (--fix archives, never deletes):\n      "
+            else f"{len(found)} misplaced ({how}):\n      "
             + "\n      ".join(doctor_layout.layout_summary(found)),
         )
         bad, naming_err = doctor_layout.docs_naming_status(root)
@@ -70,18 +79,22 @@ def layout_checks(root):
         add("project-identity", True, "no atlas.db to inspect")
         return out
     try:
-        counts, _rows = doctor_layout.check_project_identity(conn)
+        counts, rows = doctor_layout.check_project_identity(conn)
+        repairable = len(doctor_layout.repairable_identity_rows(conn, rows))
     except Exception as e:  # missing table on a very old DB
         add("project-identity", False, f"cannot inspect project identity: {e}", severity="warn")
         return out
     finally:
         conn.close()
+    idle = counts["git_subdir"] + counts["inside_atlas"] - repairable
     add(
         "project-identity",
-        not (counts["git_subdir"] or counts["inside_atlas"]),
-        f"{counts['git_subdir']} git-subdir, {counts['inside_atlas']} inside-.atlas "
-        f"(--fix re-points runs/facets), {counts['worktree_temp']} worktree/temp, "
-        f"{counts['missing']} missing-on-disk project row(s)",
+        not repairable,
+        f"{counts['git_subdir']} git-subdir, {counts['inside_atlas']} inside-.atlas, "
+        f"{counts['worktree_temp']} worktree/temp, "
+        f"{counts['missing']} missing-on-disk project row(s); "
+        + (f"{repairable} repairable (--fix re-points runs/facets), " if repairable else "")
+        + f"{idle} with nothing to re-point",
     )
     return out
 
@@ -154,8 +167,15 @@ def fix_layout_all(root):
     if os.path.exists(db):
         conn = atlas_db.connect()
         try:
-            for old, new in doctor_layout.fix_project_identity(conn, db):
+            counts, _rows = doctor_layout.check_project_identity(conn)
+            changed = doctor_layout.fix_project_identity(conn, db)
+            for old, new in changed:
                 print(f"FIX: project row {old} -> {new}")
+            idle = counts["git_subdir"] + counts["inside_atlas"] - len(changed)
+            print(
+                f"FIX: project identity: rows re-pointed {len(changed)}, "
+                f"nothing to re-point {idle}"
+            )
         finally:
             conn.close()
 

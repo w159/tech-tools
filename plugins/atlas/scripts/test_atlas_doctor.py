@@ -2024,6 +2024,15 @@ class AtlasDoctorMiningTest(unittest.TestCase):
         found = atlas_doctor.mine_facet_uningested_hardcoded_zero(self.conn, self.root)
         self.assertEqual(len(found), 1)  # only the legacy row, still
 
+    def test_facet_uningested_zero_dispatch_count_is_real(self):
+        # a run with no dispatches writes 0 on purpose, ingested or not
+        atlas_db.upsert_facet(self.conn, "fresh", dispatch_count=0)
+        found = atlas_doctor.mine_facet_uningested_hardcoded_zero(self.conn, self.root)
+        self.assertEqual(found, [])
+        atlas_db.upsert_facet(self.conn, "legacy", edit_count=0)
+        found = atlas_doctor.mine_facet_uningested_hardcoded_zero(self.conn, self.root)
+        self.assertEqual(found[0]["metric_value"], 1)
+
     def test_inline_dispatch_ratio_miner(self):
         rid = atlas_db.start_run(self.conn, self.pid, "s1")
         atlas_db.finalize_run(self.conn, rid)

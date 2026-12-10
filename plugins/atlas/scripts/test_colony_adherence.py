@@ -17,6 +17,14 @@ import atlas_doctor
 NOW = time.time() - 60
 
 
+def _seed_run(db, root, sid, orchestrating=1):
+    """One runs row; orchestrating=1 marks a lead session. Returns its id."""
+    pid = atlas_db.register_project(db, root, "x")
+    rid = atlas_db.start_run(db, pid, sid)
+    db.execute("UPDATE runs SET orchestrating=? WHERE id=?", (orchestrating, rid))
+    return rid
+
+
 class ColonyAdherenceMinerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -122,6 +130,7 @@ class ColonyAdherenceMinerTest(unittest.TestCase):
 
     def test_delegation_rate_below_threshold_fires(self):
         for i in range(5):
+            _seed_run(self.conn, self.tmp, f"d{i}")
             self._call(f"d{i}", "Read")  # keeps native share at 0.5 (1:1)
             self._call(f"d{i}", "mcp__lean-ctx__ctx_search")
             self._call(f"d{i}", "Edit", '{"file_path": "/repo/src/a.py"}')
@@ -134,12 +143,49 @@ class ColonyAdherenceMinerTest(unittest.TestCase):
 
     def test_delegation_rate_at_threshold_does_not_fire(self):
         for i in range(5):
+            _seed_run(self.conn, self.tmp, f"a{i}")
             self._call(f"a{i}", "Read")
             self._call(f"a{i}", "mcp__lean-ctx__ctx_search")
             self._call(f"a{i}", "Write", '{"file_path": "/repo/src/a.py"}')
             if i < 4:  # 4/5 = 0.8 exactly
                 self._call(f"a{i}", "Agent", '{"subagent_type": "explorer"}')
         self.assertEqual(self._mine(), [])
+
+    def _editing_session(self, sid, orchestrating, dispatch=False):
+        _seed_run(self.conn, self.tmp, sid, orchestrating)
+        self._call(sid, "Read")
+        self._call(sid, "mcp__lean-ctx__ctx_search")
+        self._call(sid, "Edit", '{"file_path": "/repo/src/a.py"}')
+        if dispatch:
+            self._call(sid, "Agent", '{"subagent_type": "explorer"}')
+
+    def test_delegation_rate_measures_lead_sessions_only(self):
+        self._editing_session("lead-a", 1, dispatch=True)
+        self._editing_session("lead-b", 1)
+        for i in range(5):
+            self._editing_session(f"w{i}", 0)
+        cc = self._by_key(self._mine())["claude-code"]
+        self.assertEqual(cc["evidence"]["delegation_rate"], 0.5)
+        self.assertEqual(cc["evidence"]["main_thread_edits"], 2)
+        self.assertEqual(cc["evidence"]["edit_sessions"], 2)
+        self.assertIn("5 worker edit session(s) left out", cc["detail"])
+
+    def test_spawn_team_event_and_dispatch_row_count_as_delegating(self):
+        for i in range(5):
+            self._editing_session(f"l{i}", 1)
+        rids = dict(self.conn.execute("SELECT session_id, id FROM runs"))
+        for sid in ("l0", "l1", "l2"):
+            atlas_db.log_event(
+                self.conn, rids[sid], "atlas_mux:spawn-team", "main", 0
+            )
+        self.conn.execute(
+            "INSERT INTO dispatches (run_id, ts) VALUES (?, ?)", (rids["l3"], NOW)
+        )
+        # 4/5 meets the floor and native share is 0.5: nothing fires
+        self.assertEqual(self._mine(), [])
+        self.conn.execute("DELETE FROM dispatches")
+        cc = self._by_key(self._mine())["claude-code"]
+        self.assertEqual(cc["evidence"]["delegation_rate"], 0.6)
 
     def test_docs_only_sessions_are_not_delegation_denominator(self):
         for i in range(5):
@@ -540,6 +586,7 @@ class ColonyShellEditTest(_ColonyDb):
     def test_shell_edit_sessions_enter_the_delegation_denominator(self):
         for i in range(5):
             sid = f"s{i}"
+            _seed_run(self.conn, self.tmp, sid)
             self._balanced(sid)
             self._call(sid, "Bash", '{"command": "sed -i \'s/a/b/\' src/calc.py"}')
             if i < 1:  # 1/5 = 0.2 delegated
@@ -551,6 +598,7 @@ class ColonyShellEditTest(_ColonyDb):
     def test_main_thread_edit_counts_ride_next_to_the_rate(self):
         for i in range(5):
             sid = f"m{i}"
+            _seed_run(self.conn, self.tmp, sid)
             self._balanced(sid)
             self._call(sid, "Edit", '{"file_path": "/repo/src/a.py"}')
             self._call(sid, "Bash", '{"command": "echo y > src/b.py"}')

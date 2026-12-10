@@ -285,6 +285,8 @@ def _brief_wait(out: dict) -> str:
         else:
             state = "dead without report" if m["dead_without_report"] else "waiting" if m.get("waiting") else "running"
         lines.append(f"  {m['name']} {state}" + (f" {m['last_status']}" if m.get("last_status") else ""))
+        if m.get("report_file") and os.path.exists(m["report_file"]):
+            lines.append(f"  report: {os.path.abspath(m['report_file'])}")
     if out.get("held_not_launched"):
         lines.append(f"not launched yet: {', '.join(out['held_not_launched'])} (held until the others exit); run wait again to continue")
     if out.get("notes_worker_to_worker"):
@@ -1868,7 +1870,7 @@ def _run_trace(root: str, run: str) -> set | None:
     left no trace at all."""
     names, seen = set(), False
     try:
-        names |= {l.strip() for l in (Path(root) / RUNS_REL / run).read_text(encoding="utf-8").splitlines() if l.strip()}
+        names |= {row.strip() for row in (Path(root) / RUNS_REL / run).read_text(encoding="utf-8").splitlines() if row.strip()}
         seen = True
     except OSError:
         pass
@@ -2143,14 +2145,49 @@ def assign_team_providers(rec: dict, harness: str) -> None:
             m["pair"] = s["pair"]
 
 
+def role_cell(role: str, task_class: str | None, effort: str | None, paths=None) -> dict:
+    """A one-seat cell for `spawn-team --role`: the seat comes from the first matrix cell that is exactly that
+    role, else the first cell that contains it, else the agent file. Given class/effort only label the team."""
+    roles = sorted(p.stem for p in atlas_resolve.AGENTS.glob("*.md"))
+    if role not in roles:
+        raise ValueError(f"unknown role {role!r}; valid: {', '.join(roles)}")
+    matrix = json.loads(atlas_resolve.MATRIX.read_text())["classes"]
+    seats = [
+        (len(cell["team"]) != 1 or spec["count"] != 1, c, e, spec)
+        for c, efforts in matrix.items()
+        for e, cell in efforts.items()
+        for spec in cell["team"]
+        if spec["role"] == role
+    ]
+    # a role in no cell (runner) runs commands, so it gets the exec profile
+    _, src_class, src_effort, spec = min(
+        seats, key=lambda s: s[0], default=(True, "implement", "low", {"tools_profile": "exec"})
+    )
+    label = atlas_resolve.resolve(task_class or src_class, effort or src_effort, paths)
+    seat = {
+        "role": role,
+        "count": 1,
+        "model": spec.get("model") or atlas_resolve.default_model(role),
+        "tools_profile": spec.get("tools_profile"),
+    }
+    return {**label, "team": [seat], "max_parallel": 1}
+
+
 def build_team(
-    task_class: str, effort: str, paths=None, task: str = "", team_id: str | None = None
+    task_class: str | None, effort: str | None, paths=None, task: str = "", team_id: str | None = None,
+    role: str | None = None,
 ) -> dict:
-    """Deterministic team record: same (class, effort, paths, task) -> same ids and member names.
+    """Deterministic team record: same (class, effort, paths, task, role) -> same ids and member names.
     `created` is the only non-deterministic field and is added by the caller."""
-    cell = atlas_resolve.resolve(task_class, effort, paths)
+    if role:
+        cell = role_cell(role, task_class, effort, paths)
+        task_class, effort = cell["task_class"], cell["effort"]
+    elif task_class and effort:
+        cell = atlas_resolve.resolve(task_class, effort, paths)
+    else:
+        raise ValueError("spawn-team needs --class and --effort, or --role")
     scope = cell["file_scope"]
-    tid = team_id or "t" + _sha(task_class, effort, *scope, task)[:6]
+    tid = team_id or "t" + _sha(task_class, effort, *scope, task, *([role] if role else []))[:6]
     cap = _cfg_int("ATLAS_MAX_TEAM", os.environ.get("ATLAS_MAX_TEAM") or DEFAULT_MAX_TEAM)
     total = sum(_cfg_int("count", spec["count"]) for spec in cell["team"])
     if total > cap:
@@ -2957,7 +2994,7 @@ def cmd_spawn_team(args) -> int:
     )
     try:
         paths = atlas_resolve.check_paths(args.paths, root) if args.paths is not None else None
-        rec = build_team(args.cls, args.effort, paths, task, args.team_id)
+        rec = build_team(args.cls, args.effort, paths, task, args.team_id, getattr(args, "role", None))
         shared, rec["member_tasks"] = split_member_tasks(task, rec["members"])
         if rec["member_tasks"]:
             # members with no section get the shared text, else an explicit no-op: never a peer's slice
@@ -3171,7 +3208,11 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
     t0 = time.time()
     since = rec.get("created")  # the latest spawn-team launch; older exit notes belong to a previous run
     started = _start_time(rec)
-    progress_s = _num(float, getattr(args, "progress", 0), 0.0)
+    max_s = getattr(args, "max_s", None)
+    progress = getattr(args, "progress", 0)
+    if progress is None:
+        progress = 0 if max_s is not None else 60
+    progress_s = _num(float, progress, 0.0)
     last_progress = t0
 
     never_launched = set(rec.get("failed_members") or {})
@@ -3225,7 +3266,9 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
                     _tmux("kill-pane", "-t", pane_id)
 
     refresh_board()
-    while time.time() - t0 < timeout:
+    capped = max_s is not None and max_s < timeout
+    limit = max_s if capped else timeout
+    while time.time() - t0 < limit:
         refresh_board()
         silent = dead_silent()
         if (failed_now := _release_held_members(root, rec, since, silent)):
@@ -3250,9 +3293,20 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
                 file=sys.stderr,
                 flush=True,
             )
-        time.sleep(args.poll)
+        time.sleep(min(args.poll, max(0.0, t0 + limit - time.time())) if capped else args.poll)
     refresh_board()
     silent = dead_silent()
+    if capped and not all(exited(n) or n in silent or n in over_budget for n in names):
+        # --max-s is a look, not the end of the wait: no kill, no analytics record
+        reported = sum(1 for n in names if exited(n))
+        return _emit(
+            {"ok": True, "outcome": "running", "team_id": rec["team_id"], "reported": reported, "total": len(names)},
+            0,
+            _brief_for(
+                args,
+                lambda o: f"team {o['team_id']}: still running after {max_s:g}s ({o['reported']}/{o['total']} reported)",
+            ),
+        )
     close_over_budget(silent)
     timed_out = not all(exited(n) or n in silent or n in over_budget for n in names)
     killed_on_timeout = False
@@ -3269,7 +3323,7 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
         mine = [r for r in allnotes if str(r.get("owner")) == n]
         text = str(mine[-1].get("text") or "") if mine else ""
         found = EXIT_NOTE_RE.search(text)
-        status = next((l for l in text.splitlines() if l.startswith("STATUS:")), None)
+        status = next((row for row in text.splitlines() if row.startswith("STATUS:")), None)
         report_file = next((r.get("report_file") for r in reversed(mine) if r.get("report_file")), None)
         w2w += sum(1 for r in mine if r.get("to") in names and r.get("to") != n)
         members.append(
@@ -3606,8 +3660,9 @@ def _parser() -> argparse.ArgumentParser:
     st = sub.add_parser(
         "spawn-team", help="resolver-sized team of parallel tmux workers"
     )
-    st.add_argument("--class", dest="cls", required=True)
-    st.add_argument("--effort", required=True)
+    st.add_argument("--class", dest="cls", help="required without --role")
+    st.add_argument("--effort", help="required without --role")
+    st.add_argument("--role", help="one seat of this atlas role (agents/<role>.md); --class/--effort only label it")
     st.add_argument("--paths", help="comma-separated file scope")
     st.add_argument("--task")
     st.add_argument(
@@ -3638,8 +3693,14 @@ def _parser() -> argparse.ArgumentParser:
             sp.add_argument(
                 "--progress",
                 type=float,
-                default=60.0,
-                help="seconds between per-member state lines on stderr while waiting (0 = off)",
+                default=None,
+                help="seconds between per-member state lines on stderr while waiting (0 = off; default 60, 0 with --max-s)",
+            )
+            sp.add_argument(
+                "--max-s",
+                type=float,
+                default=None,
+                help="return after this many seconds with one line if the team is still running (kills nothing)",
             )
             sp.add_argument(
                 "--kill-on-timeout",

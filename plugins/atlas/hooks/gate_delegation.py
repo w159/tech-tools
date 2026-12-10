@@ -104,9 +104,9 @@ def _has_in_flight_dispatch(data: dict, root=None) -> bool:
     Per the hooks docs (Stop input `background_tasks`: id, type, status,
     description, agent_type), each entry's `type` distinguishes a dispatched
     task from a long-running shell or monitor job. Only subagent/workflow/
-    teammate suppress the gate here -- a `shell` (e.g. `tail -f`) or
-    `monitor` task must NOT suppress it, or the gate becomes a permanent
-    bypass for anyone with a watcher running. A turn with dispatched work
+    teammate count here: a `shell` or `monitor` task is probed by
+    `_has_running_background_job`, which silences the gate only under a
+    non-`done` header. A turn with dispatched work
     still in flight is not a completion claim, so the gate stays silent
     rather than blocking (and re-blocking) on every Stop of a wave.
     Absent/malformed `background_tasks` -> no suppression (current
@@ -125,8 +125,8 @@ def _has_in_flight_dispatch(data: dict, root=None) -> bool:
 
 def _has_running_background_job(data: dict) -> bool:
     """True when `background_tasks` lists a non-terminal `shell` or `monitor`
-    task. Only (i) alone may yield to it; it never suppresses the whole gate
-    (see `_has_in_flight_dispatch`)."""
+    task. The gate yields to it under a non-`done` status header, or when
+    open todos (i) are the only failing letter."""
     tasks = data.get("background_tasks")
     return any(
         isinstance(t, dict)

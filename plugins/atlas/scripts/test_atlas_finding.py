@@ -11,7 +11,9 @@ Stdlib only.
 from __future__ import annotations
 
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
+import atlas_db
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -55,6 +57,32 @@ class AtlasFindingCli(unittest.TestCase):
         self.assertEqual(items[0]["id"], "S1")
         self.assertEqual(items[0]["status"], "verified")
         self.assertIn("verified_at", items[0])
+
+    def _stamp(self, db, status="verified"):
+        env = {**os.environ, "ATLAS_DB": str(db), "CLAUDE_CODE_SESSION_ID": "sess-f"}
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--id", "S1", "--status", status, "--title", "t"],
+            cwd=str(self.root), env=env, capture_output=True, text=True,
+        )
+
+    def test_verified_write_succeeds_with_no_reachable_db(self):
+        blocker = self.root / "not-a-dir"
+        blocker.write_text("")
+        r = self._stamp(blocker / "atlas.db")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual(r.stdout.count("\n"), 1)
+        self.assertEqual(_findings(self.root)[0]["status"], "verified")
+
+    def test_only_a_verified_write_logs_an_event_on_the_session_run(self):
+        db = self.root / "atlas.db"
+        conn = atlas_db.connect(str(db))
+        self.addCleanup(conn.close)
+        atlas_db.init(conn)
+        rid = atlas_db.start_run(conn, atlas_db.register_project(conn, str(self.root)), "sess-f")
+        for status in ("open", "verified"):
+            self.assertEqual(self._stamp(db, status).returncode, 0)
+        rows = conn.execute("SELECT run_id, tool, context FROM events").fetchall()
+        self.assertEqual(rows, [(rid, atlas_db.VERIFIED_EVENT, "S1")])
 
     def test_confirms_in_one_short_line_and_json_prints_the_entry(self):
         """The caller passed every field: the default names id, status and path and does not echo the record."""

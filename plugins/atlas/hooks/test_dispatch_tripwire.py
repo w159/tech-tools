@@ -4797,6 +4797,17 @@ class ScopeGateTest(unittest.TestCase):
             for _ in range(3):  # concurrent: no PostToolUse in between
                 got = self._cheap_dispatch(agent, model, sess, scope)
                 self.assertNotEqual(got[0], "deny", (model, got[1][:300]))
+        # With tmux on PATH the same dispatch is routed to one seat of its role.
+        bin_dir = tempfile.mkdtemp(dir=self.tmp)
+        fake = os.path.join(bin_dir, "tmux")
+        with open(fake, "w") as fh:
+            fh.write("#!/bin/sh\nexit 0\n")
+        os.chmod(fake, 0o700)
+        env = dict(self.env, PATH=bin_dir, ATLAS_TEAM_GATE="on", ATLAS_BURST_SECS="0", ATLAS_HARNESS="", ATLAS_TOOLKIT_LOAD="")
+        with patch.object(self, "env", env):
+            got = self._cheap_dispatch("atlas:explorer", "haiku", self._burst_session("tmux"), "audit/low")
+        self.assertEqual(got[0], "deny")
+        self.assertIn("spawn-team --role explorer", got[1])
 
     def test_c_parallel_exemption_follows_the_role_pin_not_the_model_param(self):
         for model in ("", "haiku"):  # the explorer's own pin is haiku: with or without the param (G1)
@@ -5111,7 +5122,7 @@ class TeamGateTest(unittest.TestCase):
         self.assertEqual(decision, "deny")
         # 17.28.0 ROUTE wording: the command carries the class, effort and a real --task-file brief.
         self.assertTrue(reason.startswith("ROUTE - this work goes to a tmux team: run the command below"), reason)
-        m = re.search(r"atlas_mux\.py\" spawn-team --class fix --effort medium --task-file (\S+)", reason)
+        m = re.search(r"atlas_mux\.py\" spawn-team --role implementer --class fix --effort medium --task-file (\S+)", reason)
         assert m is not None, reason
         self.assertTrue(os.path.isfile(m.group(1)), m.group(1))
         with open(m.group(1), encoding="utf-8") as fh:
@@ -5158,11 +5169,27 @@ class TeamGateTest(unittest.TestCase):
         self._launch(env)
         self.assertEqual(self._dispatch("atlas:implementer", "fix/medium", env)[0], "deny")
 
-    def test_closing_roles_are_allowed(self):
+    def test_closing_roles_run_in_process_without_tmux(self):
+        env = self._env(with_tmux=False)
+        for role, scope in (("planner", "implement/high"), ("verifier", "implement/medium"), ("docs-curator", "docs/low")):
+            self.assertIsNone(self._dispatch("atlas:" + role, scope, env)[0], role)
+
+    def test_closing_and_read_only_roles_route_to_one_seat(self):
         env = self._env()
-        self.assertEqual(self._dispatch("atlas:implementer", "implement/medium", env)[0], "deny")
-        self.assertIsNone(self._dispatch("atlas:verifier", "implement/medium", env)[0])
-        self.assertIsNone(self._dispatch("atlas:verifier", "implement/medium", env)[0])
+        for role, cls, effort in (
+            ("explorer", "fix", "medium"),
+            ("db-prober", "db", "low"),
+            ("planner", "implement", "high"),
+            ("verifier", "implement", "medium"),
+            ("completeness-critic", "verify", "high"),
+            ("docs-curator", "docs", "low"),
+            ("docs-auditor", "docs", "medium"),
+        ):
+            decision, reason = self._dispatch("atlas:" + role, f"{cls}/{effort}", env)
+            self.assertEqual(decision, "deny", role)
+            self.assertIn(f"spawn-team --role {role} --class {cls} --effort {effort}", reason)
+            self.assertIn("--task-file", reason)
+            self.assertNotIn("stay in-process", reason)
 
     def test_omp_keeps_the_advisory(self):
         env = self._env(ATLAS_HARNESS="omp")
@@ -5187,7 +5214,7 @@ class TeamGateTest(unittest.TestCase):
         env = self._env()
         decision, reason = self._dispatch("atlas:implementer", "fix/low", env)
         self.assertEqual(decision, "deny")
-        self.assertIn("spawn-team --class fix --effort low", reason)
+        self.assertIn("spawn-team --role implementer --class fix --effort low", reason)
 
     def test_single_seat_scope_without_tmux_is_silent(self):
         env = self._env(with_tmux=False)
@@ -5319,17 +5346,15 @@ class TeamGateUnitTest(unittest.TestCase):
         return self.denied, out.getvalue()
 
     def test_read_only_audit_dispatch_is_not_denied(self):
-        """D11: explorer and db-prober carry disallowedTools Write/Edit, so they cannot change target code and
-        cannot contend with a teammate over files. A lone read-only audit dispatch must run in-process even
-        with tmux on PATH, and it must not eat the advisory counter either."""
-        for agent in ("atlas:explorer",):
-            denied, out = self._gate(1000.0, agent=agent, scope="audit/medium")
-            self.assertEqual(denied, [], agent)
-            self.assertNotIn("in-process working dispatch", out, agent)
+        """Without tmux a read-only dispatch runs in-process and does not eat the advisory counter."""
+        denied, out = self._gate(1000.0, agent="atlas:explorer", scope="audit/medium", tmux=None)
+        self.assertEqual(denied, [])
+        self.assertNotIn("in-process working dispatch", out)
+
+    def test_read_only_audit_dispatch_routes_with_tmux(self):
+        self.assertEqual(self._gate(1000.0, agent="atlas:explorer", scope="audit/medium")[0], ["team"])
         self.assertTrue(self.dt._is_read_only_role("atlas:db-prober"))
         self.assertFalse(self.dt._is_read_only_role("atlas:implementer"))
-        # A real editing seat is still denied afterwards.
-        self.assertEqual(self._gate(1030.0)[0], ["team"])
 
     def test_first_implementer_is_denied(self):
         self.assertEqual(self._gate(1000.0)[0], ["team"])
@@ -5343,7 +5368,10 @@ class TeamGateUnitTest(unittest.TestCase):
         self.assertEqual(self._gate(1030.0)[0], ["team"])
 
     def test_closing_role_is_not_denied(self):
-        self.assertEqual(self._gate(1000.0, agent="atlas:verifier", scope="implement/medium")[0], [])
+        self.assertEqual(self._gate(1000.0, agent="atlas:verifier", scope="implement/medium", tmux=None)[0], [])
+
+    def test_closing_role_is_routed_with_tmux(self):
+        self.assertEqual(self._gate(1000.0, agent="atlas:verifier", scope="implement/medium")[0], ["team"])
 
     def test_omp_is_advisory(self):
         with patch.dict(os.environ, {"ATLAS_HARNESS": "omp"}):

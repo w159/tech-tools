@@ -189,11 +189,12 @@ def mine_facet_uningested_hardcoded_zero(conn, root):
     """DB check: legacy facets rows written before chronicle_facet.py NULL'd
     its deterministic columns for un-ingested sessions -- message_count NULL
     (never ingested) but one of the dependent counts still reads a fabricated
-    0 rather than NULL."""
+    0 rather than NULL. dispatch_count is not one: it comes from the
+    dispatches table, so 0 is a real value (NULL means no run)."""
     n = conn.execute(
         "SELECT COUNT(*) FROM facets WHERE message_count IS NULL AND ("
         "edit_count=0 OR read_count=0 OR correction_count=0 OR "
-        "dispatch_count=0 OR gate_block_count=0)"
+        "gate_block_count=0)"
     ).fetchone()[0]
     if n <= 0:
         return []
@@ -209,7 +210,7 @@ def mine_facet_uningested_hardcoded_zero(conn, root):
             ),
             proposed_action=(
                 "One-time backfill: UPDATE facets SET edit_count=NULL, "
-                "read_count=NULL, correction_count=NULL, dispatch_count=NULL, "
+                "read_count=NULL, correction_count=NULL, "
                 "gate_block_count=NULL WHERE message_count IS NULL. New rows are "
                 "already correct as of chronicle_facet.py's ingested-flag fix."
             ),
@@ -290,11 +291,12 @@ def mine_low_verifier_coverage(conn, root, threshold=0.7, limit=50):
             title="low average verifier coverage across recent runs",
             detail=(
                 f"Verifier coverage over the last {limit} "
-                f"orchestrator run(s) is {avg:.2f} (threshold {threshold})."
+                f"orchestrator run(s) is {avg:.2f} (threshold {threshold}), "
+                "counting each verifier dispatch or verified finding."
             ),
             proposed_action=(
                 "Audit recent shipping-agent dispatches lacking a paired "
-                "atlas:verifier dispatch; tighten the completion gate's "
+                "verifier dispatch or verified finding; tighten the completion gate's "
                 "unpaired_implementer_dispatches check if it is not already "
                 "blocking on this."
             ),
@@ -990,8 +992,9 @@ def mine_colony_adherence(conn, root, window_days=None, min_sessions=None):
         bare ctx_* builtins, omp writes into xd://mcp tools). The CLAUDE.md
         lean-ctx contract forbids native Grep/Glob in docs/ projects; the
         share must sit at COLONY_NATIVE_SHARE_MAX or below.
-      delegation_rate -- of sessions that edited non-docs repo files, the
-        share that also dispatched a subagent (Agent/Task/task).
+      delegation_rate -- of LEAD sessions (runs.orchestrating=1, kind
+        orchestrator) that edited non-docs repo files, the share that also
+        dispatched (Agent/Task/task, a dispatches row, or spawn-team).
       named_dispatch_rate -- dispatches whose input_summary carries a
         non-empty `name`, informative only (it never fires a finding;
         truncated summaries report 'unknown' rather than 0).
@@ -1019,6 +1022,24 @@ def mine_colony_adherence(conn, root, window_days=None, min_sessions=None):
         s["names"].append(tool_name)
         s["rows"].append((tool_name, summary))
 
+    # Delegation is a lead contract: tmux/subagent workers never dispatch.
+    leads = {
+        r[0]
+        for r in conn.execute(
+            "SELECT session_id FROM runs WHERE orchestrating=1 "
+            "AND COALESCE(kind,'orchestrator')='orchestrator'"
+        )
+    }
+    # Dispatches that leave no Agent/Task tool_call (tmux spawn-team, hook rows).
+    recorded_dispatchers = {
+        r[0]
+        for r in conn.execute(
+            "SELECT r.session_id FROM runs r JOIN dispatches d ON d.run_id=r.id "
+            "UNION SELECT r.session_id FROM runs r JOIN events e ON e.run_id=r.id "
+            "WHERE e.tool='atlas_mux:spawn-team'"
+        )
+    }
+
     per = {}
     for sid, s in sessions.items():
         harness = _colony_classify_harness(s["names"], sid)
@@ -1035,9 +1056,12 @@ def mine_colony_adherence(conn, root, window_days=None, min_sessions=None):
                 "dispatch_summaries": [],
                 "main_edits": 0,
                 "shell_edits": 0,
+                "worker_edit_sids": set(),
             },
         )
         agg["sessions"] += 1
+        if sid in recorded_dispatchers:
+            agg["dispatch_sids"].add(sid)
         for tool_name, summary in s["rows"]:
             if _colony_is_ctx_call(tool_name, summary):
                 agg["ctx"] += 1
@@ -1049,7 +1073,9 @@ def mine_colony_adherence(conn, root, window_days=None, min_sessions=None):
             is_shell_edit = tool_name in ("Bash", "bash") and _colony_is_shell_edit(
                 _colony_command(summary)
             )
-            if is_edit or is_shell_edit:
+            if (is_edit or is_shell_edit) and sid not in leads:
+                agg["worker_edit_sids"].add(sid)
+            elif is_edit or is_shell_edit:
                 agg["repo_edit_sids"].add(sid)
                 agg["main_edits"] += 1
                 agg["shell_edits"] += 1 if is_shell_edit else 0
@@ -1099,9 +1125,10 @@ def mine_colony_adherence(conn, root, window_days=None, min_sessions=None):
             f"({agg['native']}/{reader_denom} reader-route calls), "
             f"delegation_rate="
             f"{'n/a' if delegation_rate is None else f'{delegation_rate:g}'} "
-            f"({delegated}/{denom} non-docs edit sessions dispatched; "
+            f"({delegated}/{denom} lead non-docs edit sessions dispatched; "
             f"{agg['main_edits']} main-thread edit(s), "
-            f"{agg['shell_edits']} via shell), "
+            f"{agg['shell_edits']} via shell; "
+            f"{len(agg['worker_edit_sids'])} worker edit session(s) left out), "
             f"named_dispatch_rate={named_text} "
             f"({n} sessions in the last {window_days} days)."
         )

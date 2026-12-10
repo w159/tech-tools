@@ -293,7 +293,8 @@ def _for_session(items: List[dict], session_id: Optional[str]) -> List[dict]:
 
 def open_items(board: dict, session_id: Optional[str]) -> List[dict]:
     """THE open-work rule: the rows Stop counts as `N open todo item(s)`. Active, not a
-    human's manual note, stamped with this session, not completed. The completion gate
+    human's manual note, stamped with this session, not completed, and not a carried row
+    this session never updated. The completion gate
     (hooks/completion_gate_core._board_open_todos), the gates rows and `counts()["open"]`
     all read it, so no surface can call open work done."""
     return [
@@ -302,6 +303,12 @@ def open_items(board: dict, session_id: Optional[str]) -> List[dict]:
         if i.get("origin") != "manual"
         and i.get("session_id") == session_id
         and i.get("status") != "completed"
+        # carry_over leaves updated_at alone, so a later one means this session took it up
+        and not (
+            i.get("origin") == "carried"
+            and i.get("carried_at")
+            and float(i.get("updated_at") or 0) <= float(i["carried_at"])
+        )
     ]
 
 

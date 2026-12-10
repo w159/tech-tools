@@ -342,6 +342,25 @@ def recent(root, n: int = 5) -> list:
     return [{k: r[k] for k in ("id", "title", "status", "path")} for r in _scan(Path(root))[:n]]
 
 
+def _log_verified(root: Path, fid: str) -> None:
+    """One event on the current run, so verifier coverage counts a test-verified
+    finding. Fail-soft: the ledger is already written and nothing here may undo that."""
+    try:
+        import atlas_db
+        from atlas_mux import _lead_run
+
+        run_id = _lead_run(str(root), None)[0]
+        if run_id is None:
+            return
+        conn = atlas_db.connect()
+        try:
+            atlas_db.log_event(conn, run_id, atlas_db.VERIFIED_EVENT, str(fid), False)
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
 def main(argv: list | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ["recent"]:
@@ -401,6 +420,8 @@ def main(argv: list | None = None) -> int:
     except OSError as exc:
         print("atlas_finding: could not write %s: %s" % (path, exc), file=sys.stderr)
         return 1
+    if entry["status"] == "verified":
+        _log_verified(root, entry["id"])
     # The caller passed every field, so the default confirms in one line (the output stays in its context).
     if args.json:
         print("wrote %s -> %s" % (path, json.dumps(entry)))

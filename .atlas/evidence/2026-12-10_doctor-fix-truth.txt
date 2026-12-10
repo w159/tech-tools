@@ -1,0 +1,3 @@
+$ .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_doctor_layout.py plugins/atlas/scripts/test_atlas_doctor_hardening.py plugins/atlas/scripts/test_atlas_doctor.py plugins/atlas/hooks/test_atlas_contract.py
+......................................................................                      [100%]
+446 passed, 3 skipped, 250 subtests passed in 30.30s

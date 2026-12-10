@@ -103,19 +103,24 @@ contract) and `references/laws-and-gates.md` (session and Stop gates).
   `TOOLS: ToolSearch lean-ctx (ctx_compose, ctx_search, ctx_read); context-mode for noisy output.`,
   one single-sentence `GOAL:`, then `DELIVERABLE:`, `SUCCESS CRITERIA:`, `OUT OF SCOPE:`,
   `STOP CONDITIONS:`, `REPORT:`. `atlas:runner` also needs numbered `STEPS:` (at most 7).
-  Never pass a `model` param. No built-in agent types. Two concerns are two dispatches.
-- **Working roles go to a tmux team**: with tmux on PATH an in-process working-role
-  dispatch is denied, one-seat scopes included. Run
-  `python3 plugins/atlas/scripts/atlas_mux.py spawn-team --class C --effort E --paths P --task-file F`
-  (brief under `.atlas/.run/briefs/`), then `wait --team T` and `reap --team T`.
-  Closing and read-only roles (planner, verifier, completeness-critic, docs-curator,
-  docs-auditor, explorer, db-prober) may be in-process; explorer and db-prober may run in parallel.
-  Never run two writers on the same files.
-- **Inline work**: the lead may edit `docs/` and `.atlas/` and run tests, bookkeeping
-  (`atlas_todo.py`, `atlas_finding.py`, `atlas_resolve.py`) and integration commands. Other
-  inline shell work is denied at the 7th op since the last dispatch, and an inline Edit of
-  target code is denied outright. A simple task (one working seat or effort `low`, no team
-  launched this run) is exempt.
+  Never pass a `model` param. No built-in agent types (`general-purpose`, `Explore` are
+  denied). Two concerns are two dispatches. Every dispatch carries an `atlas:`-prefixed
+  `agent`, a non-empty `name` and the `SCOPE:` line; check all three before sending.
+- **Every role is a background tmux seat**: with tmux on PATH the Agent tool is not used for
+  `atlas:*` roles, read-only and closing roles included; the hook denies it and names the command:
+  `python3 plugins/atlas/scripts/atlas_mux.py spawn-team --role R --class C --effort E --task-file F`
+  (a full team without `--role`; brief under `.atlas/.run/briefs/`). Without tmux, one bounded
+  in-process `atlas:*` worker at a time is the fallback. Never run two writers on the same files.
+- **Waiting and replies**: run `atlas_mux.py wait --team T --max-s 570` as a foreground Bash call
+  (timeout 600000), repeat until the team finishes, read each `report:` path, then `reap --team T`.
+  Do not end the turn to wait or use an empty reply (a Monitor on `wait` is for when there is other
+  work). One line before the first tool call, then one reply when complete, blocked or needing a
+  decision; a user message mid-run gets one or two lines and the work continues.
+- **Inline work**: at most one target-code file and a handful of reads for a lookup; anything more
+  goes to a worker. The lead's own tools are for briefs, bookkeeping (`atlas_todo.py`,
+  `atlas_finding.py`, `atlas_resolve.py`), `docs/` and `.atlas/` edits, the final test run and
+  integration commands. Other inline shell work is denied at the 7th op since the last dispatch.
+  The hooks' simple-task exemption (one working seat or effort `low`) does not widen this limit.
 - **Before done** (the Stop gate checks these): reply opens with
   `**ATLAS** | <glyph> <phase> | <state>`; `docs/CHANGELOG.md` records any non-docs change;
   ROADMAP and README are present; each implementer dispatch is covered by a real test run

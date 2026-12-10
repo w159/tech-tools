@@ -1,0 +1,4 @@
+$ .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_todo.py plugins/atlas/scripts/test_atlas_todo_more.py
+........................................................................ [ 53%]
+...............................................................          [100%]
+135 passed in 7.22s

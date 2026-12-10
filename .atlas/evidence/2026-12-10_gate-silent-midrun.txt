@@ -1,0 +1,3 @@
+$ .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_completion_gate.py
+........................                                                 [100%]
+844 passed, 44 subtests passed in 107.57s (0:01:47)

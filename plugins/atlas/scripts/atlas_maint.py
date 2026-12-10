@@ -135,11 +135,11 @@ def _db_part(dry_run, vacuum, min_free_pages=None, min_free_ratio=None) -> dict[
         out: dict[str, Any] = {"pruned": atlas_db.prune_old(conn, atlas_db.retention_days())}
         # One-time, idempotent: facets written before the Stop hook learned to emit
         # NULL carry fabricated 0s. message_count IS NULL marks a row never ingested.
+        # dispatch_count is left alone: it comes from the dispatches table, so 0 is real.
         out["facets_nulled"] = conn.execute(
             "UPDATE facets SET edit_count=NULL, read_count=NULL, correction_count=NULL, "
-            "dispatch_count=NULL, gate_block_count=NULL WHERE message_count IS NULL AND "
-            "(edit_count=0 OR read_count=0 OR correction_count=0 OR dispatch_count=0 "
-            "OR gate_block_count=0)"
+            "gate_block_count=NULL WHERE message_count IS NULL AND "
+            "(edit_count=0 OR read_count=0 OR correction_count=0 OR gate_block_count=0)"
         ).rowcount
         out["backfilled"] = _backfill_batched(conn)
         out["improvements_closed"] = atlas_db.close_unmeasurable_improvements(conn)

@@ -372,7 +372,7 @@ _CLOSING_ROLES = frozenset(
 )
 # Classes whose workers only read: they size a tmux team, not a writing crew.
 _READ_ONLY_CLASSES = frozenset({"audit", "verify", "db", "db-audit", "ui-test"})
-# Read-only roles the tripwire's team rule never routes (completion_gate_core.READ_ONLY_ROLES).
+# Read-only roles that run in-process when the tripwire's team gate does not route (completion_gate_core.READ_ONLY_ROLES).
 _IN_PROCESS_ROLES = frozenset({"explorer", "db-prober"})
 _MATRIX_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "contracts", "scope-matrix.json"
@@ -974,23 +974,24 @@ def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None 
     working = [s for s in team if s.get("role") not in _CLOSING_ROLES]
     n = _working_seats(team)
     scope = "%s/%s" % (task_class, effort)
-    # Working classes are routed to a tmux team by the tripwire's team gate (same predicate), so name that route.
-    routed = task_class not in _READ_ONLY_CLASSES and atlas_hook_guard.team_gate_routes()
-    # Read-only seats (explorer, db-prober; verifier and the critic are closing roles) may run in-process and in
-    # parallel: the tripwire's team rule skips them. A read-only class whose worker that rule would still deny
-    # (ui-test: ui-runtime-tester) keeps the team route, or the nudge would send the lead into a deny.
-    in_process = task_class in _READ_ONLY_CLASSES and all(
+    # The tripwire's team gate routes every atlas: dispatch to tmux (same predicate), so name that route.
+    routed = atlas_hook_guard.team_gate_routes()
+    # Without routing, read-only seats (explorer, db-prober) may run in-process and in parallel. A read-only
+    # class with another worker (ui-test: ui-runtime-tester) keeps the team route.
+    in_process = not routed and task_class in _READ_ONLY_CLASSES and all(
         s.get("role") in _IN_PROCESS_ROLES for s in working
     )
     if not in_process and (
-        n >= 2 and (task_class in _READ_ONLY_CLASSES or (routed and not crew_cmd)) or (n == 1 and routed)
+        (n >= 2 and (task_class in _READ_ONLY_CLASSES or (routed and not crew_cmd))) or (n <= 1 and routed)
     ):
+        # A single-seat team (closing-only teams included) names the role, so exactly that seat starts.
+        role_flag = " --role %s" % (working or team)[0]["role"] if len(team) == 1 else ""
         nxt = (
-            'Next: python3 "%s/atlas_mux.py" spawn-team '
+            'Next: python3 "%s/atlas_mux.py" spawn-team%s '
             "--class %s --effort %s --task '<task>' (tmux team; not in-process "
-            "atlas:* calls)." % (_scripts_dir(), task_class, effort)
+            "atlas:* calls)." % (_scripts_dir(), role_flag, task_class, effort)
         )
-        if n == 1 and effort in ("low", "medium"):
+        if n <= 1 and effort in ("low", "medium"):
             nxt += " " + _FINISH_LINE
     elif in_process and n >= 2:
         nxt = (
@@ -1024,7 +1025,7 @@ def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None 
         "[atlas-orchestrate] Session armed: use the atlas:atlas-orchestrate skill "
         "and dispatch, not inline work."
     )
-    if routed and n >= 1 and not (crew_cmd and n >= 2):
+    if routed and not (crew_cmd and n >= 2):
         head = (
             "[atlas-orchestrate] Session armed: use the atlas:atlas-orchestrate skill "
             "and route to a tmux team, not inline work."

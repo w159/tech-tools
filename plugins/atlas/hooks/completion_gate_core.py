@@ -16,10 +16,10 @@ The gate also stays silent whenever the Stop payload's `background_tasks`
 still lists an in-flight subagent, workflow, or teammate dispatch (see
 `_has_in_flight_dispatch`): a turn is not a completion claim while dispatched
 work is still running, so the gate does not fire once per wave-Stop. A
-long-running `shell` or `monitor` task does not suppress it, except that
-it lets a Stop through when open todos (i) are the only failing letter and the
-reply is no done claim (`_has_running_background_job`). Two conditions
-are about the reply itself and are checked even then: (n) and (r).
+running `shell` or `monitor` task silences it the same way when the reply's
+header names a phase other than `done` (`_has_running_background_job`); a
+reply with no header lets only a lone open-todos (i) failure through. Two
+conditions are about the reply itself and are checked even then: (n) and (r).
 
 Twenty conditions, (a) through (s) and (v), must ALL hold before the gate passes. A
 failing one blocks the Stop: (o), (p) and (s) once per session, every other one,
@@ -1133,7 +1133,17 @@ def _main() -> int:
                     done_reason += "\n" + notice
                 _print_decision({"decision": "block", "reason": done_reason})
                 return 0
-        if _has_in_flight_dispatch(data, root):
+        header = parse_status_header(str(data.get("last_assistant_message") or ""))
+        # A running shell/monitor job under a non-`done` header is a lead waiting
+        # (a Monitor on `atlas_mux.py wait` outlives the members' exit notes);
+        # blocking only forces another reply. Ceiling: a job that never exits
+        # (`tail -f`) keeps the gate quiet until the lead claims `done`.
+        waiting_on_job = (
+            header is not None
+            and header.group(1).strip().lower() != "done"
+            and _has_running_background_job(data)
+        )
+        if waiting_on_job or _has_in_flight_dispatch(data, root):
             # Dispatched subagent/workflow/teammate still running: not a
             # completion claim yet, so every condition stays silent except
             # (n). The header is a property of the reply text, so like (r) it
@@ -1155,14 +1165,12 @@ def _main() -> int:
                     _record_analytics("gate.w.block")
                     mux = Path(__file__).resolve().parent.parent / "scripts" / "atlas_mux.py"
                     w_reason = (
-                        f"(w) Team {', '.join(unwatched)} is running and no Monitor watches it.\n"
-                        # One Monitor per team, all in one reply: a single Monitor chaining `wait A ; wait B` leaves B
-                        # unwatched until A ends, so the next Stop was refused again for B (2026-11-25).
-                        + "  -> Start "
-                        + ("one Monitor per team in this reply, never chained with ;: "
-                           if len(unwatched) > 1 else "a Monitor (timeout_ms 1800000) running ")
+                        f"(w) Team {', '.join(unwatched)} is running and nothing waits on it.\n"
+                        # One call per team: chaining `wait A ; wait B` leaves B unwatched until A ends (2026-11-25).
+                        + "  -> Run in the foreground (Bash timeout 600000), repeat until the team finishes"
+                        + (", one call per team, never chained with ;: " if len(unwatched) > 1 else ": ")
                         + " ".join(
-                            (f"({i}) " if len(unwatched) > 1 else "") + f'python3 "{mux}" wait --team {t} --progress 60'
+                            (f"({i}) " if len(unwatched) > 1 else "") + f'python3 "{mux}" wait --team {t} --max-s 570'
                             for i, t in enumerate(unwatched, 1)
                         )
                     )

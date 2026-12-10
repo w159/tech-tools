@@ -226,11 +226,10 @@ class MainInProcessTest(unittest.TestCase):
                 os.environ.pop("CLAUDE_PLUGIN_ROOT", None)
                 _, out = run_main_inprocess({"session_id": "s1", "cwd": self.tmp}, env)
             ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-            self.assertIn(
-                f'python3 "{want}/scripts/atlas_resolve.py" <class> <effort>', ctx
-            )
-            self.assertIn(f'python3 "{want}/scripts/atlas_mux.py" spawn-team', ctx)
-            self.assertIn(f'python3 "{want}/scripts/atlas_mux.py" wait --team', ctx)
+            self.assertIn(f'S="{want}/scripts"', ctx)
+            self.assertIn('python3 "$S/atlas_resolve.py" <class> <effort>', ctx)
+            self.assertIn('python3 "$S/atlas_mux.py" spawn-team', ctx)
+            self.assertIn('python3 "$S/atlas_mux.py" wait --team T --max-s 570', ctx)
             self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", ctx)
 
     def test_main_emits_contract_and_system_message_absent_deps(self):
