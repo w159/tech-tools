@@ -18321,5 +18321,23 @@
     "verified_at": "2026-12-10T13:35:54+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "namefit-panel",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Side panel team view keeps the tail of long agent names (fitName, nameColW)",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_namefit-bun.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test omp mod",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T16:23:50+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]

@@ -10,7 +10,7 @@
 //   - Colour carries state only. States are the six-word vocabulary (glyph + word); state colours never colour text.
 //   - Rows drop in a fixed order under a tight budget: blanks, the message, the footer, then workers past "+N more".
 import { phaseFigure, workerTally } from '../../data/tally';
-import { atColumn, clipEll, contrast, ellOf, COUNT_ORDER, countRuns, elapsedClock, GLYPH5, GLYPH5_ASCII, inkFor, meter, NEED, padEnd, PALETTE5, PALETTES, percent, rail, leadSpinnerGlyph, phaseGlyph, rowWordTone, spinFrameOf, spinnerGlyph, stateRun, STATE_GLYPHS, gateMark, wordmark, xtermHex, type Run, type Token, type Tone, type Ui, type UiState } from '../../design/atlas-ui'; import { lookUi } from '../../design/look';
+import { atColumn, clipEll, contrast, fitName, nameColW, ellOf, COUNT_ORDER, countRuns, elapsedClock, GLYPH5, GLYPH5_ASCII, inkFor, meter, NEED, padEnd, PALETTE5, PALETTES, percent, rail, leadSpinnerGlyph, phaseGlyph, rowWordTone, spinFrameOf, spinnerGlyph, stateRun, STATE_GLYPHS, gateMark, wordmark, xtermHex, type Run, type Token, type Tone, type Ui, type UiState } from '../../design/atlas-ui'; import { lookUi } from '../../design/look';
 import { animateRow, BAND_OPTS, reducedMotion, sharedSpinFrame, type MotionCtx, type MotionItem } from '../../motion/motion';
 import { blockedText, STOP_REFUSED } from '../../data/runstate';
 import { tallyOf, type Tally } from '../../data/live';
@@ -600,9 +600,9 @@ function mark(w: MissionWorker, m: MissionModel, ui: Ui): Run {
   }
 }
 
-/** The name column of the worker rows: the longest name up to NAME_MAX (at least 8). */
+/** The name column of the worker rows: the longest name (at least 8), bounded by the columns left for the state word and the clock. */
 function workerNameW(m: MissionModel): number {
-  return Math.min(NAME_MAX, Math.max(8, ...m.workers.map((w) => textWidth(w.name))));
+  return Math.max(8, nameColW(m.workers, Math.max(NAME_MAX, m.cols - 28)));
 }
 
 /** One worker row, `G name  state  last  time` (compactLine): the form the capture scorer reads, with or without the HUD's Subagents block. */
@@ -669,7 +669,7 @@ function compactLine(w: MissionWorker, m: MissionModel, nameW: number): Line {
   const ui = uiOf(m);
   const st = uiStateOf(w.state);
   const ended = endedState(w);
-  const head = [r(' '), mark(w, m, ui), r(' '), r(padTo(w.name, nameW, ui) + ' ', ended ? 'sub' : 'text', !ended), r(padTo(st, WORD_W, ui), rowWordTone(st), st === 'failed')];
+  const head = [r(' '), mark(w, m, ui), r(' '), r(padEnd(fitName(w.name, nameW, w.role), nameW) + ' ', ended ? 'sub' : 'text', !ended), r(padTo(st, WORD_W, ui), rowWordTone(st), st === 'failed')];
   const clockText = clock(w.secs);
   const timeW = Math.max(TIME_W, clockText.length + 1); // `150:01:32` is the whole run, never cut to `150...`
   const time = r(cut(clockText, timeW - 1, ui).padStart(timeW - 1) + ' ', 'sub');
@@ -691,7 +691,7 @@ function hudWorkerRows(m: MissionModel, running: boolean): { band: Line[]; rows:
   if (slots < 1) return null;
   const picked = compactPick(m, slots, running);
   if (!picked.length) return null;
-  const nameW = Math.max(6, Math.min(NAME_MAX, Math.max(...picked.map((w) => textWidth(w.name))), m.cols - 28));
+  const nameW = Math.max(6, nameColW(picked, m.cols - 28));
   const rows = picked.map((w) => compactLine(w, m, nameW));
   return { band, rows, after: [...(slots - rows.length >= 1 && extras.length ? [blank(m.cols)] : []), ...extras, ...tail] };
 }

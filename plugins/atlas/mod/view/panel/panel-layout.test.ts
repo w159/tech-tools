@@ -129,6 +129,16 @@ describe('the TEAM section lists the subagents by name and state', () => {
     const head = rows('team', 80, { rows: 40 }).find((l) => l.includes('TEAM'))!;
     for (const s of ['running', 'done', 'failed', 'queued']) expect(head).toContain(s);
   });
+  test('two sibling names too long to fit, differing only in the tail, keep different rows with each tail, at 80 and 100', () => {
+    const stem = 'explorer-audit-read-the-authentication-middleware-chain-and-report-every-gap-in-the-request-lifecycle-';
+    const workers = ['part-one', 'part-two'].map((tail) => ({ name: stem + tail, role: 'explorer', state: 'running' as const, detail: '' }));
+    for (const cols of [80, 100]) {
+      const body = teamRows({ workers }, cols);
+      expect(body).toHaveLength(2);
+      expect([cols, body[0]!.includes('part-one'), body[1]!.includes('part-two')]).toEqual([cols, true, true]);
+      expect([cols, body.every((row) => cells(row) <= cols)]).toEqual([cols, true]);
+    }
+  });
   test('the recipient takes the focus marker; without one the first running worker does', () => {
     const marked = (r: string | null): string[] => bodyLines(panelWorld('team', 80, mocha, { recipient: r })).filter((l) => l.press?.kind === 'worker' && l.runs[0]?.bold).map(lineText);
     expect(marked(null)).toEqual([]);

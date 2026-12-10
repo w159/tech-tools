@@ -1,7 +1,7 @@
 // chomp-lanes.ts: the SUBAGENTS body as one text row per agent. `name  mark  [Chomp-bot head] <food track>`: braille beetles carrying the text of a tool call crawl in from the right,
 // one cell left per frame; the jaw goes ajar two cells before the mouth and chomps while an item passes it, and the item is clipped at the mouth, so the beetle and then the
 // label letters vanish one cell per frame. Pure: every frame is a function of (agent row, cols, ui, now); no clock, no randomness.
-import { cells, clipEll, ellOf, PALETTE5, PALETTES, roleHex, type Run, type Ui } from '../../design/atlas-ui';
+import { cells, clipEll, ellOf, fitName, nameColW, PALETTE5, PALETTES, roleHex, type Run, type Ui } from '../../design/atlas-ui';
 import { roleOf } from '../../design/theme';
 import { FRAME_MS } from '../band/band-motion';
 import { type AgentRow, actionOutcome, flat, markRun } from './hud-model';
@@ -23,8 +23,14 @@ const SPACE: Cell = { ch: ' ' };
 /** The lane's clock text, padded to TIME_W cells. */
 const laneTime =(r: Pick<AgentRow, 'elapsed'>): string => clipEll(r.elapsed || '-', TIME_W, '').padEnd(TIME_W);
 
-/** The name a lane shows: `atlas:` stripped, clipped to NAME_MAX cells. */
-export const laneName = (r: Pick<AgentRow, 'name' | 'id'>, w = NAME_MAX, ui: Pick<Ui, 'ascii'> = { ascii: false }): string => clipEll((flat(r.name) || flat(r.id ?? '') || 'agent').replace(/^atlas:/, ''), w, ellOf(ui));
+const laneBase = (r: Pick<AgentRow, 'name' | 'id'>): string => (flat(r.name) || flat(r.id ?? '') || 'agent').replace(/^atlas:/, '');
+const laneRole = (r: Pick<AgentRow, 'name' | 'id' | 'persona'>): string => roleOf(r.persona, laneBase(r));
+
+/** The name a lane shows: `atlas:` stripped, fitted to `w` cells without losing its tail (the role colour already says the role). */
+export const laneName = (r: Pick<AgentRow, 'name' | 'id'> & { persona?: string }, w = NAME_MAX, _ui: Pick<Ui, 'ascii'> = { ascii: false }): string => fitName(laneBase(r), w, laneRole(r));
+
+/** The name column of a set of lanes: the longest name (at least NAME_MAX), never above `max`. */
+const nameColOf = (rows: readonly AgentRow[], max: number): number => Math.max(NAME_MAX, nameColW(rows.map((r) => ({ name: laneBase(r), role: laneRole(r) })), max));
 
 /** A tool call's label: the tool name capitalised as the host reports it, then its short target when known (`Bash bun test mod`, `Read`). */
 const callLabel =(tool: string, target = ''): string => { const t = flat(tool); const name = t.charAt(0).toUpperCase() + t.slice(1); return [name, flat(target)].filter((x) => x !== '').join(' '); };
@@ -72,9 +78,9 @@ const whatOf = (r: AgentRow): string => {
 };
 
 /** The ASCII / narrow form: one plain text row per agent, `name  mark  what it is doing`. */
-function textRow(r: AgentRow, cols: number, ui: Ui, now: number): Run[] {
-  const head: Run[] = [{ t: laneName(r, NAME_MAX, ui).padEnd(NAME_MAX + 1), tone: nameTone(r) }, markRun(r.state, { ui, now, tick: Math.floor(now / FRAME_MS) }), { t: ` ${laneTime(r)} `, tone: 'sub' }];
-  const room = Math.max(0, cols - (NAME_MAX + 1) - cells(head[1]!.t) - TIME_W - 2);
+function textRow(r: AgentRow, cols: number, ui: Ui, now: number, nameW: number): Run[] {
+  const head: Run[] = [{ t: laneName(r, nameW, ui).padEnd(nameW + 1), tone: nameTone(r) }, markRun(r.state, { ui, now, tick: Math.floor(now / FRAME_MS) }), { t: ` ${laneTime(r)} `, tone: 'sub' }];
+  const room = Math.max(0, cols - (nameW + 1) - cells(head[1]!.t) - TIME_W - 2);
   return [...head, { t: clipEll(whatOf(r), room, ellOf(ui)), tone: r.state === 'failed' ? 'bad' : 'sub' }];
 }
 
@@ -155,11 +161,13 @@ export function chompLanes(rows: readonly AgentRow[], o: { cols: number; maxRows
   const { cols, ui, now } = o;
   const f = Math.floor(now / FRAME_MS);
   const agents = rows.slice(0, Math.max(0, o.maxRows));
-  const leftW = NAME_MAX + 3 + TIME_W + 1; // name, space, mark, space, clock, space
-  const fieldW = cols - leftW - HEAD_W - 1 - 1;
-  if (ui.ascii || fieldW < 16) return agents.map((r) => textRow(r, cols, ui, now));
+  const rest = 3 + TIME_W + 1; // space, mark, space, clock, space: what the name column leaves
+  // The name column holds the longest name; the track gives up room before it, down to 16 cells (below that the plain row, whose text gives up room first).
+  const nameW = nameColOf(agents, cols - rest - HEAD_W - 2 - 16);
+  const fieldW = cols - (nameW + rest) - HEAD_W - 1 - 1;
+  if (ui.ascii || fieldW < 16) return agents.map((r) => textRow(r, cols, ui, now, nameColOf(agents, cols - rest - 8)));
   const pick = sourcesOf(o);
-  return agents.map((r) => laneRow(r, { ...pick, fieldW, f, ui, now }));
+  return agents.map((r) => laneRow(r, { ...pick, fieldW, nameW, f, ui, now }));
 }
 
 const noEaten = (): readonly Eaten[] => [];
@@ -167,12 +175,12 @@ const sourcesOf = (o: { foods?: (r: AgentRow) => readonly string[]; eaten?: (r: 
 const blinks = (name: string, f: number, mood: BotMood): boolean => mood !== 'queued' && mood !== 'failed' && (f + hash(name)) % BLINK_EVERY === 0;
 
 /** The lane's left side: name in its role colour, mark, clock. */
-function leftRuns(r: AgentRow, ui: Ui, now: number, f: number): Run[] {
+function leftRuns(r: AgentRow, ui: Ui, now: number, f: number, nameW: number): Run[] {
   const fg = r.state === 'failed' ? undefined : roleHex(roleOf(r.persona, r.name), ui.color, ui.theme);
-  return [{ t: laneName(r, NAME_MAX, ui).padEnd(NAME_MAX), tone: nameTone(r), ...(fg ? { fg } : {}) }, { t: ' ', tone: 'text' }, markRun(r.state, { ui, now, tick: f }), { t: ` ${laneTime(r)} `, tone: 'sub' }];
+  return [{ t: laneName(r, nameW, ui).padEnd(nameW), tone: nameTone(r), ...(fg ? { fg } : {}) }, { t: ' ', tone: 'text' }, markRun(r.state, { ui, now, tick: f }), { t: ` ${laneTime(r)} `, tone: 'sub' }];
 }
 
-type LaneCtx = { foods: (r: AgentRow) => readonly string[]; eaten: (r: AgentRow) => readonly Eaten[]; fieldW: number; f: number; ui: Ui; now: number };
+type LaneCtx = { foods: (r: AgentRow) => readonly string[]; eaten: (r: AgentRow) => readonly Eaten[]; fieldW: number; nameW: number; f: number; ui: Ui; now: number };
 
 function laneRow(r: AgentRow, c: LaneCtx): Run[] {
   const foods = c.foods(r);
@@ -180,5 +188,5 @@ function laneRow(r: AgentRow, c: LaneCtx): Run[] {
   const mood = moodOf(r, foods.length > 0 || eaten.length > 0);
   const { field, jaw } = trackOf(r, mood, foods, eaten, c.fieldW, c.f, c.ui);
   const head = toRuns([...headCells(jaw, blinks(r.name, c.f, mood), mood), SPACE, ...field]);
-  return [...leftRuns(r, c.ui, c.now, c.f), ...head, { t: ' ', tone: 'text' }];
+  return [...leftRuns(r, c.ui, c.now, c.f, c.nameW), ...head, { t: ' ', tone: 'text' }];
 }

@@ -102,12 +102,12 @@ describe('band worker rows beside the Subagents block (live frame shape: band sl
     expect(rows[1]).toContain('0:12');
   });
 
-  test('a long name is clipped in cells, the row stays exactly as wide as the band', () => {
+  test('a long name keeps its tail when it cannot fit, the row stays exactly as wide as the band', () => {
     const long = 'implementer-auth-middleware-refactor';
     const rows = rowsOf(61, 2, [explorer(long)]);
     const got = parsed(rows);
     expect(got).toHaveLength(1);
-    expect(got[0]![2]!.endsWith(String.fromCharCode(0x2026))).toBe(true); // critic fix 4: the band cuts with the HUD's one-cell ellipsis (the SUBAGENTS rows already cut names with U+2026), never three dots
+    expect(got[0]![2]!.endsWith('refactor')).toBe(true); // cut in the middle (`...`), the tail survives
     expect(textWidthOf(rows[1]!)).toBe(61);
   });
 

@@ -19,6 +19,21 @@ const MENU = 'Read hud.ts';
 /** One running agent eating a single known label: the lane row at frame `f`. */
 const eat = (f: number, cols = 100): string => text(chompLanes([agent('implementer')], { cols, maxRows: 1, ui, now: at(f), foods: () => [MENU] }))[0]!;
 
+describe('agent names are never cut at the tail', () => {
+  const five = [1, 2, 3, 4, 5].map((n) => agent(`explorer-audit-read-p0${n}`, { persona: 'explorer' }));
+  test('five long sibling names show pairwise different names with their p0N tail, within cols, at 80, 100 and 140', () => {
+    for (const cols of [80, 100, 140]) {
+      const out = text(chompLanes(five, { cols, maxRows: 5, ui, now: at(9) }));
+      expect(out).toHaveLength(5);
+      for (const [i, row] of out.entries()) {
+        const tails = [1, 2, 3, 4, 5].filter((n) => row.includes(`p0${n}`));
+        expect([cols, i, tails]).toEqual([cols, i, [i + 1]]); // its own tail and no sibling's
+        expect([cols, i, cells(row) <= cols]).toEqual([cols, i, true]);
+      }
+    }
+  });
+});
+
 describe('chompLanes layout', () => {
   test('exactly one row per agent in every state, each name once', () => {
     const states = [agent('a-run'), agent('b-think', { tool: '', action: '', task: '' }), agent('c-done', { state: 'done', tool: 'mapped 4 paths' }), agent('d-fail', { state: 'failed', tool: 'exit 1' }), agent('e-queue', { state: 'queued', tool: '', action: '' })];

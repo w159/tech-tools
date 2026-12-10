@@ -1,0 +1,6 @@
+$ cd plugins/atlas && bun test omp mod
+ 4900 pass
+ 31 skip
+ 0 fail
+ 80195 expect() calls
+Ran 4931 tests across 314 files. [50.91s]
