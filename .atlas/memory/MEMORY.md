@@ -133,3 +133,13 @@ Assumption to avoid (tech-tools): The design check never ran, and every stop aft
 Assumption to avoid (tech-tools): I didn't run them through it; the brief gives their failure on this repo's `.gitignore` as fact. [noted 2026-12-08]
 §
 Assumption to avoid (tech-tools): - I never ran the full file under pytest directly because pytest isn't installed for this python3. [noted 2026-12-08]
+§
+User correction (tech-tools): I have not changed this; routing read-only roles to tmux whenever more than one runs would stop it. [noted 2026-12-09]
+§
+User correction (tech-tools): SUCCESS CRITERIA: with an open stdin, `full` gets past `versions`: run `( sleep 25 | bash scripts/gate.sh full > OUT 2>&1 ) & sleep 15; cat OUT` with OUT in your temp dir, show the `versions` line... [noted 2026-12-09]
+§
+Assumption to avoid (tech-tools): - **How it got through:** the worker and the commit hook didn't run that test. [noted 2026-12-09]
+§
+Assumption to avoid (tech-tools): - Two findings stay open and untouched: native reader use outside the colony contract (37% of reader calls), and recurring "I never checked" admissions (38 in 14 days). [noted 2026-12-10]
+§
+Assumption to avoid (tech-tools): Two stay open and untouched: native reader use outside the colony contract, and recurring "I never checked" admissions. [noted 2026-12-10]

@@ -1,0 +1,14 @@
+$ bash scripts/gate.sh full   (clean detached worktree at 380ebca3)
+attribution                     0s
+root-pytest                    12s
+telemetry-node                  0s
+bun-omp-mod                    54s
+tsc-relative-imports            2s
+mcp-tsc                         0s
+bun-scripts                    13s
+leftover-pytest                 2s
+atlas-py                      149s
+lab-py                         55s
+mod-gate-live                   1s
+total 288s
+exit=0

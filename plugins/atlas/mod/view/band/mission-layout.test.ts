@@ -163,7 +163,7 @@ describe('mission-layout: worker rows', () => {
     const line = rows(m).find((r) => r.includes('abc'))!;
     expect(line.indexOf('grep')).toBe(3 + 9 + 9); // ` ` mark ` ` then the name padded to 8 and a space, then the 9-cell state word
     const long = running([w('a-very-long-worker-name-indeed', 'running', { tool: 'Grep' })], { cols: 80 });
-    expect(rows(long).find((r) => r.includes('a-very-long'))!.indexOf('grep')).toBe(3 + 19 + 9); // the name clips at the 18 cell cap, so the field is 18 + 1, then the state word
+    expect(rows(long).find((r) => r.includes('a-very-long'))!.indexOf('grep')).toBe(3 + 31 + 9); // the name (30 cells) fits whole at 80 cols, so the field is 30 + 1, then the state word
   });
   test('no role column at any width: glyph, name, state word, last action, time (the row the capture scorer reads)', () => {
     const at = (cols: number) => rows(running([w('abc', 'running', { role: 'implementer', tool: 'Grep' })], { cols })).find((r) => r.includes('abc'))!;
@@ -263,12 +263,15 @@ describe('mission-layout: a full plan with open store work never reads as all do
 
 describe('mission-layout: one ellipsis with the HUD (critic fix 4)', () => {
   const ELLIPSIS = String.fromCharCode(0x2026);
-  test('a cut worker name ends in the HUD ellipsis, never three dots', () => {
+  test('a name that fits is whole; one that cannot fit keeps its tail behind a middle ellipsis, never three dots', () => {
     const lines = rows(model({ cols: 100, workers: [w('a-very-long-worker-name-indeed', 'running', { tool: 'Grep' })] }));
     const row = lines.find((r) => r.includes('a-very-long'))!;
-    expect(row).toContain(`a-very-long-worke${ELLIPSIS}`);
+    expect(row).toContain('a-very-long-worker-name-indeed');
     expect(lines.join('\n')).not.toContain('...');
-    const ascii = missionLines(model({ cols: 100, ui: { ...ui, ascii: true }, workers: [w('a-very-long-worker-name-indeed', 'running', { tool: 'Grep' })] })).map((l) => runsText(l.runs));
-    expect(ascii.find((r) => r.includes('a-very-long'))!).toContain('a-very-long-worke~');
+    expect(lines.join('\n')).not.toContain(ELLIPSIS);
+    const huge = `audit-${'a'.repeat(60)}-p01`;
+    const tight = rows(model({ cols: 80, workers: [w(huge, 'running', { tool: 'Grep' })] }));
+    expect(tight.find((r) => /p01 +running/.test(r))).toBeDefined(); // the tail survives, the state column starts after a gap
+    for (const r of tight) expect([...r].length).toBe(80);
   });
 });

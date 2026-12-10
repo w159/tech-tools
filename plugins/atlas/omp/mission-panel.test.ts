@@ -49,9 +49,13 @@ test("a worker row is `<glyph> <name>  <state word>  <last>  <time>` at every wi
 	for (const width of [110, 150]) expect(laneOf(model({ width, workers: [worker("explorer-9")] }), "edit")).toMatch(scorer);
 });
 
-test("long names and roles are cut with an ellipsis to their columns, never run into the next one", () => {
-	const lane = laneOf(model({ workers: [worker("completeness-critic-f08e", { role: "completeness-critic" })] }), "edit");
-	expect(lane).toMatch(/^ ◐ completeness-crit\u2026 running {2}edit a\.ts +0:30 $/); // critic fix 4: the band cuts with the HUD one-cell ellipsis, never three dots
+test("a long name that fits is shown whole; where it cannot fit it keeps its tail, and never runs into the next column", () => {
+	const w = worker("completeness-critic-f08e", { role: "completeness-critic" });
+	expect(laneOf(model({ workers: [w] }), "edit")).toMatch(/^ ◐ completeness-critic-f08e running {2}edit a\.ts +0:30 $/);
+	const huge = "audit-" + "a".repeat(60) + "-p01"; // wider than the row can give a name
+	const cut = laneOf(model({ width: 80, workers: [worker(huge, { role: undefined })] }), "edit")!;
+	expect([...cut].length).toBe(80);
+	expect(cut).toMatch(/p01 +running {2}edit a\.ts/); // the role prefix drops and the tail survives; the next column starts after a gap
 });
 
 test("every row is exactly the width at 20..200 columns", () => {

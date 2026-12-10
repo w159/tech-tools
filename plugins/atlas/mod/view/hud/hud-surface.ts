@@ -7,7 +7,7 @@ import { type Health } from '../../data/idle-health';
 import { cardFrame } from './card-frame';
 import { roleLabel, roleOf } from '../../design/theme';
 import { roleHex } from '../../design/atlas-ui';
-import { cells, CHIP_W, clipEll, ELL, ellOf, DONE_KILLED, COUNT_ORDER, GLYPH5, PALETTE5, PALETTES, gauge, markOf, markToken, percent, RETURNED, rowWordTone, runsCells, chip, stateChip, stateGlyph, stateRun, type Run, type Ui, type UiState } from '../../design/atlas-ui';
+import { cells, CHIP_W, clipEll, ELL, fitName, nameColW, ellOf, DONE_KILLED, COUNT_ORDER, GLYPH5, PALETTE5, PALETTES, gauge, markOf, markToken, percent, RETURNED, rowWordTone, runsCells, chip, stateChip, stateGlyph, stateRun, type Run, type Ui, type UiState } from '../../design/atlas-ui';
 import { type AgentRow, type BlockOpts, KILLED, NONE, REASON_MIN, RULE, STOPPED, type SurfaceOpts, type Surfaces, type TodoRow, bottomRule, detailOf, dimRun, flat, gridWord, isDoubt, isFailedRow, isMerged, markRun, mergedTodos, overflowRow, planWindow, reasonOf, resultOf, t, tallyStates, titleSpinOf, windowRows, actionOutcome, planCount } from './hud-model';
 import { agentBox, fnOf, listedAgents, todoBox } from './hud-frame';
 export type { AgentRow, BlockOpts, SurfaceOpts, Surfaces, TodoRow } from './hud-model';
@@ -412,7 +412,7 @@ type RestingEnv = { r: AgentRow; o: SurfaceOpts; plan: AgentCols; finished: bool
 function restingHead({ r, o, finished }: RestingEnv, nameW: number): Run[] {
   const { ui } = o;
   const who = agentName(r, ui, nameW); // an agent is never nameless
-  return [focusMark(r.focus, ui), t(' '), markRun(r.state, o), t(' '), withFg(t(clipEll(who.label, nameW, ellOf(ui)), finished ? 'muted' : 'text', { bold: r.focus }), who.fg)]; // bold marks the selected row only
+  return [focusMark(r.focus, ui), t(' '), markRun(r.state, o), t(' '), withFg(t(fitName(who.label, nameW, who.role), finished ? 'muted' : 'text', { bold: r.focus }), who.fg)]; // bold marks the selected row only
 }
 /** One word for a stopped worker: `■ failed` (critique 28). */
 function restingStateRun(r: AgentRow, rich: boolean, ui: Ui): Run {
@@ -533,7 +533,10 @@ export function agentTable(s: Surfaces, o: SurfaceOpts, cap?: number, header = t
   const LEAD = 2, STATE = 9, TIME = narrow ? 5 : 6, CALLS = narrow ? 5 : 6, FN = narrow ? 3 : 4, GAP = narrow ? 1 : 2, LAST_MIN = 4;
   // State 38: at 110 columns LAST takes the width that is left: the AGENT column gives up 2 cells first (16 -> 14, the width of `alpha-explorer`) when LAST would otherwise be narrower than the name column.
   const lastRoom = (agent: number): number => cols - 1 - (LEAD + agent + GAP + STATE + 1 + TIME + 1 + CALLS + 1 + FN + GAP);
-  const AGENT = lastRoom(16) >= 16 ? 16 : lastRoom(14) >= 14 ? 14 : 12; // state 39: at 110 columns LAST keeps 14 cells, so AGENT gives up 2 cells, then 2 more, before LAST is narrower
+  const nameCap = cols - (LEAD + GAP + STATE + 1 + TIME) - 1; // the name, STATE and TIME always stay; CALLS, FN and LAST give way before a name is cut
+  const longest = nameColW(all.map((a) => { const n = flat(a.name) || flat(a.id ?? '') || 'agent'; return { name: n, role: roleOf(a.persona, n) }; }), nameCap);
+  const AGENT0 = lastRoom(16) >= 16 ? 16 : lastRoom(14) >= 14 ? 14 : 12; // state 39: at 110 columns LAST keeps 14 cells, so AGENT gives up 2 cells, then 2 more, before LAST is narrower
+  const AGENT = Math.max(AGENT0, longest);
   const base = LEAD + AGENT + GAP + STATE + 1 + TIME; // AGENT STATE TIME
   const withCalls = base + 1 + CALLS;
   const withFn = withCalls + 1 + FN;
@@ -655,10 +658,10 @@ export function healthCardRows(h: Health, o: Pick<SurfaceOpts, 'cols' | 'ui'> & 
 
 /** The AGENT cell of a worker row: its name with the role word when the name lacks it, and the role's colour as a run `fg` (undefined for a free-named crew worker,
  * under NO_COLOR, and on a failed row, where the red state word must stay the loudest mark). One rule for an in-process subagent and a tmux team or crew worker. */
-function agentName(r: Pick<AgentRow, 'name' | 'id' | 'persona' | 'state'>, ui: Ui, w: number): { label: string; fg: string | undefined } {
+function agentName(r: Pick<AgentRow, 'name' | 'id' | 'persona' | 'state'>, ui: Ui, w: number): { label: string; role: string; fg: string | undefined } {
   const name = agentDisplayName(r);
   const role = roleOf(r.persona, name);
-  return { label: labelFitting(name, role, w), fg: roleFg(r.state, role, ui) };
+  return { label: labelFitting(name, role, w), role, fg: roleFg(r.state, role, ui) };
 }
 /** The name an agent row shows: its name, else its squad id, else `agent` (an agent is never nameless). */
 function agentDisplayName(r: Pick<AgentRow, 'name' | 'id'>): string {
@@ -688,7 +691,7 @@ function agentTableRow(a: AgentRow, e: AgentTableEnv): Run[] {
   const tone: Run['tone'] = a.state === 'done' ? 'muted' : 'sub';
   const who = agentName(a, o.ui, e.nameW);
   return [
-    t(' '.repeat(e.LEAD)), withFg(cell(who.label, e.nameW, agentNameTone(a.state, o.ui)), who.fg), t(' '.repeat(e.GAP)), ...agentStateCell(a, e), t(' '), right(time, e.TIME, tone),
+    t(' '.repeat(e.LEAD)), withFg(cell(fitName(who.label, e.nameW, who.role), e.nameW, agentNameTone(a.state, o.ui)), who.fg), t(' '.repeat(e.GAP)), ...agentStateCell(a, e), t(' '), right(time, e.TIME, tone),
     ...shownRuns(e.showCalls, () => [t(' '), right(callsCell, e.CALLS, tone)]),
     ...shownRuns(e.showFn, () => [t(' '), right(e.fnOf(a), e.FN, tone)]),
     ...shownRuns(e.showLast, () => [t(' '.repeat(e.GAP)), cell(e.lastOf(a), o.cols - 1 - e.lastAt, 'muted')]),

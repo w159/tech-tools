@@ -392,10 +392,10 @@ test("panel idle: the band reads idle and the last run follows, the whole thing 
 	expect(failed).toContain("last run  2 workers · 0:09 · 1 failed");
 });
 
-test("long worker names and roles are cut with an ellipsis in their columns, never run together", () => {
+test("a long worker name that fits is shown whole, and never runs into the next column", () => {
 	const workers = [{ name: "completeness-critic-f08e", role: "completeness-critic", secs: 24, tool: { tool: "write", target: "x", active: false } }];
 	const out = plain(renderPanel(model({ workers, width: 160 })));
-	expect(out).toMatch(/completeness-crit\u2026 running {2}thinking/); // critic fix 4: the HUD one-cell ellipsis
+	expect(out).toMatch(/completeness-critic-f08e running {2}thinking/); // the name column sizes to the longest name; no tail cut
 });
 
 test("panel at 60 columns is the band alone", () => {

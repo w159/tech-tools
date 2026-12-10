@@ -1,7 +1,7 @@
 // status-tab.ts: the status tab of the redesigned side panel (approved mockup `status`): PHASE timeline, PLAN with its segmented bar, TEAM tally and one row per agent, SESSION key/value rows.
 import { workerTally } from '../../data/tally';
 import { lastText } from '../../data/lasttext';
-import { cells, DONE_DOUBT, elapsedClock, stateRun, type MarkState, type Run, type Tone, type UiState } from '../../design/atlas-ui';
+import { cells, DONE_DOUBT, elapsedClock, fitName, nameColW, stateRun, type MarkState, type Run, type Tone, type UiState } from '../../design/atlas-ui';
 import { roleOf } from '../../design/theme';
 import { dot, gatesOf, moving, nameOf, oneLine, r, stateMark, tallyOf, type PanelLine, type PanelModel, type PanelTodo, type PanelWorker, BLANK, phaseStand } from './panel-shared';
 import { categoryRun, CATEGORY_TOKEN } from '../../design/category';
@@ -160,7 +160,8 @@ function teamColumns(m: PanelModel): { roleW: number; spr: number; nameW: number
   const needNow = Math.max(0, ...m.workers.map((x) => cells(oneLine(lastText(x.detail))))); // the widest NOW text: the sprite never cuts one
   const nowRoom = U - 1 - 2 - Math.min(longest, room) - roleW - TIME_W; // the NOW column's cells before the sprite
   const spr = spriteCells(room, longest, nowRoom, needNow);
-  const nameW = Math.min(longest, room - spr);
+  const named = m.workers.map((x) => ({ name: nameOf(x), role: x.role }));
+  const nameW = Math.min(room - spr, Math.max(10, nameColW(named, room - spr - 2) + 2)); // +2: `col` keeps two cells of gap
   return { roleW, spr, nameW, nowW: Math.max(0, U - 1 - 2 - spr - nameW - roleW - TIME_W) };
 }
 function teamRow(m: PanelModel, wk: PanelWorker): PanelLine {
@@ -174,7 +175,7 @@ function teamRow(m: PanelModel, wk: PanelWorker): PanelLine {
   const mk = markOf(m, wk.state, wk.name);
   const runs: Run[] = [
     r(' '), { ...mk, t: `${mk.t} `, ...(running ? { bold: true } : {}) },
-    col(ui, nameOf(wk), nameW, 'text', running ? { bold: true } : {}),
+    col(ui, fitName(nameOf(wk), nameW - 2, role), nameW, 'text', running ? { bold: true } : {}),
     ...(spr ? [...teamSprite(m, wk), r(' ')] : []), // after the name: the glyph stays in the third cell and the name in the fifth (the row geometry tests pin both)
     ...(roleW ? [{ ...roleRun(padR(clipUi(ui, role, roleW - 2), roleW), role, ui) }] : []),
     ...(nowW >= 8 ? [col(ui, oneLine(lastText(wk.detail)), nowW, nowTone)] : []),

@@ -390,6 +390,22 @@ export function clipMiddle(text: string, n: number): string {
   const tail = Math.floor(room / 2);
   return `${prefixCells(cs, room - tail).text}...${suffixCells(cs, tail)}`;
 }
+/** `name` without its leading `<role>-` (case-blind) when the role is known and something remains: the role is shown in its own column or by the row's colour. */
+const dropRole = (name: string, role?: string): string => {
+  const r = role?.trim().toLowerCase();
+  return r && r !== 'unknown' && name.length > r.length + 1 && name.toLowerCase().startsWith(`${r}-`) ? name.slice(r.length + 1) : name;
+};
+/** An agent name in `width` cells, never cut at its tail: whole when it fits, else without its `<role>-` prefix, else cut in the middle (`audit-...-p01`) so the distinguishing tail survives. */
+export function fitName(name: string, width: number, role?: string): string {
+  if (width <= 0) return '';
+  return cells(name) <= width ? name : clipMiddle(dropRole(name, role), width);
+}
+/** The width of a name column: the longest name whole, else the longest without its role prefix, never above `max`. */
+export function nameColW(names: readonly { name: string; role?: string }[], max: number): number {
+  const widest = (f: (n: { name: string; role?: string }) => string): number => names.reduce((w, n) => Math.max(w, cells(f(n))), 0);
+  const whole = widest((n) => n.name);
+  return Math.min(max, whole <= max ? whole : widest((n) => dropRole(n.name, n.role)));
+}
 export const padEnd = (text: string, n: number): string => text + ' '.repeat(Math.max(0, n - cells(text)));
 /** Pad `runs` with spaces to reach cell `col`; when the cursor is already past it, two spaces separate. */
 export function atColumn(runs: readonly Run[], col: number): Run[] {

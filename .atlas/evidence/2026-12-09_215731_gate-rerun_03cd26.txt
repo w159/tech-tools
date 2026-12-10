@@ -1,0 +1,9 @@
+completion-gate re-run (independent of the model)
+cwd: /Users/jerry/MEGA/Projects/Agentic/tech-tools
+command: .venv/bin/python -m pytest -q -p no:cacheprovider tools/atlas-lab/scripts/test_probe_misc.py tools/atlas-lab/scripts/test_atlas_scorecard_core.py tools/atlas-lab/scripts/test_atlas_decision_eval.py
+exit: 0
+seconds: 2.98
+--- output tail ---
+.............................................................................                                                                              [100%]
+77 passed in 2.54s
+
