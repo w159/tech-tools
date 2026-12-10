@@ -151,6 +151,23 @@ class BindingTableTest(unittest.TestCase):
                     ]
                     self.assertEqual(ed.select(event, tool, harness="claude"), former)
 
+    def test_lean_ctx_edit_and_shell_tools_select_the_tripwire(self):
+        for event in ("PreToolUse", "PostToolUse"):
+            for tool in (
+                "mcp__lean-ctx__ctx_patch",
+                "mcp__lean-ctx__ctx_shell",
+                "mcp__lean-ctx__shell",
+                "mcp__plugin_lean-ctx_lean-ctx__ctx_patch",
+            ):
+                with self.subTest(event=event, tool=tool):
+                    self.assertIn("dispatch_tripwire", ed.select(event, tool, harness="claude"))
+            for tool in (
+                "mcp__lean-ctx__ctx_read",
+                "mcp__plugin_context-mode_context-mode__ctx_execute",
+            ):
+                with self.subTest(event=event, tool=tool):
+                    self.assertNotIn("dispatch_tripwire", ed.select(event, tool, harness="claude"))
+
     def test_omp_skips_the_natively_implemented_hooks(self):
         self.assertNotIn("recall_gate", ed.select("PreToolUse", "Bash", harness="omp"))
         self.assertIn("recall_gate", ed.select("PreToolUse", "Bash", harness="claude"))

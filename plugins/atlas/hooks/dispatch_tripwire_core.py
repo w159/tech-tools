@@ -69,6 +69,28 @@ from tripwire_payload import (_DEVICE_ARG_KEYS, _channel_dispatch, _device_args_
 
 INLINE_TOOLS = {"Read", "Grep", "Glob", "Edit", "Write", "Bash"}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+# lean-ctx MCP tools do the same work as native ones; matched by suffix so any server prefix counts.
+_MCP_ALIASES = {"ctx_patch": "Edit", "ctx_shell": "Bash", "shell": "Bash"}
+
+
+def _native_tool(tool, tinput):
+    """The native tool an MCP call stands in for, else `tool`. A ctx_patch dry run writes nothing and a
+    shell call without a command (a background job poll) runs nothing: both keep their own name."""
+    head, _, suffix = str(tool or "").rpartition("__")
+    alias = _MCP_ALIASES.get(suffix) if head else None
+    if alias == "Bash" and not isinstance(tinput.get("command"), str):
+        return tool
+    if alias == "Edit" and tinput.get("dry_run") is True:
+        return tool
+    return alias or tool
+
+
+def _call_paths(tinput):
+    """Every path a call names: the native path argument plus ctx_patch's per-op `ops[].path`."""
+    ops = tinput.get("ops")
+    found = [tinput.get("file_path") or tinput.get("path") or tinput.get("notebook_path")]
+    found += [op.get("path") for op in ops if isinstance(op, dict)] if isinstance(ops, list) else []
+    return [p for p in found if isinstance(p, str) and p]
 # PreToolUse deny tier: the Nth UNSANCTIONED inline op with no intervening dispatch
 # is denied. 6 prior ops means this call is the 7th -> deny. Sanctioned writes (the
 # orchestrator's own docs/ and .atlas/ edits, which the completion gate requires at
@@ -691,7 +713,7 @@ def _pre_tool_use(
     if (
         tool in EDIT_TOOLS
         and not _is_orchestration_path(path, cwd)
-        and not _simple_task(conn, root, session, run_id)
+        and not _simple_task(conn, root, session, run_id, _call_paths(tinput or {}))
     ):
         _deny(
             f"DENY - inline {tool} of {path}: target code is edited by a dispatched agent in this run.\n"
@@ -1074,10 +1096,15 @@ def _run(payload):
 
     # Default missing event to PostToolUse so legacy payloads keep advisory behavior.
     event = payload.get("hook_event_name", "PostToolUse")
-    tool = payload.get("tool_name", "")
     tinput = payload.get("tool_input", {}) or {}
+    tool = _native_tool(payload.get("tool_name", ""), tinput)
     session = payload.get("session_id", "")
-    path = tinput.get("file_path") or tinput.get("path") or tinput.get("notebook_path")
+    # A batched patch is judged by its target-code file, not by whichever op comes first.
+    paths = _call_paths(tinput)
+    path = next(
+        (p for p in paths if not _is_orchestration_path(p, payload.get("cwd"))),
+        paths[0] if paths else None,
+    )
 
     # Verifier-verdict check. Runs outside the orchestration gate on purpose: the
     # very first atlas: dispatch of a session is what FLAGS it as orchestrating,

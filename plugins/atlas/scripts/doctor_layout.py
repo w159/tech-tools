@@ -16,6 +16,7 @@ with its DB repoint. Stdlib only; atlas_db is imported lazily.
 
 from __future__ import annotations
 
+import collections
 import os
 import re
 import shlex
@@ -362,15 +363,35 @@ def project_memory_status(root):
         import atlas_memory
 
         name = os.path.basename(os.path.abspath(root))
+        # stamps are skipped by the migration --fix runs, so they are not counted
         for target in ("memory", "project"):
             tagged += sum(
                 1
                 for e in atlas_memory.get_entries(target)
-                if atlas_memory.tag_of(e) == name
+                if atlas_memory.tag_of(e) == name and not atlas_memory._STAMP.search(e)
             )
     except Exception:
         pass
     return missing, tagged
+
+
+def _migration_counts(plan):
+    """Counts only: the plan holds every left-behind entry's text, including
+    other projects', which must not reach the terminal."""
+    if not (isinstance(plan, dict) and "left" in plan):
+        return plan
+    failed = sum(1 for _e, why in plan["left"] if why == "project write failed")
+    moved = sum(len(v) for v in plan["moves"].values()) - failed
+    reasons = collections.Counter(
+        # drop the tag name from "unknown project <name>"
+        "unknown project" if why.startswith("unknown project") else why
+        for _e, why in plan["left"]
+    )
+    detail = ", ".join(f"{n} {why}" for why, n in reasons.items())
+    return (
+        f"moved {moved}, stamped {len(plan['stamps'])}, left {len(plan['left'])}"
+        + (f" ({detail})" if detail else "")
+    )
 
 
 def fix_project_memory(root):
@@ -399,7 +420,7 @@ def fix_project_memory(root):
             if name in params:
                 kw[name] = root
                 break
-        out.append(f"memory migration: {fn(**kw)}")
+        out.append(f"memory migration: {_migration_counts(fn(**kw))}")
     except Exception as exc:
         out.append(f"memory migration failed: {exc}")
     return out
@@ -473,6 +494,27 @@ def check_project_identity(conn):
     return counts, rows
 
 
+def repairable_identity_rows(conn, rows):
+    """[(id, path)] of the check_project_identity rows --fix acts on: git_subdir
+    or inside_atlas, owning runs or facets, with a project root to move them to."""
+    import atlas_db
+
+    out = []
+    for pid, path, cat in rows:
+        if cat not in ("git_subdir", "inside_atlas"):
+            continue
+        target = atlas_paths.project_root(path)
+        if target == path or atlas_db.not_a_project_root(target):
+            continue
+        if conn.execute(
+            "SELECT EXISTS(SELECT 1 FROM runs WHERE project_id=?) "
+            "OR EXISTS(SELECT 1 FROM facets WHERE project_id=?)",
+            (pid, pid),
+        ).fetchone()[0]:
+            out.append((pid, path))
+    return out
+
+
 def fix_project_identity(conn, db_file, backups_dir=None, now=None):
     """Re-point runs/facets of git_subdir and inside_atlas rows at the row of
     their project root. Backs up the DB first. Returns [(old_path, new_path)]."""
@@ -481,16 +523,7 @@ def fix_project_identity(conn, db_file, backups_dir=None, now=None):
     _counts, rows = check_project_identity(conn)
     # Rows are kept (other tables reference them); only ones that still own
     # runs or facets have anything to move, which keeps a re-run a no-op.
-    todo = [
-        (i, p)
-        for i, p, c in rows
-        if c in ("git_subdir", "inside_atlas")
-        and conn.execute(
-            "SELECT EXISTS(SELECT 1 FROM runs WHERE project_id=?) "
-            "OR EXISTS(SELECT 1 FROM facets WHERE project_id=?)",
-            (i, i),
-        ).fetchone()[0]
-    ]
+    todo = repairable_identity_rows(conn, rows)
     if not todo:
         return []
     backups = backups_dir or os.path.join(atlas_home(), "backups")

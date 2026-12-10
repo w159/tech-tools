@@ -241,6 +241,26 @@ class BoardBasics(unittest.TestCase):
         self.assertEqual(item["carries"], 1)
         self.assertTrue(item["carried_at"])
 
+    def test_open_items_skips_a_carried_row_until_this_session_touches_it(self):
+        def open_texts():
+            board = atlas_todo.load(self.root)
+            return [i["content"] for i in atlas_todo.open_items(board, "s2")]
+
+        atlas_todo.mirror(self.root, [{"content": "old", "status": "pending"}], "s1")
+        atlas_todo.carry_over(self.root, "s2")
+        atlas_todo.add(self.root, "new", session_id="s2", origin="session")
+        self.assertEqual(open_texts(), ["new"])  # untouched carried row; normal row counts
+
+        time.sleep(0.01)
+        item_id = atlas_todo.load(self.root)["items"][0]["id"]
+        atlas_todo.set_status(self.root, item_id, "in_progress")
+        self.assertEqual(open_texts(), ["old", "new"])
+
+        board = atlas_todo.load(self.root)
+        del board["items"][0]["carried_at"]  # a row with no stamp keeps counting
+        atlas_todo.save(self.root, board)
+        self.assertEqual(open_texts(), ["old", "new"])
+
     def test_carry_over_archives_items_older_than_24h(self):
         atlas_todo.mirror(self.root, [{"content": "old", "status": "pending"}], "s1")
         self._age("old", created_at=time.time() - 90000, updated_at=time.time() - 90000)

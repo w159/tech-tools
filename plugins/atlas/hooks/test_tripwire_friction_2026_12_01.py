@@ -40,8 +40,8 @@ def tearDownModule():
 class ReadOnlyRouteTest(unittest.TestCase):
     ENV = {"ATLAS_TEAM_GATE": "on", "ATLAS_HARNESS": "", "ATLAS_TOOLKIT_LOAD": ""}
 
-    def _nudge(self, cls, team, effort="high"):
-        with mock.patch.dict(os.environ, self.ENV), mock.patch("shutil.which", return_value="/usr/bin/tmux"):
+    def _nudge(self, cls, team, effort="high", tmux="/usr/bin/tmux"):
+        with mock.patch.dict(os.environ, self.ENV), mock.patch("shutil.which", return_value=tmux):
             return po._route_nudge(cls, effort, team)
 
     def test_read_only_multi_seat_is_parallel_in_process(self):
@@ -53,7 +53,10 @@ class ReadOnlyRouteTest(unittest.TestCase):
                         {"role": "completeness-critic", "count": 1, "model": "sonnet"}]),
         )
         for cls, team in cases:
-            msg = self._nudge(cls, team)
+            routed = self._nudge(cls, team)
+            self.assertIn("spawn-team", routed, cls)
+            self.assertNotIn("one in-process", routed, cls)
+            msg = self._nudge(cls, team, tmux=None)
             self.assertNotIn("spawn-team", msg, cls)
             self.assertNotIn("tmux team", msg.replace("no tmux team", ""), cls)
             self.assertIn("in-process", msg, cls)
@@ -66,10 +69,11 @@ class ReadOnlyRouteTest(unittest.TestCase):
         self.assertIn("spawn-team", self._nudge("implement", team, "medium"))
 
     def test_tripwire_team_rule_skips_read_only_scopes(self):
-        with mock.patch("atlas_hook_guard.team_gate_routes", return_value=True):
-            for role in ("explorer", "db-prober", "verifier", "completeness-critic", "planner"):
-                self.assertFalse(dt._team_blocks({"subagent_type": "atlas:" + role}), role)
-            self.assertTrue(dt._team_blocks({"subagent_type": "atlas:implementer"}))
+        roles = ("explorer", "db-prober", "verifier", "completeness-critic", "planner", "implementer")
+        for routes in (False, True):
+            with mock.patch("atlas_hook_guard.team_gate_routes", return_value=routes):
+                for role in roles:
+                    self.assertEqual(dt._team_blocks({"subagent_type": "atlas:" + role}), routes, role)
 
 
 # ---------------------------------------------------------------- 2. read-only shell commands

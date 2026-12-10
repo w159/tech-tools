@@ -169,7 +169,7 @@ def test_skills_b() -> None:
 def test_hooks_boot() -> None:
     _check(
         "plugins/atlas/hooks/session_boot_core.py",
-        has=("A subagent adds cost",),
+        has=("The lead delegates all work",),
         lacks=("Route execution to atlas:<role> subagents",),
     )
     _check(

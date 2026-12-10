@@ -1,0 +1,3 @@
+$ .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_mux_brief_tools.py plugins/atlas/scripts/test_atlas_mux_deleted_cwd.py plugins/atlas/scripts/test_atlas_mux_env.py plugins/atlas/scripts/test_atlas_mux_hardening.py plugins/atlas/scripts/test_atlas_mux_more.py plugins/atlas/scripts/test_atlas_mux_roles.py plugins/atlas/scripts/test_atlas_mux_worktree_hygiene.py plugins/atlas/scripts/test_atlas_mux.py
+......                                                                   [100%]
+320 passed, 46 subtests passed in 61.86s (0:01:01)

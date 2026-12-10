@@ -1,0 +1,3 @@
+$ .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_doctor.py 
+.........                                                             [100%]
+223 passed, 5 subtests passed in 6.64s

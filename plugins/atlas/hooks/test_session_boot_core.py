@@ -426,6 +426,44 @@ class DashboardLaunchTokenTest(unittest.TestCase):
         self.assertRegex(ctx, r"atlas_dashboard\.py\" launch")
 
 
+class BootBudgetTest(unittest.TestCase):
+    """A long checkout path plus the unscaffolded-docs notice must not push the dashboard line out."""
+
+    def test_long_plugin_path_keeps_the_dashboard_line(self):
+        import io
+
+        tmp = tempfile.mkdtemp()
+        root = "/" + "p" * 119
+        env = {
+            "CLAUDE_PLUGIN_ROOT": root,
+            "ATLAS_HOME": tmp,
+            "ATLAS_DB": os.path.join(tmp, "atlas.db"),
+            "ATLAS_ANALYTICS": "off",
+            "ATLAS_CLAUDE_SETTINGS": "off",
+        }
+        dash = "dashboard: http://127.0.0.1:7500/ (ready)"
+        # the hint names the dashboard script by the same plugin root
+        hint = session_boot._dashboard_launch_hint().replace(
+            os.path.abspath(os.path.join(os.path.dirname(__file__), "..")), root
+        )
+        stdout = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(session_boot, "ensure_dashboard", return_value=dash),
+            mock.patch.object(session_boot, "_dashboard_launch_hint", return_value=hint),
+            mock.patch.object(session_boot, "maybe_spawn_maint"),
+            mock.patch("sys.stdin", new=io.StringIO(json.dumps({"session_id": "len1", "cwd": tmp}))),
+            mock.patch("sys.stdout", new=stdout),
+        ):
+            with self.assertRaises(SystemExit):
+                session_boot.main()
+        ctx = json.loads(stdout.getvalue())["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("docs SSOT absent", ctx)
+        self.assertIn(dash, ctx)
+        self.assertIn(f'S="{root}/scripts"', ctx)
+        self.assertLessEqual(len(ctx), 3500)
+
+
 class FitBootContextTest(unittest.TestCase):
     """A-019: the 3500-char cap cuts on whole lines, closes an untrusted fence, keeps the contract."""
 

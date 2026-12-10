@@ -883,30 +883,36 @@ def _coverage_counts(agent_types):
     return impl, ver
 
 
-def _dispatch_coverage_counts(conn, run_id):
-    """Implementer-class vs verifier-class dispatch counts for one run from the
-    `dispatches` table, whose agent_type is recorded at dispatch time (the reliable
-    source; tool_calls targets suffer a ~99% key-mismatch against real agent names).
-    Returns (implementers, verifiers)."""
-    return _coverage_counts(
-        a
-        for (a,) in conn.execute(
-            "SELECT agent_type FROM dispatches WHERE run_id=?", (run_id,)
-        )
-    )
+# events.tool for a `verified` finding (atlas_finding.py): work verified by a test run has no verifier dispatch
+VERIFIED_EVENT = "finding:verified"
 
 
-def verifier_coverage(conn, runs_sql=None, args=()):
-    """THE verifier-coverage number: verifier-class dispatches / implementer-class
-    dispatches, pooled over the runs selected by `runs_sql` (a SELECT of run ids,
-    e.g. "SELECT id FROM runs WHERE ..."; None = every run), capped at 1.0.
-    None when there is no implementer-class dispatch (nothing shipped, coverage not
-    applicable). Computed from `dispatches` with the canonical agent_type, so rows
-    written before the `atlas:` prefix was stripped still count."""
-    where = " WHERE run_id IN (%s)" % runs_sql if runs_sql else ""
+def _run_coverage_counts(conn, where="", args=()):
+    """(implementers, verifications) for the runs matched by `where` (a WHERE clause
+    on run_id; "" = every run). Implementers and verifier dispatches come from
+    `dispatches`, whose agent_type is recorded at dispatch time (the reliable source;
+    tool_calls targets suffer a ~99% key-mismatch against real agent names). Each
+    finding verified in a run adds one verification, however often it is re-stamped."""
     impl, ver = _coverage_counts(
         a for (a,) in conn.execute("SELECT agent_type FROM dispatches" + where, args)
     )
+    ver += conn.execute(
+        "SELECT COUNT(*) FROM (SELECT DISTINCT run_id, context FROM events%s %s tool=?)"
+        % (where, "AND" if where else "WHERE"),
+        (*args, VERIFIED_EVENT),
+    ).fetchone()[0]
+    return impl, ver
+
+
+def verifier_coverage(conn, runs_sql=None, args=()):
+    """THE verifier-coverage number: (verifier-class dispatches + verified findings)
+    / implementer-class dispatches, pooled over the runs selected by `runs_sql` (a SELECT of run ids,
+    e.g. "SELECT id FROM runs WHERE ..."; None = every run), capped at 1.0.
+    None when there is no implementer-class dispatch (nothing shipped, coverage not
+    applicable). Dispatch types are canonicalized, so rows written before the
+    `atlas:` prefix was stripped still count."""
+    where = " WHERE run_id IN (%s)" % runs_sql if runs_sql else ""
+    impl, ver = _run_coverage_counts(conn, where, args)
     return min(1.0, ver / impl) if impl else None
 
 
@@ -1002,9 +1008,8 @@ def derive_run_metrics(conn, run_id, session_id, window_s=10.0):
 
       est_context_tokens - peak orchestrator context = max(input+cache_read) over
                            main-thread (non-sidechain) messages this session.
-      verifier_coverage  - verifier-type dispatches / implementer-type dispatches
-                           from the `dispatches` table (agent_type recorded at
-                           dispatch time - reliable, unlike tool_calls targets),
+      verifier_coverage  - (verifier-type dispatches + verified findings) /
+                           implementer-type dispatches (_run_coverage_counts),
                            capped at 1.0; None when zero implementer dispatches
                            (no shipping change = coverage not applicable).
       parallel_waves     - count of dispatch clusters (>=2 agent dispatches inside
@@ -1021,7 +1026,7 @@ def derive_run_metrics(conn, run_id, session_id, window_s=10.0):
         "FROM messages WHERE session_id=? AND is_sidechain=0",
         (session_id,),
     ).fetchone()[0]
-    impl, ver = _dispatch_coverage_counts(conn, run_id)
+    impl, ver = _run_coverage_counts(conn, " WHERE run_id=?", (run_id,))
     coverage = min(1.0, ver / impl) if impl else None  # == verifier_coverage for one run
     ts = [
         r[0]

@@ -88,6 +88,28 @@ class VacuumTest(unittest.TestCase):
         self.assertEqual(rows["zero"], (None, None))
         self.assertEqual(rows["real"], (0, 0))
 
+    def test_facets_backfill_keeps_real_dispatch_count_zero(self):
+        import atlas_db
+
+        cols = "edit_count, read_count, correction_count, dispatch_count, gate_block_count"
+        conn = atlas_db.connect(self.dbp)
+        conn.execute(
+            f"INSERT INTO facets(session_id, message_count, {cols}) "
+            "VALUES('only', NULL, NULL, NULL, NULL, 0, NULL), "
+            "('mixed', NULL, 0, NULL, NULL, 0, NULL)"
+        )
+        conn.commit()
+        conn.close()
+        out = atlas_maint._db_part(False, False, min_free_pages=10**9)
+        self.assertEqual(out["facets_nulled"], 1)
+        conn = atlas_db.connect(self.dbp)
+        rows = {
+            r[0]: (r[1], r[2])
+            for r in conn.execute("SELECT session_id, edit_count, dispatch_count FROM facets")
+        }
+        conn.close()
+        self.assertEqual(rows, {"only": (None, 0), "mixed": (None, 0)})
+
     def test_vacuum_error_is_recorded_not_raised(self):
         import sqlite3
 

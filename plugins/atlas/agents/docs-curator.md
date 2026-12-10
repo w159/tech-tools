@@ -1,6 +1,6 @@
 ---
 name: docs-curator
-description: "Post-ship docs writer: updates CHANGELOG, ROADMAP, findings ledger, wiki and docs/lessons from verified changes; writes only docs and durable .atlas paths, never source. Use when a shipped change needs docs updated or repaired. Costs one fresh write context: skip it for a typo fix the lead can make."
+description: "Post-ship docs writer: updates CHANGELOG, ROADMAP, findings ledger, wiki and docs/lessons from verified changes; writes only docs and durable .atlas paths, never source. Use when a shipped change needs docs updated or repaired. Costs one fresh write context: skip it when no doc content changes."
 model: sonnet
 effort: low
 tier_allow: [haiku, sonnet]

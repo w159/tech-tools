@@ -1,8 +1,8 @@
 """17.28.0 (B): with tmux on PATH the FIRST in-process working atlas: dispatch of a session is routed like
 every later one (the session is armed only after it), also when the one-time spec advisory would let it
 through. The route is a permission deny whose text is a ready spawn-team command with the prompt saved
-to .atlas/.run/briefs/. Read-only and closing roles pass; no tmux, omp and ATLAS_TEAM_GATE=off keep today's
-behaviour."""
+to .atlas/.run/briefs/. 17.54.0: read-only and closing roles are routed too, each as one seat of its own
+role (--role); no tmux, omp and ATLAS_TEAM_GATE=off still run them in-process."""
 
 import glob
 import json
@@ -93,14 +93,16 @@ class DispatchArmingTest(unittest.TestCase):
         text = out.get("permissionDecisionReason") or out.get("additionalContext") or ""
         return out.get("permissionDecision"), text, prompt
 
-    def _assert_routed(self, decision, text, prompt, cls="fix", effort="medium"):
+    def _assert_routed(
+        self, decision, text, prompt, cls="fix", effort="medium", role="implementer", name="auth-slice"
+    ):
         self.assertEqual(decision, "deny")
         self.assertTrue(text.startswith(ROUTE), text)
         self.assertNotIn("DENY - in-process working dispatch", text)
         # The gate prints an absolute scripts path so the command runs as pasted.
         m = re.search(
             r'python3 "/[^"]+/scripts/atlas_mux\.py" spawn-team '
-            rf"--class {cls} --effort {effort} --task-file (\S+)",
+            rf"--role {role} --class {cls} --effort {effort} --task-file (\S+)",
             text,
         )
         if m is None:
@@ -108,7 +110,7 @@ class DispatchArmingTest(unittest.TestCase):
         brief = m.group(1)
         self.assertTrue(os.path.isfile(brief), brief)
         self.assertIn(os.sep + os.path.join(".atlas", ".run", "briefs") + os.sep, brief)
-        self.assertTrue(os.path.basename(brief).startswith("auth-slice-"), brief)
+        self.assertTrue(os.path.basename(brief).startswith(name + "-"), brief)
         with open(brief) as fh:
             self.assertEqual(fh.read(), prompt)
         self.assertTrue(core._is_orchestration_path(brief, self.tmp))
@@ -143,20 +145,41 @@ class DispatchArmingTest(unittest.TestCase):
         decision, text, _ = self._dispatch(env)
         self.assertNotIn("--paths", text)
 
-    def test_read_only_and_closing_roles_pass(self):
+    READ_ONLY_AND_CLOSING = (
+        "explorer",
+        "db-prober",
+        "verifier",
+        "planner",
+        "completeness-critic",
+        "docs-curator",
+        "docs-auditor",
+    )
+
+    def test_read_only_and_closing_roles_are_routed_with_tmux(self):
         env = self._env()
-        for agent, scope in (
-            ("atlas:explorer", "audit/medium"),
-            ("atlas:db-prober", "db-audit/medium"),
-            ("atlas:verifier", "implement/medium"),
-            ("atlas:planner", T._scope_for("planner")),
+        for armed in (False, True):
+            if armed:
+                self._arm()
+            for role in self.READ_ONLY_AND_CLOSING:
+                cls, effort = T._scope_for(role).split("/")
+                with self.subTest(role=role, armed=armed):
+                    got = self._dispatch(env, agent="atlas:" + role, scope=f"{cls}/{effort}", name="ro-slice")
+                    self._assert_routed(*got, cls=cls, effort=effort, role=role, name="ro-slice")
+
+    def test_read_only_and_closing_roles_run_in_process_without_routing(self):
+        self._arm()
+        for env in (
+            self._env(with_tmux=False),
+            self._env(ATLAS_HARNESS="omp"),
+            self._env(ATLAS_TEAM_GATE="off"),
         ):
-            for armed in (False, True):
-                if armed:
-                    self._arm()
-                decision, text, _ = self._dispatch(env, agent=agent, scope=scope, name="ro-slice")
-                self.assertIsNone(decision, (agent, armed, text))
+            for role in self.READ_ONLY_AND_CLOSING:
+                decision, text, _ = self._dispatch(
+                    env, agent="atlas:" + role, scope=T._scope_for(role), name="ro-slice"
+                )
+                self.assertIsNone(decision, (role, text))
                 self.assertNotIn("ROUTE", text)
+        self.assertEqual(glob.glob(os.path.join(self.tmp, ".atlas", ".run", "briefs", "*")), [])
 
     def test_no_tmux_omp_and_gate_off_keep_todays_behaviour(self):
         for env in (

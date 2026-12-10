@@ -767,6 +767,14 @@ class RouteScopeTest(unittest.TestCase):
         self.assertEqual(self._arm("rep2", prompt), first)
         self.assertTrue(self._arm("rep1", "audit every hook across the whole repo for leaks"))
 
+    def test_read_only_team_routes_to_tmux(self):
+        os.environ["ATLAS_TEAM_GATE"] = "on"
+        os.environ["ATLAS_HARNESS"] = os.environ["ATLAS_TOOLKIT_LOAD"] = ""
+        with mock.patch("shutil.which", return_value="/usr/bin/tmux"):
+            nudge = self._arm("r2", "audit every hook across the whole repo for leaks")
+        self.assertIn("spawn-team --class audit --effort high", nudge)
+        self.assertNotIn("parallel in-process", nudge)
+
     def test_read_only_team_runs_in_process_in_parallel(self):
         # 17.35.0 sent read-only classes to spawn-team; explorers are read-only roles the team gate skips.
         nudge = self._arm("r1", "audit every hook across the whole repo for leaks")
@@ -1194,7 +1202,14 @@ class RouteNudgeTeamGateTest(unittest.TestCase):
 
     def test_read_only_single_seat_stays_in_process(self):
         team = [{"role": "explorer", "count": 1, "model": "haiku"}]
-        self.assertIn("in-process atlas:explorer", self._nudge(team, cls="audit"))
+        self.assertIn("in-process atlas:explorer", self._nudge(team, cls="audit", tmux=False))
+
+    def test_single_seat_routes_with_tmux(self):
+        for cls, role in (("audit", "explorer"), ("verify", "verifier"), ("docs", "docs-curator")):
+            msg = self._nudge([{"role": role, "count": 1, "model": "haiku"}], cls=cls)
+            self.assertIn("spawn-team --role %s --class %s" % (role, cls), msg)
+            self.assertNotIn("one in-process", msg)
+            self.assertLess(len(msg.encode()), po._NUDGE_MAX_BYTES)
 
 
 class FinishLineTest(unittest.TestCase):

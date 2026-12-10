@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: "Makes ONE bounded, specified change as a minimal diff, runs the project's gate and reports evidence. Never expands scope. Use when a single clearly specified code change is ready to make and verify. Brief it with the GOAL, target paths and gate command; skip it for a change the simple-task rule lets the lead make inline."
+description: "Makes ONE bounded, specified change as a minimal diff, runs the project's gate and reports evidence. Never expands scope. Use when a single clearly specified code change is ready to make and verify. Brief it with the GOAL, target paths and gate command; skip it when no code change is needed."
 model: sonnet
 effort: medium
 tier_allow: [sonnet, opus]

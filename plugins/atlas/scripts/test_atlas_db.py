@@ -183,6 +183,41 @@ class AtlasDbTest(unittest.TestCase):
         self.assertAlmostEqual(d["verifier_coverage"], 2 / 3)
         self.assertEqual(atlas_db.unpaired_implementer_dispatches(self.conn, rid), 1)
 
+    def _cov_with_events(self, implementers, events, other_run_events=0):
+        pid = atlas_db.register_project(self.conn, "/repo/x")
+        other = atlas_db.start_run(self.conn, pid, "sess-ev-other")
+        for i in range(other_run_events):
+            atlas_db.log_event(self.conn, other, atlas_db.VERIFIED_EVENT, f"O{i}", False)
+        rid = atlas_db.start_run(self.conn, pid, "sess-ev")
+        for _ in range(implementers):
+            atlas_db.log_dispatch(self.conn, rid, "atlas:implementer")
+        for i in range(events):
+            atlas_db.log_event(self.conn, rid, atlas_db.VERIFIED_EVENT, f"S{i}", False)
+        runs = "SELECT id FROM runs WHERE session_id='sess-ev'"
+        derived = atlas_db.derive_run_metrics(self.conn, rid, "sess-ev")["verifier_coverage"]
+        self.assertEqual(atlas_db.verifier_coverage(self.conn, runs), derived)
+        return derived
+
+    def test_verified_events_count_as_verifications(self):
+        self.assertEqual(self._cov_with_events(2, 2), 1.0)
+
+    def test_one_verified_event_gives_half_coverage(self):
+        self.assertEqual(self._cov_with_events(2, 1), 0.5)
+
+    def test_verified_events_in_another_run_do_not_count(self):
+        self.assertEqual(self._cov_with_events(2, 0, other_run_events=2), 0.0)
+
+    def test_verified_events_without_implementer_stay_none(self):
+        self.assertIsNone(self._cov_with_events(0, 2))
+
+    def test_restamped_finding_counts_once(self):
+        pid = atlas_db.register_project(self.conn, "/repo/x")
+        rid = atlas_db.start_run(self.conn, pid, "sess-re")
+        for _ in range(2):
+            atlas_db.log_dispatch(self.conn, rid, "atlas:implementer")
+            atlas_db.log_event(self.conn, rid, atlas_db.VERIFIED_EVENT, "S1", False)
+        self.assertEqual(atlas_db.verifier_coverage(self.conn), 0.5)
+
     def test_verifier_coverage_capped_and_no_unpaired(self):
         # 2 implementer + 3 verifier -> coverage capped at 1.0, none unpaired.
         pid = atlas_db.register_project(self.conn, "/repo/x")

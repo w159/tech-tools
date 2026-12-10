@@ -1,0 +1,3 @@
+$ .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_db.py plugins/atlas/scripts/test_atlas_finding.py
+..............                                                           [100%]
+158 passed in 2.78s

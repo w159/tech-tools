@@ -196,7 +196,9 @@ the project root, nested `.atlas`, container `.atlas`, project files in
 `~/.atlas/.run`) as one line naming up to 5 paths, and does not move, rename or
 delete a file. It skips HOME and other non-project roots entirely. Only an
 explicit `atlas_doctor.py --fix` archives them, printing each move as
-`FIX: layout moved: <source> -> <destination>`. The report lists project paths
+`FIX: layout moved: <source> -> <destination>`. A container `.atlas` is the
+exception: it sits above the project, so `--fix` does not move it and prints the
+`mv` command to run (`FIX: layout manual: ...`). The report lists project paths
 first and writes the home directory as `~/`. `--fix` also refuses a non-project
 root (`FIX: layout repair skipped: <root> is a home, Downloads or temp folder,
 not a project; run it from inside a project`) and skips a move whose archive

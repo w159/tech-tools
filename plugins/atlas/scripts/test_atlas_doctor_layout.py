@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -554,6 +553,139 @@ class MutationHardeningTest(LayoutBase):
             ):
                 out = doctor_layout.fix_project_memory(self.repo)
             self.assertEqual(out[-1], "memory migration: ran2")
+
+class HonestFixWarningTest(LayoutBase):
+    """A warning must not promise a repair that --fix does not make."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(doctor_layout, "_TEMP_PREFIXES", ())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def detail(self, check, found=None):
+        with mock.patch.object(
+            doctor_layout, "docs_naming_violations", return_value=[]
+        ):
+            if found is None:
+                rows = atlas_doctor.layout_checks(self.repo)
+            else:
+                with mock.patch.object(
+                    doctor_layout, "check_atlas_layout", return_value=found
+                ):
+                    rows = atlas_doctor.layout_checks(self.repo)
+        return {r["check"]: r for r in rows}[check]
+
+    def finding(self, kind):
+        path = os.path.join(self.tmp, kind, ".atlas")
+        return {"kind": kind, "path": path, "rel": kind, "archive_base": self.tmp}
+
+    def test_container_warning_names_the_manual_step(self):
+        text = self.detail("atlas-layout", [self.finding("container")])["detail"]
+        self.assertNotIn("--fix archives", text)
+        self.assertIn("`mv`", text)
+        mixed = self.detail(
+            "atlas-layout", [self.finding("container"), self.finding("stray")]
+        )["detail"]
+        self.assertIn("--fix archives, never deletes", mixed)
+        self.assertIn("`mv`", mixed)
+        plain = self.detail("atlas-layout", [self.finding("stray")])["detail"]
+        self.assertIn("--fix archives, never deletes", plain)
+        self.assertNotIn("`mv`", plain)
+
+    def test_stamp_entries_are_not_counted_as_migratable(self):
+        import atlas_finding
+        import atlas_memory
+
+        name = os.path.basename(os.path.abspath(self.repo))
+        entries = {
+            "memory": [f"[{name}] a", f"[{name}] recorded by dashboard remeasure"],
+            "project": [f"[{name}] re-baselined, supersedes #3"],
+        }
+        with (
+            mock.patch.object(atlas_finding, "missing_records", return_value=0),
+            mock.patch.object(
+                atlas_memory, "get_entries", side_effect=lambda t: entries[t]
+            ),
+        ):
+            self.assertEqual(doctor_layout.project_memory_status(self.repo), (0, 1))
+
+    def test_migration_line_has_counts_and_no_memory_text(self):
+        import atlas_finding
+        import atlas_memory
+
+        def migrate(apply=False):
+            return {
+                "moves": {"/r": [("MEMORY.md", "SECRET-a"), ("MEMORY.md", "SECRET-b")]},
+                "stamps": [("MEMORY.md", "SECRET-s")],
+                "left": [
+                    ("SECRET-1", "no project tag"),
+                    ("SECRET-2", "ambiguous project"),
+                    ("SECRET-3", "unknown project x"),
+                    ("SECRET-4", "unknown project y"),
+                    ("SECRET-b", "project write failed"),
+                ],
+                "applied": apply,
+            }
+
+        with (
+            mock.patch.object(atlas_finding, "backfill_findings", return_value={}),
+            mock.patch.object(atlas_memory, "migrate_global_to_projects", migrate),
+        ):
+            out = doctor_layout.fix_project_memory(self.repo)
+        self.assertEqual(
+            out[-1],
+            "memory migration: moved 1, stamped 1, left 5 (1 no project tag, "
+            "1 ambiguous project, 2 unknown project, 1 project write failed)",
+        )
+        self.assertNotIn("SECRET", "".join(out))
+
+    def rows(self, owning):
+        conn = atlas_db.connect()
+        atlas_db.init(conn)
+        self.addCleanup(conn.close)
+        atlas_db.register_project(conn, self.repo)
+        for name in ("frontend", "backend"):
+            path = os.path.join(self.repo, name)
+            os.makedirs(path)
+            pid = atlas_db.register_project(conn, path)
+            if name in owning:
+                conn.execute(
+                    "INSERT INTO runs(project_id,session_id,started_at) VALUES(?,?,1)",
+                    (pid, name),
+                )
+        conn.commit()
+
+    def fix(self):
+        buf = io.StringIO()
+        with (
+            contextlib.redirect_stdout(buf),
+            mock.patch.object(atlas_doctor.doctor_layout, "layout_refusal", return_value="x"),
+        ):
+            atlas_doctor.fix_layout_all(self.repo)
+        return buf.getvalue()
+
+    def test_rows_that_own_nothing_do_not_warn(self):
+        self.rows(owning=())
+        row = self.detail("project-identity")
+        self.assertTrue(row["ok"], row)
+        self.assertIn("2 with nothing to re-point", row["detail"])
+        self.assertNotIn("--fix", row["detail"])
+        self.assertIn(
+            "FIX: project identity: rows re-pointed 0, nothing to re-point 2\n",
+            self.fix(),
+        )
+
+    def test_only_owning_rows_count_as_repairable(self):
+        self.rows(owning=("frontend",))
+        row = self.detail("project-identity")
+        self.assertFalse(row["ok"], row)
+        self.assertIn("1 repairable (--fix re-points runs/facets)", row["detail"])
+        out = self.fix()
+        self.assertIn("FIX: project row " + os.path.join(self.repo, "frontend"), out)
+        self.assertIn("rows re-pointed 1, nothing to re-point 1\n", out)
+        self.assertTrue(self.detail("project-identity")["ok"])
+
 
 class ProjectIdentityTest(LayoutBase):
     def setUp(self):

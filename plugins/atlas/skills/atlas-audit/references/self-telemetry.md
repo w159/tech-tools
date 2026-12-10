@@ -92,13 +92,15 @@ ingest hook now runs automatically after each mirror refresh - so they fill on
 their own for any session whose transcript is ingested. A run whose session was
 never ingested still reads NULL for those three; backfill the transcript and call
 `derive_run_metrics` to fill it. `verifier_coverage` is computed differently: it is
-`min(1.0, verifiers/implementers)`, counting implementer-type vs verifier/validator-type
-dispatches directly from the `dispatches` table by matching `agent_type` (recorded
+`min(1.0, verifications/implementers)`, where a verification is a verifier/validator-type
+dispatch or a `verified` finding written by `atlas_finding.py` (one `finding:verified`
+row in `events` per finding per run). Dispatches are counted
+directly from the `dispatches` table by matching `agent_type` (recorded
 live at dispatch time) - NOT from `tool_calls` or the transcript mirror, whose
 `target` values suffer a ~99% key-mismatch against real agent names. This means
 `verifier_coverage` does not require transcript ingestion, only the `dispatches`
-rows for the run. A value of `0.0` means implementer dispatches shipped with zero
-verifier dispatches to check them; `NULL` means there were zero implementer
+and `events` rows for the run. A value of `0.0` means implementer dispatches shipped with
+no verifier dispatch and no verified finding to check them; `NULL` means there were zero implementer
 dispatches this run - verification coverage is not applicable, a materially
 different state from `0.0` and must not be conflated with it.
 `unpaired_implementer_dispatches(conn, run_id)` exposes the same pairing as a raw

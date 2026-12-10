@@ -137,10 +137,14 @@ def matches(matcher, tool):
 def select(event, tool, harness=None):
     """Hook names that run for (event, tool), in order."""
     harness = os.environ.get("ATLAS_HARNESS") if harness is None else harness
+    # lean-ctx edit/shell calls do Edit/Bash work (dispatch_tripwire_core._MCP_ALIASES). Kept out of
+    # BINDINGS, whose matcher strings hooks.json and contracts/hook-bridge.json mirror exactly.
+    mcp_work = matches(r"mcp__.*__(ctx_patch|ctx_shell|shell)", tool)
     return [
         name
         for name, matcher, _ in BINDINGS.get(event, ())
-        if matches(matcher, tool) and not (harness == "omp" and name in OMP_NATIVE)
+        if (matches(matcher, tool) or (mcp_work and name == "dispatch_tripwire"))
+        and not (harness == "omp" and name in OMP_NATIVE)
     ]
 
 

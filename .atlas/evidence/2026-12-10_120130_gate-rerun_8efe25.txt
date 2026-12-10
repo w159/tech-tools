@@ -1,0 +1,13 @@
+completion-gate re-run (independent of the model)
+cwd: /Users/jerry/MEGA/Projects/Agentic/tech-tools
+command: cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_todo.py plugins/atlas/scripts/test_atlas_db.py plugins/atlas/scripts/test_atlas_finding.py plugins/atlas/scripts/test_atlas_doctor.py plugins/atlas/scripts/test_atlas_maint.py plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -2
+exit: 0
+seconds: 24.56
+--- output tail ---
+.................................................................................................................................................................. [ 25%]
+.................................................................................................................................................................. [ 51%]
+............................................................................................................................................................. [ 75%]
+..........................................sss..................................................................................... [ 96%]
+........................                                                                                        [100%]
+632 passed, 3 skipped, 250 subtests passed in 24.27s
+

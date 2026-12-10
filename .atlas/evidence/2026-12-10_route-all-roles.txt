@@ -1,0 +1,3 @@
+$ .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_prompt_optimizer.py plugins/atlas/hooks/test_tripwire_friction_2026_12_01.py -k 'read_only or closing or role or team'
+............                                                             [100%]
+12 passed, 173 deselected in 0.09s

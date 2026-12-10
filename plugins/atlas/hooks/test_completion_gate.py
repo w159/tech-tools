@@ -3897,30 +3897,6 @@ class InFlightDispatchHelperTest(unittest.TestCase):
                 status,
             )
 
-    def test_running_shell_does_not_suppress(self):
-        """A long-running `shell` (e.g. `tail -f`) must never suppress the
-        gate, or it becomes a permanent bypass."""
-        self.assertFalse(
-            completion_gate._has_in_flight_dispatch(
-                {
-                    "background_tasks": [
-                        {"id": "1", "type": "shell", "status": "running"}
-                    ]
-                }
-            )
-        )
-
-    def test_running_monitor_does_not_suppress(self):
-        self.assertFalse(
-            completion_gate._has_in_flight_dispatch(
-                {
-                    "background_tasks": [
-                        {"id": "1", "type": "monitor", "status": "running"}
-                    ]
-                }
-            )
-        )
-
     def test_malformed_background_tasks_does_not_suppress(self):
         self.assertFalse(
             completion_gate._has_in_flight_dispatch({"background_tasks": "not a list"})
@@ -3941,6 +3917,36 @@ class InFlightDispatchHelperTest(unittest.TestCase):
                 }
             )
         )
+
+
+class BackgroundJobStopTest(unittest.TestCase):
+    """A lead waiting on a running `shell` or `monitor` job is not forced into
+    another reply, unless that reply claims `done`."""
+
+    setUp = GateOrchestrationTest.setUp
+    _log_run_write = GateOrchestrationTest._log_run_write
+
+    def _stop(self, text, job):
+        self._log_run_write("src/app.py")  # shipped code, nothing proven
+        payload = {"session_id": "sess-orch", "cwd": self.tmp}
+        payload["last_assistant_message"] = text
+        payload["background_tasks"] = [{"id": "1", "type": job, "status": "running"}]
+        return _run_gate(payload, self.env).stdout
+
+    def _check(self, job):
+        for header in (
+            "ATLAS | \U0001f527 implement | waiting",
+            "ATLAS | ✅ verify | waiting",
+        ):
+            self.assertEqual(self._stop(header, job).strip(), "", header)
+        for text in ("ATLAS | \U0001f3c1 done | shipped", "waiting on the job"):
+            self.assertIn('"decision": "block"', self._stop(text, job), text)
+
+    def test_running_shell_holds_the_gate_until_done(self):
+        self._check("shell")
+
+    def test_running_monitor_holds_the_gate_until_done(self):
+        self._check("monitor")
 
 
 class InFlightTmuxTeamTest(unittest.TestCase):
@@ -4084,19 +4090,20 @@ class UnwatchedTeamStopTest(GateOrchestrationTest):
         r = self._stop()
         self.assertIn('"decision": "block"', r.stdout)
         self.assertIn(f"wait --team {self.TID}", r.stdout)
-        self.assertIn("Monitor", r.stdout)
+        self.assertIn("--max-s 570", r.stdout)
+        self.assertIn("foreground", r.stdout)
 
-    def test_two_unwatched_teams_get_one_monitor_each_not_a_chain(self):
+    def test_two_unwatched_teams_get_one_wait_each_not_a_chain(self):
         # 2026-11-25: `wait A ; wait B` in one Monitor left B unwatched, so the next Stop was refused again for B
         self._seed_team()
         rec = json.loads((self.teams / f"{self.TID}.json").read_text())
         rec["team_id"] = "t444444"
         (self.teams / "t444444.json").write_text(json.dumps(rec), encoding="utf-8")
         reason = json.loads(self._stop().stdout)["reason"]
-        self.assertIn("one Monitor per team", reason)
+        self.assertIn("one call per team", reason)
         self.assertIn("(1) python3", reason)
         self.assertIn("(2) python3", reason)
-        self.assertNotIn("60 ; python3", reason)
+        self.assertNotIn("570 ; python3", reason)
 
     def test_watched_running_team_has_no_w_block(self):
         self._seed_team()

@@ -20,11 +20,11 @@ You have the whole codebase. Never ask the user to point at the problem - discov
 
 ## Standing-consent orchestration mode
 
-While this skill is active, fan out when the work has independent parts or needs an independent check. A simple task is done inline. A subagent costs a fresh context and knows only its brief. Delegate when the work is separable, would fill this context, or needs an independent check. User can say "mode off" to revert (conversational convention; no switch in code).
+While this skill is active, fan out when the work has independent parts or needs an independent check. Lead inline: at most one target-code file and a handful of reads for a lookup. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker. A subagent costs a fresh context and knows only its brief. User can say "mode off" to revert (conversational convention; no switch in code).
 
 ## What you may and may not touch
 
-- **A simple task is done inline; in every other run a dispatched agent edits the target codebase, not you.** Simple = the resolved scope has one working seat or effort `low`, no team or crew was launched in the run, and `ATLAS_INLINE_SIMPLE` is not `off` (`_simple_task` in the hooks). Code edits go to `atlas:implementer` or a domain specialist (the completion gate checks for a delegated, verified change). The explicit `ATLAS_MODE=solo` opt-in (see Solo mode) allows up to 5 non-docs source files changed directly; verify still.
+- **The lead delegates; a dispatched agent edits the target codebase.** Lead inline: at most one target-code file and a handful of reads for a lookup. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker. The lead's own tools are for briefs, bookkeeping (`atlas_todo.py`, `atlas_finding.py`, `atlas_resolve.py`), `docs/` and `.atlas/` edits, the final test run and integration commands. The hooks' simple-task exemption (one working seat or effort `low`, no team or crew launched, `ATLAS_INLINE_SIMPLE` not `off`; `_simple_task`) only lifts denies; it does not widen that limit. Code edits go to `atlas:implementer` or a domain specialist (the completion gate checks for a delegated, verified change). The explicit `ATLAS_MODE=solo` opt-in (see Solo mode) allows up to 5 non-docs source files changed directly; verify still.
 - **Your Write/Edit only touches orchestration artifacts:** `.atlas/.run/`, `docs/plans/`, `.atlas/evidence/`, and (via curator) durable `docs/`.
 - **Do not investigate target code in your own context** when the investigation is more than a glance. Dispatch `atlas:explorer`. Open only orchestration artifacts/manifests for Orient.
 - **Specify goal/constraints/acceptance - never the bytes.** Dictating a finished patch is self-implementation.
@@ -56,7 +56,7 @@ Default is the loop below. On a trigger word, read and follow the mode reference
 **Default dispatch flow (both harnesses, one rule):**
 1. Classify the task as `<class>/<effort>` and run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b` (classes and teams: `contracts/scope-matrix.json`).
 2. 2+ workers on one multi-file deliverable: `atlas_crew.py run` (`references/crew.md`). Other 2+ workers, read-only and review ones included: `atlas_mux.py spawn-team`, then `wait`, then `reap` (`references/laws-and-gates.md` Team waits).
-3. With tmux on PATH a working role goes through one of those two; only closing and read-only roles may be in-process `atlas:*` calls with a `SCOPE:` line, never user-level or built-in agent types (Code Reviewer, general-purpose, Explore). Without tmux one bounded in-process worker is allowed. The dispatch contract and its deny messages (each names the fix) are in `references/subagent-kit.md`.
+3. With tmux on PATH every role, read-only and closing roles included, starts as one background seat: `atlas_mux.py spawn-team --role <role> --class C --effort E --task-file F`. The Agent tool is not used for `atlas:*` roles; the hook denies it and names the command. Without tmux, one bounded in-process `atlas:*` worker at a time (with a `SCOPE:` line) is the fallback. Never user-level or built-in agent types (Code Reviewer, general-purpose, Explore). Then wait in the foreground (`wait --team T --max-s 570`, Bash timeout 600000, repeated) and reply only when complete, blocked or a decision is needed. The dispatch contract and its deny messages (each names the fix) are in `references/subagent-kit.md`.
 
 Full laws, TodoWrite and steering: load `references/laws-and-gates.md` on the first dispatch.
 
@@ -74,7 +74,7 @@ One feature across UI, API and data runs as a single squad wave closed by an ind
 
 ## Stop-thoughts
 
-If you think "I'll just read it," "I already tested it," "docs later," or "mark unverified" - **STOP and dispatch**. If you think "too small," check the simple-task rule: inline if it applies, else dispatch. Full table: **load `references/anti-rationalization.md`**.
+If you think "I'll just read it," "I already tested it," "docs later," or "mark unverified" - **STOP and dispatch**. If you think "too small," check the lead inline limit (one target file, a handful of reads); anything more, dispatch. Full table: **load `references/anti-rationalization.md`**.
 
 ## Squad and cost tiers
 

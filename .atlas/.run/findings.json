@@ -17987,16 +17987,16 @@
     "stamped_by": "lead"
   },
   {
-    "id": "gate-rerun-03cd26-1796846291",
+    "id": "gate-rerun-03cd26-1796853451",
     "surface": "test",
     "category": "verification",
     "severity": "info",
     "title": "completion gate re-ran `.venv/bin/python -m pytest -q -p no:cacheprovider tools/atlas-lab/scripts/test_probe_misc.py tools/atlas-lab/scripts/test_atlas_scorecard_core.py tools/atlas-lab/scripts/test_atlas_decision_eval.py`: exit 0",
     "evidence": [
-      ".atlas/evidence/2026-12-09_195811_gate-rerun_03cd26.txt"
+      ".atlas/evidence/2026-12-09_215731_gate-rerun_03cd26.txt"
     ],
     "status": "verified",
-    "verified_at": "2026-12-09T19:58:11+00:00",
+    "verified_at": "2026-12-09T21:57:31+00:00",
     "verified_by": "completion-gate",
     "session": "03cd2657-ab15-41d1-b987-bb3ca95fd50c"
   },
@@ -18087,6 +18087,238 @@
     "blast_radius": "module",
     "status": "verified",
     "verified_at": "2026-12-09T21:51:13+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "carried-todos-open-items",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "A carried todo row no longer counts for gate condition (i) until this session updates it",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_carried-todos-open-items.txt",
+      "plugins/atlas/scripts/test_atlas_todo.py::test_open_items_skips_a_carried_row_until_this_session_touches_it"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_todo.py plugins/atlas/scripts/test_atlas_todo_more.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T11:57:32+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "verifier-coverage-verified-findings",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Verifier coverage counts a verified finding as one verification for its run",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_verifier-coverage-verified-findings.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_db.py plugins/atlas/scripts/test_atlas_finding.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T11:57:43+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "facet-miner-dispatch-count",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Facet zero miner no longer flags dispatch_count 0 on an un-ingested row",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_facet-miner-dispatch-count.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_doctor.py ",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T11:59:01+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "maint-dispatch-count",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Upkeep facets backfill no longer nulls dispatch_count",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_maint-dispatch-count.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_maint.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T12:00:21+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-rerun-8efe25-1796904090",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_todo.py plugins/atlas/scripts/test_atlas_db.py plugins/atlas/scripts/test_atlas_finding.py plugins/atlas/scripts/test_atlas_doctor.py plugins/atlas/scripts/test_atlas_maint.py plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -2`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_120130_gate-rerun_8efe25.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-10T12:01:30+00:00",
+    "verified_by": "completion-gate",
+    "session": "8efe2516-47b7-4ca6-869e-8bcdbb1d4497"
+  },
+  {
+    "id": "doctor-fix-truth",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Doctor layout, project-memory and project-identity warnings count only what --fix repairs",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_doctor-fix-truth.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_doctor_layout.py plugins/atlas/scripts/test_atlas_doctor_hardening.py plugins/atlas/scripts/test_atlas_doctor.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T12:47:51+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "mux-role-wait",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas_mux spawn-team --role starts one seat; wait --max-s returns without killing; wait prints the report path",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_mux-role-wait.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_mux_roles.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T13:06:24+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "gate-silent-midrun",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Completion gate lets a non-done Stop through while a lead background job runs",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_gate-silent-midrun.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_completion_gate.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T13:06:24+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "colony-miner-leads",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Colony adherence delegation rate is measured over lead sessions only",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_colony-miner-leads.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_colony_adherence.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T13:06:24+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "route-all-roles",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "With tmux, every atlas role dispatch routes to one spawn-team --role seat",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_full-suites-17540.txt",
+      ".atlas/evidence/2026-12-10_route-all-roles.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_dispatch_tripwire.py .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_fix_dispatch_arming.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T13:35:54+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "inline-limits-lean-ctx",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "lean-ctx patch and shell calls reach the tripwire; simple exemption ends at the second target file",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_full-suites-17540.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_fix_simple_inline.py .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_event_dispatch.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T13:35:54+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "lead-wait-and-reply-text",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Lead instruction surfaces state foreground wait, one reply, all roles in tmux",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_full-suites-17540.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_fable52_guide.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T13:35:54+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "boot-budget",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Boot text fits 3500 chars with the dashboard line at a 120-char plugin path",
+    "evidence": [
+      ".atlas/evidence/2026-12-10_full-suites-17540.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_session_boot_core.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-10T13:35:54+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
   }
