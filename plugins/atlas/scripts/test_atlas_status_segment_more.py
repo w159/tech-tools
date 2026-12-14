@@ -20,7 +20,7 @@ NOW = 1_800_000_000
 
 def seg(**kw):
     base = dict(phase="implement", done=2, total=6, live=3, gates_failing=0,
-                last_verified_age_s=240, scoring="ok", scoring_detail="")
+                last_verified_age_s=240)
     base.update(kw)
     return base
 
@@ -52,16 +52,15 @@ class Render(unittest.TestCase):
     def test_plain_exact(self):
         self.assertEqual(
             m.render_text(seg(), color=False),
-            "atlas  implement 2/6 · 3 live · gates ✔ · verified 4m · scoring ok")
+            "atlas  implement 2/6 · 3 live · gates ✔ · verified 4m")
 
     def test_no_color_has_no_escapes(self):
-        self.assertNotIn("\x1b", m.render_text(seg(scoring="error", gates_failing=2), color=False))
+        self.assertNotIn("\x1b", m.render_text(seg(gates_failing=2), color=False))
 
     def test_color_wraps_pieces(self):
         t = m.render_text(seg())
         self.assertIn(m.CYAN + "implement 2/6" + m.R, t)
         self.assertIn(m.GREEN + "gates ✔" + m.R, t)
-        self.assertIn(m.GREEN + "scoring ok" + m.R, t)
         self.assertIn(m.DIM + " · " + m.R, t)
 
     def test_unknown_gates(self):
@@ -70,14 +69,6 @@ class Render(unittest.TestCase):
 
     def test_failing_gates_red(self):
         self.assertIn(m.RED + "gates ✖3" + m.R, m.render_text(seg(gates_failing=3)))
-
-    def test_scoring_stale_yellow(self):
-        self.assertIn(m.YELLOW + "scoring stale" + m.R, m.render_text(seg(scoring="stale")))
-
-    def test_scoring_error_with_and_without_detail(self):
-        self.assertTrue(m.render_text(
-            seg(scoring="error", scoring_detail="api 500"), color=False).endswith("scoring error (api 500)"))
-        self.assertTrue(m.render_text(seg(scoring="error"), color=False).endswith("scoring error"))
 
     def test_zero_total_shows_bare_phase(self):
         t = m.render_text(seg(total=0, done=0, phase="idle"), color=False)
@@ -360,7 +351,7 @@ class SegmentCache(TmpCase):
     def test_cache_hit_returns_cached_seg_within_60s_when_inputs_unchanged(self):
         root, home = self.project()
         first = m.segment(root, NOW, home=home)
-        with mock.patch.object(m, "_scoring", side_effect=AssertionError("recomputed")):
+        with mock.patch.object(m, "_quality", side_effect=AssertionError("recomputed")):
             self.assertEqual(m.segment(root, NOW + 59, home=home), first)
 
     def test_changed_input_invalidates_cache_within_60s(self):
@@ -454,47 +445,6 @@ class SegmentCache(TmpCase):
         self.assertEqual(m.segment(root, NOW, home=home)["last_verified_age_s"], 100)
 
 
-class ScoringNoDb(TmpCase):
-    def test_missing_db_ok(self):
-        self.assertEqual(m._scoring(str(self.tmp), NOW), ("ok", ""))
-
-    def test_unreadable_db_ok(self):
-        (self.tmp / ".atlas").mkdir()
-        (self.tmp / ".atlas" / "atlas.db").write_text("not sqlite")
-        self.assertEqual(m._scoring(str(self.tmp), NOW), ("ok", ""))
-
-    def test_error_without_status_code_uses_label_truncated(self):
-        import sqlite3
-        (self.tmp / ".atlas").mkdir()
-        c = sqlite3.connect(str(self.tmp / ".atlas" / "atlas.db"))
-        c.execute("CREATE TABLE turn_scores (scored_at REAL, label TEXT, judgment TEXT, kind TEXT)")
-        c.execute("INSERT INTO turn_scores VALUES (?,?,?,?)", (NOW - 1, "x" * 40, "scoring_error", "error"))
-        c.commit(); c.close()
-        self.assertEqual(m._scoring(str(self.tmp), NOW), ("error", "x" * 24))
-
-    def test_error_with_no_good_rows_at_all(self):
-        import sqlite3
-        (self.tmp / ".atlas").mkdir()
-        c = sqlite3.connect(str(self.tmp / ".atlas" / "atlas.db"))
-        c.execute("CREATE TABLE turn_scores (scored_at REAL, label TEXT, judgment TEXT, kind TEXT)")
-        c.execute("INSERT INTO turn_scores VALUES (?,?,?,?)", (NOW - 1, "error 503 x", "scoring_error", "error"))
-        c.commit(); c.close()
-        self.assertEqual(m._scoring(str(self.tmp), NOW), ("error", "api 503"))
-
-    def test_stale_boundary(self):
-        import sqlite3
-        (self.tmp / ".atlas").mkdir()
-        c = sqlite3.connect(str(self.tmp / ".atlas" / "atlas.db"))
-        c.execute("CREATE TABLE turn_scores (scored_at REAL, label TEXT, judgment TEXT, kind TEXT)")
-        c.execute("INSERT INTO turn_scores VALUES (?,?,?,?)", (NOW - 86400, None, "v", "score"))
-        c.commit(); c.close()
-        self.assertEqual(m._scoring(str(self.tmp), NOW), ("ok", ""))
-        c = sqlite3.connect(str(self.tmp / ".atlas" / "atlas.db"))
-        c.execute("UPDATE turn_scores SET scored_at = ?", (NOW - 86400 - 1,))
-        c.execute("INSERT INTO turn_scores VALUES (?,?,?,?)", (NOW - 10, None, "r", "metric"))
-        c.commit(); c.close()
-        self.assertEqual(m._scoring(str(self.tmp), NOW), ("stale", "no score in 24h"))
-
 
 class LineFor(TmpCase):
     def project(self):
@@ -505,7 +455,7 @@ class LineFor(TmpCase):
         root, home = self.project()
         plain = m.line_for(root, home=home, color=False, now=NOW)
         colored = m.line_for(root, home=home, color=True, now=NOW)
-        self.assertEqual(plain, "atlas  idle · 0 live · gates ? · verified never · scoring ok")
+        self.assertEqual(plain, "atlas  idle · 0 live · gates ? · verified never")
         self.assertIn("\x1b[", colored)
 
     def test_default_is_colored(self):
@@ -529,7 +479,7 @@ class Main(TmpCase):
                          "--plain", "--now", str(NOW)])
         self.assertEqual(rc, 0)
         self.assertEqual(buf.getvalue(),
-                         "atlas  idle · 0 live · gates ? · verified never · scoring ok\n")
+                         "atlas  idle · 0 live · gates ? · verified never\n")
 
     def test_text_without_atlas_prints_nothing(self):
         buf = io.StringIO()

@@ -324,7 +324,14 @@ class LogWave(TmpCase):
         self.assertIs(mux._log_wave(self.rec(), run, [{"name": "a", "model": "opus"}, {"name": "c", "model": "sonnet"}]), True)
         rows = [r for r in self.rows() if r[0] == run]
         self.assertEqual([(r[1], r[3]) for r in rows], [("implementer", "t1"), ("implementer", "t1"), ("verifier", "t1")])
-        self.assertEqual([r[2] for r in rows], [atlas_db.normalize_model("opus"), None, atlas_db.normalize_model("sonnet")])
+        # b has no spawn result: its row takes the role definition's model
+        self.assertEqual([r[2] for r in rows], [atlas_db.normalize_model("opus"), "sonnet", atlas_db.normalize_model("sonnet")])
+
+    def test_held_verifier_row_carries_the_seat_model(self):
+        rec = {**self.rec(), "harness": "claude", "held_members": ["c"]}
+        rec["members"][2]["model"] = "opus"  # a labelled seat, launched later by `wait`
+        mux._log_wave(rec, "run-held", [{"name": "a", "model": "sonnet"}, {"name": "b", "model": "sonnet"}])
+        self.assertEqual([r[2] for r in self.rows() if r[0] == "run-held" and r[1] == "verifier"], ["opus"])
 
     def test_idempotent_per_role_slot(self):
         run = "run-logwave-2"

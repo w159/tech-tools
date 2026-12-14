@@ -1333,6 +1333,37 @@ class DetectSignalsTest(unittest.TestCase):
         )
         self.assertTrue(any(s[0] == "assumption_admission" for s in sigs))
 
+    def _admits(self, text):
+        return any(
+            s[0] == "assumption_admission"
+            for s in session_ingest.detect_signals("assistant", text)
+        )
+
+    def test_admission_ignores_prose_that_only_shares_the_words(self):
+        for text in (
+            "Users get failure emails about an upload that was never attempted.",
+            'Two stay open: recurring "I never checked" admissions.',
+            '**"I assumed" admissions:** 30 in 14 days.',
+            "You used your own agent type, which the hook had never checked.",
+            "The matcher trusts a serial match without checking the hostname.",
+            "The script didn't run, so I'll apply the edits by hand.",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(self._admits(text))
+
+    def test_admission_counts_first_person_gaps(self):
+        for text in (
+            "The fix failed, and I had never tested it in the running app.",
+            "- **Gate:** I didn't run typecheck or lint.",
+            "Each slice emits existing runs, so I assumed no new prop is needed.",
+            "- Not covered: 13 areas I didn't test.",
+            "Running the build (I hadn't run those myself yet), then pushing.",
+            "I called the refactor done without running the app.",
+            "Didn't run the full suite.",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(self._admits(text))
+
     def test_user_correction(self):
         sigs = list(session_ingest.detect_signals("user", "that's wrong"))
         self.assertTrue(any(s[0] == "user_correction" for s in sigs))

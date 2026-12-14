@@ -8,7 +8,7 @@ fix_state machine (findings.fix_state):
                        |            |          -> (discard) skipped
                        ------------+-> none (auto-retry, attempts < MAX_ATTEMPTS)
                                     -> failed (terminal until manual retry)
-  verifying -> review (worker changed test/build infrastructure; verify never ran, human decides)
+  verifying -> review (worker changed test/build infrastructure, or the check could not start; human decides)
   none -> skipped (no fixable target); merged -> regressed (metric got worse; finding reopens)
 
 Worktrees live OUTSIDE the repo: ~/.atlas/worktrees/<repo>-selffix-<id>, branch atlas/selffix-<id>.
@@ -56,7 +56,8 @@ HIGHER_IS_BETTER = ("verifier_coverage_low", "cache_hit_ratio_low")
 SEV_ORDER = {"CRIT": 0, "HIGH": 1, "MED": 2, "LOW": 3}
 CONTRACT_TEST = "python3 -m pytest plugins/atlas/hooks/test_atlas_contract.py -q"
 DEFAULT_PREFS = {"enabled": True, "interval_min": 30, "max_concurrent": 2}
-REVIEW_STATE = "review"  # worker changed test infrastructure: a human reviews before any verify runs
+REVIEW_STATE = "review"  # not verified (test infra changed, or the check could not run): a human decides
+CANNOT_START = "verify could not start: "
 FIELD_CAP = 2000  # chars of any one untrusted free-text field placed in a worker prompt
 # Files that execute (or configure what executes) when the verify command runs.
 TEST_INFRA_NAMES = frozenset(
@@ -404,6 +405,17 @@ def _verify_cmd(f) -> str:
     return shlex.join(_resolve_verify(f)[0])
 
 
+def _with_venv_python(top, argv: list) -> list:
+    """`python... -m x` run with the target repo's venv interpreter when it has one: the PATH
+    python3 often lacks pytest. Applied at run time only, so the allowlist still sees bare names."""
+    if _PY_RUNNER_RE.match(argv[0]):
+        for venv in (".venv", "venv"):
+            py = os.path.join(top, venv, "bin", "python")
+            if os.path.isfile(py) and os.access(py, os.X_OK):
+                return [py, *argv[1:]]
+    return argv
+
+
 def _worker_launch(top, f, wt):
     import atlas_launch
 
@@ -628,6 +640,23 @@ def _sandbox_exec_prefix() -> list | None:
     return [SANDBOX_EXEC, "-p", _sandbox_exec_profile()]
 
 
+def _import_roots(top, sandbox) -> list[str]:
+    """Sandbox dirs to put first on PYTHONPATH. A venv's editable install adds the main
+    checkout to sys.path (.pth), so verify would otherwise import base code instead of
+    the worker's change.
+    ponytail: covers root, src/ and path-style .pth lines; finder-style editables with
+    other layouts are not remapped."""
+    dirs = [sandbox, os.path.join(sandbox, "src")]
+    root = os.path.realpath(top)
+    for venv in (".venv", "venv"):
+        for pth in Path(top, venv).glob("lib/python*/site-packages/*.pth"):
+            for line in pth.read_text(errors="replace").splitlines():
+                p = os.path.realpath(line.strip()) if os.path.isabs(line.strip()) else ""
+                if p.startswith(root + os.sep):
+                    dirs.append(os.path.join(sandbox, os.path.relpath(p, root)))
+    return [d for d in dict.fromkeys(dirs) if os.path.isdir(d)]
+
+
 def _run_sandboxed(top, branch, argv) -> tuple:
     """Run the verify `argv` in a throwaway detached worktree of the base commit
     with the worker's diff applied, never in the worker's own worktree. Returns
@@ -656,9 +685,12 @@ def _run_sandboxed(top, branch, argv) -> tuple:
                 return False, "sandbox-exec missing", "verify refused"
             note = "sandbox-exec: network denied, ~/.ssh ~/.aws ~/.atlas ~/.claude unreadable"
         env = _scrubbed_env()
+        env["PYTHONPATH"] = os.pathsep.join(
+            [*_import_roots(top, sandbox), *filter(None, [env.get("PYTHONPATH")])]
+        )
         # a wrapper (sandbox-exec) turns a missing runner into its own exit code, so check here
         if prefix and not shutil.which(argv[0], path=env.get("PATH") if os.sep not in argv[0] else None):
-            return False, f"verify could not start: runner not found: {argv[0]}", note
+            return False, f"{CANNOT_START}runner not found: {argv[0]}", note
         try:
             p = subprocess.run(
                 [*(prefix or []), *argv],
@@ -670,10 +702,13 @@ def _run_sandboxed(top, branch, argv) -> tuple:
                 timeout=VERIFY_TIMEOUT_S,
             )
             ok, out = p.returncode == 0, (p.stdout + p.stderr)[-1500:]
+            # exactly the interpreter's own one-line error; a test's import error is a real failure
+            if not ok and not p.stdout and re.fullmatch(r"[^\n]*: No module named (pytest|unittest)", p.stderr.strip()):
+                out = f"{CANNOT_START}{out}"
         except subprocess.TimeoutExpired:
             ok, out = False, f"verify timed out after {VERIFY_TIMEOUT_S}s"
         except OSError as e:  # runner not installed / not executable
-            ok, out = False, f"verify could not start: {e}"
+            ok, out = False, f"{CANNOT_START}{e}"
         return ok, out, note
     finally:
         _git(["worktree", "remove", "--force", sandbox], top)
@@ -686,13 +721,20 @@ def _verify(conn, f, top) -> str:
     fid, wt, branch = f["id"], f["fix_worktree"], f["fix_branch"]
     _set(conn, fid, "verifying")
     if not os.path.isdir(wt):
-        return _fail(conn, fid, "worktree missing")
+        return _fail(conn, fid, "worktree missing: no worker changes could be collected")
     if _git(["status", "--porcelain"], wt)[1]:  # worker forgot to commit
-        _git(["add", "-A"], wt)
-        _git(["commit", "-m", f"atlas selffix #{fid}: {f['title'][:60]}"], wt)
+        rc, err = _git(["add", "-A"], wt)
+        if not rc:
+            rc, err = _git(["commit", "-m", f"atlas selffix #{fid}: {f['title'][:60]}"], wt)
+        if rc:  # no verdict on the fix, so not the failed-verify path: a human decides
+            from atlas_memory import redact_secrets
+
+            line = redact_secrets(err).partition("\n")[0][:300] or f"git exit {rc}"
+            _set(conn, fid, REVIEW_STATE, f"needs human review; auto-commit of the worker's changes failed: {line}")
+            return f"#{fid} held for review: auto-commit failed"
     rc, n = _git(["rev-list", "--count", f"HEAD..{branch}"], top)
     if rc or not n.isdigit() or int(n) == 0:
-        return _fail(conn, fid, "worker made no commits")
+        return _fail(conn, fid, "worker made no commits; worktree was clean (worker did nothing)")
     argv, why = _resolve_verify(f)
     if _sandbox_required() and not os.access(SANDBOX_EXEC, os.X_OK):
         _set(conn, fid, REVIEW_STATE, f"needs human review; {SANDBOX_EXEC} missing, so verify was not run unsandboxed")
@@ -705,10 +747,15 @@ def _verify(conn, f, top) -> str:
             "infrastructure: " + ", ".join(infra[:20]),
         )
         return f"#{fid} held for review: {', '.join(infra[:5])}"
+    argv = _with_venv_python(top, argv)
     cmd = shlex.join(argv)
     ok, out, isolation = _run_sandboxed(top, branch, argv)
+    blocked = not ok and out.startswith(CANNOT_START)
     why = f"{why}\n{isolation}" if why else isolation
     out = f"{why}\n{out}"
+    if blocked:
+        _set(conn, fid, REVIEW_STATE, f"needs human review; check could not run (no verdict on the fix): `{cmd}`\n{out}")
+        return f"#{fid} held for review: verify check could not run"
     if not ok:
         return _fail(conn, fid, f"verify failed: `{cmd}`\n{out}")
     base = _baseline(f)
@@ -971,13 +1018,21 @@ def discard(conn, fid) -> dict:
 
 def retry(conn, fid) -> dict:
     f = _row(conn, fid)
-    if not f or f["fix_state"] not in ("failed", "regressed", "skipped"):
+    if not f or f["fix_state"] not in ("failed", "regressed", "skipped", REVIEW_STATE):
         return {
             "ok": False,
             "error": "bad_state",
-            "reason": "only failed/regressed/skipped retry",
+            "reason": "only failed/regressed/skipped/review retry",
         }
     top = _top_of(f)
+    if f["fix_state"] == REVIEW_STATE:
+        wt = f.get("fix_worktree")
+        if not (top and wt and os.path.isdir(wt)) or _branch_state(top, f["fix_branch"]) == "gone":
+            return {"ok": False, "error": "branch_gone", "reason": "worktree or branch is missing; discard it"}
+        # The next tick verifies a "running" row with no live pane. Attempts are maxed so a
+        # failing check ends in "failed" instead of a relaunch that deletes the branch.
+        _set(conn, fid, "running", "re-verify requested", fix_target=None, fix_attempts=MAX_ATTEMPTS)
+        return {"ok": True}
     if top and f.get("fix_worktree"):
         _cleanup(top, f["fix_worktree"], f["fix_branch"])
     _set(conn, fid, "none", fix_attempts=0, fix_log="")

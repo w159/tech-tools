@@ -336,10 +336,44 @@ def reap_member(atlas_todo, root, who, msg=None, report=None, settle_board=True)
         atlas_todo.leave(root, ch, who)
 
 
+def _member_from_meta(atlas_todo, worker_inbox, root, p):
+    """SubagentStop carries `agent_transcript_path`; Claude Code writes `agent-<id>.meta.json`
+    beside it with the dispatch's `toolUseId` (recorded on the member at PreToolUse) and `name`.
+    Works when the launch result gave no agentId to map. None when absent or unknown."""
+    path = p.get("agent_transcript_path")
+    if not isinstance(path, str) or not path.endswith(".jsonl"):
+        return None
+    try:
+        with open(path[: -len(".jsonl")] + ".meta.json", encoding="utf-8") as f:
+            meta = json.load(f)
+        tuid, name = str(meta.get("toolUseId") or ""), str(meta.get("name") or "")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return atlas_todo.member_for_tool_use_id(root, tuid) or worker_inbox._member_for(
+        atlas_todo, root, name
+    )
+
+
+def _first_ambiguity(atlas_todo, root, cands):
+    """True once per team: flags every channel holding a candidate, so the other stops of the
+    same wave (each its own hook process) record nothing more."""
+
+    def fn(reg):
+        fresh = False
+        for c in reg["channels"].values():
+            if any(m["name"] in cands for m in c["members"]):
+                fresh = fresh or not c.get("ambiguous_stop")
+                c["ambiguous_stop"] = True
+        return fresh
+
+    return atlas_todo._reg_update(root, fn, atlas_todo.CHANNEL_LOCK_TIMEOUT_S)
+
+
 def finish_member(p, msg=None, report=None, settle_board=True):
     """Mark the stopping agent's channel member finished and drop it from its channel,
     so channels.json stops accumulating. Fail-open. The payload carries no member name
-    for Claude Task subagents, only omp's `agent_name`; agent_id is tried as a fallback.
+    for Claude Task subagents, only omp's `agent_name`; the id mapping, the transcript
+    meta sidecar and agent_id are tried before the agent-type fallback.
     A valid report (`msg`, `report`) also settles the member's board item."""
     try:
         sys.path.insert(
@@ -351,7 +385,9 @@ def finish_member(p, msg=None, report=None, settle_board=True):
         cwd = p.get("cwd")
         root = atlas_todo.find_root(cwd if isinstance(cwd, str) and cwd else None)
         # agent_id -> member is recorded at PostToolUse:Agent (dispatch_tripwire).
-        by_id = atlas_todo.member_for_agent_id(root, str(p.get("agent_id") or ""))
+        by_id = atlas_todo.member_for_agent_id(
+            root, str(p.get("agent_id") or "")
+        ) or _member_from_meta(atlas_todo, worker_inbox, root, p)
         for key in ("agent_name", "agent_id"):
             who = by_id or worker_inbox._member_for(
                 atlas_todo, root, str(p.get(key) or "")
@@ -379,7 +415,7 @@ def finish_member(p, msg=None, report=None, settle_board=True):
             }
             if len(cands) == 1:
                 reap_member(atlas_todo, root, cands.pop(), msg, report, settle_board)
-            elif cands:
+            elif cands and _first_ambiguity(atlas_todo, root, cands):
                 import atlas_faults
 
                 atlas_faults.record(

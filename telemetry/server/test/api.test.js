@@ -70,6 +70,21 @@ test("ingest: oversized content-length is refused without reading", async () => 
   }
 });
 
+test("ingest: a storage failure answers 500 and logs the cause, not the body or nonce", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const body = submission();
+  const store = /** @type {any} */ ({
+    has: async () => {
+      throw new Error(`Access denied for submissions/${body.week}/${body.nonce}.json`);
+    },
+  });
+  const res = await ingest(post(body), { store, allowed: ALLOWED, now: NOW });
+  assert.equal(res.status, 500);
+  const line = log.mock.calls[0].arguments.join(" ");
+  assert.match(line, /Access denied/);
+  assert.ok(!line.includes(String(body.nonce)) && !line.includes("skill.atlas-plan"));
+});
+
 test("aggregate: 2 installs hidden, 3 shown, cache header, bad week, 405", async () => {
   const { ctx, done } = await setup();
   try {

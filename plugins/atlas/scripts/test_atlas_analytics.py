@@ -1570,6 +1570,34 @@ def test_sent_log_is_trimmed_to_its_newest_200_lines(home, monkeypatch):
     assert json.loads(lines[0])["i"] >= 100  # oldest lines went first
 
 
+def test_repeated_5xx_keeps_one_sent_record_per_week(home, net):
+    write_events(home, [("2026-W44", "skill.atlas-setup", 1)])
+    net.statuses[:] = [500, 500, 500]
+    for n in range(3):
+        A.record("skill.atlas-plan", n + 1)  # the current week's snapshot differs on every attempt
+        A.main(["send", "--week", "2026-W45"])
+    A.main(["send", "--week", "2026-W44"])
+    rows = [json.loads(ln) for ln in (home / "analytics" / "sent.jsonl").read_text().splitlines()]
+    assert [r["week"] for r in rows] == ["2026-W45", "2026-W44"]
+    assert rows[0]["counts"]["skill.atlas-plan"] == 6  # the latest payload
+
+
+def test_success_stores_ok_at_and_it_survives_failures_and_the_send_stamp(home, net, monkeypatch):
+    write_events(home, [("2026-W44", "skill.atlas-setup", 1)])
+    stamp = home / "analytics" / "last_send.json"
+    assert A.main(["send", "--week", "2026-W44"]) == 0
+    ok_at = json.loads(stamp.read_text())["ok_at"]
+    write_events(home, [("2026-W44", "skill.atlas-setup", 1)])
+    net.statuses[:] = [500]
+    assert A.main(["send", "--week", "2026-W44"]) == 1
+    assert json.loads(stamp.read_text())["ok_at"] == ok_at
+    monkeypatch.setattr(A, "_notice_shown", lambda: True)
+    monkeypatch.setattr(A, "SEND_RETRY_S", 0)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: None)
+    assert A.maybe_send_in_background()
+    assert json.loads(stamp.read_text())["ok_at"] == ok_at
+
+
 # --- client review fixes: UTC weeks, locking, concurrent appends, redirects, versions, vocab, mod deltas -----------------
 import http.server  # noqa: E402
 import multiprocessing  # noqa: E402

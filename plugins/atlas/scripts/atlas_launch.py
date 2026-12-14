@@ -236,7 +236,24 @@ def is_live(target: str) -> bool:
         res = atlas_mux._tmux("list-panes", "-t", target, "-F", "#{pane_dead}")
     except OSError:
         return False
+    (_gone_targets.add if atlas_mux._gone(res) else _gone_targets.discard)(target)
     return res.returncode == 0 and "0" in res.stdout.split()
+
+
+_gone_targets: set = set()  # targets whose last probe found nothing there
+_gone_launches: set = set()  # (target, started_at): never probed again; a relaunch has a new key
+
+
+def launch_live(rec: dict | None) -> bool:
+    """`is_live` for a stored launch record: the shared poll path. A gone target ends polling for that launch."""
+    target = (rec or {}).get("target")
+    key = (target, (rec or {}).get("started_at"))
+    if not target or key in _gone_launches:
+        return False
+    live = is_live(target)
+    if not live and target in _gone_targets:
+        _gone_launches.add(key)
+    return live
 
 
 def kill(target: str) -> None:

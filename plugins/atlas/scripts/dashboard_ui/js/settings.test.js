@@ -47,7 +47,6 @@ const KNOBS = [
 const EXTRA = [
   { key: "ATLAS_SESSION_AUTO", title: "Session automation", description: "Runs steps at session start.", effect: "Starts helpers.", applies: "now", kind: "toggle", on: "on", off: "off", value: "on", scope: "hooks", layers: L("on", "on") },
   { key: "ATLAS_COLONY", title: "Colony", description: "Colony channel.", effect: "Opens the channel.", applies: "now", kind: "toggle", on: "on", off: "off", value: "on", scope: "hooks", layers: L("on", "on") },
-  { key: "ATLAS_SCORE_TURNS", title: "Score turns", description: "Turn scoring.", effect: "Scores each turn.", applies: "now", kind: "toggle", on: "on", off: "off", value: "on", scope: "hooks", layers: L("on", "on") },
 ];
 const BEHAVIOR = {
   groups: [
@@ -57,7 +56,6 @@ const BEHAVIOR = {
     { title: "omp extension", intro: "omp bridge.", knobs: [KNOBS[6]] },
     { title: "Prompt optimizer", intro: "Prompt rewriting.", knobs: [KNOBS[2], KNOBS[4]] },
     { title: "Decision model", intro: "Classifier.", knobs: [KNOBS[3], KNOBS[5]] },
-    { title: "Turn scoring", intro: "Scoring.", knobs: [EXTRA[2]] },
   ],
   advanced: [],
   paths: [
@@ -216,7 +214,7 @@ test("the page renders five tabs with labels and row counts", async () => {
   const counts = Object.fromEntries(tabs.map((b) => [tabLabel(b), tabCount(b)]));
   expect(counts.Dashboard).toBe("6");
   expect(counts.Behavior).toBe("5");
-  expect(counts.Models).toBe("5");
+  expect(counts.Models).toBe("4");
   expect(byClass(root, "st-nav").length).toBe(0);
   expect(byClass(root, "st-layout").length).toBe(0);
   page.destroy();
@@ -228,7 +226,7 @@ test("Dashboard is the default tab; ?tab= and legacy ?cat= pick a tab", async ()
   expect(selected(root)).toEqual(["Dashboard"]);
   expect(shownPanels(root).length).toBe(1);
   page.destroy();
-  for (const [search, label] of [["?tab=behavior", "Behavior"], ["?cat=guardrails", "Behavior"], ["?cat=Prompt%20optimizer", "Models"], ["?cat=Connectors", "Integrations"], ["?tab=nope", "Dashboard"]]) {
+  for (const [search, label] of [["?tab=behavior", "Behavior"], ["?cat=guardrails", "Behavior"], ["?cat=Prompt%20optimizer", "Models"], ["?cat=Connectors", "Integrations"], ["?tab=nope", "Dashboard"], ["?cat=scoring", "Dashboard"]]) {
     globalThis.location.search = search;
     const r = await mountPage(mkApi());
     expect([search, selected(r)]).toEqual([search, [label]]);
@@ -266,7 +264,7 @@ test("Behavior lists server groups in order with h3 titles, intros and the paths
   page.destroy();
   globalThis.location.search = "?tab=models";
   const models = shownPanels(await mountPage(mkApi()))[0];
-  expect(byTag(models, "h3").map((x) => x.textContent || x.children[0].text)).toEqual(["Prompt optimizer", "Decision model", "Turn scoring"]);
+  expect(byTag(models, "h3").map((x) => x.textContent || x.children[0].text)).toEqual(["Prompt optimizer", "Decision model"]);
   expect(byClass(models, "st-paths").length).toBe(0);
   page.destroy();
   globalThis.location.search = "";

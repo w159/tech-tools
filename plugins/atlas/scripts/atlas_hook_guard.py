@@ -313,14 +313,22 @@ _STR_FIELDS = (
 )
 
 
+def _unsupported_harness():
+    """Running under a harness atlas has no payload contract for (Copilot CLI, which loads
+    Claude plugins from ~/.copilot/installed-plugins)."""
+    return "COPILOT_PLUGIN_DATA" in os.environ or f"{os.sep}.copilot{os.sep}" in os.path.abspath(__file__)
+
+
 def load_payload(hook_name, raw=None):
     """One payload policy for every hook: always returns a dict with typed
     fields, never raises.
 
       empty stdin          -> {} quietly (a harness that sends nothing)
       malformed / non-dict -> {} plus a fault row
+      tool_input JSON text of an object -> parsed, quietly
       tool_input not dict  -> {} plus a fault row
       known string fields of another type -> "" plus a fault row
+    No wrong-type fault row under an unsupported harness (_unsupported_harness).
     Callers then exit 0 as usual (fail-open); the fault row is the trace.
     """
     try:
@@ -336,6 +344,11 @@ def load_payload(hook_name, raw=None):
         fault(hook_name, f"payload is {type(data).__name__}, not an object")
         return {}
     bad = []
+    if isinstance(data.get("tool_input"), str):
+        with contextlib.suppress(Exception):
+            parsed = json.loads(data["tool_input"], strict=False)
+            if isinstance(parsed, dict):
+                data["tool_input"] = parsed
     if "tool_input" in data and not isinstance(data["tool_input"], dict):
         if data["tool_input"] is not None:
             bad.append(f"tool_input={type(data['tool_input']).__name__}")
@@ -347,7 +360,7 @@ def load_payload(hook_name, raw=None):
         if val is not None and not isinstance(val, str):
             bad.append(f"{key}={type(val).__name__}")
             data[key] = ""
-    if bad:
+    if bad and not _unsupported_harness():
         fault(hook_name, "wrong-typed payload fields: " + ", ".join(bad))
     return _claude_shaped(data)
 

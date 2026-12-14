@@ -124,6 +124,40 @@ test("health reports the allowlist fingerprint and submission counts, no secrets
   }
 });
 
+const failStore = async () => {
+  throw new Error("secret-cause");
+};
+for (const { name, broken, status, cache, expected } of [
+  { name: "both checks fine", broken: {}, status: 200, cache: "public, s-maxage=60", expected: [true, "ok", "ok"] },
+  { name: "write failing", broken: { probe: failStore }, status: 503, cache: "no-store", expected: [false, "ok", "error"] },
+  { name: "read failing", broken: { list: failStore }, status: 503, cache: "no-store", expected: [false, "error", "ok"] },
+]) {
+  test(`health reports read and write separately, no exception text: ${name}`, async () => {
+    const { ctx, done } = await setup();
+    try {
+      const res = await health(new Request("http://x/api/health"), { ...ctx, store: { ...ctx.store, ...broken } });
+      assert.equal(res.status, status);
+      assert.equal(res.headers.get("cache-control"), cache);
+      const body = await res.json();
+      assert.deepEqual([body.ok, body.storage_read, body.storage_write], expected);
+      assert.doesNotMatch(JSON.stringify(body), /secret-cause/);
+    } finally {
+      await done();
+    }
+  });
+}
+
+test("health: the probe overwrites one object and is never counted as a submission", async () => {
+  const { ctx, done } = await setup();
+  try {
+    await ctx.store.probe();
+    await ctx.store.probe();
+    assert.deepEqual(await ctx.store.list(PAST_WEEK), []);
+  } finally {
+    await done();
+  }
+});
+
 test("admin: 503 when unset, 401 on a wrong token, 200 with the header only; a query token is refused", async () => {
   const { ctx, done } = await setup();
   try {

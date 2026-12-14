@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -54,6 +56,14 @@ class MaintSpawnTest(unittest.TestCase):
         self.stamp(now - 60, now - 3 * 86400)
         self.assertTrue(core.maybe_spawn_maint(self.root, popen=self.popen))
 
+    def test_non_project_root_never_counts_as_due(self):
+        now = time.time()
+        with open(os.path.join(self.home, "maint-stamp.json"), "w") as fh:
+            json.dump({"db": now - 60, "projects": {}}, fh)
+        with mock.patch.dict(os.environ, {"HOME": self.root}):
+            self.assertFalse(core.maybe_spawn_maint(self.root, popen=self.popen))
+        self.assertEqual(self.calls, [])
+
     def test_not_when_off(self):
         with mock.patch.dict(os.environ, {"ATLAS_MAINT": "off"}):
             self.assertFalse(core.maybe_spawn_maint(self.root, popen=self.popen))
@@ -65,6 +75,32 @@ class MaintSpawnTest(unittest.TestCase):
 
         self.assertFalse(core.maybe_spawn_maint(self.root, popen=boom))
         self.assertTrue(core.maybe_spawn_maint(self.root, popen=self.popen))
+
+
+class IsolationKeepsMaintOffTest(unittest.TestCase):
+    """Other boot tests call main() from this checkout; it must not start the real maintenance."""
+
+    def test_main_under_isolation_spawns_no_maint(self):
+        self.assertEqual(os.environ.get("ATLAS_MAINT"), "off")
+        with tempfile.TemporaryDirectory() as tmp:
+            spawned, real_popen = [], subprocess.Popen
+
+            def popen(cmd, *a, **kw):
+                if any(str(c).endswith("atlas_maint.py") for c in cmd):
+                    spawned.append(cmd)
+                    return mock.Mock()
+                return real_popen(cmd, *a, **kw)
+
+            # Fresh ATLAS_HOME: no maint stamp, so maintenance is due unless the switch stops it.
+            with (
+                mock.patch.dict(os.environ, {"ATLAS_HOME": tmp}),
+                mock.patch.object(subprocess, "Popen", popen),
+                mock.patch.object(sys, "stdin", io.StringIO(json.dumps({"cwd": tmp}))),
+                mock.patch.object(sys, "stdout", io.StringIO()),
+                contextlib.suppress(SystemExit),
+            ):
+                core.main()
+        self.assertEqual(spawned, [])
 
 
 if __name__ == "__main__":

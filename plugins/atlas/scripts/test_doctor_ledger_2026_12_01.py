@@ -2,12 +2,15 @@
 fixed after-window, records unmeasurable metrics as not_measured at creation,
 and prints counts a reader can check."""
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
+import contextlib
+import io
 import json
 import os
 import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -214,6 +217,108 @@ class LedgerTest(unittest.TestCase):
         self.assertIn("= 0.355;", text)
         self.assertIn("= 0.123", text)
         self.assertNotIn("0.3545454", text)
+
+    # --- reproducible verdicts ---------------------------------------------
+
+    def test_sliding_window_metric_stores_both_windows(self):
+        now = time.time()
+        atlas_db.record_friction(self.conn, "x", "gate_block", ts=now - 100)
+        fid = self._finding("gate_block_spike:gate_block", "gate_block_spike")
+        imp, state = atlas_doctor.record_baseline(
+            self.conn, fid, "gate_block_24h", 0.0, after=0, root=self.root, now=now
+        )
+        self.assertEqual(state, "baseline")
+        row = self._row(imp)
+        self.assertEqual((row["baseline_window_start"], row["baseline_window_end"]), (now - DAY, now))
+        self.assertIsNone(row["measurable_at"])
+        atlas_doctor.remeasure(self.conn, self.root, now=now + 1)
+        row = self._row(imp)
+        self.assertEqual(
+            (row["remeasure_window_start"], row["remeasure_window_end"]), (now + 1 - DAY, now + 1)
+        )
+
+    def test_rebaselined_row_stores_its_before_window(self):
+        fid = self._finding()
+        atlas_db.record_improvement(  # no unit= note: superseded
+            self.conn, 0, "d", "4", "0", None, finding_id=fid,
+            metric="recurring_friction", baseline_value=4.0, measure_after_runs=1, ts=T0,
+        )
+        now = time.time()
+        self._sessions(now - DAY)
+        self._friction(now - DAY, 5)
+        (u,) = atlas_doctor.remeasure(self.conn, self.root, now=now)
+        row = self._row(u["rebaselined_as"])
+        self.assertAlmostEqual(row["baseline_window_end"] - row["baseline_window_start"], WIN, places=3)
+        self.assertAlmostEqual(row["measurable_at"], row["baseline_window_end"] + WIN, places=3)
+
+    def test_legacy_windowed_row_stores_its_remeasure_window(self):
+        fid = self._finding()
+        imp = atlas_db.record_improvement(
+            self.conn, 0, "d", "50.0", "0", "unit=per100_sessions", finding_id=fid,
+            metric="recurring_friction", baseline_value=50.0, measure_after_runs=0, ts=T0,
+        )
+        atlas_doctor.remeasure(self.conn, self.root, now=T0 + DAY)
+        row = self._row(imp)
+        self.assertEqual(
+            (row["remeasure_window_start"], row["remeasure_window_end"]), (T0 + DAY - WIN, T0 + DAY)
+        )
+
+    def test_remeasure_stores_a_reason_for_regressed_and_not_reproduced(self):
+        _, worse = self._baseline_row()
+        self._sessions(T0 + DAY, prefix="a")
+        self._friction(T0 + DAY, 8)  # 80 per 100, was 50
+        fid = self._finding("gate_block_silences_capture:nope", "gate_block_silences_capture")
+        gone = atlas_db.record_improvement(
+            self.conn, 0, "d", "1", "0", None, finding_id=fid, metric="m",
+            baseline_value=1.0, measure_after_runs=0, ts=T0,
+        )
+        atlas_doctor.remeasure(self.conn, self.root, now=T0 + 15 * DAY)
+        self.assertEqual(self._row(worse)["verdict"], "regressed")
+        self.assertIn("from 50 to 80", self._row(worse)["verdict_reason"])
+        self.assertEqual(self._row(gone)["verdict"], "not_reproduced")
+        self.assertIn("reported no value", self._row(gone)["verdict_reason"])
+
+    def test_ledger_command_backfills_only_the_missing_reason(self):
+        conn = atlas_db.connect()  # the isolated default db the CLI opens
+        self.addCleanup(conn.close)
+        atlas_db.init(conn)
+        imp = atlas_db.record_improvement(
+            conn, 0, "d", "1", "0", None, verdict="unmeasurable", remeasured_at=T0,
+        )
+        query = "SELECT * FROM improvements WHERE id=?"
+        before = atlas_db._rows(conn.execute(query, (imp,)))[0]
+        for _ in range(2):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(atlas_doctor.main(["--ledger"]), 0)
+            after = atlas_db._rows(conn.execute(query, (imp,)))[0]
+            self.assertEqual(
+                after, dict(before, verdict_reason="legacy row: no metric recorded")
+            )
+
+    def test_ledger_groups_unmeasurable_rows_by_reason(self):
+        for reason in ("why a", "why a", "why b"):
+            atlas_db.record_improvement(
+                self.conn, 0, "d", "1", "0", None, verdict="unmeasurable",
+                remeasured_at=T0, verdict_reason=reason,
+            )
+        text = atlas_doctor.format_ledger(self.conn)
+        self.assertIn("unmeasurable 2: why a", text)
+        self.assertIn("unmeasurable 1: why b", text)
+
+
+    def test_backfill_gives_regressed_and_not_reproduced_rows_a_reason(self):
+        fid, imp = self._baseline_row()
+        atlas_db.set_improvement_remeasure(self.conn, imp, 80.0, "regressed", T0)
+        gone = atlas_db.record_improvement(
+            self.conn, 0, "d", "3.01", "0", None, metric="recurring_friction",
+            baseline_value=3.01, verdict="not_reproduced", remeasured_at=T0,
+        )
+        self.assertEqual(atlas_doctor.backfill_unmeasurable_reasons(self.conn), 2)
+        row = self._row(imp)
+        self.assertIn("remeasured 80 vs baseline 50, target lower", row["verdict_reason"])
+        self.assertEqual((row["verdict"], row["remeasured_value"]), ("regressed", 80.0))
+        self.assertIn("windows not recorded", self._row(gone)["verdict_reason"])
+        self.assertEqual(atlas_doctor.backfill_unmeasurable_reasons(self.conn), 0)
 
 
 if __name__ == "__main__":

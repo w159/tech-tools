@@ -597,6 +597,34 @@ class FinishMemberTest(Tmp):
         )
         self.assertTrue(all("exit_code" not in m for m in self._members().values()))
 
+    def test_meta_sidecar_names_the_stopping_agent_among_same_role_workers(self):
+        self.todo.open_lead_channel(self.root, "lead-x", ["runner-a", "runner-b"])
+        self.todo.set_member_tool_use_id(self.root, "runner-b", "toolu_b")
+        with open(os.path.join(self.root, "agent-abc.meta.json"), "w") as f:
+            json.dump({"toolUseId": "toolu_b", "agentType": "atlas:runner"}, f)
+        with mock.patch("atlas_faults.record") as rec:
+            core.finish_member(
+                {
+                    "agent_id": "abc",
+                    "agent_type": "atlas:runner",
+                    "agent_transcript_path": os.path.join(self.root, "agent-abc.jsonl"),
+                    "cwd": self.root,
+                }
+            )
+        rec.assert_not_called()
+        m = self._members()
+        self.assertEqual(m["runner-b"].get("exit_code"), 0)
+        self.assertNotIn("exit_code", m["runner-a"])
+
+    def test_ambiguity_is_one_fault_per_team_not_per_stop(self):
+        self.todo.open_lead_channel(self.root, "lead-x", ["runner-a", "runner-b"])
+        with mock.patch("atlas_faults.record") as rec:
+            for aid in ("one", "two", "three"):
+                core.finish_member(
+                    {"agent_id": aid, "agent_type": "atlas:runner", "cwd": self.root}
+                )
+        self.assertEqual(rec.call_count, 1)
+
     def test_no_agent_type_and_no_match_are_noops(self):
         self.todo.open_lead_channel(self.root, "lead-x", ["runner-a"])
         core.finish_member({"agent_id": "nomap", "cwd": self.root})

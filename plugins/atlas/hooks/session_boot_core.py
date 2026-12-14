@@ -1151,7 +1151,12 @@ def maybe_spawn_maint(root, now=None, popen=None):
                 return True
 
         key = os.path.realpath(root)
-        if not (is_due(stamp.get("db")) or is_due(projects.get(key))):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+        import atlas_db
+
+        # A non-project root is never stamped, so it must not read as "due" forever.
+        project_due = not atlas_db.not_a_project_root(key) and is_due(projects.get(key))
+        if not (is_due(stamp.get("db")) or project_due):
             return False
         import subprocess
 

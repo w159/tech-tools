@@ -372,6 +372,15 @@ def test_load_payload_tool_input_wrong_type(faults):
     assert str(faults[0][1]) == "wrong-typed payload fields: tool_input=str"
 
 
+def test_load_payload_tool_input_json_text_and_unsupported_harness(faults, monkeypatch):
+    monkeypatch.delenv("COPILOT_PLUGIN_DATA", raising=False)
+    out = g.load_payload("h", json.dumps({"tool_input": '{"file_path": "a"}'}))
+    assert out["tool_input"] == {"file_path": "a"} and faults == []
+    monkeypatch.setenv("COPILOT_PLUGIN_DATA", "/x")
+    assert g.load_payload("h", json.dumps({"tool_input": "not json"}))["tool_input"] == {}
+    assert faults == []
+
+
 def test_load_payload_tool_input_null_is_quiet(faults):
     out = g.load_payload("h", json.dumps({"tool_input": None}))
     assert out["tool_input"] == {} and faults == []

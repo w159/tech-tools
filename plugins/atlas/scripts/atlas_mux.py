@@ -385,6 +385,27 @@ def worker_env(env: dict | None = None) -> dict:
 
 
 TMUX_TIMEOUT_S = 10
+# stderr of a target that no longer exists: terminal for that target, so pollers stop on it
+TMUX_GONE = ("can't find window", "can't find session", "no server running", "error connecting")
+MUX_LOG_MAX_BYTES = 2 * 1024 * 1024
+MUX_LOG_BACKUPS = 2  # atlas_mux.log.1 (newest) and .2
+
+
+def _gone(res) -> bool:
+    return res.returncode != 0 and any(s in str(res.stderr) for s in TMUX_GONE)
+
+
+def _rotate_mux_log(log: Path) -> None:
+    """Past MUX_LOG_MAX_BYTES: log -> .1 -> .2, the oldest is overwritten."""
+    try:
+        if log.stat().st_size < MUX_LOG_MAX_BYTES:
+            return
+        for n in range(MUX_LOG_BACKUPS, 0, -1):
+            src = log.with_name(f"{log.name}.{n - 1}") if n > 1 else log
+            if src.exists():
+                os.replace(src, log.with_name(f"{log.name}.{n}"))
+    except OSError:
+        pass
 
 
 def _log_tmux_failure(args, res) -> None:
@@ -413,6 +434,15 @@ def _log_tmux_failure(args, res) -> None:
             return
         log = root / ".atlas" / ".run" / "logs" / "atlas_mux.log"
         log.parent.mkdir(parents=True, exist_ok=True)
+        if _gone(res) and "-t" in args[:-1]:
+            # once per gone target, across processes: the current log is the memory (bounded by the cap)
+            seen = f" -t {shlex.quote(args[args.index('-t') + 1])} "
+            if log.exists() and any(
+                seen in line and any(s in line for s in TMUX_GONE)
+                for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
+            ):
+                return
+        _rotate_mux_log(log)
         with log.open("a", encoding="utf-8") as fh:
             fh.write(
                 f"{time.strftime('%FT%T')} tmux {shlex.join(args)[:300]} rc={res.returncode} {str(res.stderr).strip()[:300]}\n"
@@ -1031,6 +1061,9 @@ def _team_session_argv(session: str, rec: dict) -> list:
 TITLE_RE = re.compile(r"^(\S+) \[(.*)\]$")
 
 
+_gone_sessions: set = set()  # sessions whose last _team_panes probe found nothing there
+
+
 def _team_panes(session: str) -> list:
     """Worker panes of a team session, by their @atlas_worker pane option."""
     res = _tmux(
@@ -1041,6 +1074,7 @@ def _team_panes(session: str) -> list:
         "-F",
         "#{@atlas_worker}\t#{pane_dead}\t#{pane_pid}",
     )
+    (_gone_sessions.add if _gone(res) else _gone_sessions.discard)(session)
     if res.returncode != 0:
         return []
     rows = [line.split("\t") for line in res.stdout.splitlines()]
@@ -2790,9 +2824,11 @@ def _log_wave(rec: dict, run_id, results=()) -> bool:
                 if have.get(agent, 0) > 0:
                     have[agent] -= 1
                     continue
-                atlas_db.log_dispatch(
-                    conn, run_id, agent, models.get(m["name"]), rec["team_id"]
-                )
+                model = models.get(m["name"]) or m.get("provider_model")
+                if not model:  # a held verifier has no spawn result yet: resolve its seat as cmd_spawn will
+                    harness = rec.get("harness", "claude")
+                    model = _tier(harness, m["role"], None, seat_model(m, harness), None)[0]
+                atlas_db.log_dispatch(conn, run_id, agent, model, rec["team_id"])
             conn.commit()
         finally:
             conn.close()
@@ -3234,11 +3270,13 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
         # A member whose spawn failed has no pane at all and never reports either.
         if rec.get("transport") == "claude-bg":
             return set(never_launched)
-        return never_launched | {
-            p["name"]
-            for p in _team_panes(_session(rec["team_id"]))
-            if p["dead"] and not exited(p["name"])
-        }
+        session = _session(rec["team_id"])
+        panes = _team_panes(session)
+        if session in _gone_sessions:
+            # the session or server is gone: no launched member can report any more, so stop polling
+            waiting = held()
+            return never_launched | {n for n in names if n not in waiting and not exited(n)}
+        return never_launched | {p["name"] for p in panes if p["dead"] and not exited(p["name"])}
 
     budget_min = _worker_budget_min()
     over_budget: set = set()

@@ -277,7 +277,7 @@ Header: "Settings" / "How Atlas behaves. Every row shows its current value." Sea
 right filters rows across all sections.
 
 Layout: left section list (sticky, 200px), right content capped at 960px. Sections, in order:
-Dashboard, Sessions, Guardrails, Prompt optimizer, Scoring, omp extension, Storage, Advanced,
+Dashboard, Sessions, Guardrails, Prompt optimizer, omp extension, Storage, Advanced,
 Connectors, Plugins and MCP servers.
 
 Row anatomy (one `<div class="setting">` per key):

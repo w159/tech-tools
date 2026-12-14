@@ -603,36 +603,6 @@ describe("improve page", () => {
     });
   });
 
-  describe("score trends", () => {
-    test("one chart per judgment with its direction, trend, range and samples", async () => {
-      const scores = { labels: ["d1", "d2", "d3"], series: [{ name: "reply_chars", direction: "down", trend: "improved", values: [10, null, 5], first: 10, latest: 5, min: 5, max: 10, samples: 2 }, { name: "pass_rate", direction: "up", values: [0.5, 0.75, 0.9], first: 0.5, latest: 0.9, min: 0.5, max: 0.9, samples: 3 }] };
-      const el = await mount({ scores });
-      const [a, b] = [...card(el, "Score trends (14d)").querySelectorAll(".pg-score")];
-      expect(a.getAttribute("aria-label")).toBe("reply_chars: lower is better");
-      expect(a.querySelector(".pg-group-meta").textContent).toBe("▼ lower is better");
-      expect(a.querySelector(".badge").textContent).toBe("▲ better");
-      expect(a.querySelector("svg")).not.toBeNull();
-      expect(a.querySelector("svg.chart").getAttribute("viewBox")).toBe("0 0 640 110");
-      expect(a.querySelector("p.pg-group-meta").textContent).toBe("10 → 5 · range 5–10 · n=2");
-      expect(b.getAttribute("aria-label")).toBe("pass_rate: higher is better");
-      expect(b.querySelector(".pg-group-meta").getAttribute("title")).toBe("Higher is better");
-      expect(b.querySelector("p.pg-group-meta").textContent).toBe("0.5 → 0.9 · range 0.5–0.9 · n=3");
-    });
-    test("fewer than two real points asks for more data", async () => {
-      const scores = { labels: ["d1", "d2"], series: [{ name: "x", direction: "up", values: [1, null], samples: 1 }] };
-      const c = card(await mount({ scores }), "Score trends");
-      expect(c.textContent).toContain("Needs two days of data.");
-      expect(c.querySelector("svg")).toBeNull();
-    });
-    test("no scores explains when they appear", async () => {
-      expect(card(await mount(), "Score trends").textContent).toContain("Scores appear after at least two doctor runs.");
-      page.destroy();
-      expect(card(await mount({ scores: { labels: [], series: [{}] } }), "Score trends").textContent).toContain("Scores appear");
-      page.destroy();
-      expect(card(await mount({ scores: { labels: ["a"], series: [] } }), "Score trends").textContent).toContain("Scores appear");
-    });
-  });
-
   describe("self-fix", () => {
     const sfData = (over = {}) => ({ selffix: { enabled: true, interval_min: 60, last_tick: Math.floor(NOW / 1000) - 120, ...over } });
     test("header text: last pass age, or no pass yet, or the unavailable reason", async () => {

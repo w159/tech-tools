@@ -911,12 +911,12 @@ def restore(root: Optional[str], item_id: str) -> dict:
 
 
 def _launch_live(item: dict) -> bool:
-    target = (item.get("launch") or {}).get("target")
-    if not target:
+    rec = item.get("launch") or {}
+    if not rec.get("target"):
         return False
     import atlas_launch  # lazy: atlas_launch -> atlas_mux -> atlas_todo
 
-    live = atlas_launch.is_live(target)
+    live = atlas_launch.launch_live(rec)
     return live is None or bool(live)  # None = unknown (probe timed out): never reap on it
 
 
@@ -1603,6 +1603,10 @@ class ChannelRegistryCorrupt(RuntimeError):
     """channels.json exists but does not parse; a copy was kept and nothing was overwritten."""
 
 
+class ChannelRegistryUnreadable(RuntimeError):
+    """channels.json cannot be opened (sandbox, permissions): not corrupt, left as it is."""
+
+
 def _reg_read(root: Optional[str], strict: bool = False) -> dict:
     """Read the registry. Readers get an empty registry for a missing or unreadable file;
     `strict` (the read-modify-write path) instead quarantines a corrupt file and raises,
@@ -1613,7 +1617,14 @@ def _reg_read(root: Optional[str], strict: bool = False) -> dict:
     except FileNotFoundError:
         return {"version": 1, "channels": {}}
     except OSError as exc:
-        return _unreadable_registry(root, path, "", exc, strict)
+        err = ChannelRegistryUnreadable(f"{path} is unreadable ({exc})")
+        key = (str(path), "oserror")
+        if key not in _REG_FAULTED:
+            _REG_FAULTED.add(key)
+            _record_registry_fault(root, err, "atlas_todo.registry_unreadable")
+        if strict:
+            raise err
+        return {"version": 1, "channels": {}, "unreadable": True}
     if not raw.strip():
         return {"version": 1, "channels": {}}
     try:
@@ -1646,11 +1657,13 @@ def _unreadable_registry(
     return {"version": 1, "channels": {}, "unreadable": True}
 
 
-def _record_registry_fault(root: Optional[str], err: BaseException) -> None:
+def _record_registry_fault(
+    root: Optional[str], err: BaseException, hook: str = "atlas_todo.registry_corrupt"
+) -> None:
     try:
         import atlas_faults
 
-        atlas_faults.record("atlas_todo.registry_corrupt", err, str(root or ""))
+        atlas_faults.record(hook, err, str(root or ""))
     except Exception:
         print(f"atlas_todo: {err}", file=sys.stderr)
 
@@ -1862,7 +1875,10 @@ def reap_channels(
                 del reg["channels"][c["name"]]
         return len(dead)
 
-    n = _reg_update(root, fn, CHANNEL_LOCK_TIMEOUT_S)
+    try:
+        n = _reg_update(root, fn, CHANNEL_LOCK_TIMEOUT_S)
+    except ChannelRegistryUnreadable:  # recorded once by _reg_read
+        n = 0
     return {
         "reaped": 0 if dry_run else n,
         "would_reap": n if dry_run else 0,
@@ -2075,7 +2091,10 @@ def mark_finished(root: Optional[str], name: str, exit_code: int) -> int:
                     hit += 1
         return hit
 
-    return _reg_update(root, fn, CHANNEL_LOCK_TIMEOUT_S)
+    try:
+        return _reg_update(root, fn, CHANNEL_LOCK_TIMEOUT_S)
+    except ChannelRegistryUnreadable:  # recorded once by _reg_read
+        return 0
 
 
 _UNKNOWN = object()  # liveness cannot be determined (no ps, no /proc)
@@ -2405,6 +2424,8 @@ def register_member(
             with contextlib.suppress(Exception):
                 reap_channels(root, keep=lead_s)
         return name
+    except ChannelRegistryUnreadable:  # recorded once by _reg_read
+        return chan_name
     except Exception as exc:  # never block a launch
         try:
             import atlas_faults

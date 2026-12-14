@@ -142,7 +142,7 @@ def _todo_view(item: dict) -> dict:
         "live": bool(
             launch
             and not atlas_todo.launch_finished(item)
-            and atlas_launch.is_live(launch.get("target"))
+            and atlas_launch.launch_live(launch)
         ),
         "archived_reason": item.get("archived_reason"),
         "session_id": item.get("session_id"),

@@ -1653,6 +1653,19 @@ class TestReapTickLogging(unittest.TestCase):
         self.assertEqual(len(cm.records), 1)
 
 
+class TestLogRotation(unittest.TestCase):
+    def test_dashboard_log_rotates_past_the_size_cap(self):
+        import atlas_dashboard as d
+
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / "dashboard.log"
+            path.write_text("x" * 20, encoding="utf-8")
+            with mock.patch.object(d, "LOG_PATH", path), mock.patch.object(d, "LOG_ROTATE_BYTES", 10):
+                d._open_log().close()
+            self.assertEqual(path.stat().st_size, 0)
+            self.assertEqual((Path(t) / "dashboard.log.1").stat().st_size, 20)
+
+
 class TestReapTickNonProject(unittest.TestCase):
     def test_skips_rows_without_atlas_run(self):
         import sqlite3

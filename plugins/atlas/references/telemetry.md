@@ -50,7 +50,9 @@ python3 scripts/atlas_analytics.py delete    # remove ~/.atlas/analytics entirel
 `prove` builds the real payload and fails if it contains a key outside the schema, a non-integer count, or any of
 your username, hostname, home directory, working directory, git remote, e-mail addresses, IP addresses, absolute
 paths or long hex or base64 tokens. Pending counts are in `~/.atlas/analytics/events.jsonl` (one `{"w","k","n"}` per
-line) and every payload sent is appended to `sent.jsonl` first.
+line). Every payload sent is written to `sent.jsonl` first, which keeps only the latest payload for each week.
+`~/.atlas/analytics/last_send.json` records the last send result and `ok_at`, the time of the last successful send
+(HTTP 2xx or 409).
 
 ## What is counted, and why
 

@@ -11,7 +11,7 @@ import time
 import atlas_db
 import doctor_miners
 from doctor_entry import ad
-from doctor_miners import WINDOWED_MINERS, mine_colony_adherence, mine_doctor_hook_stale_verdicts, mine_facet_uningested_hardcoded_zero, mine_gate_block_silences_capture, mine_gate_block_spike, mine_inline_dispatch_ratio, mine_low_cache_hit, mine_low_verifier_coverage, mine_memory_capture_silent_drop, mine_recurring_friction, mine_tool_error_rate
+from doctor_miners import RECENT_WINDOW_DAYS, WINDOWED_MINERS, mine_colony_adherence, mine_doctor_hook_stale_verdicts, mine_facet_uningested_hardcoded_zero, mine_gate_block_silences_capture, mine_gate_block_spike, mine_inline_dispatch_ratio, mine_low_cache_hit, mine_low_verifier_coverage, mine_memory_capture_silent_drop, mine_recurring_friction, mine_tool_error_rate
 
 
 MINERS = {
@@ -255,6 +255,26 @@ def with_unit(note, unit):
 DEFAULT_MEASURE_AFTER = 5  # runs before a baseline is due; the --after default
 
 
+# Days each miner's metric_value looks back over. Miners absent here have no time
+# window: memory_capture_silent_drop and facet_uningested_hardcoded_zero scan
+# source or all rows, doctor_hook_stale_verdicts is an age,
+# inline_dispatch_ratio_high and verifier_coverage_low count the last N runs,
+# cache_hit_ratio_low pools every session.
+METRIC_WINDOW_DAYS = {
+    "recurring_friction": atlas_db.IMPROVEMENT_WINDOW_DAYS,
+    "tool_error_rate_high": atlas_db.IMPROVEMENT_WINDOW_DAYS,
+    "gate_block_silences_capture": RECENT_WINDOW_DAYS,
+    "colony_adherence": RECENT_WINDOW_DAYS,
+    "gate_block_spike": 1,  # the value is the last-24h count
+}
+
+
+def _metric_window(finding, now):
+    """(start, end) a metric measured at `now` looks back over, or None."""
+    days = METRIC_WINDOW_DAYS.get(_finding_miner(finding))
+    return (now - days * 86400, now) if days else None
+
+
 
 
 def supersede_unit_mismatch(conn, imp, finding, value):
@@ -269,6 +289,8 @@ def supersede_unit_mismatch(conn, imp, finding, value):
     pending = imp.get("remeasured_at") is None
     if pending:
         atlas_db.set_improvement_remeasure(conn, imp["id"], None, SUPERSEDED)
+    window = _metric_window(finding, time.time())
+    fixed = window and _finding_miner(finding) in WINDOWED_MINERS
     return atlas_db.record_improvement(
         conn,
         imp["run_id"],
@@ -283,6 +305,9 @@ def supersede_unit_mismatch(conn, imp, finding, value):
         # A NULL source row (never scheduled) would leave the fresh baseline
         # never due; fall back to the CLI's --after default.
         measure_after_runs=imp.get("measure_after_runs") or DEFAULT_MEASURE_AFTER,
+        baseline_window_start=window[0] if window else None,
+        baseline_window_end=window[1] if window else None,
+        measurable_at=2 * window[1] - window[0] if fixed else None,
     )
 
 
@@ -343,8 +368,8 @@ def record_baseline(
     note=None, root=None, now=None,
 ):
     """Record an improvement baseline for a finding. Returns (id, state):
-    'baseline' (a measured baseline row, with its fixed before-window stored for
-    windowed miners), 'not_measured' (the finding's metric has no miner: the row
+    'baseline' (a measured baseline row, with its before-window stored when the
+    metric has one), 'not_measured' (the finding's metric has no miner: the row
     is recorded as not_measured at once, never left pending), or
     (None, 'not_reproducible') when the miner cannot reproduce a value now."""
     now = time.time() if now is None else now
@@ -360,9 +385,9 @@ def record_baseline(
         )
         return imp_id, NOT_MEASURED
     win_len = atlas_db.IMPROVEMENT_WINDOW_DAYS * 86400
-    windowed = _finding_miner(finding) in WINDOWED_MINERS
-    window = (now - win_len, now) if windowed else None
-    value = ad.measure_finding_metric(conn, finding, root or ad.self_manifest()[0], window)
+    window = _metric_window(finding, now)
+    fixed = window if _finding_miner(finding) in WINDOWED_MINERS else None
+    value = ad.measure_finding_metric(conn, finding, root or ad.self_manifest()[0], fixed)
     if value is None:
         return None, "not_reproducible"
     imp_id = atlas_db.record_improvement(
@@ -372,7 +397,7 @@ def record_baseline(
         target_value=target, measure_after_runs=after, ts=now,
         baseline_window_start=window[0] if window else None,
         baseline_window_end=window[1] if window else None,
-        measurable_at=now + win_len if window else None,
+        measurable_at=now + win_len if fixed else None,
     )
     return imp_id, "baseline"
 
@@ -408,57 +433,79 @@ def _remeasure_pending(conn, root, now):
         )
         if finding is None:
             continue  # nothing to remeasure against
-        if not has_miner(finding):
-            reason = f"no miner for {imp.get('metric') or _finding_miner(finding)}"
-            atlas_db.set_improvement_remeasure(
-                conn, imp["id"], None, NOT_MEASURED, now, reason=reason
-            )
-            updated.append(
-                dict(imp, remeasured_value=None, verdict=NOT_MEASURED,
-                     remeasured_at=now, verdict_reason=reason)
-            )
-            continue
-        window = None
-        b_start, b_end = imp.get("baseline_window_start"), imp.get("baseline_window_end")
-        if (
-            b_start is not None
-            and b_end is not None
-            and _finding_miner(finding) in WINDOWED_MINERS
-        ):
-            length = b_end - b_start
-            if now < (imp.get("measurable_at") or b_end + length):
-                continue  # after-window has not fully elapsed: pending
-            window = (b_end, b_end + length)
-        else:
-            runs_since = conn.execute(
-                "SELECT COUNT(*) FROM runs WHERE started_at > ?", (imp["ts"],)
-            ).fetchone()[0]
-            if runs_since < (imp["measure_after_runs"] or 0):
-                continue  # not due yet
-        state, value = ad._measure(conn, finding, root=root, window=window)
-        if state == "unknown":
-            continue  # leave pending rather than guess
-        if state == NOT_REPRODUCED:
-            verdict = NOT_REPRODUCED
-        else:
-            key = (finding.get("fingerprint") or "").split(":", 1)[-1]
-            higher = (imp.get("metric") or "") in HIGHER_IS_BETTER_METRICS or (
-                key in HIGHER_IS_BETTER_KEYS
-            )
-            verdict = remeasure_verdict(imp.get("baseline_value"), value, higher)
-        remeasured_at = now
-        atlas_db.set_improvement_remeasure(
-            conn, imp["id"], value, verdict, remeasured_at,
-            window_start=window[0] if window else None,
-            window_end=window[1] if window else None,
-        )
-        imp = dict(
-            imp, remeasured_value=value, verdict=verdict, remeasured_at=remeasured_at
-        )
-        updated.append(imp)
+        done = remeasure_one(conn, imp, finding, root, now)
+        if done:
+            updated.append(done)
     return updated
 
 
+def remeasure_one(conn, imp, finding, root=None, now=None):
+    """Measure one improvement row against `finding` and store the verdict, its
+    window and reason. The CLI and the dashboard both judge through here.
+    Returns the updated row, or None when it is not due or cannot be measured."""
+    now = time.time() if now is None else now
+    if not has_miner(finding):
+        reason = f"no miner for {imp.get('metric') or _finding_miner(finding)}"
+        atlas_db.set_improvement_remeasure(
+            conn, imp["id"], None, NOT_MEASURED, now, reason=reason
+        )
+        return dict(imp, remeasured_value=None, verdict=NOT_MEASURED,
+                    remeasured_at=now, verdict_reason=reason)
+    sliding = _metric_window(finding, now)
+    window = None  # forced onto the miner; only WINDOWED_MINERS honor it
+    b_start, b_end = imp.get("baseline_window_start"), imp.get("baseline_window_end")
+    if (
+        b_start is not None
+        and b_end is not None
+        and _finding_miner(finding) in WINDOWED_MINERS
+    ):
+        length = b_end - b_start
+        if now < (imp.get("measurable_at") or b_end + length):
+            return None  # after-window has not fully elapsed: pending
+        window = (b_end, b_end + length)
+    else:
+        runs_since = conn.execute(
+            "SELECT COUNT(*) FROM runs WHERE started_at > ?", (imp["ts"],)
+        ).fetchone()[0]
+        if runs_since < (imp["measure_after_runs"] or 0):
+            return None  # not due yet
+        if _finding_miner(finding) in WINDOWED_MINERS:
+            window = sliding
+    state, value = ad._measure(conn, finding, root=root, window=window)
+    if state == "unknown":
+        return None  # leave pending rather than guess
+    reason = None
+    if state == NOT_REPRODUCED:
+        verdict = NOT_REPRODUCED
+        reason = (
+            f"miner {_finding_miner(finding)} ran but reported no value for this "
+            "finding (under its data or threshold gate, or the key is gone)"
+        )
+    else:
+        key = (finding.get("fingerprint") or "").split(":", 1)[-1]
+        higher = (imp.get("metric") or "") in HIGHER_IS_BETTER_METRICS or (
+            key in HIGHER_IS_BETTER_KEYS
+        )
+        verdict = remeasure_verdict(imp.get("baseline_value"), value, higher)
+        if verdict == "regressed":
+            reason = (
+                f"{imp.get('metric') or key} went from {imp['baseline_value']:.3g} "
+                f"to {value:.3g} ({'higher' if higher else 'lower'} is better)"
+            )
+    remeasured_at = now
+    stored = window or sliding
+    atlas_db.set_improvement_remeasure(
+        conn, imp["id"], value, verdict, remeasured_at,
+        window_start=stored[0] if stored else None,
+        window_end=stored[1] if stored else None,
+        reason=reason,
+    )
+    return dict(
+        imp, remeasured_value=value, verdict=verdict, remeasured_at=remeasured_at,
+        remeasure_window_start=stored[0] if stored else None,
+        remeasure_window_end=stored[1] if stored else None,
+        verdict_reason=reason,
+    )
 
 
 def _day(ts):
@@ -483,15 +530,72 @@ def ledger_counts(conn):
 
 
 
+def backfill_unmeasurable_reasons(conn):
+    """Give every unmeasurable, regressed or not_reproduced row without a reason
+    one built from its stored values; only verdict_reason is written, so
+    re-running changes nothing. Returns the row count."""
+    n = conn.execute(
+        "UPDATE improvements SET verdict_reason=CASE WHEN metric IS NULL "
+        "THEN 'legacy row: no metric recorded' ELSE 'no baseline value recorded' END "
+        "WHERE verdict='unmeasurable' AND COALESCE(verdict_reason,'')=''"
+    ).rowcount
+    rows = atlas_db._rows(
+        conn.execute(
+            "SELECT i.*, f.fingerprint FROM improvements i LEFT JOIN findings f "
+            "ON f.id=i.finding_id WHERE i.verdict IN ('regressed','not_reproduced') "
+            "AND COALESCE(i.verdict_reason,'')=''"
+        )
+    )
+    for r in rows:
+        conn.execute(
+            "UPDATE improvements SET verdict_reason=? WHERE id=?",
+            (_stored_reason(r), r["id"]),
+        )
+    conn.commit()
+    return n + len(rows)
+
+
+def _stored_reason(r):
+    """Reason for a judged row that stored none, from the row's own values."""
+    def num(v):
+        return f"{v:.3g}" if isinstance(v, float) else "none" if v is None else str(v)
+
+    b0, b1 = r.get("baseline_window_start"), r.get("baseline_window_end")
+    a0, a1 = r.get("remeasure_window_start"), r.get("remeasure_window_end")
+    windows = (
+        "windows not recorded (pre-2026-12-14)"
+        if b0 is None and a0 is None
+        else f"before {_day(b0)}..{_day(b1)}, after {_day(a0)}..{_day(a1)}"
+    )
+    if r["verdict"] == NOT_REPRODUCED:
+        return (
+            f"miner reported no value on remeasure; baseline "
+            f"{num(r.get('baseline_value'))}; {windows}"
+        )
+    higher = (r.get("metric") or "") in HIGHER_IS_BETTER_METRICS or (
+        (r.get("fingerprint") or "").split(":", 1)[-1] in HIGHER_IS_BETTER_KEYS
+    )
+    return (
+        f"remeasured {num(r.get('remeasured_value'))} vs baseline "
+        f"{num(r.get('baseline_value'))}, target {'higher' if higher else 'lower'}; {windows}"
+    )
+
+
 def format_ledger(conn):
-    """Summary line plus, per regressed row, the metric, both windows and both
-    values so a reader can check the verdict."""
+    """Summary line, unmeasurable rows counted by reason, plus, per regressed
+    row, the metric, both windows and both values so a reader can check the
+    verdict."""
     c = ledger_counts(conn)
     lines = [
         f"ledger: improved {c['improved']} / regressed {c['regressed']} / "
         f"no change {c['no_change']} / unmeasurable {c['unmeasurable']} / "
         f"not-measured {c['not_measured']} (pending {c['pending']})"
     ]
+    for reason, n in conn.execute(
+        "SELECT COALESCE(NULLIF(verdict_reason,''),'no reason stored'), COUNT(*) "
+        "FROM improvements WHERE verdict='unmeasurable' GROUP BY 1 ORDER BY 2 DESC, 1"
+    ):
+        lines.append(f"  unmeasurable {n}: {reason}")
     for r in atlas_db._rows(
         conn.execute("SELECT * FROM improvements WHERE verdict='regressed' ORDER BY id")
     ):

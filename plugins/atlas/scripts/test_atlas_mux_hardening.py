@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
+import atlas_launch  # noqa: E402
 import atlas_mux as mux  # noqa: E402
 import test_atlas_mux_more as base  # noqa: E402
 
@@ -259,6 +260,59 @@ class WaiterAndReap(TmpCase):
         plan = [ln for ln in err.splitlines() if ln.startswith("reap plan:")]
         self.assertEqual(len(plan), 3)
         self.assertIn("merge worker/rp-impl", plan[0])
+
+
+class GoneTargetAndLogCap(TmpCase):
+    def log_path(self):
+        os.makedirs(os.path.join(self.root, ".atlas", ".run", "logs"), exist_ok=True)
+        return os.path.join(self.root, ".atlas", ".run", "logs", "atlas_mux.log")
+
+    @contextlib.contextmanager
+    def tmux_says(self, stderr):
+        """Real `_tmux` and logging over a mocked tmux binary; no tmux server is touched."""
+        res = subprocess.CompletedProcess([], 1, "", stderr)
+        with mock.patch.dict(os.environ, {"ATLAS_PROJECT_ROOT": self.root}), \
+                mock.patch.object(mux.atlas_paths, "_is_non_project", return_value=False), \
+                mock.patch.object(mux, "_tmux_run", return_value=res) as run:
+            yield run
+
+    def test_gone_target_stops_polling_and_logs_once(self):
+        log = self.log_path()
+        rec = {"target": "atlas-work:todo-t1", "started_at": 1.0}
+        with self.tmux_says("can't find window: todo-t1") as run:
+            for _ in range(5):
+                self.assertFalse(atlas_launch.launch_live(rec))
+            self.assertEqual(run.call_count, 1, "a gone target is not polled again")
+            self.assertFalse(atlas_launch.is_live(rec["target"]))  # another poller: asks, adds no line
+            self.assertFalse(atlas_launch.launch_live({**rec, "started_at": 2.0}))  # a relaunch is probed
+            self.assertEqual(run.call_count, 3)
+        with open(log, encoding="utf-8") as fh:
+            self.assertEqual(len(fh.readlines()), 1)
+
+    def test_wait_ends_when_the_session_is_gone(self):
+        rec = {"team_id": "tg", "members": [{"name": "w1"}], "transport": "tmux", "created": time.time()}
+        os.makedirs(mux._team_dir(self.root), exist_ok=True)
+        mux._save_team(mux._team_dir(self.root) / "tg.json", rec)
+        self.log_path()
+        args = argparse.Namespace(team="tg", root=self.root, timeout=30.0, poll=0.01, progress=0, json=True,
+                                  kill_on_timeout=False)
+        out, t0 = io.StringIO(), time.time()
+        with self.tmux_says("no server running on /tmp/x"), contextlib.redirect_stdout(out), \
+                mock.patch.object(mux, "_worker_budget_min", return_value=0), \
+                mock.patch.object(mux, "_exited", return_value=False):
+            mux._wait_team(args, self.root, rec)
+        self.assertLess(time.time() - t0, 10, "wait kept polling a gone session")
+        self.assertTrue(json.loads(out.getvalue())["members"][0]["dead_without_report"])
+
+    def test_mux_log_rotates_at_the_size_cap(self):
+        log = self.log_path()
+        with self.tmux_says("boom"), mock.patch.object(mux, "MUX_LOG_MAX_BYTES", 10):
+            for n in range(5):
+                mux._tmux("new-session", str(n))
+        for path, n in ((log, 4), (log + ".1", 3), (log + ".2", 2)):
+            with open(path, encoding="utf-8") as fh:
+                self.assertIn(f"new-session {n} ", fh.read())
+        self.assertFalse(os.path.exists(log + ".3"))
 
 
 if __name__ == "__main__":

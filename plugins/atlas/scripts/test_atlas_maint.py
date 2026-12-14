@@ -150,6 +150,31 @@ class MaintTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.run_dir, "evidence", "old")))
         self.assertTrue(os.path.exists(os.path.join(self.run_dir, "todos.json")))
 
+    def test_logs_over_cap_lose_oldest_first_but_never_the_last_day(self):
+        now = time.time()
+        logs = os.path.join(self.run_dir, "logs")
+        for name, age_days in (("a.log", 3), ("b.log", 2), ("live1.log", 0), ("live2.log", 0)):
+            _touch(os.path.join(logs, name), now - age_days * 86400, data="x" * 10)
+        with mock.patch.object(atlas_maint, "LOG_CAP_BYTES", 30, create=True):
+            self.assertEqual(atlas_maint.clean_project(self.root, dry_run=True)["files"], 1)
+            self.assertEqual(atlas_maint.clean_project(self.root)["files"], 1)
+        self.assertEqual(sorted(os.listdir(logs)), ["b.log", "live1.log", "live2.log"])
+        with mock.patch.object(atlas_maint, "LOG_CAP_BYTES", 0, create=True):
+            atlas_maint.clean_project(self.root)
+        self.assertEqual(sorted(os.listdir(logs)), ["live1.log", "live2.log"])
+
+    def test_non_project_root_is_neither_swept_nor_stamped(self):
+        downloads = os.path.join(self.tmp.name, "Downloads")  # HOME is self.tmp
+        old = os.path.join(downloads, ".atlas", ".run", "logs", "old.log")
+        _touch(old, OLD)
+        with open(os.path.join(self.home, "maint-stamp.json"), "w") as fh:
+            json.dump({"projects": {os.path.realpath(downloads): 1.0}}, fh)
+        with mock.patch.object(atlas_maint, "_db_part", return_value={}):
+            atlas_maint.main(["--project", downloads])
+        self.assertTrue(os.path.exists(old))
+        stamp = json.load(open(os.path.join(self.home, "maint-stamp.json")))
+        self.assertEqual(stamp["projects"], {})
+
     def test_crew_dir_with_recent_file_kept(self):
         _touch(os.path.join(self.run_dir, "crew", "keep", "a"), OLD)
         _touch(os.path.join(self.run_dir, "crew", "keep", "sub", "b"))

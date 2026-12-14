@@ -302,7 +302,7 @@ helped:
 
 ```text
 $ python3 plugins/atlas/scripts/atlas_doctor.py --mine --json
-{"recurring_friction": 9, "colony_adherence": 2, "turn_quality": 8, "verifier_coverage_low": 1, ...}
+{"recurring_friction": 9, "colony_adherence": 2, "verifier_coverage_low": 1, ...}
 
 finding 8834 -> accepted
 improvement 101: finding 8834 baseline=4.42 target=4.0 (remeasure after 5 runs)

@@ -115,15 +115,24 @@ def summarize_input(tinput):
 # --- behavioral signal taggers ------------------------------------------------
 
 from atlas_lazyre import lre  # noqa: E402
+# An admission is the assistant saying that IT skipped a check, so the phrase
+# needs "I" as its subject, or an elided one opening a line or sentence
+# ("Didn't run the suite."). Without that, descriptions of code and tools
+# ("returns without checking the total", "the script didn't run") matched.
 ADMISSION = lre(
-    r"\b(never (actually |even )?(tried|tested|implemented|attempted|ran|"
-    r"verified|wired|checked)|just assumed|i assumed|assumed it (would|was)|"
-    r"did ?n'?t (actually )?(try|test|implement|verify|run|check|wire)|"
-    r"had ?n'?t (actually )?(tried|tested|run|verified|checked|implemented)|"
-    r"without (actually )?(testing|trying|verifying|running|checking)|"
-    r"i never (actually )?(tested|tried|ran|verified|wired|implemented))\b",
-    re.I,
+    r"(?:(?:\bi(?:'ve|'d)?(?: (?:have|had|also|just|actually|still|only|then|simply))* "
+    r"|(?:^[ \t]*(?:[-*] )?|[.!?] ))"
+    r"(?:never(?: actually| even)? (?:tried|tested|implemented|attempted|ran|"
+    r"verified|wired|checked)|assumed|"
+    r"did ?n'?t(?: actually)? (?:try|test|implement|verify|run|check|wire)|"
+    r"had ?n'?t(?: actually)? (?:tried|tested|run|verified|checked|implemented))"
+    r"|\bi\b[^.!?;\n]{0,80}?\bwithout (?:actually )?"
+    r"(?:testing|trying|verifying|running|checking))\b",
+    re.I | re.M,
 )
+# A phrase in double quotes is being mentioned, not said: reports about this
+# very finding quote it ('recurring "I never checked" admissions').
+QUOTED_PHRASE = lre(r'"[^"\n]{0,200}"|\u201c[^\u201d\n]{0,200}\u201d')
 UNVERIFIED = lre(
     r"\b(should (work|fix|resolve|be fine|do it)|"
     r"this should (work|fix|resolve)|that should (work|fix|do it))\b",
@@ -272,7 +281,8 @@ def detect_signals(role, text):
     if not scan.strip():
         return
     if role == "assistant":
-        m = ADMISSION.search(scan)
+        # Blanked at equal length, so the snippet below keeps the quoted words.
+        m = ADMISSION.search(QUOTED_PHRASE.sub(lambda q: " " * len(q[0]), scan))
         if m:
             yield (
                 "assumption_admission",
