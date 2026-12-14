@@ -8,6 +8,8 @@ argument-hint: '<target symbol or file> | blank or base:<ref> = simplify the fre
 
 
 
+# atlas-refactor
+
 Apply the Operating Contract to this entire task. It is injected below.
 
 ```!

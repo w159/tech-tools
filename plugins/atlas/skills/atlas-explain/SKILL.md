@@ -9,6 +9,8 @@ argument-hint: '[question, concept, file, diff ref, or work window; blank = your
 
 
 
+# atlas-explain
+
 Apply the Operating Contract to this entire task. It is injected below.
 
 ```!

@@ -6,6 +6,8 @@ allowed-tools: Read, Glob, Grep, Bash, Edit, Write, Agent, Task, ToolSearch
 argument-hint: '[--kinds dependabot,code,secret] [--repo owner/name] [plan-only]'
 ---
 
+# atlas-security
+
 **atlas-security never commits on the default or a protected branch, never opens one branch or PR per alert, and never pushes or opens a PR without the atlas-ship consent gate.** It reads alerts through `gh`, fixes what code can fix on ONE branch, and reports plainly what it could not read, could not fix, or needs the user for.
 
 Apply the Operating Contract to this entire task. It is injected below.

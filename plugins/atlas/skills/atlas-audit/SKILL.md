@@ -116,7 +116,7 @@ The orchestrator collects all verified findings, assigns final severity ordering
 
 - [Lens set](references/lens-set.md): the three self-mode lenses (run health, asset/context audit, session forensics). Read when running `self` mode.
 - [Graph-to-hub pipeline](references/graph-to-hub-pipeline.md): how Phase 4 turns graphify output into the knowledge-graph hub. The hub builds with or without graphify output (`build_hub.py` accepts no graph.json; node_id is then null). Read when building the hub or debugging one that came out wrong.
-- [Findings ledger schema](${CLAUDE_PLUGIN_ROOT}/references/findings-schema.md): the `.atlas/.run/findings.json` entry schema, verified stamp, and append-only intent, derived from `${CLAUDE_PLUGIN_ROOT}/scripts/atlas_finding.py`. Read when a gate or reviewer asks about ledger contents.
+- Findings ledger schema (`${CLAUDE_PLUGIN_ROOT}/references/findings-schema.md`): the `.atlas/.run/findings.json` entry schema, verified stamp, and append-only intent, derived from `${CLAUDE_PLUGIN_ROOT}/scripts/atlas_finding.py`. Read when a gate or reviewer asks about ledger contents.
 
 ## Mode references
 

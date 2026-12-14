@@ -14,7 +14,7 @@ The exact, confirmed invocation of the repo-root graphify skill used by
 atlas-wiki to render `docs/architecture/` into
 `docs/wiki/diagrams/`. Every flag and path here is grounded in
 the graphify skill file at
-`/Users/jerry/MEGA/Projects/Agentic/atlas/skills/graphify/SKILL.md`.
+`<graphify-skill-dir>/SKILL.md`.
 Nothing is invented.
 
 ## The invocation

@@ -6,6 +6,8 @@ allowed-tools: Read, Glob, Grep, Bash, Edit, Write, Agent, Task, ToolSearch
 argument-hint: '[context] [stack] [symptom] [paste error/log] | optimize <target and metric>'
 ---
 
+# atlas-debug
+
 Apply the Operating Contract to this entire task. It is injected below.
 
 ```!

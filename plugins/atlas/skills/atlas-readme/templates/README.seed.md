@@ -90,7 +90,7 @@ Do not list env vars from memory.>
 <Links to the third-party or vendor docs the code actually relies on. Source
 from the real dependency manifests.>
 
-- [<dependency>](<url>) - <what it is used for, from which file>
+- <markdown link: dependency name to its homepage> - <what it is used for, from which file>
 
 ## [verify] items
 
