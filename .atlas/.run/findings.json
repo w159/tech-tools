@@ -18605,5 +18605,26 @@
     "verified_at": "2026-12-14T15:45:11+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "SKILLEVAL-2026-12-14",
+    "surface": "plugins/atlas/skills",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "SkillEvaluator Tier 1: headings, personal path, argument-hint and dead-link findings cleared in atlas skills",
+    "evidence": [
+      ".atlas/.run/skillevaluator/verify/",
+      "pytest test_skill_agent_conformance.py test_atlas_contract.py: 188 passed, 3 skipped"
+    ],
+    "doc_refs": [
+      "docs/CHANGELOG.md"
+    ],
+    "reproduction": "uvx --python 3.13 --from skillevaluator skillevaluator tier1 plugins/atlas/skills/<skill> --no-llm -r json",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T18:59:52+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]
