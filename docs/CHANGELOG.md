@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## atlas 17.55.1, marketplace 5.62.1 - 2026-12-14
 
 - Fixed, skill lint findings (atlas): cleared four classes of NVIDIA SkillEvaluator 1.4.0 Tier 1 findings with no behavior change. Seven skills gained a top-level heading, two `atlas-wiki` references no longer carry a personal path, five `argument-hint` fields use `[name]` instead of `<name>`, and three unparseable links (`atlas-audit`, `atlas-orchestrate`, the `atlas-readme` seed template) are now plain text.
 

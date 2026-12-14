@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.55.1 - 2026-12-14
+
+- Fixed, skill lint findings (atlas): cleared four classes of NVIDIA SkillEvaluator 1.4.0 Tier 1 findings with no behavior change. Seven skills gained a top-level heading, two `atlas-wiki` references no longer carry a personal path, five `argument-hint` fields use `[name]` instead of `<name>`, and three unparseable links (`atlas-audit`, `atlas-orchestrate`, the `atlas-readme` seed template) are now plain text.
+
 ## 17.55.0 - 2026-12-14
 
 - Added, doctor check `analytics-delivery` (atlas): a WARN when usage analytics is on, the last send failed or was refused, and no send has succeeded for 7 days or more. It measures the 7 days from `ok_at`; without one it falls back to the weekly counters. `atlas_doctor.analytics_delivery_check`; tests in `test_atlas_doctor.py`.

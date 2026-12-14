@@ -78,6 +78,7 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 | 2026-12-14 | TEL-1214-11 | verified | Dashboard settings no longer lists Turn scoring | [2026-12-14_tel-1214-11.md](2026-12-14_tel-1214-11.md) |
 | 2026-12-14 | TEL-1214-10 | verified | Maintenance caps run logs at 50 MB, refuses non-project roots; purge removes orphan temp projects | [2026-12-14_tel-1214-10.md](2026-12-14_tel-1214-10.md) |
 | 2026-12-14 | TEL-1214-1 | verified | Doctor warns when usage analytics delivery keeps failing | [2026-12-14_tel-1214-1.md](2026-12-14_tel-1214-1.md) |
+| 2026-12-14 | SKILLEVAL-2026-12-14 | verified | SkillEvaluator Tier 1: headings, personal path, argument-hint and dead-link findings cleared in atlas skills | [2026-12-14_skilleval-2026-12-14.md](2026-12-14_skilleval-2026-12-14.md) |
 | 2026-12-10 | verifier-coverage-verified-findings | verified | Verifier coverage counts a verified finding as one verification for its run | [2026-12-10_verifier-coverage-verified-findings.md](2026-12-10_verifier-coverage-verified-findings.md) |
 | 2026-12-10 | route-all-roles | verified | With tmux, every atlas role dispatch routes to one spawn-team --role seat | [2026-12-10_route-all-roles.md](2026-12-10_route-all-roles.md) |
 | 2026-12-10 | namefit-panel | verified | Side panel team view keeps the tail of long agent names (fitName, nameColW) | [2026-12-10_namefit-panel.md](2026-12-10_namefit-panel.md) |
