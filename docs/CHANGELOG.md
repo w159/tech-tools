@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - 2026-12-14
+## atlas 17.55.0, marketplace 5.62.0 - 2026-12-14
 
 - Added, doctor check `analytics-delivery` (atlas): a WARN when usage analytics is on, the last send failed or was refused, and no send has succeeded for 7 days or more. It measures the 7 days from `ok_at`; without one it falls back to the weekly counters. `atlas_doctor.analytics_delivery_check`; tests in `test_atlas_doctor.py`.
 - Removed, turn scoring leftovers (atlas; the scorer was removed earlier): the status line "scoring" text (`atlas_status_segment.py`), the dashboard Improve page score chart and the `scores` field of `/api/v2/improve` (`improve.js`, `atlas_dash_insights.py`), and the TypeSafe section of `.env.template`. The `turn_scores` table is kept.
