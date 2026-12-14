@@ -7,6 +7,8 @@ allowed-tools: Read, Glob, Grep, Bash, Edit, Write, Agent, Task, ToolSearch
 argument-hint: '[commit-only] [files...] [exclude:<paths>] [description-only] [babysit:off|checkpoint]'
 ---
 
+# atlas-ship
+
 **atlas-ship never pushes, opens a pull request, edits a PR body, or performs any remote write without an explicit user confirmation at the point of risk; the local commit is the only step that ever runs without asking.** Invoking this skill authorizes verification and a local commit only; the push and the PR are decisions the user owns, made fresh each time, in the conversation, after seeing what would leave the machine. A yes to a push is not a yes to a PR; the PR needs its own yes. PR creation goes through the `github` tool command (`pr_create` op) with `gh` as fallback.
 
 Apply the Operating Contract to this entire task. It is injected below.

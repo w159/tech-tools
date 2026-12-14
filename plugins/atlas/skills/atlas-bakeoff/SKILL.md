@@ -4,7 +4,7 @@ description: "Decides costly technical choices by comparing 2-3 options or gradi
 user-invocable: false
 when_to_use: "bakeoff, compare options, which database or library, build vs buy, tradeoff analysis, is it safe to adopt, bet the product on"
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write, Agent, Task
-argument-hint: '[verdict] <the decision to bake off, or the single option to opine on>'
+argument-hint: '[verdict] [the decision to bake off, or the single option to opine on]'
 ---
 
 # atlas-bakeoff

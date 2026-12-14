@@ -138,7 +138,7 @@ Run **Orient** (recall + roots + manifests + capabilities). Present plan, **writ
 
 ## Additional references
 
-- [Operating contract](${CLAUDE_PLUGIN_ROOT}/references/operating-contract.md): the plugin-level operating contract (single copy). Read when you need the verify-before-done loop in full.
+- Operating contract (`${CLAUDE_PLUGIN_ROOT}/references/operating-contract.md`): the plugin-level operating contract (single copy). Read when you need the verify-before-done loop in full.
 
 ## Reference files
 

@@ -8,6 +8,8 @@ argument-hint: (no args; run at a checkpoint)
 
 
 
+# atlas-handoff
+
 Apply the Operating Contract to this entire task. It is injected below.
 
 ```!

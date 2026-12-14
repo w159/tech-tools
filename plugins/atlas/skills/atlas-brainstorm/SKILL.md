@@ -3,7 +3,7 @@ name: atlas-brainstorm
 description: "Grills an idea into requirements or strategy; triages issues and feedback. Use when an idea needs shaping before atlas-plan, or when issues, transcripts or support tickets need triage."
 when_to_use: "brainstorm, brainstorm requirements, what should we build, requirements discovery, product strategy, STRATEGY.md, grill me, triage issues, feedback sweep, analyze transcript, customer interviews, support tickets, pain points"
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write
-argument-hint: '[strategy [section]] <the idea, feature, or request to brainstorm>'
+argument-hint: '[strategy [section]] [the idea, feature, or request to brainstorm]'
 ---
 
 

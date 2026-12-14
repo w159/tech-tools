@@ -9,6 +9,8 @@ argument-hint: '[repo path] [audience: contributors/internal/both]'
 
 
 
+# atlas-readme
+
 Apply the Operating Contract to this entire task. It is injected below.
 
 ```!

@@ -3,7 +3,7 @@ name: atlas-plan
 description: "Writes an implementation-ready plan to docs/plans/; also publishes docs for human review. Use when requirements are settled and need U-numbered units and a verification contract, or when a plan or spec needs shared review and comments."
 when_to_use: "plan this, implementation plan, turn the brainstorm into a plan, plan the migration, break into units, technical plan, share for review, comment on this doc, review round-trip"
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write, Task, Agent, ToolSearch
-argument-hint: '<requirements artifact path or feature description> | proof <file or PR to publish for review>'
+argument-hint: '[requirements artifact path or feature description] | proof [file or PR to publish for review]'
 ---
 
 

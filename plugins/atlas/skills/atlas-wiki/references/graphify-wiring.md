@@ -18,7 +18,7 @@ current without manual diagramming.
 
 graphify lives at the repo root, not inside the atlas plugin:
 
-    /Users/jerry/MEGA/Projects/Agentic/atlas/skills/graphify/SKILL.md
+    <graphify-skill-dir>/SKILL.md
 
 It is a top-level skill that turns any folder of files into a navigable
 knowledge graph with community detection and three outputs: interactive

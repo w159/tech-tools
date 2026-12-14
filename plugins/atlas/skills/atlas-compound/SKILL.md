@@ -4,7 +4,7 @@ description: "Captures one verified, non-obvious lesson into docs/lessons/ after
 user-invocable: false
 when_to_use: "record this lesson, document the gotcha, capture what we learned, post-mortem note"
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write, Agent, Task, ToolSearch
-argument-hint: '<optional context: what was solved and why it was non-obvious>'
+argument-hint: '[optional context: what was solved and why it was non-obvious]'
 ---
 
 
