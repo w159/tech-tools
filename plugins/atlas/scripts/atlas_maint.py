@@ -21,6 +21,11 @@ INTERVAL_S = 24 * 3600
 VACUUM_MIN_FREE_PAGES = 25000
 VACUUM_MIN_FREE_RATIO = 0.10
 SWEPT_DIRS = ("logs", "inbox")
+# Age alone does not bound .run/logs: a week of heavy team runs is >100 MB, all younger than the
+# retention window. Over the cap the oldest logs go first; anything written in the last day is kept
+# (it may belong to a live seat).
+LOG_CAP_BYTES = 50 * 1024 * 1024
+LOG_KEEP_S = 24 * 3600
 # Sessions reclassified per transaction: keeps each write-lock hold short so
 # other hooks (5 s busy timeout) are never starved by the maintenance pass.
 BACKFILL_BATCH = 500
@@ -209,6 +214,40 @@ def _sweep_files(base, cutoff, dry_run, summary):
             summary["bytes"] += st.st_size
 
 
+def _atlas_db():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import atlas_db
+
+    return atlas_db
+
+
+def _cap_logs(base, cutoff, now, dry_run, summary):
+    """Remove the oldest logs until `base` fits LOG_CAP_BYTES. Files older than `cutoff` belong to
+    the age sweep and are ignored here, so a dry run does not count them twice."""
+    files = []
+    for dirpath, _dirnames, filenames in os.walk(base, followlinks=False):
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            try:
+                st = os.lstat(path)
+            except OSError:
+                continue
+            if stat.S_ISREG(st.st_mode) and st.st_mtime >= cutoff:
+                files.append((st.st_mtime, st.st_size, path))
+    total = sum(size for _m, size, _p in files)
+    for mtime, size, path in sorted(files):
+        if total <= LOG_CAP_BYTES or mtime >= now - LOG_KEEP_S:
+            break
+        if not dry_run:
+            try:
+                os.remove(path)
+            except OSError:
+                continue
+        total -= size
+        summary["files"] += 1
+        summary["bytes"] += size
+
+
 def _newest_mtime(path):
     newest = None
     for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
@@ -225,8 +264,8 @@ def clean_project(root, dry_run=False, now=None):
     """Delete old files in .run/logs, .run/inbox and stale .run/crew/<id> dirs. Returns a summary dict."""
     now = time.time() if now is None else now
     real = os.path.realpath(root)
-    if real in (os.sep, os.path.realpath(os.path.expanduser("~"))):
-        return {"refused": "root is HOME or /"}
+    if real == os.sep or _atlas_db().not_a_project_root(real):
+        return {"refused": "not a project root"}
     run = os.path.join(real, ".atlas", ".run")
     if os.path.islink(os.path.join(real, ".atlas")) or os.path.islink(run) or not os.path.isdir(run):
         return {"refused": "no .atlas/.run"}
@@ -239,6 +278,8 @@ def clean_project(root, dry_run=False, now=None):
         base = os.path.join(run, sub)
         if os.path.isdir(base) and not os.path.islink(base):
             _sweep_files(base, cutoff, dry_run, summary)
+            if sub == "logs":
+                _cap_logs(base, cutoff, now, dry_run, summary)
     crew = os.path.join(run, "crew")
     if os.path.isdir(crew) and not os.path.islink(crew):
         for name in os.listdir(crew):
@@ -297,7 +338,10 @@ def main(argv=None):
             result["db"] = {"skipped": "fresh"}
         if not args.dry_run:
             result["caches_pruned"] = _prune_status_caches()
-            dead = [k for k in projects if not os.path.isdir(k)]
+            dead = [
+                k for k in projects
+                if not os.path.isdir(k) or _atlas_db().not_a_project_root(k)
+            ]
             for k in dead:
                 del projects[k]
             result["projects_dropped"] = len(dead)

@@ -3,6 +3,7 @@ import io
 import json
 import os
 import runpy
+import sqlite3
 import sys
 import tempfile
 import time
@@ -642,6 +643,20 @@ class UncoveredPathsTest(unittest.TestCase):
 
     def tearDown(self):
         self.conn.close()
+
+    def test_register_project_keeps_temp_dirs_out_of_a_durable_ledger(self):
+        project = os.path.join(self.tmp, "proj")
+        # a throwaway ledger (this suite's) still takes throwaway projects
+        self.assertIsNotNone(atlas_db.register_project(self.conn, project))
+        # a ledger outside every temp root does not
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(__file__))) as d:
+            durable = atlas_db.connect(os.path.join(d, "atlas.db"))
+            try:
+                atlas_db.init(durable)
+                self.assertIsNone(atlas_db.register_project(durable, project))
+                self.assertIsNotNone(atlas_db.register_project(durable, "/repo/x"))
+            finally:
+                durable.close()
 
     def test_db_path_respects_atlas_db_env(self):
         # The ATLAS_DB branch of db_path() (line 90).
@@ -1872,6 +1887,18 @@ class ToolCallDeniedTest(unittest.TestCase):
         )
 
 
+class AgentRoleSpellingTest(unittest.TestCase):
+    def test_atlas_role_lands_as_one_value_and_others_are_unchanged(self):
+        c = sqlite3.connect(":memory:")
+        atlas_db.init(c, backfill=False)
+        for role in ("atlas:implementer", "implementer", "armada:armada-security", "Code Reviewer"):
+            atlas_db.log_dispatch(c, 1, role)
+        self.assertEqual(
+            [r[0] for r in c.execute("SELECT agent_type FROM dispatches ORDER BY id")],
+            ["implementer", "implementer", "armada:armada-security", "Code Reviewer"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -2101,6 +2128,22 @@ class RegisterProjectRefusals(unittest.TestCase):
         for p in roots:
             self.assertIsNone(atlas_db.register_project(self.conn, p), p)
         self.assertEqual(self._rows(), [])
+
+    def test_tool_configuration_folders_are_projects(self):
+        # they carry real runs, so run-based gates must keep arming there
+        for rel in (".claude", ".dotfiles", ".config/macterm"):
+            p = os.path.join(self.home, rel)
+            self.assertFalse(atlas_db.not_a_project_root(p), p)
+            self.assertIsInstance(atlas_db.register_project(self.conn, p), int, p)
+
+    def test_closing_unmeasurable_rows_stores_a_reason(self):
+        for metric in (None, "m"):
+            atlas_db.record_improvement(self.conn, 0, "d", "1", "0", None, metric=metric, ts=1)
+        self.assertEqual(atlas_db.close_unmeasurable_improvements(self.conn), 2)
+        got = self.conn.execute("SELECT verdict_reason FROM improvements ORDER BY id").fetchall()
+        self.assertEqual(
+            got, [("legacy row: no metric recorded",), ("no baseline value recorded",)]
+        )
 
     def test_downloads_children_register(self):
         d = os.path.join(self.home, "Downloads")

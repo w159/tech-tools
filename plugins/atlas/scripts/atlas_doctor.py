@@ -81,7 +81,7 @@ import hashlib  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
-from datetime import datetime, timezone  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
 
 import atlas_db  # noqa: E402
 import atlas_harness  # noqa: E402
@@ -295,6 +295,7 @@ from doctor_measure import (  # noqa: F401, E402
     _measure,
     _remeasure_pending,
     _supersede_stale_units,
+    backfill_unmeasurable_reasons,
     baseline_unit,
     format_ledger,
     has_miner,
@@ -485,6 +486,43 @@ def marketplace_plugin_version(clone_dir, plugin_name):
     return _load_json(mf)["version"] if os.path.exists(mf) else None
 
 
+ANALYTICS_FAIL_DAYS = 7
+
+
+def analytics_delivery_check() -> dict:
+    """WARN when analytics is on and delivery has been failing for a week or more."""
+    import atlas_analytics as an
+
+    def row(ok, detail):
+        return {"check": "analytics-delivery", "ok": ok, "detail": detail, "severity": "warn"}
+
+    on, why = an.state()
+    if not on:
+        return row(True, f"skipped: analytics is off ({why})")
+    last = an._read_json(an.adir() / "last_send.json")
+    result = str(last.get("result") or "")
+    if not result.startswith(("failed", "refused")):
+        return row(True, f"last send: {result or 'none recorded'}")
+    ok_at = last.get("ok_at")
+    if isinstance(ok_at, (int, float)):
+        stale = time.time() - ok_at >= ANALYTICS_FAIL_DAYS * 86400
+    else:
+        # no success time on record: week-granular, from the weekly delivery counters
+        events = an.read_events()
+        last_ok = max((e["w"] for e in events if e["k"].startswith("delivery.ok.")), default="")
+        cutoff = an._week_of(an._now() - timedelta(days=ANALYTICS_FAIL_DAYS + 6))
+        stale = any(
+            e["k"].startswith("delivery.fail.") and last_ok < e["w"] <= cutoff for e in events
+        )
+    if not stale:
+        return row(True, f"last send {result}; failing for under {ANALYTICS_FAIL_DAYS} days")
+    return row(
+        False,
+        f"last send {result}; no successful send for {ANALYTICS_FAIL_DAYS}+ days "
+        "(set ATLAS_ANALYTICS=off to stop sending)",
+    )
+
+
 def run_checks(plugin_name="atlas"):
     """Install checks plus behavioural (runtime) checks."""
     results, ctx = install_checks(plugin_name)
@@ -501,6 +539,7 @@ def run_checks(plugin_name="atlas"):
     )
     results.extend(display_checks(plugin_name=plugin_name, version=version))
     results.append(claude_settings_check())
+    results.append(analytics_delivery_check())
     return results, ctx
 
 
@@ -1077,6 +1116,35 @@ def render_report(
     return lines
 
 
+def purge_tmp_projects(conn, apply=False):
+    """Remove `projects` rows that register_project would refuse as temp dirs and that nothing
+    references. References held only by temp sessions are ignored, so the dry run (before the
+    session purge has deleted them) matches --apply. Returns the row count."""
+    tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
+    purged = {*atlas_db._SESSION_CHILD_TABLES, "runs", "session_logs"}
+    used = set()
+    for table in ("runs", "session_logs", "facets", "asset_verdicts"):
+        sql = f"SELECT project_id FROM {table}"  # noqa: S608  # literal table names
+        if table in purged:
+            sql += f" WHERE session_id IS NULL OR session_id NOT IN ({tmp_sql})"
+        used.update(r[0] for r in conn.execute(sql, tmp_args if table in purged else []))
+    # not_a_project_root also rejects exactly $HOME and ~/Downloads, which are not temp dirs
+    home = os.path.realpath(os.path.expanduser("~"))
+    keep = (home, os.path.join(home, "Downloads"))
+    ids = [
+        (pid,)
+        for pid, root in conn.execute("SELECT id, root_path FROM projects").fetchall()
+        if pid not in used
+        and root
+        and os.path.realpath(root) not in keep
+        and atlas_db.not_a_project_root(root, conn)
+    ]
+    if apply:
+        conn.executemany("DELETE FROM projects WHERE id=?", ids)
+        conn.commit()
+    return len(ids)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="atlas plugin health check")
     ap.add_argument("--fix", action="store_true", help="repair what CHECK finds")
@@ -1108,7 +1176,7 @@ def main(argv=None):
         "--purge-tmp-sessions",
         action="store_true",
         help="remove test/benchmark sessions whose transcript is under the OS "
-        "temp dir (dry run unless --apply)",
+        "temp dir, then unreferenced temp-dir project rows (dry run unless --apply)",
     )
     ap.add_argument(
         "--apply",
@@ -1208,6 +1276,16 @@ def main(argv=None):
                 "--enrich-facet: unknown facet column(s): %s" % unknown, file=sys.stderr
             )
             return 2
+        if fields.get("outcome") is not None:
+            outcome = atlas_db.canonical_outcome(fields["outcome"])
+            if outcome is None:
+                print(
+                    "--enrich-facet: unknown outcome %r; allowed: %s"
+                    % (fields["outcome"], ", ".join(atlas_db.OUTCOMES)),
+                    file=sys.stderr,
+                )
+                return 2
+            fields["outcome"] = outcome
         conn = atlas_db.connect()
         atlas_db.init(conn)
         # enriched_at is what retires a row from --pending-facets; stamp it here
@@ -1333,6 +1411,7 @@ def main(argv=None):
     if args.ledger:
         conn = atlas_db.connect()
         atlas_db.init(conn)
+        backfill_unmeasurable_reasons(conn)
         print(format_ledger(conn))
         conn.close()
         return 0
@@ -1340,6 +1419,7 @@ def main(argv=None):
     if args.remeasure:
         conn = atlas_db.connect()
         atlas_db.init(conn)
+        backfill_unmeasurable_reasons(conn)
         updated = remeasure(conn, self_manifest()[0])
         ledger_text = format_ledger(conn)
         conn.close()
@@ -1377,6 +1457,7 @@ def main(argv=None):
         conn = atlas_db.connect()
         atlas_db.init(conn)
         counts = atlas_db.purge_tmp_sessions(conn, apply=args.apply)
+        counts["projects"] = purge_tmp_projects(conn, apply=args.apply)
         conn.close()
         verb = "DELETED" if args.apply else "WOULD DELETE (dry run; pass --apply)"
         print(f"{verb}: {json.dumps(counts)}")

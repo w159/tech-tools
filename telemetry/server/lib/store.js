@@ -13,12 +13,14 @@ const NONCE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * week-to-date snapshots) and resolves false when the value changed or vanished meanwhile.
  * get() returns {value, etag} (the parsed submission and its version token) or null.
  * list() returns parsed submissions for the week. del() removes one and resolves true if it existed.
+ * probe() overwrites one fixed object outside the submissions, so health can tell that writes work.
  * @typedef {{
  *   has(week: string, nonce: string): Promise<boolean>,
  *   get(week: string, nonce: string): Promise<{value: unknown, etag: string} | null>,
  *   put(week: string, nonce: string, json: string, opts?: {ifMatch?: string}): Promise<boolean>,
  *   list(week: string): Promise<unknown[]>,
- *   del(week: string, nonce: string): Promise<boolean>
+ *   del(week: string, nonce: string): Promise<boolean>,
+ *   probe(): Promise<void>
  * }} Store
  */
 
@@ -38,6 +40,10 @@ function checkIds(week, nonce) {
  */
 export function createFsStore(dir) {
   return {
+    async probe() {
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, ".health-probe"), "ok");
+    },
     async has(week, nonce) {
       checkIds(week, nonce);
       try {
@@ -146,6 +152,17 @@ export function createBlobStore(token) {
 
   return {
     has,
+    async probe() {
+      const { put } = await sdk();
+      await put("health/probe.txt", "ok", {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: "text/plain",
+        cacheControlMaxAge: 60,
+        ...opts,
+      });
+    },
     async get(week, nonce) {
       checkIds(week, nonce);
       if (!(await has(week, nonce))) return null;

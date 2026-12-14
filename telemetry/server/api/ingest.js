@@ -87,7 +87,10 @@ export async function handle(request, ctx = {}) {
       if (await store.put(week, nonce, JSON.stringify(sub), { ifMatch: prev.etag })) return json(200, accepted);
     }
     return json(409, { error: "concurrent update, retry" });
-  } catch {
+  } catch (err) {
+    // The operator needs the cause in the function log. Error text only, never the body; nonce masked.
+    const e = /** @type {Error} */ (err);
+    console.error("storage error:", e?.name, String(e?.message).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "<nonce>"));
     return json(500, { error: "storage error" });
   }
 }

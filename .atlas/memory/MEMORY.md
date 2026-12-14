@@ -143,3 +143,5 @@ Assumption to avoid (tech-tools): - **How it got through:** the worker and the c
 Assumption to avoid (tech-tools): - Two findings stay open and untouched: native reader use outside the colony contract (37% of reader calls), and recurring "I never checked" admissions (38 in 14 days). [noted 2026-12-10]
 §
 Assumption to avoid (tech-tools): Two stay open and untouched: native reader use outside the colony contract, and recurring "I never checked" admissions. [noted 2026-12-10]
+§
+Assumption to avoid (tech-tools): - **Fix:** the phrase now needs "I" as its subject, or an elided subject at the start of a line or sentence ("Didn't run the suite."). [noted 2026-12-14]

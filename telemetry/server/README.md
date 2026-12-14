@@ -51,7 +51,7 @@ must not be in the future or older than 9 weeks.
 
 | Route | Auth | Returns |
 |---|---|---|
-| `GET /api/health` | none | Storage kind, accepted schemas, allowlist key count and sha256, whether the dashboard secret is configured, submission counts for the last 2 weeks. No secrets. |
+| `GET /api/health` | none | Storage read and write status (`storage_read`, `storage_write`; the write check overwrites one fixed object; 503 if either fails), accepted schemas, allowlist key count and sha256, whether the dashboard secret is configured, submission counts for the last 2 weeks. No secrets. |
 | `GET /api/admin?weeks=N` | secret | JSON summary for the last N weeks (default 10, max 26): totals, weekly trend, top keys, per-family features (with `pct`, the share of install-weeks) and never-used features for skill, command, agent, hook and mod (a skill is used when reported as `skill.X` or `command.X`; a hook is used only when it denied, asked or added context, and its reason sub-keys are not summed again), `rates` (gate block share, send failure share, failed team runs, slow dispatches), `signals` (what to fix or build next, each with its evidence), failures (with `pct` and `per_100_sessions`: hook fault and slow, `fault.*`, gate blocks, team and crew failures, crew check fail, `mod.error.*`, `delivery.fail.*`), versions (atlas, OS, python, harness), all keys and a reading guide. |
 | `DELETE /api/admin?purge=test` | secret | Removes test submissions in the window. |
 | `GET /dashboard` (and `/`) | secret, typed in the page | HTML dashboard: totals, weekly trend chart, top and unused features, failures, versions, a per-week table, Download and Copy JSON, and Delete test data (shown with "Include test submissions" ticked). |
@@ -112,3 +112,15 @@ When `allowed-keys.json` changes (new schema keys), redeploy so the server accep
 `GET /api/health` for the allowlist key count and sha256 and compare with `telemetry/allowed-keys.json`;
 a stale deploy was the cause of the 17.19.0 outage. Unknown keys are now dropped and counted rather
 than rejecting the week, but they are lost until the server is redeployed.
+
+**Open operator issue (observed 2026-12-14).** The deployed service answers every ingest with HTTP 500
+`{"error":"storage error"}`, and its allowlist is older than the repo (2148 keys against 3033). The cause of the
+storage failure is not known. Owner steps:
+
+1. In Vercel (project `atlas-telemetry`), check the Blob store connection and write token.
+2. Redeploy `telemetry/server`.
+3. Read the function logs for `storage error:`.
+4. Confirm `GET /api/health` shows `storage_write: "ok"`.
+
+The server rejects weeks older than 9 weeks, so 2026-W47 is lost if this is not fixed within about 5 weeks of
+2026-12-14.

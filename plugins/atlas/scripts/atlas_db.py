@@ -417,9 +417,12 @@ def vacuum(conn):
     conn.execute("VACUUM")
 
 
-def not_a_project_root(path):
-    """True only for exactly $HOME, exactly ~/Downloads and the bare temp roots (/tmp, system temp
-    dir). Children (e.g. ~/Downloads/clippy) are real projects; write guards stop the junk."""
+def not_a_project_root(path, conn=None):
+    """True for exactly $HOME, ~/Downloads and the bare temp roots (/tmp, system temp dir).
+    Children (e.g. ~/Downloads/clippy) are real projects; write guards stop the junk.
+
+    With `conn` (registration), a directory under a temp root is also rejected when that ledger
+    is a durable one; a ledger that itself lives under a temp root (tests, sandboxes) takes it."""
     if not path:
         return False
     real = os.path.realpath(path)
@@ -429,7 +432,12 @@ def not_a_project_root(path):
     temps = {
         os.path.realpath(t) for t in ("/tmp", "/var/folders", tempfile.gettempdir())
     }  # noqa: S108  # literal temp roots are the point
-    return real in temps
+    if real in temps:
+        return True
+    if conn is None or not _under_any(real, temps):
+        return False
+    ledger = conn.execute("PRAGMA database_list").fetchone()[2]  # "" for :memory:
+    return bool(ledger) and not _under_any(os.path.realpath(ledger), temps)
 
 
 _PROJECT_MARKERS = (
@@ -456,7 +464,7 @@ def is_existing_project(path):
 
 def register_project(conn, root_path, name=None, stack=None):
     """Register a project root; returns its id, or None (no-op) for non-project roots."""
-    if not_a_project_root(root_path):
+    if not_a_project_root(root_path, conn):
         return None
     now = time.time()
     conn.execute(
@@ -1168,7 +1176,9 @@ def close_unmeasurable_improvements(conn, older_than_days=30, now=None):
     Returns the row count."""
     now = time.time() if now is None else now
     cur = conn.execute(
-        "UPDATE improvements SET verdict='unmeasurable', remeasured_at=? "
+        "UPDATE improvements SET verdict='unmeasurable', remeasured_at=?, "
+        "verdict_reason=CASE WHEN metric IS NULL THEN 'legacy row: no metric recorded' "
+        "ELSE 'no baseline value recorded' END "
         "WHERE verdict IS NULL AND (metric IS NULL OR baseline_value IS NULL) AND ts < ?",
         (now, now - older_than_days * 86400),
     )
@@ -1193,7 +1203,7 @@ def set_improvement_remeasure(
     conn.execute(
         "UPDATE improvements SET remeasured_value=?, verdict=?, remeasured_at=?, "
         "remeasure_window_start=?, remeasure_window_end=?, "
-        "verdict_reason=COALESCE(?, verdict_reason) WHERE id=?",
+        "verdict_reason=? WHERE id=?",
         (
             remeasured_value,
             verdict,
@@ -1264,6 +1274,26 @@ def upsert_turn_score(conn, session_id, message_uuid, judgment, **fields):
         (session_id, message_uuid, judgment, *vals),
     )
     conn.commit()
+
+
+# One spelling per `facets.outcome` meaning, applied at write time by
+# `atlas_doctor.py --enrich-facet`. Keys are the older spellings.
+OUTCOMES = ("success", "partial", "failed", "blocked", "unclear", "uningested")
+_OUTCOME_SYNONYMS = {
+    "achieved": "success",
+    "fully_achieved": "success",
+    "mostly_achieved": "partial",
+    "partially_achieved": "partial",
+    "not_achieved": "failed",
+    "unknown": "unclear",
+}
+
+
+def canonical_outcome(value):
+    """The OUTCOMES member for `value`, or None when it is not a known outcome."""
+    v = str(value).strip().lower()
+    v = _OUTCOME_SYNONYMS.get(v, v)
+    return v if v in OUTCOMES else None
 
 
 def upsert_facet(conn, session_id, **fields):

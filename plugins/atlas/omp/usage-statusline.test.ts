@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { afterEach, expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -81,29 +80,12 @@ test("atlas segment text matches the Claude Code statusline literal for one fixt
 	writeFileSync(join(root, ".atlas", ".run", "findings.json"), JSON.stringify([{ status: "verified", verified_at: new Date((NOW - 240) * 1000).toISOString() }]));
 	const key = createHash("sha256").update(`${realpathSync(root)}|s1`).digest("hex").slice(0, 12);
 	writeFileSync(join(home, ".atlas", `status-gates-${key}.json`), JSON.stringify({ at: NOW, failing: 0 }));
-	const db = new Database(join(home, ".atlas", "atlas.db"));
-	db.run("CREATE TABLE turn_scores (id INTEGER PRIMARY KEY, session_id TEXT, message_uuid TEXT, judgment TEXT, kind TEXT, label TEXT, scored_at REAL)");
-	db.run("INSERT INTO turn_scores (session_id, message_uuid, judgment, kind, scored_at) VALUES ('s1','m','verbosity','score',?)", [NOW - 100]);
-	db.close();
 	const line = await fetchAtlasSegment(root, home, NOW);
-	expect(strip(line)).toBe("atlas  implement 2/6 · 3 live · gates ✔ · verified 4m · scoring ok");
+	expect(strip(line)).toBe("atlas  implement 2/6 · 3 live · gates ✔ · verified 4m");
 });
 
 test("atlas segment is empty for a project without .atlas", async () => {
 	expect(await fetchAtlasSegment(mkdtempSync(join(tmpdir(), "noatlas-")), mkdtempSync(join(tmpdir(), "h-")))).toBe("");
-});
-
-test("atlas segment shows red scoring error when the newest row is an error", async () => {
-	const tmp = mkdtempSync(join(tmpdir(), "seg-err-"));
-	mkdirSync(join(tmp, "p", ".atlas"), { recursive: true });
-	mkdirSync(join(tmp, "h", ".atlas"), { recursive: true });
-	const db = new Database(join(tmp, "h", ".atlas", "atlas.db"));
-	db.run("CREATE TABLE turn_scores (id INTEGER PRIMARY KEY, session_id TEXT, message_uuid TEXT, judgment TEXT, kind TEXT, label TEXT, scored_at REAL)");
-	db.run("INSERT INTO turn_scores (session_id, message_uuid, judgment, kind, scored_at) VALUES ('s','m','verbosity','score',100)");
-	db.run("INSERT INTO turn_scores (session_id, message_uuid, judgment, kind, label, scored_at) VALUES ('s','m','scoring_error','error','scoring API error 400: x',200)");
-	db.close();
-	const line = await fetchAtlasSegment(join(tmp, "p"), join(tmp, "h"), 300);
-	expect(line).toContain("\x1b[1;31mscoring error (api 400)");
 });
 
 // ---------------------------------------------------------------------------------------------------------

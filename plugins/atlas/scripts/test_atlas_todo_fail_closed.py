@@ -69,6 +69,23 @@ class CorruptRegistryFailsClosed(Project):
         self.assertEqual(rec.call_count, 1)
         self.assertEqual(rec.call_args.args[0], "atlas_todo.registry_corrupt")
 
+    @unittest.skipIf(getattr(os, "geteuid", lambda: 0)() == 0, "needs a non-root user")
+    def test_permission_error_is_unreadable_once_and_makes_no_copy(self):
+        T.open_lead_channel(self.root, "lead-a", ["w1"])
+        path = T._channels_path(self.root)
+        path.chmod(0)
+        self.addCleanup(path.chmod, 0o644)
+        with mock.patch.object(atlas_faults, "record") as rec:
+            T._reg_read(self.root)
+            self.assertEqual(T.mark_finished(self.root, "w1", 0), 0)
+            T.reap_channels(self.root)
+            T.register_member(self.root, "w2")
+            with self.assertRaises(T.ChannelRegistryUnreadable):
+                T.open_lead_channel(self.root, "lead-b", [])
+        self.assertEqual([c.args[0] for c in rec.call_args_list], ["atlas_todo.registry_unreadable"])
+        self.assertIn("is unreadable", str(rec.call_args.args[1]))
+        self.assertEqual(list(path.parent.glob("channels.json.corrupt-*")), [])
+
     def test_missing_registry_still_admits_unregistered_channels(self):
         self.assertTrue(T.may_post(self.root, "proj@main", "anyone"))
 

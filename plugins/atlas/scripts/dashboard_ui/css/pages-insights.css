@@ -138,19 +138,9 @@
 .pg-list { display: flex; flex-direction: column; gap: var(--s-2); }
 .pg-list li { overflow-wrap: anywhere; }
 
-/* remeasure verdicts + per-judgment score charts */
+/* remeasure verdicts */
 .pg-verdicts { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-bottom: var(--s-3); }
 .pg-verdict { display: inline-flex; align-items: center; gap: var(--s-2); }
-.pg-scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: var(--gap); }
-.pg-score {
-  display: flex; flex-direction: column; gap: var(--s-1); min-width: 0;
-  padding: var(--s-3); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--r-2);
-}
-.pg-score-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
-.pg-score-name { font-weight: 600; overflow-wrap: anywhere; }
-.pg-score .chart { width: 100%; height: auto; }
-/* the card head already names the judgment; a one-series legend repeats it */
-.pg-score .chart-legend { display: none; }
 .pg-finding-title { min-width: 200px; display: flex; flex-direction: column; gap: var(--s-1); }
 .pg-delta { font-size: var(--fs-sm); }
 .pg-rulecell { display: flex; flex-direction: column; gap: 2px; }

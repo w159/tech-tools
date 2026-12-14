@@ -93,6 +93,8 @@ os.environ["ATLAS_SELFFIX"] = "0"
 # Session boot starts a detached `atlas_git.py clean` in the cwd's repo; a test driving boot from this
 # checkout must never clean the real repo's branches and worktrees.
 os.environ["ATLAS_GIT_AUTOCLEAN"] = "off"
+# Same for the detached `atlas_maint.py --project <cwd repo>`: it prunes that repo's .atlas/.run/logs.
+os.environ["ATLAS_MAINT"] = "off"
 os.environ["ATLAS_DASHBOARD_PORT"] = "17969"
 # Git fixtures must not see the developer's global/system git config: a global core.hooksPath runs hooks inside
 # fixture repos, and signing, templates or init.defaultBranch change commit behaviour. An empty global config,

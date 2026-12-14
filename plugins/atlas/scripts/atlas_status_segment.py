@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """One atlas run-state segment for the Claude Code and omp statuslines.
 
-  atlas  implement 2/6 · 3 live · gates ✔ · verified 4m · scoring ok
+  atlas  implement 2/6 · 3 live · gates ✔ · verified 4m
 
-segment(root, now) reads the project's .atlas/.run files plus a read-only
-look at ~/.atlas/atlas.db and returns a dict; render_text() turns it into the
-line. Both harnesses print this module's output (omp shells out to it), so the
+segment(root, now) reads the project's .atlas/.run files and returns a dict;
+render_text() turns it into the line. Both harnesses print this module's output (omp shells out to it), so the
 wording cannot drift. No network. A 60 s cache file under ~/.atlas keeps the
 hot path to a JSON read.
 
@@ -18,7 +17,6 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -26,9 +24,7 @@ import time
 from datetime import datetime
 
 CACHE_S = 60
-STALE_S = 24 * 3600
 LIVE_MAX_S = 6 * 3600  # a member with no ended_at older than this is a crashed worker
-GOOD_KINDS = "kind NOT IN ('error','metric')"  # deterministic metrics keep landing during an outage
 
 R, DIM, GREEN, RED, YELLOW, CYAN = (
     "\x1b[0m",
@@ -105,37 +101,6 @@ def _iso_epoch(s):
         return datetime.fromisoformat(str(s)).timestamp()
     except Exception:
         return None
-
-
-def _scoring(home, now):
-    """(state, detail). error: newest scoring_error is newer than the newest real score."""
-    db = os.path.join(home, ".atlas", "atlas.db")
-    if not os.path.exists(db):
-        return "ok", ""
-    try:
-        c = sqlite3.connect("file:%s?mode=ro" % db, uri=True, timeout=0.05)
-        try:
-            err = c.execute(
-                "SELECT scored_at, label FROM turn_scores WHERE judgment='scoring_error' "
-                "ORDER BY scored_at DESC LIMIT 1"
-            ).fetchone()
-            good = c.execute(
-                "SELECT MAX(scored_at) FROM turn_scores WHERE %s" % GOOD_KINDS
-            ).fetchone()[0]
-            ran = c.execute(
-                "SELECT 1 FROM turn_scores WHERE scored_at >= ? LIMIT 1",
-                (now - STALE_S,),
-            ).fetchone()
-        finally:
-            c.close()
-    except Exception:
-        return "ok", ""  # unreadable db is not evidence of an outage
-    if err and (good is None or err[0] > good):
-        m = re.search(r"error (\d+)", err[1] or "")
-        return "error", ("api %s" % m.group(1)) if m else (err[1] or "")[:24]
-    if ran and (good is None or good < now - STALE_S):
-        return "stale", "no score in 24h"
-    return "ok", ""
 
 
 def _gates_path(home, root, session):
@@ -317,7 +282,6 @@ def segment(root, now=None, session=None, home=None):
         for t in [_iso_epoch(f.get("verified_at"))]
         if t
     ]
-    state, detail = _scoring(home, now)
     quality, quality_delta, ok_q = _quality(qpath)
     seg = dict(
         phase=phase,
@@ -326,8 +290,6 @@ def segment(root, now=None, session=None, home=None):
         live=live,
         gates_failing=_gates(home, root, session, now),
         last_verified_age_s=int(now - max(stamps)) if stamps else None,
-        scoring=state,
-        scoring_detail=detail,
         quality=quality,
         quality_delta=quality_delta,
     )
@@ -370,16 +332,6 @@ def render_text(seg, color=True):
         if g == 0
         else c(RED, "gates ✖%d" % g)
     )
-    if seg["scoring"] == "ok":
-        score = c(GREEN, "scoring ok")
-    elif seg["scoring"] == "stale":
-        score = c(YELLOW, "scoring stale")
-    else:
-        score = c(
-            RED,
-            "scoring error"
-            + (" (%s)" % seg["scoring_detail"] if seg["scoring_detail"] else ""),
-        )
     prog = (
         "%s %d/%d" % (seg["phase"], seg["done"], seg["total"])
         if seg["total"]
@@ -400,7 +352,6 @@ def render_text(seg, color=True):
                 "quality %d" % q + (" (%+d)" % d if d is not None else ""),
             )
         )
-    parts.append(score)
     return "atlas  " + (c(DIM, " · ") if color else " · ").join(parts)
 
 

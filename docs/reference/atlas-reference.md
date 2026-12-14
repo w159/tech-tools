@@ -525,7 +525,7 @@ them. The table lists the main entry points, not every module.
 | `atlas_roadmap.py` | `reconcile [--dry-run] [--json]`: moves done ROADMAP items (the Stop gate's (h) letter) into a dated docs/CHANGELOG.md entry; idempotent. |
 | `atlas_doctor.py` | Rollback repair (`--fix`, `--hook`), self-improvement miners (`--mine`, `--list-findings`, `--set-status`, `--baseline`, `--remeasure`), `--json`, `--status`. |
 | `atlas_claude_settings.py` | `check` and `ensure [--dry-run]` for the global Claude Code settings Atlas expects (`contracts/claude-global-settings.json`): denied tools and the `disable*` flags. `ensure` merges, backs up first, and keeps every other key. |
-| `atlas_maint.py` | Daily upkeep, spawned detached from SessionStart: DB retention and full run-kind backfill, `.atlas/.run` cleanup, automatic VACUUM past the freelist threshold, and verdict `unmeasurable` for improvements with no verdict and no metric or baseline older than 30 days (`--dry-run`, `--vacuum`, `--force`). |
+| `atlas_maint.py` | Daily upkeep, spawned detached from SessionStart: DB retention and full run-kind backfill, `.atlas/.run` cleanup (`.atlas/.run/logs` capped at 50 MB, oldest first, files from the last 24 hours kept; non-project roots refused), automatic VACUUM past the freelist threshold, and verdict `unmeasurable` for improvements with no verdict and no metric or baseline older than 30 days (`--dry-run`, `--vacuum`, `--force`). |
 | `atlas_memory.py` | File-backed memory store. |
 | `atlas_todo.py` | The board and per-worker notes: `list`, `set`, `add`, `scaffold`, `claim`, `complete`, `status`, `remove`, `carry`, `counts`, `note`, `notes`. |
 | `atlas_finding.py` | Appends verdict rows to `.atlas/.run/findings.json` (the verifier's write path). |

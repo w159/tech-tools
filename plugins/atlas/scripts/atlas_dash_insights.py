@@ -49,8 +49,9 @@ except Exception:  # pragma: no cover
     atlas_db = None
 try:
     import atlas_doctor  # type: ignore
+    import doctor_measure  # type: ignore
 except Exception:  # pragma: no cover
-    atlas_doctor = None
+    atlas_doctor = doctor_measure = None
 try:
     import atlas_finding  # type: ignore
 except Exception:  # pragma: no cover
@@ -1415,14 +1416,14 @@ def _dispatch_card(h):
             since,
             win,
         )
-        disp_ev = [
-            f"{t or '(untyped)'} x{n}"
-            for t, n in db.rows(
-                "SELECT agent_type, COUNT(*) FROM dispatches WHERE ts>=? "
-                "GROUP BY 1 ORDER BY 2 DESC LIMIT 4",
-                (since,),
-            )
-        ]
+        # older rows carry `atlas:<role>`; count them with the bare spelling
+        roles = collections.Counter()
+        for t, n in db.rows(
+            "SELECT agent_type, COUNT(*) FROM dispatches WHERE ts>=? GROUP BY 1",
+            (since,),
+        ):
+            roles[atlas_db.canonical_agent_type(t) if atlas_db else t] += n
+        disp_ev = [f"{t or '(untyped)'} x{n}" for t, n in roles.most_common(4)]
     return (
         _sub(
             "dispatch",
@@ -2881,10 +2882,6 @@ def _ledger_sort_key(e: dict) -> tuple:
     return (real, epoch)
 
 
-# Judgments whose stored value is better when it goes UP. literal_ask_delivered
-# stores the probability the ask was delivered (the doctor's "hit" is low); every
-# other judgment is a failure rate/count where lower is better.
-_HIGHER_IS_BETTER_JUDGMENTS = {"literal_ask_delivered", "header_present"}
 # Mirrors atlas_doctor.HIGHER_IS_BETTER_METRICS (kept literal: doctor import is optional).
 _HIGHER_IS_BETTER_METRICS = {"verifier_coverage"}
 
@@ -3132,47 +3129,6 @@ def _asset_verdict_summary(db: _Db, root: str | None) -> dict:
     }
 
 
-def _score_series(db: _Db, now: float, days: int = 14) -> tuple[list, list]:
-    """Daily average per judgment, each with its own 0-1 normalisation and a
-    good direction so unlike scales (reply_chars vs rates) never share an axis."""
-    if not db.has("turn_scores"):
-        return [], []
-    bucket = 86400
-    rows = db.rows(
-        "SELECT CAST(ts/? AS INTEGER)*?, judgment, AVG(value), COUNT(*) "
-        "FROM turn_scores WHERE ts>=? AND value IS NOT NULL GROUP BY 1, 2 ORDER BY 1",
-        (bucket, bucket, now - days * 86400),
-    )
-    day_list = sorted({r[0] for r in rows})
-    labels = [_iso(d) for d in day_list]
-    idx = {(r[0], r[1]): (r[2], r[3]) for r in rows}
-    series = []
-    for j in sorted({r[1] for r in rows}):
-        vals = [idx[(d, j)][0] if (d, j) in idx else None for d in day_list]
-        pts = [v for v in vals if v is not None]
-        lo, hi = min(pts), max(pts)
-        span = hi - lo
-        higher = j in _HIGHER_IS_BETTER_JUDGMENTS
-        series.append(
-            {
-                "name": j,
-                "values": vals,
-                "norm": [
-                    None if v is None else (0.5 if span == 0 else (v - lo) / span)
-                    for v in vals
-                ],
-                "direction": "up" if higher else "down",
-                "min": lo,
-                "max": hi,
-                "first": pts[0],
-                "latest": pts[-1],
-                "samples": sum(idx[(d, j)][1] for d in day_list if (d, j) in idx),
-                "trend": _direction_trend(pts[0], pts[-1], higher),
-            }
-        )
-    return labels, series
-
-
 def route_improve(ctx):
     db = _open(ctx)
     now = time.time()
@@ -3323,7 +3279,6 @@ def route_improve(ctx):
     status_counts: dict[str, int] = {}
     for f in findings:
         status_counts[f["status"]] = status_counts.get(f["status"], 0) + 1
-    labels, series = _score_series(db, now)
     mined = len(findings)
     remeasured = sum(1 for v in improv.values() if v.get("verdict") != "pending")
     # Propose = doctor work awaiting a fix: undecided (open) plus accepted but
@@ -3376,7 +3331,6 @@ def route_improve(ctx):
         "ledger": ledger_out[-100:],
         "nudges": _nudges(),
         "lessons": _lessons(root, roots),
-        "scores": {"labels": labels, "series": series},
         "by_rule": sorted(by_rule.values(), key=lambda b: (-b["open"], -b["count"])),
         "improvements": {"verdicts": verdict_counts, "items": improvements[:40]},
         "asset_verdicts": _asset_verdict_summary(db, root),
@@ -3477,10 +3431,8 @@ def route_improve_remeasure(ctx):
             "refresh Improve",
         )
     root = str(_q(ctx, "project", "")) or None
-    value = atlas_doctor.measure_finding_metric(conn, finding, root=root)
-    if value is None and atlas_doctor._measure(conn, finding, root)[0] == (
-        atlas_doctor.NOT_REPRODUCED
-    ):
+    state, value = atlas_doctor._measure(conn, finding, root)
+    if state == atlas_doctor.NOT_REPRODUCED:
         # The miner ran clean but no longer reports this key: not an error and
         # never scored as 0.0 (that would read as "improved").
         return 200, {
@@ -3550,29 +3502,29 @@ def route_improve_remeasure(ctx):
             metric=(finding.get("fingerprint") or "").split(":", 1)[0] or None,
             baseline_value=baseline,
         )
-        base_value, metric = (
-            baseline,
-            (finding.get("fingerprint") or "").split(":", 1)[0],
-        )
     else:
-        imp_id, base_value, metric = existing[0], existing[1], existing[2] or ""
-    higher = (metric or "") in _HIGHER_IS_BETTER_METRICS
-    verdict = {
-        "flat": "no_change",
-        "improved": "improved",
-        "regressed": "regressed",
-    }.get(_direction_trend(base_value, value, higher) or "flat", "no_change")
-    atlas_db.set_improvement_remeasure(conn, imp_id, value, verdict, time.time())
+        imp_id = existing[0]
+    imp = atlas_db._rows(
+        conn.execute("SELECT * FROM improvements WHERE id=?", (imp_id,))
+    )[0]
+    done = doctor_measure.remeasure_one(conn, imp, finding, root)
+    if done:
+        imp = done
+        value, verdict = done["remeasured_value"], done["verdict"]
+    else:
+        verdict = "pending"
     return 200, {
         "ok": True,
         "state": {
             "id": fid,
             "current": value,
-            "baseline": base_value,
+            "baseline": imp.get("baseline_value"),
             "verdict": verdict,
             "resolved": value == 0.0,
         },
-        "next": "a value of 0 means the miner no longer reproduces this finding",
+        "next": "a value of 0 means the miner no longer reproduces this finding"
+        if done
+        else "not due yet: the after-window or run count has not elapsed",
     }
 
 

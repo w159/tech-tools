@@ -896,6 +896,32 @@ class VerifyReal(GitBase):
         self.assertTrue(out.startswith(f"#{fid} will retry (0/2): verify failed: `python3 -m unittest no_such_module_zz`"))
         self.assertEqual(self.row(fid)["fix_state"], "none")
 
+    def test_target_repo_venv_python_runs_the_check(self):
+        py = Path(self.repo, ".venv", "bin", "python")
+        py.parent.mkdir(parents=True)
+        py.write_text("#!/bin/sh\n")
+        py.chmod(0o755)
+        fid, wt, br = self.fid_with_branch("python3 -m pytest -q")
+        import atlas_doctor
+        with mock.patch.object(sf, "_run_sandboxed", return_value=(True, "ok", "iso")) as run, \
+                mock.patch.object(atlas_doctor, "measure_finding_metric", return_value=None):
+            self.verify(fid)
+        self.assertEqual(run.call_args.args[2], [str(py), "-m", "pytest", "-q"])
+
+    def test_check_that_cannot_start_is_not_a_verdict(self):
+        # -S hides site-packages, so the runner module is missing whatever the host has installed
+        fid, wt, br = self.fid_with_branch()
+        argv = [sys.executable, "-S", "-m", "pytest"]
+        with mock.patch.object(sf, "_resolve_verify", return_value=(argv, "note")), \
+                mock.patch.object(sf, "_with_venv_python", lambda top, a: a, create=True):
+            out = self.verify(fid)
+        self.assertEqual(out, f"#{fid} held for review: verify check could not run")
+        r = self.row(fid)
+        self.assertEqual(r["fix_state"], sf.REVIEW_STATE)
+        self.assertIn("check could not run (no verdict on the fix)", r["fix_log"])
+        self.assertIn("No module named pytest", r["fix_log"])
+        self.assertNotIn("verify failed", r["fix_log"])
+
     def test_missing_worktree(self):
         fid, wt, br = self.fid_with_branch()
         sf._cleanup(self.repo, wt, br, drop_branch=False)
@@ -1200,10 +1226,10 @@ class DiscardRetry(GitBase):
     def test_retry_only_from_terminal_states(self):
         self.assertEqual(sf.retry(self.conn, 999)["error"], "bad_state")
         fid = self.finding(1)
-        for st in ("none", "running", "ready", "merged", "queued", "verifying", sf.REVIEW_STATE):
+        for st in ("none", "running", "ready", "merged", "queued", "verifying"):
             self.set_state(fid, st)
             r = sf.retry(self.conn, fid)
-            self.assertEqual(r, {"ok": False, "error": "bad_state", "reason": "only failed/regressed/skipped retry"}, st)
+            self.assertEqual(r, {"ok": False, "error": "bad_state", "reason": "only failed/regressed/skipped/review retry"}, st)
 
     def test_retry_resets_and_reopens(self):
         fid, wt, br = self.ready_finding()
@@ -1220,6 +1246,80 @@ class DiscardRetry(GitBase):
         self.set_state(fid, "regressed")
         sf.retry(self.conn, fid)
         self.assertEqual(self.row(fid)["status"], "accepted")
+
+
+class VerifyOutcomes(GitBase):
+    def running(self, commit=True, content="x = 2\n", cmd="python3 -m unittest -h"):
+        fid = self.finding(1, evidence_json=json.dumps({"test_command": cmd}))
+        wt, br = self.make_branch(fid, content=content, commit=commit)
+        self.set_state(fid, "running", fix_worktree=wt, fix_branch=br, fix_attempts=1)
+        return fid, wt, br
+
+    def check(self, fid):
+        import atlas_doctor
+        with mock.patch.object(sf, "_netns_prefix", lambda: None), \
+                mock.patch.object(atlas_doctor, "measure_finding_metric", return_value=None):
+            return sf._check_running(self.conn, self.row(fid), self.repo)
+
+    def test_rejected_auto_commit_goes_to_review_with_redacted_first_line(self):
+        fid, wt, br = self.running(commit=False)
+        hooks = Path(self.tmp, "hooks")
+        hooks.mkdir()
+        hook = hooks / "pre-commit"
+        hook.write_text("#!/bin/sh\necho 'hook says no password=hunter2hunter2' >&2\necho second >&2\nexit 1\n")
+        hook.chmod(0o755)
+        git(self.repo, "config", "core.hooksPath", str(hooks))
+        self.assertEqual(self.check(fid), f"#{fid} held for review: auto-commit failed")
+        r = self.row(fid)
+        self.assertEqual(r["fix_state"], sf.REVIEW_STATE)
+        self.assertIn("auto-commit of the worker's changes failed: hook says no", r["fix_log"])
+        self.assertNotIn("hunter2", r["fix_log"])
+        self.assertNotIn("second", r["fix_log"])
+
+    def test_no_commits_with_clean_worktree_says_worker_did_nothing(self):
+        fid, wt, br = self.running(commit=False, content="x = 1\n")
+        self.check(fid)
+        self.assertIn("worker made no commits; worktree was clean (worker did nothing)", self.row(fid)["fix_log"])
+
+    def test_retry_from_review_reverifies_the_same_branch(self):
+        fid, wt, br = self.running()
+        self.set_state(fid, sf.REVIEW_STATE, "check could not run")
+        head = git(self.repo, "rev-parse", br)
+        with mock.patch.object(sf, "_worker_launch") as launch:
+            self.assertEqual(sf.retry(self.conn, fid), {"ok": True})
+            self.assertEqual(self.check(fid), f"#{fid} ready (1 commit(s))")
+        launch.assert_not_called()
+        self.assertEqual(git(self.repo, "rev-parse", br), head)
+
+    def test_failed_reverify_keeps_the_branch(self):
+        fid, wt, br = self.running(cmd="python3 -m unittest no_such_module_zz")
+        self.set_state(fid, sf.REVIEW_STATE)
+        sf.retry(self.conn, fid)
+        self.check(fid)
+        self.assertEqual(self.row(fid)["fix_state"], "failed")
+        self.assertEqual(sf._branch_state(self.repo, br), "live")
+
+    def test_retry_from_review_refuses_a_missing_branch(self):
+        fid = self.finding(1)
+        self.set_state(fid, sf.REVIEW_STATE, fix_worktree="/nonexistent", fix_branch="atlas/none")
+        self.assertEqual(sf.retry(self.conn, fid)["error"], "branch_gone")
+
+    def test_verify_imports_the_worktree_not_an_editable_install_of_the_main_checkout(self):
+        pkg = Path(self.repo, "src", "pkg_under_test")
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("VALUE = 1\n")
+        Path(self.repo, ".gitignore").write_text(".venv/\n__pycache__/\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "pkg")
+        venv = Path(self.repo, ".venv")
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)
+        next(venv.glob("lib/python*/site-packages")).joinpath("editable.pth").write_text(f"{self.repo}/src\n")
+        wt, br = self.make_branch(1, "src/pkg_under_test/__init__.py", "VALUE = 2\n")
+        argv = [str(venv / "bin" / "python"), "-c",
+                "import pkg_under_test as p; print(p.__file__); assert p.VALUE == 2"]
+        with mock.patch.object(sf, "_netns_prefix", lambda: None):
+            ok, out, _ = sf._run_sandboxed(self.repo, br, argv)
+        self.assertTrue(ok, out)
 
 
 class SnapshotAndDryRun(GitBase):

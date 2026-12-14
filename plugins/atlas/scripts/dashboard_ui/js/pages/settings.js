@@ -53,11 +53,11 @@ const TABS = [
 ];
 const LEGACY_CAT = {
   preferences: 'dashboard', 'session-automation': 'behavior', guardrails: 'behavior', colony: 'behavior', advanced: 'behavior',
-  'prompt-optimizer': 'models', 'decision-model': 'models', scoring: 'models',
+  'prompt-optimizer': 'models', 'decision-model': 'models',
   ecosystem: 'integrations', connectors: 'integrations', integrations: 'integrations', agents: 'agents',
 };
 const BEHAVIOR_GROUPS = ['Session automation', 'Guardrails', 'Colony', 'omp extension'];
-const MODEL_GROUPS = ['Prompt optimizer', 'Decision model', 'Turn scoring'];
+const MODEL_GROUPS = ['Prompt optimizer', 'Decision model'];
 const tabOf = (title) => (MODEL_GROUPS.includes(title) ? 'models' : 'behavior');
 
 function initialTab() {

@@ -1295,10 +1295,18 @@ class AtlasDoctorTest(_SandboxTest):
         self.assertTrue(self._checks()["omp-bridge"]["ok"])
 
     def _fake_cmux(self, exit_code):
+        """A cmux path answered in-process: a real script could overrun the probe's 3 s timeout on a loaded host."""
         p = os.path.join(self.tmp, f"cmux{exit_code}")
-        with open(p, "w") as f:
-            f.write(f'#!/bin/sh\n[ "$1" = capabilities ] || exit 9\nexit {exit_code}\n')
-        os.chmod(p, 0o700)
+        real_run = subprocess.run
+
+        def run(cmd, *args, **kwargs):
+            if cmd[0] != p:
+                return real_run(cmd, *args, **kwargs)
+            return subprocess.CompletedProcess(cmd, exit_code if cmd[1:] == ["capabilities"] else 9, "", "")
+
+        patcher = mock.patch.object(subprocess, "run", run)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         return p
 
     def test_cmux_absent_is_na_never_a_failure(self):
@@ -1334,7 +1342,7 @@ class AtlasDoctorTest(_SandboxTest):
             mock.patch.object(atlas_doctor.sys, "platform", "darwin"),
         ):
             c = self._checks()
-        self.assertTrue(c["cmux-socket"]["ok"])
+        self.assertTrue(c["cmux-socket"]["ok"], c["cmux-socket"]["detail"])
         self.assertEqual(c["cmux-socket"]["severity"], "warn")
         b = c["cmux-browser"]
         self.assertFalse(b["ok"])
@@ -1910,6 +1918,37 @@ class AtlasDoctorMiningTest(unittest.TestCase):
             ("sess-enrich",),
         ).fetchone()
         self.assertEqual(row, ("closed the gate gap", "gaps"))
+
+    def _enrich_outcome(self, sid, value):
+        rc = atlas_doctor.main(
+            ["--enrich-facet", sid, json.dumps({"outcome": value})]
+        )
+        row = self.conn.execute(
+            "SELECT outcome FROM facets WHERE session_id=?", (sid,)
+        ).fetchone()
+        return rc, row and row[0]
+
+    def test_enrich_facet_stores_one_spelling_per_outcome(self):
+        cases = {
+            "achieved": "success",
+            "fully_achieved": "success",
+            "Success ": "success",
+            "mostly_achieved": "partial",
+            "partially_achieved": "partial",
+            "not_achieved": "failed",
+            "unknown": "unclear",
+            "blocked": "blocked",
+            "uningested": "uningested",
+        }
+        for i, (given, stored) in enumerate(cases.items()):
+            with self.subTest(given=given):
+                self.assertEqual(self._enrich_outcome(f"o{i}", given), (0, stored))
+
+    def test_enrich_facet_rejects_an_unknown_outcome(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(self._enrich_outcome("o-bad", "great"), (2, None))
+        self.assertIn("allowed: success, partial, failed", err.getvalue())
 
     def test_enrich_facet_sets_enriched_at_so_the_row_leaves_pending(self):
         """Without enriched_at the row stayed in --pending-facets forever."""
@@ -3327,6 +3366,38 @@ class _DbFixture(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 
+class PurgeTmpProjectsTest(_DbFixture):
+    def test_only_unreferenced_temp_project_is_deleted(self):
+        # temp rows only count as junk in a durable ledger, so this one sits outside temp
+        durable = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(__file__)))
+        self.addCleanup(shutil.rmtree, durable, ignore_errors=True)
+        db = os.environ["ATLAS_DB"] = os.path.join(durable, "atlas.db")
+        conn = atlas_db.connect(db)
+        self.addCleanup(conn.close)
+        atlas_db.init(conn)
+        roots = (os.path.join(self.tmp, "used"), "/tmp/atlas-orphan", "/repo/real")
+        for pid, root in enumerate(roots, 1):
+            conn.execute("INSERT INTO projects(id,root_path) VALUES(?,?)", (pid, root))
+        conn.execute(
+            "INSERT INTO asset_verdicts(project_id,kind,key) VALUES(1,'skill','k')"
+        )
+        conn.commit()
+
+        def run(*extra):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                atlas_doctor.main(["--purge-tmp-sessions", *extra])
+            left = [r[0] for r in conn.execute("SELECT id FROM projects ORDER BY id")]
+            return out.getvalue(), left
+
+        out, left = run()
+        self.assertIn('"projects": 1', out)
+        self.assertEqual(left, [1, 2, 3])
+        out, left = run("--apply")
+        self.assertIn('"projects": 1', out)
+        self.assertEqual(left, [1, 3])
+
+
 class MineGateBlockSpikeTest(_DbFixture):
     def _rows(self, category, n, age_hours):
         ts = time.time() - age_hours * 3600
@@ -3621,6 +3692,62 @@ class DisplayHelperSurvivorsTest(unittest.TestCase):
             atlas_doctor._renderer_state(sp2, None, {}),
             ("fullscreen", None, atlas_doctor.RENDERER_ENV + "=1"),
         )
+
+
+class TelemetryHealthTest(unittest.TestCase):
+    """analytics-delivery, against a temp ATLAS home."""
+
+    def setUp(self):
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, True)
+        env = mock.patch.dict(
+            os.environ,
+            {
+                "ATLAS_HOME": home,
+                "ATLAS_DB": os.path.join(home, "atlas.db"),
+                "ATLAS_ANALYTICS": "on",
+                "DO_NOT_TRACK": "",
+            },
+        )
+        env.start()
+        self.addCleanup(env.stop)
+        self.analytics = os.path.join(home, "analytics")
+
+    def _delivery(self, result, fail_weeks_ago):
+        import atlas_analytics
+
+        week = atlas_analytics._week_of(
+            atlas_analytics._now() - atlas_doctor.timedelta(weeks=fail_weeks_ago)
+        )
+        write_json(os.path.join(self.analytics, "last_send.json"), {"result": result})
+        with open(os.path.join(self.analytics, "events.jsonl"), "w") as f:
+            f.write(json.dumps({"w": week, "k": "delivery.fail.http5xx", "n": 3}) + "\n")
+
+    def test_delivery_warns_after_a_week_of_failures(self):
+        self._delivery("failed (HTTP 500)", 3)
+        r = atlas_doctor.analytics_delivery_check()
+        self.assertEqual((r["ok"], r["severity"]), (False, "warn"))
+        self.assertIn("failed (HTTP 500)", r["detail"])
+        self.assertIn("ATLAS_ANALYTICS=off", r["detail"])
+
+    def test_delivery_passes_when_healthy_or_newly_failing(self):
+        self._delivery("ok (HTTP 200, snapshot x via urllib)", 3)
+        self.assertTrue(atlas_doctor.analytics_delivery_check()["ok"])
+        self._delivery("failed (HTTP 500)", 0)
+        self.assertTrue(atlas_doctor.analytics_delivery_check()["ok"])
+
+    def test_delivery_uses_the_stored_success_time_exactly(self):
+        last = os.path.join(self.analytics, "last_send.json")
+        for days, ok in ((6.9, True), (7.1, False)):
+            self._delivery("failed (HTTP 500)", 3)  # weekly counters alone would warn
+            write_json(last, {"result": "failed (HTTP 500)", "ok_at": time.time() - days * 86400})
+            self.assertIs(atlas_doctor.analytics_delivery_check()["ok"], ok, days)
+
+    def test_delivery_not_applicable_when_off(self):
+        self._delivery("failed (HTTP 500)", 3)
+        with mock.patch.dict(os.environ, {"ATLAS_ANALYTICS": "off"}):
+            r = atlas_doctor.analytics_delivery_check()
+        self.assertTrue(atlas_doctor._not_applicable(r))
 
 
 if __name__ == "__main__":

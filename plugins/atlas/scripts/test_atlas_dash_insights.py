@@ -976,39 +976,6 @@ class TestImproveNormalisation(InsightsBase):
         self.assertEqual(n["source"], "stamp")
         self.assertEqual(n["last"], ins._iso(NOW - 3600))
 
-    def test_score_series_are_normalised_with_a_good_direction(self):
-        c = self.conn
-        for i, (j, vals) in enumerate(
-            {
-                "reply_chars": (3000.0, 9000.0),
-                "literal_ask_delivered": (0.3, 0.7),
-                "scope_drift": (0.6, 0.2),
-            }.items()
-        ):
-            for d, v in enumerate(vals):
-                c.execute(
-                    "INSERT INTO turn_scores(session_id,message_uuid,ts,judgment,kind,value) "
-                    "VALUES(?,?,?,?,?,?)",
-                    (
-                        "sess-a",
-                        f"u{i}{d}",
-                        NOW - (len(vals) - d) * 86400,
-                        j,
-                        "metric",
-                        v,
-                    ),
-                )
-        c.commit()
-        _, body = self.get(ins.route_improve)
-        series = {s["name"]: s for s in body["scores"]["series"]}
-        for s in series.values():
-            self.assertTrue(all(v is None or 0.0 <= v <= 1.0 for v in s["norm"]), s)
-        self.assertEqual(series["literal_ask_delivered"]["direction"], "up")
-        self.assertEqual(series["literal_ask_delivered"]["trend"], "improved")
-        self.assertEqual(series["reply_chars"]["direction"], "down")
-        self.assertEqual(series["reply_chars"]["trend"], "regressed")  # grew
-        self.assertEqual(series["scope_drift"]["trend"], "improved")  # fell
-
     def test_improvement_verdicts_and_asset_verdicts_are_reported(self):
         c = self.conn
         fid = c.execute("SELECT id FROM findings").fetchone()[0]
@@ -1048,9 +1015,9 @@ class TestImproveNormalisation(InsightsBase):
 
     def test_remeasure_writes_an_improvements_row_and_fills_baseline(self):
         fid = self.conn.execute("SELECT id FROM findings").fetchone()[0]
-        orig = ins.atlas_doctor.measure_finding_metric
-        ins.atlas_doctor.measure_finding_metric = lambda *a, **k: 0.1
-        self.addCleanup(setattr, ins.atlas_doctor, "measure_finding_metric", orig)
+        orig = ins.atlas_doctor._measure
+        ins.atlas_doctor._measure = lambda *a, **k: ("measured", 0.1)
+        self.addCleanup(setattr, ins.atlas_doctor, "_measure", orig)
         st, body = ins.route_improve_remeasure(
             Ctx(self.conn, body={"id": f"doctor:{fid}"})
         )
@@ -1063,13 +1030,21 @@ class TestImproveNormalisation(InsightsBase):
         ).fetchall()
         self.assertEqual(row, [(0.4, 0.1, "improved")])
         # a second remeasure updates that row instead of piling up new ones
-        ins.atlas_doctor.measure_finding_metric = lambda *a, **k: 0.9
+        ins.atlas_doctor._measure = lambda *a, **k: ("measured", 0.9)
         ins.route_improve_remeasure(Ctx(self.conn, body={"id": f"doctor:{fid}"}))
         row = self.conn.execute(
             "SELECT remeasured_value, verdict FROM improvements WHERE finding_id=?",
             (fid,),
         ).fetchall()
         self.assertEqual(row, [(0.9, "regressed")])
+        # same path as the CLI: the after-window and the reason are stored
+        start, end, reason = self.conn.execute(
+            "SELECT remeasure_window_start, remeasure_window_end, verdict_reason "
+            "FROM improvements WHERE finding_id=?",
+            (fid,),
+        ).fetchone()
+        self.assertGreater(end, start)
+        self.assertIn("lower is better", reason)
         _, page = self.get(ins.route_improve)
         (doctor,) = [f for f in page["findings"] if f["source"] == "doctor"]
         self.assertEqual((doctor["baseline"], doctor["current"]), (0.4, 0.9))
@@ -1091,9 +1066,9 @@ class TestImproveNormalisation(InsightsBase):
             metric="recurring_friction",
             baseline_value=4.0,
         )
-        orig = ins.atlas_doctor.measure_finding_metric
-        ins.atlas_doctor.measure_finding_metric = lambda *a, **k: 56.8
-        self.addCleanup(setattr, ins.atlas_doctor, "measure_finding_metric", orig)
+        orig = ins.atlas_doctor._measure
+        ins.atlas_doctor._measure = lambda *a, **k: ("measured", 56.8)
+        self.addCleanup(setattr, ins.atlas_doctor, "_measure", orig)
         st, body = ins.route_improve_remeasure(
             Ctx(self.conn, body={"id": f"doctor:{fid}"})
         )
@@ -1108,6 +1083,17 @@ class TestImproveNormalisation(InsightsBase):
         self.assertEqual(rows[0][2], "superseded")  # pending: retired, not judged
         self.assertEqual((rows[1][1], rows[1][2]), (56.8, None))
         self.assertIn("unit=per100_sessions", rows[1][3])
+        # the fresh baseline is not judged before its after-window elapses
+        st, body = ins.route_improve_remeasure(
+            Ctx(self.conn, body={"id": f"doctor:{fid}"})
+        )
+        self.assertEqual(body["state"]["verdict"], "pending")
+        self.conn.execute(
+            "UPDATE improvements SET baseline_window_start=baseline_window_start-9e6, "
+            "baseline_window_end=baseline_window_end-9e6, measurable_at=0, ts=0 "
+            "WHERE id=?",
+            (rows[1][0],),
+        )
         # a second remeasure now compares like with like
         st, body = ins.route_improve_remeasure(
             Ctx(self.conn, body={"id": f"doctor:{fid}"})
@@ -1371,6 +1357,17 @@ class TestHealthHonesty(InsightsBase):
         self.assertIn("open findings", subs["doctor"]["detail"])
         self.assertEqual(subs["dispatch"]["status"], "warn")
         self.assertIn("unclassified of 2 dispatches", subs["dispatch"]["detail"])
+
+    def test_dispatch_evidence_counts_both_spellings_of_a_role_once(self):
+        rid = self.conn.execute("SELECT id FROM runs WHERE session_id='sess-a'").fetchone()[0]
+        for role in ("atlas:zz-role", "zz-role", "atlas:zz-role"):
+            self.conn.execute(
+                "INSERT INTO dispatches(run_id,ts,agent_type) VALUES(?,?,?)",
+                (rid, NOW - 5, role),
+            )
+        self.conn.commit()
+        subs = {s["id"]: s for s in self.get(ins.route_health)[1]["subsystems"]}
+        self.assertIn("zz-role x3", subs["dispatch"]["evidence"])
 
     def test_history_is_ten_aligned_buckets_that_add_up(self):
         (self.home / "hookstate" / "s1.json").write_text(

@@ -293,16 +293,15 @@ Purpose: the self-improvement loop: observe, mine, propose, apply, re-measure; f
 ```
 ┌ Improve                                                         [Refresh] ──────────────────────────────┐
 │ Loop   ① Observe 1,204 ──▶ ② Mine 38 ──▶ ③ Propose 6 ──▶ ④ Apply 4 ──▶ ⑤ Re-measure 3                    │
-│ ┌ Findings ────────────────────────────────────┐ ┌ Score over time ────────┐ ┌ Self-fix ──────────────┐ │
-│ │ ✕ high  gate-bypass-pattern   x14  open       │ │ line chart per rule     │ │ ● enabled, every 30m   │ │
-│ │ ▲ med   hook-slow-start       x3   proposed   │ │ [Show data]             │ │ max concurrent 2       │ │
+│ ┌ Findings ────────────────────────────────────┐ ┌ Lessons / nudges ───────┐ ┌ Self-fix ──────────────┐ │
+│ │ ✕ high  gate-bypass-pattern   x14  open       │ │                         │ │ ● enabled, every 30m   │ │
+│ │ ▲ med   hook-slow-start       x3   proposed   │ │                         │ │ max concurrent 2       │ │
 │ │ (row: [Re-measure] [Dismiss] [Open evidence]) │ └─────────────────────────┘ │ [Run now]              │ │
-│ └───────────────────────────────────────────────┘ ┌ Lessons / nudges ───────┐ └────────────────────────┘ │
-│                                                   └─────────────────────────┘                            │
+│ └───────────────────────────────────────────────┘                             └────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The loop stages are a real sequence, so numbered markers are correct here (and only here). Data: `GET /api/v2/improve` (`loop.stages` each `{id,label,count,status}` with ids observe, mine, propose, apply, remeasure; `findings`, `ledger`, `nudges`, `lessons`, `scores {labels,series}`, `by_rule`, `improvements {verdicts,items}`, `asset_verdicts`, `enforcement`, `selffix`). Actions: `POST /api/v2/improve/finding` (set status), `POST /api/v2/improve/remeasure`, `POST /api/v2/improve/selffix` (run now / enable). Finding row opens the inspector with evidence, ledger history and verdict. SSE `improve`. States: empty "No findings yet" / "Findings appear after Atlas mines a few sessions." ; error State.
+The loop stages are a real sequence, so numbered markers are correct here (and only here). Data: `GET /api/v2/improve` (`loop.stages` each `{id,label,count,status}` with ids observe, mine, propose, apply, remeasure; `findings`, `ledger`, `nudges`, `lessons`, `by_rule`, `improvements {verdicts,items}`, `asset_verdicts`, `enforcement`, `selffix`). Actions: `POST /api/v2/improve/finding` (set status), `POST /api/v2/improve/remeasure`, `POST /api/v2/improve/selffix` (run now / enable). Finding row opens the inspector with evidence, ledger history and verdict. SSE `improve`. States: empty "No findings yet" / "Findings appear after Atlas mines a few sessions." ; error State.
 
 ---
 
@@ -344,7 +343,7 @@ States: each section independent; a failing section shows its own State without 
 
 ## 11a. Settings (13.0.0 contract, supersedes the section list and layout in section 11)
 
-One category at a time. Left: sticky category nav (Preferences, Session automation, Guardrails, Prompt optimizer, Decision model, Storage, Colony, Scoring, Integrations, Ecosystem, Connectors, Agents, Advanced); right: the setting cards of the selected category only. A filter box above the nav searches every category and shows a count per category. Main height at 1280 wide was 1090 px in the W3 runtime run (`.atlas/.run/cc-w3-runtime.md`); one column under 900 px.
+One category at a time. Left: sticky category nav (Preferences, Session automation, Guardrails, Prompt optimizer, Decision model, Storage, Colony, Integrations, Ecosystem, Connectors, Agents, Advanced); right: the setting cards of the selected category only. A filter box above the nav searches every category and shows a count per category. Main height at 1280 wide was 1090 px in the W3 runtime run (`.atlas/.run/cc-w3-runtime.md`); one column under 900 px.
 
 Row contract: title, one-line description, `effect` line, `applies` badge (`applies now`, `next session`, `restart dashboard`), the control chosen by `kind`, `live: x - saved: y` when they differ, and after a save `✓ verified` with the layers that read back or `✗ not saved: <reason>`. Controls by `kind`: `toggle` switch, `select` dropdown from `options`, `number` stepper with `range` (an out-of-range value is rejected with `not saved: N is outside min..max`, never clamped), `model` picker, `url` text with Test, `command` text with confirm, `text` only when the server gives no options.
 

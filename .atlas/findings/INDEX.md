@@ -64,6 +64,20 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-14 | TEL-1214-9 | verified | Improvement ledger stores windows and a reason for every verdict; 0 rows without a reason | [2026-12-14_tel-1214-9.md](2026-12-14_tel-1214-9.md) |
+| 2026-12-14 | TEL-1214-8 | verified | Hook faults: SubagentStop member lookup, string tool_input, unreadable registry | [2026-12-14_tel-1214-8.md](2026-12-14_tel-1214-8.md) |
+| 2026-12-14 | TEL-1214-7 | verified | Self-fix: failed auto-commit to review, retry from review, sandbox first on PYTHONPATH | [2026-12-14_tel-1214-7.md](2026-12-14_tel-1214-7.md) |
+| 2026-12-14 | TEL-1214-6 | verified | Held verifier dispatch rows carry the seat model | [2026-12-14_tel-1214-6.md](2026-12-14_tel-1214-6.md) |
+| 2026-12-14 | TEL-1214-5 | verified | Facet outcome normalized at write; dispatch card merges old atlas:role rows | [2026-12-14_tel-1214-5.md](2026-12-14_tel-1214-5.md) |
+| 2026-12-14 | TEL-1214-4 | verified | Gone tmux targets logged once and not re-polled; mux log rotates | [2026-12-14_tel-1214-4.md](2026-12-14_tel-1214-4.md) |
+| 2026-12-14 | TEL-1214-3 | verified | Self-fix verify runs with the target repo venv; a check that cannot start goes to review | [2026-12-14_tel-1214-3.md](2026-12-14_tel-1214-3.md) |
+| 2026-12-14 | TEL-1214-2 | verified | Readers of the removed turn scorer retired (status line, doctor, dashboard, .env.template) | [2026-12-14_tel-1214-2.md](2026-12-14_tel-1214-2.md) |
+| 2026-12-14 | TEL-1214-14 | verified | Test isolation sets ATLAS_MAINT=off; cmux doctor test deterministic | [2026-12-14_tel-1214-14.md](2026-12-14_tel-1214-14.md) |
+| 2026-12-14 | TEL-1214-13 | verified | assumption_admission detector precision 28.6 to 92.3 percent on the labelled set | [2026-12-14_tel-1214-13.md](2026-12-14_tel-1214-13.md) |
+| 2026-12-14 | TEL-1214-12 | verified | Analytics: one sent record per week, ok_at stored, health write probe; HTTP 500 cause is deployed storage | [2026-12-14_tel-1214-12.md](2026-12-14_tel-1214-12.md) |
+| 2026-12-14 | TEL-1214-11 | verified | Dashboard settings no longer lists Turn scoring | [2026-12-14_tel-1214-11.md](2026-12-14_tel-1214-11.md) |
+| 2026-12-14 | TEL-1214-10 | verified | Maintenance caps run logs at 50 MB, refuses non-project roots; purge removes orphan temp projects | [2026-12-14_tel-1214-10.md](2026-12-14_tel-1214-10.md) |
+| 2026-12-14 | TEL-1214-1 | verified | Doctor warns when usage analytics delivery keeps failing | [2026-12-14_tel-1214-1.md](2026-12-14_tel-1214-1.md) |
 | 2026-12-10 | verifier-coverage-verified-findings | verified | Verifier coverage counts a verified finding as one verification for its run | [2026-12-10_verifier-coverage-verified-findings.md](2026-12-10_verifier-coverage-verified-findings.md) |
 | 2026-12-10 | route-all-roles | verified | With tmux, every atlas role dispatch routes to one spawn-team --role seat | [2026-12-10_route-all-roles.md](2026-12-10_route-all-roles.md) |
 | 2026-12-10 | namefit-panel | verified | Side panel team view keeps the tail of long agent names (fitName, nameColW) | [2026-12-10_namefit-panel.md](2026-12-10_namefit-panel.md) |

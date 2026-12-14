@@ -299,7 +299,7 @@ Source: `docs/audits/2026-10-26_atlas-state-examination.md`.
 
 - [planned] Band parity below 120 columns and the START lane text ("working" vs "starting") are not covered by the golden rows.
 - [planned] `format_after_edit` reformatted whole files on a one-line Edit (the P4 worker saw a 1500-line diff and had to re-apply its edits by script): format only the edited range, or skip files whose formatting differs from the repo's.
-- [planned] Local scoring hits a 2048-token context limit: trim the input.
+- [dropped 2026-12-14] Local scoring hits a 2048-token context limit: trim the input. Obsolete: the turn scorer was removed in 17.50.0.
 - [planned] Global projects table cleanup: 346 non-canonical rows.
 - [planned] 34 global memory entries stay in `~/.atlas/memory/MEMORY.md` because their tag names a non-project folder (hooks, frontend, local) or matches several old project copies; review by hand or drop.
 - [planned] Parity-round verifier holes deferred: (2) long workers fall out of the 10 s burst window, (5) tripwire tests inherit `ATLAS_*` in worker panes, (6) a member without a section gets only the shared text.

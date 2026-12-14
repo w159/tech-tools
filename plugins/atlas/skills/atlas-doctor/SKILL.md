@@ -72,7 +72,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_doctor.py" --enrich-facet <session_
 
 `--enrich-facet` stamps `enriched_at` itself when the JSON omits it - that stamp
 is what retires the row from `--pending-facets`, so do not add it by hand (a
-caller-supplied `enriched_at` is still honored). Batch in groups of ~10-20
+caller-supplied `enriched_at` is still honored). `outcome` is one of `success`, `partial`,
+`failed`, `blocked`, `unclear` or `uningested`; known synonyms are mapped and any other value
+exits 2. Batch in groups of ~10-20
 sessions per pass so the doctor stays cheap on a heavy backlog; run this loop
 until `--pending-facets` returns empty.
 
@@ -215,7 +217,8 @@ configuration, not plugin damage), run in every mode, and are repaired by
 Check ids (concern and `--fix` behavior per id in `references/display-checks.md`; read it
 when one of them is WARN): `display-todo-tools`, `display-mod`, `display-todo-mirror`,
 `display-statusline`, `display-harness`, `display-omp-todo`, `display-hud`,
-`display-renderer`. Install-level WARN/FAIL ids `source-checkout-stale` (read-only, never auto-fixed) and `operating-contract` are covered in the same reference.
+`display-renderer`. Install-level WARN/FAIL ids `source-checkout-stale` (read-only, never auto-fixed) and `operating-contract` are covered in the same reference. `analytics-delivery` (WARN only, no `--fix`) reports
+usage analytics that is on and has not delivered for 7 days or more.
 
 ## Report
 

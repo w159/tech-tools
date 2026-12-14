@@ -1,13 +1,13 @@
 // Atlas Command Center — Self-improvement page: observe → mine → propose → apply →
 // remeasure strip, findings table with status actions + remeasure, by-rule
-// rollup across projects, ledger, nudges, lessons and score trends.
+// rollup across projects, ledger, nudges and lessons.
 // No innerHTML; all data via h() text children.
 import { h, replace } from '../dom.js';
 import { normStatus, fmtWhen, whenNode, projName, notify as notifyIn } from '../page-util.js';
 import { keepView } from '../keep-view.js';
 import { activeLabel, focusByLabel } from '../focus.js';
 import {
-  Badge, Card, Table, EmptyState, StatusDot, Timeline, LineChart, Drawer, openDrawer,
+  Badge, Card, Table, EmptyState, StatusDot, Timeline, Drawer, openDrawer,
 } from '../components.js';
 
 const notify = (msg, kind) => notifyIn(S, msg, kind);
@@ -412,35 +412,6 @@ function lessonsCard() {
   });
 }
 
-// One small chart per judgment: unlike scales (reply_chars in the thousands,
-// banned_punct counts, 0-1 rates) must never share a y-axis. Null days are
-// dropped, not plotted as zero.
-function scoreChart(sc, s) {
-  const keep = s.values.map((v, i) => [sc.labels[i], v]).filter(([, v]) => v !== null && v !== undefined);
-  const goodUp = s.direction === 'up';
-  return h('div', { class: 'pg-score', 'aria-label': `${s.name}: ${goodUp ? 'higher' : 'lower'} is better` },
-    h('div', { class: 'pg-score-head' },
-      h('span', { class: 'pg-mono pg-score-name' }, s.name),
-      h('span', { class: 'pg-group-meta', title: goodUp ? 'Higher is better' : 'Lower is better' }, goodUp ? '▲ higher is better' : '▼ lower is better'),
-      trendBadge(s.trend)),
-    keep.length >= 2
-      ? LineChart({ labels: keep.map((k) => k[0]), series: [{ name: s.name, values: keep.map((k) => k[1]) }], height: 110 })
-      : h('p', { class: 'pg-hint' }, 'Needs two days of data.'),
-    h('p', { class: 'pg-group-meta' }, `${cell(s.first)} → ${cell(s.latest)} · range ${cell(s.min)}–${cell(s.max)} · n=${s.samples}`));
-}
-
-function scoresCard() {
-  const sc = S.data.scores || {};
-  const has = Array.isArray(sc.labels) && sc.labels.length && Array.isArray(sc.series) && sc.series.length;
-  return Card({
-    title: 'Score trends (14d)',
-    actions: [h('span', { class: 'pg-group-meta' }, 'One chart per judgment, own scale')],
-    children: [has
-      ? h('div', { class: 'pg-scores' }, ...sc.series.map((s) => scoreChart(sc, s)))
-      : h('p', { class: 'pg-hint' }, 'Scores appear after at least two doctor runs.')],
-  });
-}
-
 function enforcementCard() {
   const enf = S.data.enforcement || {};
   const rules = enf.top_rules || [];
@@ -584,7 +555,6 @@ function body() {
   return h('div', { class: 'pg-stack' },
     stageStrip(), selffixCard(), findingsCard(),
     byRuleCard(), improvementsCard(),
-    scoresCard(),
     h('div', { class: 'pg-two' }, assetVerdictsCard(), enforcementCard()),
     ledgerCard(),
     h('div', { class: 'pg-two' }, nudgesCard(), lessonsCard()));

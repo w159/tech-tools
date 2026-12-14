@@ -869,10 +869,11 @@ def maybe_send_in_background() -> bool:
         import time
 
         with _locked():  # check-and-stamp is atomic: concurrent session starts start one send between them
-            last = _read_json(adir() / "last_send.json").get("at")
+            cur = _read_json(adir() / "last_send.json")
+            last = cur.get("at")
             if isinstance(last, (int, float)) and time.time() - last < SEND_RETRY_S:
                 return False
-            _write_json(adir() / "last_send.json", {"at": time.time()})
+            _write_json(adir() / "last_send.json", {**cur, "at": time.time()})
         import subprocess
 
         subprocess.Popen(
@@ -1010,7 +1011,7 @@ def cmd_explain(args) -> int:
     _p("  - `prove` checks the real payload against the anonymity rules on your machine and exits 1 on any failure.")
     _p(f"\nWHERE IT GOES\n  {endpoint() or 'no endpoint configured: nothing leaves this machine'}")
     _p("  Published weekly totals: telemetry/reports/ in https://github.com/w159/tech-tools")
-    _p(f"\nWHERE IT LIVES\n  {adir()}/  (events.jsonl = pending counts, sent.jsonl = every payload exactly as sent)")
+    _p(f"\nWHERE IT LIVES\n  {adir()}/  (events.jsonl = pending counts, sent.jsonl = the latest payload sent for each week, exactly as sent)")
     _p("\nTURN OFF (any one)")
     _p(f"  DO_NOT_TRACK=1  |  ATLAS_ANALYTICS=off (env or ~/.atlas/settings.json env)  |  python3 {s} disable")
     _p("\nSEE / DELETE")
@@ -1201,6 +1202,19 @@ def _log_sent(body: str) -> None:
     d = adir()
     d.mkdir(parents=True, exist_ok=True)
     p = d / "sent.jsonl"
+    # One record per week nonce, like the server: a retry replaces its line, so failures cannot grow the file.
+    try:
+        nonce = json.loads(body).get("nonce")
+        if nonce:
+            with _locked():
+                lines = p.read_text(encoding="utf-8").splitlines()
+                keep = [ln for ln in lines if f'"nonce":"{nonce}"' not in ln]
+                if len(keep) != len(lines):
+                    tmp = p.with_name(p.name + ".tmp")
+                    tmp.write_text("".join(ln + "\n" for ln in keep), encoding="utf-8")
+                    os.replace(tmp, p)
+    except Exception:
+        pass
     with open(p, "a", encoding="utf-8") as f:
         f.write(body + "\n")
     try:
@@ -1211,13 +1225,15 @@ def _log_sent(body: str) -> None:
         pass
 
 
-def _note_result(result: str) -> None:
+def _note_result(result: str, ok: bool = False) -> None:
     import time
 
     try:
         with _locked():
             cur = _read_json(adir() / "last_send.json")
             cur.update({"result": result, "done_at": time.time()})
+            if ok:
+                cur["ok_at"] = cur["done_at"]
             _write_json(adir() / "last_send.json", cur)
     except Exception:
         pass
@@ -1256,7 +1272,7 @@ def _send_week(ep: str, week: str, quiet: bool, test: bool = False) -> int:
         if not quiet:
             _p(f"send failed (HTTP {status}); pending counts kept.")
         return 1
-    _note_result(f"ok (HTTP {status}, {'snapshot' if partial else 'final'} {week} via {transport})")
+    _note_result(f"ok (HTTP {status}, {'snapshot' if partial else 'final'} {week} via {transport})", ok=True)
     if partial:
         # The server replaces this week's snapshot each time; the counts stay here until the week ends.
         if not quiet:

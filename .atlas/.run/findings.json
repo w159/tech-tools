@@ -18339,5 +18339,271 @@
     "verified_at": "2026-12-10T16:23:50+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-1",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Doctor warns when usage analytics delivery keeps failing",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 283 s on 2026-12-14 (atlas-py 137s, lab-py 51s, bun-omp-mod 51s)",
+      ".atlas/.run/board/reports/implementer-5b05-1797255718906274000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T14:15:34+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-2",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Readers of the removed turn scorer retired (status line, doctor, dashboard, .env.template)",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 283 s on 2026-12-14 (atlas-py 137s, lab-py 51s, bun-omp-mod 51s)",
+      ".atlas/.run/board/reports/implementer-6273-1797256203663083000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T14:15:34+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-3",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Self-fix verify runs with the target repo venv; a check that cannot start goes to review",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 283 s on 2026-12-14 (atlas-py 137s, lab-py 51s, bun-omp-mod 51s)",
+      ".atlas/.run/board/reports/implementer-bd8d-1797255702899356000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T14:15:34+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-4",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Gone tmux targets logged once and not re-polled; mux log rotates",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 283 s on 2026-12-14 (atlas-py 137s, lab-py 51s, bun-omp-mod 51s)",
+      ".atlas/.run/board/reports/implementer-0cb9-1797255990997116000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T14:15:34+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-5",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Facet outcome normalized at write; dispatch card merges old atlas:role rows",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 283 s on 2026-12-14 (atlas-py 137s, lab-py 51s, bun-omp-mod 51s)",
+      ".atlas/.run/board/reports/implementer-b2a9-1797256589528348000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T14:15:34+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-6",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Held verifier dispatch rows carry the seat model",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-fd92-1797261916757307000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:10+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-7",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Self-fix: failed auto-commit to review, retry from review, sandbox first on PYTHONPATH",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-3f5b-1797261963483743000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-8",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Hook faults: SubagentStop member lookup, string tool_input, unreadable registry",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-01a4-1797261977167954000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-9",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Improvement ledger stores windows and a reason for every verdict; 0 rows without a reason",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-4417-1797262424842653000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-10",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Maintenance caps run logs at 50 MB, refuses non-project roots; purge removes orphan temp projects",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-4edb-1797262106479062000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-11",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Dashboard settings no longer lists Turn scoring",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-feb6-1797262064591403000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-12",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Analytics: one sent record per week, ok_at stored, health write probe; HTTP 500 cause is deployed storage",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-a5e1-1797262115059648000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-13",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "assumption_admission detector precision 28.6 to 92.3 percent on the labelled set",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-8fd8-1797262360605984000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "TEL-1214-14",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Test isolation sets ATLAS_MAINT=off; cmux doctor test deterministic",
+    "evidence": [
+      "scripts/gate.sh full exit 0 in 275 s on 2026-12-14 10:45 (atlas-py 134s, lab-py 50s); fallow audit verdict pass, all introduced counts 0",
+      ".atlas/.run/board/reports/implementer-a4f2-1797262474166992000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-14T15:45:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]
