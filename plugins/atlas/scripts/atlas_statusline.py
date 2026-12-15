@@ -420,32 +420,6 @@ def hud_starved(cwd, now=None):
 # ---------- render ----------
 
 
-def fullscreen_active(cwd, home, env=None):
-    """True when Claude Code runs the fullscreen renderer (settings "tui" or CLAUDE_CODE_NO_FLICKER;
-    mirrors doctor_display_checks._renderer_state). There the status line shares half the screen
-    with the TODO tree and prompt, so a tall grid is cut after its first rows."""
-    env = os.environ if env is None else env
-    if env.get("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN") or str(env.get("CLAUDE_CODE_NO_FLICKER", "")).strip() == "0":
-        return False
-    if str(env.get("CLAUDE_CODE_NO_FLICKER", "")).strip() == "1":
-        return True
-    paths = [os.path.join(home, ".claude", "settings.json")]
-    try:
-        root = _hud_root(cwd)
-        paths += [os.path.join(root, ".claude", n) for n in ("settings.json", "settings.local.json")]
-    except Exception:
-        pass
-    val = None
-    for fp in paths:  # low to high precedence
-        try:
-            with open(fp, encoding="utf-8") as f:
-                v = json.load(f).get("tui")
-            val = v if isinstance(v, str) else val
-        except Exception:
-            pass
-    return val == "fullscreen"
-
-
 def num_of(v, d=0):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else d
 
@@ -735,17 +709,6 @@ def render(data, width, home):
     full = rows + ([clip(fl, row_cols)] if fl else [])
     if hud_starved(str(cwd)):
         out = [clip("%s%s \u00b7 ctx %d%%%s" % (first, DIM, ctx_pct, R), row_cols)]
-    elif fullscreen_active(cwd, home):
-        # two colored rows: the usual first row, then atlas phase, gates and counts folded into one
-        out = [clip(first, row_cols)]
-        try:
-            import atlas_status_segment
-
-            seg = atlas_status_segment.line_for(str(cwd), data.get("session_id"), home, True)
-        except Exception:
-            seg = ""
-        if seg:
-            out.append(clip(seg, row_cols))
     else:
         out = full
     # rate_limits arrive only for a plan login: anything else is billed per token
