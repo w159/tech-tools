@@ -95,6 +95,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_TASKS_MIRROR` | off | on, off | Tell workers to mirror the board item they claim into the session task list. Read at scripts/atlas_mux.py:973. The board stays the source of truth. |
 | `ATLAS_TERM_IDLE_S` | 900 | number | The dashboard closes a terminal session after this long with no client. Read each loop at scripts/atlas_dash_term.py:532. |
 | `ATLAS_WAIT_KILL` | unset | 1 | Makes mux wait kill workers on timeout, same as --kill-on-timeout (scripts/atlas_mux.py:3253). |
+| `ATLAS_TASK_MAX_CHARS` | 8000 | characters, 0 disables | Longest member task `spawn-team` accepts; a longer one is refused with the split instruction (scripts/atlas_mux.py:2369). |
 | `ATLAS_WORKER_BUDGET_MIN` | 30 | minutes, 0 disables | Wall-clock budget per worker before warn, grace and salvage (scripts/atlas_mux.py:2269). |
 | `ATLAS_WORKER_FORWARD_ENV` | unset | comma list of env names | Extra environment variables forwarded to workers (scripts/atlas_mux.py:138). |
 | `ATLAS_WORKER_GRACE_S` | 120 | seconds | Grace period after the budget warning before the worker is killed (scripts/atlas_mux.py:1725). |

@@ -149,7 +149,11 @@ class BindingTableTest(unittest.TestCase):
                     former = [
                         s for s in _old_selection(event, tool) if s not in STANDALONE
                     ]
-                    self.assertEqual(ed.select(event, tool, harness="claude"), former)
+                    got = ed.select(event, tool, harness="claude")
+                    if str(tool).startswith("mcp__lean-ctx__"):
+                        # lean-ctx work tools also select the tripwire (test below), outside the former table
+                        got = [s for s in got if s != "dispatch_tripwire"]
+                    self.assertEqual(got, former)
 
     def test_lean_ctx_edit_and_shell_tools_select_the_tripwire(self):
         for event in ("PreToolUse", "PostToolUse"):
@@ -158,13 +162,17 @@ class BindingTableTest(unittest.TestCase):
                 "mcp__lean-ctx__ctx_shell",
                 "mcp__lean-ctx__shell",
                 "mcp__plugin_lean-ctx_lean-ctx__ctx_patch",
+                # counted as inline ops (dispatch_tripwire_core._MCP_COUNTED)
+                "mcp__lean-ctx__ctx_read",
+                "mcp__lean-ctx__ctx_search",
+                "mcp__lean-ctx__ctx_compose",
+                "mcp__plugin_context-mode_context-mode__ctx_execute",
+                "mcp__plugin_context-mode_context-mode__ctx_batch_execute",
+                "mcp__plugin_context-mode_context-mode__ctx_execute_file",
             ):
                 with self.subTest(event=event, tool=tool):
                     self.assertIn("dispatch_tripwire", ed.select(event, tool, harness="claude"))
-            for tool in (
-                "mcp__lean-ctx__ctx_read",
-                "mcp__plugin_context-mode_context-mode__ctx_execute",
-            ):
+            for tool in ("mcp__lean-ctx__ctx_tree", "mcp__other__thing"):
                 with self.subTest(event=event, tool=tool):
                     self.assertNotIn("dispatch_tripwire", ed.select(event, tool, harness="claude"))
 

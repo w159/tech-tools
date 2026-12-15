@@ -142,6 +142,15 @@ ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 WORKER_MCP_ALLOW = (
     "mcp__lean-ctx__*",
     "mcp__plugin_context-mode_context-mode__*",
+    # read-only recall and JS/TS analysis the brief routes to; no write tools (save_memory, fix_apply) on purpose
+    "mcp__plugin_claude-mem_mcp-search__search",
+    "mcp__plugin_claude-mem_mcp-search__timeline",
+    "mcp__plugin_claude-mem_mcp-search__get_observations",
+    "mcp__fallow__analyze",
+    "mcp__fallow__audit",
+    "mcp__fallow__check_changed",
+    "mcp__fallow__find_dupes",
+    "mcp__fallow__get_blast_radius",
 )
 # Scoped per-profile allow rules for claude workers (scope-matrix tools_profile: read | edit | exec). Rule syntax is
 # https://code.claude.com/docs/en/permissions : `Bash(prefix *)` matches the prefix and the bare command, and a compound
@@ -248,25 +257,55 @@ def _brief_spawn_team(out: dict) -> str:
         )
     rows = out["members"]
     started = sum(1 for r in rows if r.get("ok"))
-    lines = [
-        f"team {out['team_id']} {'ok' if out['ok'] else 'FAILED'}: {started}/{len(rows)} spawned on {out['transport']}, "
-        f"session {out['session']}, channel {out['channel']}, max_parallel {out['max_parallel']}"
-        + (f", isolation {out['isolation']} ({out.get('isolation_reason')})" if out.get("isolation") else "")
-    ]
+    # only what the lead acts on: team id, member names, failures, the wait command (--json has the rest)
+    lines = [f"team {out['team_id']} {'ok' if out['ok'] else 'FAILED'}: {started}/{len(rows)} spawned"]
     for r in rows:
         if not r.get("ok"):
             lines.append(f"  {r.get('name', '?')} FAILED: {r.get('error') or 'spawn failed'}")
-            continue
-        branch = (r.get("worktree") or {}).get("branch")
-        lines.append(f"  {r['name']} {r['agent']} {r.get('model') or 'default'}" + (f" worktree {branch}" if branch else ""))
+    names = [r["name"] for r in rows if r.get("ok")]
+    if names:
+        lines.append("  members: " + ", ".join(names))
     for n in out.get("held_members") or []:
         lines.append(f"  {n} starts after the others exit (launched by wait)")
     if out.get("transport_note"):
         lines.append(f"note: {out['transport_note']}")
-    if not out.get("wave_logged"):
-        lines.append("note: wave not logged to the run")
     lines.append(f"next: atlas_mux.py wait --team {out['team_id']}")
     return "\n".join(lines)
+
+
+_REPORT_DIGEST_CHARS = 300
+_SECTION_RE = re.compile(r"^\W*(STEPS|FILES_CHANGED|EVIDENCE|DELIVERABLE|NEXT|STATUS)\b", re.I)
+
+
+def _report_digest(path: str) -> list:
+    """The STATUS line plus at most 3 EVIDENCE lines of a seat report, 300 chars in all, so the lead need
+    not open the file for a seat that exited 0."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    status, evidence, in_evidence = "", [], False
+    for raw in text.splitlines():
+        line = raw.strip()
+        hit = _SECTION_RE.match(line)
+        if hit:
+            name = hit.group(1).upper()
+            in_evidence = name == "EVIDENCE"
+            if name == "STATUS" and not status:
+                status = line
+            elif in_evidence:
+                rest = line[hit.end():].lstrip(" :*#-")
+                if rest:
+                    evidence.append(rest)
+        elif in_evidence and line:
+            evidence.append(line)
+    out, left = [], _REPORT_DIGEST_CHARS
+    for line in ([status] if status else []) + evidence[:3]:
+        if left <= 0:
+            break
+        out.append(line[:left])
+        left -= len(out[-1])
+    return out
 
 
 def _brief_wait(out: dict) -> str:
@@ -286,6 +325,7 @@ def _brief_wait(out: dict) -> str:
             state = "dead without report" if m["dead_without_report"] else "waiting" if m.get("waiting") else "running"
         lines.append(f"  {m['name']} {state}" + (f" {m['last_status']}" if m.get("last_status") else ""))
         if m.get("report_file") and os.path.exists(m["report_file"]):
+            lines.extend(f"    {d}" for d in _report_digest(m["report_file"]))
             lines.append(f"  report: {os.path.abspath(m['report_file'])}")
     if out.get("held_not_launched"):
         lines.append(f"not launched yet: {', '.join(out['held_not_launched'])} (held until the others exit); run wait again to continue")
@@ -299,24 +339,16 @@ def _brief_wait(out: dict) -> str:
 
 
 def _brief_reap(out: dict) -> str:
-    session = "session STILL PRESENT" if out["session_left"] else ("session killed" if out["killed"] else "no live session")
-    lines = [
-        f"reaped {out['team_id']} ({'already reaped' if out['already_reaped'] else out['record']}): "
-        f"{len(out['members'])} members, {session}, {out['prompts_removed']} prompts removed, "
-        f"{out['channels_reaped'] or 0} channels reaped"
-    ]
+    # only what the lead acts on: merged branches, conflicts, failures, kept worktrees
+    lines = [f"reaped {out['team_id']}: {len(out['members'])} members" + (", session STILL PRESENT" if out["session_left"] else "")]
     if out.get("worktrees_autocommitted"):
         lines.append(f"uncommitted work auto-committed: {', '.join(out['worktrees_autocommitted'])}")
     if out.get("worktrees_merged"):
         lines.append(f"worktrees merged: {', '.join(out['worktrees_merged'])}")
-    if out.get("worktrees_on_base"):
-        lines.append(f"already on base (no merge commit): {', '.join(out['worktrees_on_base'])}")
     for c in out.get("worktrees_conflicted") or []:
         lines.append(f"MERGE CONFLICT: {c['member']} {c['branch']} kept; conflicting files: {', '.join(c['files'])}")
     for k in out.get("worktrees_skipped") or []:
         lines.append(f"merge skipped: {k['member']} {k['branch']}: {k['reason']}")
-    if out["worktrees_removed"]:
-        lines.append(f"worktrees removed: {', '.join(out['worktrees_removed'])}")
     for k in out["worktrees_kept"]:  # holding work: the lead merges these
         state = ", ".join(
             s for s in (f"{k['ahead']} ahead" if k.get("ahead") else "", "dirty" if k.get("dirty") else "", str(k.get("error") or "")) if s
@@ -2331,13 +2363,24 @@ def team_brief(rec: dict, member: dict, root: str, chan: str, lead: str) -> str:
         "Final message = your report, nothing before it: STATUS: DONE|FAILED|BLOCKED, then STEPS/FILES_CHANGED/EVIDENCE/DELIVERABLE/NEXT. Do not post it with atlas_todo.py.\n"
         f"Note {lead} 1st, peers last (short progress notes only).\n"
         # no tool name: the callable name differs per harness, and a wrong one is worse than none
-        "Read big files in ranges; use lean-ctx, not shell, to read."
+        "Read big files in ranges; use lean-ctx, not shell, to read.\n"
+        "Noisy output (tests, builds, logs): context-mode, print only the answer. Prior work: claude-mem search. "
+        "JS/TS: fallow.\n"
+        "Report at most 1200 chars; more detail goes in a DELIVERABLE file."
         + (
             f"\nBudget: {budget} min for this one slice. Past it, stop and report STATUS: BLOCKED + what remains."
             if (budget := _worker_budget_min())
             else ""
         )
     )
+
+
+def _task_max_chars() -> int:
+    """Longest member task spawn-team accepts (ATLAS_TASK_MAX_CHARS, default 8000); 0 disables."""
+    try:
+        return max(0, int(os.environ.get("ATLAS_TASK_MAX_CHARS", "8000")))
+    except ValueError:
+        return 8000
 
 
 def _worker_budget_min() -> int:
@@ -3043,6 +3086,12 @@ def cmd_spawn_team(args) -> int:
                 f"{', '.join(unsplit)} share one unsplit task with other editing members. Give each its own slice "
                 "in the task file: a `## member: implementer-1` heading, its slice, then `## member: implementer-2` "
                 "and so on (text before the first heading is shared context)"
+            )
+        cap = _task_max_chars()
+        big = [n for n, t in {"task": rec["task"], **rec["member_tasks"]}.items() if cap and len(t) > cap]
+        if big:
+            raise ValueError(
+                f"task text over ATLAS_TASK_MAX_CHARS={cap} ({', '.join(big)}): split it with `## member:` headings or into more teams"
             )
     except ValueError as exc:
         return _emit({"ok": False, "error": str(exc)}, 2)

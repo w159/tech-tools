@@ -480,41 +480,28 @@ class RendererTest(HudTest):
         self.assertTrue(row["ok"])
         self.assertEqual(row["severity"], "warn")
 
-    def test_user_fullscreen_warns_and_fix_sets_default(self):
+    def test_user_fullscreen_passes_and_fix_leaves_tui(self):
         self.write({"model": "opus", "tui": "fullscreen"})
         row = self.rows()["display-renderer"]
-        self.assertFalse(row["ok"])
-        self.assertIn("half", row["detail"])
-        self.assertIn("/tui fullscreen", row["detail"])
-        self.assertIn(self.settings, row["detail"])
-        self.fix()
-        data = self.read()
-        self.assertEqual((data["model"], data["tui"]), ("opus", "default"))
-        row = self.rows()["display-renderer"]
         self.assertTrue(row["ok"])
-        self.assertIn(self.settings, row["detail"])
+        self.assertIn("fullscreen", row["detail"])
+        self.fix()
+        self.assertEqual(self.read()["tui"], "fullscreen")
 
-    def test_local_fullscreen_over_user_default_edits_local_layer(self):
+    def test_local_fullscreen_layer_left_alone(self):
         self.write({"tui": "default"})
         self.put(self.local(), {"tui": "fullscreen", "x": 1})
-        row = self.rows()["display-renderer"]
-        self.assertFalse(row["ok"])
-        self.assertIn("settings.local.json", row["detail"])
+        self.assertTrue(self.rows()["display-renderer"]["ok"])
         self.fix()
         with open(self.local()) as f:
-            self.assertEqual(json.load(f), {"tui": "default", "x": 1})
-        self.assertEqual(self.read()["tui"], "default")
-        self.assertTrue(self.rows()["display-renderer"]["ok"])
+            self.assertEqual(json.load(f), {"tui": "fullscreen", "x": 1})
 
-    def test_env_no_flicker_warns_and_fix_leaves_files(self):
+    def test_env_no_flicker_passes_and_fix_leaves_files(self):
         self.write({"model": "opus"})
         env = {"CLAUDE_CODE_NO_FLICKER": "1"}
-        row = self.rows(env)["display-renderer"]
-        self.assertFalse(row["ok"])
-        self.assertIn("CLAUDE_CODE_NO_FLICKER", row["detail"])
+        self.assertTrue(self.rows(env)["display-renderer"]["ok"])
         self.fix(env)
         self.assertNotIn("tui", self.read())
-        self.assertFalse(self.rows(env)["display-renderer"]["ok"])
 
     def test_no_flicker_zero_overrides_fullscreen_setting(self):
         self.write({"tui": "fullscreen"})

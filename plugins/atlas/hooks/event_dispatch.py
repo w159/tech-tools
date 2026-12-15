@@ -139,7 +139,10 @@ def select(event, tool, harness=None):
     harness = os.environ.get("ATLAS_HARNESS") if harness is None else harness
     # lean-ctx edit/shell calls do Edit/Bash work (dispatch_tripwire_core._MCP_ALIASES). Kept out of
     # BINDINGS, whose matcher strings hooks.json and contracts/hook-bridge.json mirror exactly.
-    mcp_work = matches(r"mcp__.*__(ctx_patch|ctx_shell|shell)", tool)
+    mcp_work = matches(
+        r"mcp__.*__(ctx_patch|ctx_shell|shell|ctx_execute|ctx_batch_execute|ctx_execute_file|ctx_read|ctx_search|ctx_compose)",
+        tool,
+    )
     return [
         name
         for name, matcher, _ in BINDINGS.get(event, ())

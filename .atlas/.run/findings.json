@@ -18626,5 +18626,77 @@
     "verified_at": "2026-12-14T18:59:52+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "mux-lean-reports-2026-12-15",
+    "surface": "atlas_mux",
+    "category": "context",
+    "severity": "medium",
+    "title": "Seat reports capped at 1200 chars, wait prints STATUS and evidence digest, brief routes lean-ctx/context-mode/claude-mem/fallow, spawn-team refuses tasks over ATLAS_TASK_MAX_CHARS",
+    "evidence": [
+      "pytest plugins/atlas/scripts/test_atlas_mux.py: 223 passed; seat showed new tests fail on old code (3 failed); gate.sh push exit 0 (22s)"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-15T09:48:30+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "style-phase-headers-2026-12-15",
+    "surface": "output-style",
+    "category": "display",
+    "severity": "medium",
+    "title": "Lead sends one header-only line at each phase change; reads a report path only on failure or missing detail",
+    "evidence": [
+      "pytest test_skill_agent_conformance.py test_atlas_contract.py: 189 passed, 3 skipped (baseline 188); style file 6973 chars"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-15T09:48:30+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "display-fullscreen-2026-12-15",
+    "surface": "statusline",
+    "category": "display",
+    "severity": "medium",
+    "title": "Status line prints two colored rows under tui fullscreen; doctor passes fullscreen and --fix never writes tui (test level; not run in a live fullscreen session)",
+    "evidence": [
+      "pytest test_atlas_statusline.py test_atlas_doctor_display.py pass on new code and fail on old code (see session output)"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-15T09:48:30+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "lead-inline-limit-2026-12-15",
+    "surface": "dispatch_tripwire",
+    "category": "context",
+    "severity": "medium",
+    "title": "Inline-work counter counts context-mode and lean-ctx shell/read/search tools; 7th op denied with the spawn route",
+    "evidence": [
+      "pytest hooks/test_dispatch_tripwire.py hooks/test_event_dispatch.py: 445 passed; McpInlineOpsTest count and 7th-op tests fail on old code per seat"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-15T09:48:30+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]

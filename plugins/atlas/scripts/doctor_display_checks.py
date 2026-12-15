@@ -535,18 +535,12 @@ def display_checks(settings_path=None, env=None, plugin_root=None, plugin_name="
     else:
         add("display-hud", True, "ATLAS_HUD not off in Claude Code settings" + note)
 
-    # 8. Claude Code fullscreen renderer: everything under the transcript shares half the screen
+    # 8. Claude Code fullscreen renderer: supported. atlas_statusline.py folds its grid into two colored
+    # rows there (fullscreen_active), so the half-screen cap no longer hides the rows.
     mode, layer, why = _renderer_state(path, proj, env)
     if mode == "fullscreen":
-        shared = ("Claude Code's fullscreen renderer gives the TODO tree, Subagents, prompt and status line together "
-                  "at most half the screen, so Atlas's widgets get only the rows left (none on a 24-row terminal); "
-                  "the default renderer draws them above the prompt like omp")
-        if why:
-            add("display-renderer", False, f"{shared}. {why} sets it: unset {RENDERER_ENV} in your shell profile "
-                "(--fix does not edit the environment)")
-        else:
-            add("display-renderer", False, f"{shared}. \"tui\": \"fullscreen\" in {layer}; `atlas_doctor.py --fix` "
-                "sets \"tui\": \"default\" there; undo with `/tui fullscreen`")
+        add("display-renderer", True, "fullscreen renderer; the Atlas status line prints a compact two-row form there "
+            f"({why or 'tui set in ' + str(layer)})")
     else:
         add("display-renderer", True, "default (inline) renderer; " + (
             f"{why} turns fullscreen off" if why else f"\"tui\" is {'set in ' + layer if layer else 'unset'}"))
@@ -640,18 +634,6 @@ def fix_display(settings_path=None, env=None, plugin_root=None, project_dir=None
             notes.append(f"removed env.ATLAS_HUD={val} from {fp}")
         except Exception as e:
             notes.append(f"SKIP {fp}: {e}")
-    mode, layer, why = _renderer_state(path, proj, env)
-    if mode == "fullscreen" and layer and not why:
-        try:
-            ld = ad._load_json(layer)
-            pre_write(layer)
-            ld["tui"] = "default"
-            _atomic_write_json(layer, ld)
-            notes.append(f'set "tui": "default" in {layer}')
-        except Exception as e:
-            notes.append(f"SKIP {layer}: {e}")
-    elif mode == "fullscreen" and why:
-        notes.append(f"{why} forces the fullscreen renderer; unset it in your shell (left untouched)")
     data, err = _read_settings(path)
     if err or data is None:
         return ["display: " + n for n in notes] + [f"SKIP display fixes: {err}; fix the JSON by hand"]

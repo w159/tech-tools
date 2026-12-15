@@ -1301,6 +1301,17 @@ class OrchestrationContract(unittest.TestCase):
         self.assertIn("Steering arrives mid-run", body)
         self.assertIn("Worktrees close before done", body)
 
+    def test_phase_change_header_line_rule_in_style_and_boot(self):
+        """The lead sends one header-only line per phase change; the quiet-lead
+        wording ("no progress replies") hid the phases and must not return."""
+        style = OUTPUT_STYLE.read_text(encoding="utf-8")
+        boot = (HOOKS_DIR / "session_boot_core.py").read_text(encoding="utf-8")
+        for body in (style, boot):
+            self.assertIn("at each phase change", body.lower())
+            self.assertIn("only the header" if body is boot else "only that header", body)
+            self.assertNotIn("no progress replies", body)
+            self.assertNotIn("read each report", body.lower())
+
     def test_todo_contract_degrades_when_todowrite_is_absent(self):
         """A run can be under this contract with no TodoWrite tool. Measured
         2026-08-20 (`--permission-mode auto` -> absent, `default` -> present);
