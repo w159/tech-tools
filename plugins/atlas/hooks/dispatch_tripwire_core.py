@@ -283,6 +283,37 @@ def _deny_threshold():
     return _threshold() + DENY_MARGIN
 
 
+def _read_limit():
+    """Read-only inline calls allowed since the last dispatch (ATLAS_INLINE_READ_LIMIT, default 12; 0 disables)."""
+    try:
+        return int(os.environ.get("ATLAS_INLINE_READ_LIMIT", "12"))
+    except ValueError:
+        return 12
+
+
+def _read_uncounted(tool, tinput):
+    """True for a read-only call that never counts: it touches only docs/ or .atlas/ (which includes worker
+    reports), or is a git, atlas script or test/gate command."""
+    import atlas_scope
+
+    paths = _call_paths(tinput)
+    if paths and all(_is_sanctioned_write_path(p) for p in paths):
+        return True
+    command = tinput.get("command") if tool == "Bash" else None
+    if not isinstance(command, str):
+        return False
+    text = _unwrap_lean_ctx(command)
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    # ponytail: any docs/ or .atlas/ token exempts the command; per-argument path checks if abused
+    return bool(
+        _reads_run_output(command)
+        or _runs_atlas_or_tests(tool, tinput)
+        or atlas_scope.is_verification_command(text)
+        or (lines and all(re.match(_GIT_LINE, ln) for ln in lines))
+        or any(_is_sanctioned_write_path(t) for t in text.split())
+    )
+
+
 def _is_orchestration_path(path, cwd=None):
     """True when `path` is not target code: unknown, a URI, docs/.atlas/.md, scratch, or
     outside the project root. One definition, atlas_scope.is_target_code, shared with the
@@ -763,18 +794,37 @@ def _pre_tool_use(
         )
         return
     # (a) Too many inline ops with no intervening dispatch. Read-only investigation
-    # (Read/Grep/Glob, exploration-only or read-only-git Bash) is neither counted
-    # (see _run) nor blocked here: the threshold polices drift into edits, not looking.
+    # (Read/Grep/Glob, exploration-only or read-only-git Bash) has its own, looser limit
+    # (_read_limit) and never touches the edit count below.
     if (
         (tool == "Mcp" and _mcp_exempt(tinput or {}))
-        or _is_read_only_call(tool, tinput or {})
         or _team_mux_verb(tool, tinput)
-        or _is_integration_call(tool, tinput)
         or _runs_atlas_or_tests(tool, tinput)
     ):
         # A team launch/wait/reap is the dispatch path itself, and atlas bookkeeping
         # (_is_bookkeeping_call: todo/finding/resolve) is what the gates demand: never inline drift.
         return
+    # Before the integration check: a read-only command also passes _is_integration_call.
+    if _is_read_only_call(tool, tinput or {}):
+        limit = _read_limit()
+        if limit > 0 and not _read_uncounted(tool, tinput or {}):
+            try:
+                reads = atlas_db.read_ops_since_last_dispatch(conn, run_id)
+            except Exception as exc:  # fail open, same as the edit count below
+                _record_fault(exc)
+                return
+            # a simple resolved task with no team this run is the lead's own work (same rule as the count below)
+            if reads >= limit and not _simple_task(conn, root, session, run_id):
+                cmd = SPAWN_TEAM_CMD.replace("--class C --effort E", "--role explorer --effort low").replace(
+                    '--paths a,b --task "..."', "--task-file F"
+                )
+                _deny(
+                    f"DENY - {reads} read-only ops since your last dispatch.\n"
+                    f"-> spawn an explorer seat for the lookup: {cmd} (task file under .atlas/.run/briefs/)"
+                )
+        return
+    if _is_integration_call(tool, tinput):
+        return  # the lead's merge/commit/push plumbing
     if (
         tool in EDIT_TOOLS
         and path
@@ -796,6 +846,7 @@ def _pre_tool_use(
     if count is None:
         _record_fault(last_exc)
         return
+    # Not lifted for a simple task: every --role team is one seat, so that exemption would end the limit.
     if count >= _deny_threshold() and not _simple_task(conn, root, session, run_id):
         _deny(
             f"DENY - {count} inline ops since your last dispatch.\n"
@@ -1272,14 +1323,16 @@ def _run(payload):
         if tool == "Mcp" and _mcp_exempt(tinput):
             return  # docs/.atlas reads, atlas scripts, the test run and git: uncounted like their native twins
 
+        # Before the integration check: a read-only command also passes _is_integration_call.
+        if _is_read_only_call(tool, tinput):
+            # Read-only investigation never counts toward the edit threshold; it is logged as READ_OP for its
+            # own limit. is_inline_op=0 would be the dispatch marker and reset the count, 1 would count it.
+            if not _in_subagent(payload) and not _read_uncounted(tool, tinput):
+                atlas_db.log_event(conn, run_id, tool, "main", atlas_db.READ_OP, path)
+            return
+
         if _is_integration_call(tool, tinput):
             return  # the lead's merge/commit/push plumbing: not logged, so no count and no reset
-
-        if _is_read_only_call(tool, tinput):
-            # Read-only investigation is never logged, so it never counts toward the
-            # threshold. Logging it with is_inline_op=0 would be worse: that value is
-            # the dispatch marker, so it would reset the count.
-            return
 
         if _in_subagent(payload):
             return  # subagents share the lead's session_id; their ops are not the lead's inline work

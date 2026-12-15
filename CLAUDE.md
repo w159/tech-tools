@@ -119,7 +119,8 @@ contract) and `references/laws-and-gates.md` (session and Stop gates).
 - **Inline work**: at most one target-code file and a handful of reads for a lookup; anything more
   goes to a worker. The lead's own tools are for briefs, bookkeeping (`atlas_todo.py`,
   `atlas_finding.py`, `atlas_resolve.py`), `docs/` and `.atlas/` edits, the final test run and
-  integration commands. Other inline shell work is denied at the 7th op since the last dispatch.
+  integration commands. Other inline shell work is denied at the 7th op since the last dispatch,
+  and read-only work (reads, searches, read-only shell) at the 13th (`ATLAS_INLINE_READ_LIMIT`).
   The hooks' simple-task exemption (one working seat or effort `low`) does not widen this limit.
 - **Before done** (the Stop gate checks these): reply opens with
   `**ATLAS** | <glyph> <phase> | <state>`; `docs/CHANGELOG.md` records any non-docs change;

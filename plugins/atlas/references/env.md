@@ -57,6 +57,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_GIT_AUTOCLEAN` | on | on, off | Let session start launch a detached local git clean when the last clean is older than the policy auto_clean_hours. It never runs git itself and never cleans remotes. Off disables only that boot-time clean; ATLAS_GIT_GUARD=off is the separate guard switch. Read at hooks/session_boot_core.py:1041. |
 | `ATLAS_GIT_GUARD` | on | off disables | Git guard hook and prune at session start (hooks/git_guard.py:376, hooks/session_boot_core.py:909). |
 | `ATLAS_INLINE_SIMPLE` | on | off gates it | Lets the lead do simple inline work without a dispatch (hooks/dispatch_tripwire_core.py:841). |
+| `ATLAS_INLINE_READ_LIMIT` | 12 | number, 0 disables | How many read-only inline calls (Read, Grep, Glob, read-only shell) the lead may make since its last dispatch before the next is denied with a spawn-an-explorer-seat route. docs/, .atlas/, git, atlas scripts and test runs never count (hooks/dispatch_tripwire_core.py `_read_limit`). |
 | `ATLAS_MANDATES` | on | on, off | Remind the session to recall prior work and nudge once before a git commit. Off silences both. Read at hooks/bash_advisor.py:283. |
 | `ATLAS_MODE` | unset | on, off | Treat the session as solo work: the delegation requirement is relaxed. Only the value solo has an effect. Read at hooks/completion_gate_core.py:324. |
 | `ATLAS_NATIVE_POLICY` | on | off disables | Native-tool routing policy in the tripwire (hooks/dispatch_tripwire_core.py:2905). |

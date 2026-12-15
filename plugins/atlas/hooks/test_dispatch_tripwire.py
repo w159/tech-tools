@@ -3795,7 +3795,8 @@ class ReadOnlyInvestigationTest(unittest.TestCase):
         self.assertEqual(self._count(), 3)
 
     def test_many_reads_never_trip_the_advisory_or_the_deny(self):
-        for i in range(30):
+        # reads never touch the edit count; they have their own limit (InlineReadLimitTest), so stay under it
+        for i in range(11):
             r = self._call("PostToolUse", "Read", {"file_path": f"f{i}.py"})
             self.assertEqual(r.stdout.strip(), "")
             r = self._call("PreToolUse", "Grep", {"pattern": "x"})
@@ -6353,6 +6354,140 @@ class IntegrationCommandsTest(unittest.TestCase):
         self.assertFalse(self._is_deny(self._call("PreToolUse", "Bash", {"command": "git push"})))
         self.assertTrue(self._is_deny(self._call("PreToolUse", "Bash", {"command": "sed -i s/a/b/ f"})))
         self.assertTrue(self._is_deny(self._call("PreToolUse", "Bash", {"command": "git commit -m x && sed -i s/a/b/ f"})))
+
+
+class InlineReadLimitTest(unittest.TestCase):
+    """The lead's read-only work has its own limit (ATLAS_INLINE_READ_LIMIT, 12 since the last dispatch), and
+    the count deny holds for a single-seat run. Each case drives main() with real PreToolUse/PostToolUse
+    payloads against a real DB."""
+
+    @classmethod
+    def setUpClass(cls):
+        hooks_dir = os.path.dirname(__file__)
+        sys.path.insert(0, hooks_dir)
+        sys.path.insert(0, os.path.join(hooks_dir, "..", "scripts"))
+        import atlas_db
+        import dispatch_tripwire_core
+
+        cls.atlas_db = atlas_db
+        cls.dt = dispatch_tripwire_core
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.db_path = os.path.join(self.tmp, "atlas.db")
+        conn = self.atlas_db.connect(self.db_path)
+        self.atlas_db.init(conn)
+        pid = self.atlas_db.register_project(conn, "/repo/x")
+        self.atlas_db.start_run(conn, pid, "sess-1")
+        self.atlas_db.mark_orchestrating(conn, "sess-1")
+        conn.close()
+
+    def _hook(self, event, tool, tinput, env=None):
+        payload = {
+            "hook_event_name": event,
+            "cwd": self.tmp,
+            "session_id": "sess-1",
+            "tool_name": tool,
+            "tool_input": tinput,
+        }
+        e = {
+            "ATLAS_DB": self.db_path,
+            "ATLAS_TRIPWIRE": "on",
+            "ATLAS_TRIPWIRE_HARD": "on",
+            "ATLAS_TRIPWIRE_THRESHOLD": "4",
+            "ATLAS_TEAM_GATE": "off",
+            **(env or {}),
+        }
+        out = io.StringIO()
+        with (
+            patch.dict(os.environ, e),
+            patch("sys.stdin", new=io.StringIO(json.dumps(payload))),
+            contextlib.redirect_stdout(out),
+        ):
+            self.dt.main()
+        return out.getvalue()
+
+    def _denied(self, tool, tinput, env=None):
+        return '"permissionDecision": "deny"' in self._hook("PreToolUse", tool, tinput, env)
+
+    def _post(self, tool, tinput, n=1):
+        for _ in range(n):
+            self._hook("PostToolUse", tool, tinput)
+
+    READ = ("Read", {"file_path": "src/app.py"})
+    WRITE = ("Bash", {"command": "touch a.txt"})
+    SPAWN = (
+        "Bash",
+        {"command": "python3 plugins/atlas/scripts/atlas_mux.py spawn-team --role explorer --effort low --task-file f.md"},
+    )
+
+    def test_the_13th_read_only_op_after_a_dispatch_is_denied(self):
+        for i in range(12):
+            self.assertFalse(self._denied(*self.READ), f"read {i + 1} must be allowed")
+            self._post(*self.READ)
+        denied = self._hook("PreToolUse", *self.READ)
+        self.assertIn('"permissionDecision": "deny"', denied)
+        self.assertIn("explorer", denied)
+
+    def test_native_search_and_read_only_shell_count_toward_the_read_limit(self):
+        calls = (("Grep", {"pattern": "x"}), ("Glob", {"pattern": "*.py"}), ("Bash", {"command": "wc -l src/app.py"}))
+        for i in range(12):
+            self._post(*calls[i % 3])
+        self.assertTrue(self._denied(*self.READ))
+
+    def test_read_limit_env_zero_disables_it(self):
+        self._post(*self.READ, n=12)
+        self.assertTrue(self._denied(*self.READ))
+        self.assertFalse(self._denied(*self.READ, env={"ATLAS_INLINE_READ_LIMIT": "0"}))
+
+    def test_read_limit_env_overrides_the_default_and_bad_values_fall_back(self):
+        self._post(*self.READ, n=3)
+        self.assertTrue(self._denied(*self.READ, env={"ATLAS_INLINE_READ_LIMIT": "3"}))
+        self.assertFalse(self._denied(*self.READ, env={"ATLAS_INLINE_READ_LIMIT": "junk"}))
+        self._post(*self.READ, n=9)
+        self.assertTrue(self._denied(*self.READ, env={"ATLAS_INLINE_READ_LIMIT": "junk"}))
+
+    def test_exempt_calls_never_count_toward_the_read_limit(self):
+        exempt = (
+            ("Read", {"file_path": "docs/CHANGELOG.md"}),
+            ("Grep", {"pattern": "x", "path": ".atlas/.run/findings.json"}),
+            ("Bash", {"command": "git status"}),
+            ("Bash", {"command": "git log --oneline -5"}),
+            ("Bash", {"command": "python3 plugins/atlas/scripts/atlas_todo.py list"}),
+            ("Bash", {"command": "python3 plugins/atlas/scripts/atlas_finding.py list"}),
+            ("Bash", {"command": "pytest -q plugins/atlas/hooks/test_x.py"}),
+            ("Bash", {"command": "cat .atlas/.run/board/report.md"}),
+        )
+        for i in range(40):
+            self._post(*exempt[i % len(exempt)])
+        for i in range(12):
+            self.assertFalse(self._denied(*self.READ), f"exempt calls were counted: read {i + 1} denied")
+            self._post(*self.READ)
+        self.assertTrue(self._denied(*self.READ))
+
+    def test_a_spawn_team_resets_both_counts(self):
+        self._post(*self.READ, n=12)
+        self._post(*self.WRITE, n=6)
+        self.assertTrue(self._denied(*self.READ))
+        self.assertTrue(self._denied(*self.WRITE))
+        self._post(*self.SPAWN)
+        self.assertFalse(self._denied(*self.READ))
+        self.assertFalse(self._denied(*self.WRITE))
+
+    def test_a_launched_seat_ends_the_simple_task_exemption_for_both_limits(self):
+        """A simple resolved scope lets the lead work inline only until a team is launched in the run."""
+        scope = {"task_class": "explore", "effort": "low", "working_seats": 1}
+        with patch("prompt_optimizer_core.resolved_scope", return_value=scope):
+            self._post(*self.READ, n=12)
+            self._post(*self.WRITE, n=6)
+            self.assertFalse(self._denied(*self.READ))  # simple, no team yet: the lead's own work
+            self.assertFalse(self._denied(*self.WRITE))
+            self._post(*self.SPAWN)
+            self._post(*self.READ, n=12)
+            self._post(*self.WRITE, n=6)
+            self.assertTrue(self._denied(*self.READ))
+            self.assertTrue(self._denied(*self.WRITE))
 
 
 if __name__ == "__main__":

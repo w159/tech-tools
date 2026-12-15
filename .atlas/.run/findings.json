@@ -18698,5 +18698,41 @@
     "verified_at": "2026-12-15T09:48:30+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "inline-limit-live-2026-12-15",
+    "surface": "dispatch_tripwire",
+    "category": "context",
+    "severity": "medium",
+    "title": "Inline limit fires live: read-only ops count toward ATLAS_INLINE_READ_LIMIT (12) and the 7-op deny ignores the simple-task exemption (test level; live session check pending a release and reload)",
+    "evidence": [
+      "pytest hooks/test_dispatch_tripwire.py test_event_dispatch.py test_hook_perf.py test_atlas_contract.py: 614 passed, 4 skipped; test_dispatch_tripwire.py on old code: 7 failed"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-15T11:40:03+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "inline-limit-live-2026-12-15",
+    "surface": "dispatch_tripwire",
+    "category": "context",
+    "severity": "medium",
+    "title": "Inline limit: read-only ops count toward ATLAS_INLINE_READ_LIMIT (12); the simple-task exemption is kept and ends once a team is launched (test level; live check pending reload)",
+    "evidence": [
+      "pytest hooks/test_dispatch_tripwire.py test_fix_simple_inline.py test_hook_perf.py: 441 passed, 1 skipped; read-limit tests fail on old code"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-15T11:51:23+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]
