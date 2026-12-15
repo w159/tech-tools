@@ -80,7 +80,10 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_COLONY_TRANSPORT` | tmux | tmux, claude-bg | How colony workers are launched. The default is tmux when installed, else claude-bg. Read at scripts/atlas_mux.py:257. |
 | `ATLAS_GATE_COLONY` | on | on, off | Require a run with two or more workers to have used its colony channel. Off skips that one completion-gate check. Read at hooks/completion_gate_core.py:2012. |
 | `ATLAS_IRC_CHANNEL` | #team | channel name | Default IRC bus channel (scripts/atlas_irc.py:596). |
-| `ATLAS_ISOLATION` | auto | auto, shared, worktree | Per-team isolation mode (scripts/atlas_mux.py:2306). |
+| `ATLAS_ISOLATION` | auto | auto, shared, worktree | Per-team isolation mode; auto and shared keep the team in one checkout with file leases, worktree gives each editor a worktree and branch (scripts/atlas_mux.py resolve_isolation). |
+| `ATLAS_STRAY_SWEEP` | on | off | `off` stops spawn-team and reap from removing idle stray worker worktrees and branches (scripts/atlas_mux.py _sweep_strays). |
+| `ATLAS_TEAM_ID` | unset | team id | Set by atlas_mux run-worker in each team worker; with `ATLAS_WORKER_NAME` it turns on the team file-lease guard (hooks/team_lease_guard.py). |
+| `ATLAS_TMUX_BIN` | unset | path to tmux | tmux to use when it is not on PATH; otherwise the usual install folders are searched (scripts/atlas_env.py find_tmux). |
 | `ATLAS_LEAD_AGENT` | unset | any non-empty | Marks the lead agent for the mux tasks mirror (scripts/atlas_mux.py:1249). |
 | `ATLAS_LEAD_IDLE_TTL` | 7200 | number | A lead channel with no exit code and no activity for this long is treated as a crashed session. Read at scripts/atlas_todo.py:1245; default LEAD_IDLE_TTL_S = 7200. |
 | `ATLAS_LEAD_NAME` | unset | name | Lead's board name; set by the launcher (scripts/atlas_launch.py:133, scripts/atlas_mux.py:1284). |

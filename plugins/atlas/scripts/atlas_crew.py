@@ -1003,7 +1003,7 @@ def _tmux(*args) -> subprocess.CompletedProcess:
 def _use_tmux(flag: bool) -> bool:
     return (
         flag
-        and shutil.which("tmux") is not None
+        and __import__("atlas_env").find_tmux() is not None
         and os.environ.get("ATLAS_CREW_TMUX", "on") != "off"
     )
 

@@ -28,7 +28,8 @@
     "connector_credential_watch.py",
     "delegation_prewarn.py",
     "edit_read_nudge.py",
-    "standards_nudge.py"
+    "standards_nudge.py",
+    "team_lease_guard.py"
   ],
   "bridgedSessionEnd": [
     "completion_gate.py",
@@ -66,6 +67,11 @@
       {
         "script": "standards_nudge.py",
         "matcher": "Edit|Write|MultiEdit|NotebookEdit|mcp__.*ctx_patch",
+        "timeout": 10
+      },
+      {
+        "script": "team_lease_guard.py",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__.*ctx_patch",
         "timeout": 10
       },
       {

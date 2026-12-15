@@ -33,6 +33,7 @@ FORMER = (
     ("PreToolUse", "Bash", "fallow_gate"),
     ("PreToolUse", "Edit|edit|MultiEdit", "edit_read_nudge"),
     ("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit|mcp__.*ctx_patch", "standards_nudge"),
+    ("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__.*ctx_patch", "team_lease_guard"),  # 17.56; same table
     (
         "PreToolUse",
         "Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash|Agent|Task|collaboration\\.spawn_agent",

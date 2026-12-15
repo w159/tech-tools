@@ -26,7 +26,12 @@ def _alive(pid: int) -> bool:
         os.kill(pid, 0)
     except OSError:
         return False
-    return True
+    # a killed orphan stays a zombie where PID 1 does not reap (containers): it is dead, not running
+    try:
+        with open(f"/proc/{pid}/stat") as fh:
+            return fh.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return True
 
 
 class WorkerRun(TmpCase):

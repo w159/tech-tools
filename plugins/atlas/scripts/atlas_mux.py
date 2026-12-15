@@ -69,6 +69,7 @@ import atlas_panefeed
 import atlas_paths
 import atlas_provider
 import atlas_resolve
+import atlas_lease
 import atlas_todo
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
@@ -478,13 +479,19 @@ def _tmux_run(args) -> subprocess.CompletedProcess:
         )
 
 
+def _find_tmux():
+    import atlas_env
+
+    return atlas_env.find_tmux()
+
+
 def transport() -> str:
     """The transport forced via ATLAS_COLONY_TRANSPORT=tmux|claude-bg; unforced, tmux whenever it is
     installed (each colony worker gets its own window under session atlas-<run>), else 'claude-bg'."""
     forced = os.environ.get("ATLAS_COLONY_TRANSPORT", "").strip().lower()
     if forced in ("tmux", "claude-bg"):
         return forced
-    return "tmux" if shutil.which("tmux") else "claude-bg"
+    return "tmux" if _find_tmux() else "claude-bg"
 
 
 CLAUDE_TIMEOUT_S = 30
@@ -1359,7 +1366,7 @@ def _spawn_claude_bg(args, root: str, chan: str, model, level, session: str, pro
         args.permission_mode or "dontAsk",
         _bg_brief(prompt, root, args.name, chan, lead),
     ]
-    env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name)
+    env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name, **_lease_env(root, getattr(args, "run", None)))
     if prov and prov.get("provider") == "ollama":
         env = atlas_provider.apply_env(env, prov)
     # subprocess env= keeps the token out of argv; it is never in FORWARDED_ENV or the brief
@@ -1595,7 +1602,7 @@ def cmd_run_worker(args) -> int:
             getattr(args, "tools_profile", None),
             _claude_plugin_dir(args.harness, root),
         )
-    env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name)
+    env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name, **_lease_env(root, getattr(args, "run", None)))
     channel = (os.environ.get("ATLAS_CHANNEL") or "").strip()
     lead = (os.environ.get("ATLAS_LEAD_NAME") or "").strip()
     if not channel:
@@ -2318,6 +2325,9 @@ def team_brief(rec: dict, member: dict, root: str, chan: str, lead: str) -> str:
         for n, w in (rec.get("worktrees") or {}).items()
         if n != me and member["role"] in atlas_provider.VERIFIER_ROLES
     )
+    table = atlas_lease.load(root, rec["team_id"]) if rec.get("lease_plan") is not None else None
+    if table is not None and member["role"] in _EDIT_ROLES:
+        where += atlas_lease.brief_line(table, me, rec["team_id"]) + "\n"
     return (
         f"{me} ({member['role']}{' seat ' + member['seat'] if member.get('seat') else ''}), peers {', '.join(peers) or '-'}.\n"
         f"{rec.get('member_tasks', {}).get(me) or rec['task']}\nScope: {scope}\n{where}"
@@ -2338,6 +2348,11 @@ def team_brief(rec: dict, member: dict, root: str, chan: str, lead: str) -> str:
             else ""
         )
     )
+
+
+def _lease_env(root: str, run) -> dict:
+    """ATLAS_TEAM_ID for a worker of a team that has a lease table (arms hooks/team_lease_guard.py); else {}."""
+    return {"ATLAS_TEAM_ID": str(run)} if run and atlas_lease.lease_path(root, str(run)).is_file() else {}
 
 
 def _worker_budget_min() -> int:
@@ -2376,8 +2391,10 @@ def resolve_isolation(rec: dict, root: str) -> None:
     """Set rec["isolation"] (shared|worktree) and rec["isolation_reason"] for a team record.
 
     Order: a resolved cell of "worktree" always wins; then ATLAS_ISOLATION=shared|worktree; else (auto, the
-    default) worktree when the root is a git repo and 2+ edit-capable members could write the same files:
-    their declared paths (member["paths"], else the team file_scope) overlap, or one declares none."""
+    default) shared: every member works in the lead's one checkout, and 2+ editors are kept off each other's
+    files by a lease table (scripts/atlas_lease.py, enforced by hooks/team_lease_guard.py). Until 17.56 auto
+    picked a worktree + worker branch per editor whenever declared paths overlapped or were missing, which
+    was nearly every team; ATLAS_ISOLATION=worktree still gives that."""
     cell = rec.get("isolation")
     rec["isolation_cell"] = cell
     env = os.environ.get("ATLAS_ISOLATION", "").strip().lower()
@@ -2394,16 +2411,7 @@ def resolve_isolation(rec: dict, root: str) -> None:
         return done("shared", f"{len(editors)} edit-capable member: nothing to collide")
     if not _is_git_repo(root):
         return done("shared", "root is not a git repo: no worktrees possible")
-    scope = list(rec.get("file_scope") or [])
-    sets = [(m["name"], list(m.get("paths") or scope)) for m in editors]
-    bare = [n for n, ps in sets if not ps]
-    if bare:
-        return done("worktree", f"auto: {bare[0]} has no declared paths")
-    for i, (na, pa) in enumerate(sets):
-        for nb, pb in sets[i + 1 :]:
-            if _paths_overlap(pa, pb):
-                return done("worktree", f"auto: paths of {na} and {nb} overlap")
-    return done("shared", "auto: edit members have disjoint declared paths")
+    return done("shared", f"auto: {len(editors)} editors share one checkout, file leases keep them apart")
 
 
 def worktree_plan(rec: dict, root: str) -> dict:
@@ -2691,6 +2699,84 @@ def _reap_worktrees(root: str, rec: dict) -> tuple:
                 _git(["branch", "-D", branch], root)
         removed.append(member)
     return removed, kept
+
+
+STRAY_MIN_AGE_S = 600  # a younger worktree may belong to a worker atlas_wt.py just started
+
+
+def _sweep_strays(root: str) -> dict:
+    """Remove worker/* branches (and their .atlas/wt worktrees) that no live team owns and that hold nothing
+    unique: what a crashed lead, a killed reap or an older Atlas left behind. A branch with commits no other
+    ref has, or a worktree with uncommitted changes, is kept and listed. ATLAS_STRAY_SWEEP=off disables.
+    Fail-soft: never raises."""
+    out = {"removed": [], "kept": []}
+    if (os.environ.get("ATLAS_STRAY_SWEEP") or "on").strip().lower() in ("off", "0", "false", "no"):
+        return out
+    try:
+        if not _is_git_repo(root):
+            return out
+        _git(["worktree", "prune"], root)
+        live = {p.stem for p in _team_dir(root).glob("*.json")}
+        wts, cur = {}, None
+        for line in _git(["worktree", "list", "--porcelain"], root).stdout.splitlines():
+            if line.startswith("worktree "):
+                cur = line[len("worktree "):]
+            elif line.startswith("branch refs/heads/"):
+                wts[line[len("branch refs/heads/"):]] = cur
+        wt_root = os.path.realpath(os.path.join(root, ".atlas", "wt")) + os.sep
+        refs = _git(["for-each-ref", "--format=%(refname:short)", "refs/heads/worker/"], root).stdout.split()
+        for branch in refs:
+            if any(branch.startswith(f"worker/{t}-") for t in live):
+                continue
+            path = wts.get(branch)
+            if path and not (os.path.realpath(path) + os.sep).startswith(wt_root):
+                continue  # checked out somewhere Atlas did not make: not ours
+            if path and os.path.isdir(path):
+                if time.time() - os.path.getmtime(path) < STRAY_MIN_AGE_S:
+                    continue
+                if _git(["status", "--porcelain"], path).stdout.strip():
+                    out["kept"].append({"branch": branch, "path": path, "why": "uncommitted changes"})
+                    continue
+            ahead = _ahead_of_others(root, branch)
+            if ahead != 0:
+                out["kept"].append({
+                    "branch": branch, "path": path, "why": f"{ahead} commit(s) on no other branch",
+                    "finish": f"python3 {Path(__file__).resolve().parent / 'atlas_wt.py'} merge {branch[len('worker/'):]}",
+                })
+                continue
+            if path and os.path.isdir(path):
+                rm = _git(["worktree", "remove", path], root)
+                if rm.returncode != 0:
+                    out["kept"].append({"branch": branch, "path": path, "why": (rm.stderr or rm.stdout).strip()[-160:]})
+                    continue
+            if _git(["branch", "-D", branch], root).returncode == 0:  # nothing unique on it: proven above
+                out["removed"].append(branch)
+    except Exception as exc:  # noqa: BLE001 - a sweep never fails the spawn or reap it rides on
+        out["error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
+def cmd_lease(args) -> int:
+    """list | claim | give one file lease of a shared-checkout team (scripts/atlas_lease.py)."""
+    root = _root(args)
+    if not NAME_RE.match(args.team or ""):
+        return _emit({"ok": False, "error": f"invalid team id {args.team!r}"}, 2)
+    who = (args.as_name or os.environ.get("ATLAS_WORKER_NAME") or "lead").strip()
+    if args.action == "list":
+        table = atlas_lease.load(root, args.team)
+        if table is None:
+            return _emit({"ok": False, "error": f"team {args.team} has no lease table (not shared, or reaped)"}, 1)
+        return _emit({"ok": True, **table})
+    if not args.path:
+        return _emit({"ok": False, "error": f"lease {args.action} needs --path"}, 2)
+    force = bool(args.force) and not os.environ.get("ATLAS_WORKER_NAME")  # only the lead overrides a live owner
+    if args.action == "claim":
+        res = atlas_lease.claim(root, args.team, who, args.path, force=force)
+    else:
+        if not args.to:
+            return _emit({"ok": False, "error": "lease give needs --to NAME"}, 2)
+        res = atlas_lease.give(root, args.team, who, args.path, args.to, force=force)
+    return _emit(res, 0 if res.get("ok") else 1)
 
 
 def _team_dir(root: str) -> Path:
@@ -3062,6 +3148,8 @@ def cmd_spawn_team(args) -> int:
             m["paths"] = [x.strip() for x in hit.group(1).split(",") if x.strip()]
     resolve_isolation(rec, root)
     rec["worktrees"] = worktree_plan(rec, root)
+    if rec["isolation"] == "shared" and sum(m["role"] in _EDIT_ROLES for m in rec["members"]) > 1:
+        rec["lease_plan"] = atlas_lease.plan(rec["members"])  # seeded from PATHS lines; first edit wins after
     try:
         assign_team_providers(rec, getattr(args, "harness", "claude"))
     except atlas_provider.ProviderRefused as exc:
@@ -3085,10 +3173,11 @@ def cmd_spawn_team(args) -> int:
             },
             1,
         )
+    strays = _sweep_strays(root)  # worktrees and worker branches left by a crashed lead or an older Atlas
     # tmux when installed gives a visible window per worker; ATLAS_COLONY_TRANSPORT still overrides.
     note = None
     if not os.environ.get("ATLAS_COLONY_TRANSPORT", "").strip():
-        if shutil.which("tmux"):
+        if _find_tmux():
             os.environ["ATLAS_COLONY_TRANSPORT"] = "tmux"
         else:
             note = "tmux not on PATH: fell back to claude-bg"
@@ -3120,6 +3209,8 @@ def cmd_spawn_team(args) -> int:
     _apply_snapshot_base(root, rec)
     path.parent.mkdir(parents=True, exist_ok=True)
     _save_team(path, rec)
+    if rec.get("lease_plan") is not None:  # before any member launches: the brief and the guard read it
+        atlas_lease.init_team(root, rec["team_id"], rec["members"])
     members = ", ".join(f"{m['name']} ({m['role']}{':' + m['seat'] if m.get('seat') else ''})" for m in rec["members"])
     first = next(iter(rec.get("member_tasks", {}).values()), rec["task"])
     headline = (first.strip().splitlines() or [""])[0][:120]
@@ -3162,6 +3253,9 @@ def cmd_spawn_team(args) -> int:
             "members": results,
             "held_members": rec.get("held_members") or [],
             "worktrees": rec["worktrees"],
+            "leases": (rec.get("lease_plan") or {}).get("leases"),
+            "lease_contested": (rec.get("lease_plan") or {}).get("contested") or [],
+            "strays_cleaned": strays,
         },
         0 if not failed else 1,
         _brief_for(args, _brief_spawn_team),
@@ -3565,6 +3659,8 @@ def cmd_reap(args) -> int:
     else:
         wt_merged, wt_conflicted, wt_skipped = _merge_back(root, rec)
     wt_removed, wt_kept = _reap_worktrees(root, rec)
+    leases_removed = atlas_lease.remove(root, rec["team_id"])
+    strays = _sweep_strays(root)
     prompts = [_team_dir(root) / f"{rec['team_id']}-{n}.prompt" for n in names]
     removed = 0
     for p in prompts:
@@ -3592,6 +3688,8 @@ def cmd_reap(args) -> int:
             "worktrees_removed": wt_removed,  # clean and nothing unique on the branch: gone
             # holding work: left for the lead to merge (atlas_wt.py merge worker/<team>-<member>)
             "worktrees_kept": wt_kept,
+            "leases_removed": leases_removed,
+            "strays_cleaned": strays,  # worker branches/worktrees of no live team, holding nothing unique
             "archived": str(archived_path) if state != "recovered" else None,
         },
         brief=_brief_for(args, _brief_reap),
@@ -3745,6 +3843,14 @@ def _parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="kill the team's panes when the timeout expires (or set ATLAS_WAIT_KILL=1)",
             )
+    ls = sub.add_parser("lease", help="list, claim or give a file lease of a shared-checkout team")
+    ls.add_argument("action", choices=("list", "claim", "give"))
+    ls.add_argument("--team", required=True)
+    ls.add_argument("--path")
+    ls.add_argument("--to", help="give: the member that takes the file")
+    ls.add_argument("--as", dest="as_name", help="act as this member (default ATLAS_WORKER_NAME, else lead)")
+    ls.add_argument("--force", action="store_true", help="lead only: move a lease a live member holds")
+    ls.add_argument("--root")
     rs = sub.add_parser("reap-stale", help="reap teams whose tmux session is gone")
     rs.add_argument("--root")
     rs.add_argument("--json", action="store_true", help=json_help)
@@ -3770,6 +3876,7 @@ def main(argv=None) -> int:
             "wait": cmd_wait,
             "reap": cmd_reap,
             "reap-stale": cmd_reap_stale,
+            "lease": cmd_lease,
             "status": cmd_status,
             "kill": cmd_kill,
         }[args.cmd](args)

@@ -73,7 +73,14 @@ afterAll(async () => {
 	rmSync(proj, { recursive: true, force: true });
 });
 
-const ctx = () => ({ cwd: proj, agent: { kind: "main" }, sessionManager: { getSessionId: () => "s-ext" } });
+// omp's real context owns the run-span timer (setInterval / clearTimer); the fake hands back an inert one.
+const ctx = () => ({
+	cwd: proj,
+	agent: { kind: "main" },
+	sessionManager: { getSessionId: () => "s-ext" },
+	setInterval: () => 0,
+	clearTimer: () => {},
+});
 
 /** omp's emitBeforeAgentStart: sequential handlers, each seeing the accumulated systemPrompt. */
 async function emitBeforeAgentStart(prompt: string, base: string[]): Promise<{ prompt: string[]; order: number[] }> {

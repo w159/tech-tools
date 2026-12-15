@@ -348,7 +348,9 @@ def _tmux(*args) -> subprocess.CompletedProcess:
 
 
 def use_tmux() -> bool:
-    return shutil.which("tmux") is not None
+    import atlas_env
+
+    return atlas_env.find_tmux() is not None
 
 
 def cmd_start(a) -> int:

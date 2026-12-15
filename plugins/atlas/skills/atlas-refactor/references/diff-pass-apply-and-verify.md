@@ -62,7 +62,7 @@ undoes a settled decision is skipped by definition.
 Group accepted findings by file and dispatch `atlas:implementer` per the subagent-kit
 spec (GOAL / CONTEXT / TOOLS / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP
 CONDITIONS). One dispatch per independent file group; all groups in ONE message when
-independent; `isolation: "worktree"` when groups touch overlapping files. Give each
+independent; overlapping groups share the checkout under file leases (a tmux team does this by default), and `isolation: "worktree"` only when two groups must edit the same lines at the same time. Give each
 implementer the exact findings for its files (location, evidence, fix, autofix class)
  -  findings do the specifying, the implementer does the editing. The implementer runs
 the local gate for its own change; that is NOT the final gate - Step 5's verifier owns

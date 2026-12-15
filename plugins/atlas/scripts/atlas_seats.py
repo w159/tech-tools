@@ -212,7 +212,7 @@ def status() -> dict:
     """Backend status plus `backend`."""
     b = backend()
     base = _NullBackend.status() if b == "none" else _status()
-    if b == "rig" and not shutil.which("tmux"):  # rig seats are tmux sessions: say so before rig up fails
+    if b == "rig" and not __import__("atlas_env").find_tmux():  # rig seats are tmux sessions: say so before rig up fails
         base = {**base, "ok": False, "reason": "tmux is not installed (rig seats run in tmux)"}
     return {**base, "backend": b}
 

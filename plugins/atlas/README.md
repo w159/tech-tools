@@ -13,7 +13,7 @@ session, so your context window holds reports instead of raw output.
 | ---------- | -------------------------------------------------------------------------------------------------------------------- |
 | Version    | see `.claude-plugin/plugin.json` (single source)                                                                    |
 | License    | Apache-2.0                                                                                                           |
-| Ships      | 27 skills, 11 agents, 20 hook programs / 26 bindings, 11 JSON contracts                                              |
+| Ships      | 27 skills, 11 agents, 21 hook programs / 27 bindings, 11 JSON contracts                                              |
 | Harnesses  | Claude Code (native), Codex (skills, hooks, and workers), omp (extension package)                                    |
 | Runtime    | Python 3 standard library for hooks and scripts; TypeScript for the mod and the omp extension; tmux for worker teams |
 | Connectors | None. The 12 vendor MCP connectors moved to the `armada` plugin in 16.0.0                                            |
@@ -105,15 +105,20 @@ it Atlas falls back to `claude --bg` workers.
 5. Optional: preview the team Atlas would launch for a task, without starting it:
 
    ```bash
+   printf 'demo\n## member: implementer-1\nadd a\n## member: implementer-2\nadd b\n' > /tmp/demo.md
    python3 "$ATLAS/scripts/atlas_mux.py" spawn-team \
-     --class build --effort medium --paths src/a.py --task "demo" --dry-run
+     --class build --effort medium --paths src/a.py --task-file /tmp/demo.md --dry-run
    ```
 
+   Two editors need their own `## member:` slice; a single `--task` string
+   shared by both is refused.
+
    Output: `dry-run team <id> build/medium: 3 members, max_parallel 3, isolation
-   worktree (auto: paths of implementer-<x> and implementer-<y> overlap), scope
-   src/a.py`, then two `implementer` lines and one `verifier` line. `spawn-team` launches only the working members; it records the verifier under `held_members` and returns, and `atlas_mux.py wait --team` launches it after the workers exit, with each worker's branch and worktree in its brief. Under the default
-   `auto` the two implementers share a path, so each gets its own worktree; set
-   `ATLAS_ISOLATION=shared` for one tree. Add `--json` to
+   shared (auto: 2 editors share one checkout, file leases keep them apart), scope
+   src/a.py`, then two `implementer` lines and one `verifier` line. `spawn-team` launches only the working members; it records the verifier under `held_members` and returns, and `atlas_mux.py wait --team` launches it after the workers exit, with each worker's report in its brief. Under the default
+   `auto` both implementers work in your checkout and a file lease keeps each
+   off the other's files; set `ATLAS_ISOLATION=worktree` for a worktree per
+   editor. Add `--json` to
    see each member's `tools_profile` (`edit` for implementers, `exec` for the
    verifier).
 
@@ -574,29 +579,33 @@ next command). Add `--json` for the full JSON object.
   stderr go to `<project>/.atlas/.run/logs/<worker>.log`. The lead reads the
   report; the log stays on disk.
 - Isolation is chosen per team by `ATLAS_ISOLATION=auto|shared|worktree`
-  (default `auto`). Auto gives each edit-capable member (`implementer`,
-  `test-engineer`, `docs-curator`) its own git worktree and branch when the team
-  has 2 or more of them in a git repo and their declared paths overlap (path
-  prefix counts) or any has none; a `PATHS: a, b` line in a `## member:` task
-  slice declares one member's paths, else `--paths` applies to all. Disjoint
-  paths or a single editor stay in the one shared tree. A scope-matrix cell of
-  `worktree` always wins; `shared` or `worktree` in the env overrides auto.
-  The choice and its reason print on the spawn-team line. Read-only roles stay
-  in the main root. `atlas_mux.py reap` is the merge-back path: it merges each
-  worker branch into the lead's current branch one at a time (member-name
-  order), skips the merge for a branch whose content is already on the base
-  (it says "already on base"), and removes a merged worker's worktree and branch. A conflicting merge
-  is aborted, the lead branch is left as it was, and the worker branch and
-  worktree are kept; reap reports the conflicting files. Reap never forces,
-  pushes or deletes an unmerged branch, and skips a branch whose worktree is
-  dirty or whose files the lead has uncommitted edits to. Evidence:
-  `python3 tools/atlas-lab/scripts/atlas_isolation_bench.py` (repo only, not shipped), a simulation (not `spawn-team` with real
-  workers) of 20 overlap cases, 40 edits, with Claude Code Edit semantics for the shared
-  tree. Per edit: naive overwrite (upper bound) 26 merged, 14 lost; shared 26 merged,
-  14 refused for retry, 0 lost; worktree 34 merged, 6 conflicted (kept branch,
-  unmerged), 0 lost; auto chose shared for the 6 disjoint cases and worktree for the 14
-  same-file cases. Worktrees avoid 14 retries and leave 6 same-line conflicts on kept
-  branches for the lead to resolve.
+  (default `auto`). Auto keeps every member in the lead's checkout: one tree, no
+  worktrees, no worker branches. With 2 or more edit-capable members
+  (`implementer`, `test-engineer`, `docs-curator`) spawn-team writes a file lease
+  table, `.atlas/.run/teams/leases/<team>.json`. A `PATHS: a, b` or `FILES: a, b`
+  line in a `## member:` task slice declares one member's files (else `--paths`
+  applies to all); the first member to declare a file owns it, and a file no one
+  declared goes to the first editor that touches it. The PreToolUse hook
+  `team_lease_guard.py` denies a worker's Edit, Write, `ctx_patch` or shell write
+  to a file a peer owns, and names the owner and the command to hand it over.
+  When a member finishes, its files are free for the next editor;
+  `atlas_mux.py lease list|claim|give --team T --path P [--to NAME]` moves one by
+  hand. Each editor's brief lists its own files and its peers'. A scope-matrix
+  cell of `worktree` or `ATLAS_ISOLATION=worktree` gives each editor its own git
+  worktree and `worker/<team>-<member>` branch instead, and `atlas_mux.py reap`
+  merges those back one at a time, aborts a conflicting merge and keeps the
+  branch, and never forces, pushes or deletes an unmerged branch. `spawn-team`
+  and `reap` also sweep stray worker worktrees and branches: one older than 10
+  minutes that no live team owns and that holds no unmerged or uncommitted work
+  is removed, and one with work is reported with its `atlas_wt.py merge`
+  command (`ATLAS_STRAY_SWEEP=off` turns the sweep off). Evidence:
+  `python3 tools/atlas-lab/scripts/atlas_isolation_bench.py` (repo only, not
+  shipped), a simulation of 20 overlap cases, 40 edits. Per edit: naive
+  overwrite 26 merged, 14 lost; shared without leases 26 merged, 14 refused;
+  shared with leases 34 merged, 6 refused for retry, 0 lost; worktree 34 merged,
+  6 conflicted on kept branches; auto now picks shared with leases in all 20
+  (before 17.56.0 it picked worktrees in 14). Live spawn-team, wait and reap
+  numbers are in the [17.56.0 audit](../../docs/audits/2026-12-15_atlas-17.56.0-shared-checkout.md).
 - Claude workers get `--allowedTools` scoped by their `tools_profile` (`read`,
   `edit`, `exec`), so an exec worker can run test runners and read-only git
   without a permission prompt.
@@ -954,7 +963,7 @@ fork, so their judgment starts clean.
 
 ## Hooks
 
-20 hook programs / 26 bindings. `hooks/hooks.json` holds 15 commands on 9 events
+21 hook programs / 27 bindings. `hooks/hooks.json` holds 15 commands on 9 events
 (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, SubagentStart,
 SubagentStop, SessionEnd, PreCompact); two of them are `event_dispatch.py`, which
 runs the other hooks in-process, and the count of bindings is the 13 other commands
@@ -981,6 +990,7 @@ fail-open when the CLI is absent).
 | `git_guard.py`                  | PreToolUse (Bash, Write, Agent, Task, mcp__*)                      | Keeps commits and pushes off protected branches (the default branch, `production`, `release/*`, GitHub-protected) while other branches are in use, caps local branches and linked worktrees, and turns every pull-request creation into a permission prompt. Policy: `.atlas/git-policy.json`, `scripts/atlas_git.py policy` (`ATLAS_GIT_GUARD=off`)                                                                                         |
 | `edit_read_nudge.py`            | PreToolUse, PostToolUse                                            | Nudges when an edit targets a file read only through `ctx_read`                                                                                                                                                                                                                                                                                                                                                                              |
 | `standards_nudge.py`            | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, ctx_patch)       | When the edited file matches a `docs/standards/*.md` `applies_to` glob, injects that standard's Rule section once per session per agent; never denies, no-op without `docs/standards/` |
+| `team_lease_guard.py`           | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, ctx_patch, Bash) | In a tmux team worker that shares the checkout, denies an edit or shell write to a peer's leased file and names the owner and the handoff command (`atlas_mux.py lease`); inert for the lead, crew workers and worktree teams |
 | `dispatch_tripwire.py`          | PreToolUse, PostToolUse, SubagentStart                             | Routes native Grep and Glob to lean-ctx where it is configured; counts inline work and denies past the threshold in orchestration runs (shell calls that only run `atlas_todo.py`, `atlas_finding.py` or `atlas_resolve.py` do not count); names an unnamed `atlas:*` dispatch (denies it instead with `ATLAS_AUTONAME=off`); denies model-overriding `atlas:*` dispatches, dispatches missing the GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS spec or bundling more than one GOAL, and any nested subagent dispatch; routes every in-process working-role dispatch, the first one included, to a tmux team when tmux is on PATH (`dispatch_denied:team`: a `ROUTE` text with a ready `atlas_mux.py spawn-team ... --task-file` command; closing roles exempt); does not deny a simple task (one working seat or effort `low`) done inline (`ATLAS_INLINE_SIMPLE`) |
 | `fallow_gate.py`                | PreToolUse (Bash)                                                  | Runs `fallow audit` on `git commit` and `git push` and denies on `verdict: fail` or a CLI below the minimum version (`ATLAS_FALLOW=off`)                                                                                                                                                                                                                                                                                                     |
 | `todo_capture.py`               | PostToolUse                                                        | Mirrors TodoWrite plans to the durable board (`ATLAS_TODO=off`)                                                                                                                                                                                                                                                                                                                                                                              |
@@ -1534,7 +1544,7 @@ wiring problem.
 
 ```
 atlas/
-|-- .claude-plugin/plugin.json   manifest, version 17.36.5
+|-- .claude-plugin/plugin.json   manifest, version 17.56.0
 |-- agents/                      11 agents (atlas:<role>)
 |-- skills/                      27 skills, one directory each
 |-- hooks/                       hook programs, hooks.json, tests

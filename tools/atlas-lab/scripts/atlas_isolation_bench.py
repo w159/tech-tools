@@ -11,8 +11,13 @@ files) and counts the 40 edits under four modes:
             and retry.
   worktree  each writer commits on its own worker branch/worktree; atlas_mux._merge_back merges them. An
             edit on a kept conflicting branch is CONFLICTED (unmerged), never merged.
+  leased    the 17.56 default: one shared checkout, each writer's declared files leased to it
+            (scripts/atlas_lease.py, the same check hooks/team_lease_guard.py runs). An edit on a peer's file is
+            denied and handed to its owner as a note; the owner applies it on a fresh read. refused = the owner's
+            fresh read no longer holds old_string: a real same-line conflict that needs a decision. No worktree,
+            no branch.
   auto      atlas_mux.resolve_isolation (no env override, members declare the files they edit) picks shared
-            or worktree per case; the case is then scored under that choice.
+            (scored as leased) or worktree per case; the case is then scored under that choice.
 
 Per mode: merged (in the lead tree), refused (needs retry), conflicted (kept branch, unmerged), lost
 (applied then overwritten, or merged away; never expected outside "naive").
@@ -193,6 +198,41 @@ def run_worktree(files: dict, edits_a: list, edits_b: list) -> dict:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def run_leased(files: dict, edits_a: list, edits_b: list) -> dict:
+    """Shared checkout with leases; also asserts the run made no worktree and no branch."""
+    import atlas_lease
+
+    tmp = tempfile.mkdtemp()
+    try:
+        repo = _repo(tmp, files)
+        atlas_lease.init_team(repo, "bench", [
+            {"name": "implementer-1", "role": "implementer", "paths": sorted({f for f, _, _ in edits_a})},
+            {"name": "implementer-2", "role": "implementer", "paths": sorted({f for f, _, _ in edits_b})}])
+        snaps = {n: Path(repo, n).read_text() for n in files}  # each writer reads first, as in run_shared
+        verdict, handoffs = {}, []
+        for who, name, edits in (("a", "implementer-1", edits_a), ("b", "implementer-2", edits_b)):
+            for e in edits:
+                ok, _, _ = atlas_lease.check_edit(repo, "bench", name, os.path.join(repo, e[0]), lambda _o: False)
+                if ok:
+                    verdict[(who, e)] = edit_tool(repo, e[0], snaps[e[0]], e[1], e[2])
+                else:
+                    handoffs.append((who, e))  # denied: the writer notes the owner the exact change
+        for who, e in handoffs:  # the owner applies it on its own fresh read
+            verdict[(who, e)] = edit_tool(repo, e[0], Path(repo, e[0]).read_text(), e[1], e[2])
+        text = {n: Path(repo, n).read_text() for n in files}
+        assert _git(repo, "branch", "--format=%(refname:short)").split() == ["main"], "leased run made a branch"
+        assert len(_git(repo, "worktree", "list").splitlines()) == 1, "leased run made a worktree"
+
+        def status(who, e):
+            if verdict[(who, e)] != "applied":
+                return "refused"
+            return "merged" if e[2] in text[e[0]] else "lost"
+
+        return _count(edits_a, edits_b, status)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def resolve_auto(files: dict, edits_a: list, edits_b: list) -> str:
     """The mode atlas_mux.resolve_isolation('auto') picks for this case: no cell, no ATLAS_ISOLATION, each
     writer declaring the files it edits."""
@@ -213,13 +253,14 @@ def resolve_auto(files: dict, edits_a: list, edits_b: list) -> str:
 
 def run_auto(files: dict, edits_a: list, edits_b: list) -> dict:
     mode = resolve_auto(files, edits_a, edits_b)
-    r = (run_worktree if mode == "worktree" else run_shared)(files, edits_a, edits_b)
+    r = (run_worktree if mode == "worktree" else run_leased)(files, edits_a, edits_b)
     return dict(r, chose=mode)
 
 
 MODES = (
     ("naive overwrite (upper bound)", run_naive),
     ("shared (Edit semantics)", run_shared),
+    ("shared + leases", run_leased),
     ("worktree", run_worktree),
     ("auto", run_auto),
 )
@@ -261,7 +302,7 @@ def main(argv: list | None = None) -> int:
         print(f"{'TOTAL':<21}{mode:<31}{a['cases']:>6}{a['merged']:>8}{a['refused']:>9}{a['conflicted']:>12}{a['lost']:>6}  {chose}")
     print("edits: 2 per case. refused = shared-tree Edit refused (stale read or old_string absent), needs retry; "
           "conflicted = kept worker branch, not in the lead tree.")
-    return 0 if totals["worktree"]["lost"] == 0 and totals["auto"]["lost"] == 0 else 1
+    return 0 if all(totals[m]["lost"] == 0 for m in ("worktree", "shared + leases", "auto")) else 1
 
 
 if __name__ == "__main__":

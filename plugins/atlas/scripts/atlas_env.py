@@ -17,6 +17,7 @@ untouched install behaves exactly as before.
 
 import json
 import os
+import shutil
 
 # (userConfig key in plugin.json, the ATLAS_* variable the code reads)
 PLUGIN_OPTIONS = (
@@ -43,6 +44,40 @@ OPTION_DEFAULTS = {
 _FALSE = ("false", "0", "off", "no")
 # Every off switch parses the same way: strip, lowercase, one of these. Twin: omp/knobs.ts knobOff.
 OFF_VALUES = frozenset({"off", "0", "false", "no", "disabled"})
+
+
+# Where package managers put tmux. A Claude Code started from the macOS Dock or Finder gets a PATH of
+# /usr/bin:/bin:/usr/sbin:/sbin, so a Homebrew tmux is invisible to `shutil.which` there and every team
+# silently fell back to in-process subagents.
+TMUX_DIRS = (
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/opt/local/bin",
+    "/home/linuxbrew/.linuxbrew/bin",
+    "~/.local/bin",
+    "~/.nix-profile/bin",
+    "/run/current-system/sw/bin",
+    "/snap/bin",
+)
+_REAL_WHICH = shutil.which
+
+
+def find_tmux(environ=None):
+    """Path of the tmux binary, or None: PATH first, then ATLAS_TMUX_BIN, then TMUX_DIRS. A hit outside PATH
+    is prepended to PATH, so every bare `tmux` subprocess finds the same binary. When shutil.which is stubbed
+    (tests), the stub alone answers."""
+    env = os.environ if environ is None else environ
+    hit = shutil.which("tmux")
+    if hit or shutil.which is not _REAL_WHICH:
+        return hit
+    cands = [(env.get("ATLAS_TMUX_BIN") or "").strip()]
+    cands += [os.path.join(os.path.expanduser(d), "tmux") for d in TMUX_DIRS]
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            d = os.path.dirname(c)
+            env["PATH"] = d + os.pathsep + env["PATH"] if env.get("PATH") else d
+            return c
+    return None
 
 
 def knob_off(name, environ=None):

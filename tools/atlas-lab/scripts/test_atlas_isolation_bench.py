@@ -50,12 +50,26 @@ class WorktreeConflictTests(unittest.TestCase):
         self.assertEqual((r["merged"], r["conflicted"], r["lost"]), (2, 0, 0))
 
 
+class LeasedSharedTests(unittest.TestCase):
+    def test_peer_edit_on_another_hunk_is_handed_off_and_merged(self):
+        r = ib.run_leased(*CASES["same-file-diff-hunk"])
+        self.assertEqual((r["merged"], r["refused"], r["conflicted"], r["lost"]), (2, 0, 0, 0))
+
+    def test_same_line_is_a_decision_not_a_loss(self):
+        r = ib.run_leased(*CASES["same-line"])
+        self.assertEqual((r["merged"], r["refused"], r["conflicted"], r["lost"]), (1, 1, 0, 0))
+
+    def test_disjoint_files_both_merge(self):
+        r = ib.run_leased(*CASES["disjoint-files"])
+        self.assertEqual((r["merged"], r["lost"]), (2, 0))
+
+
 class AutoChoiceTests(unittest.TestCase):
     def test_auto_reports_choice_per_case(self):
         self.assertEqual(ib.run_auto(*CASES["disjoint-files"])["chose"], "shared")
         r = ib.run_auto(*CASES["same-line"])
-        self.assertEqual(r["chose"], "worktree")
-        self.assertEqual((r["merged"], r["conflicted"]), (1, 1))
+        self.assertEqual(r["chose"], "shared")
+        self.assertEqual((r["merged"], r["refused"], r["conflicted"]), (1, 1, 0))
 
     def test_table_has_auto_row_with_choice(self):
         buf = io.StringIO()
@@ -65,8 +79,8 @@ class AutoChoiceTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         total = [ln for ln in out.splitlines() if ln.startswith("TOTAL") and " auto " in ln]
         self.assertEqual(len(total), 1)
-        self.assertIn("worktree:14", total[0])
-        self.assertIn("shared:6", total[0])
+        self.assertIn("shared:20", total[0])
+        self.assertNotIn("worktree:", total[0])
 
 
 if __name__ == "__main__":

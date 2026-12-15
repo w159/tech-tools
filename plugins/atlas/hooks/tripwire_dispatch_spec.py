@@ -438,7 +438,7 @@ def _team_note(root, session, tinput, run_key, cwd=None):
         return False, ""
     off = atlas_env.knob_off("ATLAS_TEAM_GATE")
     omp = _omp_harness()
-    tmux = bool(shutil.which("tmux"))
+    tmux = bool(atlas_env.find_tmux()) if hasattr(atlas_env, "find_tmux") else bool(shutil.which("tmux"))
     blocked = tmux and not off and not omp
     if not blocked and (
         foreign  # route only: no in-process advisory count for foreign types
