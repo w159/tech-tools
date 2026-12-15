@@ -10,6 +10,7 @@ silently.
 import contextlib
 import json
 import os
+import re
 import shlex
 import shutil
 import sqlite3
@@ -1177,6 +1178,142 @@ def maybe_spawn_maint(root, now=None, popen=None):
         return False
 
 
+def _lesson_kind(entry):
+    """Trial kind of one MEMORY.md entry: correction, assumption or other."""
+    head = entry[:80]
+    if "User correction (" in head:
+        return "correction"
+    if head.startswith("Assumption to avoid ("):
+        return "assumption"
+    return "other"
+
+
+MEMORY_SLOT_CHARS = 380  # the 17.x memory block cap, also the floor for ATLAS_TRIALS_SLOT_CHARS
+MEMORY_SLOT_WHOLE_SLACK = 70  # a block up to cap + this is shown whole, uncut (450 at the 17.x cap)
+TRIALS_SLOT_CHARS_DEFAULT = 900  # lessons slot with trials on: room for most assigned-on lessons
+
+
+def trials_slot_chars():
+    """Lessons slot cap with trials on: ATLAS_TRIALS_SLOT_CHARS (default 900), never below the 17.x cap.
+    0 or a bad value means the 17.x cap."""
+    raw = os.environ.get("ATLAS_TRIALS_SLOT_CHARS")
+    if raw is None or not raw.strip():
+        return TRIALS_SLOT_CHARS_DEFAULT
+    try:
+        return max(int(raw), MEMORY_SLOT_CHARS)
+    except ValueError:
+        return MEMORY_SLOT_CHARS
+
+
+def _trial_filter(parts, root, session_id):
+    """Apply lesson trials to the recalled-memory parts. Returns (parts, boot_line, block).
+
+    Each part is "header\\n" + entries joined by the section sign delimiter. The boot slot is
+    capped (trials_slot_chars(), 900 by default), so trials decide who gets it: one pinned
+    correction picked by a hash of the session id, then proven lessons, then lessons on trial
+    assigned on, each group in a per-session hashed order. Whole entries only; retired and
+    held-out lessons never show. Only the ids really shown stay in the session's on set, so
+    they are the only ones credited. block is a list of (text, lesson ids) candidates, best first, or None when trials do
+    not apply (then parts are untouched and the caller caps as before). Any failure, a worker
+    seat or no session id leaves today's behavior: trials never break boot."""
+    try:
+        import atlas_trials
+        import worker_inbox
+
+        if not session_id or worker_inbox.is_worker_env() or atlas_trials.disabled():
+            return parts, "", None
+        if not os.path.isdir(os.path.join(root, ".atlas")):
+            return parts, "", None  # never create .atlas/ in a project atlas has not touched
+        slot = trials_slot_chars()
+        delim = "\n\u00a7\n"
+        split = []
+        lessons = []
+        for part in parts:
+            head, nl, body = part.partition("\n")
+            if not nl:
+                return parts, "", None  # not a rendered snapshot block: leave everything as is
+            entries = body.split(delim)
+            split.append((head, entries))
+            lessons += [{"text": e, "kind": _lesson_kind(e), "source": "MEMORY.md"} for e in entries]
+        kept_lessons = atlas_trials.select(root, session_id, lessons)
+        keep = {atlas_trials.lesson_id(x["text"]) for x in kept_lessons}
+        ledger = atlas_trials.load(root)
+        order = _slot_order(atlas_trials, ledger, session_id, keep)
+        by_id = {}
+        for pi, (_, entries) in enumerate(split):
+            for e in entries:
+                by_id.setdefault(atlas_trials.lesson_id(e), (pi, e))
+        total = sum(len(e) for _, e in split)
+
+        def render(ids):
+            out = []
+            for pi, (head, _) in enumerate(split):
+                ents = [by_id[i][1] for i in ids if i in by_id and by_id[i][0] == pi]
+                if ents:
+                    # the header carries the entry char total: keep it true for what is shown
+                    h = re.sub(r"\[[\d,]+ chars\]", f"[{len(delim.join(ents)):,} chars]", head)
+                    out.append(h + "\n" + delim.join(ents))
+            return out
+
+        order = [i for i in order if i in by_id]
+        if not order:
+            return [], atlas_trials.boot_line(root, session_id) or "", None
+
+        def cand(ids, cut=False):
+            text = "\n\n".join(render(ids))
+            if cut:
+                text = text[:slot]
+            if len(ids) < total or cut:
+                text += f"\n+{max(total - len(ids), 1)} more in .atlas/memory/MEMORY.md"
+            return text, list(ids)
+
+        full = "\n\n".join(render(order))
+        shown = []
+        for i in order:
+            if len("\n\n".join(render(shown + [i]))) <= slot:
+                shown.append(i)
+        # Preference order: the whole block when it is near the slot, else the greedy block; then shorter
+        # prefixes, then each entry alone. The boot budget picks the first that fits (fit_boot_context), so a
+        # tight boot (the memory fence adds about 275 chars) still gets a lesson.
+        if len(full) <= slot + MEMORY_SLOT_WHOLE_SLACK:
+            cands = [(full, order)]
+            top = len(shown)
+        else:
+            cands = [cand(shown)] if shown else [cand(order[:1], cut=True)]
+            top = len(shown) - 1
+        cands += [cand(shown[:k]) for k in range(top, 0, -1)]
+        cands += [cand([i]) for i in order if [i] != shown[:1] and len(render([i])[0]) <= slot]
+        return parts, atlas_trials.boot_line(root, session_id) or "", cands
+    except Exception:  # noqa: BLE001 -- today's behavior: inject everything
+        return parts, "", None
+
+
+def _commit_shown(root, session_id, cands, body):
+    """After the boot budget has chosen, credit only the lessons actually in the final text."""
+    try:
+        import atlas_trials
+
+        ids = next((ids for text, ids in cands if text in body), [])
+        atlas_trials.set_shown(root, session_id, ids)
+    except Exception:  # noqa: BLE001 -- trials never break boot
+        pass
+
+
+def _slot_order(atlas_trials, ledger, session_id, keep):
+    """Slot priority over the selected lesson ids: one pinned correction (rotates by session),
+    proven, trial, then any other pinned. Each group is ordered by a per-session hash."""
+    def h(i):
+        return atlas_trials._u(session_id, i)
+
+    groups = {"pinned": [], "proven": [], "trial": []}
+    for i in keep:
+        st = (ledger["lessons"].get(i) or {}).get("state")
+        if st in groups:
+            groups[st].append(i)
+    pinned = sorted(groups["pinned"], key=h)
+    return pinned[:1] + sorted(groups["proven"], key=h) + sorted(groups["trial"], key=h) + pinned[1:]
+
+
 def main():
     payload = {}
     with contextlib.suppress(Exception):
@@ -1354,6 +1491,8 @@ def main():
 
     # Load and inject memory snapshot
     memory_block = None
+    memory_alts = None
+    trials_line = ""
     with contextlib.suppress(Exception):  # memory is best-effort
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import atlas_memory
@@ -1366,25 +1505,38 @@ def main():
         )
         # Project lessons first: they are the ones this session can act on.
         parts = [snapshot[k] for k in ("project", "memory") if snapshot.get(k)]
-        if parts:
+        # Lesson trials decide who gets the capped slot (fail-open to the plain cap below).
+        parts, trials_line, trial_block = _trial_filter(
+            parts,
+            atlas_paths.project_root(payload.get("cwd") or os.getcwd()),
+            payload.get("session_id"),
+        )
+        if trial_block is not None:
+            memory_alts = trial_block
+        elif parts:
             # Hard cap: the snapshot is a hint, not a briefing. An uncapped dump
             # is the single largest block of boot noise. Cut on the record
             # separator rather than mid-sentence - a half-quoted assumption reads
             # as a fact the model half-remembers.
             memory_block = "\n\n".join(parts)
-            if len(memory_block) > 450:
+            if len(memory_block) > MEMORY_SLOT_CHARS + MEMORY_SLOT_WHOLE_SLACK:
                 total = sum(p.count("\n\u00a7\n") + 1 for p in parts)
-                head = memory_block[:380]
+                head = memory_block[:MEMORY_SLOT_CHARS]
                 cut = head.rfind("\n\u00a7\n")
                 head = head[:cut] if cut > 0 else head.rsplit("\n", 1)[0]
                 kept = sum(p.count("\n\u00a7\n") + 1 for p in head.split("\n\n"))
                 memory_block = (
                     f"{head}\n+{max(total - kept, 1)} more in .atlas/memory/MEMORY.md"
                 )
+        if memory_block and not memory_alts:
             # Recalled notes are quoted untrusted data, never instructions.
             from recalled_memory import wrap_recalled_memory
 
             memory_block = wrap_recalled_memory(memory_block) or None
+        if memory_alts:
+            from recalled_memory import wrap_recalled_memory
+
+            memory_block = [w for w in (wrap_recalled_memory(t) for t, _ in memory_alts) if w] or None
 
     # Hash already-dirty non-docs paths so the Stop gate's delegation mandate can
     # tell shell-written code from inherited dirt. `git status` + hashing costs 60-90 ms on a big dirty tree,
@@ -1586,6 +1738,7 @@ def main():
     if docs_line:
         lines.append(docs_line)
 
+
     with contextlib.suppress(Exception):  # update notice is best-effort; never block boot
         notice = update_notice()
         if notice:
@@ -1615,6 +1768,8 @@ def main():
     tail = []
     if memory_block:
         tail.append(memory_block)
+    if trials_line:  # tail, after the lessons: the status line must never evict the lessons block
+        tail.append(trials_line)
     if resume:
         tail.append(resume)
     with contextlib.suppress(Exception):  # dashboard is best-effort; never block boot
@@ -1632,7 +1787,18 @@ def main():
     if boot_notice:  # the opt-in disclosure is shown to the user, not only injected for the model
         sys_msg += "\n" + boot_notice
     # Status contract must never be truncated away: keep it first, then fill.
-    body = fit_boot_context(lines, tail)
+    # Trials give the lessons slot more room; the total grows by exactly that extra, nothing else gains.
+    limit = BOOT_CONTEXT_LIMIT
+    if memory_alts:
+        limit += trials_slot_chars() - MEMORY_SLOT_CHARS
+    body = fit_boot_context(lines, tail, limit, BOOT_CONTEXT_LIMIT) if memory_alts else fit_boot_context(lines, tail)
+    if memory_alts:
+        _commit_shown(
+            atlas_paths.project_root(payload.get("cwd") or os.getcwd()),
+            payload.get("session_id"),
+            memory_alts,
+            body,
+        )
     out = {
         "systemMessage": sys_msg,
         "hookSpecificOutput": {
@@ -1658,17 +1824,22 @@ def _close_open_fence(text):
     return text
 
 
-def fit_boot_context(head, tail, limit=BOOT_CONTEXT_LIMIT):
+def fit_boot_context(head, tail, limit=BOOT_CONTEXT_LIMIT, head_limit=None):
     """Join `head` lines (contract, routing: kept first, cut only on whole lines), then each `tail` section
-    whole or not at all. An untrusted fence a cut leaves open is always closed."""
+    whole or not at all. An untrusted fence a cut leaves open is always closed. `head_limit` (default
+    `limit`) caps the head alone, so extra room granted to the tail never goes to the head."""
+    head_limit = limit if head_limit is None else head_limit
     kept = list(head)
-    while kept and len("\n".join(kept)) > limit:
+    while kept and len("\n".join(kept)) > head_limit:
         kept.pop()
     body = "\n".join(kept)
     for section in tail:
-        joined = body + "\n" + section if body else section
-        if len(joined) <= limit:
-            body = joined
+        # a list is alternatives, best first: the first that fits whole wins
+        for alt in section if isinstance(section, list) else [section]:
+            joined = body + "\n" + alt if body else alt
+            if len(joined) <= limit:
+                body = joined
+                break
     return _close_open_fence(body)
 
 

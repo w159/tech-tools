@@ -143,6 +143,57 @@ def _sweep_todos(payload):
         atlas_faults.record("ingest_session._sweep_todos", exc)
 
 
+def trial_outcome(root, session_id, dispatches=None):
+    """(counted, clean) for lesson trials, from signals atlas already records for the run.
+
+    counted: the run did real work: a code file changed in some prompt (quality.json row `code`)
+    or at least one dispatch row. clean: counted and no prompt had a completion-gate block
+    (`blocks`, `ratchet`), no prompt ended on a failing test run (`final_red`), and the session
+    has no user_correction or assumption_admission signal."""
+    import atlas_db
+    import atlas_quality
+
+    sid = atlas_quality._sid(session_id)
+    rows = [r for r in atlas_quality.load(root)["runs"] if r.get("sid") == sid]
+    if dispatches is None:
+        import gate_contract_team
+
+        dispatches = gate_contract_team._run_dispatch_count(session_id) or 0
+    counted = any(r.get("code") for r in rows) or dispatches > 0
+    dirty = any(r.get("blocks") or r.get("ratchet") or r.get("final_red") for r in rows)
+    conn = atlas_db.connect()
+    try:
+        dirty = dirty or conn.execute(
+            "SELECT 1 FROM signals WHERE session_id=? AND signal_type IN "
+            "('user_correction','assumption_admission') LIMIT 1",
+            (session_id,),
+        ).fetchone() is not None
+    finally:
+        conn.close()
+    return counted, counted and not dirty
+
+
+def _credit_trials(payload):
+    """SessionEnd of a lead session: credit its outcome to the lesson trials it was assigned.
+    Workers and subagents never credit. Fail-open."""
+    if payload.get("hook_event_name") != "SessionEnd" or not payload.get("session_id"):
+        return
+    try:
+        import atlas_trials
+        import worker_inbox
+
+        if worker_inbox.is_worker_env() or atlas_trials.disabled():
+            return
+        import atlas_todo
+
+        cwd = payload.get("cwd")
+        root = atlas_todo.find_root(cwd if isinstance(cwd, str) and cwd else None)
+        counted, clean = trial_outcome(root, payload["session_id"])
+        atlas_trials.credit(root, payload["session_id"], clean, counted=counted)
+    except Exception as exc:
+        atlas_faults.record("ingest_session._credit_trials", exc)
+
+
 def main():
     if os.environ.get("ATLAS_INGEST", "on").lower() == "off":
         return
@@ -181,6 +232,8 @@ def main():
     # stop_tail runs chronicle_facet itself right after this hook at Stop; a second refresh is waste.
     if payload.get("hook_event_name") != "Stop":
         _refresh_facet(path, session_id, session_ingest)
+    # After the ingest: the correction and assumption signals of this session are in the DB now.
+    _credit_trials(payload)
 
 
 if __name__ == "__main__":

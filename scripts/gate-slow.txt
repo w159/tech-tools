@@ -89,6 +89,7 @@ tools/atlas-lab/scripts/test_atlas_isolation_bench.py
 tools/atlas-lab/scripts/test_atlas_parity_rig_more.py
 tools/atlas-lab/scripts/test_atlas_scorecard.py
 tools/atlas-lab/scripts/test_atlas_scorecard_core.py
+tools/atlas-lab/scripts/test_atlas_trials_bench.py
 tools/atlas-lab/scripts/test_atlas_verifier_eval.py
 tools/atlas-lab/scripts/test_probe_dashboard.py
 

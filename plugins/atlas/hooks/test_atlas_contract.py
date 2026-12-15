@@ -2555,3 +2555,42 @@ class SourceTreeSkipContract(unittest.TestCase):
         self.assertEqual(len(result.skipped), len(ids), "every repo-level test must skip")
         self.assertEqual({reason for _t, reason in result.skipped}, {SOURCE_TREE_SKIP})
         self.assertEqual((result.failures, result.errors), ([], []))
+
+class LessonTrialsWriteContract(unittest.TestCase):
+    """atlas_trials writes only .atlas/memory/trials.json and .atlas/.run/trials/, never skills, commands or agents."""
+
+    SRC = SCRIPTS_DIR / "atlas_trials.py"
+
+    def test_source_has_one_write_path_and_names_no_asset_dir(self) -> None:
+        body = self.SRC.read_text(encoding="utf-8")
+        for token in (r"write_text\(", r"write_bytes\(", "shutil", r"rename\(", r"copy\("):
+            self.assertNotRegex(body, token, "atlas_trials must write only through _write_atomic: %s" % token)
+        self.assertEqual(body.count("_write_atomic("), 4, "def plus the ledger save, the session file and set_shown")
+        self.assertEqual(len(re.findall(r"\bopen\(", body)), 1, "only the flock file beside the ledger")
+        self.assertIn('Path(root) / ".atlas" / "memory" / "trials.json"', body)
+        self.assertIn('Path(root) / ".atlas" / ".run" / "trials"', body)
+        for asset in ("skills", "commands", "agents"):
+            self.assertNotRegex(body, r"[/\"']%s[/\"']" % asset)
+
+    def test_a_full_trial_cycle_touches_only_the_two_allowed_places(self) -> None:
+        import atlas_trials
+
+        root = Path(tempfile.mkdtemp()).resolve()
+        lessons = [
+            {"text": "User correction (p): a. [noted 2026-12-15]", "kind": "correction"},
+            {"text": "Assumption to avoid (p): b. [noted 2026-12-15]", "kind": "assumption"},
+        ]
+        with mock.patch.dict(os.environ, {"ATLAS_TRIALS": "on"}):
+            atlas_trials.select(root, "s1", lessons)
+            atlas_trials.credit(root, "s1", True)
+        files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+        self.assertIn(".atlas/memory/trials.json", files)
+        for f in files:
+            self.assertTrue(f in (".atlas/memory/trials.json", ".atlas/memory/trials.lock") or f.startswith(".atlas/.run/trials/"), f)
+
+    def test_wiring_hooks_do_not_write_under_asset_dirs(self) -> None:
+        for name in ("session_boot_core.py", "ingest_session.py"):
+            body = (HOOKS_DIR / name).read_text(encoding="utf-8")
+            start = body.index("_trial_filter" if name.startswith("session") else "def trial_outcome")
+            seg = body[start:start + 3500]
+            self.assertNotRegex(seg, r"(skills|commands|agents)[/\\\"']")
