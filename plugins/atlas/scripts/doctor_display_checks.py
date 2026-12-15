@@ -535,11 +535,10 @@ def display_checks(settings_path=None, env=None, plugin_root=None, plugin_name="
     else:
         add("display-hud", True, "ATLAS_HUD not off in Claude Code settings" + note)
 
-    # 8. Claude Code fullscreen renderer: supported. atlas_statusline.py folds its grid into two colored
-    # rows there (fullscreen_active), so the half-screen cap no longer hides the rows.
+    # 8. Claude Code fullscreen renderer: supported (the sidebar needs it). Reported, never changed.
     mode, layer, why = _renderer_state(path, proj, env)
     if mode == "fullscreen":
-        add("display-renderer", True, "fullscreen renderer; the Atlas status line prints a compact two-row form there "
+        add("display-renderer", True, "fullscreen renderer, supported; atlas leaves \"tui\" as set "
             f"({why or 'tui set in ' + str(layer)})")
     else:
         add("display-renderer", True, "default (inline) renderer; " + (

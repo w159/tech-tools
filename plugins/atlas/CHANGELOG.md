@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.56.1 - 2026-12-15
+
+- Reverted, status line under the fullscreen renderer (atlas): the status line prints the same rows as 17.55.1 again. The two-row fullscreen form added in 17.56.0 changed the status line output without being asked for and is removed. The doctor `display-renderer` check still passes under fullscreen and `atlas_doctor.py --fix` still never writes `"tui"`.
+
 ## 17.56.0 - 2026-12-15
 
 - Changed, seat reports (atlas): the worker brief caps the final report at 1200 chars and routes work by job across the tool set: lean-ctx to read and search code, context-mode for tests, builds, logs and big output, claude-mem search before re-discovering prior work, fallow for JS/TS dead code and impact. Workers may now call the read-only claude-mem search tools and five read-only fallow tools without a prompt. `atlas_mux.py wait` prints each seat's STATUS line and up to 3 EVIDENCE lines, so the lead opens a `report:` path only on a failure or a missing detail. The short `spawn-team` and `reap` output keeps only what the lead acts on; `--json` is unchanged.
