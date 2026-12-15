@@ -6181,6 +6181,88 @@ class InlineOpRuleTest(unittest.TestCase):
         self.assertTrue(self._is_deny(self._call("PreToolUse", "Bash", self.OP)))
 
 
+class McpInlineOpsTest(unittest.TestCase):
+    """The MCP shell, read and search tools are inline ops like native Bash and Read: the 7th is denied,
+    whichever server prefix they carry. Atlas scripts, the test run, git, docs/ and .atlas/ stay uncounted."""
+
+    setUp = ReadOnlyInvestigationTest.setUp
+    tearDown = ReadOnlyInvestigationTest.tearDown
+    _call = ReadOnlyInvestigationTest._call
+    _count = ReadOnlyInvestigationTest._count
+    _is_deny = InlineOpRuleTest._is_deny
+
+    CM = "mcp__plugin_context-mode_context-mode__"
+    LC = "mcp__lean-ctx__"
+    COUNTED = (
+        (CM + "ctx_execute", {"language": "shell", "code": "wc -l big.log"}),
+        (CM + "ctx_batch_execute", {"commands": [{"label": "a", "command": "cat big.log"}]}),
+        (CM + "ctx_execute_file", {"language": "python", "code": "print(1)", "file": "big.log"}),
+        (LC + "ctx_shell", {"command": "cat big.log"}),
+        (LC + "ctx_read", {"path": "plugins/atlas/hooks/x.py"}),
+        (LC + "ctx_search", {"pattern": "def main"}),
+        (LC + "ctx_compose", {"task": "orient"}),
+        ("mcp__other__ctx_read", {"path": "x.py"}),  # any server prefix counts
+    )
+    EXEMPT = (
+        (LC + "ctx_shell", {"command": "python3 plugins/atlas/scripts/atlas_todo.py list"}),
+        (LC + "ctx_shell", {"command": "git status"}),
+        (CM + "ctx_execute", {"language": "shell", "code": "git log --oneline -5\ngit diff --stat"}),
+        (CM + "ctx_execute", {"language": "shell", "code": "python3 plugins/atlas/scripts/atlas_finding.py list"}),
+        (CM + "ctx_batch_execute", {"commands": [{"label": "t", "command": ".venv/bin/python -m pytest -q"}]}),
+        (LC + "ctx_shell", {"command": "pytest -q hooks/test_x.py"}),
+        (LC + "ctx_read", {"path": "docs/CHANGELOG.md"}),
+        (LC + "ctx_read", {"path": ".atlas/.run/findings.json"}),
+    )
+
+    def _fill(self, calls, n):
+        for i in range(n):
+            tool, tinput = calls[i % len(calls)]
+            self._call("PostToolUse", tool, tinput)
+
+    def test_each_mcp_tool_counts_as_one_inline_op(self):
+        for tool, tinput in self.COUNTED:
+            before = self._count()
+            self._call("PostToolUse", tool, tinput)
+            self.assertEqual(self._count(), before + 1, tool)
+
+    def test_the_seventh_counted_mcp_op_is_denied_with_the_spawn_route(self):
+        self._fill(self.COUNTED, 6)
+        self.assertEqual(self._count(), 6)
+        pre = self._call("PreToolUse", self.LC + "ctx_read", {"path": "a.py"})
+        self.assertTrue(self._is_deny(pre), pre.stdout)
+        self.assertIn("6 inline ops since your last dispatch", pre.stdout)
+        # the fix is spawn-team under tmux, an atlas:* dispatch without it (_inline_route)
+        self.assertRegex(pre.stdout, r"spawn-team|dispatch atlas:")
+
+    def test_six_prior_mcp_ops_are_needed_before_the_deny(self):
+        self._fill(self.COUNTED, 5)
+        pre = self._call("PreToolUse", self.CM + "ctx_execute", {"language": "shell", "code": "ls"})
+        self.assertFalse(self._is_deny(pre), pre.stdout)
+
+    def test_exempt_calls_never_count_and_never_deny(self):
+        self._fill(self.EXEMPT, 24)
+        self.assertEqual(self._count(), 0)
+        for tool, tinput in self.EXEMPT:
+            pre = self._call("PreToolUse", tool, tinput)
+            self.assertFalse(self._is_deny(pre), (tool, pre.stdout))
+
+    def test_exempt_calls_do_not_hide_the_deny_once_the_count_is_reached(self):
+        self._fill(self.COUNTED, 6)
+        for tool, tinput in self.EXEMPT:
+            self.assertFalse(self._is_deny(self._call("PreToolUse", tool, tinput)), tool)
+
+    def test_a_spawn_team_call_resets_the_mcp_count(self):
+        self._fill(self.COUNTED, 6)
+        self._call(
+            "PostToolUse",
+            self.LC + "ctx_shell",
+            {"command": 'python3 plugins/atlas/scripts/atlas_mux.py spawn-team --role implementer --task-file f.md'},
+        )
+        self.assertEqual(self._count(), 0)
+        pre = self._call("PreToolUse", self.LC + "ctx_read", {"path": "a.py"})
+        self.assertFalse(self._is_deny(pre), pre.stdout)
+
+
 class IntegrationCommandsTest(unittest.TestCase):
     """The lead's merge/commit/push plumbing is neither counted nor a dispatch; anything that writes file
     content or discards work, and any mix with such a command, stays counted."""

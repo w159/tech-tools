@@ -112,10 +112,10 @@ contract) and `references/laws-and-gates.md` (session and Stop gates).
   (a full team without `--role`; brief under `.atlas/.run/briefs/`). Without tmux, one bounded
   in-process `atlas:*` worker at a time is the fallback. Never run two writers on the same files.
 - **Waiting and replies**: run `atlas_mux.py wait --team T --max-s 570` as a foreground Bash call
-  (timeout 600000), repeat until the team finishes, read each `report:` path, then `reap --team T`.
+  (timeout 600000), repeat until the team finishes, read a `report:` path only when the wait summary shows a failure or lacks a detail, then `reap --team T`.
   Do not end the turn to wait or use an empty reply (a Monitor on `wait` is for when there is other
-  work). One line before the first tool call, then one reply when complete, blocked or needing a
-  decision; a user message mid-run gets one or two lines and the work continues.
+  work). One line before the first tool call, one header-only line at each phase change, then one full reply when
+  complete, blocked or needing a decision; a user message mid-run gets one or two lines and the work continues.
 - **Inline work**: at most one target-code file and a handful of reads for a lookup; anything more
   goes to a worker. The lead's own tools are for briefs, bookkeeping (`atlas_todo.py`,
   `atlas_finding.py`, `atlas_resolve.py`), `docs/` and `.atlas/` edits, the final test run and

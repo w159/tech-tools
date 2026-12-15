@@ -289,7 +289,7 @@ def status_contract_lines(active_style=""):
     if not style or style == ATLAS_OUTPUT_STYLE:
         return [
             f"Every user-visible reply opens {_header_rule()}. "
-            "Before the first tool call, say in a line what you will do; then no progress replies (the todo list shows it). "
+            "Before the first tool call, say in a line what you will do; then at each phase change send one line, only the header; the full reply comes once. "
             "A mid-run user message gets one or two lines and work continues. "
             "Reply once, when complete, blocked, or needing a decision. Work through errors and timeouts; "
             "stop only for a deliberate blocker or the user's decision."
@@ -315,7 +315,7 @@ def team_flow_line():
         f'<class> <effort> --paths a,b ; {mux} spawn-team --class C --effort E --paths a,b --task "..." ; '
         f"{mux} wait --team T --max-s 570 ; {mux} reap --team T. "
         "Wait in the foreground (timeout 600000), repeating until done; never end the turn or reply empty to wait. "
-        "Read each report: path."
+        "Read a report: path only when the wait summary shows a failure or lacks a detail."
     )
 
 

@@ -391,6 +391,53 @@ class FallowOffRenderPath(unittest.TestCase):
         self.assertEqual(sl.fallow_line(self.a, self.home), "fallow impact: 3 findings")
 
 
+class FullscreenCompactTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        for k, v in (("ATLAS_STATUSLINE_CONFIG", os.path.join(self.tmp, "none.json")),):
+            p = mock.patch.dict(os.environ, {k: v})
+            p.start()
+            self.addCleanup(p.stop)
+        for k in ("CLAUDE_CODE_NO_FLICKER", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"):
+            os.environ.pop(k, None)
+        w = mock.patch("shutil.which", return_value=None)
+        w.start()
+        self.addCleanup(w.stop)
+        self.proj = os.path.join(self.tmp, "proj")
+        os.makedirs(os.path.join(self.proj, ".git"))
+        os.makedirs(os.path.join(self.proj, ".atlas", ".run"))
+        self.home = os.path.join(self.tmp, "home")
+        os.makedirs(os.path.join(self.home, ".claude"))
+
+    def tui(self, val):
+        with open(os.path.join(self.home, ".claude", "settings.json"), "w") as f:
+            json.dump({"tui": val}, f)
+
+    def rows(self):
+        d = full_fixture()
+        d["workspace"] = {"current_dir": self.proj}
+        with mock.patch("atlas_status_segment.subprocess.Popen"):
+            return sl.render(d, 160, self.home)
+
+    def test_fullscreen_prints_two_colored_rows_header_first(self):
+        self.tui("fullscreen")
+        rows = self.rows()
+        self.assertEqual(len(rows), 2, rows)
+        self.assertIn("proj", ANSI.sub("", rows[0]))
+        self.assertTrue(ANSI.sub("", rows[1]).startswith("atlas  "))
+        self.assertIn("gates", rows[1])
+        self.assertIn("\x1b[", rows[0] + rows[1])
+
+    def test_default_renderer_output_unchanged(self):
+        self.tui("default")
+        self.assertGreater(len(self.rows()), 3)
+
+    def test_env_no_flicker_forces_fullscreen(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_NO_FLICKER": "1"}):
+            self.assertEqual(len(self.rows()), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
 

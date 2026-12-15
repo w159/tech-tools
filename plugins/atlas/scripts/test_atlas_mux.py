@@ -4170,12 +4170,66 @@ class BriefOutputTests(unittest.TestCase):
             ],
         })
         lines = out.splitlines()
-        self.assertEqual("team t1 FAILED: 1/2 spawned on tmux, session atlas-t1, channel p@main/lead-abc, max_parallel 2", lines[0])
-        self.assertEqual("  implementer-1 implementer sonnet worktree worker/t1-implementer-1", lines[1])
-        self.assertEqual("  verifier-2 FAILED: worktree: fatal", lines[2])
+        self.assertEqual("team t1 FAILED: 1/2 spawned", lines[0])
+        self.assertEqual("  verifier-2 FAILED: worktree: fatal", lines[1])
+        self.assertEqual("  members: implementer-1", lines[2])
         self.assertIn("note: tmux not on PATH: fell back to claude-bg", lines)
         self.assertEqual("next: atlas_mux.py wait --team t1", lines[-1])
         self.assertNotIn("/x", out)
+        self.assertNotIn("session", out)
+
+    def test_spawn_team_brief_for_one_clean_seat_is_under_400_chars(self):
+        import atlas_mux
+
+        out = atlas_mux._brief_spawn_team({
+            "ok": True, "team_id": "t1", "session": "atlas-t1", "transport": "tmux", "wave_logged": True, "run_id": "r",
+            "channel": "p@main/lead-abc", "max_parallel": 2, "isolation": "worktree", "isolation_reason": "x" * 80,
+            "members": [{"ok": True, "name": "implementer-1", "agent": "implementer", "model": "sonnet", "worktree": {"path": "/x", "branch": "worker/t1-implementer-1"}}],
+        })
+        self.assertLess(len(out), 400)
+        self.assertIn("implementer-1", out)
+        self.assertIn("wait --team t1", out)
+
+    def test_wait_prints_report_status_and_three_evidence_lines_within_300_chars(self):
+        import atlas_mux
+
+        f = os.path.join(tempfile.mkdtemp(), "a.md")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write("STATUS: DONE\nSTEPS: 1\nEVIDENCE:\ne1\ne2\ne3\ne4\n" + "x" * 500 + "\nDELIVERABLE: d\n")
+        out = atlas_mux._brief_wait({"ok": True, "team_id": "t", "elapsed_s": 1.0, "members": [
+            {"name": "a", "exit": 0, "dead_without_report": False, "duration_s": 1.0, "last_status": None, "report_file": str(f)}]})
+        lines = out.splitlines()
+        self.assertEqual(["    STATUS: DONE", "    e1", "    e2", "    e3"], lines[2:6])
+        self.assertTrue(lines[-1].startswith("  report: "))
+        self.assertLessEqual(sum(len(x.strip()) for x in lines[2:-1]), 300)
+        self.assertNotIn("e4", out)
+
+    def test_team_brief_caps_the_report_and_names_the_tool_routes(self):
+        import atlas_mux
+
+        rec = {"members": [{"name": "a", "role": "implementer"}], "task": "t", "file_scope": [], "worktrees": {}}
+        text = atlas_mux.team_brief(rec, rec["members"][0], "/r", "c", "lead")
+        self.assertIn("at most 1200 chars", text)
+        for tool in ("lean-ctx", "context-mode", "claude-mem", "fallow"):
+            self.assertIn(tool, text)
+        for rule in ("mcp__plugin_claude-mem_mcp-search__search", "mcp__fallow__analyze"):
+            self.assertIn(rule, atlas_mux.WORKER_MCP_ALLOW)
+        self.assertFalse([r for r in atlas_mux.WORKER_MCP_ALLOW if "save_memory" in r or "fix_apply" in r])
+
+    def test_spawn_team_refuses_an_oversize_member_task(self):
+        import atlas_mux
+
+        def run(task, env):
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(buf):
+                code = atlas_mux.main(["spawn-team", "--class", "audit", "--effort", "low", "--task", task, "--dry-run", "--team-id", "tz", "--root", tempfile.mkdtemp(), "--json"])
+            return code, buf.getvalue()
+
+        code, out = run("x" * 8001, {})
+        self.assertEqual(2, code)
+        self.assertIn("ATLAS_TASK_MAX_CHARS", json.loads(out)["error"])
+        self.assertIn("## member:", json.loads(out)["error"])
+        self.assertEqual(0, run("x" * 8001, {"ATLAS_TASK_MAX_CHARS": "0"})[0])
 
     def test_dry_run_is_brief_on_the_cli_and_json_with_the_flag(self):
         import atlas_mux
@@ -4201,10 +4255,21 @@ class BriefOutputTests(unittest.TestCase):
             "worktrees_kept": [{"member": "b", "path": "/x/wt", "branch": "worker/t1-b", "ahead": 2, "dirty": True}], "archived": "/x/archive/t1.json",
         })
         self.assertEqual([
-            "reaped t1 (live): 2 members, session killed, 2 prompts removed, 1 channels reaped",
-            "worktrees removed: a",
+            "reaped t1: 2 members",
             "worktree kept: b worker/t1-b (2 ahead, dirty), merge with atlas_wt.py merge t1-b",
         ], out.splitlines())
+
+    def test_reap_clean_seat_is_short_and_conflicts_and_merges_show(self):
+        import atlas_mux
+
+        base = {"ok": True, "team_id": "t1", "record": "/x/archive/t1.json", "already_reaped": False, "members": ["a"], "session": "atlas-t1",
+                "killed": True, "session_left": False, "channels_reaped": 1, "prompts_removed": 1, "worktrees_removed": ["a"], "worktrees_kept": []}
+        self.assertLess(len(atlas_mux._brief_reap(base)), 400)
+        out = atlas_mux._brief_reap({**base, "worktrees_merged": ["worker/t1-a"], "session_left": True,
+                                     "worktrees_conflicted": [{"member": "a", "branch": "worker/t1-a", "files": ["f.py"]}]})
+        self.assertIn("worktrees merged: worker/t1-a", out)
+        self.assertIn("MERGE CONFLICT: a worker/t1-a kept; conflicting files: f.py", out)
+        self.assertIn("session STILL PRESENT", out)
 
     def test_a_namespace_without_the_flag_keeps_json(self):
         import atlas_mux

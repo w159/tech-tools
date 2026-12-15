@@ -42,8 +42,9 @@ class BriefAndArgvTests(unittest.TestCase):
                 "proj@main/lead-6d0ddb",
                 "lead-6d0ddb",
             )
-        # 960: the budget line (ATLAS_WORKER_BUDGET_MIN) is part of the contract; measured 951 bytes
-        self.assertLessEqual(len(brief.encode()), 960, len(brief.encode()))
+        # 1040: the budget line, the 1200-char report cap and the tool routes (context-mode, claude-mem, fallow)
+        # are part of the contract; measured 1032 bytes
+        self.assertLessEqual(len(brief.encode()), 1040, len(brief.encode()))
         for needle in (
             "check the parser",
             "src/a.py",

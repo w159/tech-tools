@@ -1,5 +1,13 @@
 # Changelog
 
+## atlas 17.56.0, marketplace 5.63.0 - 2026-12-15
+
+- Changed, seat reports (atlas): the worker brief caps the final report at 1200 chars and routes work by job across the tool set: lean-ctx to read and search code, context-mode for tests, builds, logs and big output, claude-mem search before re-discovering prior work, fallow for JS/TS dead code and impact. Workers may now call the read-only claude-mem search tools and five read-only fallow tools without a prompt. `atlas_mux.py wait` prints each seat's STATUS line and up to 3 EVIDENCE lines, so the lead opens a `report:` path only on a failure or a missing detail. The short `spawn-team` and `reap` output keeps only what the lead acts on; `--json` is unchanged.
+- Added, task size cap (atlas): `spawn-team` refuses a member task over `ATLAS_TASK_MAX_CHARS` (default 8000, 0 disables) and names the fix: split it with `## member:` headings or into more teams.
+- Changed, phase headers (atlas): the lead sends one header-only line at each phase change, then one full reply when complete, blocked or needing a decision (output style, session boot text, `CLAUDE.md`).
+- Fixed, status line under the fullscreen renderer (atlas): with `"tui": "fullscreen"` or `CLAUDE_CODE_NO_FLICKER=1` the status line prints two colored rows (the usual first row, then phase, live count, gates and verified age) in place of the tall grid that fullscreen cut off. The doctor `display-renderer` check passes under fullscreen and `atlas_doctor.py --fix` no longer writes `"tui"`.
+- Fixed, lead inline limit (atlas): the inline-work counter counts the context-mode and lean-ctx shell, read and search tools like native Bash and Read, so the 7th inline op since the last dispatch is denied whichever tool makes it. Bookkeeping commands, git, and `docs/` and `.atlas/` work stay exempt.
+
 ## atlas 17.55.1, marketplace 5.62.1 - 2026-12-14
 
 - Fixed, skill lint findings (atlas): cleared four classes of NVIDIA SkillEvaluator 1.4.0 Tier 1 findings with no behavior change. Seven skills gained a top-level heading, two `atlas-wiki` references no longer carry a personal path, five `argument-hint` fields use `[name]` instead of `<name>`, and three unparseable links (`atlas-audit`, `atlas-orchestrate`, the `atlas-readme` seed template) are now plain text.

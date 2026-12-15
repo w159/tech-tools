@@ -64,6 +64,10 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-15 | style-phase-headers-2026-12-15 | verified | Lead sends one header-only line at each phase change; reads a report path only on failure or missing detail | [2026-12-15_style-phase-headers-2026-12-15.md](2026-12-15_style-phase-headers-2026-12-15.md) |
+| 2026-12-15 | mux-lean-reports-2026-12-15 | verified | Seat reports capped at 1200 chars, wait prints STATUS and evidence digest, brief routes lean-ctx/context-mode/claude-mem/fallow, spawn-team refuses tasks over ATLAS_TASK_MAX_CHARS | [2026-12-15_mux-lean-reports-2026-12-15.md](2026-12-15_mux-lean-reports-2026-12-15.md) |
+| 2026-12-15 | lead-inline-limit-2026-12-15 | verified | Inline-work counter counts context-mode and lean-ctx shell/read/search tools; 7th op denied with the spawn route | [2026-12-15_lead-inline-limit-2026-12-15.md](2026-12-15_lead-inline-limit-2026-12-15.md) |
+| 2026-12-15 | display-fullscreen-2026-12-15 | verified | Status line prints two colored rows under tui fullscreen; doctor passes fullscreen and --fix never writes tui (test level; not run in a live fullscreen session) | [2026-12-15_display-fullscreen-2026-12-15.md](2026-12-15_display-fullscreen-2026-12-15.md) |
 | 2026-12-14 | TEL-1214-9 | verified | Improvement ledger stores windows and a reason for every verdict; 0 rows without a reason | [2026-12-14_tel-1214-9.md](2026-12-14_tel-1214-9.md) |
 | 2026-12-14 | TEL-1214-8 | verified | Hook faults: SubagentStop member lookup, string tool_input, unreadable registry | [2026-12-14_tel-1214-8.md](2026-12-14_tel-1214-8.md) |
 | 2026-12-14 | TEL-1214-7 | verified | Self-fix: failed auto-commit to review, retry from review, sandbox first on PYTHONPATH | [2026-12-14_tel-1214-7.md](2026-12-14_tel-1214-7.md) |

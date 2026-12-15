@@ -67,19 +67,60 @@ from tripwire_shell_policy import (NATIVE_TOOLS_PATH, _ATLAS_OR_TEST_RE, _AWK_UN
 from tripwire_payload import (_DEVICE_ARG_KEYS, _channel_dispatch, _device_args_overwrite, _emit_nudge, _inject_name, _is_deny, _merge_context, _merge_updated_input, _normalize_codex_dispatch)  # noqa: E402, F401
 
 
-INLINE_TOOLS = {"Read", "Grep", "Glob", "Edit", "Write", "Bash"}
+INLINE_TOOLS = {"Read", "Grep", "Glob", "Edit", "Write", "Bash", "Mcp"}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # lean-ctx MCP tools do the same work as native ones; matched by suffix so any server prefix counts.
 _MCP_ALIASES = {"ctx_patch": "Edit", "ctx_shell": "Bash", "shell": "Bash"}
+# MCP reads, searches and sandboxed runs count as inline ops even though native Read/Grep/read-only Bash do
+# not: measured, the lead made ~90 ctx_execute, ~90 ctx_read and ~100 git calls per 5 team sessions through
+# them. They share the pseudo-tool "Mcp"; _mcp_exempt lists what stays uncounted.
+_MCP_COUNTED = frozenset(
+    ("ctx_execute", "ctx_batch_execute", "ctx_execute_file", "ctx_read", "ctx_search", "ctx_compose")
+)
+# a pattern string, not a compiled regex: hook modules compile nothing at import (test_hook_perf); re caches it
+_GIT_LINE = r"^\s*(?:cd\s+\S+\s*&&\s*)?git\s"
+
+
+def _mcp_text(tinput):
+    """The shell or code text an MCP call runs: ctx_shell `command`, ctx_execute `code`, ctx_batch `commands`."""
+    parts = [tinput.get("command"), tinput.get("code")]
+    cmds = tinput.get("commands")
+    if isinstance(cmds, list):
+        parts += [c.get("command") if isinstance(c, dict) else c for c in cmds]
+    return "\n".join(p for p in parts if isinstance(p, str))
+
+
+def _mcp_exempt(tinput):
+    """True for an "Mcp" call that is not inline drift: it touches only docs/ or .atlas/, or runs atlas
+    bookkeeping scripts, a test/lint runner (the final test run) or git."""
+    import atlas_scope
+
+    paths = _call_paths(tinput)
+    if paths and all(_is_sanctioned_write_path(p) for p in paths):
+        return True
+    text = _mcp_text(tinput)
+    if not text:
+        return False
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    return bool(
+        _ATLAS_OR_TEST_RE.search(text)
+        or atlas_scope.is_verification_command(_unwrap_lean_ctx(text))
+        or (lines and all(re.match(_GIT_LINE, ln) for ln in lines))
+    )
 
 
 def _native_tool(tool, tinput):
     """The native tool an MCP call stands in for, else `tool`. A ctx_patch dry run writes nothing and a
-    shell call without a command (a background job poll) runs nothing: both keep their own name."""
+    shell call without a command (a background job poll) runs nothing: both keep their own name.
+    A read-only ctx_shell command and the _MCP_COUNTED tools become "Mcp", which always counts."""
     head, _, suffix = str(tool or "").rpartition("__")
+    if head and suffix in _MCP_COUNTED:
+        return "Mcp"
     alias = _MCP_ALIASES.get(suffix) if head else None
     if alias == "Bash" and not isinstance(tinput.get("command"), str):
         return tool
+    if alias == "Bash" and _is_read_only_call("Bash", tinput):
+        return "Mcp"
     if alias == "Edit" and tinput.get("dry_run") is True:
         return tool
     return alias or tool
@@ -725,7 +766,8 @@ def _pre_tool_use(
     # (Read/Grep/Glob, exploration-only or read-only-git Bash) is neither counted
     # (see _run) nor blocked here: the threshold polices drift into edits, not looking.
     if (
-        _is_read_only_call(tool, tinput or {})
+        (tool == "Mcp" and _mcp_exempt(tinput or {}))
+        or _is_read_only_call(tool, tinput or {})
         or _team_mux_verb(tool, tinput)
         or _is_integration_call(tool, tinput)
         or _runs_atlas_or_tests(tool, tinput)
@@ -1226,6 +1268,9 @@ def _run(payload):
 
         if tool not in INLINE_TOOLS and tool not in EDIT_TOOLS:
             return
+
+        if tool == "Mcp" and _mcp_exempt(tinput):
+            return  # docs/.atlas reads, atlas scripts, the test run and git: uncounted like their native twins
 
         if _is_integration_call(tool, tinput):
             return  # the lead's merge/commit/push plumbing: not logged, so no count and no reset
