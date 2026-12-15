@@ -1,5 +1,9 @@
 # Changelog
 
+## atlas 17.56.2, marketplace 5.63.2 - 2026-12-15
+
+- Fixed, lead inline limit in live sessions (atlas): the limit passed its tests but never fired. Read-only calls (native Read, Grep and Glob, read-only shell, and the context-mode and lean-ctx read, search, compose and execute tools) returned before the count, so the lead's lookups, the bulk of its inline traffic, were unlimited. Read-only work now has its own limit, `ATLAS_INLINE_READ_LIMIT` (default 12 since the last dispatch, 0 disables), and the deny names the fix: spawn an explorer seat. As with the 7-op deny, a simple resolved task with no team launched in the run stays exempt. Team commands, bookkeeping, git, test and gate runs, and reads under `docs/`, `.atlas/` and of `report:` paths are still never counted.
+
 ## atlas 17.56.1, marketplace 5.63.1 - 2026-12-15
 
 - Reverted, status line under the fullscreen renderer (atlas): the status line prints the same rows as 17.55.1 again. The two-row fullscreen form added in 17.56.0 changed the status line output without being asked for and is removed. The doctor `display-renderer` check still passes under fullscreen and `atlas_doctor.py --fix` still never writes `"tui"`.

@@ -787,6 +787,21 @@ def unsanctioned_inline_ops_since_last_dispatch(conn, run_id):
     ).fetchone()[0]
 
 
+READ_OP = 2  # events.is_inline_op for a lead's read-only call: counted apart from edits, never a dispatch marker
+
+
+def read_ops_since_last_dispatch(conn, run_id):
+    """Read-only inline calls (is_inline_op=READ_OP) since the last dispatch or prompt boundary."""
+    last = conn.execute(
+        "SELECT COALESCE(MAX(id),0) FROM events WHERE run_id=? AND is_inline_op=0",
+        (run_id,),
+    ).fetchone()[0]
+    return conn.execute(
+        "SELECT COUNT(*) FROM events WHERE run_id=? AND is_inline_op=? AND id>?",
+        (run_id, READ_OP, last),
+    ).fetchone()[0]
+
+
 ORCHESTRATOR_IDLE_S = 86400
 
 
