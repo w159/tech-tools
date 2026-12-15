@@ -66,6 +66,16 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_RECALL_GATE` | advisory | deny | deny blocks tool calls until a claude-mem recall happens; any other value reminds once (hooks/recall_gate.py:357). |
 | `ATLAS_SCOPE_GATE` | on | on, off | Deny a dispatch whose SCOPE line is missing or wrong. Off downgrades it to advice. Read at hooks/dispatch_tripwire_core.py:504. |
 | `ATLAS_TEAM_GATE` | on | off disables | Team gate: under tmux every in-process working dispatch (atlas working roles, user-level and built-in agent types) is routed to a tmux team (hooks/tripwire_dispatch_spec.py, scripts/atlas_hook_guard.py). |
+| `ATLAS_TRIALS` | on | on, off | Put each model-inferred lesson on a randomized trial against run outcomes (hooks inject a random half, promote or retire by result). Off injects every lesson as before. scripts/atlas_trials.py. |
+| `ATLAS_TRIALS_SLOT_CHARS` | 900 | number, 380 or more | Size of the lessons slot at session start while trials are on; the boot text limit (3500) grows by the same extra over the 17.x slot of 380, so up to 520 chars (about 130 tokens) longer. 0, a bad value or one under 380 means 380. Ignored with ATLAS_TRIALS=off, in worker seats and without a session id. |
+| `ATLAS_TRIALS_HOLDOUT` | 0.10 | number 0-1 | Share of sessions that hold a proven lesson out so it keeps being checked. |
+| `ATLAS_TRIALS_MAX_RUNS` | 40 | number | Total counted runs at which a lesson on trial with p_better below ATLAS_TRIALS_FUTILE_BELOW is retired as no measured lift; one at or above it stays on trial until ATLAS_TRIALS_HARD_MAX. |
+| `ATLAS_TRIALS_FUTILE_BELOW` | 0.50 | number 0-1 | p_better under this at ATLAS_TRIALS_MAX_RUNS retires a lesson as no measured lift. Set 1 to restore the flat cap. |
+| `ATLAS_TRIALS_HARD_MAX` | 3 x MAX_RUNS (120) | number | Total counted runs after which any lesson still on trial is retired as no measured lift. |
+| `ATLAS_TRIALS_PROMOTE_AT` | 0.99 | number 0-1 | p_better a lesson needs to be promoted to proven. 0.99 held false promotions under 1 per run in the bench. |
+| `ATLAS_TRIALS_RETIRE_AT` | 0.01 | number 0-1 | p_better at or under this (after ATLAS_TRIALS_MIN_RUNS in each arm) retires a lesson as harmful. As strict as the promote side: 0.25 retired a null lesson as harmful by chance. |
+| `ATLAS_TRIALS_DEMOTE_BELOW` | 0.60 | number 0-1 | p_better under this sends a proven lesson back on trial. |
+| `ATLAS_TRIALS_MIN_RUNS` | 8 | number | Counted runs needed in each arm before a lesson can be promoted or retired as harmful. |
 | `ATLAS_TRIPWIRE` | on | on, off | Coaches a session back toward dispatching subagents when it does too much work inline. Controls the advisory messages only. Blocking is the separate switch below. |
 | `ATLAS_TRIPWIRE_HARD` | on | on, off | Allow the tripwire to deny a tool call instead of only advising. Off disables the deny tier: no 'dispatch required' denials, and no denial of native Read/Grep/Glob/Bash in docs/ projects that have lean-ctx tools. Advisory messages remain. |
 | `ATLAS_TRIPWIRE_THRESHOLD` | 4 | number | How many inline operations an armed orchestration run may do before the tripwire acts. |

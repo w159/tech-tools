@@ -322,7 +322,9 @@ def _emit_session_boot_memory() -> str:
 
 class SessionBootMemorySnapshotFenceTest(unittest.TestCase):
     def test_real_snapshot_payload_stays_inside_the_fence(self):
-        assert_fenced(self, _emit_session_boot_memory(), *RECALLED)
+        # Fencing is under test, not lesson trials: a random holdout must not hide the seeded lesson.
+        with mock.patch.dict(os.environ, {"ATLAS_TRIALS": "off"}):
+            assert_fenced(self, _emit_session_boot_memory(), *RECALLED)
 
 
 class FenceHelperTest(unittest.TestCase):

@@ -18734,5 +18734,43 @@
     "verified_at": "2026-12-15T11:51:23+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "v18-lesson-trials",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas 18.0.0 lesson trials: gate.sh full red and boot drops all lessons in 4/12 sessions",
+    "evidence": [
+      ".atlas/.run/research/v18-verify.md; plugins/atlas/hooks/test_lesson_trials_wiring.py:5-7; plugins/atlas/hooks/session_boot_core.py:1419-1431"
+    ],
+    "doc_refs": [],
+    "reproduction": "scripts/gate.sh full (exit 1, step atlas-py); live session_boot.py boot of 12 session ids in temp project",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-15T21:43:40+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5300"
+  },
+  {
+    "id": "v18-lesson-trials",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas 18.0.0 lesson trials: after fixes, gate.sh full exit 0 (311s) and 40 of 40 live session starts show lessons; all 12 trial lessons shown 5+ times",
+    "evidence": [
+      "scripts/gate.sh full: gate_exit=0, total 311s",
+      "live loop, 40 SessionStart runs against a temp copy of .atlas/memory: 0 without a lesson, 3.27 trial lessons per session, 12 of 12 distinct, boot max 4020 chars vs 3409 with ATLAS_TRIALS=off",
+      "docs/audits/2026-12-15_atlas-18.0.0-lesson-trials.md"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-15T23:38:14+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]

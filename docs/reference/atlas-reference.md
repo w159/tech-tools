@@ -508,9 +508,70 @@ condition), `prompt_decision.py` (model-answer band for the prompt rewriter),
 `worker_inbox.py` (library the tripwire uses to deliver dashboard-queued
 messages to a worker), and `validate-readonly-query.sh` (helper).
 
+## Lesson trials
+
+Atlas tests whether each captured lesson helps before it keeps injecting it
+(`plugins/atlas/scripts/atlas_trials.py`, no model call). What you see:
+
+- One boot line: `atlas trials: 2 proven, 5 on trial (3 held out this session), 1 retired, 4 pinned`.
+- The boot shows the lessons that fit in one capped slot of 900 chars (`ATLAS_TRIALS_SLOT_CHARS`;
+  17.x had 380 and showed one lesson). In 17.x that slot always held the first entry. With trials it goes to one
+  pinned correction picked by session id (so corrections rotate), then proven lessons,
+  then lessons on trial assigned on, each in a per-session order. Retired and held-out
+  lessons never get it. Only a lesson that was shown is credited as shown; one assigned
+  on but cut by the cap sits in neither arm for that session.
+  Cost: with trials on, the session start text is up to about 520 chars longer (about 130 tokens);
+  the boot total limit grows by the same 520 and nothing else gets it. With `ATLAS_TRIALS=off`,
+  in a worker seat or without a session id the boot text is the 17.x text.
+
+The four states:
+
+- `trial`: shown to a random half of sessions. Each counted session credits its
+  outcome to the half that had the lesson (on) and the half that did not (off).
+- `proven`: the on half is better than the off half with high confidence. It is
+  shown to every session except a 10 percent holdout, which keeps checking it.
+  It returns to `trial` if the evidence weakens.
+- `retired`: harmful, or no measured lift after the run cap. Never injected.
+- `pinned`: a user correction, or a lesson you pinned. Never trialed, never
+  retired by the engine. One pinned lesson takes the slot per session, rotating.
+
+What counts (`hooks/ingest_session.py`, `trial_outcome`), judged at SessionEnd
+of the lead session, from signals atlas already records:
+
+- Counted: the session did real work. At least one prompt changed a code file
+  (`code` in a `.atlas/memory/quality.json` row, which skips docs-only edits)
+  or the run has at least one dispatch row. An uncounted session credits nothing.
+- Clean: counted, and every one of these holds: no completion-gate block in any
+  prompt (`blocks` is 0 and the test ratchet did not fire), no prompt ended on a
+  failing test run (`final_red`), and the session recorded no `user_correction`
+  and no `assumption_admission` signal. Anything else is a counted, not clean run.
+- Credit is idempotent per session id. Worker seats, crew workers and subagents
+  never credit.
+
+Seats: a worker seat boots with every lesson and no trials line, because a seat
+does not receive its lead's full session id. Seats are not part of any trial.
+
+CLI (`python3 scripts/atlas_trials.py [--root R] <command>`):
+
+- `status [--json]`: counts per state.
+- `explain ID`: counters, `p_better` and history of one lesson.
+- `pin ID`, `retire ID --reason TEXT`, `revive ID`: manual control. Revive
+  resets the counters.
+- `credit --session S --clean|--dirty`: credit a session by hand.
+
+Env vars (full table in `references/env.md`): `ATLAS_TRIALS=off` turns the
+engine off and every lesson is injected as before; `ATLAS_TRIALS_HOLDOUT`,
+`ATLAS_TRIALS_SLOT_CHARS`, `ATLAS_TRIALS_MIN_RUNS`, `ATLAS_TRIALS_MAX_RUNS`, `ATLAS_TRIALS_RETIRE_AT` and
+`ATLAS_TRIALS_DEMOTE_BELOW` tune the thresholds. The ledger is written under an
+exclusive lock (`.atlas/memory/trials.lock`).
+
+It never edits gates, never writes skills, commands or agents, and never
+retires a user correction. It writes only `.atlas/memory/trials.json`, its lock file and
+`.atlas/.run/trials/`. Any engine error falls back to injecting every lesson.
+
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 86 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 87 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -919,7 +980,7 @@ tech-tools/
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
 |  |  |- hooks/              # 20 hook programs / 26 bindings (19 in hooks/; atlas_doctor.py, the 20th, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 86 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- scripts/            # 87 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator

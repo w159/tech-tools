@@ -179,6 +179,12 @@ Branch `worker/w3-polish` is in flight for the first four; none is verified yet.
   Decision needed: move to `reference/` at repo root, or keep in docs/ as reference material.
   These carry their own nested .git dirs and are not project documentation.
 
+### Atlas 18.0.0 follow-ups (added 2026-12-15)
+
+- [planned] Per-lesson targeted outcomes: credit a lesson against the outcome it is about (for example a test-ratchet lesson against ratchet blocks) instead of the one clean flag for the whole session.
+- [planned] Use the lesson trials engine for gate ablation: put each gate condition on the same randomized on and off trial and retire a condition that shows no effect. Today the engine trials lessons only and never touches a gate.
+- [planned] A live lift report after 50 counted sessions: on and off clean rates per lesson and for the whole set, from `.atlas/memory/trials.json`.
+
 ### Atlas context-diet follow-ups (added 2026-11-21)
 
 Shipped in `plugins/atlas/CHANGELOG.md` (Unreleased); measurements: `docs/audits/2026-11-21_atlas-context-footprint-audit.md`

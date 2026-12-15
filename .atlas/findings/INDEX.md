@@ -64,6 +64,7 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-15 | v18-lesson-trials | verified | atlas 18.0.0 lesson trials: after fixes, gate.sh full exit 0 (311s) and 40 of 40 live session starts show lessons; all 12 trial lessons shown 5+ times | [2026-12-15_v18-lesson-trials.md](2026-12-15_v18-lesson-trials.md) |
 | 2026-12-15 | style-phase-headers-2026-12-15 | verified | Lead sends one header-only line at each phase change; reads a report path only on failure or missing detail | [2026-12-15_style-phase-headers-2026-12-15.md](2026-12-15_style-phase-headers-2026-12-15.md) |
 | 2026-12-15 | mux-lean-reports-2026-12-15 | verified | Seat reports capped at 1200 chars, wait prints STATUS and evidence digest, brief routes lean-ctx/context-mode/claude-mem/fallow, spawn-team refuses tasks over ATLAS_TASK_MAX_CHARS | [2026-12-15_mux-lean-reports-2026-12-15.md](2026-12-15_mux-lean-reports-2026-12-15.md) |
 | 2026-12-15 | lead-inline-limit-2026-12-15 | verified | Inline-work counter counts context-mode and lean-ctx shell/read/search tools; 7th op denied with the spawn route | [2026-12-15_lead-inline-limit-2026-12-15.md](2026-12-15_lead-inline-limit-2026-12-15.md) |
