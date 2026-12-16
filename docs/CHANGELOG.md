@@ -55,6 +55,8 @@
 - Partial, ninjaone-mcp (armada connector) (atlas, R157): ninjaone-mcp tool descriptions for 11 bare-verb tools now state what they return and when to call them, checked by a static scan test. Remaining: 11 ninjaone descriptions given a Returns clause; ~18 more ninjaone descriptions lack Returns and cipp, connectwise, paylocity are untouched; bundle rebuild blocked (needs Node 22, host has 24) so plugins/armada/mcp/ninjaone/server.mjs is stale.
 - Not done (atlas): R022, R063, R071, R092, R125, R134 were attempted and skipped; each stays open in ROADMAP.md with its blocker.
 - Changed, ninjaone-mcp (armada connector, R157 partial): 11 tool descriptions gained a Returns clause (`mcp_servers/ninjaone-mcp/src/domains/*.ts`); server 1.8.4. The armada bundle `plugins/armada/mcp/ninjaone/server.mjs` was not rebuilt (no node_modules), so armada stays 2.7.1 until it is.
+- Removed, fallow impact row (atlas): the Claude Code status line no longer prints the `fallow impact` row. It ran `fallow impact statusline` in the background for each folder and showed `fallow impact  off` wherever Fallow Impact was not enabled, which was every session here. The omp status line keeps its fallow column.
+- Added, `atlas_mux.py` (atlas): `spawn-team --role R --count N` starts N parallel seats of one role (over `ATLAS_MAX_TEAM` is refused; editing seats each need a `## member:` slice), and the boot text, output style, skill, subagent kit and ROUTE message now tell the lead to send independent slices out as one team, not one seat after another.
 
 ## atlas 18.1.0, marketplace 6.1.0 - 2026-12-16
 

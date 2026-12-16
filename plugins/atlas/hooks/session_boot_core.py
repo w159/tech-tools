@@ -1620,7 +1620,9 @@ def main():
         "atlas:verifier) -> docs (atlas:docs-curator); evidence before any done claim. "
         "The lead delegates all work: inline at most one target-code file and a few lookup reads. "
         "With tmux every atlas role is a seat (spawn-team --role), not the Agent tool; "
-        "else one in-process atlas:<role> at a time. Multi-step work: atlas-orchestrate.",
+        "else one in-process atlas:<role> at a time. Independent slices go out together: "
+        "one team, --role R --count N and a `## member:` heading per slice (or a full team); "
+        "seat after seat only when the next needs the previous result. Multi-step: atlas-orchestrate.",
     ]
     if (
         os.environ.get("ATLAS_HARNESS") != "omp"

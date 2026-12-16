@@ -506,7 +506,8 @@ def _team_note(root, session, tinput, run_key, cwd=None):
             "ROUTE - this work goes to a tmux team: run the command below\n"
             f"  {cmd}\n"
             f"The task file holds this {role or 'general-purpose'} dispatch's prompt. With tmux, subagents run as a "
-            'tmux seat, team or crew (atlas_crew.py run --spec S --files G --goal "..."), never in-process.'
+            'tmux seat, team or crew (atlas_crew.py run --spec S --files G --goal "..."), never in-process. '
+            "Independent slices go out together: one team, --role R --count N, a `## member:` heading per slice."
         )
     if not (scope and scope[2] >= 2):
         return False, ""

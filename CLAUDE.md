@@ -109,7 +109,10 @@ contract) and `references/laws-and-gates.md` (session and Stop gates).
 - **Every role is a background tmux seat**: with tmux on PATH the Agent tool is not used for
   `atlas:*` roles, read-only and closing roles included; the hook denies it and names the command:
   `python3 plugins/atlas/scripts/atlas_mux.py spawn-team --role R --class C --effort E --task-file F`
-  (a full team without `--role`; brief under `.atlas/.run/briefs/`). Without tmux, one bounded
+  (a full team without `--role`; brief under `.atlas/.run/briefs/`). Independent slices go out
+  together: one team with `--role R --count N` and a `## member:` heading per slice (or a full team
+  without `--role`). One seat after another is only for work where the next seat needs the
+  previous seat's result. Without tmux, one bounded
   in-process `atlas:*` worker at a time is the fallback. Never run two writers on the same files.
 - **Waiting and replies**: run `atlas_mux.py wait --team T --max-s 570` as a foreground Bash call
   (timeout 600000), repeat until the team finishes, read a `report:` path only when the wait summary shows a failure or lacks a detail, then `reap --team T`.

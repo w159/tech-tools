@@ -61,6 +61,53 @@ class SpawnTeamRole(unittest.TestCase):
         team = self.dry("--role", "verifier", "--class", "implement", "--effort", "medium")[1]["team"]
         self.assertEqual(("implement", "medium", ["verifier"]), (team["class"], team["effort"], [m["role"] for m in team["members"]]))
 
+    def sliced(self):
+        task = os.path.join(tempfile.mkdtemp(), "brief.md")
+        with open(task, "w", encoding="utf-8") as fh:
+            fh.write("shared\n## member: implementer\none\n## member: implementer-2\ntwo\n## member: implementer-3\nthree\n")
+        return self.dry("--role", "implementer", "--count", "3", "--task-file", task)
+
+    def test_count_builds_distinct_parallel_seats_of_one_role(self):
+        code, out = self.sliced()
+        self.assertEqual(0, code, out)
+        team = out["team"]
+        self.assertEqual(["implementer"] * 3, [m["role"] for m in team["members"]])
+        self.assertEqual(3, len({m["name"] for m in team["members"]}), team)
+        self.assertEqual(3, team["max_parallel"])
+
+    def test_count_one_is_the_same_team_as_no_count(self):
+        plain = self.dry("--role", "implementer")[1]["team"]
+        one = self.dry("--role", "implementer", "--count", "1")[1]["team"]
+        for team in (plain, one):
+            for volatile in ("created", "workdir"):
+                team.pop(volatile, None)
+        self.assertEqual(plain, one)
+
+    def test_count_without_role_exits_2_naming_the_fix(self):
+        code, out = self.dry("--class", "implement", "--effort", "low", "--count", "2")
+        self.assertEqual(2, code)
+        self.assertIn("--role", out["error"])
+
+    def test_count_below_one_exits_2(self):
+        code, out = self.dry("--role", "implementer", "--count", "0")
+        self.assertEqual(2, code)
+        self.assertIn("--count", out["error"])
+
+    def test_count_over_the_team_cap_is_refused(self):
+        with mock.patch.dict(os.environ, {"ATLAS_MAX_TEAM": "2"}):
+            code, out = self.dry("--role", "implementer", "--count", "3")
+        self.assertEqual(2, code)
+        self.assertIn("team of 3 workers exceeds the cap of 2", out["error"])
+
+    def test_member_headings_give_each_counted_seat_its_slice(self):
+        code, out = self.sliced()
+        self.assertEqual(0, code, out)
+        team = out["team"]
+        slices = [team["member_tasks"][m["name"]] for m in team["members"]]
+        for text, want in zip(slices, ("one", "two", "three")):
+            self.assertIn(want, text)
+        self.assertEqual(3, len(set(slices)))
+
     def test_unknown_role_exits_2_naming_the_roles(self):
         code, out = self.dry("--role", "nope")
         self.assertEqual(2, code)
