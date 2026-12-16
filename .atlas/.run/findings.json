@@ -18864,5 +18864,24 @@
     "verified_at": "2026-12-16T14:47:52+00:00",
     "verified_by": "completion-gate",
     "session": "8a3aba84-d7f5-4618-adba-81e34994bed5"
+  },
+  {
+    "id": "tsc-baseline-untracked",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "18.2.0 full gate failed outside its own checkout: scripts/tsc_baseline.py and tsc-baseline.txt were gitignored and never committed; now tracked",
+    "evidence": [
+      "scripts/gate.sh full on atlas/parallel-seats 18.2.1: all 13 steps, total 360s, no failed step (/tmp/gate-full-18.2.1.log)",
+      "before: root-pytest ModuleNotFoundError: No module named 'tsc_baseline', gate exit 2"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-16T16:03:32+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]
