@@ -64,6 +64,7 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-16 | v182-roadmap-sweep | verified | atlas 18.2.0 roadmap sweep: 48 of 84 code items done or already done; gate.sh full exit 0 (295s) before a final test-only split | [2026-12-16_v182-roadmap-sweep.md](2026-12-16_v182-roadmap-sweep.md) |
 | 2026-12-16 | v181-wave1 | verified | atlas 18.1.0 wave 1: trials candidate quality, per-kind outcome, mux worktree root and seat cwd, 11 roadmap items; gate.sh full exit 0 (287s) | [2026-12-16_v181-wave1.md](2026-12-16_v181-wave1.md) |
 | 2026-12-16 | v18-live-e2e | verified | atlas 18.0.0 lesson trials: real headless sessions assign, show and credit; B and C move nothing | [2026-12-16_v18-live-e2e.md](2026-12-16_v18-live-e2e.md) |
 | 2026-12-15 | v18-lesson-trials | verified | atlas 18.0.0 lesson trials: after fixes, gate.sh full exit 0 (311s) and 40 of 40 live session starts show lessons; all 12 trial lessons shown 5+ times | [2026-12-15_v18-lesson-trials.md](2026-12-15_v18-lesson-trials.md) |
