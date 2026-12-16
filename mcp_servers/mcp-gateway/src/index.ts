@@ -20,6 +20,7 @@
 import { AuditLogger } from "./audit.js";
 import { Backend, BackendPool, isInstalled, loadCatalog } from "./backends.js";
 import { describeMembershipMode, loadConfig } from "./config.js";
+import { ScriptStore } from "./codemode/scripts.js";
 import { Gateway } from "./gateway.js";
 import { createHttpServer } from "./http.js";
 import { buildAuthRuntime, buildPolicy } from "./runtime.js";
@@ -49,7 +50,17 @@ async function main(): Promise<void> {
     console.error("[mcp-gateway] AUDIT_HMAC_KEY not set: args_hmac uses a per-process key and is not comparable across restarts");
   }
 
-  const gateway = new Gateway(pool, policy, audit);
+  const gateway = new Gateway(pool, policy, audit, {
+    codeMode: config.codeMode.setting,
+    pii: config.codeMode.pii,
+    scripts: new ScriptStore({ dir: config.codeMode.scriptsDir, shippedDirs: [...config.codeMode.shippedScripts] }),
+    codeModeLimits: { timeoutMs: config.codeMode.timeoutMs },
+  });
+  if (config.codeMode.setting !== "off") {
+    console.error(
+      `[mcp-gateway] Code Mode ${config.codeMode.setting} (PII placeholders ${config.codeMode.pii ? "on" : "off"}, scripts ${config.codeMode.scriptsDir ? "on" : "off"})`,
+    );
+  }
   await gateway.init();
 
   const auth = buildAuthRuntime(config, policy, audit);

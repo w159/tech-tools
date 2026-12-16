@@ -42,7 +42,9 @@ export function buildCatalog(manifest, overrides) {
     // Remote connectors (type http/sse) carry no env: the gateway uses the
     // override's command/args and env prefix for them.
     const remote = server.type === "http" || server.type === "sse";
-    const prefix = remote ? (o.envPrefixes?.[0] ?? `${id.toUpperCase()}_`) : commonPrefix(vendorVars);
+    // An override's envPrefixes wins: cipp passes ARMADA_CIPP_*_CONFIG, which
+    // its server reads before the ambient CIPP_* names the gateway injects.
+    const prefix = o.envPrefixes?.[0] ?? (remote ? `${id.toUpperCase()}_` : commonPrefix(vendorVars));
     if (!prefix) throw new Error(`${id}: cannot derive an env prefix from ${JSON.stringify(vendorVars)}`);
 
     let command = o.command;

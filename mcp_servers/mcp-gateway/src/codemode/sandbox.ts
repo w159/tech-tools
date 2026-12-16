@@ -59,6 +59,9 @@ const BASE_PAGES = 256;
 // past it and grow the shared memory to 2 GB, which WebAssembly never gives
 // back). With a capped memory per run, a runaway allocation fails inside the
 // sandbox as "out of memory" and the whole heap is garbage collected after.
+// lib ES2022 carries no WebAssembly types; Node has the global at runtime.
+declare const WebAssembly: { Memory: new (desc: { initial: number; maximum: number }) => object };
+
 function quickjs(memoryBytes: number): Promise<QuickJSWASMModule> {
   const maximum = BASE_PAGES + Math.ceil(memoryBytes / WASM_PAGE);
   return newQuickJSWASMModuleFromVariant(
