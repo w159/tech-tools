@@ -27,6 +27,46 @@ def default_model(role):
     return ""
 
 
+def tier_allow(role):
+    """The `tier_allow:` models of agents/<role>.md frontmatter (empty when unreadable)."""
+    try:
+        head = (AGENTS / f"{role}.md").read_text().split("\n---", 1)[0]
+    except OSError:
+        return []
+    for line in head.splitlines():
+        if line.startswith("tier_allow:"):
+            return [m.strip() for m in line.partition(":")[2].strip().strip("[]").split(",") if m.strip()]
+    return []
+
+
+def load_routing():
+    """Per-role model overrides from $ATLAS_ROUTING_FILE (default .atlas/routing.json); {} when absent or bad."""
+    try:
+        data = json.loads(Path(os.environ.get("ATLAS_ROUTING_FILE") or ".atlas/routing.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def learn_routing(outcomes, min_n=5):
+    """{role: model} from [{role, model, ok}] outcomes: the best pass rate among tier-allowed models with
+    >= min_n runs; ties go to the earlier (cheaper) tier_allow entry. Roles without enough data are omitted."""
+    tally = {}
+    for o in outcomes:
+        key = (o["role"], o["model"])
+        n, ok = tally.get(key, (0, 0))
+        tally[key] = (n + 1, ok + bool(o["ok"]))
+    best = {}
+    for (role, model), (n, ok) in tally.items():
+        allowed = tier_allow(role)
+        if n < min_n or model not in allowed:
+            continue
+        score = (ok / n, -allowed.index(model))
+        if role not in best or score > best[role][0]:
+            best[role] = (score, model)
+    return {role: m for role, (_, m) in best.items()}
+
+
 def normalize_paths(paths):
     """Sorted, de-duplicated, posix-normalized, no leading './'."""
     return sorted(
@@ -49,7 +89,7 @@ def check_paths(raw, root=None):
     return parts
 
 
-def resolve(task_class, effort, paths=None):
+def resolve(task_class, effort, paths=None, routing=None):
     matrix = json.loads(MATRIX.read_text())
     classes = matrix["classes"]
     task_class = matrix.get("class_aliases", {}).get(task_class.lower(), task_class)
@@ -63,7 +103,14 @@ def resolve(task_class, effort, paths=None):
         )
     # The orchestrator copies each seat's model into its Agent call; a cell
     # value wins, else the role's frontmatter default.
-    team = [{**s, "model": s.get("model") or default_model(s["role"])} for s in cell["team"]]
+    # A routing override (learned or hand-set) wins only when the role's tier_allow permits that model.
+    routing = routing or {}
+
+    def seat_model(s):
+        m = routing.get(s["role"])
+        return m if m in tier_allow(s["role"]) else s.get("model") or default_model(s["role"])
+
+    team = [{**s, "model": seat_model(s)} for s in cell["team"]]
     return {
         "task_class": task_class,
         "effort": effort,
@@ -102,7 +149,7 @@ def main(argv):
     if len(argv) != 2:
         return _fail(USAGE)
     try:
-        print(json.dumps(resolve(argv[0], argv[1], paths), sort_keys=True))
+        print(json.dumps(resolve(argv[0], argv[1], paths, load_routing()), sort_keys=True))
     except ValueError as e:
         return _fail(str(e))
     return 0

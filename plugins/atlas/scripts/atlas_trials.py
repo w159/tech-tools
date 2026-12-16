@@ -248,6 +248,8 @@ def _split(ledger, session_id, ids=None):
     for lid in sorted(ledger["lessons"]):
         if ids is not None and lid not in ids:
             continue
+        if ledger["lessons"][lid].get("kind") == "gate":
+            continue  # a gate is split by gate_on, never injected as a lesson
         state = ledger["lessons"][lid].get("state")
         if state == "pinned":
             out["pinned"].append(lid)
@@ -264,6 +266,8 @@ def assign(root, session_id, ids=None):
         out = _split(load(root), session_id, ids)
         with contextlib.suppress(Exception):
             d = _runs_dir(root)
+            with contextlib.suppress(OSError, ValueError):  # keep gate arms gate_on already recorded
+                out["gates"] = json.loads(_session_file(root, session_id).read_text(encoding="utf-8"))["gates"]
             _write_atomic(_session_file(root, session_id), out)
             old = sorted(d.glob("*.json"), key=lambda p: p.stat().st_mtime)
             for p in old[:-SESSION_FILES_CAP]:
@@ -372,6 +376,23 @@ def _decide(ledger, lid):
     return None
 
 
+# A lesson that names one of these topics is judged on that failure signal alone
+# (outcomes key "topic:<name>"), ahead of its kind's flag and the whole-session flag.
+TOPICS = {
+    "ratchet": ("ratchet",),
+    "final_red": ("failing test", "red test", "tests fail"),
+    "blocks": ("completion gate", "gate block"),
+}
+
+
+def _good(les, outcomes, clean):
+    text = (les.get("text") or "").lower()
+    for name, words in TOPICS.items():
+        if "topic:" + name in outcomes and any(w in text for w in words):
+            return outcomes["topic:" + name]
+    return outcomes.get(les.get("kind"), clean)
+
+
 def credit(root, session_id, clean, counted=True, outcomes=None):
     """Credit this session's outcome to the arms it was assigned. Idempotent per session.
     outcomes maps a lesson kind to its own good/bad flag; a kind it lacks uses clean."""
@@ -388,12 +409,13 @@ def credit(root, session_id, clean, counted=True, outcomes=None):
             a = json.loads(_session_file(root, sid).read_text(encoding="utf-8"))
             ledger["credited"] = (ledger["credited"] + [sid])[-CREDITED_CAP:]
             touched = []
+            gates = a.get("gates") if isinstance(a.get("gates"), dict) else {}
             for arm in ("on", "off"):
-                for lid in a.get(arm, []):
+                for lid in list(a.get(arm, [])) + list(gates.get(arm, [])):
                     les = ledger["lessons"].get(lid)
                     if les and les.get("state") in ("trial", "proven"):
                         les[arm]["runs"] += 1
-                        les[arm]["clean"] += 1 if outcomes.get(les.get("kind"), clean) else 0
+                        les[arm]["clean"] += 1 if _good(les, outcomes, clean) else 0
                         touched.append(lid)
             for lid in touched:
                 ch = _decide(ledger, lid)
@@ -404,6 +426,38 @@ def credit(root, session_id, clean, counted=True, outcomes=None):
     except Exception:
         pass
     return res
+
+
+def gate_on(root, session_id, name):
+    """Whether gate condition `name` enforces this session. A gate is a ledger entry of kind "gate", trialed on
+    the same randomized on/off split as a lesson; credit() scores both arms and retires one that shows no effect,
+    after which it never enforces. Any failure, or the engine off, enforces (a gate never opens by accident)."""
+    if disabled():
+        return True
+    try:
+        with _locked(root):
+            ledger = load(root)
+            lid = lesson_id("gate:" + name)
+            if lid not in ledger["lessons"]:
+                ledger["lessons"][lid] = _new("gate:" + name, "gate", "gate")
+            state = ledger["lessons"][lid]["state"]
+            if state == "retired":
+                return False
+            u = _u(session_id, lid)
+            on = u >= holdout() if state == "proven" else (u < 0.5 if state == "trial" else True)
+            f = _session_file(root, session_id)
+            try:
+                a = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                a = {"on": [], "off": [], "pinned": []}
+            g = a.setdefault("gates", {"on": [], "off": []})
+            if lid not in g["on"] + g["off"] and state in ("trial", "proven"):
+                g["on" if on else "off"].append(lid)
+                _write_atomic(f, a)
+                save(root, ledger)
+            return on
+    except Exception:
+        return True
 
 
 def summary(root):

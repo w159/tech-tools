@@ -50,6 +50,14 @@ test('running card: the rail card, the state word and name, what it is doing, th
   expect(props(c).borderStyle).toBeUndefined()
 })
 
+test('a long worker name never widens the card row past the room it was given (R058)', () => {
+  const long = call({ input: { subagent_type: 'atlas:implementer', name: 'implementer-root-cause-2', description: 'desc', prompt: PROMPT, model: 'sonnet' } })
+  for (const w of [40, 30]) {
+    const card = workerCard(long, 'running', w, undefined, '', { now: 'Grep auth/ 12s · 3 tools' })!
+    for (const r of rowsOf(card)) expect(textWidth(r)).toBeLessThanOrEqual(w)
+  }
+})
+
 test('the rail bar is one colour for running, done and failed (wave 33); the state word stays plain text', () => {
   const frame = (c: unknown): unknown => (((c as El).children[0]!.children[0]!).props as Record<string, unknown>).color
   const run = frame(workerCard(call(), 'running')!)

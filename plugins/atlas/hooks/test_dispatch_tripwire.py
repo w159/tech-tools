@@ -38,6 +38,7 @@ _ENV_PIN = {
     "ATLAS_BURST_SECS": "0",
 }
 _ENV_SAVED: dict = {}
+_PANE_ENV = ("ATLAS_WORKER_NAME", "ATLAS_LEAD_NAME", "ATLAS_OWNER_TOKEN", "ATLAS_TASKS_MIRROR", "ATLAS_CHANNEL", "ATLAS_PROJECT_ROOT")
 
 
 def setUpModule():
@@ -46,6 +47,10 @@ def setUpModule():
     global _LEAVE_REAL_CWD
     _LEAVE_REAL_CWD = _test_isolation.enter_real_project_cwd()
     # Scoped to this module's tests: never leaked into the xdist worker's other modules.
+    # A worker pane exports its seat identity and mirrors: drop them so the fixtures do not read the pane's own.
+    for k in _PANE_ENV:
+        if k in os.environ:
+            _ENV_SAVED[k] = os.environ.pop(k)
     for k, v in _ENV_PIN.items():
         _ENV_SAVED[k] = os.environ.get(k)
         os.environ.setdefault(k, v)
@@ -5016,7 +5021,10 @@ class BurstNoteUnitTest(unittest.TestCase):
         concurrent, text = self.note(1004.0)  # first never returned: slot still open
         self.assertTrue(concurrent)
         self.assertTrue(text.startswith("DENY"))
-        self.assertEqual(self.note(1100.0), (False, ""))
+        # R073(2): a worker still running long after the burst window keeps its slot (held up to the hold cap)
+        self.assertTrue(self.note(1100.0)[0])
+        self.assertEqual(self.note(1100.0 + 400.0, "burst-unit-2")[0], False)
+        self.assertEqual(self.note(5000.0), (False, ""))  # a lost slot (no PostToolUse) expires past the hold cap
 
 
 class RoleBlockAndIsDenyUnitTest(unittest.TestCase):
@@ -5346,6 +5354,12 @@ class TeamGateUnitTest(unittest.TestCase):
             self.dt._scope_gate(lambda code, text: self.denied.append(code), tinput, self.root, "team-unit", "run-1")
         return self.denied, out.getvalue()
 
+    def _first_returned(self):
+        """The first in-process dispatch finished (its PostToolUse): since R073 an open slot outlives the burst
+        window, so a sequential 2nd dispatch has to follow a return to count as sequential."""
+        with self.dt._name_state(self.root, "team-unit") as st:
+            st["open"] = []
+
     def test_read_only_audit_dispatch_is_not_denied(self):
         """Without tmux a read-only dispatch runs in-process and does not eat the advisory counter."""
         denied, out = self._gate(1000.0, agent="atlas:explorer", scope="audit/medium", tmux=None)
@@ -5393,6 +5407,7 @@ class TeamGateUnitTest(unittest.TestCase):
     def test_gate_off_is_advisory_with_the_spawn_command(self):
         with patch.dict(os.environ, {"ATLAS_TEAM_GATE": "off"}):
             self._gate(1000.0)
+            self._first_returned()
             denied, out = self._gate(1030.0)
         self.assertEqual(denied, [])
         self.assertIn("[atlas] ADVISORY (ATLAS_TEAM_GATE=off)", out)
@@ -5400,6 +5415,7 @@ class TeamGateUnitTest(unittest.TestCase):
 
     def test_no_tmux_is_advisory(self):
         self._gate(1000.0, tmux=None)
+        self._first_returned()
         denied, out = self._gate(1030.0, tmux=None)
         self.assertEqual(denied, [])
         self.assertIn("ADVISORY (no tmux)", out)
@@ -6012,6 +6028,7 @@ class DispatchDenyCounterTest(unittest.TestCase):
 
     def _drive(self, tinput, env=None, extra=None, session="sess-t", before=()):
         """Run the real gate (main) once per dispatch; returns (recorded counter keys, denied?)."""
+        session = f"{session}-{os.path.basename(self.tmp)}"  # R073: an open slot is held 300 s in the shared temp store
         db = os.path.join(self.tmp, "gate.db")
         conn = self.atlas_db.connect(db)
         self.atlas_db.init(conn)

@@ -1115,6 +1115,17 @@ def main():
     # delivery must not depend on them. Fail-open.
     inbox = ""
     event = payload.get("hook_event_name", "PostToolUse")
+    if event == "PreToolUse" and payload.get("tool_name") == "Bash" and payload.get("agent_type"):
+        try:
+            import atlas_todo
+            import gate_evidence
+
+            cwd = payload.get("cwd")
+            gate_evidence.record_stamp_identity(
+                payload, Path(atlas_todo.find_root(cwd if isinstance(cwd, str) and cwd else None))
+            )
+        except Exception as exc:
+            _record_fault(exc)
     if event == "PostToolUse":
         try:
             import worker_inbox

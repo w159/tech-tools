@@ -2,7 +2,7 @@
 // equal the fixture world, and gauges that match their labels.
 import { describe, expect, test } from 'claude-code/testing';
 import { world, worldModel } from '../../../contracts/band-world';
-import { band_120, band_120_rich, band_40, band_60, band_80 } from '../../../contracts/band-world-golden';
+import { band_below_120, band_120, band_120_rich, band_40, band_60, band_80 } from '../../../contracts/band-world-golden';
 import { chipCount, contrast, DECOR_TONES, glyphTone, NEED, PALETTES, runKind, runsString, toneHex, type Run, type Ui } from '../../design/atlas-ui';
 import { bandLines, runsWidth } from './mission-layout';
 
@@ -25,6 +25,17 @@ describe('band goldens', () => {
         for (const r of rows) expect(runsWidth(r.runs)).toBeLessThanOrEqual(cols);
       });
     }
+  }
+});
+
+describe('band below 120 columns', () => {
+  for (const [cols, golden] of Object.entries(band_below_120)) {
+    test(`${cols} columns equals the golden, fits its width, and the lane word is working (never starting)`, () => {
+      const rows = bandLines(worldModel(Number(cols), ui('mocha'), { rich: false, maxRows: 1 }));
+      expect(text(rows)).toEqual([...golden]);
+      expect(text(rows).join('')).not.toMatch(/starting/);
+      for (const r of rows) expect(runsWidth(r.runs)).toBeLessThanOrEqual(Number(cols));
+    });
   }
 });
 

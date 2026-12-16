@@ -121,7 +121,7 @@ describe('M6 tabs-frame: the routing transport and the gates tab', () => {
     const t = tab({ core: null, read: { failed: { routes: true } } });
     expect(t).toContain('ROUTING');
     expect(t).toContain('read failed');
-    expect(tab({ core: null })).not.toContain('ROUTING');
+    expect(tab({ core: null })).toContain('no routes yet'); // R036: an empty section still draws, and says what it waits for
   });
   test('present: the transport it ran on', () => {
     const t = tab({ core: core('tmux') as never });

@@ -5,6 +5,7 @@ import sys as _iso_sys
 
 _iso_sys.path.insert(0, _iso_os.path.join(_iso_os.path.dirname(_iso_os.path.abspath(__file__)), "..", "scripts"))
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
+import json
 import os
 import subprocess
 import sys
@@ -1546,6 +1547,23 @@ class RoundSixPhaseOTest(unittest.TestCase):
 
     def test_o4_the_tier_is_still_empty(self):
         self.assertEqual(done_claim.BLOCKING_KINDS, frozenset())
+
+
+class CalibrateTest(unittest.TestCase):
+    def test_hold_until_enough_checks_then_block_when_rates_are_low(self):
+        self.assertEqual(done_claim.calibrate({"pass": 10})["advice"], "hold")
+        self.assertEqual(done_claim.calibrate({"pass": 90, "block-would": 4, "cleared": 1})["advice"], "block")
+
+    def test_hold_when_would_rate_or_cleared_rate_is_high(self):
+        self.assertIn("would-block rate", done_claim.calibrate({"pass": 50, "block-would": 50})["why"][0])
+        r = done_claim.calibrate({"pass": 900, "block-would": 60, "cleared": 40})
+        self.assertEqual(r["advice"], "hold")
+        self.assertIn("judge cleared", r["why"][0])
+
+    def test_cli_prints_advice_without_counters(self):
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "done_claim.py"),
+                            "--calibrate", "--json"], capture_output=True, text=True)
+        self.assertEqual((p.returncode, json.loads(p.stdout)["advice"]), (0, "hold"))
 
 
 if __name__ == "__main__":

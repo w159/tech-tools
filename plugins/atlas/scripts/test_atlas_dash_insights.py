@@ -540,6 +540,16 @@ class TestProjectsOverviewActivity(InsightsBase):
         self.assertEqual(by_root[ROOT_B]["failures_7d"], 0)
         self.assertEqual(by_root[ROOT_B]["health"], "ok")
 
+    def test_dismissed_failures_are_not_counted(self):
+        silent = ins._collect_events(ins._open(Ctx(self.conn)), NOW - 7 * 86400, None, NOW)[0]
+        mine = [s["id"] for s in silent if s["project"] == ROOT_A]
+        self.assertTrue(mine)
+        ins.DISMISSED_PATH.write_text(json.dumps({i: NOW + 60 for i in mine}))
+        with mock.patch.object(ins, "_is_fixture_root", lambda r: False):
+            _, body = self.get(ins.route_projects)
+        by_root = {p["root"]: p for p in body["projects"]}
+        self.assertEqual(by_root[ROOT_A]["failures_7d"], 0)
+
     def _write_board(self, root: Path, items: list[dict]) -> None:
         run = root / ".atlas" / ".run"
         run.mkdir(parents=True)

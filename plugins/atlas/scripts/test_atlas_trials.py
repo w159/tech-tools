@@ -397,12 +397,52 @@ class PinFragmentOutcomeTests(Base):
             clean = les["on"]["clean"] + les["off"]["clean"]
             self.assertEqual(clean, runs if les["kind"] == "assumption" else 0)
 
+    def test_credit_judges_a_lesson_on_the_topic_it_names(self):
+        T.sync(self.root, [L("keep the test ratchet green", "other"), L("plain note", "other")])
+        T.assign(self.root, "s1")
+        # session dirty overall, but ratchet never fired: the ratchet lesson is clean, the other is not
+        T.credit(self.root, "s1", False, outcomes={"topic:ratchet": True})
+        for les in T.load(self.root)["lessons"].values():
+            clean = les["on"]["clean"] + les["off"]["clean"]
+            self.assertEqual(clean, 1 if "ratchet" in les["text"] else 0)
+
     def test_credit_without_outcomes_is_unchanged(self):
         (lid,) = T.sync(self.root, [L("x")])["lessons"]
         T.assign(self.root, "s1")
         T.credit(self.root, "s1", True)
         les = T.load(self.root)["lessons"][lid]
         self.assertEqual(les["on"]["clean"] + les["off"]["clean"], 1)
+
+
+class GateAblationTest(Base):
+    """R016: a gate condition rides the same randomized on/off trial as a lesson."""
+
+    def test_arms_are_stable_per_session_and_both_occur(self):
+        arms = {T.gate_on(self.root, "s%d" % i, "ratchet") for i in range(40)}
+        self.assertEqual(arms, {True, False})
+        self.assertEqual(T.gate_on(self.root, "s3", "ratchet"), T.gate_on(self.root, "s3", "ratchet"))
+
+    def test_credit_counts_the_gate_arm_and_retires_a_gate_with_no_effect(self):
+        for i in range(60):
+            T.gate_on(self.root, "s%d" % i, "ratchet")
+            T.credit(self.root, "s%d" % i, True)  # every session clean in both arms: no effect
+        (les,) = [v for v in T.load(self.root)["lessons"].values() if v["kind"] == "gate"]
+        self.assertEqual(les["state"], "retired")
+        self.assertGreaterEqual(les["on"]["runs"], 1)
+        self.assertGreaterEqual(les["off"]["runs"], 1)
+        # retired: the condition no longer enforces in any session
+        self.assertFalse(any(T.gate_on(self.root, "n%d" % i, "ratchet") for i in range(20)))
+
+    def test_assign_after_gate_on_keeps_the_gate_arm_and_lessons_skip_gates(self):
+        T.sync(self.root, [L("a lesson")])
+        T.gate_on(self.root, "s1", "ratchet")
+        a = T.assign(self.root, "s1")
+        self.assertEqual(len(a["on"]) + len(a["off"]), 1)
+        self.assertEqual(len(json.loads(T._session_file(self.root, "s1").read_text())["gates"]["on"] + json.loads(T._session_file(self.root, "s1").read_text())["gates"]["off"]), 1)
+
+    def test_disabled_engine_always_enforces(self):
+        with mock.patch.dict(os.environ, {"ATLAS_TRIALS": "off"}):
+            self.assertTrue(all(T.gate_on(self.root, "s%d" % i, "ratchet") for i in range(20)))
 
 
 if __name__ == "__main__":

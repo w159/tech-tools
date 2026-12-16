@@ -578,7 +578,7 @@ retires a user correction. It writes only `.atlas/memory/trials.json`, its lock 
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 87 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 90 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -987,7 +987,7 @@ tech-tools/
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
 |  |  |- hooks/              # 20 hook programs / 26 bindings (19 in hooks/; atlas_doctor.py, the 20th, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 87 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- scripts/            # 90 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator

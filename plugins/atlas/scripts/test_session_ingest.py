@@ -2612,5 +2612,37 @@ class OmpDispatchAccountingTest(unittest.TestCase):
         self.assertEqual(self._dispatches(), [])
 
 
+class CodexTokenFidelityTest(unittest.TestCase):
+    """R150: every token_count delta counts, not just the one nearest a message."""
+
+    def test_all_token_count_deltas_sum_onto_next_assistant_message(self):
+        def tc(i, o, c, total):
+            return _cx("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": i, "output_tokens": o,
+                                     "cached_input_tokens": c},
+                "total_token_usage": {"total_tokens": total}}})
+
+        def msg():
+            return _cx("response_item", {"type": "message", "role": "assistant",
+                                         "content": [{"type": "output_text", "text": "hi"}]})
+
+        lines = [
+            _cx("session_meta", {"id": "cxf", "cwd": "/repo/c", "timestamp": CX_TS}),
+            tc(10, 1, 2, 11), tc(20, 2, 4, 33),  # two deltas before one message
+            tc(20, 2, 4, 33),  # codex repeats an unchanged event: not a new delta
+            msg(),
+            tc(5, 1, 0, 39), msg(),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "rollout-f.jsonl")
+            with open(p, "w") as f:
+                f.write("\n".join(lines) + "\n")
+            msgs = [r for r in session_ingest.codex_adapter(p)
+                    if r["kind"] == "message" and r["role"] == "assistant"]
+        self.assertEqual([m["input_tokens"] for m in msgs], [30, 5])
+        self.assertEqual([m["output_tokens"] for m in msgs], [3, 1])
+        self.assertEqual([m["cache_read_tokens"] for m in msgs], [6, 0])
+
+
 if __name__ == "__main__":
     unittest.main()

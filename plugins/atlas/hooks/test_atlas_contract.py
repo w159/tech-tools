@@ -2565,7 +2565,7 @@ class LessonTrialsWriteContract(unittest.TestCase):
         body = self.SRC.read_text(encoding="utf-8")
         for token in (r"write_text\(", r"write_bytes\(", "shutil", r"rename\(", r"copy\("):
             self.assertNotRegex(body, token, "atlas_trials must write only through _write_atomic: %s" % token)
-        self.assertEqual(body.count("_write_atomic("), 4, "def plus the ledger save, the session file and set_shown")
+        self.assertEqual(body.count("_write_atomic("), 5, "def plus the ledger save, the session file, set_shown and gate_on (R016)")
         self.assertEqual(len(re.findall(r"\bopen\(", body)), 1, "only the flock file beside the ledger")
         self.assertIn('Path(root) / ".atlas" / "memory" / "trials.json"', body)
         self.assertIn('Path(root) / ".atlas" / ".run" / "trials"', body)

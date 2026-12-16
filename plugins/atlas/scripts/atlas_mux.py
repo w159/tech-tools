@@ -136,6 +136,7 @@ WORKER_ENV = (
     "ATLAS_OWNER_TOKEN",
 )
 WORKER_EXTRA_ENV = "ATLAS_WORKER_FORWARD_ENV"
+FAILOVER_STASH = "ATLAS_FAILOVER_STASH_"  # prefix of a forwarded token parked for the Claude relaunch
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # Read/navigation MCP tools a pane claude worker may call without a prompt (live 12.3.1: unlisted MCP tools were
 # denied in -p mode and workers fell back from mcp__lean-ctx__ctx_shell to Bash).
@@ -1538,6 +1539,10 @@ def _spawn_registered(args, root: str, chan) -> int:
         worker += ["--provider", "ollama"]
         forwarded += [f"{k}={v}" for k, v in ollama["env"].items()]
         unset = [x for pair in (("-u", k) for k in ollama["unset"]) for x in pair]
+        # a token the lead listed in ATLAS_WORKER_FORWARD_ENV is the Claude relaunch's only auth: park it under a
+        # name worker_env() drops, so the Ollama attempt never sees it and _relaunch_on_claude puts it back
+        listed = {n.strip() for n in os.environ.get(WORKER_EXTRA_ENV, "").split(",")}
+        forwarded += [f"{FAILOVER_STASH}{k}={os.environ[k]}" for k in ollama["unset"] if k in listed and os.environ.get(k)]
     pane = (
         "exec "
         + (shlex.join(["env", *unset, *forwarded]) + " " if forwarded or unset else "")
@@ -1850,8 +1855,10 @@ def _evidence_line(text: str) -> list[str]:
 def _relaunch_on_claude(args, kind: str, log_path: Path) -> int:
     """run-worker's second attempt after its Ollama endpoint failed: the provider env leaves the process, the
     Ollama model leaves the argv, and the fallback is counted as runtime_<kind>. Only reached from a local worker,
-    and the relaunch is no longer local, so it cannot loop. The pane unset the account token on purpose: a Claude
-    worker that needed ATLAS_WORKER_FORWARD_ENV for auth fails visibly here rather than getting it back."""
+    and the relaunch is no longer local, so it cannot loop. The pane unset the account token on purpose; a token
+    named in ATLAS_WORKER_FORWARD_ENV was stashed by the pane and is restored here, so the relaunch can authenticate."""
+    for key in [k for k in os.environ if k.startswith(FAILOVER_STASH)]:
+        os.environ[key[len(FAILOVER_STASH):]] = os.environ.pop(key)
     try:
         os.replace(log_path, log_path.with_name(log_path.stem + ".ollama.log"))
     except OSError:
@@ -2460,6 +2467,44 @@ def worktree_plan(rec: dict, root: str) -> dict:
         for m in rec["members"]
         if m["role"] in _EDIT_ROLES
     }
+
+
+def best_of_n_plan(rec: dict, root: str, member: str, n: int) -> dict:
+    """{attempt name: {path, branch}}: n isolated worktrees (`<member>-a1..aN`) for one edit member; {} when the
+    team is not worktree-isolated, the member is not an edit role, or n < 1. Pure: creates nothing."""
+    base = worktree_plan(rec, root).get(member)
+    if not base or n < 1:
+        return {}
+    return {
+        f"{member}-a{i}": {"path": f"{base['path']}-a{i}", "branch": f"{base['branch']}-a{i}"}
+        for i in range(1, n + 1)
+    }
+
+
+def best_of_n_pick(attempts: list) -> dict | None:
+    """The winning attempt: tests must pass; then verifier-approved, then the smaller diff, then name.
+    attempts: [{name, tests_pass, verified, diff_lines}]. None when no attempt passes its tests."""
+    ok = [a for a in attempts if a.get("tests_pass")]
+    return min(ok, key=lambda a: (not a.get("verified"), a.get("diff_lines", 0), a["name"]), default=None)
+
+
+def run_steps(steps: list, spawn, is_done, sleep=time.sleep, poll_s: float = 2.0, max_polls: int = 1000) -> list:
+    """The lead step loop: spawn(step) one worker, wait until is_done(step), then start the next step.
+    Stops at the first failed spawn or a worker that never ends (error "timeout"). Returns one row per step run."""
+    out = []
+    for step in steps:
+        res = spawn(step)
+        out.append({"step": step, **res})
+        if not res.get("ok"):
+            break
+        for _ in range(max_polls):
+            if is_done(step):
+                break
+            sleep(poll_s)
+        else:
+            out[-1] = {"step": step, "ok": False, "error": "timeout"}
+            break
+    return out
 
 
 def add_worktree(root: str, wt: dict) -> str | None:

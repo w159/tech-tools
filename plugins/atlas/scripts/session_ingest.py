@@ -1286,6 +1286,7 @@ def codex_adapter(path):
     sid = None
     seq = 0
     pending_usage = None
+    last_total = None
     last_msg_uuid = None
     with open(path, "rb") as f:
         for raw in f:
@@ -1329,13 +1330,24 @@ def codex_adapter(path):
                 elif st == "token_count":
                     info = payload.get("info") or {}
                     ltu = info.get("last_token_usage") or {}
-                    if ltu:
-                        pending_usage = {
-                            "input_tokens": ltu.get("input_tokens"),
-                            "output_tokens": ltu.get("output_tokens"),
-                            "cache_read_tokens": ltu.get("cached_input_tokens"),
+                    total = info.get("total_token_usage")
+                    # codex re-emits an unchanged event; a repeated running total
+                    # is not a new delta. Every new delta is summed, not replaced.
+                    if ltu and not (total is not None and total == last_total):
+                        last_total = total
+                        pending_usage = pending_usage or {
+                            "input_tokens": None,
+                            "output_tokens": None,
+                            "cache_read_tokens": None,
                             "cache_creation_tokens": None,
                         }
+                        for dst, src in (
+                            ("input_tokens", "input_tokens"),
+                            ("output_tokens", "output_tokens"),
+                            ("cache_read_tokens", "cached_input_tokens"),
+                        ):
+                            if ltu.get(src) is not None:
+                                pending_usage[dst] = (pending_usage[dst] or 0) + ltu[src]
             elif typ == "response_item":
                 st = payload.get("type")
                 if st == "message" and payload.get("role") == "assistant":

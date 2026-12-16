@@ -927,7 +927,10 @@ def main(argv=None, stdin=None):
             rows = render(data, term_width(a.width), a.home)
         except Exception:
             rows = []  # a statusline must never traceback into the UI
-        sys.stdout.write("\n".join(rows) + ("\n" if rows else ""))
+        text = "\n".join(rows) + ("\n" if rows else "")
+        if os.environ.get("NO_COLOR"):  # no-color.org: any non-empty value
+            text = ANSI_RE.sub("", text)
+        sys.stdout.write(text)
     return 0
 
 

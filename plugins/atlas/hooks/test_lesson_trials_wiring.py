@@ -306,6 +306,14 @@ class SessionEndCreditTest(unittest.TestCase):
         row.update(kw)
         atlas_quality._save(self.root, {"version": 1, "runs": [row], "baseline": {}, "tests": {}})
 
+    def test_ratchet_block_fails_only_the_ratchet_topic(self):
+        self._row(ratchet=True)
+        _, clean, outcomes = ingest_session.trial_outcome(str(self.root), self.sid, dispatches=0)
+        self.assertFalse(clean)
+        self.assertEqual(
+            (outcomes["topic:ratchet"], outcomes["topic:final_red"], outcomes["topic:blocks"]),
+            (False, True, True))
+
     def _end(self, dispatches=0):
         with mock.patch("gate_contract_team._run_dispatch_count", return_value=dispatches):
             ingest_session._credit_trials({"hook_event_name": "SessionEnd", "session_id": self.sid,
@@ -351,7 +359,7 @@ class SessionEndCreditTest(unittest.TestCase):
         counted, clean, outcomes = ingest_session.trial_outcome(str(self.root), self.sid, dispatches=0)
         self.assertEqual((counted, clean), (True, False))
         # the correction signal fails correction lessons only; assumption lessons stay good
-        self.assertEqual(outcomes, {"assumption": True, "correction": False})
+        self.assertEqual(outcomes, {"assumption": True, "correction": False, "topic:ratchet": True, "topic:final_red": True, "topic:blocks": True})
 
     def test_assumption_signal_fails_assumption_lessons_only(self):
         self._row()
@@ -361,7 +369,7 @@ class SessionEndCreditTest(unittest.TestCase):
         conn.commit()
         conn.close()
         _, clean, outcomes = ingest_session.trial_outcome(str(self.root), self.sid, dispatches=0)
-        self.assertEqual((clean, outcomes), (False, {"assumption": False, "correction": True}))
+        self.assertEqual((clean, outcomes), (False, {"assumption": False, "correction": True, "topic:ratchet": True, "topic:final_red": True, "topic:blocks": True}))
 
     def test_dispatch_alone_counts(self):
         self.assertEqual(ingest_session.trial_outcome(str(self.root), self.sid, dispatches=2)[:2], (True, True))

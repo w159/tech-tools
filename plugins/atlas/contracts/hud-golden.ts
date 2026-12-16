@@ -194,3 +194,24 @@ export const hud_stack_120 = [
   "│ ✗ implementer-live      implementer  failed    tests red 3                          1:35                             │",
   "╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯",
 ];
+
+// agentTable (the rich table hudLines draws from 120 columns: AGENT STATE TIME CALLS FN LAST), regenerated from mod/view/hud/hud-surface.ts agentTable over the band-world workers
+// (queued rows are left out of the table). The generator is the test: hud-surface.test.ts compares these rows.
+export const agent_table_120 = [
+  "╭─ ◖ ◆ ATLAS ◗ ▸ SUBAGENTS ◐ 1 running · 1 failed · 2 done ────────────────────────────────────────────────────────────╮",
+  "  AGENT               STATE       TIME  CALLS   FN  LAST",
+  "  implementer-layout  ✓ done      5:51      -    -  9 of 9 steps",
+  "  implementer-gates   ✓ done      1:58      -    -  golden tests written",
+  "  implementer-band    ◐ running   0:42      -    -  read runs.ts:17",
+  "  implementer-live    ✗ failed    1:35      -    -  tests red 3",
+  "╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯",
+];
+export const agent_table_150 = [
+  "╭─ ◖ ◆ ATLAS ◗ ▸ SUBAGENTS ◐ 1 running · 1 failed · 2 done ──────────────────────────────────────────────────────────────────────────────────────────╮",
+  "  AGENT               STATE       TIME  CALLS   FN  LAST",
+  "  implementer-layout  ✓ done      5:51      -    -  9 of 9 steps",
+  "  implementer-gates   ✓ done      1:58      -    -  golden tests written",
+  "  implementer-band    ◐ running   0:42      -    -  read runs.ts:17",
+  "  implementer-live    ✗ failed    1:35      -    -  tests red 3",
+  "╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯",
+];

@@ -232,6 +232,9 @@ class TestAtlasDashboard(unittest.TestCase):
             ):
                 res = self.mod.write_settings_updates({"auvik_api_key": "secret-value"})
                 self.assertTrue(res["ok"], res)
+                # sensitive fields are read from Claude secure storage: say so
+                self.assertEqual(res["sensitive_needs_configure"], ["auvik_api_key"])
+                self.assertIn("configure prompt", res["note"])
                 data = json.loads(settings.read_text())
                 self.assertEqual(
                     data["pluginConfigs"]["armada@tech-tools"]["options"][
@@ -1957,6 +1960,35 @@ class TestReapTick(unittest.TestCase):
                 d.dashboard_db_path = orig
         self.assertTrue(reap.called)
         self.assertNotIn("pane_live", reap.call_args.kwargs)
+        self.assertIsNone(reap.call_args.kwargs["keep"])
+
+    def test_reap_tick_keeps_the_named_lead_channel(self):
+        import sqlite3
+        import tempfile
+
+        import atlas_dashboard as d
+        with tempfile.TemporaryDirectory() as t:
+            real = os.path.join(os.path.realpath(t), "real")
+            os.makedirs(os.path.join(real, ".atlas", ".run"))
+            db = os.path.join(t, "x.db")
+            c = sqlite3.connect(db)
+            c.execute("CREATE TABLE projects(root_path TEXT)")
+            c.execute("INSERT INTO projects VALUES(?)", (real,))
+            c.commit()
+            c.close()
+            orig, d._REAP_LAST = d.dashboard_db_path, 0.0
+            d.dashboard_db_path = lambda: db
+            try:
+                with (
+                    mock.patch.dict(os.environ, {"ATLAS_LEAD_NAME": "lead-abc123"}),
+                    mock.patch("atlas_dash_work._junk_root", lambda _p: False),
+                    mock.patch("atlas_todo.is_project", return_value=True),
+                    mock.patch("atlas_todo.reap_channels", return_value={}) as reap,
+                ):
+                    d.reap_tick(now=1000.0, interval=0)
+            finally:
+                d.dashboard_db_path = orig
+        self.assertEqual(reap.call_args.kwargs["keep"], "lead-abc123")
 
 
 class TestReapTickHealth(unittest.TestCase):

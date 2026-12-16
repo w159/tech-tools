@@ -1307,13 +1307,22 @@ def write_settings_updates(updates: dict):
     except Exception:
         pass
 
+    # Claude Code reads sensitive userConfig from secure storage, which this write
+    # never reaches; only the plugin configure prompt does (ROADMAP bug 2026-09-01).
+    uc_meta = _all_user_config()
+    sensitive = sorted(
+        k
+        for k, v in normalized.items()
+        if v and isinstance(uc_meta.get(k), dict) and uc_meta[k].get("sensitive")
+    )
     return {
         "ok": True,
+        "sensitive_needs_configure": sensitive,
         "updated_user_config_keys": sorted(normalized.keys()),
         "updated_env_keys": sorted((env_result or {}).get("updated_keys") or []),
         "env_paths": (env_result or {}).get("paths") or [],
         "settings_path": str(settings_path),
-        "note": "Saved to pluginConfigs + plugin .env. Sensitive values may move into Claude secure storage; this UI keeps a local set-marker (not the secret). Reload Claude Code so MCP servers re-read credentials.",
+        "note": "Saved to pluginConfigs + plugin .env. Sensitive values may move into Claude secure storage; this UI keeps a local set-marker (not the secret). Reload Claude Code so MCP servers re-read credentials. Sensitive values (see sensitive_needs_configure) reach a running connector only through the plugin configure prompt.",
     }
 
 
@@ -3210,7 +3219,10 @@ def reap_tick(
         ):
             continue  # reaping must never create .atlas/.run in a non-project dir
         try:
-            out[root] = atlas_todo.reap_channels(root)
+            # a dashboard started from a lead's shell names that lead so its channel is never reaped
+            out[root] = atlas_todo.reap_channels(
+                root, keep=os.environ.get("ATLAS_LEAD_NAME") or None
+            )
         except Exception as exc:
             _reap_warn(f"reap {root}", exc)
     try:

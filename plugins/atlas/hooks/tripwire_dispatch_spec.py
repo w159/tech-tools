@@ -121,6 +121,9 @@ def _advisory(msg):
 # ATLAS_BURST_SECS=0 silences the burst advisory (test suites that fire many dispatches back to back).
 # 30 s: a parallel fan-out of several explorers is emitted over several seconds of model time; 10 s split it.
 BURST_SECS = 30
+# An open slot (dispatch with no PostToolUse yet) is a running worker: it keeps counting as concurrent past
+# BURST_SECS until it returns. HOLD_SECS only bounds a LOST slot (a PostToolUse that never came).
+HOLD_SECS = 300
 
 
 _ROLE_CLASS = {
@@ -230,7 +233,7 @@ def _burst_note(root, session, exempt=False, tool_use_id=None):
     try:
         with _name_state(root, session) as st:
             last, st["last_dispatch"] = st.get("last_dispatch", 0), now
-            live = [t for t in st.get("open", []) if now - float(t) < window]
+            live = [t for t in st.get("open", []) if now - float(t) < max(window, HOLD_SECS)]
             concurrent = bool(live) and not _omp_harness() and not exempt
             # a denied dispatch never ran: it must not hold the slot; an exempt explorer never
             # opens one, or a critic/planner/verifier right behind it would read as concurrent

@@ -13,7 +13,6 @@ Stdlib only, stat calls only, no subprocess: this runs on hot hook paths.
 from __future__ import annotations
 
 import os
-import tempfile
 
 __all__ = ["project_root", "sanitize", "worktree_main_root"]
 
@@ -92,6 +91,8 @@ def _is_non_project(path):
     home = os.path.realpath(os.path.expanduser("~"))
     if real in (home, os.path.join(home, "Downloads")):
         return True
+    import tempfile  # lazy: ~4 ms of import the per-call hooks only pay when a path reaches this check
+
     temps = {
         os.path.realpath(t) for t in ("/tmp", "/var/folders", tempfile.gettempdir())
     }

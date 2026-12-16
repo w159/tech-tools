@@ -126,7 +126,10 @@ export function workerCard(c: CallLike, state: AgentState, width = 0, name?: str
  const w = Math.max(20, Math.min(RAIL_W, width > 0 ? width : RAIL_W))
  // One card style (critique 16 C3: the boxed `┌─ ◆ done beta-explorer-2 ─┐` card sat beside the rail card for the same worker in 61 frames): the dispatch card is the
  // rail card the finish uses, `▌ ◐ running  name  what it is doing` (no brand: only the finish card carries `◆ ATLAS`). The name is never cut: the fact is clipped to the room left, the model tag goes first.
- const head = toastRuns(phase.ui, cardName, '', ui, false, extra.frame ?? 0, extra.fade ?? 0)
+ // The name is the one cell run that grows, so it is the one clipped when the card is narrower than bar + state word + name (R058).
+ const frame = [extra.frame ?? 0, extra.fade ?? 0] as const
+ const bare = toastRuns(phase.ui, '', '', ui, false, ...frame).reduce((n, x) => n + cells(x.t), 0)
+ const head = toastRuns(phase.ui, clip(cardName, Math.max(1, w - bare)), '', ui, false, ...frame)
  const used = head.reduce((n, x) => n + cells(x.t), 0)
  const last = lastOf(c, phase.ui === 'running', extra, word, w - used - 2)
  const fact = last === 'running' ? '' : last // the state word already says it; a host label such as `pending` still shows

@@ -334,7 +334,8 @@ function routingPart(a: TabIn, kit: Kit): Run[][] {
   // M6: a failed read of the routes says so; an empty list (nothing recorded) still draws nothing. A route record carries no read time, so no age can be shown for it.
   if (a.read?.failed?.routes) return [ribbon('ROUTING'), row([dim(dataWord({ kind: 'error' }))])];
   const routes = a.core?.routes ?? [];
-  if (!routes.length) return [];
+  // R036/R037: the section stays with no routes, so the tab lists the same sections in every state
+  if (!routes.length) return [ribbon('ROUTING'), row([dim('no routes yet · a dispatch records one')])];
   const out: Run[][] = [ribbon('ROUTING', metaText(`${routes.length} ${routes.length === 1 ? 'route' : 'routes'}`))];
   for (const r of routes.slice(0, 6)) {
     const how = `${r.cls}/${r.effort} · ${r.transport ?? dataWord({ kind: 'empty' })}`;
@@ -379,7 +380,7 @@ export function tabFrame(a: TabIn): TabLine[] {
     switch (a.tab) {
       case 'board': return statusRunsChart(kit, h, RUNS_MIN - 2 + Math.max(0, extra)).map(plain);
       case 'team': return statusActivityRows(kit, h, chartRows(a.room)).map(plain);
-      case 'channel': return feed.length ? statusRecentRows(kit, h, feed, Math.min(feed.length, Math.max(2, 2 + extra))).map(plain) : [];
+      case 'channel': return (feed.length ? statusRecentRows(kit, h, feed, Math.min(feed.length, Math.max(2, 2 + extra))) : [kit.ribbon('RECENT'), kit.row([kit.dim('no hook events yet')])]).map(plain);
       case 'core': return routing();
       default: return statusHooksRows(kit, h, undefined, hooksRead(a.read)).map(plain);
     }

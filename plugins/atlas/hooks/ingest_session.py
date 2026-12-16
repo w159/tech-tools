@@ -179,6 +179,9 @@ def trial_outcome(root, session_id, dispatches=None):
     outcomes = {
         "assumption": "assumption_admission" not in seen,
         "correction": "user_correction" not in seen,
+        "topic:ratchet": not any(r.get("ratchet") for r in rows),
+        "topic:final_red": not any(r.get("final_red") for r in rows),
+        "topic:blocks": not any(r.get("blocks") for r in rows),
     }
     return counted, counted and not dirty, outcomes
 

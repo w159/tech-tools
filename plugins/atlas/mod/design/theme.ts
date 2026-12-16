@@ -139,8 +139,10 @@ export function textWidth(text: string): number {
   n += w;
   if (w > 0) prev = w;
  }
- return n;
+ // A one-cell symbol followed by U+FE0F is drawn as a two-cell emoji (`⚠️`, `✔️`): the selector itself is zero-width, so add the cell here.
+ return n + [...text.matchAll(EMOJI_SEQUENCE_G)].length;
 }
+const EMOJI_SEQUENCE_G = /[ℹ☑⚠✔✖❄❤]️/g;
 
 /** Longest prefix of text (on code point boundaries) whose cell width stays within limit. */
 function prefixWithin(text: string, limit: number): string {
