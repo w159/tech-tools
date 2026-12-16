@@ -1829,7 +1829,7 @@ def reap_channels(
             if pid:
                 cur = _pid_probe(pid)
                 gone = cur is _GONE
-                is_live = bool(m.get("pid_start")) and isinstance(cur, str) and cur == m.get("pid_start")
+                is_live = bool(m.get("pid_start")) and _same_proc(cur, m.get("pid_start"))
             if not is_live and pane_live and m.get("pane_id"):
                 try:  # None = unknown (timeout, socket missing): live, never reap on it
                     res = pane_live(str(m["pane_id"]))
@@ -2119,7 +2119,7 @@ def _pid_probe(pid):
     """Start-time string if alive, None if the pid is gone, _UNKNOWN if neither ps nor /proc can say."""
     try:
         r = subprocess.run(
-            ["ps", "-o", "lstart=", "-p", str(int(pid))],
+            ["ps", "-o", "lstart=,command=", "-p", str(int(pid))],
             capture_output=True,
             text=True,
             timeout=5,
@@ -2129,8 +2129,22 @@ def _pid_probe(pid):
         return _proc_start(pid)
     except (ValueError, TypeError, subprocess.SubprocessError):
         return _UNKNOWN
-    s = " ".join(r.stdout.split())
-    return s if r.returncode == 0 and s else _GONE
+    toks = r.stdout.split()
+    if r.returncode != 0 or not toks:
+        return _GONE
+    # lstart has 1 s resolution: the command line is a second identity token, so a pid reused within the
+    # same second as the member's start still differs unless it runs the same command
+    return " ".join(toks[:5]) + (_ID_SEP + " ".join(toks[5:]) if toks[5:] else "")
+
+
+_ID_SEP = " | "
+
+
+def _same_proc(cur, recorded) -> bool:
+    """Equal identity; a record from before the command token (lstart only) is compared on lstart alone."""
+    if not isinstance(cur, str) or not recorded:
+        return False
+    return cur == recorded or (_ID_SEP not in recorded and cur.split(_ID_SEP)[0] == recorded)
 
 
 def pid_start(pid) -> Optional[str]:
@@ -2144,8 +2158,7 @@ def pid_matches(pid, recorded_start) -> bool:
     A record without a start is unverifiable and never matches (no SIGTERM on a guess)."""
     if not recorded_start:
         return False
-    cur = pid_start(pid)
-    return cur is not None and cur == recorded_start
+    return _same_proc(pid_start(pid), recorded_start)
 
 
 def set_member_handles(

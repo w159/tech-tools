@@ -636,6 +636,22 @@ class SeatMoreTests(Base):
         self.assertEqual(by["a"]["title"], "w-a@run1")
         self.assertEqual(out["workspaces"], [{"workspace_id": "run1", "label": "run1", "focused": False, "agent_status": None, "pane_count": 6}])
 
+    def test_agents_maps_exited_seats_from_exit_status(self):
+        nodes = [
+            self._node("a", lifecycleState="exited", exitCode=0),
+            self._node("b", lifecycleState="exited", exitCode=2),
+            self._node("c", lifecycleState="stopped"),
+            self._node("d", agentActivity={"state": "running"}, exitCode=None),
+        ]
+
+        def fake(args, timeout=10):
+            return (0, [{"name": "run1"}], "") if args == ["ps", "--json"] else (0, nodes, "")
+
+        with mock.patch.object(r, "_rig", side_effect=fake):
+            by = {a["name"]: a for a in r.agents()["agents"]}
+        self.assertEqual([by[k]["status"] for k in "abcd"], ["done", "blocked", "done", "working"])
+        self.assertEqual(by["b"]["reason"], "exited with code 2")
+
     def test_agents_unreachable_and_exception(self):
         with mock.patch.object(r, "_rig", return_value=(1, None, "")):
             self.assertEqual(r.agents(), {"reachable": False, "reason": "rig ps failed", "workspaces": [], "agents": []})

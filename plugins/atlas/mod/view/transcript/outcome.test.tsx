@@ -104,6 +104,13 @@ test("critique 14 B3: a worker the mod saw end (the HUD's signal) reads done on 
   expect(await cardExtra(working, e.props.output, [e.agent], new Map())).toEqual({ mark: spin(3, 'implement'), frame: 3 })
 })
 
+test('R060: a worker with no host row but a working mod record still spins, never finished', async () => {
+  const e = launched('running')
+  const eng = engine([])
+  const working = { ...eng, state: memState({ 'atlas/snapshot': SNAP, 'atlas/spinnerTick': 3, 'atlas/orch': { activity: { a1: { mood: 'working', startedAt: 1000, since: 15600 } }, comms: [], stage: {}, meta: { a1: { name: 'wave-a', type: 'atlas:explorer' } } } }) } as unknown as EngineInterface
+  expect(await cardExtra(working, e.props.output, [], new Map())).toEqual({ mark: spin(3, 'implement'), frame: 3 })
+})
+
 test('a call still being written reads pending, not completed', async () => {
   const e = launched('running')
   const streaming = { ...e, props: { ...e.props, output: undefined } }

@@ -109,3 +109,13 @@ class StablePluginPathTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ColdImportTest(unittest.TestCase):
+    """R083: the hook is a fresh process per call, so every import on its path is paid per call.
+    tempfile (and its random/shutil chain) cost ~4 ms of ~12 and only the scratch-path check needs it."""
+
+    def test_entry_import_does_not_load_tempfile(self):
+        code = "import sys; sys.path.insert(0, %r); import dispatch_tripwire; print('tempfile' in sys.modules)" % HOOKS
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=HOOKS)
+        self.assertEqual(out.stdout.strip(), "False", out.stderr)

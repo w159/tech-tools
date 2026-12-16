@@ -371,7 +371,7 @@ def main() -> int:
         return 0
     event = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
+        payload = json.loads(sys.stdin.read() or "{}", strict=False)
     except ValueError:
         payload = {}
     try:

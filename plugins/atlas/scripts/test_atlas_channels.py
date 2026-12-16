@@ -240,6 +240,12 @@ class ChannelModel(unittest.TestCase):
         self.assertTrue(todo.pid_matches(os.getpid(), m["pid_start"]))
         self.assertFalse(todo.pid_matches(os.getpid(), None))
         self.assertFalse(todo.pid_matches(os.getpid(), "Thu Jan  1 00:00:00 1970"))
+        # R140: the command line is a second token, so a same-second pid reuse running another command differs
+        cur = todo.pid_start(os.getpid())
+        self.assertIn(" | ", cur)
+        self.assertFalse(todo.pid_matches(os.getpid(), cur.split(" | ")[0] + " | some other command"))
+        # a record from before the token (lstart only) still matches on lstart
+        self.assertTrue(todo.pid_matches(os.getpid(), cur.split(" | ")[0]))
         todo.mark_finished(self.root, "w1", 1)
         todo.leave(self.root, chan, "w1")
         todo.open_lead_channel(self.root, "lead-abc123", ["w1"])  # idempotent re-open

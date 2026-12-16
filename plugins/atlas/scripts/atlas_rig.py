@@ -542,6 +542,13 @@ def _agent_row(rig: str, n: dict) -> dict:
         "completion_seq": None,
         "deep_link": f"tmux attach -t {session}",
     }
+    code = n.get("exitCode")
+    if n.get("lifecycleState") in ("exited", "stopped", "terminated") or code is not None:
+        # Exited seat: rig reports no agentActivity, so map the exit status instead of "unknown".
+        if code not in (None, 0):
+            row["status"], row["reason"] = "blocked", f"exited with code {code}"
+        else:
+            row["status"] = "done"
     if (
         n.get("lifecycleState") == "attention_required"
         or n.get("startupStatus") == "failed"

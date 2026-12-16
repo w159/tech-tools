@@ -2262,6 +2262,54 @@ def idle_assets(conn, kind, known_keys):
     return sorted(k for k in known_keys if k not in used)
 
 
+def wave_cost_rollup(conn, run_id):
+    """Per-wave cost ledger for one run: dispatch count plus the token usage of
+    the run's session messages inside the wave's window. A window runs from the
+    wave's first dispatch to the next wave's first dispatch (the last wave runs
+    open ended); messages before the first wave are not attributed."""
+    sid = conn.execute("SELECT session_id FROM runs WHERE id=?", (run_id,)).fetchone()
+    waves = conn.execute(
+        "SELECT wave_id, MIN(ts) AS t0, COUNT(*) AS n FROM dispatches "
+        "WHERE run_id=? AND wave_id IS NOT NULL GROUP BY wave_id ORDER BY t0",
+        (run_id,),
+    ).fetchall()
+    out = []
+    for i, (wave_id, t0, n) in enumerate(waves):
+        t1 = waves[i + 1][1] if i + 1 < len(waves) else None
+        row = (0, 0, 0, 0)
+        if sid and sid[0]:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0),"
+                " COALESCE(SUM(cache_read_tokens),0), COALESCE(SUM(cache_creation_tokens),0)"
+                " FROM messages WHERE session_id=? AND ts>=? AND (? IS NULL OR ts<?)",
+                (sid[0], t0, t1, t1),
+            ).fetchone()
+        out.append(
+            {
+                "wave_id": wave_id,
+                "dispatches": n,
+                "input_tokens": row[0],
+                "output_tokens": row[1],
+                "cache_read_tokens": row[2],
+                "cache_creation_tokens": row[3],
+            }
+        )
+    return out
+
+
+def friction_rank(conn, limit=20):
+    """friction_events grouped by category, heaviest total weight first: the
+    ranking query the hook-friction consolidation pass starts from."""
+    return _rows(
+        conn.execute(
+            "SELECT category, COUNT(*) AS n, SUM(weight) AS weight,"
+            " COUNT(DISTINCT session_id) AS sessions FROM friction_events "
+            "GROUP BY category ORDER BY weight DESC, n DESC LIMIT ?",
+            (limit,),
+        )
+    )
+
+
 if __name__ == "__main__":
     import sys as _sys
 

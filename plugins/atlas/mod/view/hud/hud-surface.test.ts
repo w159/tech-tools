@@ -1,7 +1,7 @@
 // The TODO and SUBAGENTS surfaces against the rev 4 design goldens (round2/design/evidence/golden), built from the one fixture world.
 import { describe, expect, test } from 'claude-code/testing';
 import { world } from '../../../contracts/band-world';
-import { subagents_120, subagents_120_rich, subagents_80, todo_120, todo_120_rich, todo_40, todo_80 } from '../../../contracts/hud-golden';
+import { agent_table_120, agent_table_150, subagents_120, subagents_120_rich, subagents_80, todo_120, todo_120_rich, todo_40, todo_80 } from '../../../contracts/hud-golden';
 import { chipCount, elapsedClock, leadSpinnerGlyph, runsCells, runsString, type Run, type Ui } from '../../design/atlas-ui';
 import { COUNT_ORDER, type UiState } from '../../design/atlas-ui';
 import { textWidth } from '../../design/theme';
@@ -15,7 +15,7 @@ import { agentModel, hudAgents, isRunning, type HudInput } from './hud';
 import { busySnap, NOW } from '../../live_fixture';
 import type { LiveSnapshot } from '../../orchestra-types';
 import { composeSlot } from '../band/slot';
-import { agentRows, fitStack, padRows, rowSpinnerGlyph, sortAgents, stack, stateCounts, taskCell, todoRows, windowRows, type AgentRow, type SurfaceOpts, type TodoRow } from './hud-surface';
+import { agentRows, agentTable, fitStack, padRows, rowSpinnerGlyph, sortAgents, stack, stateCounts, taskCell, todoRows, windowRows, type AgentRow, type SurfaceOpts, type TodoRow } from './hud-surface';
 
 const ui: Ui = { theme: 'mocha', ascii: false, color: 'truecolor' };
 export const worldTodos = (): TodoRow[] => world.todos.map((t) => ({ label: t.label, state: t.state, detail: t.detail, focus: t.state === 'running' }));
@@ -29,6 +29,14 @@ const full = { spacers: true, extras: true, close: true };
 
 /** State 38: the rows a plan block leaves out behind its one summary row (`● 3 done  ◇ 2 queued`). */
 const summaryCount = (rows: readonly string[]): number => rows.reduce((n, r) => { const m = /^│ {2}(?:✓ (\d+) done)?(?: {2})?(?:○ (\d+) queued)?\s*│$/.exec(r); return n + (m ? Number(m[1] ?? 0) + Number(m[2] ?? 0) : 0); }, 0);
+
+describe('agentTable goldens (the table hudLines draws: AGENT STATE TIME CALLS FN LAST)', () => {
+  for (const [cols, golden] of [[120, agent_table_120], [150, agent_table_150]] as const) {
+    test(`${cols} columns equals the golden generated from agentTable`, () => {
+      expect(text(agentTable({ todos: [], agents: worldAgents() }, opts(cols, true))!)).toEqual([...golden]);
+    });
+  }
+});
 
 describe('TODO surface goldens (rev 4)', () => {
   for (const [cols, rich, golden] of [[120, false, todo_120], [120, true, todo_120_rich], [80, false, todo_80], [40, false, todo_40]] as const) {

@@ -76,6 +76,13 @@ class StatuslineTest(unittest.TestCase):
             self.assertEqual(sl.main(argv, io.StringIO(stdin)), 0)
         return out.getvalue()
 
+    def test_no_color_strips_ansi(self):
+        stdin = json.dumps({"model": {"display_name": "X"}})
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1"}):
+            raw = self.run_main(["--width", "120", "--home", self.tmp], stdin)
+        self.assertNotIn("", raw)
+        self.assertTrue(raw.strip())
+
     def rows(self, data, width=120):
         raw = self.run_main(
             ["--width", str(width), "--home", self.tmp],

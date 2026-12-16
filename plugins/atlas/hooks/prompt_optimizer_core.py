@@ -800,6 +800,19 @@ def _root_is_project(root: str) -> bool:
         return False
 
 
+def _prune_scopes(path: str) -> None:
+    """Drop scope files older than the TTL: resolved_scope ignores them anyway."""
+    d = os.path.dirname(path)
+    cutoff = time.time() - _SCOPE_TTL_S
+    for name in os.listdir(d):
+        p = os.path.join(d, name)
+        try:
+            if name.endswith(".json") and os.path.getmtime(p) < cutoff:
+                os.remove(p)
+        except OSError:
+            pass
+
+
 def _store_scope(session_id: str, cwd, record: dict | None) -> None:
     try:
         root = _scope_root(cwd)
@@ -811,6 +824,7 @@ def _store_scope(session_id: str, cwd, record: dict | None) -> None:
         if not _root_is_project(root):
             return  # .atlas is a project marker: never turn a plain dir into one
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        _prune_scopes(path)
         tmp = path + ".tmp"
         with open(tmp, "w") as f:
             json.dump(record, f)

@@ -190,7 +190,9 @@ export function statusActivityRows(kit: Kit, h: Health, rows: number): Run[][] {
   const level = (v: number): number => (v <= 0 ? 0 : Math.max(1, Math.min(levels, Math.round((v / scale) * levels))));
   const lastSecs = h.hooks?.lastEventSecs;
   const sameInstant = lastSecs !== undefined && h.last?.endedAgo !== undefined && Math.abs(h.last.endedAgo - lastSecs) <= 2;
-  const meta = total > 0 ? `${total} ev · ${m.peakText}${lastSecs !== undefined && !sameInstant ? ` · last ${agoText(lastSecs)}` : ''}` : '0 ev · waiting';
+  // R038: three earlier minutes leave no room to write `prev` on the axis, so the rule names the marker instead
+  const prevNamed = ch.prev.length > 0 && ch.prev.length < 4 ? ` · prev ${g('│', '|')}` : '';
+  const meta = total > 0 ? `${total} ev · ${m.peakText}${prevNamed || (lastSecs !== undefined && !sameInstant) ? (prevNamed || ` · last ${agoText(lastSecs!)}`) : ''}` : '0 ev · waiting';
   const out: Run[][] = [ribbon('ACTIVITY', metaText(meta))];
   // the drawn series: earlier sessions' minutes, the marker, this session's buckets; cut at the left to the chart width, the rest of the width is the dim lead
   const series: { v: number; kind: 'prev' | 'mark' | 'now' }[] = [...ch.prev.map((v) => ({ v, kind: 'prev' as const })), ...(ch.prev.length ? [{ v: 0, kind: 'mark' as const }] : []), ...ch.vals.map((v) => ({ v, kind: 'now' as const }))];

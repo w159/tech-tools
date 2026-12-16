@@ -1121,6 +1121,22 @@ class FindingsIdentityBackingTest(unittest.TestCase):
         self._row()
         self.assertFalse(self.check())
 
+    def test_strict_stamp_identity_needs_the_recorded_subagent(self):
+        self._dispatch("atlas:verifier", time.time() - 120)
+        self._row()
+        with mock.patch.dict(os.environ, {"ATLAS_STAMP_IDENTITY": "strict"}):
+            self.assertFalse(self.check())  # a dispatch row alone no longer pairs with a lead stamp
+            payload = {
+                "tool_name": "Bash",
+                "agent_type": "atlas:verifier",
+                "session_id": self.SESSION,
+                "tool_input": {"command": "python3 scripts/atlas_finding.py add --id X"},
+            }
+            import gate_evidence
+
+            gate_evidence.record_stamp_identity(payload, self.root)
+            self.assertTrue(self.check())
+
     def test_team_worker_with_verifier_role_is_credited(self):
         self._team([{"name": "verifier-1a2b", "role": "verifier"}])
         self._row(verified_by="verifier-1a2b", stamped_by="verifier-1a2b")

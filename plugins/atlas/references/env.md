@@ -43,6 +43,8 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_DONE_CLAIM` | auto | auto, block, shadow, off | Done-claim check against the turn's tool results; records findings by default, blocks only with block (hooks/completion_gate_core.py:3953). |
 | `ATLAS_ENGINE_ARM` | on | on, off | Classify each prompt and arm the orchestration run up front, so substantive work is nudged toward dispatch before the first inline edit. |
 | `ATLAS_FALLOW` | on | on, off | On git commit/push, run `fallow audit` and deny when the verdict is fail. Skipped when the fallow CLI is missing. |
+| `ATLAS_ROUTING_FILE` | .atlas/routing.json | path | JSON file of per-role model overrides read by scripts/atlas_resolve.py; ignored when absent or malformed. |
+| `ATLAS_STAMP_IDENTITY` | unset | strict | With strict, a verifier stamp counts only when the host-recorded identity backs it (hooks/gate_evidence.py); otherwise the identity is recorded but not required. |
 | `ATLAS_FOOTPRINT_FILES` | 3 | number | Distinct code files an unflagged run may touch before the tripwire treats it as orchestration. 0 disables. Read at hooks/dispatch_tripwire_core.py:1611. |
 | `ATLAS_GATE` | on | on, off | Blocks a 'done' claim that has no verified finding, and flags source changes with no matching docs/ update. Off removes atlas's main evidence guarantee and also disables the worker report gate. Unset also means on. |
 | `ATLAS_GATES` | auto | auto, always, off | auto arms the orchestration gates in real projects only, always arms them in scratch directories too, off disarms them everywhere. Any value other than always or off behaves as auto. Read at scripts/atlas_scope.py:70. |
@@ -64,6 +66,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_PRUNE` | on | off, 0, false | Branch and worktree prune at session start (scripts/atlas_prune.py:133). |
 | `ATLAS_QUIET` | on | on, off | Print only what needs the user: the Stop nudge speaks once and only after non-docs changes, and board acknowledgements and progress pings stay on the board. Off restores the old chatter. Read at hooks/nudge.py and hooks/worker_inbox.py. |
 | `ATLAS_RECALL_GATE` | advisory | deny | deny blocks tool calls until a claude-mem recall happens; any other value reminds once (hooks/recall_gate.py:357). |
+| `ATLAS_FORMAT_MAX_LINES` | 40 | a line count, 0 | format_after_edit restores the pre-format file when the formatter changed more than this many lines; 0 always keeps the whole-file format (hooks/format_after_edit.py). |
 | `ATLAS_SCOPE_GATE` | on | on, off | Deny a dispatch whose SCOPE line is missing or wrong. Off downgrades it to advice. Read at hooks/dispatch_tripwire_core.py:504. |
 | `ATLAS_TEAM_GATE` | on | off disables | Team gate: under tmux every in-process working dispatch (atlas working roles, user-level and built-in agent types) is routed to a tmux team (hooks/tripwire_dispatch_spec.py, scripts/atlas_hook_guard.py). |
 | `ATLAS_TRIALS` | on | on, off | Put each model-inferred lesson on a randomized trial against run outcomes (hooks inject a random half, promote or retire by result). Off injects every lesson as before. scripts/atlas_trials.py. |

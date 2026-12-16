@@ -51,7 +51,7 @@ describe('X1: one widget set', () => {
   // Y2b: a tab shows its own body and exactly ONE related shared section (the status tab's own builder): board RUNS, team ACTIVITY, channel RECENT, core GATES, gates HOOKS
   // AA7: tabs do not repeat each other: RECENT only on status and channel, core is routing data only (its ROUTING section needs routes), gates owns GATES and HOOKS
   const SHARED: Record<string, [string, RegExp] | null> = {
-    team: ['ACTIVITY', /-\d+m +-[\d.]+m +now/], channel: ['RECENT', /\d+s · /], gates: ['HOOKS', /hook(?: · last 64 calls)? +n +p50(?: +p95)? +last|hooks wired/], core: null, board: ['RUNS', /\d:\d\d (ok|failed)/],
+    team: ['ACTIVITY', /-\d+m +-[\d.]+m +now/], channel: ['RECENT', /\d+s · /], gates: ['HOOKS', /hook(?: · last 64 calls)? +n +p50(?: +p95)? +last|hooks wired/], core: ['ROUTING', /no routes yet/], board: ['RUNS', /\d:\d\d (ok|failed)/],
   };
   for (const cols of WIDTHS) for (const t of ['team', 'channel', 'gates', 'core', 'board'] as TabId[]) {
     test(`${t} at ${cols}: its own body plus ${SHARED[t] ? `the shared section ${SHARED[t]![0]}` : 'no shared section (AA7)'}, drawn by the status tab's builder`, () => {

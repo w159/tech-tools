@@ -5,6 +5,13 @@ import { DEJAVU_SANS_MONO_HAS } from '../fixtures/dejavu-sans-mono-glyphs';
 import { PHASE_TABLE } from '../contract-pattern';
 import { DONE_GLYPH, bar, barParts, blink, contractGlyph, dim, glyph, textWidth, lerp, STATE_GLYPH } from './theme';
 
+test('textWidth: a symbol plus U+FE0F is a two-cell emoji, the green check is two, plain text-style stays one (R059)', () => {
+  expect(textWidth('⚠️')).toBe(2);
+  expect(textWidth('a⚠️b')).toBe(4);
+  expect(textWidth('✅')).toBe(2);
+  expect(textWidth('⚠')).toBe(1);
+});
+
 test('bar clamps and rounds', () => {
   expect(bar(0, 10)).toBe('▱▱▱▱▱▱▱▱▱▱');
   expect(bar(41, 10)).toBe('▰▰▰▰▱▱▱▱▱▱');

@@ -167,7 +167,10 @@ async function failureOf($: EngineInterface, who: Who, taskStatus: string | unde
 async function whoIs($: EngineInterface, id: string, agents: readonly AgentInfo[], taskStatus?: string, notified = false): Promise<Who | undefined> {
  const row: Partial<AgentInfo> = agents.find((a) => a.id === id) ?? {}
  const meta = (await read($, orchRef)).meta[id] ?? {}
- const base = { id, type: firstOf(row.type, meta.type), status: firstOf(row.status, 'completed'), name: firstOf(meta.name, row.name, row.description) }
+ // No host row (the list threw, or the host has not listed the worker yet) reads completed only when the mod's own record does not show the worker still working (R060).
+ const mood = (await read($, orchRef)).activity[id]?.mood
+ const live = mood !== undefined && mood !== 'done' && mood !== 'failed'
+ const base = { id, type: firstOf(row.type, meta.type), status: firstOf(row.status, live ? 'running' : 'completed'), name: firstOf(meta.name, row.name, row.description) }
  if (!base.type.startsWith('atlas:')) return undefined
  // no readable name: the HUD's agentName helper gives the agent type (and a task phrase when any task text exists); the id only as a last resort
  const who = base.name ? base : { ...base, name: agentName(id, base.type.slice('atlas:'.length)) }

@@ -1670,6 +1670,34 @@ class RunWorkerTests(Base):
         self.assertEqual(texts[-1].splitlines()[-1], "exit 0")
         self.assertEqual(len([t for t in texts if "\nexit " in t or t.startswith("exit ")]), 1, "one report for both attempts")
 
+    def test_failover_restores_a_forwarded_token_the_pane_stashed(self):
+        # R044: the pane unset the token for the Ollama attempt and stashed it; the Claude relaunch gets it back
+        override = (
+            'if [ -n "$ANTHROPIC_BASE_URL" ]; then i=1; while [ $i -le 5 ]; do '
+            + self.RETRY_LINE
+            + '; i=$((i+1)); done; exec sleep 60; '
+            'else echo "relaunched tok=[$CLAUDE_CODE_OAUTH_TOKEN]"; fi'
+        )
+        env = dict(
+            self.LOCAL_ENV,
+            ATLAS_WORKER_FORWARD_ENV="CLAUDE_CODE_OAUTH_TOKEN",
+            ATLAS_FAILOVER_STASH_CLAUDE_CODE_OAUTH_TOKEN="tok-123",
+        )
+        rc, out, err = self.run_worker("--command-override", override, env_mut=env)
+        self.assertEqual(0, rc, err)
+        self.assertIn("relaunched tok=[tok-123]", out)
+
+    def test_a_stashed_token_does_not_reach_the_ollama_attempt(self):
+        override = 'echo "first tok=[$CLAUDE_CODE_OAUTH_TOKEN] stash=[$ATLAS_FAILOVER_STASH_CLAUDE_CODE_OAUTH_TOKEN]"'
+        env = dict(
+            self.LOCAL_ENV,
+            ATLAS_WORKER_FORWARD_ENV="CLAUDE_CODE_OAUTH_TOKEN",
+            ATLAS_FAILOVER_STASH_CLAUDE_CODE_OAUTH_TOKEN="tok-123",
+        )
+        rc, out, err = self.run_worker("--command-override", override, env_mut=env)
+        self.assertEqual(0, rc, err)
+        self.assertIn("first tok=[] stash=[]", out)
+
     def test_an_ollama_worker_failing_for_another_reason_is_not_relaunched(self):
         override = "echo '{\"type\":\"result\",\"is_error\":true,\"api_error_status\":400}'; exit 7"
         rc, out, err = self.run_worker("--command-override", override, env_mut=self.LOCAL_ENV)

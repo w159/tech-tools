@@ -212,6 +212,47 @@ def parse_status_header(text, contract: dict | None = None):
     return re.match(doc["headerFirstLinePattern"], first)
 
 
+_STAMP_IDENTITY = ".atlas/.run/stamp-identity.jsonl"
+_STAMP_WINDOW = 120.0
+
+
+def record_stamp_identity(payload: dict, root: Path) -> None:
+    """PreToolUse:Bash from a subagent that runs atlas_finding.py: log who really called it.
+    The payload's agent_type is host-written, unlike the `--by` flag or the stamper's env, so an
+    in-process verifier gets an identity the lead cannot pair with a stray dispatch row."""
+    cmd = str((payload.get("tool_input") or {}).get("command") or "")
+    atype = str(payload.get("agent_type") or "")
+    if payload.get("tool_name") != "Bash" or not atype or "atlas_finding" not in cmd:
+        return
+    import time
+
+    path = root / _STAMP_IDENTITY
+    path.parent.mkdir(parents=True, exist_ok=True)
+    row = {"ts": time.time(), "session": str(payload.get("session_id") or ""), "agent_type": atype}
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+
+def _stamp_identity_backs(root: Path, session_id: str, when: float, role: str) -> bool:
+    """True when a recorded subagent of verifier `role` ran the stamper within the window before `when`."""
+    try:
+        lines = (root / _STAMP_IDENTITY).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for ln in lines:
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if (
+            r.get("session") == session_id
+            and core._role_name(r.get("agent_type")).lower() == role
+            and when - _STAMP_WINDOW <= float(r.get("ts") or 0) <= when + 5.0
+        ):
+            return True
+    return False
+
+
 def _verifier_backing(root: Path, session_id: str, item: dict, started) -> bool | None:
     """(b) True when a hook- or mux-written record of THIS session backs the row's verifier identity,
     False when none does, None when the records could not be read (caller fails open, logged).
@@ -243,6 +284,11 @@ def _verifier_backing(root: Path, session_id: str, item: dict, started) -> bool 
                         return True
         role = core._role_name(by)
         if role not in _VERIFIER_ROLES or when is None or not session_id:
+            return False
+        # ponytail: record-only by default; strict makes the host-recorded identity mandatory
+        if os.environ.get("ATLAS_STAMP_IDENTITY", "").lower() == "strict" and not _stamp_identity_backs(
+            root, session_id, when, role
+        ):
             return False
         import atlas_db
 

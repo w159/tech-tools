@@ -19,6 +19,7 @@ CLI:  python3 done_claim.py --eval [--split dev|test|all] [--source real|seeded]
       python3 done_claim.py --latency [--max-files N]
       python3 done_claim.py --resplit        (rewrite the corpus split field; deterministic, group-wise)
       python3 done_claim.py --text "reply text"
+      python3 done_claim.py --calibrate [--json]   (decision.verify.* counters -> block/hold advice)
 """
 
 from __future__ import annotations
@@ -1292,7 +1293,56 @@ def __getattr__(name: str):
         raise AttributeError(f"module 'done_claim' has no attribute {name!r}") from None
 
 
+CALIBRATE_MIN_CHECKS = 50  # fewer done-claim checks than this and the counters say nothing yet
+CALIBRATE_MAX_WOULD_RATE = 0.10  # at most this share of checks may be block-would before block is advised
+CALIBRATE_MAX_CLEARED_RATE = 0.25  # the judge clearing more than this share of would-blocks means false positives
+
+
+def calibrate(counts: dict) -> dict:
+    """Advice on making ATLAS_DONE_CLAIM=block the default, from the decision.verify.* counters.
+
+    counts maps the suffix (block, block-would, pass, skip, cleared) to its total. `skip` (no claim to check)
+    is left out of the sample. would = block-would + block (checks that would stop a Stop); cleared = would-blocks
+    the optional judge reversed, a false-positive proxy. Advice is `block` only with enough checks, a low would
+    rate and a low cleared rate; otherwise `hold`, with the reasons."""
+    g = lambda k: int(counts.get(k, 0) or 0)  # noqa: E731
+    would, passed, cleared = g("block-would") + g("block"), g("pass"), g("cleared")
+    checks = would + passed
+    would_rate = would / checks if checks else 0.0
+    cleared_rate = cleared / would if would else 0.0
+    why = []
+    if checks < CALIBRATE_MIN_CHECKS:
+        why.append(f"only {checks} checks, need {CALIBRATE_MIN_CHECKS}")
+    if would_rate > CALIBRATE_MAX_WOULD_RATE:
+        why.append(f"would-block rate {would_rate:.2f} above {CALIBRATE_MAX_WOULD_RATE}")
+    if cleared_rate > CALIBRATE_MAX_CLEARED_RATE:
+        why.append(f"judge cleared {cleared_rate:.2f} of would-blocks, above {CALIBRATE_MAX_CLEARED_RATE}")
+    return {"checks": checks, "would": would, "cleared": cleared, "would_rate": round(would_rate, 3),
+            "cleared_rate": round(cleared_rate, 3), "advice": "hold" if why else "block", "why": why}
+
+
+def _verify_counts() -> dict:
+    """decision.verify.* totals from the local analytics events (empty when analytics is off or unreadable)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+    out: dict = {}
+    try:
+        import atlas_analytics
+
+        for e in atlas_analytics.read_events():
+            if e["k"].startswith("decision.verify."):
+                out[e["k"].rsplit(".", 1)[1]] = out.get(e["k"].rsplit(".", 1)[1], 0) + e["n"]
+    except Exception:  # noqa: BLE001 -- a report, never a gate
+        pass
+    return out
+
+
 def main(argv: list[str]) -> int:
+    if argv and argv[0] == "--calibrate":
+        rep = calibrate(_verify_counts())
+        print(json.dumps(rep) if "--json" in argv else
+              f"advice={rep['advice']} checks={rep['checks']} would={rep['would']} cleared={rep['cleared']}"
+              + "".join(f"\n  - {w}" for w in rep["why"]))
+        return 0
     try:
         done_claim_eval = _eval_module()
     except ImportError as e:

@@ -2036,6 +2036,8 @@ def route_projects(ctx):
     for s in tool_error_items:
         ext_errs[s["project"]] = ext_errs.get(s["project"], 0) + s["count"]
     for s in silent:
+        if s["dismissed"]:
+            continue
         fails[s["project"]] = fails.get(s["project"], 0) + s["count"]
     for s in enforcement_items:
         enforced[s["project"]] = enforced.get(s["project"], 0) + s["count"]

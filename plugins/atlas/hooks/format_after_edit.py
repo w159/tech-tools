@@ -305,6 +305,43 @@ def main() -> int:
     return _format_one(data)
 
 
+def _read_bytes(fp: str) -> bytes | None:
+    try:
+        with open(fp, "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def _undo_wide_rewrite(fp: str, before: bytes | None) -> None:
+    """A one-line Edit must not become a whole-file reformat (a 1500-line diff, 2026-10-26):
+    when the formatter changed more than ATLAS_FORMAT_MAX_LINES lines (default 40), the file
+    was not formatter-clean before the edit, so put the pre-format bytes back."""
+    after = _read_bytes(fp)
+    if before is None or after is None or before == after:
+        return
+    try:
+        limit = int(os.environ.get("ATLAS_FORMAT_MAX_LINES", "40"))
+    except ValueError:
+        limit = 40
+    if limit <= 0:
+        return  # 0 = always format the whole file (old behavior)
+    import difflib
+
+    a, b = before.splitlines(), after.splitlines()
+    changed = sum(
+        max(i2 - i1, j2 - j1)
+        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+        if tag != "equal"
+    )
+    if changed > limit:
+        try:
+            with open(fp, "wb") as fh:
+                fh.write(before)
+        except OSError:
+            pass
+
+
 def _format_one(data: dict) -> int:
     fp = file_path_from(data)
     if not fp or not os.path.isfile(fp):
@@ -327,6 +364,7 @@ def _format_one(data: dict) -> int:
         if remaining <= 0:
             reasons.add("timeout")
             break
+        before = _read_bytes(fp)
         try:
             proc = subprocess.run(
                 base + [fp],
@@ -342,6 +380,7 @@ def _format_one(data: dict) -> int:
             reasons.add("missing")
             continue
         if proc.returncode == 0:
+            _undo_wide_rewrite(fp, before)
             # Silent on success. A formatter that ran is not news; announcing it on
             # every edit is the highest-frequency noise source in the plugin.
             return 0
