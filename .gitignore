@@ -167,6 +167,8 @@ firebase-adminsdk*.json
 !scripts/gen_codex_hooks.py
 !scripts/rebuild_armada_bundles.mjs
 !scripts/mcp_typecheck.sh
+!scripts/tsc_baseline.py
+!scripts/tsc-baseline.txt
 
 # ---- Atlas telemetry (receiver, allowed keys, published reports) ----
 !telemetry/
