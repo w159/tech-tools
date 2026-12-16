@@ -54,6 +54,7 @@
 - Partial, ninjaone-mcp (armada connector) (atlas, R157): ninjaone-mcp tool descriptions for 11 bare-verb tools now state what they return and when to call them, checked by a static scan test. Remaining: 11 ninjaone descriptions given a Returns clause; ~18 more ninjaone descriptions lack Returns and cipp, connectwise, paylocity are untouched; bundle rebuild blocked (needs Node 22, host has 24) so plugins/armada/mcp/ninjaone/server.mjs is stale.
 - Not done (atlas): R022, R063, R071, R092, R125, R134 were attempted and skipped; each stays open in ROADMAP.md with its blocker.
 - Changed, ninjaone-mcp (armada connector, R157 partial): 11 tool descriptions gained a Returns clause (`mcp_servers/ninjaone-mcp/src/domains/*.ts`); server 1.8.4. The armada bundle `plugins/armada/mcp/ninjaone/server.mjs` was not rebuilt (no node_modules), so armada stays 2.7.1 until it is.
+- Decided (roadmap, 2026-12-16): no CI test workflow, the local git hooks stay the test gate (R022, R063); the global `~/.atlas` projects cleanup is not run (R071); the 12.3.1 scorecard diff is dropped as obsolete (R092).
 
 ## 18.1.0 - 2026-12-16
 
