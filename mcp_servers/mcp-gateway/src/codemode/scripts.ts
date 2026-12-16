@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // ---------------------------------------------------------------------------
@@ -170,9 +170,8 @@ export class ScriptStore {
     const to = join(approved, `${name}.js`);
     writeFileSync(`${to}.tmp`, stamped, { mode: 0o600 });
     renameSync(`${to}.tmp`, to);
-    writeFileSync(from, "", { flag: "w" });
     // Remove the draft only after the approved copy exists.
-    renameSync(from, `${from}.done`);
+    unlinkSync(from);
     return parseScriptFile(stamped, "store", "approved");
   }
 }
