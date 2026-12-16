@@ -1368,6 +1368,25 @@ class DetectSignalsTest(unittest.TestCase):
         sigs = list(session_ingest.detect_signals("user", "that's wrong"))
         self.assertTrue(any(s[0] == "user_correction" for s in sigs))
 
+    def _corrections(self, text, worker=""):
+        with mock.patch.dict(os.environ, {"ATLAS_WORKER_NAME": worker}):
+            return [x for x in session_ingest.detect_signals("user", text) if x[0] == "user_correction"]
+
+    def test_worker_brief_is_not_a_user_correction(self):
+        brief = (
+            "SCOPE: implement/medium\nGOAL: read the docs.\n"
+            "DELIVERABLE: notes.md listing Pages listed in llms.txt that you did not read.\n"
+        )
+        self.assertEqual(self._corrections(brief), [])
+        # two contract labels without SCOPE also read as a brief
+        self.assertEqual(self._corrections("GOAL: x\nDELIVERABLE: Pages that you did not read."), [])
+
+    def test_worker_seat_prompts_never_make_corrections(self):
+        self.assertEqual(self._corrections("that's wrong, you did not read it", worker="impl-1"), [])
+
+    def test_lead_user_prompt_still_makes_a_correction(self):
+        self.assertTrue(self._corrections("Pages listed in llms.txt that you did not read."))
+
     def test_empty_text_yields_nothing(self):
         self.assertEqual(list(session_ingest.detect_signals("assistant", "")), [])
         self.assertEqual(list(session_ingest.detect_signals("user", None)), [])

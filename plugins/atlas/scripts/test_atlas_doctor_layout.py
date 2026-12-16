@@ -74,6 +74,23 @@ class StrayDetectionTest(LayoutBase):
         self.assertTrue(os.path.exists(os.path.join(dest, ".run", "channels.json")))
         self.assertFalse(os.path.exists(os.path.join(self.repo, "frontend", ".atlas")))
 
+    def test_stray_that_is_its_own_project_root_archives_to_the_home_archive(self):
+        # no .git anywhere: project_root(sub) is sub itself, so its default archive
+        # base (sub/.atlas/archive) would sit inside the stray it is meant to move
+        root = os.path.join(self.tmp, "work", "nogit")
+        stray = os.path.join(root, "sub", ".atlas")
+        touch(os.path.join(stray, "a"), "keep")
+        found = doctor_layout.check_atlas_layout(root)
+        self.assertEqual([f["kind"] for f in found], ["stray"])
+        moves = doctor_layout.fix_atlas_layout(found, root, today=TODAY)
+        self.assertEqual([m["status"] for m in moves], ["moved"])
+        dest = os.path.join(
+            self.atlas_home, "archive", f"{TODAY}_stray-atlas_sub-atlas"
+        )
+        self.assertEqual(moves[0]["dest"], dest)
+        self.assertTrue(os.path.exists(os.path.join(dest, "a")))
+        self.assertFalse(os.path.exists(stray))
+
     def test_fix_is_idempotent(self):
         touch(os.path.join(self.repo, "frontend", ".atlas", "a"))
         doctor_layout.fix_atlas_layout(
@@ -920,6 +937,9 @@ class NonProjectRootTest(LayoutBase):
         touch(data)
         found = doctor_layout.check_atlas_layout(plain)
         self.assertEqual([f["kind"] for f in found], ["stray"])
+        # check_atlas_layout now picks the home archive for this case; a finding
+        # built by hand with an archive base inside the stray must still be refused
+        found[0]["archive_base"] = os.path.join(plain, "sub", ".atlas", "archive")
         with mock.patch.object(doctor_layout.shutil, "move") as move:
             moves = doctor_layout.fix_atlas_layout(found, plain, today=TODAY)
         move.assert_not_called()

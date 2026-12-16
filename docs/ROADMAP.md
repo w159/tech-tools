@@ -141,7 +141,7 @@ Branch `worker/w3-polish` is in flight for the first four; none is verified yet.
   removed. The durable-board/LEDGER drain fallback is fixture-verified as of
   5.26.0 (`TodoBoardDrainTest`, 7 cases, `hooks/test_completion_gate.py:1999`); a live TodoWrite payload through
   `_open_todos` is still pending.
-- [in-progress] `atlas_doctor` has no check that verifies claude-mem,
+- [done 2026-12-16; plugins/atlas/scripts/doctor_plugin_checks.py:661 check_mcp_servers, test_atlas_doctor_mcp.py] `atlas_doctor` has no check that verifies claude-mem,
   context-mode, ponytail, or lean-ctx are actually *registered as MCP
   servers* -- `context-tooling` (added 2026-09-28) only checks that a
   project's `AGENTS.md` carries the routing block that tells agents to use
@@ -198,8 +198,8 @@ Shipped in `plugins/atlas/CHANGELOG.md` (17.29.0); audit and per-finding status:
 - [planned] S3: whether the host skips atlas's `classic.Stop` handlers cannot be seen from repo code; only the session-start "not confirmed active" notice (H5) is possible. Needs a host-side signal.
 - [removed 2026-12-07] Command Center iframe token prompt: the bare herdr URL frame no longer exists.
 - [planned] Live-host checks of the mod (need a live session): mod load, clicks, omp parity, `claude --bg` provider env, the render after `/clear`, the 256-colour mapping in a real 256-colour terminal, and the phase emoji width at 80 columns.
-- [planned] Pins for published benchmark numbers: crew benchmarks, hook latency and verifier catch rates have no pinning test (the router score is pinned in `hooks/test_prompt_optimizer.py`).
-- [planned] Full CI typecheck of the mod: `.github/workflows/tests.yml` gates only unresolved relative imports because the host types are not in a checkout (890 `error TS` lines locally, 369 from the missing host types).
+- [planned] Pins for published benchmark numbers: crew benchmarks, hook latency and verifier catch rates have no pinning test (the router score is pinned in `hooks/test_prompt_optimizer.py`). Needs a decision on which published numbers are the pinned values.
+- [planned] Full CI typecheck of the mod: `.github/workflows/tests.yml` gates only unresolved relative imports because the host types are not in a checkout (890 `error TS` lines locally, 369 from the missing host types). Needs a decision: `tests.yml` states only the attribution check runs on GitHub by design.
 
 ### Atlas 17.24.0 follow-ups (added 2026-11-15)
 
@@ -242,8 +242,8 @@ Shipped in `plugins/atlas/CHANGELOG.md` (17.22.0); evidence: `docs/audits/2026-1
 
 - [planned] Calibrate the done-claim check (completion gate letter `v`) from the `decision.verify.*` counters before `ATLAS_DECISION_VERIFY=block` becomes the default; today it only records.
 - [planned] Run the real Ollama benchmark (`atlas_provider.py bench`, commands in the audit) on Jerry's machine; no real Ollama model ran in development.
-- [planned] Add the Claude Platform on AWS and Bedrock Mantle env names to the Ollama worker strip list once the Claude Code docs name them.
-- [planned] Mux failover for a worker that authenticates only through `ATLAS_WORKER_FORWARD_ENV`: the pane unsets the token, so the relaunch on Claude cannot authenticate.
+- [done 2026-12-16; plugins/atlas/scripts/atlas_provider.py CLOUD_ENV_KEYS, test_atlas_provider.py] Add the Claude Platform on AWS and Bedrock Mantle env names to the Ollama worker strip list once the Claude Code docs name them.
+- [planned] Mux failover for a worker that authenticates only through `ATLAS_WORKER_FORWARD_ENV`: the pane unsets the token, so the relaunch on Claude cannot authenticate. Needs a decision (credential forwarding to a Claude relaunch); it already fails visibly (`atlas_mux.py`).
 - [planned] Check the first runs of the `atlas-mod-gate` and `mod-gate` CI jobs and the `oven-sh/setup-bun` SHA mapping.
 
 ### Atlas 17.15.0 follow-ups (added 2026-11-13)
@@ -264,18 +264,18 @@ The shipped change is in `plugins/atlas/CHANGELOG.md` (17.4.3, unreleased); plan
 - [planned] Live terminal check after reinstall: the `dispatch_denied:team` deny on a 2nd in-process working dispatch, the arming nudge text, and the ROUTE pane (`route: class/effort -> seats -> model`, transport per row, `no team this session`). Covered so far only by hook and mod unit tests.
 - [done 2026-11-14, atlas 17.22.0] Move `classify_scope` (`hooks/prompt_optimizer_core.py`) to the local decision model with the keyword heuristic as the fallback; "do not audit, just implement x" now classifies as implement (`docs/audits/2026-11-14_atlas-round3-decision-models-ollama.md`).
 - [planned] Prune `.atlas/.run/atlas-scope/*.json`: one file is stored per session by the arming nudge and nothing removes old ones.
-- [planned] `NO_COLOR` support is not built (see also the ANSI-without-TTY item below).
+- [planned] `NO_COLOR` support is not built (see also the ANSI-without-TTY item below). Partly done 2026-12-16: `atlas_irc.py tail` prints color only on a TTY and honors NO_COLOR (`atlas_irc.py:1707` `_color_on`, `test_atlas_irc_core.py`); `atlas_statusline.py` still has no TTY or NO_COLOR check.
 
 ### Atlas 17.4.1 follow-ups (added 2026-11-10)
 
 The shipped fixes are in `plugins/atlas/CHANGELOG.md` (17.4.1 and 17.4.2).
 
 - [planned] Observe the `/clear` fix on an installed build: band, todo board and `/atlas-cc` pane after `/clear`. Verified so far only with the mod test kit. The same live check covers the 17.4.2 surfaces: `finished` cards, the every-reply header gate and the session-start doctor line.
-- [planned] `scripts/atlas_irc.py` and `scripts/atlas_statusline.py` print ANSI color without a TTY check.
-- [planned] `bench_hooks.py --bytes` does not measure the worker inbox wrapper, `docs_drift_watch`, `nudge` or `connector_credential_watch`; they need live board, drift or connector state the bench does not build.
+- [planned] `scripts/atlas_irc.py` and `scripts/atlas_statusline.py` print ANSI color without a TTY check. Partly done 2026-12-16: `atlas_irc.py tail` prints color only on a TTY and honors NO_COLOR (`atlas_irc.py:1707` `_color_on`, `test_atlas_irc_core.py`); `atlas_statusline.py` still has no TTY or NO_COLOR check.
+- [planned] `bench_hooks.py --bytes` does not measure the worker inbox wrapper, `docs_drift_watch`, `nudge` or `connector_credential_watch`; they need live board, drift or connector state the bench does not build. Partly done 2026-12-16: `connector_credential_watch` is measured (`bench_hooks.py:154` "connector auth failure", `test_bench_hooks.py`); the worker inbox wrapper, `docs_drift_watch` and `nudge` still need live state.
 - [planned] Completion gate (r) returns before the other conditions are evaluated, so a blocked `done` reply hides other failing letters. An (r) block also restarts the (n) loop count.
 - [planned] Dashboard page helpers that `fallow dupes` reports as duplicated (802 lines) were left in place by the 17.4.2 dead-code pass.
-- [planned] Doctor layout: a stray whose archive destination would sit inside the stray itself is reported but never archived by `--fix`. Decide its archive base.
+- [done 2026-12-16; plugins/atlas/scripts/doctor_layout.py `_canonical_archive_base`, test_atlas_doctor_layout.py] Doctor layout: a stray whose archive destination would sit inside the stray itself is reported but never archived by `--fix`. Decide its archive base.
 - [planned] Worker card head row overflows: `plugins/atlas/mod/view/transcript/cards.tsx` `headRow` (about lines 125-127) fits the meta text against a fixed pad of 24 and does not fit the name chip. Proof: name `implementer-root-cause-2` in a 40-column card gives row widths 45/40/40. Below about 15 columns the label rows are left unfitted as well.
 - [planned] Wide-character table: `plugins/atlas/mod/design/theme.ts` (about line 172) counts U+2705 and U+26A0 U+FE0F as one cell each, so a row that contains either is one cell too wide.
 - [planned] A running worker can read as ended: `plugins/atlas/mod/view/transcript/outcome.ts` (about lines 22 and 78) shows `finished` when `agent.list()` throws, when the worker's row is absent, or when its status is `idle`.
@@ -287,7 +287,7 @@ Source: `docs/audits/2026-11-05_atlas-17.0.0-feature-review.md`. The release its
 - [planned] Run atlas hooks, skills and agents inside a live Codex model turn (needs a Codex login); until then Codex parity is verified at payload level only.
 - [done 2026-11-05] Telemetry receiver is deployed on Vercel with a private Blob store (`https://atlas-telemetry.vercel.app`); the report workflow reads the schema endpoint, so `ATLAS_TELEMETRY_URL` is optional.
 - [planned] Add a model-based skill routing eval; the current numbers are a lexical proxy.
-- [planned] Add a `tsc --noEmit` step for the omp sources (no type check runs in CI).
+- [planned] Add a `tsc --noEmit` step for the omp sources (no type check runs in CI). Needs a decision: `tests.yml` states only the attribution check runs on GitHub by design.
 - [planned] Confirm the scorecard IRC loss probe on live tmux panes.
 
 ### Proposal follow-ups (2026-10-23)
@@ -306,7 +306,7 @@ Source: `docs/audits/2026-10-26_atlas-state-examination.md`.
 - [planned] Band parity below 120 columns and the START lane text ("working" vs "starting") are not covered by the golden rows.
 - [planned] `format_after_edit` reformatted whole files on a one-line Edit (the P4 worker saw a 1500-line diff and had to re-apply its edits by script): format only the edited range, or skip files whose formatting differs from the repo's.
 - [dropped 2026-12-14] Local scoring hits a 2048-token context limit: trim the input. Obsolete: the turn scorer was removed in 17.50.0.
-- [planned] Global projects table cleanup: 346 non-canonical rows.
+- [planned] Global projects table cleanup: 346 non-canonical rows. Needs a decision and a copy-first run: it modifies the global `~/.atlas/atlas.db`.
 - [planned] 34 global memory entries stay in `~/.atlas/memory/MEMORY.md` because their tag names a non-project folder (hooks, frontend, local) or matches several old project copies; review by hand or drop.
 - [planned] Parity-round verifier holes deferred: (2) long workers fall out of the 10 s burst window, (5) tripwire tests inherit `ATLAS_*` in worker panes, (6) a member without a section gets only the shared text.
 - [planned] `recall_gate` costs 159 ms per tool call: move the marker check ahead of the plugin-dir walk.
@@ -345,7 +345,7 @@ Closed in 12.4.6 in source (see `docs/CHANGELOG.md`): `atlas-testing` skill (tax
 
 Closed in 12.4.0 (see `docs/CHANGELOG.md`): omp lane role and tool, omp worker pane feed, claude team worker timestamps and sparklines, `atlas_mux.py status` per-pane listing, lean-ctx read-only classification, inline-op counter reset, Stop hook merge (5 -> 2 processes).
 
-- [planned] Pre-existing environment-dependent test failures, re-measured 2026-10-14 on the unreleased tree (`pytest plugins/atlas/scripts plugins/atlas/hooks`): exactly four remain: `test_atlas_contract InstalledParityContract::test_installed_hook_files_match_repo` (clears on reinstall), `test_atlas_db UncoveredPathsTest::test_sentinel_stays_at_cwd_without_any_marker`, `test_atlas_finding AtlasFindingCli::test_no_project_root_fails_loudly`, `test_no_tmp_marker TmpRootMarkerTest::test_no_marker_in_temp_roots`. The earlier list is stale: the two `test_dispatch_tripwire` absolute-path failures were test pollution from `test_atlas_doctor` (fixed), `test_sweep_state` and `test_completion_gate condition_g` no longer fail, and the brief-bytes and hook-parity notes from the 12.4.1 colony repair are closed.
+- [done 2026-12-16; 311 passed, 3 skipped on test_no_tmp_marker, test_atlas_finding, test_atlas_db, test_atlas_contract] Pre-existing environment-dependent test failures, re-measured 2026-10-14 on the unreleased tree (`pytest plugins/atlas/scripts plugins/atlas/hooks`): exactly four remain: `test_atlas_contract InstalledParityContract::test_installed_hook_files_match_repo` (clears on reinstall), `test_atlas_db UncoveredPathsTest::test_sentinel_stays_at_cwd_without_any_marker`, `test_atlas_finding AtlasFindingCli::test_no_project_root_fails_loudly`, `test_no_tmp_marker TmpRootMarkerTest::test_no_marker_in_temp_roots`. The earlier list is stale: the two `test_dispatch_tripwire` absolute-path failures were test pollution from `test_atlas_doctor` (fixed), `test_sweep_state` and `test_completion_gate condition_g` no longer fail, and the brief-bytes and hook-parity notes from the 12.4.1 colony repair are closed.
 - [in-progress] omp Mission Control fixes (unreleased, test-verified, finding omp-widget-reap-verify): live check in an omp session after reinstall is open. Open follow-ups: omp payload shapes for a sub's final text (yield result, agent_end messages) are assumed, not seen live; board items cannot store phase `done`, so "Deliver" items stay phase-less on the board; atlas_mux team reap was not changed; 8 stale members in gwh-firstrespondersapp channels.json (lead-01a117, lead-01a136) predate reap-on-report and stay until cleared; board mirror lag (widget 1/7 vs omp 2/7) not root-caused.
 - [planned] completion_gate fixes: (a) `_check_evidence` only counts top-level files in `.atlas/evidence/` (completion_gate_core.py:189), not subfolders; (i) `_ledger_open_todos` counts the example `LEDGER | 3/5` line from the injected output style as open todos.
 - [planned] dispatch_tripwire 30% speedup not met (sqlite is about 1.5 ms; per-call recompile at about 8 ms is the lever). PostToolUse Edit latency is unchanged (real ruff run plus DB).
@@ -358,7 +358,7 @@ Closed in 12.4.0 (see `docs/CHANGELOG.md`): omp lane role and tool, omp worker p
 - [blocked] Per-turn real token count in the turn receipt: the engine exposes none.
 - [planned] SessionStart context target <= 2000 bytes (about 3400 now; a test pins the full-path team commands). Output style <= 7000 bytes and agent definitions -25% were missed.
 - [planned] Full scorecard diff vs the 12.3.1 baseline, and an independent verifier review of the W15 probe expectation changes (recall_gate counts any claude-mem call; inline Bash redirect writes are allowed by design: confirm policy).
-- [planned] Before/after report HTML with live captures and metrics.
+- [planned] Before/after report HTML with live captures and metrics. Needs live captures and a running session.
 - [planned] Decide whether to restore original wording in historical docs records the skill-merge rename rewrote (`docs/audits`, `docs/superpowers`).
 - [planned] Carry forward unchanged: the engine folds 2+ background dispatches into one row; the mod pane Tab key has no engine action; foreground Agent agentId mapping for SubagentStop.
 
@@ -403,9 +403,9 @@ Unreleased, test-verified in source (see `docs/CHANGELOG.md` Unreleased). The re
 - [in-progress] omp worker-report non-object `outputSchema` tolerance; Settings shows Firstmate as "not installed (optional)".
 - [planned] Live spawn-team run with a failing worker.
 - [planned] `route_projects` `failures_7d` still counts dismissed items.
-- [planned] The Dismissed/Restore list and the Overview dismiss refresh have no automated test.
-- [planned] Self-fix DONE detection is a heuristic (no explicit DONE signal).
-- [planned] `reap_tick` runs without `keep=`; it relies on live-pid and the 2h TTL.
+- [done 2026-12-16; plugins/atlas/scripts/dashboard_ui/js/pages/health.test.js:263-280, overview.test.js:228-234] The Dismissed/Restore list and the Overview dismiss refresh have no automated test.
+- [planned] Self-fix DONE detection is a heuristic (no explicit DONE signal). Needs a design decision: an explicit DONE signal protocol across the worker report format.
+- [planned] `reap_tick` runs without `keep=`; it relies on live-pid and the 2h TTL. Needs a decision: the dashboard has no lead identity to pass as `keep=`.
 - [removed 2026-12-07] 3 pre-existing failures in the vendored herdr-web-ui tests (the vendored tree was deleted).
 - [in-progress] Ships in 12.4.2 (see the Missed requests item above).
 
@@ -431,7 +431,7 @@ Unreleased, test-verified in source (see `docs/CHANGELOG.md` Unreleased). The re
 Done 2026-10-09 (source tree, see `plugins/atlas/CHANGELOG.md`): omp Command Center settings (`applyAtlasStoreEnv`), live omp channel widget (`omp/channel-view.ts`), doctor `install-content`/`omp-content` drift (`check_content_drift`), omp model-role fallbacks (`ATLAS_TIER_DEFAULTS`), `${user_config.*}` on omp (`mcp/_env/load.*`). Not live until committed, pushed and updated in both harnesses.
 
 - Migrate vendor credentials out of `pluginConfigs` into `~/.config/atlas/atlas.env` (chmod 600); regulated credentials under GLBA / FTC Safeguards. The loaders' `pluginConfigs` read is a fallback only.
-- `atlas_doctor.py` `apply_fixes` still copies into the Claude plugin cache on a version mismatch.
+- `atlas_doctor.py` `apply_fixes` still copies into the Claude plugin cache on a version mismatch. Needs a product decision: the cache copy and `installed_plugins.json` write are the repair feature itself.
 - Claude Code has no equivalent of the omp terminal channel view. The atlas Claude Code mod is implemented in the source tree: `plugins/atlas/mod/`, wired by the `modules` entry in `hooks/hooks.json`, documented in `docs/architecture/atlas-mod.md` (Command Center redesign shipped as atlas 12.0.0, see `plugins/atlas/CHANGELOG.md` 12.0.0 and `docs/CHANGELOG.md` 12.0.0 for the current surface).
 - Unaddressed P1s from the review: `atlas_mux` report truncation at 600 chars; transport re-decision; selffix metric verification; `dispatch_tripwire.py` `_CLAUSE_START` ReDoS; `completion_gate.py` test-runner regex.
 - fallow at 10.4.3: the real complexity findings and the introduced duplicate were refactored. The CRAP-only findings (cyclomatic < 12, cognitive <= 15, no coverage data) are accepted in `fallow-baselines/health.json`. Adding dashboard JS coverage would retire them.
@@ -441,12 +441,12 @@ Done 2026-10-09 (source tree, see `plugins/atlas/CHANGELOG.md`): omp Command Cen
 - Note `owner` is self-asserted. A process that knows a registered member's name can post as it and the note is delivered to the lead; the guard (`atlas_todo.may_post`, `worker_inbox.drain`) blocks unregistered names, not impersonation of a registered member. Fix would need an identity the poster cannot choose (for example a per-worker token minted at registration).
 - Workers started outside `atlas_launch`, `atlas_mux spawn` or a dispatch are not registered (`_register_worker` self-registration was removed). Their notes land on the main channel and never reach a lead or clear completion gate (p). Register such workers through the lead side if they must take part.
 - omp `InstalledParityContract` (`hooks/test_atlas_contract.py`, three tests) skips with "atlas not installed at the manifest version" until atlas 10.4.2 is installed; it compares the repo hooks (`completion_gate.py`, `dispatch_tripwire.py`, `worker_inbox.py`) with the installed copy once it is. Users must update or reinstall atlas from the marketplace and restart the session; until then a live session keeps the old inbox and gate behavior.
-- Colony pid identity (10.4.2) compares `ps` `lstart` (1 s resolution): a pid reused within the same second as the member's start would still match and be signalled by Kill.
+- Colony pid identity (10.4.2) compares `ps` `lstart` (1 s resolution): a pid reused within the same second as the member's start would still match and be signalled by Kill. Needs a design choice (a second identity token at spawn); `_proc_start` uses `ps lstart`, 1 s resolution.
 - Worker exemption (10.4.1) trusts `ATLAS_WORKER_NAME`: a session that sets it itself escapes the dispatch tripwire and arming, the same trust model as the omp leaf marker. Closing it needs a worker identity the process cannot choose (see the note-owner residual above).
 
 ### Atlas 9.0.0 follow-ups (added 2026-10-05)
 
-- Four duplicate reference-file pairs found during the skills best-practices
+- [done 2026-12-16; single copies under plugins/atlas/skills; atlas-audit/references/workflow-template.md:3-4 is a pointer stub] Four duplicate reference-file pairs found during the skills best-practices
   pass were reported but not merged: `workflow-template.md` x2 (identical),
   `graphify-wiring.md` x2 (identical), `self-telemetry.md` x2 (differ by 3
   lines), `docs-ssot.md` x2 (differ by 61 lines). Decide whether to merge to
@@ -470,7 +470,7 @@ Done 2026-10-09 (source tree, see `plugins/atlas/CHANGELOG.md`): omp Command Cen
   done in the 9.0.0 release; descriptions were rewritten to the structural
   checklist (third person, "Use when ...", length limits) but not behaviorally
   evaluated against multiple models.
-- Write at least three realistic evaluation prompts per skill (per the same
+- [done 2026-12-16; plugins/atlas/skills/EVAL_PROMPTS.json, scripts/test_skill_eval_prompts.py; prompts not yet run against a model] Write at least three realistic evaluation prompts per skill (per the same
   Anthropic checklist) to catch description regressions going forward. Not
   done in the 9.0.0 release.
 - Pay down the findings recorded in `fallow-baselines/` (added with 9.0.0 so the
@@ -570,7 +570,7 @@ is in progress and unverified as of this entry - not recorded here as done.
 - Codex token fidelity: persist all token_count deltas, not just the one nearest
   each stored message (~59% of events currently discarded -> systematic
   undercount; see `plugins/atlas/skills/atlas-audit/SKILL.md:270-280`).
-- `context_tool_health()` agent filter: totals currently blend claude and codex
+- [done 2026-12-16; plugins/atlas/scripts/atlas_db.py:2167 `context_tool_health(conn, agent=None)`, test_atlas_db.py] `context_tool_health()` agent filter: totals currently blend claude and codex
   token regimes once codex rows exist (`plugins/atlas/scripts/atlas_db.py:846-854`).
 - Classifier arm-precision monitoring: use sextant (runs.orchestrating vs actual
   dispatches) to measure real-world false-arm rate of the accepted dual-use-verb
@@ -630,6 +630,8 @@ parameter types would catch type drift earlier and make the linter clean.
 
 knowbe4-mcp uses an inlined HTTP client whose error shape may not match the
 `{ statusCode, response }` structure the classifier now expects. Confirm a real 403 from
+Status: [done 2026-12-16; mcp_servers/knowbe4-mcp/src/utils/client.ts:159 carries `.status` on the Error, `src/__tests__/client.test.ts`] vitest not run here (no node_modules); the same assertions ran under node and classified 401/403/404/429 as FORBIDDEN/FORBIDDEN/NOT_FOUND/RATE_LIMITED. Run `npm test` in knowbe4-mcp after install.
+
 KnowBe4 is recognized as FORBIDDEN rather than falling through to INTERNAL_ERROR.
 
 ### Tech debt: root .gitignore fails its own zero-trust validator (found 2026-07-17)
@@ -650,7 +652,7 @@ hyphen/comma/rewrite) followed by a clean validator run.
 ### Audit and testing proof follow-ups (2026-10-26)
 
 - [planned] Decide whether to vendor graphify into `plugins/atlas/skills` or keep it optional (today optional with a git-churn/fan-in fallback; the unregistered root `skills/graphify/` copy was removed on 2026-11-17).
-- [planned] `testscope detect --root .` hides unittest suites when a pytest config is present at the root; plugins/atlas suites show only with `--root plugins/atlas/<dir>`.
+- [done 2026-12-16; plugins/atlas/skills/atlas-testing/scripts/testscope.py:366 `uncovered_unittest_dirs`, test_testscope.py] `testscope detect --root .` hides unittest suites when a pytest config is present at the root; plugins/atlas suites show only with `--root plugins/atlas/<dir>`.
 - [planned] Raise the `testscope.py` mutation score above 31.0%; survivors concentrate in `command_rows`, `detect_misc_files`, `_collect`, `baseline_rows`, `detect_terraform`, `detect_workflows`.
 - [planned] Decide whether the 10 skills without the operating-contract fence should carry it: atlas-audit (now fenced), atlas-orchestrate, atlas-prompt, atlas-run-watch, atlas-setup, atlas-status, atlas-ux-test, atlas-wiki.
 - [planned] Run the full atlas-audit swarm once on a small repo to prove Phases 2-4 live; only Phase 1 fallbacks, `build_hub.py` and the act-mode listing were proven on 2026-10-26.

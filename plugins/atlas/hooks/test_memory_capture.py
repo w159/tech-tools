@@ -114,6 +114,43 @@ class MemoryCaptureScopeTest(unittest.TestCase):
         self.assertTrue(any("Use Z not W" in f for f in mem_facts), mem_facts)
 
 
+class MemoryCaptureLessonShapeTest(unittest.TestCase):
+    """A fragment is not a lesson, and a worker seat captures nothing."""
+
+    def setUp(self):
+        self.addCleanup(os.environ.update, testenv.scrub())
+        self.tmp = tempfile.mkdtemp()
+        self.conn = atlas_db.connect(os.path.join(self.tmp, "atlas.db"))
+        atlas_db.init(self.conn)
+        pid = atlas_db.register_project(self.conn, "/repo/atlas")
+        rid = atlas_db.start_run(self.conn, pid, "shape-sess")
+        self.conn.execute("UPDATE runs SET orchestrating=1, started_at=100 WHERE id=?", (rid,))
+        for i, (kind, snip) in enumerate(
+            [
+                ("user_correction", "- **Fix:** the phrase now needs a verb"),
+                ("assumption_admission", "**Gate:** I did not run the suite"),
+                ("user_correction", "Use Z not W"),
+            ]
+        ):
+            atlas_db.insert_signal(
+                self.conn,
+                "shape-sess",
+                {"message_uuid": f"m{i}", "ts": 100 + i, "signal_type": kind, "weight": 1.0, "snippet": snip},
+            )
+        self.conn.commit()
+
+    def test_fragments_are_not_captured(self):
+        _m, facts = memory_capture._extract_facts(self.conn, "shape-sess", "/repo/atlas")
+        self.assertEqual(len(facts), 1, facts)
+        self.assertIn("Use Z not W", facts[0])
+
+    def test_worker_seat_captures_nothing(self):
+        with mock.patch.dict(os.environ, {"ATLAS_WORKER_NAME": "impl-1"}):
+            self.assertEqual(
+                memory_capture._extract_facts(self.conn, "shape-sess", "/repo/atlas"), ([], [])
+            )
+
+
 class MemoryCaptureAddFailureTest(unittest.TestCase):
     """M6: if atlas_memory.add raises (broken module, write error), the failure
     must be observable on stderr or via an additionalContext marker, not

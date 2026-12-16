@@ -363,11 +363,22 @@ def unittest_dirs(root, files):
     return found
 
 
-def detect_unittest(root, files, tools):
-    # pytest already runs unittest files, so only report unittest when it is absent
-    if find_tool(tools, "pytest"):
-        return
+def uncovered_unittest_dirs(root, files, tools):
+    """unittest dirs that no detected pytest config covers. pytest runs unittest
+    files, but only under the directory of its config evidence, so a pytest.ini
+    nested in a fixture dir must not hide the repo's own unittest suites."""
     dirs = unittest_dirs(root, files)
+    pt = find_tool(tools, "pytest")
+    if not pt:
+        return dirs
+    base = os.path.dirname(pt["evidence"])
+    if not base:
+        return {}
+    return {d: f for d, f in dirs.items() if not (d == base or d.startswith(base + "/"))}
+
+
+def detect_unittest(root, files, tools):
+    dirs = uncovered_unittest_dirs(root, files, tools)
     if dirs:
         add_tool(tools, "unittest", ["unit"], dirs[sorted(dirs)[0]])
 
@@ -1050,7 +1061,7 @@ def command_rows(root):
             cmd += " --cov"
         add("pytest", "unit", cmd)
     if "unittest" in names:
-        for d in sorted(unittest_dirs(root, walk_files(root))):
+        for d in sorted(uncovered_unittest_dirs(root, walk_files(root), tools)):
             tests_here = [
                 f for f in os.listdir(os.path.join(root, d)) if f.startswith("test_") and f.endswith(".py")
             ]

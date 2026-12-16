@@ -349,5 +349,61 @@ class LockAndShownTests(Base):
         self.assertEqual(b["pinned"], a["pinned"])
 
 
+class PinFragmentOutcomeTests(Base):
+    def cli(self, *argv):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = T.main(["--root", self.root, *argv])
+        return rc, buf.getvalue()
+
+    def test_unpin_moves_a_pinned_lesson_to_trial_and_retire_works_on_pinned(self):
+        (a, b) = T.sync(self.root, [L("fix a", "correction"), L("fix b", "correction")])["lessons"]
+        self.assertEqual(self.cli("unpin", a)[0], 0)
+        self.assertEqual(T.load(self.root)["lessons"][a]["state"], "trial")
+        self.assertEqual(self.cli("retire", b, "--reason", "wrong")[0], 0)
+        les = T.load(self.root)["lessons"][b]
+        self.assertEqual((les["state"], les["reason"]), ("retired", "wrong"))
+
+    def test_unpin_refuses_a_lesson_that_is_not_pinned(self):
+        (lid,) = T.sync(self.root, [L("plain")])["lessons"]
+        with self.assertRaises(SystemExit):
+            self.cli("unpin", lid)
+
+    def test_fragments_are_retired_by_sync_new_and_existing(self):
+        frag = "User correction (p): - **Fix:** the phrase now needs a verb"
+        self.assertTrue(T.is_fragment(frag))
+        self.assertTrue(T.is_fragment("**Fix:** x"))
+        self.assertFalse(T.is_fragment("User correction (p): never skip the verify step"))
+        led = T.sync(self.root, [L(frag, "correction"), L("a real lesson")])
+        by_text = {v["text"]: v for v in led["lessons"].values()}
+        self.assertEqual((by_text[frag]["state"], by_text[frag]["reason"]), ("retired", "fragment"))
+        self.assertEqual(by_text["a real lesson"]["state"], "trial")
+        # an existing on-trial fragment is retired on the next sync
+        old = T.load(self.root)
+        old["lessons"][T.lesson_id(frag)].update(state="trial", reason="")
+        T.save(self.root, old)
+        T.sync(self.root, [L(frag, "correction")])
+        self.assertEqual(T.load(self.root)["lessons"][T.lesson_id(frag)]["state"], "retired")
+        T.assign(self.root, "s1")
+        self.assertNotIn(T.lesson_id(frag), T.assign(self.root, "s1")["on"] + T.assign(self.root, "s1")["off"])
+
+    def test_credit_judges_each_kind_on_its_own_outcome(self):
+        T.sync(self.root, [L("asm %d" % i) for i in range(30)] + [L("oth %d" % i, "other") for i in range(30)])
+        T.assign(self.root, "s1")
+        # session is dirty overall; assumption lessons were fine, other kinds fall back to clean
+        T.credit(self.root, "s1", False, outcomes={"assumption": True})
+        for les in T.load(self.root)["lessons"].values():
+            runs = les["on"]["runs"] + les["off"]["runs"]
+            clean = les["on"]["clean"] + les["off"]["clean"]
+            self.assertEqual(clean, runs if les["kind"] == "assumption" else 0)
+
+    def test_credit_without_outcomes_is_unchanged(self):
+        (lid,) = T.sync(self.root, [L("x")])["lessons"]
+        T.assign(self.root, "s1")
+        T.credit(self.root, "s1", True)
+        les = T.load(self.root)["lessons"][lid]
+        self.assertEqual(les["on"]["clean"] + les["off"]["clean"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

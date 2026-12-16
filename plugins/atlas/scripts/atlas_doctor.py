@@ -118,6 +118,7 @@ from doctor_plugin_checks import (  # noqa: F401, E402
     check_codex_wiring,
     check_context_footprint,
     check_context_tooling,
+    check_mcp_servers,
     check_mod_surface,
     check_omp_bridge,
     check_omp_model_roles,
@@ -701,6 +702,10 @@ def _content_checks(add, ctx, ip, clone, plugin_name):
     # on every unscaffolded repo a user opens.
     tooling_ok, tooling_detail = check_context_tooling()
     add("context-tooling", tooling_ok, tooling_detail, severity="warn")
+
+    # C11b: the context tools are registered with Claude Code (config, not $PATH); WARN only.
+    mcp_ok, mcp_detail = check_mcp_servers()
+    add("context-mcp", mcp_ok, mcp_detail, severity="warn")
 
     # C11a: fixed per-turn prefix of a session and of atlas subagents; WARN
     # only, and never in --hook output (the hook prints failed non-warn checks).

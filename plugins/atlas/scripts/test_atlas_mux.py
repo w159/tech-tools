@@ -3348,7 +3348,7 @@ class WorktreeIsolationTests(unittest.TestCase):
                 self.assertTrue(os.path.isdir(ns.cwd))
                 self.assertEqual(self.repo, ns.root)  # board stays the main root
             else:
-                self.assertIsNone(ns.cwd)  # verifier stays in the main root
+                self.assertEqual(self.repo, ns.cwd)  # verifier stays in the lead's tree
         listed = subprocess.run(["git", "-C", self.repo, "worktree", "list"], capture_output=True, text=True).stdout
         self.assertEqual(len(wts), listed.count(os.path.join(".atlas", "wt") + os.sep))
         ignored = subprocess.run(["git", "-C", self.repo, "check-ignore", "-q", ".atlas/wt/"]).returncode
@@ -3363,7 +3363,7 @@ class WorktreeIsolationTests(unittest.TestCase):
         code, out, seen = self._spawn_team(shipped=True)
         self.assertEqual(0, code, out)
         self.assertEqual({}, out["worktrees"])
-        self.assertTrue(seen and all(ns.cwd is None for ns in seen))  # every member works in the main tree
+        self.assertTrue(seen and all(ns.cwd == self.repo for ns in seen))  # every member works in the lead's tree
         listed = subprocess.run(["git", "-C", self.repo, "worktree", "list"], capture_output=True, text=True).stdout
         self.assertEqual(1, len(listed.splitlines()))  # no linked worktree, no worker branch
 

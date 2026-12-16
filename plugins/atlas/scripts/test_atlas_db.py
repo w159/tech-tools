@@ -1062,6 +1062,22 @@ class UncoveredPathsTest(unittest.TestCase):
         self.assertEqual(health["cache_hit_ratio"], 0.0)
         self.assertEqual(health["context_tools"], {})
 
+    def test_context_tool_health_agent_filter(self):
+        # Codex and claude token regimes must not blend: agent= scopes both
+        # the token totals and the mcp tool rows to that harness's sessions.
+        self._seed_read_path()
+        atlas_db.upsert_session_log(self.conn, "sess-b", agent="codex")
+        blended = atlas_db.context_tool_health(self.conn)
+        codex = atlas_db.context_tool_health(self.conn, agent="codex")
+        claude = atlas_db.context_tool_health(self.conn, agent="claude")
+        self.assertEqual(
+            codex["cache_read_tokens"] + claude["cache_read_tokens"],
+            blended["cache_read_tokens"],
+        )
+        self.assertNotEqual(codex["cache_read_tokens"], blended["cache_read_tokens"])
+        self.assertIn("context-mode", codex["context_tools"])
+        self.assertEqual(claude["context_tools"], {})
+
     def test_signal_rollup_and_counts(self):
         # Lines 898-909 (signal_rollup) and 914 (signal_counts).
         pid = atlas_db.register_project(self.conn, "/repo/x")

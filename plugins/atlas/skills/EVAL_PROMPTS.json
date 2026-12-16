@@ -1,0 +1,140 @@
+{
+ "_note": "Three realistic trigger prompts per skill; each should route to that skill by its description.",
+ "prompts": {
+  "atlas-audit": [
+   "Audit this repo for dead code and docs drift and give me a ranked list.",
+   "Run a database audit before I change the orders schema.",
+   "Is the plugin in plugins/foo healthy? Audit it end to end."
+  ],
+  "atlas-bakeoff": [
+   "Should we use Postgres or DynamoDB for this event store? Compare them.",
+   "Is it safe to adopt the left-pad-lite package? Grade it on evidence.",
+   "Build vs buy for our feature-flag service: which option do you pick?"
+  ],
+  "atlas-brainstorm": [
+   "I have a rough idea for a client portal; help me shape it into requirements.",
+   "Triage these 40 support tickets into themes.",
+   "Grill my idea for a nightly report digest before we plan it."
+  ],
+  "atlas-compound": [
+   "That flaky-test fix was non-obvious; record the lesson.",
+   "Document the lesson from the cache invalidation bug we just solved.",
+   "Capture what we learned about the Windows path bug so nobody repeats it."
+  ],
+  "atlas-debug": [
+   "This endpoint throws a KeyError on empty input and I do not know why; find the root cause.",
+   "Page load regressed from 1.2s to 4s after the last release; fix it.",
+   "Optimize the import job, it takes 9 minutes and the target is 2."
+  ],
+  "atlas-doctor": [
+   "Is atlas working? Run a health check.",
+   "The atlas band is missing from my status line; diagnose it.",
+   "Apply the atlas doctor findings and remeasure the baseline."
+  ],
+  "atlas-explain": [
+   "How does the session boot hook decide what to inject?",
+   "Walk me through what scripts/atlas_mux.py wait does.",
+   "Why does the completion gate block when a todo is open?"
+  ],
+  "atlas-frontend": [
+   "Build a settings screen with a toggle list in our design system.",
+   "Polish the dashboard cards; spacing and hover states look off.",
+   "Create an async search component with loading and error states."
+  ],
+  "atlas-handoff": [
+   "Context is almost full; write a handoff for the next session.",
+   "I am stopping for the day, write up where we are.",
+   "Write a continuation doc so a fresh session can resume this migration."
+  ],
+  "atlas-harden": [
+   "Write a NinjaOne script that enforces BitLocker on all laptops.",
+   "Remediate CIS 18.9.x for Intune with a check, set and verify.",
+   "Make an idempotent script that disables SMBv1 and proves it changed state."
+  ],
+  "atlas-orchestrate": [
+   "Orchestrate this change across the API, the worker and the docs.",
+   "Run a parallel crew, one worker per file, to rename the config key.",
+   "Loop until the failing tests in the suite are fixed."
+  ],
+  "atlas-plan": [
+   "Requirements are settled; write the implementation plan for the export feature.",
+   "Turn this spec into U-numbered units with a verification contract.",
+   "Publish the plan for human review."
+  ],
+  "atlas-prompt": [
+   "Improve this prompt: 'make the tests better'.",
+   "Rewrite my prompt for a coding agent so it is tight and unambiguous.",
+   "Sharpen this one-liner prompt before I send it to a model."
+  ],
+  "atlas-prototype": [
+   "Mock up three layouts for the billing page so I can compare.",
+   "Prototype the drag-to-reorder interaction and show me options.",
+   "Try a throwaway version of the CLI wizard and see how it feels."
+  ],
+  "atlas-readme": [
+   "This repo has no README; generate one.",
+   "The README is stale; rewrite it from the code.",
+   "Write onboarding docs for new engineers on this repo."
+  ],
+  "atlas-refactor": [
+   "Extract the duplicated parsing code into a helper without changing behavior.",
+   "Rename UserMgr to UserManager everywhere.",
+   "Remove the dead code in utils/ and prove nothing changed."
+  ],
+  "atlas-review": [
+   "Review PR 214 and tell me go or no-go.",
+   "Do a code review of this branch for bugs.",
+   "Look over my diff before merge."
+  ],
+  "atlas-run-watch": [
+   "Watch the CI on this PR and fix real failures.",
+   "Resolve the open review comments on my PR.",
+   "Keep an eye on the long migration job and tell me when it ends."
+  ],
+  "atlas-security": [
+   "Triage the Dependabot alerts and give me one grouped fix.",
+   "We have a secret-scanning alert; handle it.",
+   "Bump the vulnerable packages from the GitHub security tab."
+  ],
+  "atlas-setup": [
+   "Onboard atlas in this project.",
+   "Atlas seems broken after the update; repair it.",
+   "Generate a deny-by-default .gitignore."
+  ],
+  "atlas-ship": [
+   "Ship it: run the gates and commit.",
+   "Make a conventional commit of my work.",
+   "Stage and commit only these two files."
+  ],
+  "atlas-status": [
+   "What is the feature status for this release?",
+   "Write a release announcement from the changelog.",
+   "Show the usage and error pulse for the last week."
+  ],
+  "atlas-taste": [
+   "Set up design tokens and an icon set for this new UI.",
+   "Our pages look inconsistent; enforce one design system.",
+   "I keep repeating this card pattern; make it a shared component."
+  ],
+  "atlas-testing": [
+   "Find the testing gaps in this repo and add tests.",
+   "Write unit tests for the parser module and run them.",
+   "Build and test this Xcode project on the simulator."
+  ],
+  "atlas-ux-test": [
+   "Run persona testing on the checkout flow.",
+   "Do a browser smoke check on the routes this diff changed.",
+   "I need a full UI/UX pass on the new onboarding screens."
+  ],
+  "atlas-wiki": [
+   "Refresh the wiki diagrams; architecture docs changed.",
+   "The docs/wiki diagrams are stale; regenerate them.",
+   "Update the wiki before the completion gate."
+  ],
+  "atlas-worktree": [
+   "Create a worktree for this spike.",
+   "Clean up the old worktrees, but keep any with dirty state.",
+   "I need an isolated checkout for a parallel implementer wave."
+  ]
+ }
+}

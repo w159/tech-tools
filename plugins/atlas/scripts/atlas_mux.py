@@ -1434,9 +1434,8 @@ def cmd_spawn(args) -> int:
     error = _validate(args)
     if error:
         return _emit({"ok": False, "error": error}, 2)
-    root = os.path.abspath(
-        args.root or os.environ.get("ATLAS_PROJECT_ROOT") or os.getcwd()
-    )
+    root = _root(args)
+    args.cwd = args.cwd or _workdir(args)  # the seat edits the lead's checkout, not the (mapped) state root
     _note_run(root, args.run, args.name)
     # Lead side: this process runs in the lead's env, so the worker joins the lead's channel
     # here; a worker never registers itself (an inherited env grants no membership).
@@ -1507,7 +1506,7 @@ def _spawn_registered(args, root: str, chan) -> int:
         "--root",
         root,
         "--cwd",
-        os.path.abspath(args.cwd) if args.cwd else root,
+        os.path.abspath(args.cwd or root),  # no work directory (older record, direct call): the state root
         # pane default stays acceptEdits (only the claude-bg transport defaults dontAsk)
         "--permission-mode",
         args.permission_mode or "acceptEdits",
@@ -1976,14 +1975,10 @@ def _board_exits(root: Path, only: set | None = None) -> list:
 
 def cmd_status(args) -> int:
     session = _session(args.run)
-    root = Path(
-        os.path.abspath(
-            args.root or os.environ.get("ATLAS_PROJECT_ROOT") or os.getcwd()
-        )
-    )
+    root = Path(_root(args))
     use = transport()
     if use == "claude-bg":
-        rows = _claude_workers(str(root)) or []
+        rows = _claude_workers(_workdir(args)) or []  # claude-bg workers are grouped by the directory they run in
         # a running worker's terminal output: `claude logs <id>` (the pane transports capture it live)
         for w in rows:
             if not w["dead"] and w["pid"]:
@@ -2007,7 +2002,8 @@ def cmd_status(args) -> int:
     # a team's workers are tiled panes of one window, which `workers` (tmux windows) collapses to one row
     has_team = _tmux("has-session", "-t", session).returncode == 0
     panes = _team_pane_rows(session, str(root)) if has_team else []
-    trace = _run_trace(str(root), args.run)
+    # a run spawned before state and work directories were separated left its board under the work directory
+    trace = _run_trace(str(root), args.run) or _run_trace(_workdir(args), args.run)
     # claude-bg groups workers by root, not run, so only the pane transports can call a run unknown
     if use != "claude-bg" and trace is None and not workers and not panes and windows is None:
         return _emit({"ok": False, "error": f"unknown run {args.run!r}", "run": args.run, "session_name": session}, 1)
@@ -2098,15 +2094,13 @@ def _stop_claude_bg(root: str) -> list:
 
 def cmd_kill(args) -> int:
     session = _session(args.run)
-    root = os.path.abspath(
-        args.root or os.environ.get("ATLAS_PROJECT_ROOT") or os.getcwd()
-    )
+    root = _root(args)
     use = transport()
     configured = use
     since = _run_since(root, args.run)
     stopped: list = []
     if use == "claude-bg":
-        stopped = _stop_claude_bg(str(root))
+        stopped = _stop_claude_bg(_workdir(args))
     if _tmux("has-session", "-t", session).returncode != 0:
         if stopped:
             _kill_notes(root, stopped, since)
@@ -2880,10 +2874,26 @@ def _log_wave(rec: dict, run_id, results=()) -> bool:
         return False
 
 
+def _workdir(args) -> str:
+    """The checkout a seat works in: the lead's cwd or --root as given, never mapped. Relative --paths and
+    --task-file resolve here, and a worker edits this tree."""
+    return os.path.abspath(getattr(args, "root", None) or os.environ.get("ATLAS_PROJECT_ROOT") or os.getcwd())
+
+
 def _root(args) -> str:
-    return os.path.abspath(
-        args.root or os.environ.get("ATLAS_PROJECT_ROOT") or os.getcwd()
-    )
+    """The state root (team records, board, reports, archive). Same mapping the Stop gate uses (a linked
+    worktree maps to the main checkout), so state lands where the gate reads it. Not a seat's directory: see _workdir."""
+    return atlas_paths.project_root(_workdir(args))
+
+
+def _find_team(args) -> tuple:
+    """(root, record) of team `args.team`: the state root first, then the work directory, where records written
+    before state and work directories were separated sit. (root, None) when neither has it."""
+    root = _root(args)
+    rec = _load_team(root, args.team)
+    if rec is None and (old := _workdir(args)) != root and (rec := _load_team(old, args.team)) is not None:
+        return old, rec  # a legacy team keeps its board and reports under the directory it was spawned from
+    return root, rec
 
 
 def _team_thinking(harness: str, role: str) -> str | None:
@@ -2985,7 +2995,7 @@ def _save_team(path: Path, rec: dict) -> None:
 def _launch_member(rec: dict, member: dict, root: str, harness: str, path: Path, chan: str, lead: str) -> dict:
     """Worktree, brief and window of one team member. The one launch path of spawn-team and `wait`."""
     wt = rec["worktrees"].get(member["name"])
-    if wt and (err := add_worktree(root, wt)):
+    if wt and (err := add_worktree(rec.get("workdir") or root, wt)):
         return {"ok": False, "name": member["name"], "error": f"worktree: {err}"}
     pf = path.parent / f"{rec['team_id']}-{member['name']}.prompt"
     pf.write_text(team_brief(rec, member, root, chan, lead), encoding="utf-8")
@@ -3005,7 +3015,8 @@ def _launch_member(rec: dict, member: dict, root: str, harness: str, path: Path,
         command_override=None,
         omp_extension=None,
         root=root,
-        cwd=wt["path"] if wt else None,  # ATLAS_PROJECT_ROOT stays the main root (shared board)
+        # ATLAS_PROJECT_ROOT stays the state root (shared board); the seat works in its worktree or the lead's directory
+        cwd=wt["path"] if wt else rec.get("workdir") or root,
         team=rec,
     )
     buf = io.StringIO()
@@ -3065,15 +3076,16 @@ def _release_held_members(root: str, rec: dict, since, silent: set) -> set:
 
 
 def cmd_spawn_team(args) -> int:
-    root = _root(args)
+    root, workdir = _root(args), _workdir(args)
     task = (
-        Path(args.task_file).read_text(encoding="utf-8")
+        (Path(workdir) / args.task_file).read_text(encoding="utf-8")
         if args.task_file
         else (args.task or "")
     )
     try:
-        paths = atlas_resolve.check_paths(args.paths, root) if args.paths is not None else None
+        paths = atlas_resolve.check_paths(args.paths, workdir) if args.paths is not None else None
         rec = build_team(args.cls, args.effort, paths, task, args.team_id, getattr(args, "role", None))
+        rec["workdir"] = workdir  # wait/reap/launch read it: the seat's directory is never guessed from the state root
         shared, rec["member_tasks"] = split_member_tasks(task, rec["members"])
         if rec["member_tasks"]:
             # members with no section get the shared text, else an explicit no-op: never a peer's slice
@@ -3109,8 +3121,8 @@ def cmd_spawn_team(args) -> int:
         hit = re.search(r"^PATHS:\s*(.+?)\s*$", rec["member_tasks"].get(m["name"], ""), re.M)
         if hit:
             m["paths"] = [x.strip() for x in hit.group(1).split(",") if x.strip()]
-    resolve_isolation(rec, root)
-    rec["worktrees"] = worktree_plan(rec, root)
+    resolve_isolation(rec, workdir)
+    rec["worktrees"] = worktree_plan(rec, workdir)
     try:
         assign_team_providers(rec, getattr(args, "harness", "claude"))
     except atlas_provider.ProviderRefused as exc:
@@ -3120,12 +3132,15 @@ def cmd_spawn_team(args) -> int:
         getattr(args, "command_override", None) or os.environ.get("ATLAS_MUX_WORKER_CMD")
     ):
         try:
-            worker_plugin_dir(root)
+            worker_plugin_dir(workdir)
         except PluginNotLoadable as exc:
             return _emit({"ok": False, "error": str(exc)}, 1)
-    if args.dry_run:
-        return _emit({"ok": True, "dry_run": True, "team": rec}, brief=_brief_for(args, _brief_spawn_team))
     path = _team_dir(root) / f"{rec['team_id']}.json"
+    if args.dry_run:
+        return _emit(
+            {"ok": True, "dry_run": True, "team": rec, "workdir": workdir, "record": str(path)},
+            brief=_brief_for(args, _brief_spawn_team),
+        )
     if path.exists():
         return _emit(
             {
@@ -3166,7 +3181,7 @@ def cmd_spawn_team(args) -> int:
     rec["harness"] = args.harness
     if any(m["role"] not in atlas_provider.VERIFIER_ROLES for m in rec["members"]):
         rec["held_members"] = [m["name"] for m in rec["members"] if m["role"] in atlas_provider.VERIFIER_ROLES]
-    _apply_snapshot_base(root, rec)
+    _apply_snapshot_base(workdir, rec)
     path.parent.mkdir(parents=True, exist_ok=True)
     _save_team(path, rec)
     members = ", ".join(f"{m['name']} ({m['role']}{':' + m['seat'] if m.get('seat') else ''})" for m in rec["members"])
@@ -3263,8 +3278,7 @@ def team_watched(root: str, team_id: str) -> bool:
 
 
 def cmd_wait(args) -> int:
-    root = _root(args)
-    rec = _load_team(root, args.team)
+    root, rec = _find_team(args)
     if rec is None:
         return _emit({"ok": False, "error": f"no team record for {args.team}"}, 1)
     # owned by this process alone: overlapping waits (expired Monitor, re-arm) never unmark each other
@@ -3539,12 +3553,12 @@ def _sweep_tokens(root: str, names) -> None:
 
 
 def cmd_reap(args) -> int:
-    root = _root(args)
     if not NAME_RE.match(args.team or ""):
         return _emit({"ok": False, "error": f"invalid team id {args.team!r}"}, 2)
+    root, rec = _find_team(args)
     arch = _team_dir(root) / "archive"
     archived_path = arch / f"{args.team}.json"
-    rec, state = _load_team(root, args.team), "live"
+    state = "live"
     if rec is None:
         # reap is idempotent: an archived team still gets its leftover session and prompts cleaned
         try:
@@ -3569,7 +3583,7 @@ def cmd_reap(args) -> int:
     killed = False
     # scope is this team's own session/agents only (cmd_kill's claude-bg path stops every worker of the root)
     if rec.get("transport") == "claude-bg":
-        for w in _claude_workers(root) or []:
+        for w in _claude_workers(rec.get("workdir") or root) or []:
             if w["name"] in names and not w["dead"]:
                 killed = _claude("stop", str(w["pid"])).returncode == 0 or killed
     elif _tmux("has-session", "-t", session).returncode == 0:
@@ -3604,16 +3618,18 @@ def cmd_reap(args) -> int:
     if state == "live":
         arch.mkdir(parents=True, exist_ok=True)
         (_team_dir(root) / f"{rec['team_id']}.json").replace(archived_path)
-    wt_committed = _autocommit_worktrees(root, rec)
+    # worktree merges land in the lead's checkout, not the state root (they differ when the lead runs in a linked worktree)
+    workdir = rec.get("workdir") or root
+    wt_committed = _autocommit_worktrees(workdir, rec)
     if rec.get("base"):
-        wt_merged, wt_conflicted, wt_skipped = _apply_back(root, rec)
+        wt_merged, wt_conflicted, wt_skipped = _apply_back(workdir, rec)
         rec["applied"] = list(wt_merged) + [  # branch with no change of its own is also "applied"
             m for m in sorted(rec.get("worktrees") or {}) if m not in wt_merged
             and not any(r["member"] == m for r in wt_conflicted + wt_skipped)
         ]
     else:
-        wt_merged, wt_conflicted, wt_skipped = _merge_back(root, rec)
-    wt_removed, wt_kept = _reap_worktrees(root, rec)
+        wt_merged, wt_conflicted, wt_skipped = _merge_back(workdir, rec)
+    wt_removed, wt_kept = _reap_worktrees(workdir, rec)
     prompts = [_team_dir(root) / f"{rec['team_id']}-{n}.prompt" for n in names]
     removed = 0
     for p in prompts:

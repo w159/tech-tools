@@ -230,6 +230,21 @@ def _is_machine_authored(text):
     return any(marker in text for marker in MACHINE_MARKERS)
 
 
+_BRIEF_SCOPE = re.compile(r"^\s*SCOPE:\s*\w+/\w+", re.M)
+_BRIEF_LABELS = re.compile(r"^\s*(GOAL|DELIVERABLE|SUCCESS CRITERIA):", re.M)
+
+
+def _is_worker_prompt(text):
+    """True for a prompt a worker seat receives: the process is a seat
+    (ATLAS_WORKER_NAME, pinned by the mux) or the text is a dispatch brief
+    (SCOPE: <class>/<effort> line, or two of the contract labels)."""
+    if (os.environ.get("ATLAS_WORKER_NAME") or "").strip():
+        return True
+    if _BRIEF_SCOPE.search(text):
+        return True
+    return len({m.group(1) for m in _BRIEF_LABELS.finditer(text)}) >= 2
+
+
 def _snippet(text, m):
     """Extract the full sentence(s) containing the match, not a ±80 char fragment.
 
@@ -297,6 +312,11 @@ def detect_signals(role, text):
                 _snippet(scan, m),
             )
     elif role == "user":
+        # A worker seat's first "user" message is the lead's brief, not a human
+        # request: "you did not read" in its wording is an instruction, not a
+        # correction. Its prompts never mint user_correction.
+        if _is_worker_prompt(text):
+            return
         m = CORRECTION.search(scan)
         if m:
             yield "user_correction", SIGNAL_WEIGHT["user_correction"], _snippet(scan, m)

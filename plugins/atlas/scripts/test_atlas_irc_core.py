@@ -796,7 +796,19 @@ def test_cmd_who_caps_the_list_and_counts_the_rest(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["members"] == names
 
 
-def test_cmd_tail_once(bus, capsys):
+def test_cmd_tail_plain_without_tty_or_with_no_color(bus, capsys, monkeypatch):
+    irc.post(bus, "ann", "#t", "hi")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert irc.cmd_tail(ns(dir=str(bus), once=True)) == 0  # capsys stdout is not a TTY
+    assert "\x1b" not in capsys.readouterr().out
+    monkeypatch.setattr(irc.sys.stdout, "isatty", lambda: True, raising=False)
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert irc.cmd_tail(ns(dir=str(bus), once=True)) == 0
+    assert "\x1b" not in capsys.readouterr().out
+
+
+def test_cmd_tail_once(bus, capsys, monkeypatch):
+    monkeypatch.setattr(irc, "_color_on", lambda: True)
     irc.post(bus, "ann", "#t", "chan line\nsecond")
     irc.post(bus, "ann", "bob", "direct")
     irc.post(bus, "x", "*", "star")

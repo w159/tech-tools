@@ -201,13 +201,15 @@ class PaneEnvAndRoot(unittest.TestCase):
 
     def test_root_resolution_order(self):
         a = argparse.Namespace(root="rel/dir")
-        self.assertEqual(mux._root(a), os.path.abspath("rel/dir"))
+        # every candidate maps through atlas_paths.project_root (a linked worktree maps to the main checkout)
+        pr = mux.atlas_paths.project_root
+        self.assertEqual(mux._root(a), pr(os.path.abspath("rel/dir")))
         with mock.patch.dict(os.environ, {"ATLAS_PROJECT_ROOT": "/env/root"}):
-            self.assertEqual(mux._root(argparse.Namespace(root=None)), "/env/root")
-            self.assertEqual(mux._root(argparse.Namespace(root="")), "/env/root")
+            self.assertEqual(mux._root(argparse.Namespace(root=None)), pr("/env/root"))
+            self.assertEqual(mux._root(argparse.Namespace(root="")), pr("/env/root"))
         env = {k: v for k, v in os.environ.items() if k != "ATLAS_PROJECT_ROOT"}
         with mock.patch.dict(os.environ, env, clear=True):
-            self.assertEqual(mux._root(argparse.Namespace(root=None)), os.getcwd())
+            self.assertEqual(mux._root(argparse.Namespace(root=None)), pr(os.getcwd()))
 
 
 class SpawnClaudeBg(TmpCase):

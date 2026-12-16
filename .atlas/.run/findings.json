@@ -18772,5 +18772,43 @@
     "verified_at": "2026-12-15T23:38:14+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "v18-live-e2e",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas 18.0.0 lesson trials: real headless sessions assign, show and credit; B and C move nothing",
+    "evidence": [
+      ".atlas/.run/research/v181-live.md; sessions 7ee74863-8e00-4393-bf87-fe61a3322d40 a16cab18-e7f0-40dc-b0d7-89ac97b11bed 03bdbd39-e348-4fb1-853c-d2a2f1d43603"
+    ],
+    "doc_refs": [],
+    "reproduction": "env -u <ATLAS_*/CLAUDE*> claude -p ... --model haiku --permission-mode acceptEdits --output-format json (x3) in /tmp/v18live",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-16T02:47:08+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-b976"
+  },
+  {
+    "id": "v181-wave1",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas 18.1.0 wave 1: trials candidate quality, per-kind outcome, mux worktree root and seat cwd, 11 roadmap items; gate.sh full exit 0 (287s)",
+    "evidence": [
+      "scripts/gate.sh full: gate_exit=0 total 287s",
+      "30 live session starts from this tree on a copy of the real memory: 0 without a lesson, 0 showing another project's entry, 3 fragments retired",
+      ".atlas/.run/research/v181-live.md: three real headless sessions on installed 18.0.0, credit path PASS"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-16T03:37:52+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
   }
 ]

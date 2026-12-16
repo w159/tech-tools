@@ -235,6 +235,13 @@ The four states:
   shown to every session except a 10 percent holdout, which keeps checking it.
   It returns to `trial` if the evidence weakens.
 - `retired`: harmful, or no measured lift after the run cap. Never injected.
+
+What 18.1.0 changed:
+
+- Capture: a worker seat's brief or prompt (a `SCOPE: <class>/<effort>` line, two of the GOAL, DELIVERABLE and SUCCESS CRITERIA labels, or `ATLAS_WORKER_NAME` set) is no longer read as a user correction, and `memory_capture` extracts nothing under `ATLAS_WORKER_NAME`. A sentence fragment (a body that starts with a list marker, a number marker or a bold label) is not captured, and `sync` retires one already in the ledger with reason "fragment"; a hand pin is kept.
+- Scope: an entry labeled with another project's name is neither shown nor trialed at boot. The label must equal the project directory name, so an entry labeled with an old worktree or renamed directory name is hidden.
+- `atlas_trials.py unpin <id>` moves a pinned lesson back to `trial` with fresh arms and refuses a lesson that is not pinned. `retire <id> --reason` works on a pinned lesson.
+- Outcome per kind: an assumption lesson is clean when the session has no assumption admission, a correction lesson when it has no user correction; other kinds keep the clean flag. A gate block or red test no longer charges assumption or correction lessons.
 - `pinned`: a user correction, or a lesson you pinned. Never trialed, never
   retired by the engine. One pinned lesson takes the slot per session, rotating.
 

@@ -201,8 +201,22 @@ def _move(les, new_state, reason):
     return {"from": old, "to": new_state, "reason": reason}
 
 
+# A fragment starts with a list marker or a bold label ("- **Fix:** the phrase now needs"):
+# it is a cut-out line of a longer note, not a lesson.
+_FRAGMENT = re.compile(r"^\s*(?:[-*+\u2022]\s|\d+[.)]\s|\*\*|__|#)")
+_FRAGMENT_HEAD = re.compile(r"^(?:\[review\]\s*)?(?:User correction|Assumption to avoid)\s*\([^)]*\):\s*")
+
+
+def is_fragment(text):
+    """True for a sentence fragment: the lesson body (after the 'User correction (p):' label)
+    starts with a list marker or a bold label."""
+    t = str(text).strip()
+    return bool(_FRAGMENT.match(t) or _FRAGMENT.match(_FRAGMENT_HEAD.sub("", t, count=1)))
+
+
 def sync(root, lessons):
-    """Add unseen lessons to the ledger; existing ones (retired included) are untouched."""
+    """Add unseen lessons to the ledger; existing ones (retired included) are untouched,
+    except a fragment, which is retired with reason 'fragment' unless a person pinned it."""
     with _locked(root):
         ledger = load(root)
         changed = False
@@ -213,6 +227,10 @@ def sync(root, lessons):
             lid = lesson_id(text)
             if lid not in ledger["lessons"]:
                 ledger["lessons"][lid] = _new(text, item.get("kind") or "other", item.get("source") or "")
+                changed = True
+            les = ledger["lessons"][lid]
+            if is_fragment(text) and les.get("state") != "retired" and les.get("reason") != "pinned by user":
+                _move(les, "retired", "fragment")
                 changed = True
         if changed:
             with contextlib.suppress(Exception):
@@ -354,8 +372,10 @@ def _decide(ledger, lid):
     return None
 
 
-def credit(root, session_id, clean, counted=True):
-    """Credit this session's outcome to the arms it was assigned. Idempotent per session."""
+def credit(root, session_id, clean, counted=True, outcomes=None):
+    """Credit this session's outcome to the arms it was assigned. Idempotent per session.
+    outcomes maps a lesson kind to its own good/bad flag; a kind it lacks uses clean."""
+    outcomes = outcomes or {}
     res = {"credited": False, "changes": []}
     if disabled() or not counted:
         return res
@@ -373,7 +393,7 @@ def credit(root, session_id, clean, counted=True):
                     les = ledger["lessons"].get(lid)
                     if les and les.get("state") in ("trial", "proven"):
                         les[arm]["runs"] += 1
-                        les[arm]["clean"] += 1 if clean else 0
+                        les[arm]["clean"] += 1 if outcomes.get(les.get("kind"), clean) else 0
                         touched.append(lid)
             for lid in touched:
                 ch = _decide(ledger, lid)
@@ -439,6 +459,7 @@ def main(argv=None):
     st.add_argument("--json", action="store_true")
     sub.add_parser("explain").add_argument("id")
     sub.add_parser("pin").add_argument("id")
+    sub.add_parser("unpin").add_argument("id")
     r = sub.add_parser("retire")
     r.add_argument("id")
     r.add_argument("--reason", required=True)
@@ -469,6 +490,15 @@ def main(argv=None):
         return 0 if e else 1
     if args.cmd == "pin":
         ok = _manual(root, args.id, lambda l: _move(l, "pinned", "pinned by user"))
+    elif args.cmd == "unpin":
+        # a pinned lesson goes on trial with fresh arms, as revive does
+        def _unpin(l):
+            if l.get("state") != "pinned":
+                raise SystemExit("not pinned: " + args.id)
+            _move(l, "trial", "unpinned by user")
+            l["on"], l["off"], l["pooled"] = _arm(), _arm(), False
+
+        ok = _manual(root, args.id, _unpin)
     elif args.cmd == "retire":
         ok = _manual(root, args.id, lambda l: _move(l, "retired", args.reason))
     else:

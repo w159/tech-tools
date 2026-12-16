@@ -25,9 +25,9 @@
     },
     "knowbe4": {
       "package": "mcp_servers/knowbe4-mcp",
-      "source_sha256": "4a892864026eb880cf54fb0a82bb502b2bcb8dda20da237baf61b5e8bca67c72",
-      "bundle_sha256": "b5600c39e5e8e67acee786d52cb4a76ddb74231b0e345458399ad9cef7877147",
-      "bytes": 840353
+      "source_sha256": "3a468e65b41c79babf7c4a258f76dc848c37a73d5ed58fd3d80cce9dd5c4172e",
+      "bundle_sha256": "0caff4d6468e37cb0c963cef5a73ed39a5755f600afa38fb79c2d36c87eaeb59",
+      "bytes": 840374
     },
     "ninjaone": {
       "package": "mcp_servers/ninjaone-mcp",

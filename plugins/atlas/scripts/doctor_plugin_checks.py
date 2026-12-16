@@ -651,6 +651,62 @@ def check_context_tooling(root_path=None):
 
 
 
+CONTEXT_TOOLS = ("claude-mem", "context-mode", "lean-ctx", "ponytail")
+
+
+def _norm_tool(name):
+    return str(name).lower().replace("_", "-")
+
+
+def check_mcp_servers(claude_json=None, plugins_dir=None):
+    """(ok, detail): are claude-mem, context-mode, lean-ctx and ponytail registered?
+
+    Reads what Claude Code reads, never $PATH: user and per-project `mcpServers` in
+    ~/.claude.json, each installed plugin's name and its .mcp.json. A tool counts as
+    registered when its name appears in one of those. When no config can be read the
+    answer is "not identified in this pass" and ok, so a fresh box never fails on it."""
+    claude_json = claude_json or os.path.join(
+        os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~"), ".claude.json"
+    )
+    plugins_dir = plugins_dir or ad.PLUGINS_DIR
+    names, readable = set(), False
+
+    def servers_of(doc):
+        s = doc.get("mcpServers") if isinstance(doc, dict) else None
+        return s if isinstance(s, dict) else {}
+
+    try:
+        doc = ad._load_json(claude_json)
+        readable = isinstance(doc, dict)
+        names.update(servers_of(doc))
+        for proj in (doc.get("projects") or {}).values() if readable else ():
+            names.update(servers_of(proj))
+    except Exception:
+        pass  # unreadable or absent: fall through to the plugin registry
+    try:
+        installed = ad._load_json(os.path.join(plugins_dir, "installed_plugins.json"))
+        for key, entries in (installed.get("plugins") or {}).items():
+            readable = True
+            names.add(key.split("@")[0])
+            for e in entries if isinstance(entries, list) else ():
+                mcp = os.path.join(str((e or {}).get("installPath") or ""), ".mcp.json")
+                if os.path.isfile(mcp):
+                    names.update(servers_of(ad._load_json(mcp)))
+    except Exception:
+        pass
+    if not readable:
+        return True, "Claude MCP config not found or unreadable: not identified in this pass"
+    have = {_norm_tool(n) for n in names}
+    missing = [t for t in CONTEXT_TOOLS if not any(t in h for h in have)]
+    if not missing:
+        return True, "registered: " + ", ".join(CONTEXT_TOOLS)
+    return (
+        False,
+        "not registered as an MCP server or plugin: " + ", ".join(missing)
+        + "; install per install.md Stage 1 (--fix cannot register them)",
+    )
+
+
 FOOTPRINT_MAIN_MAX = 70_000  # tokens a main session may carry before any work
 
 

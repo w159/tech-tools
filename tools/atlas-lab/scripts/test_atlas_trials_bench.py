@@ -37,6 +37,12 @@ class TrialsBenchTests(unittest.TestCase):
         self.assertGreater(m["clean_last100_trials"], m["clean_last100_none"])
         self.assertEqual(b["max"]["harmful_proven"], 0)
 
+    def test_per_kind_world_is_reproducible_and_credits_by_mode(self):
+        a = tb.run_seed(2, 150, credit_by="kind")
+        self.assertEqual(a, tb.run_seed(2, 150, credit_by="kind"))
+        # the world draws are shared, so the no-lesson policy is identical under both credits
+        self.assertEqual(a["clean_all_none"], tb.run_seed(2, 150, credit_by="clean")["clean_all_none"])
+
 
 if __name__ == "__main__":
     unittest.main()
