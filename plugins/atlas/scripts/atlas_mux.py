@@ -2212,8 +2212,8 @@ def assign_team_providers(rec: dict, harness: str) -> None:
             m["pair"] = s["pair"]
 
 
-def role_cell(role: str, task_class: str | None, effort: str | None, paths=None) -> dict:
-    """A one-seat cell for `spawn-team --role`: the seat comes from the first matrix cell that is exactly that
+def role_cell(role: str, task_class: str | None, effort: str | None, paths=None, count: int = 1) -> dict:
+    """A cell of `count` parallel seats for `spawn-team --role`: the seat comes from the first matrix cell that is exactly that
     role, else the first cell that contains it, else the agent file. Given class/effort only label the team."""
     roles = sorted(p.stem for p in atlas_resolve.AGENTS.glob("*.md"))
     if role not in roles:
@@ -2233,28 +2233,31 @@ def role_cell(role: str, task_class: str | None, effort: str | None, paths=None)
     label = atlas_resolve.resolve(task_class or src_class, effort or src_effort, paths)
     seat = {
         "role": role,
-        "count": 1,
+        "count": count,
         "model": spec.get("model") or atlas_resolve.default_model(role),
         "tools_profile": spec.get("tools_profile"),
     }
-    return {**label, "team": [seat], "max_parallel": 1}
+    return {**label, "team": [seat], "max_parallel": count}
 
 
 def build_team(
     task_class: str | None, effort: str | None, paths=None, task: str = "", team_id: str | None = None,
-    role: str | None = None,
+    role: str | None = None, count: int | None = None,
 ) -> dict:
-    """Deterministic team record: same (class, effort, paths, task, role) -> same ids and member names.
+    """Deterministic team record: same (class, effort, paths, task, role, count) -> same ids and member names.
     `created` is the only non-deterministic field and is added by the caller."""
+    if count is not None and (not role or count < 1):
+        raise ValueError("--count needs --role R and a value of at least 1; without --role the matrix sizes the team")
+    count = count or 1
     if role:
-        cell = role_cell(role, task_class, effort, paths)
+        cell = role_cell(role, task_class, effort, paths, count)
         task_class, effort = cell["task_class"], cell["effort"]
     elif task_class and effort:
         cell = atlas_resolve.resolve(task_class, effort, paths)
     else:
         raise ValueError("spawn-team needs --class and --effort, or --role")
     scope = cell["file_scope"]
-    tid = team_id or "t" + _sha(task_class, effort, *scope, task, *([role] if role else []))[:6]
+    tid = team_id or "t" + _sha(task_class, effort, *scope, task, *([role] if role else []), *([count] if count > 1 else []))[:6]
     cap = _cfg_int("ATLAS_MAX_TEAM", os.environ.get("ATLAS_MAX_TEAM") or DEFAULT_MAX_TEAM)
     total = sum(_cfg_int("count", spec["count"]) for spec in cell["team"])
     if total > cap:
@@ -3149,7 +3152,7 @@ def cmd_spawn_team(args) -> int:
     )
     try:
         paths = atlas_resolve.check_paths(args.paths, workdir) if args.paths is not None else None
-        rec = build_team(args.cls, args.effort, paths, task, args.team_id, getattr(args, "role", None))
+        rec = build_team(args.cls, args.effort, paths, task, args.team_id, getattr(args, "role", None), getattr(args, "count", None))
         rec["workdir"] = workdir  # wait/reap/launch read it: the seat's directory is never guessed from the state root
         shared, rec["member_tasks"] = split_member_tasks(task, rec["members"])
         if rec["member_tasks"]:
@@ -3840,7 +3843,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     st.add_argument("--class", dest="cls", help="required without --role")
     st.add_argument("--effort", help="required without --role")
-    st.add_argument("--role", help="one seat of this atlas role (agents/<role>.md); --class/--effort only label it")
+    st.add_argument("--role", help="seats of this one atlas role (agents/<role>.md), --count of them; --class/--effort only label it")
+    st.add_argument("--count", type=int, help="with --role: N parallel seats (default 1)")
     st.add_argument("--paths", help="comma-separated file scope")
     st.add_argument("--task")
     st.add_argument(

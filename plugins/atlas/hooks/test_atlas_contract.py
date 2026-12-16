@@ -656,6 +656,11 @@ class OutputStyleContract(unittest.TestCase):
             self.assertIn("spawn-team", body, path.name)
             self.assertIn("Without tmux", body, path.name)
 
+    def test_boot_text_and_style_name_parallel_seats(self):
+        """Independent slices run as one team: the lead must be told about --count."""
+        for path in (PLUGIN_ROOT / "hooks" / "session_boot_core.py", OUTPUT_STYLE):
+            self.assertIn("--count", path.read_text(encoding="utf-8"), path.name)
+
     def test_style_file_is_plain_ascii(self):
         """The file must obey the ASCII rule it declares (phase glyphs excepted)."""
         banned = "–—‘’“”…"

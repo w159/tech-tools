@@ -846,7 +846,7 @@ def _pre_tool_use(
     if count is None:
         _record_fault(last_exc)
         return
-    # Not lifted for a simple task: every --role team is one seat, so that exemption would end the limit.
+    # Not lifted for a simple task: a --role team is one seat by default, so that exemption would end the limit.
     if count >= _deny_threshold() and not _simple_task(conn, root, session, run_id):
         _deny(
             f"DENY - {count} inline ops since your last dispatch.\n"

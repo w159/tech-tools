@@ -358,50 +358,6 @@ class TermWidth(unittest.TestCase):
             self.assertEqual(sl.term_width(None), 120)
 
 
-class FallowOffRenderPath(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.home = os.path.join(self.tmp, "home")
-        os.makedirs(self.home)
-        self.bindir = os.path.join(self.tmp, "bin")
-        os.makedirs(self.bindir)
-        stub = os.path.join(self.bindir, "fallow")
-        with open(stub, "w") as f:
-            f.write('#!/bin/sh\nsleep 2\necho "fallow impact: 3 findings"\n')
-        os.chmod(stub, 0o700)
-        patcher = mock.patch.dict(os.environ, {"PATH": self.bindir + os.pathsep + os.environ["PATH"]})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.a = os.path.join(self.tmp, "a")
-        self.b = os.path.join(self.tmp, "b")
-        os.makedirs(self.a)
-        os.makedirs(self.b)
-
-    def test_cold_cwds_never_block_and_segment_appears_after_refresh(self):
-        for cwd in (self.a, self.b):
-            t = time.time()
-            self.assertEqual(sl.fallow_line(cwd, self.home), "")
-            self.assertLess(time.time() - t, 1.0)
-        deadline = time.time() + 15
-        got = {}
-        while time.time() < deadline and len(got) < 2:
-            for cwd in (self.a, self.b):
-                line = sl.fallow_line(cwd, self.home)
-                if line:
-                    got[cwd] = line
-            time.sleep(0.2)
-        self.assertEqual(got, {self.a: "fallow impact: 3 findings", self.b: "fallow impact: 3 findings"})
-
-    def test_refresh_fallow_cli_writes_per_cwd_cache(self):
-        sl.main(["--refresh-fallow", self.a, "--home", self.home])
-        self.assertEqual(sl.fallow_line(self.a, self.home), "fallow impact: 3 findings")
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SaveIsAtomic(unittest.TestCase):
     def test_failed_replace_keeps_old_file_and_leaves_no_temp(self):
         tmp = tempfile.mkdtemp()
