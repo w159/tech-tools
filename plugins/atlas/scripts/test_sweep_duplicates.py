@@ -39,5 +39,28 @@ class DuplicateTest(unittest.TestCase):
         self.assertNotIn("fixed", sweep_duplicates.reply_for("bob", hit))
 
 
+class SweepSkillWiringTest(unittest.TestCase):
+    def test_run_phases_calls_the_duplicate_check(self):
+        doc = Path(__file__).resolve().parents[1] / "skills/atlas-brainstorm/references/sweep/run-phases.md"
+        self.assertIn("sweep_duplicates.py", doc.read_text())
+
+    def test_cli_prints_reply_for_a_duplicate(self):
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d, "state.json")
+            state.write_text(json.dumps({"items": ITEMS}))
+            import contextlib
+            import io
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = sweep_duplicates.main(["--state", str(state), "--title", "Hook crash: control characters in the payload", "--author", "al"])
+        out = json.loads(buf.getvalue())
+        self.assertEqual(rc, 0)
+        self.assertIn("gh-12", out["reply"])
+
+
 if __name__ == "__main__":
     unittest.main()

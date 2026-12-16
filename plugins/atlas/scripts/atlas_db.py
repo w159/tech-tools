@@ -2297,6 +2297,36 @@ def wave_cost_rollup(conn, run_id):
     return out
 
 
+def arm_precision(conn):
+    """Real-world false-arm rate of the orchestration classifier: runs flagged
+    orchestrating that never logged a dispatch, over all flagged runs.
+    false_arm_rate is None when no run was armed."""
+    armed, false_arms = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(NOT EXISTS (SELECT 1 FROM dispatches d"
+        " WHERE d.run_id = r.id)), 0) FROM runs r WHERE r.orchestrating = 1"
+    ).fetchone()
+    return {
+        "armed": armed,
+        "false_arms": false_arms,
+        "false_arm_rate": false_arms / armed if armed else None,
+    }
+
+
+def error_clusters(conn, limit=20):
+    """Real tool errors (gate denials excluded) clustered by tool and error
+    snippet, most frequent first."""
+    return _rows(
+        conn.execute(
+            "SELECT tool_name, error_snippet, COUNT(*) AS n,"
+            " COUNT(DISTINCT session_id) AS sessions FROM tool_calls "
+            "WHERE COALESCE(is_error,0)=1 AND COALESCE(denied,0)=0 "
+            "AND error_snippet IS NOT NULL "
+            "GROUP BY tool_name, error_snippet ORDER BY n DESC, tool_name LIMIT ?",
+            (limit,),
+        )
+    )
+
+
 def friction_rank(conn, limit=20):
     """friction_events grouped by category, heaviest total weight first: the
     ranking query the hook-friction consolidation pass starts from."""

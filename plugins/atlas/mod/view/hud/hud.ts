@@ -176,10 +176,12 @@ export const shortModel = (model: string | undefined): string => flat(model).rep
 const INTERPRETERS = new Set(['python', 'python3', 'node', 'bun', 'bash', 'sh', 'zsh', 'uv', 'npx', 'bunx']);
 /** A shell call as a person reads it: `run <script>` (the interpreter's first argument, by basename) or `run <command>`, never the raw command line and its temp paths (critique 13). */
 const shellCall = (command: string): string => {
-  const words = (command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^["']|["']$/g, ''));
+  const words = (command.replace(/^\s*cd\s+\S+\s*(?:&&|;)\s*/, '').match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^["']|["']$/g, ''));
+  while (/^\w+=/.test(words[0] ?? '')) words.shift(); // `FOO=1 python3 x.py`: the environment prefix is not the command
   const first = words[0] ?? '';
   const named = (w: string): boolean => !w.startsWith('-') && !(w.split('/').pop() ?? w).startsWith('-'); // `-home-user-tech-t`: a path cut mid-name is no script
-  const word = INTERPRETERS.has(first.split('/').pop() ?? first) ? (words.slice(1).find(named) ?? first) : first;
+  const useful = (w: string): boolean => named(w) && w.length > 1 && !/^[<$(]/.test(w) && !/[()\s]/.test(w); // not a heredoc marker, an inline snippet or a one letter stub (`run a`)
+  const word = INTERPRETERS.has(first.split('/').pop() ?? first) ? (words.slice(1).find(useful) ?? first) : first;
   return `run ${word.split('/').pop() || 'shell'}`;
 };
 /** The event keeps 40 chars of a command as `target`; the full command rides in `detail` when the call had no description. */

@@ -569,6 +569,21 @@ class WorkerDone(GitBase):
         with mock.patch.object(sf.time, "time", return_value=int(time.time()) + sf.DONE_IDLE_S - 100):
             self.assertFalse(sf._worker_done(self.f(wt, br), self.repo))   # committed moments ago
 
+    def test_explicit_done_trailer_skips_idle_wait(self):
+        wt, br = self.make_branch(1)
+        # committed moments ago: heuristic says not done yet
+        self.assertFalse(sf._worker_done(self.f(wt, br), self.repo))
+        Path(wt, "src", "a.py").write_text("x = 3\n")
+        git(wt, "add", "-A")
+        git(wt, "commit", "-q", "-m", "fix", "-m", sf.DONE_MARKER)
+        self.assertTrue(sf._worker_done(self.f(wt, br), self.repo))
+
+    def test_explicit_done_still_needs_clean_worktree(self):
+        wt, br = self.make_branch(1)
+        git(wt, "commit", "-q", "--allow-empty", "-m", "fix", "-m", sf.DONE_MARKER)
+        Path(wt, "scratch.txt").write_text("x")
+        self.assertFalse(sf._worker_done(self.f(wt, br), self.repo))
+
     def test_dirty_worktree_not_done(self):
         wt, br = self.make_branch(1)
         Path(wt, "scratch.txt").write_text("x")

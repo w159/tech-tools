@@ -233,6 +233,15 @@ def record_stamp_identity(payload: dict, root: Path) -> None:
         fh.write(json.dumps(row) + "\n")
 
 
+def _stamp_identity_recorded(root: Path, session_id: str) -> bool:
+    """True when this session has any host-recorded stamper identity row."""
+    try:
+        text = (root / _STAMP_IDENTITY).read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return f'"session": {json.dumps(session_id)}' in text
+
+
 def _stamp_identity_backs(root: Path, session_id: str, when: float, role: str) -> bool:
     """True when a recorded subagent of verifier `role` ran the stamper within the window before `when`."""
     try:
@@ -285,10 +294,12 @@ def _verifier_backing(root: Path, session_id: str, item: dict, started) -> bool 
         role = core._role_name(by)
         if role not in _VERIFIER_ROLES or when is None or not session_id:
             return False
-        # ponytail: record-only by default; strict makes the host-recorded identity mandatory
-        if os.environ.get("ATLAS_STAMP_IDENTITY", "").lower() == "strict" and not _stamp_identity_backs(
-            root, session_id, when, role
-        ):
+        # Strict by env, or automatically once the host recorded any stamper identity this session
+        # (the recorder demonstrably fires, so a missing verifier row is a lead pairing, R029).
+        if (
+            os.environ.get("ATLAS_STAMP_IDENTITY", "").lower() == "strict"
+            or _stamp_identity_recorded(root, session_id)
+        ) and not _stamp_identity_backs(root, session_id, when, role):
             return False
         import atlas_db
 

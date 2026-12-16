@@ -101,6 +101,13 @@ whose state record already exists is an upsert no-op, not a duplicate ack.
 When unsure whether an item is new, include it - a duplicate is cheap, a
 dropped report is lost feedback.
 
+Historical duplicates (same problem reported under a new id) are a separate
+check: before acking a new item, run
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sweep_duplicates.py" --state .atlas/.run/sweep-state.json --title "<item title>" --author <author> --exclude <source-id>:<item-id>`.
+It prints `{"duplicates": [...], "reply": "..."}`. When `duplicates` is non-empty,
+note the prior item on the new one and offer `reply` as the contributor reply
+draft; the sweep still never posts it, and the item is still ingested.
+
 #### 2c. Circuit breaker (before any acknowledgment batch)
 
 Count new unacknowledged items per source. If the count exceeds

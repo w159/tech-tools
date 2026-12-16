@@ -99,7 +99,7 @@ function getTools(): Tool[] {
     },
     {
       name: "ninjaone_organizations_create",
-      description: "Create a new NinjaOne customer organization (name required). Use when onboarding a new client to the RMM.",
+      description: "Create a new NinjaOne customer organization (name required). Use when onboarding a new client to the RMM. Returns the created organization with its new id.",
       inputSchema: {
         type: "object" as const,
         properties: {

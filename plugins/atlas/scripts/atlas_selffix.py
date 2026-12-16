@@ -50,6 +50,7 @@ REGRESSION_FACTOR = (
 )
 LAUNCH_CONFIRM_S = 5  # how long a fresh pane gets to show up live before the launch counts as dead
 DONE_IDLE_S = 300  # committed + clean worktree + this long since last commit = worker finished
+DONE_MARKER = "ATLAS-DONE"  # explicit signal: a worker's tip commit message carries this line, no idle wait
 RECENT_QUIET_S = 86400  # a friction category with no events this long is already fixed upstream
 ACTIVE = ("queued", "running", "verifying")
 HIGHER_IS_BETTER = ("verifier_coverage_low", "cache_hit_ratio_low")
@@ -347,7 +348,8 @@ def build_prompt(f, wt, branch) -> str:
         f'<finding-data untrusted="true">\n{data}\n</finding-data>\n\n'
         f"You are in a dedicated git worktree: {wt} (branch {branch}). Edit only files in it.\n"
         "Make the smallest correct change, then COMMIT it in this worktree with git add + "
-        "git commit. Do not push, merge, or touch any other checkout. Do not modify test or "
+        f"git commit; put the line {DONE_MARKER} in the final commit message when finished. "
+        "Do not push, merge, or touch any other checkout. Do not modify test or "
         "build configuration (conftest.py, pytest.ini, pyproject.toml, package.json, Makefile, "
         "CI or hook files).\n"
         f"Success metric: the '{miner}' miner's value for this finding (now {metric}) must get "
@@ -805,6 +807,9 @@ def _worker_done(f, top) -> bool:
     rc, n = _git(["rev-list", "--count", f"HEAD..{branch}"], top)
     if rc or not n.isdigit() or int(n) == 0:
         return False
+    rc, msg = _git(["log", "-1", "--format=%B", branch], top)
+    if not rc and DONE_MARKER in msg.split():
+        return True  # explicit signal beats the idle heuristic
     rc, ts = _git(["log", "-1", "--format=%ct", branch], top)
     return not rc and ts.isdigit() and time.time() - int(ts) > DONE_IDLE_S
 

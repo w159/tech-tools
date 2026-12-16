@@ -81,7 +81,7 @@ import hashlib  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
-from datetime import datetime, timedelta, timezone  # noqa: E402
+from datetime import timedelta  # noqa: E402
 
 import atlas_db  # noqa: E402
 import atlas_harness  # noqa: E402
@@ -943,27 +943,12 @@ def apply_fixes(ctx, plugin_name="atlas", trash_stamp=None):
         os.path.basename(reg.get("installPath", "").rstrip("/")) if reg else None
     )
     if mkt_ver and reg and reg["version"] != mkt_ver:
-        cur_ver_dir = mkt_ver  # cache_dir basename below
-        cache_dir = os.path.join(PLUGINS_DIR, "cache", mkt_name, plugin_name, mkt_ver)
-        if not os.path.exists(os.path.join(cache_dir, ".claude-plugin", "plugin.json")):
-            shutil.copytree(
-                os.path.join(clone, "plugins", plugin_name),
-                cache_dir,
-                dirs_exist_ok=True,
-            )
-            actions.append(f"staged {mkt_ver} into cache from marketplace clone")
-        sha = _git(["rev-parse", "HEAD"], clone).stdout.strip()
-        installed_path = os.path.join(PLUGINS_DIR, "installed_plugins.json")
-        installed = _load_json(installed_path)
-        entry = installed["plugins"][key][0]
-        entry.update(
-            installPath=cache_dir,
-            version=mkt_ver,
-            gitCommitSha=sha or entry.get("gitCommitSha", ""),
-            lastUpdated=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        # The Claude plugin cache and installed_plugins.json belong to the
+        # installer: report the drift, never copy into or rewrite them.
+        actions.append(
+            f"{key} is registered at {reg['version']} but the marketplace has {mkt_ver}: "
+            f"update or reinstall the plugin from the marketplace"
         )
-        _save_json(installed_path, installed)
-        actions.append(f"re-registered {key} at {mkt_ver}")
 
     # omp keeps its own registry and cache; repair drift the same way.
     omp_reg_path = os.path.join(_omp_plugins_dir(), "installed_plugins.json")

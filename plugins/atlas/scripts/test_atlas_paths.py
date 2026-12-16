@@ -111,6 +111,25 @@ class MarketplaceSubdirTests(unittest.TestCase):
             os.path.join(self.repo, ".atlas", ".run", "todos.json"),
         )
 
+    def test_channel_registry_for_plugin_skills_cwd_lands_at_repo_root(self):
+        # R102: plugins/atlas/skills/.atlas/.run/channels.json must never be written.
+        import argparse
+
+        import atlas_mux
+        import atlas_todo
+
+        skills = mk(self.repo, "plugins", "atlas", "skills")
+        want = os.path.join(self.repo, ".atlas", ".run", "channels.json")
+        self.assertEqual(str(atlas_todo._channels_path(skills)), want)
+        old, env = os.getcwd(), {k: v for k, v in os.environ.items() if k != "ATLAS_PROJECT_ROOT"}
+        os.chdir(skills)
+        try:
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(str(atlas_todo._channels_path(None)), want)
+                self.assertEqual(atlas_mux._root(argparse.Namespace(root=None)), self.repo)
+        finally:
+            os.chdir(old)
+
     def test_repo_root_itself_is_unchanged(self):
         self.assertEqual(atlas_paths.sanitize(self.repo), self.repo)
 

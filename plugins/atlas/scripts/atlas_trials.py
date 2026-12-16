@@ -468,6 +468,53 @@ def summary(root):
     return out
 
 
+REPORT_SESSIONS = 50
+
+
+def _rate(arm):
+    return round(arm["clean"] / arm["runs"], 3) if arm.get("runs") else None
+
+
+def lift_report(root):
+    """On and off clean rates per lesson and for the whole set. Read-only; `ready` once REPORT_SESSIONS
+    counted sessions are credited (the ledger keeps the last CREDITED_CAP session ids)."""
+    ledger = load(root)
+    sessions = len(ledger["credited"])
+    rows, tot = [], {"on": _arm(), "off": _arm()}
+    for lid, les in sorted(ledger["lessons"].items()):
+        on, off = les.get("on") or _arm(), les.get("off") or _arm()
+        for k, arm in (("on", on), ("off", off)):
+            tot[k]["runs"] += arm.get("runs", 0)
+            tot[k]["clean"] += arm.get("clean", 0)
+        on_rate, off_rate = _rate(on), _rate(off)
+        lift = None if on_rate is None or off_rate is None else round(on_rate - off_rate, 3)
+        rows.append({"id": lid, "text": les.get("text", ""), "state": les.get("state"), "on": on, "off": off,
+                     "on_rate": on_rate, "off_rate": off_rate, "lift": lift})
+    on_rate, off_rate = _rate(tot["on"]), _rate(tot["off"])
+    total = {"on": tot["on"], "off": tot["off"], "on_rate": on_rate, "off_rate": off_rate,
+             "lift": None if on_rate is None or off_rate is None else on_rate - off_rate}
+    return {"ready": sessions >= REPORT_SESSIONS, "sessions": sessions, "needed": REPORT_SESSIONS,
+            "lessons": rows, "total": total}
+
+
+def _pct(rate):
+    return "n/a" if rate is None else "%.0f%%" % (rate * 100)
+
+
+def format_lift_report(rep):
+    head = "atlas lift report: %d of %d counted sessions" % (rep["sessions"], rep["needed"])
+    if not rep["ready"]:
+        return head + " (not ready: the report opens at %d)" % rep["needed"]
+    lines = [head, "%-10s %-8s %7s %7s %6s  %s" % ("id", "state", "on", "off", "lift", "lesson")]
+    for r in rep["lessons"]:
+        lines.append("%-10s %-8s %7s %7s %6s  %s" % (
+            r["id"], r["state"], _pct(r["on_rate"]), _pct(r["off_rate"]), _pct(r["lift"]), r["text"][:60]))
+    t = rep["total"]
+    lines.append("whole set: on %s (%d runs), off %s (%d runs), lift %s" % (
+        _pct(t["on_rate"]), t["on"]["runs"], _pct(t["off_rate"]), t["off"]["runs"], _pct(t["lift"])))
+    return "\n".join(lines)
+
+
 def boot_line(root, session_id):
     s = summary(root)
     held = len(_split(load(root), session_id)["off"])
@@ -511,6 +558,8 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     st = sub.add_parser("status")
     st.add_argument("--json", action="store_true")
+    rp = sub.add_parser("report")
+    rp.add_argument("--json", action="store_true")
     sub.add_parser("explain").add_argument("id")
     sub.add_parser("pin").add_argument("id")
     sub.add_parser("unpin").add_argument("id")
@@ -534,6 +583,10 @@ def main(argv=None):
     if args.cmd == "status":
         s = summary(root)
         print(json.dumps(s) if args.json else "atlas trials: %(proven)d proven, %(trial)d on trial, %(retired)d retired, %(pinned)d pinned" % s)
+        return 0
+    if args.cmd == "report":
+        rep = lift_report(root)
+        print(json.dumps(rep) if args.json else format_lift_report(rep))
         return 0
     if args.cmd == "credit":
         print(json.dumps(credit(root, args.session, args.clean)))

@@ -291,9 +291,7 @@ def status_contract_lines(active_style=""):
         return [
             f"Every user-visible reply opens {_header_rule()}. "
             "Before the first tool call, say in a line what you will do; then at each phase change send one line, only the header; the full reply comes once. "
-            "A mid-run user message gets one or two lines and work continues. "
-            "Reply once, when complete, blocked, or needing a decision. Work through errors and timeouts; "
-            "stop only for a deliberate blocker or the user's decision."
+            "Reply once: when complete, blocked, or needing a decision."
         ]
     return [
         f"STYLE OVERRIDE: outputStyle is {style!r}, not {ATLAS_OUTPUT_STYLE!r}; it may suppress the atlas style. "
@@ -315,8 +313,7 @@ def team_flow_line():
         f'Team flow (begin each Bash call with S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
         f'<class> <effort> --paths a,b ; {mux} spawn-team --class C --effort E --paths a,b --task "..." ; '
         f"{mux} wait --team T --max-s 570 ; {mux} reap --team T. "
-        "Wait in the foreground (timeout 600000), repeating until done; never end the turn or reply empty to wait. "
-        "Read a report: path only when the wait summary shows a failure or lacks a detail."
+        "Wait in the foreground (timeout 600000) until done; never reply empty to wait."
     )
 
 

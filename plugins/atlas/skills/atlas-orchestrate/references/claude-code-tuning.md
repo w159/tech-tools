@@ -52,5 +52,10 @@ Match to detected stack; check the plugin's per-turn **context cost** before sug
 3. **Verify the change took effect**: re-read settings, `/plugin` shows it enabled/installed, `/reload-plugins` or `/reload-skills` if needed, a probe confirms the new capability works.
 4. Record applied changes in `docs/` (the consolidated SSOT, e.g. `docs/CHANGELOG.md` / `docs/audits/`) and offer to note durable conventions in the user-level `~/.claude/CLAUDE.md`.
 
+## Scripted helpers
+
+- `python3 plugins/atlas/scripts/atlas_tuning.py recommend` prints opt-in autocompact, thinking-token and subagent-model env keys missing from `~/.claude/settings.json`; `apply --yes` writes them (never overwrites an existing key). Recommend, then confirm with the user first.
+- `python3 plugins/atlas/scripts/atlas_stage_loop.py STEP [STEP ...]` runs a stage headless (`claude -p`); on `context_limit_exceeded` it splits the steps in halves and reruns each in a fresh session. A single step that overflows alone is reported `blocked`.
+
 ## Authoritative sources (re-verify against these, don't trust memory)
 `code.claude.com/docs/en/`: `settings`, `hooks`, `mcp`, `memory`, `sub-agents`, `large-codebases`, `discover-plugins`, `skills`, `goal`, `workflows`. The user's own setup conventions take precedence over any default.

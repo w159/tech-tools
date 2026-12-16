@@ -155,6 +155,11 @@ def byte_payloads(cwd, tag="t"):
          dict(base, session_id=f"bench-{tag}-connector", hook_event_name="PostToolUse",
               tool_name="mcp__plugin_armada_connectwise__cw_search_tickets", tool_input={},
               tool_response={"isError": True, "content": [{"type": "text", "text": "HTTP 401 Unauthorized"}]})),
+        # docs_drift_watch: needs docs/ and a changed non-docs file; main_bytes builds <cwd>-drift for it
+        ("docs drift edit", "PostToolUse", "Edit",
+         dict(tool("PostToolUse", "Edit", {"file_path": os.path.join(cwd + "-drift", "a.py"),
+                                           "old_string": "a", "new_string": "b"}),
+              cwd=cwd + "-drift", session_id=f"bench-{tag}-drift")),
         ("Stop headerless #1", "Stop", None, stop),
         ("Stop headerless #2", "Stop", None, stop),
     ]
@@ -167,6 +172,12 @@ def main_bytes(root, show=False):
         os.makedirs(cwd)
         subprocess.run(["git", "init", "-q", cwd], check=True)
         Path(cwd, "a.py").write_text("a = 1\n")
+        # scratch project for docs_drift_watch: docs/ present, a.py staged so it counts as changed with no docs update
+        drift = cwd + "-drift"
+        os.makedirs(os.path.join(drift, "docs"))
+        subprocess.run(["git", "init", "-q", drift], check=True)
+        Path(drift, "a.py").write_text("a = 1\n")
+        subprocess.run(["git", "-C", drift, "add", "a.py"], check=True)
         home, scratch = os.path.join(tmp, "home"), os.path.join(tmp, "tmp")
         os.makedirs(home)
         os.makedirs(scratch)

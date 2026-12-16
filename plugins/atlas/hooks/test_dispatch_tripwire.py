@@ -1658,6 +1658,20 @@ class InProcessTest(unittest.TestCase):
             self.assertNotIn("toolu_explorer", st.get("owners", {}))
             self.assertEqual(len(st["open"]), 1)  # only the critic holds a slot
 
+    def test_long_running_worker_still_holds_its_burst_slot(self):
+        # R073(2): a worker running past the 10 s window is still concurrent until its PostToolUse.
+        root = Path(tempfile.mkdtemp(dir=self.tmp))
+        with (
+            patch.dict(os.environ, {"ATLAS_BURST_SECS": "10"}),
+            patch.object(self.dt, "_omp_harness", return_value=False),
+            patch.dict(os.environ, {"ATLAS_MUX": "on"}),
+        ):
+            self.dt._burst_note(root, "s-long", False, "toolu_a")
+            with self.dt._name_state(root, "s-long") as st:
+                st["open"] = [t - 120 for t in st["open"]]  # opened two minutes ago
+            blocked, _text = self.dt._burst_note(root, "s-long", False, "toolu_b")
+        self.assertTrue(blocked)
+
     def test_name_state_write_is_atomic(self):
         # A-079: a failed replace leaves the previous state intact and no temp file behind.
         root = Path(tempfile.mkdtemp(dir=self.tmp))

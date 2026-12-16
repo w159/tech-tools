@@ -39,7 +39,8 @@ import { folderOf, headerTallyOf } from './agents';
 import { gitBranch, resetPollIdle, noteNotified, probeTmux, rebuild, runGates } from './poll';
 import { resetWatch, stopWatch, wake, watch } from './rest';
 import { buildCore, coreTick, gateGroups, leadMessages, resetCore } from './core-tick';
-import { atlasSlot, bandHandlers, effectiveRows, healthInOf, publishHudState, readStatuslineRows, sidebarHandlers } from './handlers';
+import { parseMsgArgs } from '../input/msg';
+import { atlasSlot, bandHandlers, effectiveRows, healthInOf, noteArgv, publishHudState, readStatuslineRows, sidebarHandlers } from './handlers';
 import { armFrameLoop, armTick, easeTick, ensureFrameLoop, heldFinal, heldWork, hostTurnRunning, isWorkingNow, leadWait, motionTick, originOf, runBandModel, STOP_SETTLE_MS, syncHistory, verdictFast, wakeLoops } from './frame';
 import { resetReads } from '../data/readinfo';
 import { teamTrace } from './team-trace';
@@ -154,6 +155,7 @@ async function boot($: EngineInterface, cwd: string, interactive: boolean): Prom
 				wired = true;
 				await $.command.register({ name: 'atlas-core', description: 'Show the Atlas core: contract, verdicts, offload, routes' });
 				await $.command.register({ name: 'atlas-todo', description: 'Add a todo to the board', argumentHint: '<text>' });
+				await $.command.register({ name: 'atlas-msg', description: 'Message a colony member directly', argumentHint: '<member> <text>' });
 			}
 			watch($); // the poll, mux and gates timers: rest.ts cancels them at rest and every event wakes them (also after a /clear: session.end stopped them)
 			void runGates($);
@@ -549,6 +551,18 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 			await update($, viewState, () => 'route'); // reopen on the first tab, not the last one used
 		}
 		return next(e);
+	});
+
+	// /atlas-msg <member> <text> — DM any colony member through the same note intent the sidebar uses.
+	on('command.run', { command: 'atlas-msg' }, async ($, e) => {
+		wake($, true);
+		const parsed = parseMsgArgs(e.args);
+		if ('error' in parsed) return { text: parsed.error };
+		const built = noteArgv($, parsed.to, parsed.text, await read($, snapshotState));
+		if ('error' in built) return { text: `atlas: ${built.error}` };
+		const out = await $.process.run(built.argv);
+		void rebuild($);
+		return { text: out.exitCode === 0 ? `Sent to ${parsed.to}` : `atlas: ${out.stderr.trim() || `exit ${out.exitCode}`}` };
 	});
 
 	// /atlas-todo <text> — add a todo at the current phase.

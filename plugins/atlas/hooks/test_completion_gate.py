@@ -1137,6 +1137,23 @@ class FindingsIdentityBackingTest(unittest.TestCase):
             gate_evidence.record_stamp_identity(payload, self.root)
             self.assertTrue(self.check())
 
+    def test_identity_recording_session_enforces_stamp_identity_without_env(self):
+        # R029: once the host recorded any stamper identity this session, a lead stamp paired with a
+        # verifier dispatch row (no recorded verifier) stops counting, with no env switch.
+        import gate_evidence
+
+        self._dispatch("atlas:verifier", time.time() - 120)
+        self._row()
+        self.assertTrue(self.check())  # nothing recorded yet: dispatch row alone still credits
+        payload = {
+            "tool_name": "Bash",
+            "agent_type": "atlas:implementer",
+            "session_id": self.SESSION,
+            "tool_input": {"command": "python3 scripts/atlas_finding.py add --id X"},
+        }
+        gate_evidence.record_stamp_identity(payload, self.root)
+        self.assertFalse(self.check())
+
     def test_team_worker_with_verifier_role_is_credited(self):
         self._team([{"name": "verifier-1a2b", "role": "verifier"}])
         self._row(verified_by="verifier-1a2b", stamped_by="verifier-1a2b")

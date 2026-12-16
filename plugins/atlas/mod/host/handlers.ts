@@ -101,7 +101,7 @@ export async function publishHudState($: EngineInterface, root: string | null | 
 const noteContext = (snapshot: AtlasSnapshot | null): { root: string; channel: string | null } => ({ root: rootOf(snapshot), channel: snapshot?.channel ?? null });
 
 /** Argv for posting `note` to `who` through the note intent, or the toast text explaining why not. */
-function noteArgv($: EngineInterface, who: string, note: string, snapshot: AtlasSnapshot | null): { argv: string[] } | { error: string } {
+export function noteArgv($: EngineInterface, who: string, note: string, snapshot: AtlasSnapshot | null): { argv: string[] } | { error: string } {
 	const ctx = noteContext(snapshot);
 	const res = intentToArgv({ t: 'note', channel: ctx.channel ?? '', to: who, text: note }, { pluginRoot: $.plugin.root, ...ctx });
 	if (!res.ok) return { error: res.error };
