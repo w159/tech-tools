@@ -5,6 +5,7 @@
 - Changed, ninjaone connector (roadmap R157, partial): 11 tool descriptions in `mcp_servers/ninjaone-mcp/src/domains/` (alerts, devices, directory, organizations, tickets) now say what the tool returns and when to call it, and a static scan test checks them. Bundle rebuilt from ninjaone-mcp 1.8.4. The other connectors' descriptions are not reviewed yet.
 - Fixed, knowbe4 connector (R159): `apiRequest` now carries the HTTP status on the thrown Error, so the shared error envelope classifies 401/403 as FORBIDDEN, 404 as NOT_FOUND and 429 as RATE_LIMITED instead of INTERNAL_ERROR. Client tests added; bundle rebuilt.
 - Added, `mcp/_env/migrate_credentials.py` (R135): copies saved pluginConfigs vendor credentials into `~/.config/atlas/atlas.env`. Dry run by default; `--apply` writes the file at mode 600, keeps existing entries and never prints a value.
+- Security, dependency bumps (Dependabot alerts 1392 and 1393): `fast-xml-parser` 5.12.0 to 5.12.1 in `mcp_node/node-panos` (panos bundle rebuilt) and `minimatch` 11.0.9 to 11.0.10 in the `mcp_node/node-spanning` lockfile (spanning bundle bytes unchanged).
 
 ## 2.7.1 - 2026-12-08
 

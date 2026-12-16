@@ -2,6 +2,7 @@
 
 ## atlas 18.2.0, marketplace 6.2.0 - 2026-12-16
 
+- Decided (roadmap, 2026-12-16): no CI test workflow, the local git hooks stay the test gate (R022, R063); the global `~/.atlas` projects cleanup is not run (R071); the 12.3.1 scorecard diff is dropped as obsolete (R092).
 - Changed, lesson trials (atlas, R017): atlas_trials.py gains a read-only `report` command: on and off clean rates per lesson and for the whole set once 50 counted sessions are credited.
 - Changed, hooks (atlas, R015): Lesson trials credit a lesson naming ratchet, failing tests or completion gate blocks against that signal alone (outcomes key topic:<name>) instead of the whole-session clean flag.
 - Changed, scripts (atlas, R030): Finding stamps count ATLAS_WORKER_NAME as stamped_by only when the worker presents its owner token, so a forged env name stamps as lead.

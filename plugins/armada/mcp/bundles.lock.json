@@ -37,9 +37,9 @@
     },
     "panos": {
       "package": "mcp_servers/panos-mcp",
-      "source_sha256": "e8efb902a58db3afc255b078eb90ee1046b20bd883029c816c9783d853a509a1",
-      "bundle_sha256": "2f62a6bc506698261894c1deac539c6e875fe08a27896f6cd9c4012950775b86",
-      "bytes": 887643
+      "source_sha256": "796eb126b2e2336dbea1764d6cf5e7884532fc7a2f4ef23234492f5b4780ce3d",
+      "bundle_sha256": "f975a94c948f75c8d1ff7f21fd9db45c321a4f2a13ac710f42298c5bba115362",
+      "bytes": 887731
     },
     "paylocity": {
       "package": "mcp_servers/paylocity-mcp",
@@ -55,7 +55,7 @@
     },
     "spanning": {
       "package": "mcp_servers/kaseya-spanning-backup-mcp",
-      "source_sha256": "5928c71e13a092378ce8621e994c16cf76edc4bbfd58b5014ed6e5977ffc9a47",
+      "source_sha256": "7c0d95d335e34f2e6bea00b6bb612decd2a8c27bb99f792e5a1592059eb8391c",
       "bundle_sha256": "055851702f5abd2af350a78626d71c7a4908461023cc41b4aebe26b10f8e6d4a",
       "bytes": 776146
     },
