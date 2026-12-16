@@ -445,5 +445,45 @@ class GateAblationTest(Base):
             self.assertTrue(all(T.gate_on(self.root, "s%d" % i, "ratchet") for i in range(20)))
 
 
+class LiftReportTest(Base):
+    """R017: on/off clean rates per lesson and for the whole set, shown once 50 sessions are counted."""
+
+    def _ledger(self, sessions):
+        T.sync(self.root, [L("lesson one"), L("lesson two")])
+        ids = sorted(T.load(self.root)["lessons"])
+        self.set_counts(ids[0], {"runs": 30, "clean": 24}, {"runs": 20, "clean": 10})
+        self.set_counts(ids[1], {"runs": 10, "clean": 5}, {"runs": 40, "clean": 30})
+        led = T.load(self.root)
+        led["credited"] = ["s%d" % i for i in range(sessions)]
+        T.save(self.root, led)
+        return ids
+
+    def test_report_pending_below_50_sessions(self):
+        self._ledger(49)
+        r = T.lift_report(self.root)
+        self.assertFalse(r["ready"])
+        self.assertEqual((r["sessions"], r["needed"]), (49, 50))
+
+    def test_report_rates_per_lesson_and_whole_set(self):
+        ids = self._ledger(50)
+        r = T.lift_report(self.root)
+        self.assertTrue(r["ready"])
+        rows = {x["id"]: x for x in r["lessons"]}
+        self.assertEqual((rows[ids[0]]["on_rate"], rows[ids[0]]["off_rate"]), (0.8, 0.5))
+        self.assertAlmostEqual(rows[ids[0]]["lift"], 0.3)
+        # whole set pools the arms: on 29/40, off 40/60
+        self.assertAlmostEqual(r["total"]["on_rate"], 29 / 40)
+        self.assertAlmostEqual(r["total"]["off_rate"], 40 / 60, places=3)
+
+    def test_cli_report_prints_and_writes_nothing(self):
+        self._ledger(50)
+        before = snapshot(self.root)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(T.main(["--root", self.root, "report"]), 0)
+        self.assertIn("whole set", out.getvalue())
+        self.assertEqual(snapshot(self.root), before)
+
+
 if __name__ == "__main__":
     unittest.main()

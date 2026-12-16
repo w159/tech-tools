@@ -66,6 +66,8 @@ def _block_loop_reset(session_id: str, letter: str = "", keep: str = "") -> None
         )
         if not letter:
             _clear_concession(path)  # a passing Stop ends any concession (A-014)
+            with contextlib.suppress(OSError):
+                os.remove(path + ".r")  # the (r) count ends with the passing Stop
         if letter or keep:
             with open(path, encoding="utf-8") as fh:
                 counted = fh.read().strip().rpartition(" ")[0].split(",")
@@ -188,6 +190,10 @@ def _block_loop_state(
     except Exception:
         state_dir = None
         path = None
+    if path is not None and failed == ["r"]:
+        # A done-claim block counts in its own marker so it never overwrites the
+        # shared one: an (r) block between (n) blocks restarted the (n) count (R055).
+        path += ".r"
     if concede and path is not None and _conceded(path, failed, changed):
         # These letters already ran the full cap once this session and the lead did not clear them:
         # re-blocking every later turn three more times only taxes unrelated work (live 2026-11-25:

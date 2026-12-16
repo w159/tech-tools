@@ -471,6 +471,18 @@ class MainInProcessTest(unittest.TestCase):
             self._run_main(payload)
         return len(atlas_faults.load()) - bf, len(self._skip_rows()) - br
 
+    def test_repeated_crash_in_one_session_writes_one_friction_row(self):
+        class Bad:
+            returncode = 1
+
+        run_kw = dict(return_value=Bad())
+        first = self._faults_and_rows("/x", run_kw, sid="crashdup")
+        second = self._faults_and_rows("/x", run_kw, sid="crashdup")
+        other = self._faults_and_rows("/x", run_kw, sid="crashother")
+        self.assertEqual(
+            (first[1], second[1], other[1]), (1, 0, 1)
+        )
+
     def test_no_candidate_formatter_is_silent_per_session_and_ext(self):
         a = self._faults_and_rows(None, {}, sid="dedupe")
         b = self._faults_and_rows(None, {}, sid="dedupe")

@@ -256,6 +256,12 @@ class BytesModeIsDeterministicTests(unittest.TestCase):
         self.assertGreater(parts["dispatch implementer #2"][2], 0)
         self.assertLess(parts["dispatch explorer"][0], parts["dispatch implementer"][0] / 2)
 
+    def test_docs_drift_watch_row_is_measured(self):
+        # docs_drift_watch needs a project with docs/ and a changed non-docs file: the bench builds one
+        # (<cwd>-drift) so the row reports the advisory bytes instead of a silent 0.
+        row = next(ln for ln in self._run().splitlines() if ln.startswith("docs drift edit"))
+        self.assertGreater(int(row.split()[-1]), 100)
+
 
 if __name__ == "__main__":
     unittest.main()

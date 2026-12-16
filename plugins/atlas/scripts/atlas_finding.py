@@ -109,7 +109,19 @@ def _writer(by: str | None) -> str:
     the tmux worker's name when one is set, else the lead."""
     if by and by.strip():
         return by.strip()
-    return (os.environ.get("ATLAS_WORKER_NAME") or "").strip() or "lead"
+    name = (os.environ.get("ATLAS_WORKER_NAME") or "").strip()
+    if not name:
+        return "lead"
+    # The env var alone is not identity: a process can set it. When the board issued this
+    # worker an owner token (atlas_mux spawn), the name counts only with a matching token.
+    import atlas_todo
+
+    root = os.environ.get("ATLAS_PROJECT_ROOT") or None
+    if atlas_todo.owner_token_issued(root, name) and not atlas_todo.verify_owner_token(
+        root, name, os.environ.get("ATLAS_OWNER_TOKEN")
+    ):
+        return "lead"
+    return name
 
 
 def build_entry(args: argparse.Namespace) -> dict:

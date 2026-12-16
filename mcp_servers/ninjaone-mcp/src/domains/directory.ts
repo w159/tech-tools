@@ -52,7 +52,7 @@ function getTools(): Tool[] {
     {
       name: "ninjaone_policies_get",
       description:
-        "Get a NinjaOne policy by policy_id (required). Set include_conditions to also fetch and return the conditions configured on the policy.",
+        "Get a NinjaOne policy by policy_id (required). Set include_conditions to also fetch and return the conditions configured on the policy. Returns the policy record, plus its conditions when requested.",
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -82,7 +82,7 @@ function getTools(): Tool[] {
     {
       name: "ninjaone_groups_device_ids",
       description:
-        "Resolve a NinjaOne saved group (group_id, required) to its member device IDs. Use this output as the device_id list for other device tools.",
+        "Resolve a NinjaOne saved group (group_id, required) to its member device IDs. Use this output as the device_id list for other device tools. Returns the device ID list for the group.",
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -98,7 +98,7 @@ function getTools(): Tool[] {
     {
       name: "ninjaone_directory_list",
       description:
-        "List a flat NinjaOne directory catalog: users (technicians and end users), locations (sites across all organizations), roles (device roles), or node-classes (available device classes).",
+        "List a flat NinjaOne directory catalog: users (technicians and end users), locations (sites across all organizations), roles (device roles), or node-classes (available device classes). Returns one catalog entry per row. Call it to resolve user, location, role or node-class IDs before filtering other tools.",
       inputSchema: {
         type: "object" as const,
         properties: {

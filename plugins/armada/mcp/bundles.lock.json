@@ -31,9 +31,9 @@
     },
     "ninjaone": {
       "package": "mcp_servers/ninjaone-mcp",
-      "source_sha256": "25c3e04a7df7a8bd3349772cade49fb59ee05f57a27595dc500c7ff9c5b24e02",
-      "bundle_sha256": "9ca58e1c5ae9f3e4ca22ed38b29071aa3bc62542cefddd8bf4b550e47edcaee4",
-      "bytes": 883259
+      "source_sha256": "e86a513d6100bfce443d60404abf46626c5e0eb44b4a7d9461d7d8f7563a9667",
+      "bundle_sha256": "fd6a53877edbf5c53eb73a347cdf7be5dce4915667c388e1d7b8bda798bf7fa8",
+      "bytes": 884114
     },
     "panos": {
       "package": "mcp_servers/panos-mcp",

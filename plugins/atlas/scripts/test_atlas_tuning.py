@@ -30,3 +30,9 @@ def test_apply_yes_merges_env_and_keeps_existing(tmp_path):
     d = json.loads(p.read_text())
     assert d["model"] == "opus" and d["env"]["X"] == "1"
     assert d["env"]["CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"] == "70"
+
+
+def test_tuning_reference_documents_the_helper():
+    ref = os.path.join(HERE, "..", "skills", "atlas-orchestrate", "references", "claude-code-tuning.md")
+    text = open(ref, encoding="utf-8").read()
+    assert "atlas_tuning.py" in text and "atlas_stage_loop.py" in text and "context_limit_exceeded" in text

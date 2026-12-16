@@ -2481,6 +2481,26 @@ def best_of_n_plan(rec: dict, root: str, member: str, n: int) -> dict:
     }
 
 
+def expand_attempts(rec: dict, n: int) -> None:
+    """Best-of-N (R026): replace the team's one edit member with n copies `<name>-a1..aN` on the same task and force
+    worktree isolation, so each attempt edits its own worktree. n < 2 is a no-op; more than one editor is an error
+    (the attempts would compete with a peer's slice). Pick the winner afterwards with `pick-attempt`."""
+    if n < 2:
+        return
+    editors = [m for m in rec["members"] if m["role"] in _EDIT_ROLES]
+    if len(editors) != 1:
+        raise ValueError(f"--attempts needs exactly one edit member, the team has {len(editors)}")
+    base = editors[0]
+    copies = [dict(copy.deepcopy(base), name=f"{base['name']}-a{i}") for i in range(1, n + 1)]
+    tasks = rec.setdefault("member_tasks", {})
+    if base["name"] in tasks:
+        text = tasks.pop(base["name"])
+        tasks.update({c["name"]: text for c in copies})
+    at = rec["members"].index(base)
+    rec["members"][at : at + 1] = copies
+    rec["isolation"] = "worktree"
+
+
 def best_of_n_pick(attempts: list) -> dict | None:
     """The winning attempt: tests must pass; then verifier-approved, then the smaller diff, then name.
     attempts: [{name, tests_pass, verified, diff_lines}]. None when no attempt passes its tests."""
@@ -3150,6 +3170,9 @@ def cmd_spawn_team(args) -> int:
             raise ValueError(
                 f"task text over ATLAS_TASK_MAX_CHARS={cap} ({', '.join(big)}): split it with `## member:` headings or into more teams"
             )
+        expand_attempts(rec, getattr(args, "attempts", 1) or 1)
+        if getattr(args, "sequential", False):  # R089: supervise() starts the next member only once the last one exited
+            rec["max_parallel"] = 1
     except ValueError as exc:
         return _emit({"ok": False, "error": str(exc)}, 2)
     if not NAME_RE.match(rec["team_id"]):
@@ -3708,6 +3731,13 @@ def cmd_reap(args) -> int:
     )
 
 
+def cmd_pick_attempt(args) -> int:
+    win = best_of_n_pick(json.loads(Path(args.attempts_file).read_text(encoding="utf-8")))
+    if win is None:
+        return _emit({"ok": False, "winner": None, "error": "no attempt passes its tests"}, 1)
+    return _emit({"ok": True, "winner": win})
+
+
 def cmd_reap_stale(args) -> int:
     """Reap every unreaped team record whose tmux session is gone (lead crashed or closed): same path as
     `reap`, so worktrees are auto-committed, merged or applied back and removed. Fail-soft and idempotent
@@ -3826,6 +3856,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     st.add_argument("--harness", choices=("claude", "omp", "codex"), default="claude")
     st.add_argument("--dry-run", action="store_true")
+    st.add_argument("--attempts", type=int, default=1, help="best-of-N: N isolated worktree attempts of the one edit member")
+    st.add_argument("--sequential", action="store_true", help="step loop: one member at a time, the next starts when the last exits")
     st.add_argument("--root")
     st.add_argument("--poll", type=float, default=1.0)
     json_help = "print the full JSON object instead of the short summary"
@@ -3855,6 +3887,8 @@ def _parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="kill the team's panes when the timeout expires (or set ATLAS_WAIT_KILL=1)",
             )
+    pa = sub.add_parser("pick-attempt", help="best-of-N: choose the winner from an attempts JSON file")
+    pa.add_argument("--attempts-file", required=True, help="[{name, tests_pass, verified, diff_lines}]")
     rs = sub.add_parser("reap-stale", help="reap teams whose tmux session is gone")
     rs.add_argument("--root")
     rs.add_argument("--json", action="store_true", help=json_help)
@@ -3880,6 +3914,7 @@ def main(argv=None) -> int:
             "wait": cmd_wait,
             "reap": cmd_reap,
             "reap-stale": cmd_reap_stale,
+            "pick-attempt": cmd_pick_attempt,
             "status": cmd_status,
             "kill": cmd_kill,
         }[args.cmd](args)

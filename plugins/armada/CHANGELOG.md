@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.2 - 2026-12-16
+
+- Changed, ninjaone connector (roadmap R157, partial): 11 tool descriptions in `mcp_servers/ninjaone-mcp/src/domains/` (alerts, devices, directory, organizations, tickets) now say what the tool returns and when to call it, and a static scan test checks them. Bundle rebuilt from ninjaone-mcp 1.8.4. The other connectors' descriptions are not reviewed yet.
+- Fixed, knowbe4 connector (R159): `apiRequest` now carries the HTTP status on the thrown Error, so the shared error envelope classifies 401/403 as FORBIDDEN, 404 as NOT_FOUND and 429 as RATE_LIMITED instead of INTERNAL_ERROR. Client tests added; bundle rebuilt.
+- Added, `mcp/_env/migrate_credentials.py` (R135): copies saved pluginConfigs vendor credentials into `~/.config/atlas/atlas.env`. Dry run by default; `--apply` writes the file at mode 600, keeps existing entries and never prints a value.
+
 ## 2.7.1 - 2026-12-08
 
 - Fixed, MCP server typecheck: `scripts/rebuild_armada_bundles.mjs` built each local `mcp_node` lib in place with `tsup --no-dts`, and the libs' `tsup.config.ts` sets `clean: true`, so every bundle rebuild deleted the `dist/*.d.ts` the servers' `tsc` reads (TS7016 on `node-<svc>` imports, then TS7006 in `ninjaone-mcp/src/domains/devices.ts`). The rebuild now passes `--no-clean`; bundle bytes and `bundles.lock.json` are unchanged. New `scripts/mcp_typecheck.sh` typechecks every `mcp_servers/*-mcp` (`--build-libs` builds each lib's declarations first, for a fresh clone) and runs as the `mcp-tsc` step of the push and full gates. It lives in `scripts/`, not as a `package.json` script, because each bundle embeds its server's `package.json`.

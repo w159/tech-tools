@@ -186,6 +186,8 @@ tsc_imports() {
     echo "unresolved relative import(s)"
     return 1
   fi
+  # R022: the total error count may only shrink (host types are absent, so it is a ceiling, not zero).
+  printf '%s\n' "$out" | python3 scripts/tsc_baseline.py
 }
 
 # Every mcp_servers/*-mcp must typecheck clean (plain tsc, so a deleted lib .d.ts fails).

@@ -47,6 +47,19 @@ class RoutingTest(unittest.TestCase):
                 del os.environ["ATLAS_ROUTING_FILE"]
             self.assertEqual(atlas_resolve.load_routing(), {})
 
+    def test_record_then_learn_writes_routing_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.environ["ATLAS_ROUTING_FILE"] = str(Path(d, "routing.json"))
+            try:
+                for i in range(5):
+                    self.assertEqual(atlas_resolve.main(["record", "implementer", "opus", "ok"]), 0)
+                    atlas_resolve.main(["record", "implementer", "sonnet", "ok" if i < 2 else "fail"])
+                self.assertEqual(atlas_resolve.main(["learn"]), 0)
+                self.assertEqual(atlas_resolve.load_routing(), {"implementer": "opus"})
+                self.assertEqual(atlas_resolve.main(["record", "implementer", "opus", "maybe"]), 2)
+            finally:
+                del os.environ["ATLAS_ROUTING_FILE"]
+
 
 if __name__ == "__main__":
     unittest.main()

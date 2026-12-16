@@ -550,6 +550,24 @@ def _reason(
     )
 
 
+def _ablate(root: Path, session: str, letter: str, ok: bool) -> bool:
+    """R016: a failing condition `letter` rides the lesson-trials randomized on/off split. In the off arm
+    (or once retired for showing no effect) it passes instead of blocking. Passing conditions never enter
+    the trial; no `.atlas/`, no session, a worker, or any fault leaves the verdict untouched.
+    Opt-in (ATLAS_GATE_ABLATION=on): a gate must never open by accident, so enforcement is the default."""
+    if ok or not session or os.environ.get("ATLAS_GATE_ABLATION") != "on" or not (root / ".atlas").is_dir():
+        return ok
+    try:
+        import atlas_trials
+        import worker_inbox
+
+        if worker_inbox.is_worker_env():
+            return ok
+        return not atlas_trials.gate_on(root, session, "gate-" + letter)
+    except Exception:
+        return ok
+
+
 def _delegation_state(data: dict, root: Path) -> tuple[bool, list, str]:
     """(missing_delegation, delegation_paths, solo_note) for (m); read-only."""
     session = str(data.get("session_id") or "")
@@ -652,6 +670,7 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict[s
     )
     docs_check = code_changed and docs_exist
     ok_c, ok_d, ok_e, docs_advisory = _docs_letters(root, docs_check)
+    ok_e = _ablate(root, session, "e", ok_e)
     ok_h = _check_roadmap_reconciled(root, started) if docs_check else True
     # (f) Docs drift BLOCKS: THIS RUN's own writes shipped code and
     # docs/CHANGELOG.md was not among them. The primary signal is

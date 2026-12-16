@@ -82,7 +82,7 @@ function getTools(): Tool[] {
     {
       name: "ninjaone_alerts_reset",
       description:
-        "VISIBLE-TO-OTHERS: Reset (dismiss) an alert — acknowledges and marks as handled. The alert is removed from active alert views for all users.",
+        "VISIBLE-TO-OTHERS: Reset (dismiss) an alert — acknowledges and marks as handled. The alert is removed from active alert views for all users. Returns the reset confirmation for the alert.",
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -120,7 +120,7 @@ function getTools(): Tool[] {
     {
       name: "ninjaone_alerts_summary",
       description:
-        "Get alert count summary grouped by severity and/or organization",
+        "Get alert count summary grouped by severity and/or organization. Returns alert counts per severity and per organization. Use to triage which tenants need attention first.",
       inputSchema: {
         type: "object" as const,
         properties: {

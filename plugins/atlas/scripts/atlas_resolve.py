@@ -67,6 +67,31 @@ def learn_routing(outcomes, min_n=5):
     return {role: m for role, (_, m) in best.items()}
 
 
+def _routing_path():
+    return Path(os.environ.get("ATLAS_ROUTING_FILE") or ".atlas/routing.json")
+
+
+def record_outcome(role, model, ok):
+    """Append one seat outcome next to the routing file (routing.outcomes.jsonl)."""
+    p = _routing_path().with_suffix(".outcomes.jsonl")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as fh:
+        fh.write(json.dumps({"role": role, "model": model, "ok": ok}) + "\n")
+
+
+def learn_from_outcomes():
+    """Fold the recorded outcomes into the routing file, keeping hand-set roles the data does not cover."""
+    p = _routing_path()
+    try:
+        runs = [json.loads(x) for x in p.with_suffix(".outcomes.jsonl").read_text().splitlines() if x.strip()]
+    except (OSError, ValueError):
+        runs = []
+    merged = {**load_routing(), **learn_routing(runs)}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n")
+    return merged
+
+
 def normalize_paths(paths):
     """Sorted, de-duplicated, posix-normalized, no leading './'."""
     return sorted(
@@ -133,6 +158,14 @@ def _fail(msg):
 def main(argv):
     if argv[:1] in (["-h"], ["--help"]):
         print(USAGE)
+        return 0
+    if argv[:1] == ["record"]:
+        if len(argv) != 4 or argv[3] not in ("ok", "fail"):
+            return _fail("usage: atlas_resolve.py record <role> <model> ok|fail")
+        record_outcome(argv[1], argv[2], argv[3] == "ok")
+        return 0
+    if argv == ["learn"]:
+        print(json.dumps(learn_from_outcomes(), sort_keys=True))
         return 0
     if "--paths" in argv:
         i = argv.index("--paths")

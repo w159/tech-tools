@@ -278,13 +278,20 @@ def _record_skip(data: dict, fp: str, reason: str, formatter: str = "") -> None:
         try:
             category = "formatter_skipped:" + reason
             sid = data.get("session_id") or ""
-            atlas_db.record_friction(
-                conn,
-                sid,
-                category,
-                snippet=ext,
-                tool_name=data.get("tool_name") or None,
-            )
+            # One row per (session, category, ext): a crashing formatter repeats on every edit.
+            seen = conn.execute(
+                "SELECT 1 FROM friction_events WHERE session_id=? AND category=? "
+                "AND snippet=? LIMIT 1",
+                (sid, category, ext),
+            ).fetchone()
+            if not seen:
+                atlas_db.record_friction(
+                    conn,
+                    sid,
+                    category,
+                    snippet=ext,
+                    tool_name=data.get("tool_name") or None,
+                )
         finally:
             conn.close()
     except Exception:

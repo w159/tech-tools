@@ -474,25 +474,27 @@ class AtlasDoctorTest(_SandboxTest):
         checks = self.by_check(atlas_doctor.run_checks("atlas")[0])
         self.assertFalse(checks["install-path"]["ok"])
 
-    def test_fix_repoints_source_and_reregisters_marketplace_version(self):
+    def test_fix_repoints_source_and_leaves_claude_cache_alone(self):
+        # R136: the Claude plugin cache and installed_plugins.json are the
+        # installer's; a version mismatch is reported (reinstall), never copied.
+        inst_path = os.path.join(self.plugins, "installed_plugins.json")
+        with open(inst_path) as f:
+            before = f.read()
+        cache_before = sorted(os.listdir(os.path.join(self.plugins, "cache", "tech-tools", "atlas")))
         _, ctx = atlas_doctor.run_checks("atlas")
         actions = atlas_doctor.apply_fixes(ctx, "atlas")
         self.assertTrue(any("repointed" in a for a in actions))
-        self.assertTrue(any("re-registered" in a for a in actions))
+        self.assertFalse(any("re-registered" in a or "staged" in a for a in actions))
+        self.assertTrue(any("reinstall" in a for a in actions))
 
         with open(os.path.join(self.plugins, "known_marketplaces.json")) as f:
             markets = json.load(f)
         self.assertIn("w159/tech-tools", markets["tech-tools"]["source"]["url"])
 
-        checks = self.by_check(atlas_doctor.run_checks("atlas")[0])
-        self.assertTrue(checks["marketplace-source"]["ok"])
-        self.assertTrue(checks["version-sync"]["ok"])
-        self.assertTrue(checks["rollback"]["ok"])
-        with open(os.path.join(self.plugins, "installed_plugins.json")) as f:
-            installed = json.load(f)
-        entry = installed["plugins"]["atlas@tech-tools"][0]
-        self.assertEqual(entry["version"], "2.3.0")
-        self.assertTrue(entry["installPath"].endswith("2.3.0"))
+        with open(inst_path) as f:
+            self.assertEqual(f.read(), before)
+        cache_after = sorted(os.listdir(os.path.join(self.plugins, "cache", "tech-tools", "atlas")))
+        self.assertEqual(cache_after, cache_before)
 
     def _ctx(self):
         return {
@@ -569,9 +571,11 @@ class AtlasDoctorTest(_SandboxTest):
     def test_fix_quarantines_non_registered_cache_versions(self):
         cache = os.path.join(self.plugins, "cache", "tech-tools", "atlas")
         write_json(os.path.join(cache, "0.9.0", ".claude-plugin", "plugin.json"), {})
-        atlas_doctor.apply_fixes(self._ctx(), "atlas")
-        # registry now points at 2.3.0; 1.0.1 and 0.9.0 are stale, 2.3.0 stays
-        self.assertEqual(os.listdir(cache), ["2.3.0"])
+        ctx = self._ctx()
+        ctx["reg"]["installPath"] = os.path.join(cache, "1.0.1")
+        atlas_doctor.apply_fixes(ctx, "atlas")
+        # the registry is left alone (still 1.0.1); only 0.9.0 is stale
+        self.assertEqual(os.listdir(cache), ["1.0.1"])
 
     def test_missing_registration_reports_and_does_not_crash(self):
         write_json(

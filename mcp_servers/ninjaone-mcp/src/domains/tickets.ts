@@ -186,7 +186,7 @@ function getTools(): Tool[] {
     },
     {
       name: "ninjaone_tickets_add_comment",
-      description: "VISIBLE-TO-OTHERS: Add a comment to a NinjaOne ticket. Public comments are visible to the customer in the portal.",
+      description: "VISIBLE-TO-OTHERS: Add a comment to a NinjaOne ticket. Public comments are visible to the customer in the portal. Returns the created comment. Call it when a technician needs to record or share an update on a ticket.",
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -208,7 +208,7 @@ function getTools(): Tool[] {
     },
     {
       name: "ninjaone_tickets_comments",
-      description: "Get ticket comments and activity",
+      description: "Get ticket comments and activity. Returns each comment with author, visibility and timestamp. Call it before replying so you do not repeat what is already on the ticket.",
       inputSchema: {
         type: "object" as const,
         properties: {

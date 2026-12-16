@@ -121,7 +121,7 @@ function getTools(): Tool[] {
     },
     {
       name: "ninjaone_devices_get",
-      description: "Get full details of a NinjaOne device by device_id (required): OS, hostname, IP addresses, last-contact time, and policy assignment.",
+      description: "Get full details of a NinjaOne device by device_id (required): OS, hostname, IP addresses, last-contact time, and policy assignment. Returns one device record. Use after a search or list call has given you the device_id.",
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -161,7 +161,7 @@ function getTools(): Tool[] {
     },
     {
       name: "ninjaone_devices_services",
-      description: "List Windows services on a NinjaOne device by device_id (required); optionally filter by state (RUNNING/STOPPED/PAUSED). Use to audit running services or diagnose service issues.",
+      description: "List Windows services on a NinjaOne device by device_id (required); optionally filter by state (RUNNING/STOPPED/PAUSED). Use to audit running services or diagnose service issues. Returns each service with its name and state.",
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -181,7 +181,7 @@ function getTools(): Tool[] {
     },
     {
       name: "ninjaone_devices_alerts",
-      description: "Get active alerts for a NinjaOne device by device_id (required); optionally filter by severity (CRITICAL/MAJOR/MINOR/NONE). Use to check current device health.",
+      description: "Get active alerts for a NinjaOne device by device_id (required); optionally filter by severity (CRITICAL/MAJOR/MINOR/NONE). Use to check current device health. Returns the alert list with severity and message.",
       inputSchema: {
         type: "object" as const,
         properties: {

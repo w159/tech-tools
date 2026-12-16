@@ -1352,6 +1352,19 @@ class ContextBudget(unittest.TestCase):
                 total += len((skill.parent / ref).read_text(encoding="utf-8"))
         self.assertLess(total, 20000, "unconditional skill load is %d chars" % total)
 
+    def test_skills_share_one_contract_fallback_line(self):
+        # R097: one canonical fallback sentence, not per-skill variants.
+        canonical = (
+            "If the contract did not load above, read "
+            "`${CLAUDE_PLUGIN_ROOT}/references/operating-contract.md` "
+            "and apply it before proceeding."
+        )
+        for skill in sorted((PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
+            flat = " ".join(skill.read_text(encoding="utf-8").split())
+            if "If the contract did not load above" not in flat:
+                continue
+            self.assertIn(canonical, flat, skill.parent.name)
+
     def test_one_tools_rule_everywhere(self):
         for rel in (
             "output-styles/atlas-orchestrator.md",

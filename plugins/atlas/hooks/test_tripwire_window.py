@@ -119,3 +119,10 @@ class ColdImportTest(unittest.TestCase):
         code = "import sys; sys.path.insert(0, %r); import dispatch_tripwire; print('tempfile' in sys.modules)" % HOOKS
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=HOOKS)
         self.assertEqual(out.stdout.strip(), "False", out.stderr)
+
+    def test_entry_stays_thin_so_the_body_is_bytecode_cached(self):
+        # R083: a script run as __main__ is recompiled every call (~8 ms); the body must live in the
+        # imported core module, whose .pyc is cached. The entry may not grow its own functions.
+        src = open(os.path.join(HOOKS, "dispatch_tripwire.py")).read()
+        self.assertNotIn("\ndef ", src)
+        self.assertIn("import dispatch_tripwire_core", src)
