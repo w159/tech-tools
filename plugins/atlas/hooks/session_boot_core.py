@@ -1188,6 +1188,16 @@ def _lesson_kind(entry):
     return "other"
 
 
+_ENTRY_PROJECT = re.compile(r"^(?:\[review\]\s*)?(?:User correction|Assumption to avoid)\s*\(([^)]+)\):")
+
+
+def _foreign_entry(entry, project):
+    """True when a MEMORY.md entry is labeled with another project's name. Unlabeled
+    entries and ones labeled with this project stay (the global file mixes projects)."""
+    m = _ENTRY_PROJECT.match(entry.strip())
+    return bool(m) and m.group(1).strip().lower() != project.lower()
+
+
 MEMORY_SLOT_CHARS = 380  # the 17.x memory block cap, also the floor for ATLAS_TRIALS_SLOT_CHARS
 MEMORY_SLOT_WHOLE_SLACK = 70  # a block up to cap + this is shown whole, uncut (450 at the 17.x cap)
 TRIALS_SLOT_CHARS_DEFAULT = 900  # lessons slot with trials on: room for most assigned-on lessons
@@ -1232,7 +1242,8 @@ def _trial_filter(parts, root, session_id):
             head, nl, body = part.partition("\n")
             if not nl:
                 return parts, "", None  # not a rendered snapshot block: leave everything as is
-            entries = body.split(delim)
+            project = os.path.basename(os.path.normpath(root))
+            entries = [e for e in body.split(delim) if not _foreign_entry(e, project)]
             split.append((head, entries))
             lessons += [{"text": e, "kind": _lesson_kind(e), "source": "MEMORY.md"} for e in entries]
         kept_lessons = atlas_trials.select(root, session_id, lessons)

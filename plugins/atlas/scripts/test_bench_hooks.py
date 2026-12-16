@@ -7,6 +7,7 @@ import _test_isolation  # noqa: F401  (must be first)
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -76,6 +77,20 @@ class HelperTests(unittest.TestCase):
             self.assertIn(needed, labels)
         self.assertIn("dispatch implementer #2", labels)
         self.assertIn("dispatch explorer #2", labels)
+
+    def test_byte_payloads_measure_the_connector_credential_advisory(self):
+        import subprocess
+        import tempfile
+
+        rows = {lab: (ev, tool, pl) for lab, ev, tool, pl in bh.byte_payloads("/w", "ct")}
+        ev, tool, pl = rows["connector auth failure"]
+        self.assertEqual((ev, tool), ("PostToolUse", pl["tool_name"]))
+        self.assertTrue(pl["tool_name"].startswith("mcp__"))
+        hook = os.path.join(os.path.dirname(os.path.abspath(bh.__file__)), "..", "hooks", "connector_credential_watch.py")
+        with tempfile.TemporaryDirectory() as home:
+            r = subprocess.run([sys.executable, hook], input=json.dumps(pl), text=True,
+                               capture_output=True, env=dict(os.environ, ATLAS_HOME=home))
+        self.assertGreater(bh.model_bytes(r.stdout), 100)
 
     def test_byte_payload_sessions_are_unique_per_tag(self):
         sids = lambda tag: {pl["session_id"] for _, _, _, pl in bh.byte_payloads("/w", tag) if "Agent" == pl.get("tool_name")}

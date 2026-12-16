@@ -153,19 +153,24 @@ export async function apiRequest<T>(
       message,
     });
 
+    // Carry the HTTP status on the Error so _shared/error-envelope classifies it (a bare
+    // "Forbidden: ..." message fell through to INTERNAL_ERROR).
+    const fail = (text: string): never => {
+      throw Object.assign(new Error(text), { status: response.status });
+    };
     if (response.status === 401) {
-      throw new Error(`Authentication failed: ${message}. Check your KNOWBE4_API_KEY.`);
+      fail(`Authentication failed: ${message}. Check your KNOWBE4_API_KEY.`);
     }
     if (response.status === 403) {
-      throw new Error(`Forbidden: ${message}. Insufficient permissions or subscription level.`);
+      fail(`Forbidden: ${message}. Insufficient permissions or subscription level.`);
     }
     if (response.status === 404) {
-      throw new Error(`Not found: ${message}`);
+      fail(`Not found: ${message}`);
     }
     if (response.status === 429) {
-      throw new Error(`Rate limit exceeded: ${message}. KnowBe4 allows 4 req/sec and 2000+seats req/day.`);
+      fail(`Rate limit exceeded: ${message}. KnowBe4 allows 4 req/sec and 2000+seats req/day.`);
     }
-    throw new Error(`KnowBe4 API error (${response.status}): ${message}`);
+    fail(`KnowBe4 API error (${response.status}): ${message}`);
   }
 
   return responseBody as T;

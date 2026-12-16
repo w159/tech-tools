@@ -144,12 +144,14 @@ def _sweep_todos(payload):
 
 
 def trial_outcome(root, session_id, dispatches=None):
-    """(counted, clean) for lesson trials, from signals atlas already records for the run.
+    """(counted, clean, outcomes) for lesson trials, from signals atlas already records for the run.
 
     counted: the run did real work: a code file changed in some prompt (quality.json row `code`)
     or at least one dispatch row. clean: counted and no prompt had a completion-gate block
     (`blocks`, `ratchet`), no prompt ended on a failing test run (`final_red`), and the session
-    has no user_correction or assumption_admission signal."""
+    has no user_correction or assumption_admission signal. outcomes: each lesson kind judged on its
+    own failure signal (assumption: no assumption_admission; correction: no user_correction), so a
+    lesson is not charged for another kind's miss; kinds not listed use clean."""
     import atlas_db
     import atlas_quality
 
@@ -163,14 +165,22 @@ def trial_outcome(root, session_id, dispatches=None):
     dirty = any(r.get("blocks") or r.get("ratchet") or r.get("final_red") for r in rows)
     conn = atlas_db.connect()
     try:
-        dirty = dirty or conn.execute(
-            "SELECT 1 FROM signals WHERE session_id=? AND signal_type IN "
-            "('user_correction','assumption_admission') LIMIT 1",
-            (session_id,),
-        ).fetchone() is not None
+        seen = {
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT signal_type FROM signals WHERE session_id=? AND signal_type IN "
+                "('user_correction','assumption_admission')",
+                (session_id,),
+            )
+        }
     finally:
         conn.close()
-    return counted, counted and not dirty
+    dirty = dirty or bool(seen)
+    outcomes = {
+        "assumption": "assumption_admission" not in seen,
+        "correction": "user_correction" not in seen,
+    }
+    return counted, counted and not dirty, outcomes
 
 
 def _credit_trials(payload):
@@ -188,8 +198,8 @@ def _credit_trials(payload):
 
         cwd = payload.get("cwd")
         root = atlas_todo.find_root(cwd if isinstance(cwd, str) and cwd else None)
-        counted, clean = trial_outcome(root, payload["session_id"])
-        atlas_trials.credit(root, payload["session_id"], clean, counted=counted)
+        counted, clean, outcomes = trial_outcome(root, payload["session_id"])
+        atlas_trials.credit(root, payload["session_id"], clean, counted=counted, outcomes=outcomes)
     except Exception as exc:
         atlas_faults.record("ingest_session._credit_trials", exc)
 

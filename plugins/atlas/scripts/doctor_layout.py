@@ -179,6 +179,9 @@ def check_atlas_layout(root, home=None):
             dirnames.remove(".atlas")
             if cur != root and not _git_owned(os.path.join(cur, ".atlas")):
                 _, base = _canonical_archive_base(cur)
+                if _inside(base, os.path.join(cur, ".atlas")):
+                    # the stray is its own project root: its archive would sit inside it
+                    base = os.path.join(atlas_home(), "archive")
                 add("stray", os.path.join(cur, ".atlas"), root, base)
         dirnames[:] = [d for d in dirnames if not _pruned(d)]
 

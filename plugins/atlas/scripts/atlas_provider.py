@@ -81,7 +81,7 @@ PROVIDER_ENV_KEYS = (
 )
 # Cloud routing and credentials removed from an Ollama worker so the CLI cannot run on a cloud or the account.
 # Sources (code.claude.com/docs): amazon-bedrock, google-vertex-ai, azure-ai-foundry, llm-gateway-connect, env-vars,
-# authentication. Variables the docs do not name (for example Claude Platform on AWS) are not listed: not guessed.
+# authentication. Only variables the docs name are listed: not guessed.
 CLOUD_ENV_KEYS = (
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
@@ -94,6 +94,15 @@ CLOUD_ENV_KEYS = (
     "ANTHROPIC_FOUNDRY_API_KEY",
     "CLAUDE_CODE_SKIP_BEDROCK_AUTH",
     "AWS_BEARER_TOKEN_BEDROCK",
+    # Claude Platform on AWS and Bedrock Mantle (code.claude.com/docs/en/env-vars)
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "ANTHROPIC_AWS_API_KEY",
+    "ANTHROPIC_AWS_BASE_URL",
+    "ANTHROPIC_AWS_WORKSPACE_ID",
+    "CLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH",
+    "CLAUDE_CODE_USE_MANTLE",
+    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL",
+    "CLAUDE_CODE_SKIP_MANTLE_AUTH",
 )
 CREDENTIAL_ENV_KEYS = (
     "CLAUDE_CODE_OAUTH_TOKEN",

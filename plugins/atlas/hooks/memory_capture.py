@@ -225,6 +225,12 @@ def _extract_facts(conn, session_id, cwd):
     is project-scoped and lands in project_facts; memory_facts stays for a fact
     that is explicitly cross-project (no automatic source yet)."""
     import atlas_memory  # lazy: ~16 ms, only reached once a capture is attempted
+    import atlas_trials  # lazy: stdlib only; owns the fragment rule
+
+    # A worker seat captures nothing: its scope reaches the lead's whole project, and a
+    # lesson written there would carry no real user prompt behind it.
+    if (os.environ.get("ATLAS_WORKER_NAME") or "").strip():
+        return [], []
 
     memory_facts = []  # general agent notes
     project_facts = []  # project-specific
@@ -250,7 +256,7 @@ def _extract_facts(conn, session_id, cwd):
             params,
         ).fetchall():
             snippet = row[0]
-            if snippet and snippet.strip():
+            if snippet and snippet.strip() and not atlas_trials.is_fragment(snippet):
                 # Keep it concise — truncate to 200 chars
                 clean = atlas_memory.redact_secrets(snippet.strip())
                 # Corrections are re-injected at SessionStart; an imperative or
@@ -274,7 +280,7 @@ def _extract_facts(conn, session_id, cwd):
             params,
         ).fetchall():
             snippet = row[0]
-            if snippet and snippet.strip():
+            if snippet and snippet.strip() and not atlas_trials.is_fragment(snippet):
                 clean = atlas_memory.redact_secrets(snippet.strip())
                 fact = _Fact(
                     f"Assumption to avoid ({project_name}): {_clip(clean)}"

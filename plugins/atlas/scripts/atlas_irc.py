@@ -1704,6 +1704,11 @@ def cmd_need(a) -> int:
         time.sleep(0.3)
 
 
+def _color_on() -> bool:
+    """ANSI color only on a TTY and when NO_COLOR (no-color.org) is unset or empty."""
+    return not os.environ.get("NO_COLOR") and sys.stdout.isatty()
+
+
 def cmd_tail(a) -> int:
     """Human view of the channel, like an IRC client window: one coloured line per message."""
     d = _dir(a.dir)
@@ -1718,10 +1723,12 @@ def cmd_tail(a) -> int:
             arrow = "" if to.startswith("#") or to == "*" else f" -> {to}"
             stamp = time.strftime("%H:%M:%S", time.localtime(r.get("ts", 0)))
             text = r.get("text", "").replace("\n", " | ")
-            print(
-                f"\x1b[90m{stamp}\x1b[0m \x1b[{col}m<{who}>\x1b[0m{arrow} {text}",
-                flush=True,
+            line = (
+                f"\x1b[90m{stamp}\x1b[0m \x1b[{col}m<{who}>\x1b[0m{arrow} {text}"
+                if _color_on()
+                else f"{stamp} <{who}>{arrow} {text}"
             )
+            print(line, flush=True)
         if a.once:
             return 0
         time.sleep(0.5)

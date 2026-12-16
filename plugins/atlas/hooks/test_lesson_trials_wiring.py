@@ -31,7 +31,9 @@ PART = "=== PROJECT CONTEXT [1 chars] ===\n" + DELIM.join([CORRECTION, TRIAL_A, 
 
 
 def _project():
-    root = Path(tempfile.mkdtemp()).resolve()
+    # named like the "(proj)" label the sample entries carry: boot hides other projects' entries
+    root = (Path(tempfile.mkdtemp()).resolve() / "proj")
+    root.mkdir()
     (root / ".git").mkdir()
     (root / ".atlas" / "memory").mkdir(parents=True)
     (root / ".atlas" / ".run").mkdir()
@@ -56,6 +58,36 @@ def _sid_where(root, text, want_on):
         if shown == want_on:
             return sid
     raise AssertionError("no session id found")
+
+
+FOREIGN_A = "Assumption to avoid (gwh-firstrespondersapp): I did not run scripts/ci/check-alembic-drift.sh [noted 2026-12-15]"
+FOREIGN_B = "User correction (Firm360-Reports): use the report id. [noted 2026-12-15]"
+UNLABELED = "Always run the gate before stopping. [noted 2026-12-15]"
+
+
+class ProjectScopeTest(unittest.TestCase):
+    def setUp(self):
+        self.root = _project()
+        self.part = "=== GLOBAL [1 chars] ===\n" + DELIM.join([FOREIGN_A, FOREIGN_B, TRIAL_A, UNLABELED])
+        p = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on"})
+        p.start()
+        _iso_os.environ.pop("ATLAS_WORKER_NAME", None)
+        self.addCleanup(p.stop)
+
+    def test_other_project_entries_are_neither_shown_nor_trialed(self):
+        for i in range(20):
+            _, _, cands = sb._trial_filter([self.part], str(self.root), f"s{i}")
+            self.assertTrue(all(FOREIGN_A not in t and FOREIGN_B not in t for t, _ in cands or []))
+        led = atlas_trials.load(str(self.root))["lessons"]
+        self.assertNotIn(atlas_trials.lesson_id(FOREIGN_A), led)
+        self.assertNotIn(atlas_trials.lesson_id(FOREIGN_B), led)
+        self.assertIn(atlas_trials.lesson_id(TRIAL_A), led)
+        self.assertIn(atlas_trials.lesson_id(UNLABELED), led)
+
+    def test_trials_off_boot_text_is_untouched(self):
+        with mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "off"}):
+            parts, line, cands = sb._trial_filter([self.part], str(self.root), "s1")
+        self.assertEqual((parts, line, cands), ([self.part], "", None))
 
 
 class BootTrialsTest(unittest.TestCase):
@@ -299,10 +331,15 @@ class SessionEndCreditTest(unittest.TestCase):
         return json.loads(atlas_trials._session_file(self.root, self.sid).read_text())
 
     def test_dirty_session_counts_a_run_but_no_clean(self):
+        # a gate block is the clean flag only: kinds judged on their own signal (assumption)
+        # see no signal here, so only the "other" kind is charged for it
         self._row(blocks=1)
-        for on_r, off_r, on_c, off_c in self._runs(self._end()).values():
-            self.assertEqual((on_c, off_c), (0, 0))
+        for text, (on_r, off_r, on_c, off_c) in self._runs(self._end()).items():
             self.assertEqual(on_r + off_r, 1)
+            if atlas_trials.load(self.root)["lessons"][atlas_trials.lesson_id(text)]["kind"] == "other":
+                self.assertEqual((on_c, off_c), (0, 0))
+            else:
+                self.assertEqual((on_c, off_c), (on_r, off_r))
 
     def test_user_correction_signal_makes_it_dirty(self):
         self._row()
@@ -311,11 +348,23 @@ class SessionEndCreditTest(unittest.TestCase):
                      "VALUES(?,?,?,?,?)", (self.sid, "m1", "2026-12-15T00:00:00Z", "user_correction", "no"))
         conn.commit()
         conn.close()
-        counted, clean = ingest_session.trial_outcome(str(self.root), self.sid, dispatches=0)
+        counted, clean, outcomes = ingest_session.trial_outcome(str(self.root), self.sid, dispatches=0)
         self.assertEqual((counted, clean), (True, False))
+        # the correction signal fails correction lessons only; assumption lessons stay good
+        self.assertEqual(outcomes, {"assumption": True, "correction": False})
+
+    def test_assumption_signal_fails_assumption_lessons_only(self):
+        self._row()
+        conn = atlas_db.connect()
+        conn.execute("INSERT INTO signals(session_id,message_uuid,ts,signal_type,snippet) "
+                     "VALUES(?,?,?,?,?)", (self.sid, "m1", "2026-12-15T00:00:00Z", "assumption_admission", "I assumed"))
+        conn.commit()
+        conn.close()
+        _, clean, outcomes = ingest_session.trial_outcome(str(self.root), self.sid, dispatches=0)
+        self.assertEqual((clean, outcomes), (False, {"assumption": False, "correction": True}))
 
     def test_dispatch_alone_counts(self):
-        self.assertEqual(ingest_session.trial_outcome(str(self.root), self.sid, dispatches=2), (True, True))
+        self.assertEqual(ingest_session.trial_outcome(str(self.root), self.sid, dispatches=2)[:2], (True, True))
 
     def test_uncounted_session_moves_nothing(self):
         before = self._runs(self._end(dispatches=0))

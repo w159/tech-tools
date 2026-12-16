@@ -419,6 +419,18 @@ class TestscopeTest(unittest.TestCase):
         self.assertIn("pytest", names)
         self.assertNotIn("unittest", names)
 
+    def test_unittest_reported_when_pytest_config_is_nested(self):
+        # A pytest.ini inside a fixture dir must not hide the repo's unittest suites.
+        root = tempfile.mkdtemp(prefix="tsc_ut_")
+        self.addCleanup(shutil.rmtree, root, True)
+        write(root, "evals/fx/pytest.ini", "[pytest]\n")
+        write(root, "evals/fx/test_f.py", "import unittest\n")
+        write(root, "hooks/test_h.py", "import unittest\n")
+        det = testscope.detect(root)
+        self.assertEqual(tool(det, "unittest")["evidence"], "hooks/test_h.py")
+        cmds = [r["command"] for r in testscope.command_rows(root) if r["tool"] == "unittest"]
+        self.assertEqual(cmds, ["python3 -m unittest discover -s hooks -p 'test_*.py'"])
+
 def mk(tmp_path, files):
     for rel, content in files.items():
         p = tmp_path / rel

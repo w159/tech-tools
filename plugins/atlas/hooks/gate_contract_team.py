@@ -652,7 +652,10 @@ def _inprocess_working_dispatches(session_id: str) -> int | None:
         if rid is None:
             return None
         rows = conn.execute(
-            "SELECT agent_type FROM dispatches WHERE run_id=?", (rid,)
+            "SELECT agent_type FROM dispatches WHERE run_id=?"
+            # tmux seat rows carry the team id (`t<hex>`) in wave_id; Agent/Task rows are NULL or `w<n>`
+            " AND (wave_id IS NULL OR wave_id LIKE 'w%')",
+            (rid,),
         ).fetchall()
         return sum(
             1

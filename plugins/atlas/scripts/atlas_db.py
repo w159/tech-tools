@@ -2164,15 +2164,19 @@ def top_error_snippets(conn, kind, target, limit=3, since=None, until=None):
     )
 
 
-def context_tool_health(conn):
+def context_tool_health(conn, agent=None):
     """Cache efficiency + the context/memory/code-nav stack's call and error
     rates. Low cache-read share or a high error rate on context-mode,
     claude-mem, ponytail, or lean-ctx means the context-protection
-    layer is not actually helping."""
+    layer is not actually helping. `agent` ('claude', 'codex', ...) scopes both
+    the token totals and the tool rows to that harness; None blends them."""
+    sess_f = " WHERE agent=?" if agent else ""
+    args = (agent,) if agent else ()
     tok = conn.execute(
         "SELECT COALESCE(SUM(cache_read_tokens),0), COALESCE(SUM(input_tokens),0),"
         " COALESCE(SUM(cache_creation_tokens),0), COALESCE(SUM(output_tokens),0) "
-        "FROM session_logs"
+        "FROM session_logs" + sess_f,
+        args,
     ).fetchone()
     cache_read, inp, cache_create, out = tok
     denom = (cache_read or 0) + (inp or 0)
@@ -2182,7 +2186,13 @@ def context_tool_health(conn):
             " COUNT(DISTINCT session_id) AS sessions FROM tool_calls "
             "WHERE kind='mcp' AND server IN "
             "('context-mode','claude-mem','ponytail','lean-ctx') "
-            "GROUP BY server"
+            + (
+                "AND session_id IN (SELECT session_id FROM session_logs WHERE agent=?) "
+                if agent
+                else ""
+            )
+            + "GROUP BY server",
+            args,
         )
     )
     return {

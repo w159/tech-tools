@@ -150,6 +150,11 @@ def byte_payloads(cwd, tag="t"):
         ("implementer returns", "PostToolUse", "Agent", dict(impl, hook_event_name="PostToolUse", tool_response={"success": True})),
         ("dispatch implementer #2", "PreToolUse", "Agent",
          agent("implementer", "bench-implementer-2", "implement/medium", sid_i)),
+        # connector_credential_watch: fires once per server per session on a 401 from an mcp__ connector
+        ("connector auth failure", "PostToolUse", "mcp__plugin_armada_connectwise__cw_search_tickets",
+         dict(base, session_id=f"bench-{tag}-connector", hook_event_name="PostToolUse",
+              tool_name="mcp__plugin_armada_connectwise__cw_search_tickets", tool_input={},
+              tool_response={"isError": True, "content": [{"type": "text", "text": "HTTP 401 Unauthorized"}]})),
         ("Stop headerless #1", "Stop", None, stop),
         ("Stop headerless #2", "Stop", None, stop),
     ]
