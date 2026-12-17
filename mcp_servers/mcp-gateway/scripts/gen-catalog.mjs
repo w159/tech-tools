@@ -33,6 +33,8 @@ export function buildCatalog(manifest, overrides) {
   const servers = manifest.mcpServers ?? manifest;
   const connectors = [];
   for (const [id, server] of Object.entries(servers).sort(([a], [b]) => a.localeCompare(b))) {
+    // armada's local Code Mode server runs the connectors; it is not one.
+    if (id === "codemode") continue;
     const o = overrides[id] ?? {};
     // CFG_* are Claude Code user_config bridges; the vendor server reads the
     // name without the CFG_ prefix. The gateway injects the real names.

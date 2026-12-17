@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.0 - 2026-12-22
+
+- Added, Code Mode (local): new `codemode` MCP entry (`mcp/codemode/server.mjs`, built from `mcp_servers/mcp-gateway/src/local.ts`). With `ARMADA_CODEMODE=only` in `~/.config/atlas/atlas.env` the agent sees five tools (`search`, `execute`, `apply_writes`, `save_script`, `approve_script`) in place of every connector's tool list: `search` returns a typed TypeScript SDK for the configured connectors and `execute` runs a script against it in a QuickJS WebAssembly sandbox with no file system, network or timers. Write and destructive calls come back as a plan that runs only through `apply_writes`; names, emails and phone numbers come back as placeholders (`ARMADA_CODEMODE_PII=off` turns that off). `add` lists both sets; `off` (default) lists nothing and starts no connector. Only connectors with credentials set are started; `ARMADA_CODEMODE_CONNECTORS` narrows the list. Measured on the 12 connectors: 5 tools and 3,696 bytes of tool definitions in place of 398 tools and 478,307 bytes (`docs/audits/2026-12-16_armada-codemode.md`).
+- Added, Code Mode in the enterprise gateway (`mcp_servers/mcp-gateway` 0.4.0, `CODEMODE=only|add|off`): the same tools behind the org gateway, each SDK call checked by the role policy and written to the audit log. Approved scripts ship from `skills/<skill>/codemode/`.
+
 ## 2.7.2 - 2026-12-16
 
 - Changed, ninjaone connector (roadmap R157, partial): 11 tool descriptions in `mcp_servers/ninjaone-mcp/src/domains/` (alerts, devices, directory, organizations, tickets) now say what the tool returns and when to call it, and a static scan test checks them. Bundle rebuilt from ninjaone-mcp 1.8.4. The other connectors' descriptions are not reviewed yet.
