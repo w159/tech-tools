@@ -30,7 +30,7 @@ def real_counts():
         "armada_dept_skills": len(list(ARMADA.glob("skills/armada/departments/*/skills/*/SKILL.md"))),
         "armada_dept_agents": len(list(ARMADA.glob("agents/*.md"))),
         "armada_setup_skills": len(list(ARMADA.glob("skills/*/SKILL.md"))) - 1,
-        "mcp_connectors": len(json.loads((ARMADA / ".mcp.json").read_text("utf-8"))["mcpServers"]),
+        "mcp_connectors": len(set(json.loads((ARMADA / ".mcp.json").read_text("utf-8"))["mcpServers"]) - {"codemode"}),
         "programmer_rules": len(RULES),
         "programmer_skills": len(list(PROGRAMMER.glob("skills/*/SKILL.md"))),
         "programmer_agents": len(list(PROGRAMMER.glob("agents/*.md"))),

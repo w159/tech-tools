@@ -133,11 +133,7 @@ time.
 
 ## Still to do
 
-- Local mode for plugin users without Azure: the helpers exist
-  (`src/local-mode.ts`, used by the harness above to start all 12 shipped
-  connectors from the plugin's `.mcp.json`); the stdio server, its bundle
-  under `plugins/armada/mcp/codemode/` and the plugin entry are not built.
-- Armada release: version bump, plugin README and changelog, once local mode
-  ships.
+- Done 2026-12-17: local mode ships in armada 2.8.0 (`plugins/armada/mcp/codemode/server.mjs`, `codemode` entry in
+  `.mcp.json`, off by default); smoke results in `.atlas/evidence/codemode-local-smoke.txt`.
 - A run against real vendor APIs with a model in the loop, for end-to-end
   tokens and wall time.
