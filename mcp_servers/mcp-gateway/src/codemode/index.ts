@@ -80,6 +80,7 @@ const MAX_STEPS = 50;
 // granted write there (an approver) may approve.
 const APPROVE_TOOL: Tool = {
   name: APPROVE_SCRIPT,
+  title: "Approve a saved script",
   description:
     "Approve a saved draft script so it can be run by name with execute({ script }). Give the sha256 save_script returned, so you approve exactly what was reviewed.",
   inputSchema: {
@@ -90,7 +91,7 @@ const APPROVE_TOOL: Tool = {
     },
     required: ["name", "sha256"],
   },
-  annotations: { readOnlyHint: false, destructiveHint: false },
+  annotations: { title: "Approve a saved script", readOnlyHint: false, destructiveHint: false },
 };
 
 function text(t: string, isError = false): ToolResult {
@@ -164,6 +165,7 @@ export class CodeMode {
     const tools: Tool[] = [
       {
         name: SEARCH,
+        title: "Search connector functions",
         description:
           "Find connector functions for execute. With no query: an overview of every connector you can use. With a query (\"stale devices\", \"phish prone users\"): matching functions as TypeScript signatures. detail=names for one line each, full for every parameter documented. Also finds approved scripts.",
         inputSchema: {
@@ -175,10 +177,11 @@ export class CodeMode {
             limit: { type: "integer", minimum: 1, maximum: 50 },
           },
         },
-        annotations: { readOnlyHint: true, destructiveHint: false },
+        annotations: { title: "Search connector functions", readOnlyHint: true, destructiveHint: false },
       },
       {
         name: EXECUTE,
+        title: "Run a connector script",
         description: [
           "Run JavaScript or TypeScript that calls connector functions, and get back only what it returns.",
           `Namespaces you can use: ${nsList || "none"}.`,
@@ -200,17 +203,19 @@ export class CodeMode {
             params: { type: "object", description: "Params for the script, available as the global `params`" },
           },
         },
-        annotations: { readOnlyHint: true, destructiveHint: false },
+        annotations: { title: "Run a connector script", readOnlyHint: true, destructiveHint: false },
       },
       {
         name: APPLY_WRITES,
+        title: "Apply planned writes",
         description:
           "Run the write steps an execute call planned. Each step is checked against your role again and audited. Show the user the plan and get their agreement before calling this. A plan runs once and expires after 15 minutes.",
         inputSchema: { type: "object", properties: { plan_id: { type: "string" } }, required: ["plan_id"] },
-        annotations: { readOnlyHint: false, destructiveHint: true },
+        annotations: { title: "Apply planned writes", readOnlyHint: false, destructiveHint: true },
       },
       {
         name: SAVE_SCRIPT,
+        title: "Save a script draft",
         description:
           "Save execute code that worked as a draft script, so it can be run again by name with new params once an approver approves it. Read params from the global `params`.",
         inputSchema: {
@@ -223,7 +228,7 @@ export class CodeMode {
           },
           required: ["name", "description", "code"],
         },
-        annotations: { readOnlyHint: false, destructiveHint: false },
+        annotations: { title: "Save a script draft", readOnlyHint: false, destructiveHint: false },
       },
     ];
     if (this.canApprove(identity)) tools.push(APPROVE_TOOL);

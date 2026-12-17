@@ -116,6 +116,17 @@ describe("Code Mode tool list", () => {
     expect(names(await s.gateway.listTools(who(["ops"]), "req-00000001"))).toEqual(["search", "execute", "apply_writes", "save_script"]);
   });
 
+  it("gives every Code Mode tool a title and both permission hints", async () => {
+    const s = await setup("only");
+    const tools = await s.gateway.listTools(who(["ops"]), "req-00000001");
+    for (const t of tools) {
+      expect(t.title, t.name).toBeTruthy();
+      expect(t.annotations?.title, t.name).toBe(t.title);
+      expect(typeof t.annotations?.readOnlyHint, t.name).toBe("boolean");
+      expect(typeof t.annotations?.destructiveHint, t.name).toBe("boolean");
+    }
+  });
+
   it("add: lists the connector tools and the Code Mode tools", async () => {
     const s = await setup("add");
     expect(names(await s.gateway.listTools(who(["ops"]), "req-00000001"))).toEqual([

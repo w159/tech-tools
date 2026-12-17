@@ -10,11 +10,14 @@ import {
   type McpEntry,
   localConnectors,
   localIdentity,
+  localInstructions,
   localPolicy,
   localSettings,
   pluginRootFrom,
   readPluginServers,
   shippedScriptDirs,
+  STATUS_TOOL,
+  statusText,
 } from "./local-mode.js";
 import { tool } from "./test-fixtures/helpers.js";
 
@@ -178,5 +181,41 @@ describe("plugin layout", () => {
     // and every connector it would spawn is one the plugin declares
     const declared = JSON.parse(readFileSync(resolve(here, "../../../plugins/armada/.mcp.json"), "utf8")).mcpServers;
     expect(Object.keys(declared)).toContain(LOCAL_SERVER_ID);
+  });
+});
+
+describe("codemode_status and server instructions", () => {
+  const connectors = [
+    { spec: { id: "knowbe4" }, configured: true },
+    { spec: { id: "vanta" }, configured: false },
+  ] as unknown as Parameters<typeof statusText>[1];
+
+  it("is read-only and titled, so a client can call it without approval", () => {
+    expect(STATUS_TOOL.title).toBeTruthy();
+    expect(STATUS_TOOL.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+  });
+
+  it("off: says how to turn Code Mode on and which connectors have credentials", () => {
+    const text = statusText(localSettings({}), connectors);
+    expect(text).toContain("Code Mode: off");
+    expect(text).toContain("ARMADA_CODEMODE=only");
+    expect(text).toContain("Connectors with credentials: knowbe4");
+    expect(text).toContain("Connectors without credentials: vanta");
+  });
+
+  it("on: no turn-on hint, and the connector limit is shown", () => {
+    const text = statusText(localSettings({ ARMADA_CODEMODE: "only", ARMADA_CODEMODE_CONNECTORS: "knowbe4" }), connectors);
+    expect(text).toContain("Code Mode: only");
+    expect(text).not.toContain("Turn it on");
+    expect(text).toContain("Limited by ARMADA_CODEMODE_CONNECTORS to: knowbe4");
+  });
+
+  it("instructions name the search, execute, apply_writes order in every mode", () => {
+    for (const mode of ["off", "add", "only"]) {
+      const text = localInstructions(localSettings({ ARMADA_CODEMODE: mode }));
+      expect(text).toMatch(/search.*execute.*apply_writes/s);
+      expect(text).toContain("codemode_status");
+    }
+    expect(localInstructions(localSettings({}))).toContain("Code Mode is off");
   });
 });

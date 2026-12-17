@@ -19,11 +19,15 @@ import { Gateway, type ToolCallResult } from "./gateway.js";
 import {
   localConnectors,
   localIdentity,
+  localInstructions,
   localPolicy,
   localSettings,
   pluginRootFrom,
   readPluginServers,
   shippedScriptDirs,
+  STATUS_TOOL,
+  STATUS_TOOL_NAME,
+  statusText,
 } from "./local-mode.js";
 
 export const LOCAL_SERVER_INFO = { name: "armada-codemode", version: "0.4.0" };
@@ -61,17 +65,21 @@ async function main(): Promise<void> {
   await gateway.init();
 
   const identity = localIdentity();
-  const server = new Server(LOCAL_SERVER_INFO, { capabilities: { tools: {} } });
+  const server = new Server(LOCAL_SERVER_INFO, {
+    capabilities: { tools: {} },
+    instructions: localInstructions(settings),
+  });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: settings.codeMode === "off" ? [] : await gateway.listTools(identity, randomUUID()),
+    tools: [STATUS_TOOL, ...(settings.codeMode === "off" ? [] : await gateway.listTools(identity, randomUUID()))],
   }));
-  server.setRequestHandler(
-    CallToolRequestSchema,
-    async (request) =>
-      (await gateway.callTool(identity, request.params.name, request.params.arguments, randomUUID())) as ToolCallResult & {
-        content: never[];
-      },
-  );
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    if (request.params.name === STATUS_TOOL_NAME) {
+      return { content: [{ type: "text" as const, text: statusText(settings, all) }] };
+    }
+    return (await gateway.callTool(identity, request.params.name, request.params.arguments, randomUUID())) as ToolCallResult & {
+      content: never[];
+    };
+  });
 
   const shutdown = async () => {
     await pool.closeAll().catch(() => undefined);
