@@ -176,3 +176,45 @@ export function localSettings(env: NodeJS.ProcessEnv): LocalSettings {
     only,
   };
 }
+
+// Always listed, even when Code Mode is off, so a user who installed armada can
+// ask why no search/execute tools appear. Every other armada connector lists a
+// <vendor>_status tool unconfigured for the same reason.
+export const STATUS_TOOL_NAME = "codemode_status";
+export const STATUS_TOOL = {
+  name: STATUS_TOOL_NAME,
+  title: "Code Mode status",
+  description:
+    "Show whether armada Code Mode is on, which connectors it can reach and which still need credentials, and how to turn it on. Call this when search or execute are missing or a connector is not found.",
+  inputSchema: { type: "object" as const, properties: {} },
+  annotations: { title: "Code Mode status", readOnlyHint: true, destructiveHint: false },
+};
+
+export function statusText(settings: LocalSettings, connectors: readonly LocalConnector[]): string {
+  const ready = connectors.filter((c) => c.configured).map((c) => c.spec.id);
+  const missing = connectors.filter((c) => !c.configured).map((c) => c.spec.id);
+  const lines = [`Code Mode: ${settings.codeMode}`];
+  if (settings.codeMode === "off") {
+    lines.push(
+      "Turn it on: add ARMADA_CODEMODE=only to ~/.config/atlas/atlas.env (search and execute in place of every connector tool) or ARMADA_CODEMODE=add (both), then restart Claude Code.",
+    );
+  }
+  lines.push(`Connectors with credentials: ${ready.join(", ") || "none"}`);
+  lines.push(`Connectors without credentials: ${missing.join(", ") || "none"}`);
+  if (settings.only) lines.push(`Limited by ARMADA_CODEMODE_CONNECTORS to: ${settings.only.join(", ")}`);
+  lines.push(`Personal details as placeholders: ${settings.pii ? "on" : "off"}`);
+  lines.push(`Script deadline: ${settings.timeoutMs} ms`);
+  lines.push(`Saved scripts: ${settings.scriptsDir}`);
+  lines.push("Credentials go in ~/.config/atlas/atlas.env or the armada plugin settings; /armada:armada-connect <vendor> names the keys.");
+  return lines.join("\n");
+}
+
+// Sent at initialize. Clients load it even when they defer tool schemas, so it
+// is where the agent learns the search -> execute -> apply_writes order.
+export function localInstructions(settings: LocalSettings): string {
+  const base =
+    "armada Code Mode: instead of one tool per connector call, write a short script. Call search to get typed TypeScript signatures for the connectors, then execute with code that calls them with await, filters and counts inside the script, and returns only what is needed. Write calls are not run by execute: they come back as a plan; show the plan to the user and call apply_writes only after they agree. Names, emails and phone numbers may come back as placeholders such as [EMAIL_1]; pass a placeholder back as a string and the real value reaches the connector.";
+  return settings.codeMode === "off"
+    ? `${base} Code Mode is off on this machine, so only codemode_status is listed; it says how to turn it on.`
+    : `${base} If a connector is missing, call codemode_status.`;
+}
