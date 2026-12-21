@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - 2026-12-18
+## atlas 18.3.0, marketplace 6.3.0 - 2026-12-21
 
 - Added, close-out (atlas, C1): `atlas_git.py leftovers(root)` lists every agent-made branch, worktree and session branch still open, and `atlas_git.py finish [--root R] [--dry-run] [--json]` merges them into the default branch locally, removes their worktrees, deletes the branches and prunes. It refuses up front on no commits, a dirty lead tree, a detached HEAD or a merge in progress, aborts a conflicting merge and leaves that branch and worktree as they were, and never pushes.
 - Added, Stop rule y (atlas, C2): a non-worker orchestrating session that ends a turn with a `done` header while `leftovers()` is not empty is blocked, with the fix `atlas_git.py finish` named (off switch `ATLAS_WT_GATE=off`).
