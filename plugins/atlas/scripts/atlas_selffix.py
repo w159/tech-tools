@@ -69,6 +69,21 @@ TEST_INFRA_NAMES = frozenset(
     }
 )
 TEST_INFRA_DIRS = (".github", ".githooks", ".husky")
+# Gate code (phase gates, contract, ledger): a worker must never change it unattended,
+# so a branch touching it goes to review instead of auto-verify.
+# Anchored to the plugin paths so an unrelated top-level hooks/ dir is not caught.
+GATE_PATH_PREFIXES = (
+    "plugins/atlas/hooks/",
+    "plugins/atlas/contracts/",
+    "plugins/atlas/scripts/atlas_phase",
+    # files that hold gate logic: the mux spawn check, shared gate helpers, this guard,
+    # the quality gate and the status ledger
+    "plugins/atlas/scripts/atlas_mux.py",
+    "plugins/atlas/scripts/atlas_gates.py",
+    "plugins/atlas/scripts/atlas_selffix.py",
+    "plugins/atlas/scripts/atlas_quality.py",
+    "plugins/atlas/mod/data/ledger.ts",
+)
 SECRET_ENV = re.compile(r"TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL|AUTH", re.I)
 LAUNCH_LOG_MAX = 50
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -587,6 +602,7 @@ def _infra_paths(top, wt, branch, verify_argv=()) -> list[str]:
         if (
             name in TEST_INFRA_NAMES
             or name.endswith(".pth")
+            or path.startswith(GATE_PATH_PREFIXES)
             or any(path.startswith(d + "/") for d in dirs)
             or _TEST_FILE.search(path)
             or any(a == path or a.endswith("/" + path) or a.lstrip("./") == path for a in verify_argv)

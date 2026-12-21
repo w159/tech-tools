@@ -10,9 +10,11 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 from gate_core_ref import core
@@ -503,3 +505,60 @@ def _unmerged_reason_part(rows: list) -> str:
         f"  (q) Unmerged worker branches: {names}.\n"
         f'  -> python3 "{core._WT_SCRIPT}" merge {rows[0].get("agent") or rows[0]["branch"].removeprefix("worker/")}'
     )
+
+
+def _safe_name(text: str, limit: int = 80) -> str:
+    """A branch or worktree name made safe to echo in a Stop reason. Git allows U+2028, U+0085
+    and U+202E in a ref name, so besides newlines and backticks every control, format and line
+    separator character goes; at most `limit` characters."""
+    text = "".join(" " if c.isspace() else c for c in str(text).replace("`", ""))
+    text = "".join(c for c in text if not unicodedata.category(c).startswith("C"))
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
+
+def _closeout_reason(data: dict, root: Path, session: str = "") -> str:
+    """(y) Close-out: the reply header says `done` while agent-made branches or worktrees are
+    still open (atlas_git.leftovers). Returns the block text, or "" for any other header, a
+    worker seat, a sidechain, a root that is not a git repo, no leftovers, ATLAS_WT_GATE=off
+    or any error (fail open). Same loop cap as (q)."""
+    try:
+        if core._switch_off("ATLAS_WT_GATE") or core._is_worker_session():
+            return ""
+        if core._payload_is_sidechain(data):
+            return ""
+        m = core.parse_status_header(str(data.get("last_assistant_message") or ""))
+        if not m or m.group(1).strip().lower() != "done":
+            return ""
+        scripts = str(Path(core._WT_SCRIPT).parent)
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        import atlas_git  # the one place that knows what "agent-made" means
+
+        rows = atlas_git.leftovers(root)
+        if not rows:
+            return ""
+        shown = "; ".join(
+            f"{_safe_name(r.get('name', ''))} ({r.get('kind', '?')}, {r.get('state', '?')})"
+            for r in rows[:5]
+        )
+        more = f", and {len(rows) - 5} more" if len(rows) > 5 else ""
+        fix = "python3 " + shlex.quote(str(Path(scripts) / "atlas_git.py")) + " finish"
+        # Uncommitted tracked work cannot be committed by the lead without the owner's ask,
+        # so finish would refuse: send the owner the decision instead of a loop.
+        dirty = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True, text=True, timeout=20,
+        ).stdout.strip()
+        head = f"  (y) Agent-made branches or worktrees are still open: {shown}{more}.\n"
+        text = head + f"  -> {fix}  (merges them into the default branch locally and removes them)."
+        if dirty:
+            return text + (
+                "\n  `finish` will refuse while tracked files have uncommitted changes, and only the "
+                "owner can decide to commit them: ask under `DECISION NEEDED:` and use a header other than `done`."
+            )
+        return text + (
+            "\n  If it reports a conflict, ask under `DECISION NEEDED:` and use a header other than `done`."
+        )
+    except Exception:  # noqa: BLE001 -- fail open
+        return ""

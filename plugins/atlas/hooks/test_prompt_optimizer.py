@@ -1353,6 +1353,11 @@ class MainTest(unittest.TestCase):
         ):
             os.environ.pop(k, None)
         os.environ["ATLAS_ENGINE_ARM"] = "off"  # keep main() off the DB path by default
+        # Payloads here carry no "cwd", so phase_gate falls back to os.getcwd() (right for a
+        # real session). Run from the tmp dir so no phase ledger lands in plugins/**/.atlas.
+        prev_cwd = os.getcwd()
+        os.chdir(self.tmp)
+        self.addCleanup(os.chdir, prev_cwd)
 
     def tearDown(self):
         self.env.stop()

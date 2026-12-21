@@ -1002,8 +1002,8 @@ def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None 
         role_flag = " --role %s" % (working or team)[0]["role"] if len(team) == 1 else ""
         nxt = (
             'Next: python3 "%s/atlas_mux.py" spawn-team%s '
-            "--class %s --effort %s --task '<task>' (tmux team; not in-process "
-            "atlas:* calls)." % (_scripts_dir(), role_flag, task_class, effort)
+            "--class %s --effort %s --task '<task>' (full tmux team; read-only and closing "
+            "roles run in-process)." % (_scripts_dir(), role_flag, task_class, effort)
         )
         if n <= 1 and effort in ("low", "medium"):
             nxt += " " + _FINISH_LINE
@@ -1624,6 +1624,15 @@ def main() -> int:
     finally:
         if conn is not None:
             conn.close()
+    # Phase gate: ledger creation and the owner's own approve/waive line. After the harness-event
+    # return above, so a hand-back or board note never grants. Fail-open: it must not block a prompt.
+    phase_note = None
+    try:
+        import phase_gate
+
+        phase_note = phase_gate.on_user_prompt(data, prompt)
+    except Exception as exc:  # noqa: BLE001
+        atlas_hook_guard.fault("phase_gate", exc)
 
     do_it, body = should_optimize(prompt)
     optimized = None
@@ -1642,6 +1651,8 @@ def main() -> int:
         frames.append(optimizer_framing(optimized))
     if nudge:
         frames.append(nudge)
+    if phase_note:
+        frames.append(phase_note)
     learned = contract_lessons(data)
     if learned.get("context"):
         frames.append(learned["context"])

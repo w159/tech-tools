@@ -31,6 +31,13 @@ import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 
 SCRIPT = pathlib.Path(__file__).resolve().parent / "atlas_mux.py"
 
+
+def _lean_ctx_wrapped(rules):
+    """The same pinned Bash rules in the `<lean-ctx> -c '...'` form the user-level lean-ctx PreToolUse hook rewrites
+    a command to before the permission check (worker_allow adds them when lean-ctx is on PATH)."""
+    lc = shutil.which("lean-ctx")
+    return [f"Bash({lc} -c '{r[5:]}" for r in rules] if lc else []
+
 FAKE_TMUX = r"""#!/bin/bash
 # Fake tmux: logs argv; state dir from FAKE_TMUX_STATE.
 STATE="${FAKE_TMUX_STATE:?}"
@@ -2213,7 +2220,8 @@ class ClaudeBgTests(Base):
         allow = self._bg_allow()
         for rule in base + ["mcp__lean-ctx__*"]:
             self.assertIn(rule, allow)
-        self.assertFalse([r for r in allow if r.startswith("Bash(") and r not in base + [note_rule, notes_rule, f"Bash(python3 {atlas_mux._todo_script()} report *)"]], allow)
+        pinned = [note_rule, notes_rule, f"Bash(python3 {atlas_mux._todo_script()} report *)", f"Bash(python3 {atlas_mux._todo_script().with_name('atlas_finding.py')} *)"]
+        self.assertFalse([r for r in allow if r.startswith("Bash(") and r not in base + pinned + _lean_ctx_wrapped(pinned)], allow)
         self.assertNotIn("Read", allow)
         # the navigation list names only installed servers: no symbol-tool rules for an uninstalled MCP server
         self.assertFalse([r for r in allow if "symbol" in r.lower()], allow)
@@ -3822,7 +3830,8 @@ class WorkerToolsProfileAllowTests(unittest.TestCase):
 
         # the only Bash rule a read worker gets is the board-note command (D2)
         todo = atlas_mux._todo_script()
-        self.assertEqual([f"Bash(python3 {todo} note *)", f"Bash(python3 {todo} notes --to *)", f"Bash(python3 {todo} report *)"], [t for t in allow if t.startswith("Bash")], allow)
+        pinned = [f"Bash(python3 {todo} note *)", f"Bash(python3 {todo} notes --to *)", f"Bash(python3 {todo} report *)", f"Bash(python3 {todo.with_name('atlas_finding.py')} *)"]
+        self.assertEqual(pinned + _lean_ctx_wrapped(pinned), [t for t in allow if t.startswith("Bash")], allow)
         for tool in ("Edit", "Write", "MultiEdit"):
             self.assertNotIn(tool, allow)
 
@@ -3870,10 +3879,8 @@ class WorkerToolsProfileAllowTests(unittest.TestCase):
     def test_unset_profile_keeps_the_mcp_navigation_list_only(self):
         import atlas_mux
 
-        self.assertEqual(
-            [*atlas_mux.WORKER_MCP_ALLOW, f"Bash(python3 {atlas_mux._todo_script()} note *)", f"Bash(python3 {atlas_mux._todo_script()} notes --to *)", f"Bash(python3 {atlas_mux._todo_script()} report *)"],
-            self.allow(None),
-        )
+        pinned = [f"Bash(python3 {atlas_mux._todo_script()} note *)", f"Bash(python3 {atlas_mux._todo_script()} notes --to *)", f"Bash(python3 {atlas_mux._todo_script()} report *)", f"Bash(python3 {atlas_mux._todo_script().with_name('atlas_finding.py')} *)"]
+        self.assertEqual([*atlas_mux.WORKER_MCP_ALLOW, *pinned, *_lean_ctx_wrapped(pinned)], self.allow(None))
 
     def test_run_worker_and_spawn_accept_a_tools_profile_flag(self):
         import atlas_mux
@@ -4157,10 +4164,29 @@ class BriefOutputTests(unittest.TestCase):
         self.assertEqual(1, code)
         lines = out.splitlines()
         self.assertTrue(lines[0].startswith("team kw: 1/2 finished"), out)
-        self.assertEqual(["  a exit 0 12.5s STATUS: DONE", "  b running"], lines[1:])
+        self.assertEqual(
+            ["  a exit 0 12.5s STATUS: DONE", "  b running", "progress: 1/2 seats reported, running: b"], lines[1:]
+        )
         _, full = self.run_wait("--json")
         self.assertEqual(["a", "b"], [m["name"] for m in json.loads(full)["members"]])
         self.assertLess(len(out), len(full))
+
+    def test_wait_brief_ends_with_a_progress_line_for_the_lead(self):
+        import atlas_mux
+
+        rows = [
+            {"name": "a", "exit": 0, "dead_without_report": False, "duration_s": 5.0, "last_status": None},
+            {"name": "b", "exit": None, "dead_without_report": False, "duration_s": None, "last_status": None},
+        ]
+        part = atlas_mux._brief_wait({"ok": False, "outcome": "failed", "team_id": "t", "elapsed_s": 1.0, "notes_worker_to_worker": 0, "members": rows})
+        self.assertEqual("progress: 1/2 seats reported, running: b", part.splitlines()[-1])
+        rows[1].update(exit=0, duration_s=6.0)
+        full = atlas_mux._brief_wait({"ok": True, "outcome": "done", "team_id": "t", "elapsed_s": 6.0, "notes_worker_to_worker": 0, "members": rows})
+        self.assertEqual("progress: 2/2 seats reported", full.splitlines()[-1])
+        self.assertEqual(
+            "progress: 1/3 seats reported, running: b, c",
+            atlas_mux._progress_line(1, 3, ["b", "c"]),
+        )
 
     def test_wait_brief_says_timed_out_with_running_count(self):
         import atlas_mux
@@ -4227,6 +4253,7 @@ class BriefOutputTests(unittest.TestCase):
         out = atlas_mux._brief_wait({"ok": True, "team_id": "t", "elapsed_s": 1.0, "members": [
             {"name": "a", "exit": 0, "dead_without_report": False, "duration_s": 1.0, "last_status": None, "report_file": str(f)}]})
         lines = out.splitlines()
+        self.assertEqual("progress: 1/1 seats reported", lines.pop())
         self.assertEqual(["    STATUS: DONE", "    e1", "    e2", "    e3"], lines[2:6])
         self.assertTrue(lines[-1].startswith("  report: "))
         self.assertLessEqual(sum(len(x.strip()) for x in lines[2:-1]), 300)
@@ -4321,7 +4348,9 @@ class ReliabilityBaselineTests(unittest.TestCase):
         read = atlas_mux.worker_allow("read")
         read_rule = f"Bash(python3 {atlas_mux._todo_script()} notes --to *)"
         report_rule = f"Bash(python3 {atlas_mux._todo_script()} report *)"
-        self.assertFalse([r for r in read if r.startswith("Bash(") and r not in (rule, read_rule, report_rule)], read)
+        finding_rule = f"Bash(python3 {atlas_mux._todo_script().with_name('atlas_finding.py')} *)"
+        pinned = [rule, read_rule, report_rule, finding_rule]
+        self.assertFalse([r for r in read if r.startswith("Bash(") and r not in pinned + _lean_ctx_wrapped(pinned)], read)
 
     def _wait(self, notes):
         import atlas_mux
@@ -4493,6 +4522,25 @@ class IsolationSelectorTests(unittest.TestCase):
         rec = self._select(self._rec(ms))
         self.assertEqual("worktree", rec["isolation"])
         self.assertIn("overlap", rec["isolation_reason"])
+
+    def test_sequential_team_with_overlapping_paths_resolves_shared(self):
+        import atlas_mux
+
+        ms = [{"name": "i1", "role": "implementer", "paths": ["src/a"]}, {"name": "i2", "role": "implementer", "paths": ["src/a/b.py"]}]
+        rec = self._select(dict(self._rec(ms), max_parallel=1))
+        self.assertEqual("shared", rec["isolation"])
+        self.assertIn("one member at a time", rec["isolation_reason"])
+        self.assertEqual({}, atlas_mux.worktree_plan(rec, self.repo))
+        rec = self._select(dict(self._rec(ms), max_parallel=2))
+        self.assertEqual("worktree", rec["isolation"])
+
+    def test_sequential_attempts_still_get_worktrees(self):
+        import atlas_mux
+
+        rec = self._rec([{"name": "i1", "role": "implementer", "paths": ["src/a"]}])
+        atlas_mux.expand_attempts(rec, 2)
+        rec["max_parallel"] = 1
+        self.assertEqual("worktree", self._select(rec)["isolation"])
 
     def test_auto_picks_worktree_when_an_editor_declares_no_paths(self):
         ms = [{"name": "i1", "role": "implementer", "paths": ["src/a"]}, {"name": "i2", "role": "implementer"}]

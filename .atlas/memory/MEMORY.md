@@ -145,3 +145,12 @@ Assumption to avoid (tech-tools): - Two findings stay open and untouched: native
 Assumption to avoid (tech-tools): Two stay open and untouched: native reader use outside the colony contract, and recurring "I never checked" admissions. [noted 2026-12-10]
 §
 Assumption to avoid (tech-tools): - **Fix:** the phrase now needs "I" as its subject, or an elided subject at the start of a line or sentence ("Didn't run the suite."). [noted 2026-12-14]
+§
+§
+User correction (tech-tools): - Both pinned "User correction" entries are lines from briefs the lead wrote for worker seats on 2026-12-15: "Pages listed in llms.txt that you did not read." and "SUCCESS CRITERIA: with an open... [noted 2026-12-16]
+§
+User correction (tech-tools): session_ingest.py:919 runs detect_signals('user', text) on a worker seat's brief (the first user message of the seat's transcript), and the CORRECTION regex matches brief wording such as 'you did not... [noted 2026-12-16]
+§
+Assumption to avoid (tech-tools): - I never ran the tests red first. [noted 2026-12-16]
+§
+Assumption to avoid (tech-tools): I did not re-save the health baseline: `fallow health` exited 1 with 14 new keys, which I attributed to concurrent edits without checking. [noted 2026-12-16]

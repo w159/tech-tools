@@ -186,7 +186,15 @@ def worker_allow(tools_profile=None) -> tuple:
         f"Bash(python3 {todo} note *)",
         f"Bash(python3 {todo} notes --to *)",
         f"Bash(python3 {todo} report *)",
+        # the verifier's findings command, by absolute path, for every profile (a read seat has no other python3 rule)
+        f"Bash(python3 {Path(todo).with_name('atlas_finding.py')} *)",
     )
+    # A user-level `lean-ctx hook rewrite` PreToolUse hook rewrites `python3 X ...` to `<lean-ctx> -c 'python3 X ...'`
+    # BEFORE the permission check, so the plain rules above stop matching and claude -p answers "This command requires
+    # approval" (reproduced: the hook alone refuses, adding these wrapped rules allows). Same pins, wrapped form.
+    lc = shutil.which("lean-ctx")
+    if lc:
+        allow += tuple(f"Bash({lc} -c '{r[5:]}" for r in allow if r.startswith("Bash(python3 "))
     if tools_profile in ("read", "edit", "exec"):
         allow += WORKER_READ_ALLOW
     if tools_profile in ("edit", "exec"):
@@ -270,7 +278,8 @@ def _brief_spawn_team(out: dict) -> str:
         lines.append(f"  {n} starts after the others exit (launched by wait)")
     if out.get("transport_note"):
         lines.append(f"note: {out['transport_note']}")
-    lines.append(f"next: atlas_mux.py wait --team {out['team_id']}")
+    if started:  # nothing started, nothing to wait for
+        lines.append(f"next: atlas_mux.py wait --team {out['team_id']}")
     return "\n".join(lines)
 
 
@@ -309,6 +318,12 @@ def _report_digest(path: str) -> list:
     return out
 
 
+def _progress_line(reported: int, total: int, running: list) -> str:
+    """The seat tally the lead copies into its one-line status header each time `wait` returns."""
+    tally = f"progress: {reported}/{total} seats reported"
+    return f"{tally}, running: {', '.join(running)}" if running else tally
+
+
 def _brief_wait(out: dict) -> str:
     rows = out["members"]
     done = sum(1 for m in rows if m["exit"] is not None)
@@ -336,6 +351,8 @@ def _brief_wait(out: dict) -> str:
         lines.append("killed on timeout")
     if out.get("over_budget"):
         lines.append(f"over budget, pane closed: {', '.join(out['over_budget'])}")
+    running = [m["name"] for m in rows if m["exit"] is None and not m["dead_without_report"] and not m.get("never_launched")]
+    lines.append(_progress_line(done, len(rows), running))
     return "\n".join(lines)
 
 
@@ -1431,11 +1448,30 @@ def _spawn_claude_bg(args, root: str, chan: str, model, level, session: str, pro
     )
 
 
+def _phase_refusal(root: str, session: str | None, roles: list) -> str | None:
+    """Deny text from the phase ledger (spec 4F), or None to allow. Skipped for a worker seat and under
+    ATLAS_PHASE_GATE=off; fail-open on any error, because the spawn must never die on a gate bug."""
+    try:
+        import atlas_env
+        import atlas_phase
+
+        if os.environ.get("ATLAS_WORKER_NAME") or atlas_env.knob_off("ATLAS_PHASE_GATE"):
+            return None
+        sid = session or next((os.environ[k] for k in SESSION_ENV if os.environ.get(k)), None)
+        return atlas_phase.check_spawn(root, sid, roles) if sid else None
+    except Exception:
+        return None
+
+
 def cmd_spawn(args) -> int:
     error = _validate(args)
     if error:
         return _emit({"ok": False, "error": error}, 2)
     root = _root(args)
+    # A team member is launched through here too; spawn-team already checked the team as a whole (a held
+    # verifier is released after the workers exit, at a phase the ledger has not reached), so only a direct spawn checks.
+    if getattr(args, "team", None) is None and (text := _phase_refusal(root, None, [args.agent])):
+        return _emit({"ok": False, "error": text}, 2)
     args.cwd = args.cwd or _workdir(args)  # the seat edits the lead's checkout, not the (mapped) state root
     _note_run(root, args.run, args.name)
     # Lead side: this process runs in the lead's env, so the worker joins the lead's channel
@@ -2242,10 +2278,11 @@ def role_cell(role: str, task_class: str | None, effort: str | None, paths=None,
 
 def build_team(
     task_class: str | None, effort: str | None, paths=None, task: str = "", team_id: str | None = None,
-    role: str | None = None, count: int | None = None,
+    role: str | None = None, count: int | None = None, nonce=None,
 ) -> dict:
-    """Deterministic team record: same (class, effort, paths, task, role, count) -> same ids and member names.
-    `created` is the only non-deterministic field and is added by the caller."""
+    """Deterministic team record: same (class, effort, paths, task, role, count, nonce) -> same ids and member names.
+    `created` is the only non-deterministic field and is added by the caller. spawn-team passes the clock as
+    `nonce` so a reaped team's id (and its archive, branches, worktrees) is not reissued for the same task."""
     if count is not None and (not role or count < 1):
         raise ValueError("--count needs --role R and a value of at least 1; without --role the matrix sizes the team")
     count = count or 1
@@ -2257,7 +2294,7 @@ def build_team(
     else:
         raise ValueError("spawn-team needs --class and --effort, or --role")
     scope = cell["file_scope"]
-    tid = team_id or "t" + _sha(task_class, effort, *scope, task, *([role] if role else []), *([count] if count > 1 else []))[:6]
+    tid = team_id or "t" + _sha(task_class, effort, *scope, task, *([role] if role else []), *([count] if count > 1 else []), *([nonce] if nonce is not None else []))[:6]
     cap = _cfg_int("ATLAS_MAX_TEAM", os.environ.get("ATLAS_MAX_TEAM") or DEFAULT_MAX_TEAM)
     total = sum(_cfg_int("count", spec["count"]) for spec in cell["team"])
     if total > cap:
@@ -2422,7 +2459,8 @@ def _paths_overlap(a: list, b: list) -> bool:
 def resolve_isolation(rec: dict, root: str) -> None:
     """Set rec["isolation"] (shared|worktree) and rec["isolation_reason"] for a team record.
 
-    Order: a resolved cell of "worktree" always wins; then ATLAS_ISOLATION=shared|worktree; else (auto, the
+    Order: a resolved cell of "worktree" always wins; then ATLAS_ISOLATION=shared|worktree; then shared when
+    max_parallel is 1 (--sequential: members run one at a time); else (auto, the
     default) worktree when the root is a git repo and 2+ edit-capable members could write the same files:
     their declared paths (member["paths"], else the team file_scope) overlap, or one declares none."""
     cell = rec.get("isolation")
@@ -2436,6 +2474,9 @@ def resolve_isolation(rec: dict, root: str) -> None:
         return done("worktree", "scope-matrix cell says worktree")
     if env in ("shared", "worktree"):
         return done(env, f"ATLAS_ISOLATION={env}")
+    if rec.get("max_parallel") == 1:
+        # --sequential: each member starts on the tree the previous one left, so none can collide
+        return done("shared", "one member at a time: nothing to collide")
     editors = [m for m in rec["members"] if m["role"] in _EDIT_ROLES]
     if len(editors) < 2:
         return done("shared", f"{len(editors)} edit-capable member: nothing to collide")
@@ -3118,6 +3159,32 @@ def _claim_held_member(root: str, team_id: str, name: str, failure: str | None =
         return True
 
 
+# why the held verifier has not started (hand-back conflict); wait reports it, cleared once the hand-back is clean
+_HANDBACK_BLOCK: dict = {}
+
+
+def _hand_back_before_launch(root: str, rec: dict, cur: dict) -> bool:
+    """A verifier reads the lead tree, so the worktree members' work must be there before it starts: the same
+    two steps reap uses (_autocommit_worktrees, _apply_back), for a dirty-lead snapshot team (rec["base"]).
+    False when a member conflicts or could not be applied: nothing is written to the lead tree for it, the
+    reason names the files, and the verifier stays held. On success the members are recorded in the team
+    file as handed_back so reap does not apply the same work a second time (the lead may have edited since)."""
+    if not rec.get("base") or not rec.get("worktrees"):
+        return True
+    workdir = rec.get("workdir") or root
+    _autocommit_worktrees(workdir, rec)
+    _applied, conflicted, skipped = _apply_back(workdir, rec)
+    if conflicted or skipped:
+        why = [f"{r['member']}: conflicts in {', '.join(r['files'])}" for r in conflicted]
+        why += [f"{r['member']}: {r['reason']}" for r in skipped]
+        _HANDBACK_BLOCK[rec["team_id"]] = "verifier held, worker changes not applied to the lead tree: " + "; ".join(why)
+        return False
+    _HANDBACK_BLOCK.pop(rec["team_id"], None)
+    cur["handed_back"] = sorted(rec["worktrees"])
+    _save_team(_team_dir(root) / f"{rec['team_id']}.json", cur)
+    return True
+
+
 def _release_held_members(root: str, rec: dict, since, silent: set) -> set:
     """Launch the held verifier members once every other member has exited, failed to launch or died
     without a note. Returns the names whose launch failed (never retried)."""
@@ -3128,6 +3195,8 @@ def _release_held_members(root: str, rec: dict, since, silent: set) -> set:
         for m in rec["members"]
     ):
         return set()
+    if not _hand_back_before_launch(root, rec, cur):
+        return set()  # a conflicted member holds the verifier back; wait stays open and retries each poll
     # the launch env spawn-team exported: board channel, lead name, transport
     os.environ["ATLAS_CHANNEL"], os.environ["ATLAS_LEAD_NAME"] = rec["channel"], rec["lead"]
     os.environ["ATLAS_COLONY_TRANSPORT"] = rec["transport"]
@@ -3152,7 +3221,15 @@ def cmd_spawn_team(args) -> int:
     )
     try:
         paths = atlas_resolve.check_paths(args.paths, workdir) if args.paths is not None else None
-        rec = build_team(args.cls, args.effort, paths, task, args.team_id, getattr(args, "role", None), getattr(args, "count", None))
+        rec = build_team(args.cls, args.effort, paths, task, args.team_id, getattr(args, "role", None), getattr(args, "count", None),
+                         nonce=None if args.dry_run else time.time_ns())
+        # Phase gate (spec 4F), before the task checks below so the refusal names the real blocker and no record is
+        # written. Ruling 11.5: the team's own verifier is held until the workers exit, so it does not raise the need;
+        # a verifier-only team is the direct verifier spawn and keeps it. A dry run is a plan and is never gated.
+        roles = [m["role"] for m in rec["members"]]
+        gated = [r for r in roles if r not in atlas_provider.VERIFIER_ROLES] or roles
+        if not args.dry_run and (text := _phase_refusal(root, args.session, gated)):
+            return _emit({"ok": False, "error": text}, 2)
         rec["workdir"] = workdir  # wait/reap/launch read it: the seat's directory is never guessed from the state root
         shared, rec["member_tasks"] = split_member_tasks(task, rec["members"])
         if rec["member_tasks"]:
@@ -3471,12 +3548,15 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
     if capped and not all(exited(n) or n in silent or n in over_budget for n in names):
         # --max-s is a look, not the end of the wait: no kill, no analytics record
         reported = sum(1 for n in names if exited(n))
+        running = [n for n in names if not (exited(n) or n in silent or n in over_budget)]
         return _emit(
-            {"ok": True, "outcome": "running", "team_id": rec["team_id"], "reported": reported, "total": len(names)},
+            {"ok": True, "outcome": "running", "team_id": rec["team_id"], "reported": reported, "total": len(names), "running": running,
+             **({"blocked": _HANDBACK_BLOCK[rec["team_id"]]} if rec["team_id"] in _HANDBACK_BLOCK else {})},
             0,
             _brief_for(
                 args,
-                lambda o: f"team {o['team_id']}: still running after {max_s:g}s ({o['reported']}/{o['total']} reported)",
+                lambda o: f"team {o['team_id']}: still running after {max_s:g}s ({o['reported']}/{o['total']} reported)\n"
+                + _progress_line(o["reported"], o["total"], o["running"]),
             ),
         )
     close_over_budget(silent)
@@ -3536,6 +3616,7 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
             **({"over_budget": sorted(over_budget)} if over_budget else {}),
             **({"timed_out": True, "timeout_s": timeout} if timed_out else {}),
             **({"held_not_launched": sorted(waiting)} if timed_out and waiting else {}),
+            **({"blocked": _HANDBACK_BLOCK[rec["team_id"]]} if rec["team_id"] in _HANDBACK_BLOCK else {}),
         },
         0 if ok else 1,
         _brief_for(args, _brief_wait),
@@ -3693,7 +3774,10 @@ def cmd_reap(args) -> int:
     workdir = rec.get("workdir") or root
     wt_committed = _autocommit_worktrees(workdir, rec)
     if rec.get("base"):
-        wt_merged, wt_conflicted, wt_skipped = _apply_back(workdir, rec)
+        # members already applied by wait (before the verifier launched) are not applied again: the lead tree has moved on
+        handed = set(rec.get("handed_back") or [])
+        pending = dict(rec, worktrees={k: v for k, v in (rec.get("worktrees") or {}).items() if k not in handed})
+        wt_merged, wt_conflicted, wt_skipped = _apply_back(workdir, pending)
         rec["applied"] = list(wt_merged) + [  # branch with no change of its own is also "applied"
             m for m in sorted(rec.get("worktrees") or {}) if m not in wt_merged
             and not any(r["member"] == m for r in wt_conflicted + wt_skipped)
@@ -3707,7 +3791,7 @@ def cmd_reap(args) -> int:
         if p.exists():
             p.unlink()
             removed += 1
-    return _emit(
+    code = _emit(
         {
             "ok": True,
             "team_id": rec["team_id"],
@@ -3732,6 +3816,25 @@ def cmd_reap(args) -> int:
         },
         brief=_brief_for(args, _brief_reap),
     )
+    _print_finish_hint(root, args)
+    return code
+
+
+def _print_finish_hint(root: str, args) -> None:
+    """Close-out: once the last team of this root is reaped, name the one command that merges
+    every agent-made branch and worktree home. Human text only: the --json output stays one
+    object. Fail-open: a missing or broken atlas_git never changes reap's result."""
+    if getattr(args, "json", True):
+        return
+    try:
+        if any(_team_dir(root).glob("*.json")):  # archived teams live in archive/, so this is the running ones
+            return
+        import atlas_git
+
+        if atlas_git.leftovers(root):
+            print("next: atlas_git.py finish")
+    except Exception:  # noqa: BLE001 -- advisory line only
+        return
 
 
 def cmd_pick_attempt(args) -> int:

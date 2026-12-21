@@ -13,7 +13,7 @@ session, so your context window holds reports instead of raw output.
 | ---------- | -------------------------------------------------------------------------------------------------------------------- |
 | Version    | see `.claude-plugin/plugin.json` (single source)                                                                    |
 | License    | Apache-2.0                                                                                                           |
-| Ships      | 27 skills, 11 agents, 20 hook programs / 26 bindings, 11 JSON contracts                                              |
+| Ships      | 27 skills, 11 agents, 21 hook programs / 29 bindings, 11 JSON contracts                                              |
 | Harnesses  | Claude Code (native), Codex (skills, hooks, and workers), omp (extension package)                                    |
 | Runtime    | Python 3 standard library for hooks and scripts; TypeScript for the mod and the omp extension; tmux for worker teams |
 | Connectors | None. The 12 vendor MCP connectors moved to the `armada` plugin in 16.0.0                                            |
@@ -199,8 +199,8 @@ working tree, with no model call (`scripts/atlas_quality.py`):
   (`sed -i`, `printf >>`) all counts.
 - **Ratchet**: the passing-test count per test command only rises. A Stop that
   ends with fewer passing tests than the accepted baseline is blocked with
-  contract rule `t`; `atlas_quality.py rebaseline --root .` accepts an
-  intended drop.
+  contract rule `t`; `atlas_quality.py rebaseline --root . --command "<command>"`
+  accepts an intended drop for that command (without `--command` it clears every baseline).
 - **Feed**: the next prompt gets at most 600 characters of measured facts
   (tests that failed recently with their error line, code left untested and
   the test command, the baseline). A clean history adds nothing.
@@ -465,9 +465,16 @@ and a team for read-only work. When the prompt optimizer arms a session it
 names the resolved team and the next command. With tmux on PATH the dispatch
 tripwire routes every in-process working-role dispatch (`dispatch_denied:team`),
 the first one and a one-seat or `low` scope included, also before the session
-is armed; the text holds a ready `atlas_mux.py spawn-team` command and saves
-the prompt as its `--task-file` under `.atlas/.run/briefs/`. Closing roles are
-exempt. A simple task (one working seat or effort `low`, no team launched) is
+is armed; the text holds a ready `atlas_mux.py spawn-team --class C --effort E` command
+(the full matrix team, no `--role`) and saves the prompt as its `--task-file`
+under `.atlas/.run/briefs/`. A full team is the default for 2 or more slices and
+for any code change (classes implement, fix, db, test, ui-test); `--role R` is
+for one bounded seat of one working role, and `--role R --count N` for N slices
+of the same role. Read-only and closing roles (explorer, planner, verifier,
+completeness-critic, docs-auditor, docs-curator, db-prober) are exempt: they run
+in-process as an Agent call, with or without tmux. Each time `atlas_mux.py wait`
+returns, the lead sends one line, the status header plus the tally that `wait`
+prints as `progress: k/m seats reported, running: <names>`. A simple task (one working seat or effort `low`, no team launched) is
 the lead's own inline work and is not denied (`ATLAS_INLINE_SIMPLE=off` gates it).
 Without tmux, under omp or with `ATLAS_TEAM_GATE=off` the 2nd in-process
 working-role dispatch of a run whose scope has 2+ working seats gets an advisory.
@@ -648,7 +655,8 @@ next command). Add `--json` for the full JSON object.
   prefix counts) or any has none; a `PATHS: a, b` line in a `## member:` task
   slice declares one member's paths, else `--paths` applies to all. Disjoint
   paths or a single editor stay in the one shared tree. A scope-matrix cell of
-  `worktree` always wins; `shared` or `worktree` in the env overrides auto.
+  `worktree` always wins; `shared` or `worktree` in the env overrides auto;
+  a `--sequential` team always shares one tree, since members run one at a time.
   The choice and its reason print on the spawn-team line. Read-only roles stay
   in the main root. `atlas_mux.py reap` is the merge-back path: it merges each
   worker branch into the lead's current branch one at a time (member-name
@@ -1022,11 +1030,11 @@ fork, so their judgment starts clean.
 
 ## Hooks
 
-20 hook programs / 26 bindings. `hooks/hooks.json` holds 15 commands on 9 events
-(SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, SubagentStart,
-SubagentStop, SessionEnd, PreCompact); two of them are `event_dispatch.py`, which
+21 hook programs / 29 bindings. `hooks/hooks.json` holds 16 commands on 10 events
+(SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop, SubagentStart,
+SubagentStop, SessionEnd, PreCompact); three of them are `event_dispatch.py`, which
 runs the other hooks in-process, and the count of bindings is the 13 other commands
-plus the 11 hooks the dispatcher runs. `hooks/event_dispatch.py` runs the PreToolUse and PostToolUse hooks in
+plus the 16 hooks the dispatcher runs. `hooks/event_dispatch.py` runs the PreToolUse, PostToolUse and PostToolUseFailure hooks in
 one process per tool event, each with its original matcher and a time slice;
 `hooks/stop_tail.py` does the same for four Stop hooks. Measured on 16.0.0,
 median Pre+Post blocking time per Bash call fell from 289 ms to 174 ms
@@ -1052,6 +1060,7 @@ fail-open when the CLI is absent).
 | `dispatch_tripwire.py`          | PreToolUse, PostToolUse, SubagentStart                             | Routes native Grep and Glob to lean-ctx where it is configured; counts inline work and denies past the threshold in orchestration runs (shell calls that only run `atlas_todo.py`, `atlas_finding.py` or `atlas_resolve.py` do not count); names an unnamed `atlas:*` dispatch (denies it instead with `ATLAS_AUTONAME=off`); denies model-overriding `atlas:*` dispatches, dispatches missing the GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS spec or bundling more than one GOAL, and any nested subagent dispatch; routes every in-process working-role dispatch, the first one included, to a tmux team when tmux is on PATH (`dispatch_denied:team`: a `ROUTE` text with a ready `atlas_mux.py spawn-team ... --task-file` command; closing roles exempt); does not deny a simple task (one working seat or effort `low`) done inline (`ATLAS_INLINE_SIMPLE`) |
 | `fallow_gate.py`                | PreToolUse (Bash)                                                  | Runs `fallow audit` on `git commit` and `git push` and denies on `verdict: fail` or a CLI below the minimum version (`ATLAS_FALLOW=off`)                                                                                                                                                                                                                                                                                                     |
 | `todo_capture.py`               | PostToolUse                                                        | Mirrors TodoWrite plans to the durable board (`ATLAS_TODO=off`)                                                                                                                                                                                                                                                                                                                                                                              |
+| `phase_gate.py`                 | UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure      | Phase ledger gate: creates the ledger, records the owner's `validate: approve` and `atlas waive` lines, captures red and green runs of the named check, and denies below-phase seat spawns and product edits via `phase_gate_pre.py` (`ATLAS_PHASE_GATE=off`). See `docs/architecture/phase-gates.md`. |
 | `docs_drift_watch.py`           | PostToolUse                                                        | Warns as soon as code ships without a `docs/CHANGELOG.md` entry (debounced per session)                                                                                                                                                                                                                                                                                                                                                      |
 | `delegation_prewarn.py`         | PostToolUse                                                        | Once per session, warns that an inline code edit will trip gate condition (m)                                                                                                                                                                                                                                                                                                                                                                |
 | `connector_credential_watch.py` | PostToolUse                                                        | On the first 401 or 403 from an armada connector, says to restart the server instead of retrying (`ATLAS_CONNECTOR_WATCH=off`)                                                                                                                                                                                                                                                                                                               |

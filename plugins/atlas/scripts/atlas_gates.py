@@ -362,6 +362,64 @@ def routing_group(session: str, root=None) -> dict:
     return g
 
 
+def _artifact_text(art: dict) -> str:
+    """One short phrase for a met phase's artifact (`recall+3 reads`); empty when it carries nothing readable."""
+    parts = []
+    if art.get("recall"):
+        parts.append("recall")
+    if art.get("reads"):
+        parts.append(f"{art['reads']} reads")
+    if art.get("claim"):
+        parts.append("theory recorded")
+    if art.get("stages"):
+        parts.append(f"{art['stages']} stages")
+    return "+".join(parts) or "met"
+
+
+def phases_group(session: str, root) -> dict:
+    """The phase ledger (spec section 7), read from the ledger file alone: no todos, no DB."""
+    import atlas_phase  # sibling script; imported here so a broken ledger library only fails this group
+
+    g = {"id": "phases", "title": "Phase ledger", "lines": [], "tamper": False}
+    doc = atlas_phase.load(str(root), session)
+    if doc is None:
+        g["detail"] = "no ledger"
+        return g
+    g.update(
+        {"class": doc.get("class"), "effort": doc.get("effort"), "current": doc.get("phase"),
+         "display": doc.get("display"), "ledger": f".atlas/.run/phase/{session}.json"}
+    )
+    if not atlas_phase.verify_sig(doc):
+        # A hand-edited ledger proves nothing: one failing line, no phase reads as met.
+        g["tamper"] = True
+        g["lines"].append(_line("ledger", "Ledger signature", False, "signature does not match", "do not edit the ledger; use atlas_phase.py"))
+        for ln in g["lines"]:
+            ln["state"] = "tamper"
+        return g
+    path = doc.get("path") or []
+    cur = atlas_phase.phase_index(doc, doc.get("phase"))
+    pend, fix = atlas_phase._pending(str(root), doc)
+    for i, name in enumerate(path):
+        if i > cur:  # not reached yet: listed so the whole path shows, pending (never a denial)
+            ln = _line(name, name, False, "not reached yet", "advance through the phases before it")
+            ln.update(state="pending", pending=True)
+            g["lines"].append(ln)
+            continue
+        rec =(doc.get("phases") or {}).get(name) or {}
+        if i < cur or rec.get("met") or doc.get("phase") == "done":
+            ln = _line(name, name, True)
+            ln.update(state="met", artifact=_artifact_text(rec.get("artifact") or {}))
+            if rec.get("at"):
+                ln["at"] = rec["at"]
+        else:
+            cmd = (doc.get("check") or {}).get("cmd")
+            detail = f"red run of {cmd}" if name == "test" and cmd else pend
+            ln = _line(name, name, False, detail, fix)
+            ln.update(state="pending", pending=True)
+        g["lines"].append(ln)
+    return g
+
+
 def build(session: str, root: str, transcript: str = "") -> dict:
     jobs = (
         (
@@ -371,6 +429,7 @@ def build(session: str, root: str, transcript: str = "") -> dict:
         ),
         ("tripwire", "Dispatch tripwire", lambda: tripwire_group(session)),
         ("routing", "Tool routing", lambda: routing_group(session, root)),
+        ("phases", "Phase ledger", lambda: phases_group(session, root)),
     )
     groups = []
     for gid, title, fn in jobs:

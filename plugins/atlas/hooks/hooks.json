@@ -37,7 +37,7 @@
           {
             "type": "command",
             "command": "python3 -S \"${CLAUDE_PLUGIN_ROOT}/hooks/event_dispatch.py\" PreToolUse",
-            "timeout": 45
+            "timeout": 55
           }
         ]
       },
@@ -48,6 +48,18 @@
             "type": "command",
             "command": "python3 -S \"${CLAUDE_PLUGIN_ROOT}/hooks/fallow_gate.py\"",
             "timeout": 90
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -S \"${CLAUDE_PLUGIN_ROOT}/hooks/event_dispatch.py\" PostToolUseFailure",
+            "timeout": 45
           }
         ]
       }

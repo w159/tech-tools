@@ -269,7 +269,10 @@ def _burst_note(root, session, exempt=False, tool_use_id=None):
     )
 
 
-# Closing roles run after the work and are not counted as working seats; every other atlas role is a working role.
+# Task classes whose route is always the full matrix team (any code change).
+_FULL_TEAM_CLASSES = frozenset({"implement", "fix", "db", "test", "ui-test"})
+
+# Closing roles run after the work and stay in-process; every other atlas role is a working role.
 # completion_gate_core._is_working_role mirrors this set.
 CLOSING_ROLES = frozenset(
     {"planner", "verifier", "completeness-critic", "docs-curator", "docs-auditor"}
@@ -404,11 +407,15 @@ def _foreign_worker(subagent_type):
 
 
 def _team_blocks(tinput):
-    """True when _team_note would deny (route) this dispatch: any atlas: role or a
-    foreign agent type, with tmux on PATH, outside omp and with ATLAS_TEAM_GATE on. Pure: touches no state, so the early checks in
+    """True when _team_note would deny (route) this dispatch: a working, non-read-only atlas: role or a
+    foreign agent type, with tmux on PATH, outside omp and with ATLAS_TEAM_GATE on. Closing and read-only
+    roles run in-process. Pure: touches no state, so the early checks in
     _pre_tool_use can ask it without counting the dispatch toward the advisory."""
     agent = _norm_agent(tinput.get("subagent_type"))
-    if not (agent.startswith("atlas:") or _foreign_worker(agent)):
+    if agent.startswith("atlas:"):
+        if not _is_working_role(agent) or _is_read_only_role(agent):
+            return False
+    elif not _foreign_worker(agent):
         return False
     import atlas_hook_guard  # lazy module: see the PEP 562 note at the top
 
@@ -428,27 +435,24 @@ def _team_route(deny, tinput, root, session, run_key, cwd=None):
 
 
 def _team_note(root, session, tinput, run_key, cwd=None):
-    """(deny, text) for an atlas: or foreign-type dispatch. With tmux on PATH every one is denied (closing and
-    read-only roles too, the first one and a one-seat scope too): an atlas role runs as one tmux seat of that
-    role, a foreign type as a tmux team. Without tmux, under omp or with ATLAS_TEAM_GATE=off the 2nd in-process
-    working dispatch of a run whose resolved team has 2+ working seats gets an advisory; closing and read-only
-    roles (READ_ONLY_ROLES) are then neither counted nor denied. Fail-open."""
+    """(deny, text) for a working-role atlas: or foreign-type dispatch. With tmux on PATH every in-process
+    working dispatch is denied (the first one and a one-seat scope too): working subagents run as a tmux team,
+    or as one seat of that role when the scope has one seat. Without tmux, under omp or with ATLAS_TEAM_GATE=off
+    the 2nd in-process working dispatch of a run whose resolved team has 2+ working seats gets an advisory.
+    Closing roles and read-only roles (READ_ONLY_ROLES) are never counted or denied. Fail-open."""
     import shutil
 
     foreign = _foreign_worker(tinput.get("subagent_type"))
-    atlas_role = _norm_agent(tinput.get("subagent_type")).startswith(("atlas:", "atlas-"))
-    if not run_key or not (foreign or atlas_role):
+    if not run_key or not (foreign or _is_working_role(tinput.get("subagent_type"))):
         return False, ""
+    if _is_read_only_role(tinput.get("subagent_type")):
+        return False, ""  # D11: neither denied nor counted toward the advisory
     off = atlas_env.knob_off("ATLAS_TEAM_GATE")
     omp = _omp_harness()
     tmux = bool(shutil.which("tmux"))
     blocked = tmux and not off and not omp
-    if not blocked and (
-        foreign  # route only: no in-process advisory count for foreign types
-        or not _is_working_role(tinput.get("subagent_type"))
-        or _is_read_only_role(tinput.get("subagent_type"))  # D11
-    ):
-        return False, ""
+    if foreign and not blocked:
+        return False, ""  # route only: no in-process advisory count for foreign types
     prior = 0
     try:
         with _name_state(root, session) as st:
@@ -495,9 +499,16 @@ def _team_note(root, session, tinput, run_key, cwd=None):
         # the command is complete, so the lead pastes it as is.
         brief = _route_brief(root or (Path(cwd) if cwd else Path(os.getcwd())), tinput)
         paths = _dispatch_paths(tinput)
+        # Full matrix team by default: --role is for one bounded seat of one working role (a one-seat scope
+        # outside the code-change classes), never for 2+ slices or an implement/fix/db/test/ui-test class.
+        one_seat = (
+            role.startswith(("atlas:", "atlas-"))
+            and cls not in _FULL_TEAM_CLASSES
+            and not (scope and scope[2] >= 2)
+        )
         cmd = (
             f'python3 "{_OWN_SCRIPTS / "atlas_mux.py"}" spawn-team'
-            + (f" --role {shlex.quote(role.removeprefix('atlas:').removeprefix('atlas-'))}" if atlas_role else "")
+            + (f" --role {shlex.quote(role.removeprefix('atlas:').removeprefix('atlas-'))}" if one_seat else "")
             + f" --class {cls} --effort {effort}"
             + (f" --paths {shlex.quote(paths)}" if paths else "")
             + f" --task-file {shlex.quote(str(brief)) if brief else 'T'}"
@@ -505,9 +516,11 @@ def _team_note(root, session, tinput, run_key, cwd=None):
         return True, (
             "ROUTE - this work goes to a tmux team: run the command below\n"
             f"  {cmd}\n"
-            f"The task file holds this {role or 'general-purpose'} dispatch's prompt. With tmux, subagents run as a "
-            'tmux seat, team or crew (atlas_crew.py run --spec S --files G --goal "..."), never in-process. '
-            "Independent slices go out together: one team, --role R --count N, a `## member:` heading per slice."
+            f"The task file holds this {role or 'general-purpose'} dispatch's prompt. With tmux, working subagents run as a "
+            'team or crew (atlas_crew.py run --spec S --files G --goal "..."), never in-process. '
+            "Independent slices go out together: a full team with a `## member:` heading per slice in the task file. "
+            "Read-only and closing roles (explorer, planner, verifier, completeness-critic, docs-auditor, docs-curator, "
+            "db-prober) stay in-process."
         )
     if not (scope and scope[2] >= 2):
         return False, ""

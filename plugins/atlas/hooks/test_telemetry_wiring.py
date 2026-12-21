@@ -46,6 +46,7 @@ class _Home(unittest.TestCase):
             ATLAS_DB=os.path.join(self.home, "atlas.db"),
             ATLAS_HOOKSTATE_DIR=os.path.join(self.home, "hookstate"),
             ATLAS_ANALYTICS="on",
+            ATLAS_ANALYTICS_TEST="1",  # no hook child may spawn the detached sender into the temp home
             CLAUDECODE="1",
             CLAUDE_PLUGIN_ROOT=PLUGIN,
         )

@@ -43,10 +43,15 @@ export const isPendingLine = (l: unknown): boolean => !!(l as { pending?: boolea
  * atlas_gates.py computes them as a pure function of current state, so mid-run anything not done YET reads as failed. Until a Stop has refused they read PENDING: `ok` with `pending`
  * set, drawn `◇`, never counted as a failure, a denial or a green mark (critique 16 A4, fix1728). A refused Stop returns the groups untouched, so its failing lines are red. */
 export function withPending<G extends { id: string; lines: readonly unknown[] }>(groups: readonly G[]): readonly G[] {
-  if (stopOf(groups as unknown as readonly GateGroup[])?.blocked) return groups;
+  const blocked = !!stopOf(groups as unknown as readonly GateGroup[])?.blocked;
   const stopOnly = (l: { id: string; ok: boolean }): boolean => !l.ok && l.id !== STOP_LINE;
   return groups.map((g) => {
-    if (g.id !== 'completion') return g;
+    // A phase the ledger has not met yet is work still to do, not a denial: mark it whatever Stop did. A tamper line (state 'tamper') stays failing.
+    if (g.id === 'phases') {
+      const lines = g.lines as readonly { state?: string; pending?: boolean }[];
+      return lines.some((l) => l.state === 'pending' && !l.pending) ? { ...g, lines: lines.map((l) => (l.state === 'pending' ? { ...l, pending: true } : l)) } : g;
+    }
+    if (blocked || g.id !== 'completion') return g;
     const lines = g.lines as readonly { id: string; ok: boolean }[];
     return lines.some(stopOnly) ? { ...g, lines: lines.map((l) => (stopOnly(l) ? { ...l, ok: true, pending: true } : l)) } : g;
   });

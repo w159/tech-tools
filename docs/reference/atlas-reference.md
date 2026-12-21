@@ -291,8 +291,9 @@ which conditions are unmet:
 - (o) phased todo: when code shipped, the session's board items cover the `implement` and `verify` phases
 - (p) colony channel: with two or more atlas workers dispatched, the board notes or IRC show use: a board note on this run's lead channel authored by a registered (or departed) member that is not a lead, or IRC/`SendMessage` traffic recorded for the run
 - (q) unmerged worker branches: no `worker/*` branch holding commits that are not merged into the base, and no dirty worker worktree (`atlas_wt.py status`); merge with `atlas_wt.py merge <agent>`. Not limited to code-shipping runs; sidechains are exempt
+- (y) close-out: a `done` header from a non-worker orchestrating session while `atlas_git.leftovers` lists an agent-made branch or worktree. Run `atlas_git.py finish`; when it would be blocked by uncommitted tracked changes or a conflict, ask under `DECISION NEEDED:` and use another header. Off switch `ATLAS_WT_GATE=off`.
 - (r) done claim: a final reply whose header phase is `done` while a dispatched subagent, workflow or teammate is still running
-- (s) team launch: a run that ends with two or more in-process working-role `atlas:*` dispatches and no team or crew record blocks once; skipped without tmux, an advisory with `ATLAS_TEAM_GATE=off`
+- (s) team launch (dispatch rules: a full matrix team, `spawn-team` without `--role`, is the default for 2 or more slices or any code change; with tmux on PATH the tripwire denies an in-process working-role dispatch and names that command, while explorer, planner, verifier, completeness-critic, docs-auditor, docs-curator and db-prober stay in-process Agent calls; `atlas_mux.py wait` ends with `progress: k/m seats reported, running: <names>` and the lead sends one status-header line with that tally per return): a run that ends with two or more in-process working-role `atlas:*` dispatches and no team or crew record blocks once; skipped without tmux, an advisory with `ATLAS_TEAM_GATE=off`
 - (v) done claim contradicted by this turn's own tool results: `hooks/done_claim.py`, `ATLAS_DONE_CLAIM=auto|block|shadow|off` (see Environment variables). `BLOCKING_KINDS` is empty, so `auto` records findings and never blocks; `ATLAS_DONE_CLAIM=block` enforces
 
 (a) to (i), (k) and (o) apply only when the run shipped non-docs code, so (c), (d), (e) and (h) (CHANGELOG, ROADMAP, README and stale ROADMAP items) are skipped on a run that shipped no code. (n), (o)
@@ -367,6 +368,7 @@ so a plugin update no longer leaves the statusline on an old version folder.
 | `ATLAS_NOTE_ARCHIVE_BYTES` | size an owner's note file may reach before notes older than 14 days move to `board/archive` (default 2097152 bytes) |
 | `ATLAS_CHECK_INSTALL_PARITY=1` | opt in to the two contract tests that compare the repo with the installed plugin cache (default off, so a suite run never depends on the install) |
 | `ATLAS_QUALITY` | `off` stops the run quality loop (`scripts/atlas_quality.py`): no per-prompt score, no test ratchet (rule t), no quality feed or terminal line (default on; store `.atlas/memory/quality.json`; see `docs/architecture/quality-loop.md`) |
+| `ATLAS_PHASE_GATE` | `off` disables the phase gates (ledger capture, PreToolUse denies, mux spawn check, Stop rule x). Read at hook start from the launch environment, so set it before the session starts (default on; see `docs/architecture/phase-gates.md`) |
 | `ATLAS_CREW_LEARN` | `off` stops the crew's lesson loop (`scripts/atlas_lessons.py`): no capture of failing check output, no lessons in worker prompts, no scoring (default on; store `.atlas/memory/lessons.json`) |
 | `ATLAS_CREW_MAX_BLOCKS` | times a crew worker's Stop is refused (unread messages, failing `irc check`) before it is let go with the failure recorded (default 3; `atlas_crew.py` sets it from the plan's `max_blocks`; read by `hooks/crew_worker.py`) |
 | `ATLAS_PROMPT_JUDGE_TIMEOUT` | seconds the prompt-judge subprocess (`atlas_prompt_judge.py`) may run (default 120; a non-integer value falls back to 120) |
@@ -468,7 +470,7 @@ edit code; fresh agents start without the leader's assumptions. Source:
 
 ## Hooks
 
-Wired in `plugins/atlas/hooks/hooks.json`: 20 hook programs / 26 bindings.
+Wired in `plugins/atlas/hooks/hooks.json`: 21 hook programs / 29 bindings.
 The file holds 15 commands; two are `event_dispatch.py`, which runs 11 hooks
 in-process, so the bindings are the 13 other commands plus those 11. They fire
 on 9 lifecycle events (SessionStart, UserPromptSubmit,
@@ -491,11 +493,12 @@ stdlib Python. Most fail open on internal errors; `dispatch_tripwire.py`,
 | `fallow_gate.py` | PreToolUse (Bash) | On `git commit`/`git push`, runs `fallow audit`; denies on `verdict: fail`. Fail-open when the CLI is absent. | `ATLAS_FALLOW=off` |
 | `dispatch_tripwire.py` | PreToolUse + PostToolUse + SubagentStart | Denies covered in [the operating contract](#the-operating-contract); mirrors dispatch state. | `ATLAS_TRIPWIRE_HARD=off`, `ATLAS_TRIPWIRE=off` |
 | `todo_capture.py` | PostToolUse (TodoWrite, TaskCreate, TaskUpdate, Agent, Task, Bash) | Mirrors every plan into `<project>/.atlas/.run/todos.json`. | `ATLAS_TODO=off` |
+| `phase_gate.py` | UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure | Signed phase ledger: owner grants and waivers, red and green capture, below-phase denies (`phase_gate_pre.py`). | `ATLAS_PHASE_GATE=off` |
 | `format_after_edit.py` | PostToolUse (Edit/Write) | Auto-formats the edited file (ruff format then black for Python; prettier for JS/TS/JSON/CSS; gofmt; rustfmt). | n/a |
 | `docs_drift_watch.py` | PostToolUse (Edit/Write) | Inline docs-drift warning. | `ATLAS_GATE=off` |
 | `delegation_prewarn.py` | PostToolUse (Edit/Write) | Once per session, warns that an inline code edit will trip gate condition (m). | `ATLAS_GATE=off` |
 | `connector_credential_watch.py` | PostToolUse (connector tools) | On the first 401/403 from a known connector, says to restart the server instead of sweeping endpoints. | `ATLAS_CONNECTOR_WATCH=off` |
-| `completion_gate.py` | Stop | Definition-of-done gate, conditions (a)-(s), (v) and (w) (a tmux team of this session still running with no live `atlas_mux wait`). | `ATLAS_GATE=off` (plus `ATLAS_GATE_HEADER`, `ATLAS_GATE_PHASES`, `ATLAS_GATE_COLONY`, `ATLAS_WT_GATE` and `ATLAS_TEAM_GATE` for single conditions) |
+| `completion_gate.py` | Stop | Definition-of-done gate, conditions (a)-(s), (v), (w), (x) and (y) (a `done` header while `atlas_git.leftovers` is not empty; fix: `atlas_git.py finish`) (a tmux team of this session still running with no live `atlas_mux wait`). | `ATLAS_GATE=off` (plus `ATLAS_GATE_HEADER`, `ATLAS_GATE_PHASES`, `ATLAS_GATE_COLONY`, `ATLAS_WT_GATE` and `ATLAS_TEAM_GATE` for single conditions) |
 | `stop_tail.py` | Stop | Runs `ingest_session.py`, `chronicle_facet.py`, `memory_capture.py` and `nudge.py` in one interpreter. | n/a (each hosted hook keeps its own switch) |
 | `ingest_session.py` | SubagentStop, SessionEnd, PreCompact (and Stop via `stop_tail.py`) | Mirrors the transcript into the observability DB. | `ATLAS_INGEST=off` |
 | `worker_report_gate.py` | SubagentStop, PostToolUse (SubagentHandback) | Blocks an `atlas:*` subagent whose final message is not the fixed report container (`contracts/worker-protocol.json`); once per agent, fail-open. | n/a |
@@ -578,13 +581,14 @@ retires a user correction. It writes only `.atlas/memory/trials.json`, its lock 
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 90 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 91 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
 | Script | Purpose |
 |---|---|
 | `atlas_db.py` | Observability store: the SQLite SSOT for run health. |
+| `atlas_phase.py` | Phase ledger library and CLI (`status`, `advance`, `record-theory`, `record-stages`, `name-check`, `record-validate`, `reclass`); the header displays the ledger phase and cannot move it. See `docs/architecture/phase-gates.md`. |
 | `atlas_provider.py` | Worker provider selection: claude or a local Ollama model (per-role models, health check with a 30 s cache, fallback reasons, cross-family verifier pairing); `doctor` and `resolve` print the result. |
 | `atlas_settings.py` | Plugin settings: `show` prints each decision-model, Ollama and analytics option with its effective value and source (environment, dashboard setting, plugin setting, default); `decision-status` probes the decision endpoint. |
 | `session_ingest.py` | Mirrors session transcripts into the DB (omp workers ingest as lead sidechains). |
@@ -681,7 +685,8 @@ writers get `isolation: "worktree"`. For tmux teams `ATLAS_ISOLATION=auto|shared
 `test-engineer`, `docs-curator`) when 2 or more of them could write the same files
 (overlapping or undeclared `--paths` or per-member `PATHS:` lines, git repo required),
 else one shared tree; a cell value of `worktree` always wins, an env value of `shared`
-or `worktree` overrides auto. `atlas_mux.py reap` merges each worker branch into the
+or `worktree` overrides auto, and a `--sequential` team (one member at a time) is always one
+shared tree, so each member starts on the tree the previous one left. `atlas_mux.py reap` merges each worker branch into the
 lead's current branch one at a time, removes a merged worker's worktree and branch,
 and on a conflict aborts that merge, keeps the branch and worktree, and reports the
 files (`worktrees_merged`, `worktrees_conflicted`, `worktrees_skipped`). Measured by
@@ -986,7 +991,7 @@ tech-tools/
 |  |  |- package.json        # omp.extensions entry
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
-|  |  |- hooks/              # 20 hook programs / 26 bindings (19 in hooks/; atlas_doctor.py, the 20th, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
+|  |  |- hooks/              # 21 hook programs / 29 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
 |  |  |- scripts/            # 90 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/

@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Phase gate event routing (spec docs/plans/2026-12-21-phase-gates.md sections 4, 5, 6; stage S2).
+
+One hook module, four events, run in-process by event_dispatch.py:
+  PreToolUse          -> phase_gate_pre.handle(data) (S4 writes it; a missing module allows)
+  PostToolUse         -> read counting, and the green capture of the named check
+  PostToolUseFailure  -> the red capture (a failing Bash call fires this event, never PostToolUse)
+  UserPromptSubmit    -> on_user_prompt(): ledger creation, owner approvals and waivers
+
+Every path fails open: any exception is logged through atlas_hook_guard.fault and the call is
+allowed. Skipped (allow, no write) when ATLAS_PHASE_GATE is off, the session is a worker, the
+payload comes from a subagent (agent_id / agent_type), the harness is omp, or no ledger exists.
+
+Only the lead's own run is captured: a seat's run lives in its own session. A bad-signature
+ledger is never re-signed or extended. Stdlib only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _p in (HERE, os.path.join(os.path.dirname(HERE), "scripts")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import atlas_env  # noqa: E402
+atlas_env.apply_store_env()
+import atlas_hook_guard  # noqa: E402
+
+NAME = "phase_gate"
+_PHASES = "research|theory|test|validate|implement|verify|docs"
+_APPROVE = re.compile(r"^\s*validate:\s*approve\b(.*)$", re.I)
+_WAIVE = re.compile(r"^\s*atlas waive (%s):\s*(\S.{9,})$" % _PHASES, re.I)
+_READ_TOOLS = re.compile(r"Read|Grep|Glob|mcp__.*(?:ctx_read|ctx_search|ctx_compose|ctx_glob)")
+_PASS_WORD = re.compile(r"\b(?:passed|ok|OK)\b")
+
+
+def _fault(exc, cwd=None):
+    atlas_hook_guard.fault(NAME, exc, cwd)
+
+
+def _skipped():
+    """Environment-level skips (spec section 4). Imports are lazy: the common path stays cheap."""
+    import atlas_env
+    import worker_inbox
+
+    return (
+        atlas_env.knob_off("ATLAS_PHASE_GATE")
+        or worker_inbox.is_worker_env()
+        or (os.environ.get("ATLAS_HARNESS") or "").strip().lower() == "omp"
+    )
+
+
+def _sid_root(data):
+    sid = data.get("session_id")
+    cwd = data.get("cwd")
+    return (sid if isinstance(sid, str) and sid else None), (cwd if isinstance(cwd, str) and cwd else os.getcwd())
+
+
+def _live_ledger(data):
+    """(root, sid, doc) for a valid ledger the hook may act on, else None (stat first, so no ledger
+    costs one stat; a subagent's own call or a bad signature is never acted on)."""
+    if data.get("agent_id") or data.get("agent_type"):
+        return None
+    sid, root = _sid_root(data)
+    if sid is None:
+        return None
+    import atlas_phase
+
+    if not os.path.exists(atlas_phase.ledger_path(root, sid)):
+        return None
+    doc = atlas_phase.load(root, sid)
+    if not doc or not atlas_phase.verify_sig(doc):
+        return None
+    return root, sid, doc
+
+
+def _text(resp):
+    """Output text of a tool response: Bash gives {stdout, stderr}, an MCP tool a string or a content list."""
+    if isinstance(resp, str):
+        return resp
+    if isinstance(resp, dict):
+        parts = [resp.get(k) for k in ("stdout", "stderr", "output", "text")]
+        content = resp.get("content")
+        if isinstance(content, list):
+            parts += [c.get("text") for c in content if isinstance(c, dict)]
+        return "\n".join(p for p in parts if isinstance(p, str))
+    if isinstance(resp, list):
+        return "\n".join(c.get("text") for c in resp if isinstance(c, dict) and isinstance(c.get("text"), str))
+    return ""
+
+
+def _matches_check(data, root, check):
+    """True when a shell command of this call IS the named check: its raw stripped text equals the stored
+    raw (`|| true` and `; exit 0` do not change command_key, section 11 ruling 4), and it normalizes to
+    the same allowlisted runner key (an echo of the failure text cannot fake it)."""
+    if not isinstance(check, dict) or not check.get("key"):
+        return False
+    import atlas_quality
+    import gate_rerun
+    from pathlib import Path
+
+    want = (check.get("raw") or check.get("cmd") or "").strip()
+    for cmd in gate_rerun.shell_commands(data.get("tool_name") or "", data.get("tool_input")):
+        if cmd.strip() != want:
+            continue
+        part = gate_rerun.runnable_part(cmd, Path(root), ran=True)
+        if part and atlas_quality.command_key(part) == check["key"]:
+            return True
+    return False
+
+
+def _red(data, root, sid, doc):
+    import atlas_lessons
+    import atlas_phase
+    import atlas_quality
+
+    check = doc.get("check")
+    if doc.get("phase") != "test" or data.get("is_interrupt"):
+        return
+    err = data.get("error")
+    if not isinstance(err, str) or "Command timed out" in err:
+        return
+    m = atlas_quality._EXIT.match(err.splitlines()[0] if err.strip() else "")
+    if not m or int(m.group(1)) < 1:
+        return
+    tuid = data.get("tool_use_id") or ""
+    if tuid and tuid == ((check or {}).get("red") or {}).get("tool_use_id"):
+        return  # the same tool call is never counted twice
+    if not _matches_check(data, root, check):
+        return
+    counts = atlas_quality.parse_counts(err)
+    if counts is not None and counts["failed"] <= 0:
+        return
+    atlas_phase.hook_capture_red(
+        root, sid, int(m.group(1)),
+        passed=counts["passed"] if counts else 0,
+        failed=counts["failed"] if counts else 1,
+        failures=atlas_lessons.parse_failures(err, root)[:5],
+        tool_use_id=tuid,
+        tail=err,
+    )
+
+
+def _green(data, root, sid, doc):
+    import atlas_phase
+    import atlas_quality
+
+    check = doc.get("check") or {}
+    red = check.get("red")
+    if doc.get("phase") not in ("implement", "verify") or not red:
+        return
+    tuid = data.get("tool_use_id") or ""
+    if tuid and tuid == (check.get("green") or {}).get("tool_use_id"):
+        return
+    if not _matches_check(data, root, check):
+        return
+    out = _text(data.get("tool_response"))
+    counts = atlas_quality.parse_counts(out)
+    if counts is not None:
+        if counts["failed"] != 0 or counts["passed"] < 1:
+            return
+    elif not _PASS_WORD.search(out):
+        return
+    # Order is the ledger's: a red is in the doc only if it was written before this call, so no clock
+    # compare (whole seconds dropped a green in the same second). The red's own call is never a green.
+    if tuid and tuid == red.get("tool_use_id"):
+        return
+    atlas_phase.hook_capture_green(
+        root, sid, 0,
+        passed=counts["passed"] if counts else 0, failed=0, tool_use_id=tuid,
+    )
+
+
+def _verifier_finding_id(data):
+    """The finding id when this PostToolUse is an atlas:verifier subagent's own successful run of
+    `python3 .../atlas_finding.py ... --status verified` (optionally inside `lean-ctx -c '...'`), else None.
+    agent_id and agent_type are written by the host, so the lead cannot claim them; the command must BE the
+    script run (an echo or a python -c that mentions it does not match)."""
+    import shlex
+    import gate_rerun
+
+    if not data.get("agent_id") or data.get("agent_type") != "atlas:verifier":
+        return None
+    for cmd in gate_rerun.shell_commands(data.get("tool_name") or "", data.get("tool_input")):
+        try:
+            argv = shlex.split(cmd)
+            if len(argv) == 3 and os.path.basename(argv[0]) == "lean-ctx" and argv[1] == "-c":
+                argv = shlex.split(argv[2])
+        except ValueError:
+            continue
+        if len(argv) < 2 or not os.path.basename(argv[0]).startswith("python") or os.path.basename(argv[1]) != "atlas_finding.py":
+            continue
+        flags = {}
+        for i, a in enumerate(argv[2:], 2):
+            if a.startswith("--") and "=" in a:
+                flags[a.split("=", 1)[0]] = a.split("=", 1)[1]
+            elif a.startswith("--") and i + 1 < len(argv):
+                flags[a] = argv[i + 1]
+        if flags.get("--status") == "verified" and flags.get("--id"):
+            return flags["--id"]
+    return None
+
+
+def _note_verifier(data, event):
+    """A subagent's payload never reaches the lead's own capture (_live_ledger), so this reads the lead's
+    session ledger directly and only ever adds a `verified` entry."""
+    fid = _verifier_finding_id(data) if event == "PostToolUse" else None
+    sid, root = _sid_root(data)
+    if fid is None or sid is None:
+        return
+    import atlas_phase
+
+    doc = atlas_phase.load(root, sid)
+    if doc and atlas_phase.verify_sig(doc):
+        atlas_phase.hook_note_verified(root, sid, fid, data["agent_id"], data.get("tool_use_id") or "")
+
+
+def _post(data, event):
+    _note_verifier(data, event)
+    live = _live_ledger(data)
+    if live is None:
+        return
+    root, sid, doc = live
+    tool = data.get("tool_name") or ""
+    if event == "PostToolUseFailure":
+        _red(data, root, sid, doc)
+        return
+    import atlas_phase
+
+    if re.fullmatch(_READ_TOOLS, tool):
+        atlas_phase.hook_note_read(root, sid)
+    _green(data, root, sid, doc)
+
+
+def _pre(data):
+    # Unlike capture, the gate must judge a tampered or lost ledger (deny / research), so only "absent"
+    # (never gated) skips here; phase_gate_pre.handle owns the off switch, worker, subagent and crash skips.
+    if data.get("agent_id") or data.get("agent_type"):
+        return None
+    sid, root = _sid_root(data)
+    if sid is None:
+        return None
+    import atlas_phase
+
+    try:
+        import phase_gate_pre
+    except ModuleNotFoundError as exc:
+        if exc.name == "phase_gate_pre":  # S4 has not landed: allow
+            return None
+        raise
+    if atlas_phase.load_checked(root, sid)[1] == "absent":
+        # no ledger: only a command naming the key or the seen-marker, or an rm/mv of $ATLAS_HOME, still
+        # reaches the gate (its tamper check)
+        cmd = str((data.get("tool_input") or {}).get("command") or "")
+        if not (any(n in json.dumps(data.get("tool_input") or {}) for n in ("phase.key", "phase-seen"))
+                or phase_gate_pre._kills_home(phase_gate_pre._tool(data), cmd)):
+            return None
+    return phase_gate_pre.handle(data)
+
+
+def _join(*parts):
+    return " ".join(p for p in parts if p)
+def _reset_ledger(root, sid, status):
+    """Owner's next prompt after the ledger was edited, emptied, corrupted or deleted: hook_init re-creates
+    it at research with a `reset` record; this adds the old file's sha256 and time to that record."""
+    import atlas_phase
+    path = atlas_phase.ledger_path(root, sid)
+    old_sha, old_time = "", 0
+    try:
+        with open(path, "rb") as f:
+            old_sha = hashlib.sha256(f.read()).hexdigest()
+        old_time = int(os.path.getmtime(path))
+    except OSError:
+        pass  # lost: nothing on disk to keep
+    atlas_phase.hook_init(root, sid)
+
+    def keep(doc):
+        doc["resets"][-1].update(old_sha256=old_sha, old_time=old_time)
+    atlas_phase.update(root, sid, keep)
+    return "[atlas] phase gate: the phase ledger was %s (old sha256 %s); it was reset to research (reset recorded)." % (
+        "deleted" if status == "lost" else "edited, emptied or corrupt", old_sha[:12] or "none")
+def on_user_prompt(data, prompt):
+    """UserPromptSubmit: create the ledger if absent, record an owner approval or waiver found on the
+    first non-empty line of the owner's own prompt. Returns an additionalContext line or None. Never
+    raises. Called from prompt_optimizer_core.main() after its harness-event return, and re-checked
+    here because tests and other callers reach it directly."""
+    cwd = data.get("cwd") if isinstance(data, dict) else None
+    try:
+        if _skipped() or not isinstance(prompt, str) or not prompt.strip():
+            return None
+        sid, root = _sid_root(data)
+        if sid is None:
+            return None
+        import prompt_optimizer_core
+
+        if prompt_optimizer_core._is_harness_event(prompt):
+            return None
+        import atlas_phase
+
+        if data.get("agent_id") or data.get("agent_type"):
+            return None  # a subagent's prompt is never the owner's: no ledger, grant or waiver from it
+        _doc, status = atlas_phase.load_checked(root, sid)
+        notice = _reset_ledger(root, sid, status) if status in ("tampered", "lost") else None
+        atlas_phase.hook_init(root, sid)
+        first = next((ln for ln in prompt.splitlines() if ln.strip()), "").rstrip()
+        if first.lstrip().startswith("/"):
+            return notice
+        sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+        if _APPROVE.match(first):
+            doc = atlas_phase.hook_grant(root, sid, "approve", "validate", sha)
+            return _join(notice, "[atlas] phase gate: recorded owner approval for validate (seq %s)" % doc.get("seq"))
+        m = _WAIVE.match(first)
+        if m:
+            phase, reason = m.group(1).lower(), m.group(2).strip()
+            doc = atlas_phase.hook_waive(root, sid, phase, reason, sha)
+            return _join(notice, "[atlas] phase gate: recorded owner waiver of %s (seq %s)" % (phase, doc.get("seq")))
+        return notice
+    except Exception as exc:  # noqa: BLE001 -- fail open
+        _fault(exc, cwd)
+    return None
+
+
+def main():
+    try:
+        data = json.loads(sys.stdin.read() or "{}", strict=False)
+        if not isinstance(data, dict) or _skipped():
+            return 0
+        event = data.get("hook_event_name")
+        if event == "PreToolUse":
+            out = _pre(data)
+            if out:
+                print(json.dumps(out))
+        elif event in ("PostToolUse", "PostToolUseFailure"):
+            _post(data, event)
+    except Exception as exc:  # noqa: BLE001 -- fail open
+        _fault(exc)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

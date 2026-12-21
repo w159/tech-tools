@@ -132,6 +132,7 @@ ADMISSION = lre(
 )
 # A phrase in double quotes is being mentioned, not said: reports about this
 # very finding quote it ('recurring "I never checked" admissions').
+PASTED_BLOCK = re.compile(r"<pasted_content\b.*?(?:</pasted_content>|\Z)", re.S)
 QUOTED_PHRASE = lre(r'"[^"\n]{0,200}"|\u201c[^\u201d\n]{0,200}\u201d')
 UNVERIFIED = lre(
     r"\b(should (work|fix|resolve|be fine|do it)|"
@@ -231,7 +232,13 @@ def _is_machine_authored(text):
 
 
 _BRIEF_SCOPE = re.compile(r"^\s*SCOPE:\s*\w+/\w+", re.M)
-_BRIEF_LABELS = re.compile(r"^\s*(GOAL|DELIVERABLE|SUCCESS CRITERIA):", re.M)
+# Contract labels a lead's brief carries. DELIVERABLE, OUT OF SCOPE and STOP
+# CONDITIONS rarely open a human line, so one of them alone marks a brief; the
+# others (GOAL, SUCCESS CRITERIA, REPORT) need a second label.
+_BRIEF_LABELS = re.compile(
+    r"^\s*(GOAL|DELIVERABLE|SUCCESS CRITERIA|OUT OF SCOPE|STOP CONDITIONS|REPORT):", re.M
+)
+_BRIEF_STRONG = {"OUT OF SCOPE", "STOP CONDITIONS", "DELIVERABLE"}
 
 
 def _is_worker_prompt(text):
@@ -242,7 +249,8 @@ def _is_worker_prompt(text):
         return True
     if _BRIEF_SCOPE.search(text):
         return True
-    return len({m.group(1) for m in _BRIEF_LABELS.finditer(text)}) >= 2
+    labels = {m.group(1) for m in _BRIEF_LABELS.finditer(text)}
+    return len(labels) >= 2 or bool(labels & _BRIEF_STRONG)
 
 
 def _snippet(text, m):
@@ -317,6 +325,9 @@ def detect_signals(role, text):
         # correction. Its prompts never mint user_correction.
         if _is_worker_prompt(text):
             return
+        # Text the user pasted is not their own words: blank each block (an
+        # unclosed one runs to the end), only for matching, stored text is untouched.
+        scan = PASTED_BLOCK.sub(lambda q: " " * len(q[0]), scan)
         m = CORRECTION.search(scan)
         if m:
             yield "user_correction", SIGNAL_WEIGHT["user_correction"], _snippet(scan, m)

@@ -302,6 +302,7 @@ from gate_delegation import (  # noqa: E402, F401
     _row_touched_since, _shell_changed_code, _shell_dirty_edits,
     _shell_dirty_edits_uncached, _team_in_flight, _teams_in_flight,
     _unmerged_reason_part, _unmerged_worker_branches, _unwatched_teams,
+    _closeout_reason,
 )
 from gate_block_loop import (  # noqa: E402, F401
     BLOCK_LOOP_LIMIT, _IDLE_SCAN_BYTES, _block_loop_exhausted, _block_loop_limit,
@@ -867,6 +868,44 @@ def _verdict_root(cwd: Path) -> Path | None:
     return None
 
 
+def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
+    """(x) The header names a phase ahead of the signed phase ledger, or the ledger
+    signature fails. Empty when there is no ledger, the header is `blocked` or behind,
+    the switch ATLAS_PHASE_GATE is off, or anything here raises (fail open)."""
+    try:
+        if atlas_env.knob_off("ATLAS_PHASE_GATE"):
+            return ""
+        import atlas_phase  # scripts/ is on sys.path above
+
+        doc, status = atlas_phase.load_checked(str(root), session)
+        if status == "absent":
+            return ""
+        if status == "tampered":
+            return ("BLOCK (x) - the phase ledger signature does not verify; "
+                    "the owner must reset it.")
+        m = parse_status_header(str(data.get("last_assistant_message") or ""))
+        if m is None:
+            return ""
+        head = m.group(1).strip().lower()
+        order = ["research", "theory", "test", "validate", "implement", "verify", "done"]
+        if status == "lost":  # the ledger file is gone: the next hook call re-creates it at research
+            if head not in order or head == "research":
+                return ""
+            return (f"BLOCK (x) - the header says `{head}` but the phase ledger is at `research` "
+                    "(the ledger file is missing and resets to research). Correct the header to `research`.")
+        shown = atlas_phase.display_phase(doc)  # docs displays as verify
+        if head not in order or shown not in order or order.index(head) <= order.index(shown):
+            return ""
+        # miss can carry the ledger's free text (the named check command, edit seat names):
+        # strip backticks and newlines and clip to 80 chars, the way rule (t) clips its command.
+        miss = [re.sub(r"[`\r\n]+", " ", str(s))[:80] for s in atlas_phase._pending(str(root), doc)]
+        return (f"BLOCK (x) - the header says `{head}` but the phase ledger is at `{shown}` "
+                f"(missing: {miss[0]}). Correct the header to `{shown}`, or supply it: {miss[1]}.")
+    except Exception as exc:  # a broken ledger library must never block a Stop
+        atlas_hook_guard.fault("completion_gate", exc)
+        return ""
+
+
 def _done_claim_why(reason: str) -> list:
     """The plain words of a (r) block for the band: `1 agent running`, `2 todos open`.
     Parsed from the block text's own counts, so the band says what Stop said."""
@@ -1088,6 +1127,24 @@ def _main() -> int:
             data, root
         )
         if not _session_is_orchestrating(session):
+            # (x) needs only the ledger, so an unflagged session that has one is held
+            # to it too; no ledger returns "" and a plain chat is never blocked.
+            # Workers are exempt (the lead owns the phase). Same loop cap as the
+            # orchestrating path.
+            phase_reason = "" if _is_worker_session() else _phase_ahead_reason(data, root, session)
+            if phase_reason:
+                count, loop_exhausted = _block_loop_state(session, ["x"], continuation)
+                if loop_exhausted:
+                    _note_loop_allowed(count, ["x"])
+                else:
+                    _record_gate_block(session, ["x"])
+                    _STOP["letters"] = ["x"]
+                    _record_analytics("gate.x.block")
+                    notice = _block_loop_notice(count, ["x"])
+                    if notice:
+                        phase_reason += "\n" + notice
+                    _print_decision({"decision": "block", "reason": phase_reason})
+                    return 0
             if missing_delegation and _gate_proof(
                 data, root, session, _run_paths_for(session, root), _run_started_at(session)
             ):
@@ -1151,6 +1208,37 @@ def _main() -> int:
                 if notice:
                     done_reason += "\n" + notice
                 _print_decision({"decision": "block", "reason": done_reason})
+                return 0
+        # (x) shares the (r) loop cap: the header cannot run ahead of the ledger.
+        phase_reason = _phase_ahead_reason(data, root, session)
+        if phase_reason:
+            count, loop_exhausted = _block_loop_state(session, ["x"], continuation)
+            if loop_exhausted:
+                _note_loop_allowed(count, ["x"])
+            else:
+                _record_gate_block(session, ["x"])
+                _STOP["letters"] = ["x"]
+                _record_analytics("gate.x.block")
+                notice = _block_loop_notice(count, ["x"])
+                if notice:
+                    phase_reason += "\n" + notice
+                _print_decision({"decision": "block", "reason": phase_reason})
+                return 0
+        # (y) close-out: a `done` header while agent-made branches/worktrees remain open.
+        # Same loop cap as the rest; ATLAS_WT_GATE=off and worker seats are handled inside.
+        closeout_reason = _closeout_reason(data, root, session)
+        if closeout_reason:
+            count, loop_exhausted = _block_loop_state(session, ["y"], continuation)
+            if loop_exhausted:
+                _note_loop_allowed(count, ["y"])
+            else:
+                _record_gate_block(session, ["y"])
+                _STOP["letters"] = ["y"]
+                _record_analytics("gate.y.block")
+                notice = _block_loop_notice(count, ["y"])
+                if notice:
+                    closeout_reason += "\n" + notice
+                _print_decision({"decision": "block", "reason": closeout_reason})
                 return 0
         header = parse_status_header(str(data.get("last_assistant_message") or ""))
         # A running shell/monitor job under a non-`done` header is a lead waiting

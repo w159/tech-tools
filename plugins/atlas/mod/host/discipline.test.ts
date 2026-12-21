@@ -191,6 +191,28 @@ describe('prompt sharpening', () => {
   });
 });
 
+describe('F6: the facts line states this plan, not a replaced one', () => {
+  const SID = 'sess-now';
+  const row = (id: string, content: string, extra: Record<string, unknown> = {}) => ({ id, content, status: 'pending', session_id: SID, origin: 'session', ...extra });
+
+  test('an open row carried from a replaced plan is not listed as an open todo', () => {
+    const snap = {
+      root: '/repo',
+      phase: 'implement',
+      sessionId: SID,
+      todos: [row('t1', 'wire the gate'), row('t9', 'old plan leftover', { origin: 'carried' })],
+    };
+    const line = factsLine(snap as never, 'main')!;
+    expect(line).toContain('open todos: wire the gate');
+    expect(line).not.toContain('old plan leftover');
+  });
+
+  test('pin: a ledger phase of implement is what the facts line states', () => {
+    const snap = { root: '/repo', phase: 'implement', phaseSource: 'ledger', sessionId: SID, todos: [row('t1', '[research] read it', { phase: 'research' })] };
+    expect(factsLine(snap as never, 'main')).toContain('phase implement');
+  });
+});
+
 describe('a tool that throws still ends its in-flight row', () => {
   test('the lead is not left running a tool after next() rejects', async () => {
     const { hooks, $ } = setupStop();

@@ -1343,6 +1343,7 @@ class DetectSignalsTest(unittest.TestCase):
         for text in (
             "Users get failure emails about an upload that was never attempted.",
             'Two stay open: recurring "I never checked" admissions.',
+            '"I assumed" admissions: 30 in 14 days.',
             '**"I assumed" admissions:** 30 in 14 days.',
             "You used your own agent type, which the hook had never checked.",
             "The matcher trusts a serial match without checking the hostname.",
@@ -1360,6 +1361,7 @@ class DetectSignalsTest(unittest.TestCase):
             "Running the build (I hadn't run those myself yet), then pushing.",
             "I called the refactor done without running the app.",
             "Didn't run the full suite.",
+            "I didn't run the whole suite.",
         ):
             with self.subTest(text=text):
                 self.assertTrue(self._admits(text))
@@ -1380,6 +1382,33 @@ class DetectSignalsTest(unittest.TestCase):
         self.assertEqual(self._corrections(brief), [])
         # two contract labels without SCOPE also read as a brief
         self.assertEqual(self._corrections("GOAL: x\nDELIVERABLE: Pages that you did not read."), [])
+
+    def test_brief_with_scope_or_stop_labels_is_not_a_user_correction(self):
+        # Both ingest paths call detect_signals, so one check covers them.
+        # Real briefs end in OUT OF SCOPE / STOP CONDITIONS / REPORT, and a
+        # brief chunk can carry a single DELIVERABLE line.
+        for brief in (
+            "GOAL: x\nPages listed in llms.txt that you did not read.\nOUT OF SCOPE: y",
+            "STOP CONDITIONS: you did not read it\nREPORT: short",
+            "DELIVERABLE: short report: what you did not do",
+        ):
+            with self.subTest(brief=brief):
+                self.assertEqual(self._corrections(brief), [])
+        self.assertTrue(self._corrections("no, that's wrong, do what I asked"))
+
+    def test_pasted_content_block_is_not_a_user_correction(self):
+        for text in (
+            "did it, here's what was output:\n\n<pasted_content id=\"34f0\">\n"
+            "[dev] apps stopped - postgres left running (use ./dev.sh down to stop it too)\n</pasted_content>",
+            "fix the issues. here's your report:\n\n<pasted_content id=\"856c\">\n"
+            "I have not changed this; routing read-only roles ...",  # unclosed: runs to the end
+        ):
+            with self.subTest(text=text[:30]):
+                self.assertEqual(self._corrections(text), [])
+        self.assertEqual(
+            len(self._corrections("no, that's wrong. <pasted_content id=\"1\">log line</pasted_content>")), 1
+        )
+        self.assertEqual(len(self._corrections("no, that's wrong.")), 1)
 
     def test_worker_seat_prompts_never_make_corrections(self):
         self.assertEqual(self._corrections("that's wrong, you did not read it", worker="impl-1"), [])

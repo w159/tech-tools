@@ -1,0 +1,330 @@
+{
+ "credited": [
+  "03f3f035-c69c-43ac-88a8-644d8850ba02",
+  "8a3aba84-d7f5-4618-adba-81e34994bed5",
+  "f22ce834-69b0-45f8-bd66-1a374eb06024",
+  "74161b4f-155d-4830-844d-2a66eac9c32b"
+ ],
+ "kinds": {},
+ "lessons": {
+  "014e1d5638": {
+   "created": "2026-12-16",
+   "decided": "2026-12-16",
+   "history": [
+    {
+     "date": "2026-12-16",
+     "from": "trial",
+     "reason": "fragment",
+     "to": "retired"
+    }
+   ],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 0,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "fragment",
+   "source": "MEMORY.md",
+   "state": "retired",
+   "text": "Assumption to avoid (tech-tools): - I never ran the tests red first. [noted 2026-12-16]"
+  },
+  "09d98eaf37": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 2
+   },
+   "on": {
+    "clean": 0,
+    "runs": 0
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (gwh-firstrespondersapp): I didn't check the owner-decision details of 1091 and 1424 beyond the code being present, and"
+  },
+  "10ebbab04b": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 1
+   },
+   "on": {
+    "clean": 0,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (gwh-firstrespondersapp): `docs/FR_WEBSITE_TASKS.md` and `docs/CHANGELOG.md` may still describe the 35 clamp; I didn't check."
+  },
+  "1fa99062b3": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 2
+   },
+   "on": {
+    "clean": 0,
+    "runs": 0
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (gwh-firstrespondersapp): I didn't run `scripts/ci/check-alembic-drift.sh` myself."
+  },
+  "7eaf35044f": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 2
+   },
+   "on": {
+    "clean": 0,
+    "runs": 0
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (gwh-firstrespondersapp): I didn't run any tests."
+  },
+  "81d6cb9f2d": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 0,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (tech-tools): - Two findings stay open and untouched: native reader use outside the colony contract (37% of reader calls), and recurring \"I never checked\" admissions (38 in 14 days). [noted 2026-12-10]"
+  },
+  "9c3df79123": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 0,
+    "runs": 2
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (gwh-firstrespondersapp): I didn't check any live-database claims and ran only that one targeted test."
+  },
+  "a0d2395d11": {
+   "created": "2026-12-15",
+   "decided": "2026-12-16",
+   "history": [
+    {
+     "date": "2026-12-16",
+     "from": "trial",
+     "reason": "fragment",
+     "to": "retired"
+    }
+   ],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 2
+   },
+   "on": {
+    "clean": 0,
+    "runs": 0
+   },
+   "pooled": false,
+   "reason": "fragment",
+   "source": "MEMORY.md",
+   "state": "retired",
+   "text": "Assumption to avoid (tech-tools): - **Fix:** the phrase now needs \"I\" as its subject, or an elided subject at the start of a line or sentence (\"Didn't run the suite.\"). [noted 2026-12-14]"
+  },
+  "a4f450fd44": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 1
+   },
+   "on": {
+    "clean": 0,
+    "runs": 0
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (gwh-doc-analyzer): - Feedback always shows \"Thank you\" because the response is never checked (M-15)."
+  },
+  "c1adb1d3cf": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 1
+   },
+   "on": {
+    "clean": 1,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (tech-tools): Two stay open and untouched: native reader use outside the colony contract, and recurring \"I never checked\" admissions. [noted 2026-12-10]"
+  },
+  "c5eab8b451": {
+   "created": "2026-12-16",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 2,
+    "runs": 2
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (tech-tools): I did not re-save the health baseline: `fallow health` exited 1 with 14 new keys, which I attributed to concurrent edits without checking. [noted 2026-12-16]"
+  },
+  "cc7be1d1ef": {
+   "created": "2026-12-21",
+   "decided": "",
+   "history": [],
+   "kind": "correction",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 0,
+    "runs": 0
+   },
+   "pooled": false,
+   "reason": "user correction",
+   "source": "MEMORY.md",
+   "state": "pinned",
+   "text": "\u00a7\nUser correction (tech-tools): - Both pinned \"User correction\" entries are lines from briefs the lead wrote for worker seats on 2026-12-15: \"Pages listed in llms.txt that you did not read.\" and \"SUCCESS CRITERIA: with an open... [noted 2026-12-16]"
+  },
+  "d00a8fbf4f": {
+   "created": "2026-12-21",
+   "decided": "",
+   "history": [],
+   "kind": "correction",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 0,
+    "runs": 0
+   },
+   "pooled": false,
+   "reason": "user correction",
+   "source": "MEMORY.md",
+   "state": "pinned",
+   "text": "User correction (tech-tools): session_ingest.py:919 runs detect_signals('user', text) on a worker seat's brief (the first user message of the seat's transcript), and the CORRECTION regex matches brief wording such as 'you did not... [noted 2026-12-16]"
+  },
+  "d7781d6296": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 1
+   },
+   "on": {
+    "clean": 0,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (gwh-firstrespondersapp): - I didn't run the browser flow against real Plaid Link, so the `onEvent` and `onExit` wiring is untested there."
+  },
+  "d7d717fec4": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 0,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (tech-tools): - **How it got through:** the worker and the commit hook didn't run that test. [noted 2026-12-09]"
+  },
+  "f1b2a5f7b1": {
+   "created": "2026-12-15",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 1
+   },
+   "on": {
+    "clean": 0,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (Firm360-Reports): It does **not** prove your actual exports are fixed, because it rests on an assumption I never tested: that Firm360's raw download is valid RFC 4180 to begin with."
+  }
+ },
+ "version": 1
+}

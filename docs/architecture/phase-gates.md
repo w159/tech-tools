@@ -1,0 +1,128 @@
+# Phase gates
+
+The status header (`**ATLAS** | <glyph> <phase> | <state>`) displays the phase. It does not set it. The phase lives in a signed ledger that hooks and `atlas_phase.py` write from real tool results and from the owner's own messages. A reply that claims a later phase than the ledger holds is blocked at Stop by rule x.
+
+Spec and rulings: `docs/plans/2026-12-21-phase-gates.md` (section 11 overrides earlier sections).
+
+## Why
+
+The design follows arXiv 2607.07663v2:
+
+- Section 5.2: self-report is the weakest verification signal. A header the model types is self-report, so no gate trusts it.
+- Section 5.3: a generator that grades itself confirms itself. The lead that writes the header must not also be the one who marks a phase met, so artifacts come from tool results (a captured red run, a seat report, a stamped finding) and from the owner.
+- Section 7.3: a control inside the agent's reach can be changed by the agent. The ledger is HMAC-signed with a key outside the project, the hook-only functions have no CLI verb, and a PreToolUse check denies edits and shell calls that name the ledger or the key.
+
+## The loop
+
+Full path, in order: `research`, `theory`, `test`, `validate`, `implement`, `verify`, `docs`, `done`. Each arrow below needs an exit artifact, and the ledger checks it, not the lead.
+
+| Transition | Exit artifact | Who checks |
+|---|---|---|
+| research -> theory | claude-mem recall marker, and one recorded read or an explorer report | `atlas_phase.py advance`; reads counted by `hook_note_read` |
+| theory -> test | `record-theory` (claim plus `path:line` evidence that exists), `record-stages` (a non-empty JSON list; each stage needs an `id` and a non-empty `check`), `name-check` (a runnable test command) | `advance` re-checks the files and the command |
+| test -> validate | a captured red run of the named check | `hook_capture_red`, from the PostToolUseFailure event |
+| validate -> implement | owner `validate: approve` (effort high, or a stage flagged `owner_choice`), else `record-validate` against the stored red failures | the hook for grants; `advance` for the regex path |
+| implement -> verify | every edit seat reported, and a green run of the same check after the red one | `hook_capture_green`, seat reports under `.atlas/.run/board/reports` |
+| verify -> docs | a verified finding in `findings.json` that carries a valid signature (`row_sig_ok`, HMAC over `id`, `status`, `stamped_by`, `verified_at` with the phase key) and comes from a verifier in one of two ways: `stamped_by` is a `verifier-<id>` the board issued an owner token to (a tmux verifier seat), or the row `id` is one the hook recorded in the ledger `verified` list from an in-process `atlas:verifier` subagent's own `atlas_finding.py ... --status verified` call. A row stamped by the lead, a bare environment name, or a hand-written or unsigned row does not count; rows written before 2026-12-21 carry no signature and are unsigned | `advance`, reading `findings.json` (`scripts/atlas_phase.py` `_verified_finding`); signing in `scripts/atlas_finding.py` `build_entry`; the in-process record by `hooks/phase_gate.py` `_note_verifier` and `scripts/atlas_phase.py` `hook_note_verified` |
+| docs -> done | the existing Stop rules a through w (CHANGELOG, ROADMAP, README, todos closed) | `hooks/completion_gate_core.py` |
+
+`hooks/completion_gate_core.py` `_phase_ahead_reason` is rule x.
+
+## The ledger
+
+- One file per session: `.atlas/.run/phase/<sid>.json`, path from `scripts/atlas_phase.py` `ledger_path`.
+- Signed with HMAC-SHA256 over the canonical JSON; the key is `phase.key` under `$ATLAS_HOME`, mode 0600, outside the project. `scripts/atlas_phase.py` `verify_sig` checks it.
+- Created by the UserPromptSubmit hook (`hooks/phase_gate.py` `on_user_prompt`, which calls `hook_init`). No resolved scope means class `implement`, effort `high`.
+- `scripts/atlas_phase.py` `update` refuses a ledger whose signature is missing or invalid.
+- `load_checked(root, sid)` returns a document and a status. `ok`: the signature verifies. `absent`: no ledger and no seen-marker, the session was never gated, so the gate allows. `lost`: the seen-marker under `$ATLAS_HOME/phase-seen/<sid>` exists but the ledger file is gone, so the gate treats the phase as research; only the owner's next message re-creates the ledger (at research, with a `reset` record). `tampered`: unreadable, empty, not an object, or a missing or wrong signature. In the PreToolUse entry, `hooks/phase_gate.py` `_pre` lets an `absent` session through unless the tool input names `phase.key` or `phase-seen`, or the call is a shell `rm` or `mv` that `hooks/phase_gate_pre.py` `_kills_home` matches (`_pre` calls it); those calls go on to `hooks/phase_gate_pre.py` `_check`, which for `absent` runs only the tamper check (`_tamper`) and refuses a shell or code run naming `phase.key`, a code run (`ctx_execute`) naming `phase-seen`, a shell command naming `phase-seen` that is not a read-only word such as `cat` or `ls`, and an edit or `ctx_patch` whose path names `phase.key` or `phase-seen`. A shell `rm` or `mv` whose target is `$ATLAS_HOME` (as `$ATLAS_HOME`, `${ATLAS_HOME}`, or the resolved path) is refused as well (`hooks/phase_gate_pre.py` `_kills_home`), because it removes the ledger, key and marker together; `ls` and `cat` of it pass. `_kills_home` is judged in every ledger state, `absent` included (`_pre` forwards an `absent` call that it matches, and `_check` runs `_tamper` on it), so the `rm` or `mv` of `$ATLAS_HOME` is refused with no ledger too; a worker environment or an `agent_id` payload is skipped first. Every other call of an `absent` session is allowed, an edit under `.atlas/.run/phase` included: that folder is refused only once a ledger exists. `tampered` does not skip: a product-code edit is denied with `DENY_TAMPERED`, and a team spawn is refused by `scripts/atlas_phase.py` `check_spawn`. A `lost` ledger is judged as research, so an edit is denied until the ledger is re-created. The owner's next message (`hooks/phase_gate.py` `on_user_prompt`) resets a `tampered` or `lost` ledger to research with a `reset` record. `hook_init` writes the seen-marker.
+- Header display: the ledger `docs` phase shows as header `verify`, because the header has no `docs` id.
+
+## Per-class paths
+
+`contracts/operating-contract.json` key `phasePaths` maps each class to a path. The path name is what to look up.
+
+| Path name | Phases | Classes |
+|---|---|---|
+| `full` | research, theory, test, validate, implement, verify, docs, done | implement, fix, db, test, ui-test |
+| `read` | research, done | audit, db-audit, and any question with no class |
+| `verify` | research, verify, done | verify |
+| `docs` | research, theory, docs, done | docs |
+
+`seatMinPhase` holds the earliest phase each seat may be spawned in (implementer: implement, test-engineer: test, docs-curator: docs, verifier: verify). An `audit` class cannot reach an editor because `implement` is not on its path. `reclass` can only lengthen a path.
+
+## CLI verbs
+
+`python3 plugins/atlas/scripts/atlas_phase.py <verb> --session S --root R`. Exit codes: 0 ok, 1 artifact not met or refused, 2 usage or no ledger, 3 hook-only verb or bad signature. The entry point is `scripts/atlas_phase.py` `main`.
+
+- `status [--json]`: prints `phase=<p> path=a>b>c pending=<artifact> fix=<command>`. This is the way to see what is missing.
+- `advance`: checks the current phase's exit artifact and moves one step (`scripts/atlas_phase.py` `advance`), or prints `NOT MET <phase>: <missing>; supply: <command>`.
+- `record-theory --claim T --evidence path:line [...]`
+- `record-stages --file F`: JSON list of `{id, check}`; `owner_choice` marks a design choice the owner did not name, so the owner must approve it. A missing `artifact` is accepted.
+- `name-check --cmd C`: C must be a command `gate_rerun.runnable_part` accepts; the key is `atlas_quality.command_key`.
+- `record-validate --reason-regex RE`: the non-owner way through validate; RE must match the stored red failure text or, when the output parsed to no failures (for example `python3 -m unittest`), the stored red tail (the last 40 lines or 4000 characters, control characters stripped); an empty RE, or one matching the empty string, is refused.
+- `reclass --class C [--effort E]`: lengthens only.
+
+## Hook-only functions
+
+No CLI verb exists for these. The CLI refuses their names with exit 3, and a hand-written ledger entry fails the signature.
+
+- `scripts/atlas_phase.py` `hook_init`: creates the ledger.
+- `scripts/atlas_phase.py` `hook_note_read`: counts a Read, Grep, Glob or ctx read in the PostToolUse hook (`hooks/phase_gate.py` `_post`).
+- `scripts/atlas_phase.py` `hook_capture_red`: called on PostToolUseFailure when the command normalizes to the named check (`hooks/phase_gate.py` `_red`).
+- `scripts/atlas_phase.py` `hook_capture_green`: called on PostToolUse for the same check (`hooks/phase_gate.py` `_green`).
+- `scripts/atlas_phase.py` `hook_grant` and `scripts/atlas_phase.py` `hook_waive`: called only from the owner's prompt (`hooks/phase_gate.py` `on_user_prompt`).
+
+Capture needs the command to match the stored check exactly after normalization, so `|| true` or `; exit 0` appended to a failing run does not record a red or green.
+
+## Owner syntax
+
+Only the first non-empty line of the owner's own prompt is read, and not a slash command, a harness event or text inside a code fence. The lead has no command that writes either record.
+
+- `validate: approve` grants the validate phase (needed at effort high, and for a stage flagged `owner_choice`).
+- `atlas waive <phase>: <reason>` waives one phase; the reason must be at least 10 characters. A waived phase counts as met with the reason as its artifact. The waiver is the owner's own message and shows in the gates group.
+
+An unattended run at effort high stays denied at validate. That is by design.
+
+## Where each gate acts
+
+- PreToolUse (`hooks/phase_gate_pre.py` `handle`, routed from `hooks/phase_gate.py` `_pre`): denies tampering with the ledger or key, a dispatch with an empty board, an edit seat spawned below its `seatMinPhase`, a verifier before `verify`, and a product-code edit on the main thread before `implement` (`hooks/phase_gate_pre.py` `_product_edit`). The tamper, seat and product-edit denies end with `python3 "<scripts>/atlas_phase.py" status --session <sid>`, so the lead can read what is missing (`hooks/phase_gate_pre.py` `_status_hint`, `_tamper`). `atlas_todo` is imported only when the call is a dispatch (`hooks/phase_gate_pre.py` `_empty_board`), so other tool calls do not pay for it.
+- `atlas_mux.py`: `spawn-team` calls `scripts/atlas_phase.py` `check_spawn` and exits 2 with the missing artifact and the command that supplies it.
+- UserPromptSubmit: ledger creation and the owner records above.
+- PostToolUse and PostToolUseFailure: red and green capture and read counting, bound in `hooks/event_dispatch.py` under `PostToolUse` and `PostToolUseFailure`.
+- Stop: rule x, "header ahead of ledger", defined in `contracts/operating-contract.json` as the Stop-only rule named "header ahead of ledger". It blocks when the header phase is later than the ledger display phase, or the signature does not verify. It runs for an orchestrating session and also for a non-orchestrating, non-worker session that has a ledger; a session with no ledger prints nothing and is never blocked (`hooks/completion_gate_core.py` `_phase_ahead_reason`, called from `_main`).
+
+Every gate fails open on its own crash (a fault row via `atlas_hook_guard.fault`, then allow). A gate also allows when the session is a worker or a subagent, when `ATLAS_HARNESS=omp`, or when no ledger and no seen-marker exist (except a call naming `phase.key` or `phase-seen`, see the ledger section).
+
+## Off switch
+
+`ATLAS_PHASE_GATE=off` disables the gates. It is read at hook start from the launch environment, so it is a restart-time owner switch, not a mid-session one.
+
+## Status surfaces
+
+- `scripts/atlas_gates.py` adds a `phases` group with one line for each phase up to the current one, a `tamper` flag and the next fix command.
+- The mod reads the ledger independently of `todos.json`, so the header phase shows with zero todos (`mod/data/ledger.ts`, `mod/data/snapshot.ts`, source `ledger`).
+- The orchestrator style and the SessionStart boot text each say the header phase is read from the ledger and `atlas_phase.py status` shows what is missing.
+
+## Self-improvement guard
+
+Gate code must not be edited by the loop that the gate constrains. `scripts/atlas_selffix.py` routes `hooks/`, `contracts/`, `scripts/atlas_phase*.py`, `scripts/atlas_mux.py`, `scripts/atlas_gates.py`, `scripts/atlas_selffix.py`, `scripts/atlas_quality.py` and `mod/data/ledger.ts` to the review class, so an automated fix there goes to a human reviewer. `hooks/test_self_improvement_guard.py` also pins that doctor, lessons and trials write no gate path.
+
+## Known limits
+
+- A lead with shell access can read `board/owner-token.secret` or the phase key (`phase.key`) through an interpreter and forge an owner token or a row signature, or create an `owner-tokens/verifier-x` marker itself. The verify gate (`_verified_finding`) then accepts that row. It does not stop one made with the secrets.
+- The `lean-ctx hook rewrite` PreToolUse hook changes a seat's `python3 X ...` into `<lean-ctx> -c 'python3 X ...'` before the permission check, so an allow rule written for the plain command stops matching. `scripts/atlas_mux.py` `worker_allow` therefore lists the pinned board and finding commands in both forms (plain and wrapped) when `lean-ctx` is on PATH. A seat's `pytest` or `git` call is not pinned that way and can still be refused for approval (implementer-1335 report); a relative path, a `cd ... &&` chain or a `$S` form matches no rule in either form.
+- Three accepted `atlas_finding.py` calls in one verifier seat (5aba) passed the permission check although the hook rewrites that shape; the cause is not explained.
+- A lead with shell access can still build the ledger path in code or read `phase.key` through an interpreter. The signature and rule x detect an edit made without the key; nothing stops one made with it.
+- Deleting the ledger folder leaves the seen-marker, so the session is judged as research (`lost`). A lead that also removes the marker under `$ATLAS_HOME/phase-seen/` by a path assembled in code (a code run is refused only when its text names `phase-seen` or `phase.key`, so a path built from pieces passes), returns to an `absent`, ungated session. A code run that names `phase-seen` and a shell `rm` or `mv` whose argument is `$ATLAS_HOME` itself, its `phase.key` or its `phase-seen` are refused in every ledger state, `absent` included (see the ledger section); a sibling such as `$ATLAS_HOME-old` or a subfolder such as `$ATLAS_HOME/cache/x` is allowed. The only control for that is the owner reading the gates group (no ledger for a session that dispatched) plus Stop rules g and m.
+- The green of the named check must be recorded after the red by ledger order: `scripts/atlas_phase.py` `_result` stores a `seq`, and the implement exit compares `seq` (falling back to `at` only when a result has no `seq`), so a green in the same second as the red still counts when it was written later.
+- Rule x skips worker sessions (the lead owns the phase); every other session with a ledger is held to it.
+- Cost: the gate adds about 20 ms per tool call with no ledger and about 45 ms with one (verifier-9edd measurement against a 17.7 ms bare python start).
+- At effort high the ledger waits at validate until the owner sends `validate: approve`.
+- A session of class docs, audit or verify has no `implement` phase on its path, so it cannot edit product code until `reclass` lengthens the path (for example `reclass --class implement`).
+- Hooks in a running session come from the installed plugin copy, so none of this applies until a release and a reinstall.
+- Writing product code through a shell redirect or `ctx_execute` is not an Edit and is not denied here; Stop rules m and g cover it.
+- Lockout causes: a misclassified audit, a session id change after `/clear`, a crash mid-write, no tmux, a red run that was not captured. Mitigations: fail open on crash, every deny names its command, `reclass`, and the owner waiver.
+- The omp harness is not covered (`contracts/hook-bridge.json` lists `phase_gate` as not bridged).
+- Report-to-session attribution for the research artifact is approximate: a report filename carries no session id.
+- The `agent_type` field on a subagent hook payload is confirmed by the Claude Code hooks reference and by rows in `.atlas/.run/stamp-identity.jsonl`. `agent_id` is confirmed by the reference only; no logged row carried it before `record_stamp_identity` began writing it (research: `.atlas/.run/board/reports/explorer-459a-1797856981700421000.txt`).
+- Team ids made by `atlas_mux.py spawn-team` in the same second no longer repeat: the nonce is `time.time_ns()`.

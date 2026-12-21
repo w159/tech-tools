@@ -15,6 +15,7 @@ import type { HeaderCheck } from './gates';
 import { hookDone, hookStamp, noteHook } from './hook-log';
 import { S } from './atoms';
 import { endBackground, noteBackground } from '../data/background';
+import { ownPlan } from '../data/todos';
 import { EMPTY_ORCH, LEAD, onStep, onToolEnd, onToolStart } from '../data/orchestration';
 
 /** Inline tool output at or above this many chars (~1k tokens) counts as heavy. */
@@ -64,7 +65,8 @@ export function isVague(text: string): boolean {
 
 /** Repo, branch, phase and up to 3 open todo titles, as `key value` parts. */
 function factsParts(snapshot: AtlasSnapshot, branch: string | null): string[] {
-  const open = snapshot.todos.filter((t) => t.status !== 'completed').slice(0, 3).map((t) => t.content.slice(0, 80));
+  // ownPlan drops rows carried from a replaced plan, so the facts line names this plan's work only.
+  const open = ownPlan(snapshot.todos, snapshot.sessionId).filter((t) => t.status !== 'completed').slice(0, 3).map((t) => t.content.slice(0, 80));
   const parts = [`repo ${snapshot.root}`, `branch ${branch || dataWord({ kind: branch === null ? 'error' : 'empty' })}`, `phase ${snapshot.phase}`];
   return open.length > 0 ? [...parts, `open todos: ${open.join(' | ')}`] : parts;
 }

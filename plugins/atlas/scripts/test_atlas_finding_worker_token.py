@@ -36,9 +36,20 @@ class StampedByToken(unittest.TestCase):
     def test_wrong_token_is_the_lead(self):
         self.assertEqual(self.stamp(token="0" * len(self.tok)), "lead")
 
-    def test_name_with_no_issued_token_is_kept(self):
-        # a worker the board never issued a token to (legacy spawn) keeps the old behavior
-        self.assertEqual(self.stamp(name="other"), "other")
+    def test_name_with_no_issued_token_is_the_lead(self):
+        # the env name is a claim: with no token issued for it the row is the lead's
+        self.assertEqual(self.stamp(name="other"), "lead")
+        self.assertEqual(self.stamp(name="atlas:verifier"), "lead")
+
+    def test_row_carries_signature_over_id_status_stamper_time(self):
+        import argparse
+        import atlas_phase
+        args = argparse.Namespace(id="a", surface=None, category=None, severity=None, title="t", evidence=[], doc_ref=[],
+                                  reproduction="", proposed_fix="", blast_radius=None, status="verified", by=None)
+        row = atlas_finding.build_entry(args)
+        self.assertTrue(atlas_phase.row_sig_ok(row))
+        row["status"] = "rejected"
+        self.assertFalse(atlas_phase.row_sig_ok(row))
 
 
 if __name__ == "__main__":

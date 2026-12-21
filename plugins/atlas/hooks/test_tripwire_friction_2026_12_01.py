@@ -69,11 +69,14 @@ class ReadOnlyRouteTest(unittest.TestCase):
         self.assertIn("spawn-team", self._nudge("implement", team, "medium"))
 
     def test_tripwire_team_rule_skips_read_only_scopes(self):
-        roles = ("explorer", "db-prober", "verifier", "completeness-critic", "planner", "implementer")
+        # Read-only and closing roles run in-process (17.46.0; restored 2026-12-21 after 17.54.0 routed them):
+        # never blocked, whatever the gate does. A working role is blocked exactly when the gate routes.
+        in_process = ("explorer", "db-prober", "verifier", "completeness-critic", "planner")
         for routes in (False, True):
             with mock.patch("atlas_hook_guard.team_gate_routes", return_value=routes):
-                for role in roles:
-                    self.assertEqual(dt._team_blocks({"subagent_type": "atlas:" + role}), routes, role)
+                for role in in_process:
+                    self.assertFalse(dt._team_blocks({"subagent_type": "atlas:" + role}), role)
+                self.assertEqual(dt._team_blocks({"subagent_type": "atlas:implementer"}), routes)
 
 
 # ---------------------------------------------------------------- 2. read-only shell commands
