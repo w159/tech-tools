@@ -3,6 +3,7 @@
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -141,6 +142,38 @@ class StampLockTest(unittest.TestCase):
             self.assertEqual(calls, [])
             self.assertEqual(json.load(open(stamp)), {"at": 1.0})
             self.assertLess(took, 1.0)
+
+
+class EnvFlagUnderTestTest(unittest.TestCase):
+    """O1: ATLAS_ANALYTICS_TEST must stop the detached sender in a hook subprocess where pytest is not loaded."""
+
+    HERE = os.path.dirname(os.path.abspath(__file__))
+
+    def _run(self, code, adir=""):
+        env = {k: v for k, v in os.environ.items() if k != "PYTEST_CURRENT_TEST"}
+        env["ATLAS_ANALYTICS_TEST"] = "1"
+        return subprocess.run(
+            [sys.executable, "-S", "-c", code, self.HERE, adir],
+            capture_output=True, text=True, env=env, timeout=60,
+        )
+
+    def test_under_test_is_true_under_the_flag_without_pytest(self):
+        r = self._run(
+            "import sys; sys.path.insert(0, sys.argv[1]); import atlas_analytics_hot as h;"
+            " assert 'pytest' not in sys.modules; print(h._under_test())"
+        )
+        self.assertEqual("True", r.stdout.strip(), r.stderr)
+
+    def test_flush_under_the_flag_starts_no_sender_and_writes_no_stamp(self):
+        with tempfile.TemporaryDirectory() as adir:
+            r = self._run(
+                "import sys, subprocess; sys.path.insert(0, sys.argv[1]); import atlas_analytics_hot as h;"
+                " calls = []; subprocess.Popen = lambda *a, **k: calls.append(a);"
+                " h._flush(sys.argv[2]); print(len(calls))",
+                adir,
+            )
+            self.assertEqual("0", r.stdout.strip(), r.stderr)
+            self.assertFalse(os.path.exists(os.path.join(adir, "last_send.json")))
 
 
 if __name__ == "__main__":

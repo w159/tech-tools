@@ -204,7 +204,7 @@ class AtlasGatesTest(unittest.TestCase):
         p, doc = _run(self.db, self.root)
         self.assertEqual(p.returncode, 0)
         self.assertEqual(
-            [g["id"] for g in doc["groups"]], ["completion", "tripwire", "routing"]
+            [g["id"] for g in doc["groups"]], ["completion", "tripwire", "routing", "phases"]
         )
         self.assertIsInstance(doc["generatedAt"], int)
         comp = doc["groups"][0]

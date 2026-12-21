@@ -238,7 +238,7 @@ class WiringContract(unittest.TestCase):
         """Saved dashboard knobs must reach already-running sessions: each entry applies
         the Atlas store before it imports any atlas module (core modules read knobs)."""
         entries = sorted({p for p in _script_paths() if p.suffix == ".py"})
-        self.assertEqual(len(entries), 20, [p.name for p in entries])
+        self.assertEqual(len(entries), 21, [p.name for p in entries])
         call = "atlas_env.apply_store_env()"
         bad = []
         for path in entries:
@@ -661,6 +661,30 @@ class OutputStyleContract(unittest.TestCase):
         for path in (PLUGIN_ROOT / "hooks" / "session_boot_core.py", OUTPUT_STYLE):
             self.assertIn("--count", path.read_text(encoding="utf-8"), path.name)
 
+    def test_lead_surfaces_state_full_teams_in_process_readonly_and_wait_progress(self):
+        """Owner decision 2026-12-21 undid 17.54.0: a full team without --role is the
+        default for 2+ slices or a code change, read-only and closing roles run
+        in-process through the Agent tool, and each wait return gets one progress line."""
+        boot = (HOOKS_DIR / "session_boot_core.py").read_text(encoding="utf-8")
+        skill = PLUGIN_ROOT / "skills" / "atlas-orchestrate" / "SKILL.md"
+        claude = REPO_ROOT / "CLAUDE.md"
+        for name, body in (
+            ("style", OUTPUT_STYLE.read_text(encoding="utf-8")),
+            ("SKILL.md", skill.read_text(encoding="utf-8")),
+            ("boot", boot),
+            ("CLAUDE.md", claude.read_text(encoding="utf-8")),
+        ):
+            flat = " ".join(body.split())
+            self.assertRegex(flat, r"full team without .?--role.?", name)
+            self.assertIn("2 or more slices", flat, name)
+            self.assertIn("run in-process", flat, name)
+            self.assertIn("Agent tool", flat, name)
+            self.assertIn("seats reported", flat, name)
+            self.assertRegex(flat, r"each time `(atlas_mux\.py )?wait` returns", name)
+            self.assertNotIn("no `atlas:*` Agent calls", flat, name)
+            self.assertNotIn("every atlas role is a seat", flat.lower(), name)
+            self.assertNotIn("every role is a background tmux seat", flat.lower(), name)
+
     def test_style_file_is_plain_ascii(self):
         """The file must obey the ASCII rule it declares (phase glyphs excepted)."""
         banned = "–—‘’“”…"
@@ -736,6 +760,28 @@ class DocsMatchCodeContract(unittest.TestCase):
         entry = next(p for p in market["plugins"] if p["name"] == "atlas")
         self.assertEqual(entry["description"], manifest["description"])
         self.assertEqual(entry["keywords"], manifest["keywords"])
+
+
+class NoRuntimeStateInSourceContract(unittest.TestCase):
+    """No test run may leave a .atlas runtime directory inside plugins/."""
+
+    def test_no_dot_atlas_dir_under_plugins(self):
+        plugins = REPO_ROOT / "plugins"
+        if not plugins.is_dir():
+            self.skipTest("no plugins/ tree (installed copy)")
+        strays = sorted(
+            str(p.relative_to(REPO_ROOT))
+            for p in plugins.rglob(".atlas")
+            if p.is_dir()
+        )
+        self.assertEqual(
+            strays,
+            [],
+            "plugins/**/.atlas/ must never exist (project rule: runtime state is not "
+            "product source). A test ran a hook against the source tree instead of a "
+            "tmp root: pass a tmp cwd in the payload or chdir to a tmp dir. Strays: "
+            + ", ".join(strays),
+        )
 
 
 @_needs_source_tree_class
@@ -2612,3 +2658,24 @@ class LessonTrialsWriteContract(unittest.TestCase):
             start = body.index("_trial_filter" if name.startswith("session") else "def trial_outcome")
             seg = body[start:start + 3500]
             self.assertNotRegex(seg, r"(skills|commands|agents)[/\\\"']")
+
+
+class CloseoutFinishNamedContract(unittest.TestCase):
+    """Close-out contract C3: at done the lead runs `atlas_git.py finish`, so every surface that
+    tells the lead how to close a run names it."""
+
+    SURFACES = {
+        "output style": OUTPUT_STYLE,
+        "git-policy.md": PLUGIN_ROOT / "references" / "git-policy.md",
+        "laws-and-gates.md": PLUGIN_ROOT / "skills" / "atlas-orchestrate" / "references" / "laws-and-gates.md",
+        "boot text": HOOKS_DIR / "session_boot_core.py",
+    }
+
+    def test_each_plugin_surface_names_atlas_git_finish(self) -> None:
+        for label, path in self.SURFACES.items():
+            with self.subTest(surface=label):
+                self.assertIn("atlas_git.py finish", path.read_text(encoding="utf-8"))
+
+    @_needs_source_tree
+    def test_claude_md_names_atlas_git_finish(self) -> None:
+        self.assertIn("atlas_git.py finish", (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8"))

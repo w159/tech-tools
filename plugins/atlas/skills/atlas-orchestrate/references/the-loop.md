@@ -10,7 +10,7 @@ Flex the shape to the task; a quick fix may collapse to two waves, a full audit 
 
 0. **Orient (you, cheap).** Detect project + codebase roots (dirs with their own manifest). Read the *actual* run/test/build/lint commands from those manifests - never invent them. **Tool routing first (min context):** one batched ToolSearch per `references/tool-routing.md` / `scripts/tool_routing.py`; tree orient via lean-ctx `ctx_compose`/`ctx_search`, never Bash grep. **RECALL is a precondition to planning, not an optional nicety:** before you decompose any substantive task, query `claude-mem` (`search` -> `timeline` -> `get_observations`, ids as numbers) and `ctx_search` - and the committed `.agents/` notes if present - for prior work, decisions, and gotchas on *this task + this project*, and your orientation either cites what you found (source + the lesson you are reusing) or state explicitly "no prior work found". Then record the recall outcome once so run health reflects it: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_db.py" record-recall "${CLAUDE_CODE_SESSION_ID}" hit` if recall surfaced a usable lesson, else `... miss` (fail-open: skip silently if the command is unavailable). Skipping recall and re-deriving a gotcha that memory already held is a violation of this step. Note live lean-ctx/LSP/MCP/skill capabilities (and fallow on JS/TS). Scaffold per-root `docs/` artifacts. On boot or resume, reconcile recent work against docs/ per `${CLAUDE_SKILL_DIR}/references/session-lifecycle.md` before planning new work. Present a 5-10 line orientation + plan. **Gate before mutating anything.**
 1. **Plan (you, `sequentialthinking` for non-trivial; `atlas:planner` for real decomposition).** Produce a **numbered stage map**: each stage yields exactly one verifiable artifact and names a **failable check** (the exact condition that would make the stage fail). The map is a **living document** in `docs/plans/` - update it as reality diverges. **Mirror it into `TodoWrite` immediately** (one todo per stage, see "The visible plan") - the stage map is for you, the todo list is for the user. Per stage, also fix: agent type, model tier, mandatory tools/skills. When a stage decomposes into multiple implementation units, give each a stable ID (`S<n>-U<m>`) in the stage map and pre-decide its evidence strategy (`proof-first` / `characterization` / `no-test-exception` - see `references/implementation-units.md`). Ambiguous *feature* work routes through `brainstorming` -> `make-plan` first. See `references/multi-stage-planning.md`.
-2. **Dispatch (resolver, then tmux team).** Tight spec from `references/subagent-kit.md`, including the output contract from Token discipline. Each worker self-discovers best-fit capabilities, pulls Context7 docs for any library it touches, **executes to validate**, returns a short grounded report.
+2. **Dispatch (resolver, then the full tmux team; read-only and closing roles run in-process).** Tight spec from `references/subagent-kit.md`, including the output contract from Token discipline. Each worker self-discovers best-fit capabilities, pulls Context7 docs for any library it touches, **executes to validate**, returns a short grounded report.
 
    **One rule for the wave shape.** Classify the stage as `<class>/<effort>` and run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b`; the resolved team (roles, isolation, `max_parallel`) is the wave. Spawn, wait, reap, and the dispatch contract: `references/subagent-kit.md` (Default flow). Stages with a data dependency serialize: the next team spawns after the previous one is reaped and verified.
 
@@ -41,6 +41,18 @@ Flex the shape to the task; a quick fix may collapse to two waves, a full audit 
 6. **Gate writes.** Present any write/migration/cross-boundary action with blast radius + rollback before executing.
 7. **Finish only through the gate below.**
 
+
+## Exit criteria: the phase ledger moves the phase, the header only shows it
+
+The header phase is read from the signed ledger (`.atlas/.run/phase/<sid>.json`); `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_phase.py" status --session <sid>` shows what is missing and the command that supplies it. Each transition needs its artifact; writing a later phase in the header does not advance anything, and Stop rule x blocks a header ahead of the ledger. Full reference: `docs/architecture/phase-gates.md`.
+
+- research -> theory: a claude-mem recall and one recorded read or explorer report.
+- theory -> test: `record-theory` with `path:line` evidence, `record-stages` with a check per stage, and `name-check` on a runnable test command.
+- test -> validate: a captured red run of that named check (recorded by the hook from the real tool result).
+- validate -> implement: the owner's `validate: approve` (effort high, or a design choice the owner did not name), else `record-validate` against the stored red failure.
+- implement -> verify: every edit seat reported and the same check green after the red run.
+- verify -> docs: a verified finding in `findings.json` from someone other than the code writers.
+- docs -> done: the existing Stop rules a through w.
 
 ## Mechanisms for repetition and large fan-out
 

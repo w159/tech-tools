@@ -36,6 +36,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -295,6 +296,22 @@ def _changed_code(transcript_path: str, started: float | None, root: Path) -> li
     return out
 
 
+def _summary_segments(command: str, root: Path) -> int:
+    """How many segments of a Bash call are allowlisted test/gate commands (each can print a pass count);
+    `cd`, `echo`, `tail` and other filters are not."""
+    import gate_rerun
+
+    n, cd = 0, ""
+    for seg in gate_rerun._segments(gate_rerun._drop_heredoc_bodies(command)):
+        seg = seg.strip()
+        m = gate_rerun._CD_ONLY.match(seg)
+        if m:
+            cd = f"cd {m.group(1)} && "
+        elif seg and any(c and gate_rerun.normalize(c, root, True) is not None for c in (cd + seg, seg)):
+            n += 1
+    return n
+
+
 def test_runs(transcript_path: str, started: float | None, root: Path) -> list:
     """[{cmd, key, passed, failed, red, failures}] for every allowlisted test command the main thread ran since
     `started`, oldest first. A run whose output has no summary counts by its exit code."""
@@ -302,7 +319,13 @@ def test_runs(transcript_path: str, started: float | None, root: Path) -> list:
     import atlas_lessons
 
     runs = []
-    for command, output, _cwd in gate_rerun._executed_bash_cwd(transcript_path, started):
+    executed = gate_rerun._executed_bash_cwd(transcript_path, started)
+    # The commands of one ctx_batch_execute call come back as separate entries holding the very same output
+    # object: that output is the whole call's, so it cannot be tied to any one of them (same as chained segments).
+    shared = {}
+    for _c, out, _w in executed:
+        shared[id(out)] = shared.get(id(out), 0) + 1
+    for command, output, _cwd in executed:
         part = gate_rerun.runnable_part(command, root, ran=True)
         if part is None:
             continue
@@ -310,6 +333,10 @@ def test_runs(transcript_path: str, started: float | None, root: Path) -> list:
         code = _exit_code(output)
         failed = counts["failed"] if counts else (1 if code else 0)
         passed = counts["passed"] if counts else None
+        # The output is the whole call's: with two summary-capable commands it cannot be tied to `part`, so
+        # no count is filed under its key (a failure still marks the run red).
+        if _summary_segments(command, root) > 1 or shared[id(output)] > 1:
+            passed = None
         if counts is None and code == 0 and not re.search(r"\b(passed|ok|OK)\b", output or ""):
             continue  # no summary and no exit status: nothing to judge
         failures = atlas_lessons.parse_failures(output, str(root)) if failed else []
@@ -429,11 +456,16 @@ def ratchet_reason(root, session: str, transcript_path: str) -> str:
         want = int(base.get("passed") or 0)
         if last["passed"] >= want:
             return ""
+        # --command limits the clear to this command's baseline; the bare form wipes every baseline. A key too
+        # long or odd to echo safely gets a placeholder the reader fills in.
+        key = last["key"]
+        arg = shlex.quote(key) if len(key) <= 300 and "`" not in key else "'<the command above>'"
         return (
             f"[atlas] (t) test ratchet: `{_clip_command(last['key'])}` passed {last['passed']} tests; the accepted baseline for "
             f"this command is {want}. Restore the tests that stopped passing and re-run it. If the drop is "
             f"intended (tests removed on purpose), say so and run `python3 {HERE / 'atlas_quality.py'} "
-            f"rebaseline --root {root}` first."
+            f"rebaseline --root {shlex.quote(str(root))} --command {arg}` first (it clears only this "
+            f"command's baseline)."
         )
     except Exception:  # noqa: BLE001 -- the ratchet fails open
         return ""
@@ -639,15 +671,19 @@ def main(argv=None) -> int:
         p = sub.add_parser(name)
         p.add_argument("--root", default=os.getcwd())
         if name == "rebaseline":
-            p.add_argument("--command", default=None, help="drop one command's baseline (default: all)")
+            p.add_argument("--command", default=None, help="drop only this command's baseline (default: clear all baselines)")
     a = ap.parse_args(argv)
     root = Path(a.root)
     if a.cmd == "json":
         print(json.dumps(load(root), indent=1))
         return 0
     if a.cmd == "rebaseline":
+        if a.command and command_key(a.command) not in load(root)["baseline"]:
+            print(f"no baseline recorded for that command; {len(load(root)['baseline'])} command(s) still baselined")
+            return 1
         left = rebaseline(root, a.command)
-        print(f"baseline cleared; {len(left)} command(s) still baselined")
+        print(f"baseline for the command cleared; {len(left)} command(s) still baselined" if a.command
+              else "all baselines cleared (0 commands still baselined)")
         return 0
     rows = report(root)
     if not rows:

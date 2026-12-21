@@ -1,8 +1,9 @@
 """17.28.0 (B): with tmux on PATH the FIRST in-process working atlas: dispatch of a session is routed like
 every later one (the session is armed only after it), also when the one-time spec advisory would let it
 through. The route is a permission deny whose text is a ready spawn-team command with the prompt saved
-to .atlas/.run/briefs/. 17.54.0: read-only and closing roles are routed too, each as one seat of its own
-role (--role); no tmux, omp and ATLAS_TEAM_GATE=off still run them in-process."""
+to .atlas/.run/briefs/. A code-change class routes as a full team (no --role). Read-only and closing roles
+run in-process through the Agent tool again (owner decision 2026-12-21, reversing 17.54.0), with tmux or
+without; no tmux, omp and ATLAS_TEAM_GATE=off run working roles in-process too."""
 
 import glob
 import json
@@ -94,15 +95,15 @@ class DispatchArmingTest(unittest.TestCase):
         return out.get("permissionDecision"), text, prompt
 
     def _assert_routed(
-        self, decision, text, prompt, cls="fix", effort="medium", role="implementer", name="auth-slice"
+        self, decision, text, prompt, cls="fix", effort="medium", name="auth-slice"
     ):
         self.assertEqual(decision, "deny")
         self.assertTrue(text.startswith(ROUTE), text)
         self.assertNotIn("DENY - in-process working dispatch", text)
         # The gate prints an absolute scripts path so the command runs as pasted.
         m = re.search(
-            r'python3 "/[^"]+/scripts/atlas_mux\.py" spawn-team '
-            rf"--role {role} --class {cls} --effort {effort} --task-file (\S+)",
+            r'python3 "/[^"]+/scripts/atlas_mux\.py" '
+            rf"spawn-team --class {cls} --effort {effort} --task-file (\S+)",
             text,
         )
         if m is None:
@@ -155,18 +156,21 @@ class DispatchArmingTest(unittest.TestCase):
         "docs-auditor",
     )
 
-    def test_read_only_and_closing_roles_are_routed_with_tmux(self):
+    def test_read_only_and_closing_roles_run_in_process_with_tmux(self):
         env = self._env()
         for armed in (False, True):
             if armed:
                 self._arm()
             for role in self.READ_ONLY_AND_CLOSING:
-                cls, effort = T._scope_for(role).split("/")
                 with self.subTest(role=role, armed=armed):
-                    got = self._dispatch(env, agent="atlas:" + role, scope=f"{cls}/{effort}", name="ro-slice")
-                    self._assert_routed(*got, cls=cls, effort=effort, role=role, name="ro-slice")
+                    decision, text, _ = self._dispatch(
+                        env, agent="atlas:" + role, scope=T._scope_for(role), name="ro-slice"
+                    )
+                    self.assertIsNone(decision, (role, text))
+                    self.assertNotIn("ROUTE", text)
+        self.assertEqual(glob.glob(os.path.join(self.tmp, ".atlas", ".run", "briefs", "*")), [])
 
-    def test_read_only_and_closing_roles_run_in_process_without_routing(self):
+    def test_read_only_and_closing_roles_run_in_process_without_tmux(self):
         self._arm()
         for env in (
             self._env(with_tmux=False),

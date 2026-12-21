@@ -229,6 +229,8 @@ def record_stamp_identity(payload: dict, root: Path) -> None:
     path = root / _STAMP_IDENTITY
     path.parent.mkdir(parents=True, exist_ok=True)
     row = {"ts": time.time(), "session": str(payload.get("session_id") or ""), "agent_type": atype}
+    if payload.get("agent_id"):
+        row["agent_id"] = str(payload["agent_id"])  # host-written; tells two subagents of one role apart
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(row) + "\n")
 

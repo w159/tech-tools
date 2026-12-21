@@ -102,9 +102,15 @@ class AtlasFindingCli(unittest.TestCase):
 
         env = {k: v for k, v in os.environ.items() if k != "ATLAS_WORKER_NAME"}
         base = ["--status", "verified", "--title", "t"]
+        import atlas_todo
+
+        tok = atlas_todo.issue_owner_token(str(self.root), "impl-auth")
         for args, extra, want in (
             (["--id", "L1"], {}, "lead"),
-            (["--id", "W1"], {"ATLAS_WORKER_NAME": "impl-auth"}, "impl-auth"),
+            # a bare env name is a claim: it counts only with the seat's owner token
+            (["--id", "W0"], {"ATLAS_WORKER_NAME": "impl-auth"}, "lead"),
+            (["--id", "W1"], {"ATLAS_WORKER_NAME": "impl-auth", "ATLAS_PROJECT_ROOT": str(self.root),
+                              "ATLAS_OWNER_TOKEN": tok}, "impl-auth"),
             (["--id", "V1", "--by", "atlas:verifier"], {}, "atlas:verifier"),
         ):
             r = subprocess.run(

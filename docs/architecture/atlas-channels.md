@@ -126,7 +126,7 @@ python3 plugins/atlas/scripts/atlas_resolve.py <class> <effort> [--paths]
 
 ## Team flow: resolver plus tmux team (12.2.0)
 
-The default orchestration flow is: classify the task, resolve its team, then run 2+ workers as a tmux team instead of serial in-process dispatches. The orchestrator output style, `atlas-orchestrate` skill references and `omp/lead-addendum.md` describe this flow.
+The default orchestration flow is: classify the task, resolve its team, then run 2+ workers as a tmux team instead of serial in-process dispatches. The full matrix team (`spawn-team --class C --effort E --task-file F`, no `--role`) is the default for 2 or more slices and for any code change; a full team with a `## member:` heading per slice is how independent slices go out, `--role R` is one bounded seat of one working role, and `--role R --count N` is N slices of one role. Explorer, planner, verifier, completeness-critic, docs-auditor, docs-curator and db-prober run in-process as Agent calls even with tmux on PATH; implementer, test-engineer, runner and ui-runtime-tester go to tmux. `wait` ends its output with `progress: k/m seats reported, running: <names>` (`progress: m/m seats reported` when finished), and the lead sends one status-header line with that tally each time `wait` returns. The orchestrator output style, `atlas-orchestrate` skill references and `omp/lead-addendum.md` describe this flow.
 
 Commands (`plugins/atlas/scripts/atlas_mux.py`):
 

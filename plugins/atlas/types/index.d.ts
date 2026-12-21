@@ -104,7 +104,7 @@ export interface AtlasSnapshot {
   todos: TodoItem[];                       // session slice, non-archived
   counts: { done: number; total: number; byPhase: Record<string, PhaseCount> };
   phase: PhaseId;                          // current phase (header > in_progress item > research)
-  phaseSource: 'header' | 'todo' | 'default';
+  phaseSource: 'ledger' | 'header' | 'todo' | 'default';
   notes: ChannelNote[];                    // sorted by seq,ts; last 500
   members: ChannelMember[];
   squad: SquadAgent[];

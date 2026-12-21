@@ -185,6 +185,66 @@ class LoopTest(unittest.TestCase):
         Q.rebaseline(self.root)
         self.assertEqual(Q.ratchet_reason(self.root, self.SESSION, str(self.tr.path)), "")
 
+    def test_reason_names_single_command_rebaseline_and_cli_honors_it(self):
+        import contextlib
+        import io
+        import shlex
+
+        self.prompt()
+        self.tr.bash("python3 -m pytest -q", PYTEST_GREEN)
+        self.stop()
+        st = Q.load(self.root)
+        st["baseline"]["other cmd"] = {"passed": 9, "at": 1}
+        Q._save(self.root, st)
+        self.prompt()
+        self.tr.bash("python3 -m pytest -q | tail -3", "3 passed in 0.02s\n")
+        reason = Q.ratchet_reason(self.root, self.SESSION, str(self.tr.path))
+        self.assertIn(f"--command {shlex.quote('python3 -m pytest -q')}", reason)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            Q.main(["rebaseline", "--root", str(self.root), "--command", "python3 -m pytest -q"])
+        self.assertEqual(list(Q.load(self.root)["baseline"]), ["other cmd"])
+        st = Q.load(self.root)
+        st["baseline"]["python3 -m pytest -q"] = {"passed": 5, "at": 1}
+        Q._save(self.root, st)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            Q.main(["rebaseline", "--root", str(self.root)])
+        self.assertEqual(Q.load(self.root)["baseline"], {})
+        self.assertIn("all baselines cleared", buf.getvalue())
+
+    COMPOUND = ("python3 -m pytest -q 2>&1 | tail -1; bash scripts/gate.sh commit > gate.log 2>&1; "
+                'echo "gate commit exit $?"')
+
+    def _gate_script(self):
+        (self.root / "scripts").mkdir(exist_ok=True)
+        (self.root / "scripts" / "gate.sh").write_text("exit 0\n")
+
+    def test_chained_call_files_no_count_under_the_gate_key(self):
+        self._gate_script()
+        self.prompt()
+        self.tr.bash(self.COMPOUND, "227 passed in 3s\ngate commit exit 0\n")
+        runs = Q.test_runs(str(self.tr.path), None, self.root)
+        self.assertEqual(len(runs), 1)
+        self.assertIsNone(runs[0]["passed"])
+        self.stop()
+        self.assertEqual(Q.load(self.root)["baseline"], {})
+        self.assertEqual(Q.ratchet_reason(self.root, self.SESSION, str(self.tr.path)), "")
+
+    def test_chained_call_with_a_failure_is_still_red(self):
+        self._gate_script()
+        self.prompt()
+        self.tr.bash(self.COMPOUND, PYTEST_RED + "gate commit exit 0\n", exit_code=1)
+        run = Q.test_runs(str(self.tr.path), None, self.root)[0]
+        self.assertIsNone(run["passed"])
+        self.assertTrue(run["red"])
+        self.assertTrue(run["failed"])
+
+    def test_single_runner_with_cd_and_filter_keeps_its_count(self):
+        for cmd in ("python3 -m pytest -q", f"cd {self.root} && python3 -m pytest -q | tail -3"):
+            self.tr.bash(cmd, "5 passed in 0.04s\n")
+        self.assertEqual([r["passed"] for r in Q.test_runs(str(self.tr.path), None, self.root)], [5, 5])
+
     def test_baseline_only_rises_and_never_from_a_red_or_unaccepted_run(self):
         self.prompt()
         self.tr.bash("python3 -m pytest -q", PYTEST_GREEN)
@@ -349,6 +409,87 @@ class RatchetEchoTest(unittest.TestCase):
                 self.assertNotIn("\n", echoed)
                 self.assertNotIn("`", echoed)
                 self.assertNotIn("x" * 100, reason)
+
+
+class RebaselineUnknownCommandTest(unittest.TestCase):
+    """F5: `rebaseline --command C` for a command with no baseline is a failure, not a silent "cleared"."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(os.path.realpath(self.tmp.name))
+        (self.root / ".atlas" / ".run").mkdir(parents=True)
+
+    def _cli(self, *args):
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            code = Q.main(["rebaseline", "--root", str(self.root), *args])
+        return code, buf.getvalue()
+
+    def test_unknown_command_exits_1_and_says_no_baseline(self):
+        st = Q.load(self.root)
+        st["baseline"]["python3 -m pytest -q"] = {"passed": 5, "at": 1}
+        Q._save(self.root, st)
+        code, out = self._cli("--command", "never ran this")
+        self.assertEqual(code, 1)
+        self.assertIn("no baseline", out)
+        self.assertNotIn("cleared", out)
+        self.assertEqual(list(Q.load(self.root)["baseline"]), ["python3 -m pytest -q"])
+
+    def test_existing_baseline_still_exits_0_and_clears_only_it(self):
+        st = Q.load(self.root)
+        st["baseline"]["python3 -m pytest -q"] = {"passed": 5, "at": 1}
+        st["baseline"]["other cmd"] = {"passed": 9, "at": 1}
+        Q._save(self.root, st)
+        code, out = self._cli("--command", "python3 -m pytest -q")
+        self.assertEqual(code, 0)
+        self.assertIn("cleared", out)
+        self.assertEqual(list(Q.load(self.root)["baseline"]), ["other cmd"])
+
+
+class CodeToolChainedCommandsTest(unittest.TestCase):
+    """Pin: a ctx_execute / ctx_batch_execute call whose commands share one combined output files no pass count."""
+
+    CTX_EXECUTE = "mcp__plugin_context-mode_context-mode__ctx_execute"
+    CTX_BATCH = "mcp__plugin_context-mode_context-mode__ctx_batch_execute"
+    OUTPUT = "Ran 7 tests in 0.01s\n\nOK\nRan 3 tests in 0.01s\n\nOK\n"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(os.path.realpath(self.tmp.name))
+        (self.root / ".atlas" / ".run").mkdir(parents=True)
+        self.path = self.root / "t.jsonl"
+
+    def _call(self, name, tool_input):
+        ts = _iso(time.time())
+        recs = [
+            {"type": "assistant", "timestamp": ts, "message": {"content": [
+                {"type": "tool_use", "id": "c1", "name": name, "input": tool_input}]}},
+            {"type": "user", "timestamp": ts, "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "c1", "content": self.OUTPUT, "is_error": False}]}},
+        ]
+        self.path.write_text("".join(json.dumps(r) + "\n" for r in recs))
+        return Q.test_runs(str(self.path), None, self.root)
+
+    def _assert_no_count(self, runs):
+        self.assertTrue(runs)
+        self.assertEqual([r["passed"] for r in runs], [None] * len(runs))
+
+    def test_ctx_execute_semicolon_chain_files_no_count(self):
+        code = "python3 -m unittest a; python3 -m unittest b"
+        self._assert_no_count(self._call(self.CTX_EXECUTE, {"language": "shell", "code": code}))
+
+    def test_ctx_execute_and_chain_files_no_count(self):
+        code = "python3 -m unittest a && python3 -m unittest b"
+        self._assert_no_count(self._call(self.CTX_EXECUTE, {"language": "shell", "code": code}))
+
+    def test_ctx_batch_execute_two_commands_file_no_count(self):
+        cmds = [{"label": "a", "command": "python3 -m unittest a"}, {"label": "b", "command": "python3 -m unittest b"}]
+        self._assert_no_count(self._call(self.CTX_BATCH, {"commands": cmds}))
 
 
 if __name__ == "__main__":

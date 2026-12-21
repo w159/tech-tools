@@ -28,6 +28,7 @@ import event_dispatch as ed  # noqa: E402
 # hooks.json before the dispatcher: (event, matcher, script), in file order.
 FORMER = (
     ("PreToolUse", "*", "recall_gate"),
+    ("PreToolUse", "*", "phase_gate"),  # phase gates (S2): after recall, before the tripwire
     ("PreToolUse", "Bash", "bash_advisor"),
     ("PreToolUse", "Bash|Write|Agent|Task|mcp__.*", "git_guard"),  # added after the split; same table
     ("PreToolUse", "Bash", "fallow_gate"),
@@ -59,6 +60,8 @@ FORMER = (
         "mcp__.*",
         "connector_credential_watch",
     ),
+    ("PostToolUse", "Bash|mcp__.*|Read|Grep|Glob", "phase_gate"),
+    ("PostToolUseFailure", "Bash|mcp__.*", "phase_gate"),
 )
 STANDALONE = {"fallow_gate", "format_after_edit"}  # keep their own hooks.json process
 
@@ -192,6 +195,8 @@ class BindingTableTest(unittest.TestCase):
     def test_hooks_json_outer_matcher_covers_exactly_the_inner_bindings(self):
         hooks = _hooks_json()
         for event in ed.BINDINGS:
+            if event == "PostToolUseFailure":
+                continue  # hooks.json matcher is "*" by spec section 4; the inner binding filters (test_phase_capture pins both)
             groups = [
                 g
                 for g in hooks[event]
@@ -211,6 +216,8 @@ class BindingTableTest(unittest.TestCase):
     def test_outer_matcher_is_star_only_when_an_inner_binding_is_star(self):
         hooks = _hooks_json()
         for event in ed.BINDINGS:
+            if event == "PostToolUseFailure":
+                continue  # see the outer-matcher test above
             inner_star = any(m == "*" for _, m, _ in ed.BINDINGS[event])
             (g,) = [
                 g

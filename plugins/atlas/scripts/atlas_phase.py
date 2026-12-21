@@ -1,0 +1,625 @@
+#!/usr/bin/env python3
+"""Phase ledger for the atlas phase gates (docs/plans/2026-12-21-phase-gates.md sections 1-3, 11).
+
+One signed JSON ledger per session at <root>/.atlas/.run/phase/<sid>.json. The lead drives it through the CLI
+verbs (status, advance, record-*, name-check, reclass); everything that must come from a real tool result or
+the owner's own message (hook_*) is a library function only, so a hand-written entry cannot exist: the HMAC key
+lives outside the project ($ATLAS_HOME/phase.key) and `update` refuses an unsigned or tampered ledger.
+
+CLI exit codes: 0 ok, 1 artifact not met or refused, 2 usage or no ledger, 3 hook-only verb or bad signature.
+Standard library only.
+"""
+
+import argparse
+import contextlib
+import fcntl
+import glob
+import hashlib
+import hmac
+import json
+import os
+import re
+import sys
+import time
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _p in (_HERE, os.path.join(_HERE, "..", "hooks")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+CONTRACT_PATH = os.path.join(_HERE, "..", "contracts", "operating-contract.json")
+HOOK_ONLY = ("hook_init", "hook_note_read", "hook_capture_red", "hook_capture_green", "hook_grant", "hook_waive", "hook_note_verified")
+HOOK_ONLY_MSG = "hook-only: recorded from the real tool result or the owner's own message"
+
+
+class PhaseError(Exception):
+    """A refused ledger operation. `code` is the CLI exit code."""
+
+    def __init__(self, msg, code=1):
+        super().__init__(msg)
+        self.code = code
+
+
+def _contract():
+    with open(CONTRACT_PATH) as f:
+        return json.load(f)["phasePaths"]
+
+
+def _safe(sid):
+    # Same sanitizing as hooks/prompt_optimizer_core.py _scope_file, so a hostile sid cannot leave the dir.
+    return re.sub(r"[^A-Za-z0-9._-]", "_", str(sid))[:128]
+
+
+def ledger_path(root, sid):
+    return os.path.join(str(root), ".atlas", ".run", "phase", _safe(sid) + ".json")
+
+
+# -- signing -------------------------------------------------------------------------------------
+
+def _home():
+    return os.environ.get("ATLAS_HOME") or os.path.join(os.environ.get("HOME") or os.path.expanduser("~"), ".atlas")
+
+
+def _key_path():
+    return os.path.join(_home(), "phase.key")
+
+
+def _key():
+    path = _key_path()
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        if data:
+            return data
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(os.urandom(32))
+    except FileExistsError:
+        pass  # a concurrent first use won the race; read its key below
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _sig(doc):
+    body = {k: v for k, v in doc.items() if k != "sig"}
+    blob = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    return hmac.new(_key(), blob, hashlib.sha256).hexdigest()
+
+
+ROW_FIELDS = ("id", "status", "stamped_by", "verified_at")
+
+
+def sign_row(row):
+    """HMAC (the phase key) over the fields of a findings row that decide the verify gate."""
+    blob = json.dumps([row.get(k) for k in ROW_FIELDS], separators=(",", ":")).encode()
+    return hmac.new(_key(), blob, hashlib.sha256).hexdigest()
+
+
+def row_sig_ok(row):
+    try:
+        return isinstance(row.get("sig"), str) and hmac.compare_digest(row["sig"], sign_row(row))
+    except (OSError, TypeError, ValueError, AttributeError):
+        return False
+
+
+def verify_sig(doc):
+    try:
+        return isinstance(doc, dict) and hmac.compare_digest(str(doc.get("sig", "")), _sig(doc))
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+# -- storage -------------------------------------------------------------------------------------
+
+def load(root, sid):
+    try:
+        with open(ledger_path(root, sid)) as f:
+            doc = json.load(f)
+        return doc if isinstance(doc, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+DENY_TAMPERED = ("DENY (phase gate) - the phase ledger does not verify (edited, emptied or corrupt). "
+                 "It resets to research on the owner's next message; nothing can be spawned or edited until then.")
+
+
+def _seen_path(sid):
+    return os.path.join(_home(), "phase-seen", _safe(sid))
+
+
+def load_checked(root, sid):
+    """(doc_or_None, status): ok (signature verifies), absent (never gated), lost (marker but no ledger file),
+    tampered (unreadable, empty, not an object, or the signature is missing or wrong)."""
+    try:
+        with open(ledger_path(root, sid)) as f:
+            doc = json.load(f)
+    except FileNotFoundError:
+        return None, ("lost" if os.path.exists(_seen_path(sid)) else "absent")
+    except (OSError, ValueError):
+        return None, "tampered"
+    return (doc, "ok") if verify_sig(doc) else (None, "tampered")
+
+
+def _write(root, sid, doc):
+    path = ledger_path(root, sid)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    doc["seq"] = int(doc.get("seq", 0)) + 1
+    doc["sig"] = _sig(doc)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(doc, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+    return doc
+
+
+@contextlib.contextmanager
+def _locked(root, sid):
+    path = ledger_path(root, sid)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".lock", "a") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lk, fcntl.LOCK_UN)
+
+
+def update(root, sid, fn):
+    """Locked read-modify-write: fn(doc) mutates in place (its return value is ignored); the doc is re-signed.
+    Refuses a missing ledger or one whose signature does not verify (section 11 ruling 2)."""
+    with _locked(root, sid):
+        doc = _need_doc(root, sid)
+        fn(doc)
+        return _write(root, sid, doc)
+
+
+def phase_index(doc, name):
+    return doc["path"].index(name)
+
+
+# -- creation and hook-only recorders --------------------------------------------------------------
+
+def _path_for(cls):
+    pp = _contract()
+    key = pp["classPath"].get(cls)
+    if key is None:
+        raise PhaseError(f"unknown class `{cls}`; known: {', '.join(sorted(pp['classPath']))}")
+    return list(pp["paths"][key])
+
+
+def hook_init(root, sid, class_name=None, effort=None):
+    """Create the ledger (idempotent: an existing valid one is returned). No scope means implement/high."""
+    cls, eff = class_name or "implement", effort or "high"
+    with _locked(root, sid):
+        old, status = load_checked(root, sid)
+        if status == "ok":
+            return old
+        doc = {
+            "v": 1, "session": str(sid), "class": cls, "effort": eff, "path": _path_for(cls),
+            "phase": "research", "display": "research", "created_at": int(time.time()), "seq": 0,
+            "phases": {}, "evidence": {"reads": 0}, "check": None, "grants": [], "waivers": [],
+        }
+        if status != "absent":  # a lost or tampered ledger restarts at research and says so
+            doc["resets"] = [{"at": int(time.time()), "why": status}]
+        out = _write(root, sid, doc)
+        try:  # the seen-marker is what tells "never gated" from "ledger deleted"
+            os.makedirs(os.path.dirname(_seen_path(sid)), exist_ok=True)
+            open(_seen_path(sid), "a").close()
+        except OSError:
+            pass
+        return out
+
+
+def hook_note_read(root, sid):
+    def fn(doc):
+        ev = doc.setdefault("evidence", {})
+        ev["reads"] = int(ev.get("reads", 0)) + 1
+
+    return update(root, sid, fn)
+
+
+def hook_note_verified(root, sid, finding_id, agent_id, tool_use_id=""):
+    """Record that an in-process atlas:verifier subagent (payload agent_id/agent_type) ran atlas_finding.py
+    --status verified for finding_id. The hook captured it from the real tool call."""
+    def fn(doc):
+        doc.setdefault("verified", []).append(
+            {"id": str(finding_id), "agent_id": str(agent_id), "at": int(time.time()), "tool_use_id": tool_use_id})
+
+    return update(root, sid, fn)
+
+
+def tail_of(text, lines=40, chars=4000):
+    """The last lines of a failure output, control characters stripped, bounded. Kept only for record-validate
+    matching (never echoed into a Stop or deny message)."""
+    clean = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", str(text or ""))
+    return "\n".join(clean.splitlines()[-lines:])[-chars:]
+
+
+def _result(doc, exit_code, passed, failed, failures, tool_use_id, tail=""):
+    # seq is the ledger order (the write that stores this result); `at` is whole seconds and cannot order two runs
+    return {"at": int(time.time()), "seq": int(doc.get("seq", 0)) + 1, "exit": exit_code, "passed": passed,
+            "failed": failed, "failures": failures or [], "tool_use_id": tool_use_id, "tail": tail_of(tail)}
+
+
+def hook_capture_red(root, sid, exit_code, passed=0, failed=1, failures=None, tool_use_id="", tail=""):
+    """Record the red run of the named check (the caller already matched cmd/key/raw and saw a nonzero exit)."""
+    def fn(doc):
+        doc["check"] = {**(doc.get("check") or {}), "red": _result(doc, exit_code, passed, failed, failures, tool_use_id, tail), "green": None}  # a fresh red invalidates an older green
+
+    return update(root, sid, fn)
+
+
+def hook_capture_green(root, sid, exit_code=0, passed=0, failed=0, tool_use_id=""):
+    def fn(doc):
+        doc["check"] = {**(doc.get("check") or {}), "green": _result(doc, exit_code, passed, failed, [], tool_use_id)}
+
+    return update(root, sid, fn)
+
+
+def hook_grant(root, sid, kind, phase, msg_sha):
+    """An owner grant, e.g. kind="approve", phase="validate"; msg_sha is the sha256 of the owner prompt."""
+    def fn(doc):
+        doc["grants"].append({"kind": kind, "phase": phase, "at": int(time.time()), "msg_sha": msg_sha})
+
+    return update(root, sid, fn)
+
+
+def hook_waive(root, sid, phase, reason, msg_sha):
+    """An owner waiver of one phase's artifact (the owner said so in their own message)."""
+    def fn(doc):
+        doc["waivers"].append({"phase": phase, "reason": reason, "at": int(time.time()), "msg_sha": msg_sha})
+
+    return update(root, sid, fn)
+
+
+# -- exit artifacts --------------------------------------------------------------------------------
+
+def _marker(sid):
+    tmp = next((os.environ[v] for v in ("TMPDIR", "TEMP", "TMP") if os.environ.get(v)), "/tmp")
+    return os.path.join(os.path.abspath(tmp), "atlas-recall-gate", "recall-" + re.sub(r"[^A-Za-z0-9_.-]", "_", str(sid)))
+
+
+def _reports(root):
+    return glob.glob(os.path.join(str(root), ".atlas", ".run", "board", "reports", "*.txt"))
+
+
+def _waived(doc, phase):
+    return any(w.get("phase") == phase for w in doc.get("waivers", []))
+
+
+def _granted(doc, phase):
+    return any(g.get("kind") == "approve" and g.get("phase") == phase for g in doc.get("grants", []))
+
+
+def _edit_seats_pending(root):
+    """Edit-profile team members with no report file yet.
+    ponytail: a report file named <member>-*.txt is the 'reported' signal; the mux's own exited() is richer."""
+    names = {os.path.basename(p) for p in _reports(root)}
+    pending = []
+    for tf in glob.glob(os.path.join(str(root), ".atlas", ".run", "teams", "*.json")):
+        try:
+            with open(tf) as f:
+                members = json.load(f).get("members", [])
+        except (OSError, ValueError):
+            continue
+        for m in members:
+            if m.get("tools_profile") == "edit" and not any(n.startswith(m["name"] + "-") for n in names):
+                pending.append(m["name"])
+    return pending
+
+
+def _verified_finding(root, doc=None):
+    try:
+        with open(os.path.join(str(root), ".atlas", ".run", "findings.json")) as f:
+            rows = json.load(f)
+    except (OSError, ValueError):
+        return False
+    # Only a verifier seat counts: the row must carry a signature from atlas_finding.py (phase key) and
+    # stamped_by must be a verifier-<id> the board issued an owner token to. An env name or a
+    # hand-written row has neither. Rows from before signing carry no sig and do not count.
+    import atlas_todo
+
+    def seat(r):
+        name = str(r.get("stamped_by") or "")
+        return name.startswith("verifier-") and atlas_todo.owner_token_issued(str(root), name)
+
+    # Or an in-process atlas:verifier: the hook noted its atlas_finding.py call in this ledger (hook_note_verified,
+    # from the host-written agent_type), and the signed verified row carries that id.
+    noted = {e.get("id") for e in (doc or {}).get("verified", []) if isinstance(e, dict)}
+    return isinstance(rows, list) and any(
+        isinstance(r, dict) and r.get("status") == "verified" and row_sig_ok(r) and (seat(r) or r.get("id") in noted)
+        for r in rows)
+
+
+def _missing(root, doc):
+    """(missing artifact, command that supplies it) for the current phase's exit, or None when met."""
+    sid, phase, art = doc["session"], doc["phase"], doc["phases"].get(doc["phase"], {}).get("artifact", {})
+    check = doc.get("check") or {}
+    if _waived(doc, phase):
+        return None
+    if phase == "research":
+        miss = []
+        if not os.path.exists(_marker(sid)):
+            miss.append("claude-mem recall marker")
+        created = doc.get("created_at", 0)
+        if not (doc.get("evidence", {}).get("reads", 0) >= 1
+                or any(os.path.getmtime(p) >= created for p in _reports(root))):
+            miss.append("one read or an explorer report")
+        if miss:
+            return " and ".join(miss), "run one claude-mem search, then read a file or collect an explorer report"
+    elif phase == "theory":
+        miss = []
+        if not art.get("claim") or not art.get("evidence"):
+            miss.append("record-theory")
+        if not art.get("stages"):
+            miss.append("record-stages")
+        if not check.get("cmd"):
+            miss.append("name-check")
+        if miss:
+            return "theory not fully recorded (" + ", ".join(miss) + ")", \
+                "atlas_phase.py " + " and ".join(miss) + " --session ... --root ..."
+    elif phase == "test":
+        if not check.get("red"):
+            return "a red run of the named check", f"run `{check.get('cmd', '<named check>')}` and let it fail"
+    elif phase == "validate":
+        pp = _contract()
+        owner = doc["effort"] in pp["validateOwnerEfforts"] or art.get("owner_choice")
+        if _granted(doc, "validate") or (not owner and art.get("regex_ok")):
+            return None
+        if owner:
+            return "owner approval", "ask the owner to reply `validate: approve`"
+        return "a validate reason", "atlas_phase.py record-validate --reason-regex RE (RE must match the red failure)"
+    elif phase == "implement":
+        pending = _edit_seats_pending(root)
+        red, green = check.get("red"), check.get("green")
+        if pending:
+            return "reports from edit seats " + ", ".join(pending), "wait for the seats to report"
+        # order by ledger seq; results without one (older ledgers) fall back to the clock
+        k = "seq" if "seq" in (green or {}) and "seq" in (red or {}) else "at"
+        if not green or not red or green.get(k, 0) <= red.get(k, 0):
+            return "a green run of the named check after the red one", f"run `{check.get('cmd', '<named check>')}` until it passes"
+    elif phase == "verify":
+        if not _verified_finding(root, doc):
+            return "a verified finding recorded through atlas_finding.py by a verifier seat (a signed row stamped by a token-verified verifier-<id>) or by an in-process atlas:verifier subagent (the hook notes its call); lead, implementer, hand-written or unsigned rows do not count", \
+                "python3 plugins/atlas/scripts/atlas_finding.py (run by a verifier seat or an in-process atlas:verifier)"
+    # docs -> done is judged by the existing Stop rules a..w, so the ledger does not block it.
+    return None
+
+
+def display_phase(doc):
+    """The phase the header must show: the docs phase is judged by the Stop rules, so it displays as verify."""
+    ph = doc.get("phase")
+    return "verify" if ph == "docs" else (doc.get("display") or ph)
+
+
+def _pending(root, doc):
+    if doc["phase"] == "done":
+        return "none", "none"
+    cmd = f"atlas_phase.py advance --session {doc['session']}"
+    return _missing(root, doc) or (f"artifact met: run {cmd}", cmd)
+
+
+def advance(root, sid):
+    doc = _need_doc(root, sid)
+    cur = doc["phase"]
+    if cur == "done":
+        raise PhaseError("NOT MET done: nothing after done; supply: none")
+    miss = _missing(root, doc)
+    if miss:
+        raise PhaseError(f"NOT MET {cur}: {miss[0]}; supply: {miss[1]}")
+    nxt = doc["path"][phase_index(doc, cur) + 1]
+
+    def fn(d):
+        ph = d["phases"].setdefault(cur, {})
+        ph.update(met=True, at=int(time.time()))
+        ph.setdefault("artifact", {})
+        d["phase"], d["display"] = nxt, ("verify" if nxt == "docs" else nxt)
+
+    update(root, sid, fn)
+    return cur, nxt
+
+
+def check_spawn(root, sid, roles):
+    """None = allowed; else the deny text. Each gated role needs the ledger at or past its seatMinPhase."""
+    doc, status = load_checked(root, sid)
+    if status == "absent":
+        return None
+    if status == "tampered":
+        return DENY_TAMPERED
+    if status == "lost":  # judged as a fresh research ledger until the next hook call re-creates it
+        doc = {"class": "implement", "path": _path_for("implement"), "phase": "research", "session": str(sid),
+               "phases": {}, "evidence": {}, "check": None, "grants": [], "waivers": []}
+    seats = _contract()["seatMinPhase"]
+    need = None
+    for r in roles:
+        if r in seats and (need is None or _rank(seats[r]) > _rank(need)):
+            need = seats[r]
+    if need is None:
+        return None
+    cur = doc["phase"]
+    if need not in doc["path"]:
+        return (f"A `{doc['class']}` session has no `{need}` phase, so this spawn is refused. "
+                f"Supply it: reclass with `atlas_phase.py reclass --class implement` if the work edits code.")
+    if phase_index(doc, cur) >= phase_index(doc, need):
+        return None
+    miss = _missing(str(root), doc) or ("the current phase artifact", "atlas_phase.py advance")
+    return (f"Spawning {', '.join(roles)} needs ledger phase `{need}` but the phase ledger is at `{cur}`. "
+            f"Supply it: {miss[1]} (missing: {miss[0]}), then `atlas_phase.py advance`.")
+
+
+def _rank(phase):
+    return _contract()["paths"]["full"].index(phase)
+
+
+# -- CLI -------------------------------------------------------------------------------------------
+
+def _status_line(root, doc):
+    pend, fix = _pending(root, doc)
+    return f"phase={doc['phase']} path={'>'.join(doc['path'])} pending={pend} fix={fix}"
+
+
+def _need_doc(root, sid):
+    doc, status = load_checked(root, sid)
+    if status == "absent":
+        raise PhaseError("no phase ledger for this session; run hook_init first", 2)
+    if status == "lost":
+        raise PhaseError("phase ledger lost: the file was deleted; treated as phase research until the owner's next message re-creates it", 3)
+    if status == "tampered":
+        raise PhaseError("phase ledger tampered: the signature does not verify; the owner's next message resets it to research", 3)
+    return doc
+
+
+def _cmd_theory(a):
+    root = a.root
+    for ev in a.evidence:
+        path, _, line = ev.rpartition(":")
+        full = os.path.join(root, path)
+        try:
+            n = int(line)
+            with open(full) as f:
+                total = sum(1 for _ in f)
+        except (ValueError, OSError):
+            raise PhaseError(f"evidence `{ev}` must be an existing path:line")
+        if not path or n < 1 or n > total:
+            raise PhaseError(f"evidence `{ev}` is past the end of the file ({total} lines)")
+
+    def fn(d):
+        art = d["phases"].setdefault("theory", {}).setdefault("artifact", {})
+        art.update(claim=a.claim, evidence=list(a.evidence))
+
+    update(root, a.session, fn)
+
+
+def _cmd_stages(a):
+    with open(a.file) as f:
+        stages = json.load(f)
+    if not isinstance(stages, list) or not stages:
+        raise PhaseError("stages must be a non-empty JSON list")
+    for s in stages:
+        if not isinstance(s, dict) or not s.get("id") or not str(s.get("check", "")).strip():
+            raise PhaseError("every stage needs an id and a non-empty check")
+    owner = any(s.get("owner_choice") for s in stages)
+
+    def fn(d):
+        art = d["phases"].setdefault("theory", {}).setdefault("artifact", {})
+        art["stages"] = len(stages)
+        art["owner_choice"] = owner
+
+    update(a.root, a.session, fn)
+
+
+def _cmd_name_check(a):
+    import atlas_quality
+    import gate_rerun
+    from pathlib import Path
+
+    if gate_rerun.runnable_part(a.cmd, Path(a.root)) is None:
+        raise PhaseError(f"`{a.cmd}` is not a test runner the gate can re-run")
+    raw = a.cmd.strip()
+
+    def fn(d):
+        old = d.get("check") or {}
+        d["check"] = {"cmd": raw, "key": atlas_quality.command_key(raw), "raw": raw,
+                      "red": old.get("red") if old.get("cmd") == raw else None,
+                      "green": old.get("green") if old.get("cmd") == raw else None}
+
+    update(a.root, a.session, fn)
+
+
+def _cmd_validate(a):
+    doc = _need_doc(a.root, a.session)
+    red = (doc.get("check") or {}).get("red")
+    text = " ".join(str(f.get("text", "")) + " " + str(f.get("test", "")) for f in (red or {}).get("failures", []))
+    if not text.strip():
+        text = str((red or {}).get("tail") or "")  # unittest and other non-pytest output parse to no failures
+    try:
+        if re.search(a.reason_regex, ""):
+            raise PhaseError("the regex matches the empty string; name the failure")
+        ok = bool(red) and re.search(a.reason_regex, text) is not None
+    except re.error as e:
+        raise PhaseError(f"bad regex: {e}")
+    if not ok:
+        raise PhaseError("the regex does not match the captured red failure text")
+
+    def fn(d):
+        art = d["phases"].setdefault("validate", {}).setdefault("artifact", {})
+        art.update(reason_regex=a.reason_regex, regex_ok=True)
+
+    update(a.root, a.session, fn)
+
+
+def _cmd_reclass(a):
+    doc = _need_doc(a.root, a.session)
+    new = _path_for(a.cls)
+    # Lengthen only: the new path must contain the old one as an ordered subsequence and be longer.
+    it = iter(new)
+    if not (len(new) >= len(doc["path"]) and all(p in it for p in doc["path"])):
+        raise PhaseError("reclass can only lengthen the path")
+
+    def fn(d):
+        d["class"], d["path"] = a.cls, new
+        if a.effort:
+            d["effort"] = a.effort
+
+    update(a.root, a.session, fn)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0].replace("-", "_") in HOOK_ONLY:
+        print(HOOK_ONLY_MSG, file=sys.stderr)
+        return 3
+    ap = argparse.ArgumentParser(prog="atlas_phase.py", description=(__doc__ or "").split("\n")[0])
+    ap.add_argument("--session", required=False)
+    ap.add_argument("--root", default=os.getcwd())
+    sub = ap.add_subparsers(dest="verb", required=True)
+    s = sub.add_parser("status")
+    s.add_argument("--json", action="store_true")
+    sub.add_parser("advance")
+    s = sub.add_parser("record-theory")
+    s.add_argument("--claim", required=True)
+    s.add_argument("--evidence", nargs="+", required=True)
+    s = sub.add_parser("record-stages")
+    s.add_argument("--file", required=True)
+    s = sub.add_parser("name-check")
+    s.add_argument("--cmd", required=True)
+    s = sub.add_parser("record-validate")
+    s.add_argument("--reason-regex", required=True)
+    s = sub.add_parser("reclass")
+    s.add_argument("--class", dest="cls", required=True)
+    s.add_argument("--effort")
+    try:
+        # --session/--root may follow the verb (the tests append them), so parse interspersed by re-adding to subparsers.
+        for sp in sub.choices.values():
+            sp.add_argument("--session", dest="session", default=argparse.SUPPRESS)
+            sp.add_argument("--root", dest="root", default=argparse.SUPPRESS)
+        a = ap.parse_args(argv)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    if not a.session:
+        print("--session is required", file=sys.stderr)
+        return 2
+    try:
+        if a.verb == "status":
+            doc = _need_doc(a.root, a.session)
+            print(json.dumps({**doc, "pending": _pending(a.root, doc)[0]}) if a.json else _status_line(a.root, doc))
+        elif a.verb == "advance":
+            print("advanced %s -> %s" % advance(a.root, a.session))
+        else:
+            _need_doc(a.root, a.session)
+            {"record-theory": _cmd_theory, "record-stages": _cmd_stages, "name-check": _cmd_name_check,
+             "record-validate": _cmd_validate, "reclass": _cmd_reclass}[a.verb](a)
+            print("ok")
+    except PhaseError as e:
+        print(str(e), file=sys.stderr if e.code in (2, 3) else sys.stdout)
+        return e.code
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

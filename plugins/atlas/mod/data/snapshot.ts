@@ -13,6 +13,7 @@ import { loadContract, loadPersonas } from './personas';
 import { deriveOrchestration, EMPTY_ORCH, type Orch, type WtRow } from './orchestration';
 import type { LiveSnapshot } from '../orchestra-types';
 import { mergeSquad } from './squad';
+import { readLedger } from './ledger';
 
 /** Contract stand-in when <pluginRoot>/contracts/operating-contract.json is missing/corrupt. */
 const EMPTY_CONTRACT: Contract = {
@@ -147,7 +148,10 @@ export class SnapshotBuilder {
     const squad = mergeSquad(this.members, notes, [...crew.agents, ...live.taskAgents, ...(live.mux ?? [])], live.now);
     // S1: a dispatch row follows its worker, so the band count, the board and the side panel agree once the worker ends.
     const todos = settleDispatch(read.items, endedOf(squad, live.orch));
-    const phase = currentPhase(todos, live.headerPhase, this.sessionId, dispatchOpen(todos, this.sessionId) || squad.some((a) => a.state === 'running' || a.state === 'spawning')); // nothing reads `done` while a dispatch row is open or a worker runs
+    const todoPhase = currentPhase(todos, live.headerPhase, this.sessionId, dispatchOpen(todos, this.sessionId) || squad.some((a) => a.state === 'running' || a.state === 'spawning')); // nothing reads `done` while a dispatch row is open or a worker runs
+    // The ledger is read on its own, so the phase shows with zero todos; it beats the header and the todos.
+    const ledger = await readLedger(this.fs, this.root, this.sessionId);
+    const phase = ledger.display ? { phase: ledger.display as PhaseId, source: 'ledger' as const } : todoPhase;
     return {
       ...orchestrate(notes, squad),
       ...passthrough,

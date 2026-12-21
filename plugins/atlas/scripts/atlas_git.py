@@ -437,6 +437,19 @@ def agent_made(root, branch: str, policy=None) -> bool:
     return branch in (_read_json(_ledger_path(root)).get("branches") or {})
 
 
+def closeout_made(root, branch: str) -> bool:
+    """Narrower than agent_made(): close-out merges and deletes, so it only owns worker/ and atlas/
+    branches and ledger entries. claude/ and worktree-agent- names may be the user's own."""
+    if branch.startswith(("worker/", "atlas/")):
+        return True
+    return branch in (_read_json(_ledger_path(root)).get("branches") or {})
+
+
+def _full(branch: str) -> str:
+    """Full ref name: a branch called -x must never be parsed as a git option."""
+    return "refs/heads/" + branch
+
+
 # ---------------------------------------------------------------------------
 # merged detection
 
@@ -924,6 +937,249 @@ def check_action(
 
 
 # ---------------------------------------------------------------------------
+# close-out: leftovers + finish
+
+
+def _wt_dirty(path: str) -> bool:
+    """Any uncommitted or untracked work in a worktree (a missing directory has none)."""
+    return os.path.isdir(path) and bool(
+        git(path, "status", "--porcelain", check=False).stdout.strip()
+    )
+
+
+def leftovers(root, policy=None) -> list:
+    """Every agent-made branch or worktree still open. Empty list means the repo is clean.
+
+    Agent-made = agent_made() (prefixes, ledger) plus any linked worktree under <root>/.atlas/wt.
+    The default branch and worktrees atlas did not make never appear."""
+    root = Path(root)
+    pol = policy or load_policy(root)
+    base = default_branch(root)
+    here = current_branch(root)
+
+    def merged(ref, base=base) -> bool:
+        return bool(base and ref) and is_merged(root, ref, base)
+
+    rows, seen = [], set()
+    wt_root = os.path.realpath(str(root / ".atlas" / "wt")) + os.sep
+    for w in worktrees(root):
+        path = w.get("path", "")
+        if not (os.path.realpath(path) + os.sep).startswith(wt_root):
+            continue
+        br = w.get("branch")
+        if _wt_dirty(path):
+            state, why = "dirty", "worktree has uncommitted or untracked work"
+        elif merged(_full(br) if br else w.get("head")):
+            state, why = "merged", "work is merged but the worktree is still open"
+        else:
+            state, why = "unmerged", "worktree holds commits not in %s" % base
+        rows.append(
+            {
+                "kind": "worktree",
+                "name": br or os.path.basename(path),
+                "branch": br,
+                "path": path,
+                "state": state,
+                "reason": why,
+            }
+        )
+        if br:
+            seen.add(br)
+    refs = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", check=False)
+    for name in _lines(refs):
+        if name == base or name in seen or not closeout_made(root, name):
+            continue
+        done = merged(_full(name))
+        rows.append(
+            {
+                "kind": "session-branch" if name == here else "branch",
+                "name": name,
+                "branch": name,
+                "state": "merged" if done else "unmerged",
+                "reason": (
+                    "branch is merged but still exists"
+                    if done
+                    else "branch holds commits not in %s" % base
+                ),
+            }
+        )
+    return rows
+
+
+def _behind_notes(root, base: str) -> list:
+    """Local-only check (no fetch): is the default branch behind a remote-tracking ref?"""
+    notes = []
+    for remote in remotes(root):
+        ref = "refs/remotes/%s/%s" % (remote, base)
+        if not _ref_exists(root, ref):
+            continue
+        n = git(root, "rev-list", "--count", "%s..%s" % (base, ref), check=False).stdout.strip()
+        if n.isdigit() and int(n) > 0:
+            notes.append(
+                "%s is %s commit(s) behind %s/%s (local refs only); pull before pushing"
+                % (base, n, remote, base)
+            )
+    return notes
+
+
+def _refusals(root, base, here) -> list:
+    """Reasons finish must change nothing. Each is {name, reason, fix}."""
+    out = []
+
+    def add(name, reason, fix):
+        out.append({"name": name, "reason": reason, "fix": fix})
+
+    if git(root, "rev-parse", "--verify", "-q", "HEAD", check=False).returncode != 0:
+        add("repo", "the repository has no commits", "make a first commit")
+    elif not base:
+        add("repo", "no default branch found", "create or name a main/master branch")
+    if here is None and not out:
+        add("HEAD", "HEAD is detached", "check out a branch")
+    for marker in ("MERGE_HEAD", "rebase-merge", "rebase-apply"):
+        p = git(root, "rev-parse", "--git-path", marker, check=False).stdout.strip()
+        if p and (Path(root) / p).exists():
+            add("repo", "a merge or rebase is in progress", "finish or abort it first")
+            break
+    if not out and git(root, "status", "--porcelain", "--untracked-files=no", check=False).stdout.strip():
+        add(
+            "lead tree",
+            "uncommitted changes to tracked files",
+            "commit them (needs the owner's ask), then rerun",
+        )
+    return out
+
+
+def finish(root, dry_run: bool = False) -> dict:
+    """Bring every leftover home, locally: merge into the default branch, then remove worktree and
+    branch. Never pushes, fetches, rebases or resets. A refusal changes nothing; a conflict is aborted
+    and leaves that branch and worktree as they were. A branch is only deleted after is_merged() proves
+    it is in the default branch, a worktree only removed without force and only when it holds no work."""
+    root = Path(root)
+    pol = load_policy(root)
+    base = default_branch(root)
+    here = current_branch(root)
+    out = {"ok": False, "default": base, "merged": [], "removed": [], "blocked": [], "note": []}
+    out["blocked"] = _refusals(root, base, here)
+    if out["blocked"]:
+        return out
+    assert base  # _refusals blocks when there is no default branch
+    blocked = out["blocked"]
+    out["note"] = _behind_notes(root, base)
+    if not dry_run:
+        git(root, "worktree", "prune", check=False)
+    rows = leftovers(root, pol)
+    # workers first, the session branch last, so it carries everything home
+    order = [r for r in rows if r["branch"] and r["kind"] != "session-branch"]
+    order += [r for r in rows if r["kind"] == "session-branch"]
+    session = next((r["branch"] for r in rows if r["kind"] == "session-branch"), None)
+    elsewhere = next((w["path"] for w in worktrees(root) if w.get("branch") == base), None)
+
+    def block(name, reason, fix):
+        blocked.append({"name": name, "reason": reason, "fix": fix})
+
+    # where the merges happen
+    merge_dir, lead_after = root, here
+    if here != base:
+        if elsewhere:
+            merge_dir = Path(elsewhere)
+        elif session:
+            lead_after = base  # the lead tree moves to the default branch and stays there
+        else:
+            merge_dir = None
+            block(here, "the default branch is not checked out and the lead tree is on %s" % here,
+                  "git checkout %s, then rerun" % base)
+    pending = [r["branch"] for r in order if not is_merged(root, _full(r["branch"]), base)]
+    if merge_dir and merge_dir != root and _wt_dirty_tracked(merge_dir):
+        block(base, "the default branch worktree %s has uncommitted changes" % merge_dir,
+              "commit or clean it, then rerun")
+        merge_dir = None
+    if merge_dir:
+        clash = _untracked_clash(merge_dir, [base] if lead_after != here else [], pending)
+        if clash:
+            block(base, "untracked file(s) in %s would be overwritten: %s" % (merge_dir, ", ".join(clash)),
+                  "move or delete them (they are not tracked), then rerun")
+            merge_dir = None
+    if merge_dir is None:
+        pending = []
+    elif dry_run:
+        out["merged"] = list(pending)
+    else:
+        if lead_after == base and here != base:
+            git(root, "checkout", "-q", base)
+        for b in pending:
+            p = git(merge_dir, "merge", "--no-edit", _full(b), check=False)
+            if p.returncode == 0:
+                out["merged"].append(b)
+                continue
+            files = git(merge_dir, "diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
+            git(merge_dir, "merge", "--abort", check=False)
+            block(b, "merge into %s conflicts in %s" % (base, ", ".join(files) or (p.stderr or p.stdout).strip()[-200:]),
+                  "resolve in the branch worktree (merge %s into it), then rerun" % base)
+    # remove what is now merged
+    for r in order:
+        b, path = r["branch"], r.get("path")
+        if merge_dir is None or any(x["name"] == b for x in blocked):
+            continue
+        if not dry_run and not is_merged(root, _full(b), base):
+            continue
+        if path and os.path.isdir(path):
+            if _wt_dirty(path):
+                block(b, "worktree %s has uncommitted or untracked work" % path,
+                      "commit or discard that work yourself, then rerun")
+                continue
+            if not dry_run:
+                p = git(root, "worktree", "remove", path, check=False)  # no --force, ever
+                if p.returncode != 0:
+                    block(b, "worktree remove refused: %s" % p.stderr.strip()[-200:], "inspect %s" % path)
+                    continue
+            out["removed"].append("worktree " + path)
+        if b == lead_after:
+            block(b, "%s is merged into %s but stays: the lead tree is on it and %s has %s checked out"
+                  % (b, base, elsewhere, base),
+                  "switch %s off %s or remove it, then rerun finish" % (elsewhere, base))
+            continue
+        # -D is safe here: is_merged() just proved the branch is in base (-d would judge against HEAD)
+        if not dry_run:
+            git(root, "branch", "-D", "--", b, check=False)
+        out["removed"].append("branch " + b)
+    for r in rows:  # detached worktrees have no branch to delete
+        if r["branch"] or merge_dir is None:
+            continue
+        if r["state"] == "merged":
+            if not dry_run:
+                p = git(root, "worktree", "remove", r["path"], check=False)
+                if p.returncode != 0:
+                    block(r["name"], "worktree remove refused: %s" % p.stderr.strip()[-200:], "inspect %s" % r["path"])
+                    continue
+            out["removed"].append("worktree " + r["path"])
+        else:
+            block(r["name"], "detached worktree %s: %s" % (r["path"], r["reason"]),
+                  "commit its work to a branch, then rerun")
+    if dry_run:
+        out["ok"] = not blocked
+    else:
+        git(root, "worktree", "prune", check=False)
+        out["ok"] = not leftovers(root, pol)
+    return out
+
+
+def _untracked_clash(cwd, switch_to: list, branches: list) -> list:
+    """Untracked files in `cwd` that a checkout of `switch_to` or a merge of `branches` would overwrite."""
+    untracked = set(_lines(git(cwd, "ls-files", "--others", "--exclude-standard", check=False)))
+    if not untracked:
+        return []
+    hit = set()
+    for b in list(switch_to) + list(branches):
+        tree = git(cwd, "ls-tree", "-r", "--name-only", _full(b), check=False)
+        hit |= untracked & set(_lines(tree))
+    return sorted(hit)
+
+
+def _wt_dirty_tracked(path) -> bool:
+    return bool(git(path, "status", "--porcelain", "--untracked-files=no", check=False).stdout.strip())
+
+
+# ---------------------------------------------------------------------------
 # CLI
 
 
@@ -953,6 +1209,9 @@ def main(argv=None) -> int:
         help="also delete merged agent-made remote branches",
     )
     c.add_argument("--dry-run", action="store_true")
+    f = sub.add_parser("finish")
+    f.add_argument("--dry-run", action="store_true")
+    f.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
     b = sub.add_parser("branch")
     b.add_argument("slug")
     b.add_argument("--base")
@@ -981,6 +1240,9 @@ def main(argv=None) -> int:
         if args.cmd == "clean":
             out = clean(root, pol, remote=args.remote, dry_run=args.dry_run)
             return _emit(out, 0 if out.get("ok") else 1)
+        if args.cmd == "finish":
+            out = finish(root, dry_run=args.dry_run)
+            return _emit(out, 0 if out["ok"] else 1)
         if args.cmd == "branch":
             return _emit(
                 ensure_branch(

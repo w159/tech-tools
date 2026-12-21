@@ -15,6 +15,22 @@
   "todoPhases": ["research", "theory", "test", "validate", "implement", "verify"],
   "requiredTodoPhasesWhenCodeShipped": ["implement", "verify"],
   "itemPhasePrefix": "[<phase>] ",
+  "phasePaths": {
+    "paths": {
+      "full": ["research", "theory", "test", "validate", "implement", "verify", "docs", "done"],
+      "read": ["research", "done"],
+      "verify": ["research", "verify", "done"],
+      "docs": ["research", "theory", "docs", "done"]
+    },
+    "classPath": {
+      "implement": "full", "fix": "full", "db": "full", "test": "full", "ui-test": "full",
+      "audit": "read", "db-audit": "read", "verify": "verify", "docs": "docs"
+    },
+    "seatMinPhase": { "implementer": "implement", "test-engineer": "test", "docs-curator": "docs", "verifier": "verify" },
+    "validateOwnerEfforts": ["high"],
+    "lowEffortPlanMinStages": 1,
+    "defaultStages": 2
+  },
   "rules": {
     "a": { "name": "no .atlas/evidence", "label": "Evidence captured", "fix": "save proof that it works under .atlas/evidence/", "lesson": "When you ship code, end with a green test run in this prompt; the gate re-runs it as the proof." },
     "b": { "name": "no verified finding", "label": "Verified finding recorded", "fix": "write the verified findings.json entry (atlas_finding.py --status verified)", "lesson": "Shipped code needs a verified finding: a green test run in this prompt or atlas_finding.py --status verified." },
@@ -36,7 +52,9 @@
     "r": { "name": "done claimed with running agents or open todos", "label": "Done claimed early", "fix": "done claimed too early; change the header phase or finish the open work", "lesson": "Use the done phase only when no agent runs and no todo is open.", "stopOnly": true },
     "s": { "name": "in-process workers without a tmux team", "label": "Team gate", "fix": "in-process workers without a tmux team: run atlas_mux.py spawn-team, or set ATLAS_TEAM_GATE=off", "lesson": "Run 2+ working roles as a tmux team (atlas_mux.py spawn-team), not in-process.", "door": "PreToolUse dispatch_tripwire" },
     "t": { "name": "test ratchet", "label": "Tests kept", "fix": "fewer tests pass than the accepted baseline; restore them, or run atlas_quality.py rebaseline if the drop is intended", "lesson": "End with at least as many passing tests as the accepted baseline for the same test command.", "stopOnly": true },
-    "w": { "name": "running team unwatched", "label": "Running team watched", "fix": "a tmux team is running with no watcher; start a Monitor on atlas_mux.py wait --team <T>", "lesson": "When you leave a tmux team running, start a Monitor on atlas_mux.py wait before you stop.", "stopOnly": true }
+    "w": { "name": "running team unwatched", "label": "Running team watched", "fix": "a tmux team is running with no watcher; start a Monitor on atlas_mux.py wait --team <T>", "lesson": "When you leave a tmux team running, start a Monitor on atlas_mux.py wait before you stop.", "stopOnly": true },
+    "x": { "name": "header ahead of ledger", "label": "Header matches ledger", "fix": "correct the header phase or supply the artifact", "lesson": "The header shows the ledger phase; it cannot move it.", "stopOnly": true },
+    "y": { "name": "branches left open", "label": "Branches and worktrees closed", "fix": "agent-made branches or worktrees are still open; run atlas_git.py finish before a done header", "lesson": "Before a done header, run atlas_git.py finish so no agent-made branch or worktree is left open.", "stopOnly": true }
   },
   "switches": {
     "header": "ATLAS_GATE_HEADER",

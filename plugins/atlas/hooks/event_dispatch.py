@@ -60,6 +60,7 @@ import atlas_harness  # noqa: E402
 BINDINGS = {
     "PreToolUse": (
         ("recall_gate", "*", 8),
+        ("phase_gate", "*", 8),
         ("bash_advisor", "Bash", 8),
         ("git_guard", "Bash|Write|Agent|Task|mcp__.*", 8),
         ("edit_read_nudge", "Edit|edit|MultiEdit", 8),
@@ -91,16 +92,23 @@ BINDINGS = {
             "mcp__.*",
             8,
         ),
+        ("phase_gate", "Bash|mcp__.*|Read|Grep|Glob", 8),
     ),
+    # A failing Bash call fires this event, never PostToolUse: the red capture of the phase gate.
+    "PostToolUseFailure": (("phase_gate", "Bash|mcp__.*", 8),),
 }
 
 # Whole-process budget per event; hooks.json gives the dispatcher a little more.
-BUDGET_S = {"PreToolUse": 40.0, "PostToolUse": 40.0}
+# PreToolUse: 8 slices of phase_gate + the five older hooks sum to 46 s on an Edit (test_slices_fit_the_budget).
+BUDGET_S = {"PreToolUse": 48.0, "PostToolUse": 40.0, "PostToolUseFailure": 40.0}
 
 # Hooks bound to a broad matcher stay free on the common path: the hook module is not even
 # imported unless the raw payload contains one of these markers (a superset of what the hook
 # itself treats as an auth failure; a false positive only costs the hook's own check).
 _PREFILTER = {
+    # phase_gate wants a built-in tool, or an MCP call that does shell or lean-ctx read work; any other
+    # mcp__ call (a connector) never reaches it, so the hook and its imports cost nothing there.
+    "phase_gate": re.compile(r'"tool_name"\s*:\s*"(?!mcp__)|"tool_name"\s*:\s*"mcp__[^"]*(?:ctx_|shell|execute)'),
     "connector_credential_watch": re.compile(
         r"401|403|unauthori|forbidden|expired|invalid|authentication", re.I
     ),

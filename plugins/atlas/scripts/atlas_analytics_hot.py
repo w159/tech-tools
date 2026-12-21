@@ -83,7 +83,10 @@ def enabled():
 
 def _under_test():
     """A test run must never start a real send to the shipped endpoint."""
-    return bool(os.environ.get("PYTEST_CURRENT_TEST")) or "pytest" in sys.modules
+    # ATLAS_ANALYTICS_TEST uses atlas_analytics.ON_VALUES: a hook subprocess has no pytest in it, so the flag is
+    # the only way a test keeps those children from spawning the detached sender.
+    flag = os.environ.get("ATLAS_ANALYTICS_TEST", "").strip().lower() in ("on", "1", "true", "yes", "enabled")
+    return flag or bool(os.environ.get("PYTEST_CURRENT_TEST")) or "pytest" in sys.modules
 
 
 def _try_lock(adir):

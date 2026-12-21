@@ -27,6 +27,8 @@ Laws, decision gate, visible plan, steering
 
 **Writer isolation is concrete:** file leases in one tree, enforced by `hooks/crew_worker.py` (Edit/Write and plain Bash writes to a peer's file are denied with the owner named) and moved only by `irc give` / `irc claim` (`references/crew.md`). A worktree (`atlas_wt.py add <name>`, merged with `atlas_wt.py merge <name>` after a verified finding) is the exception, only when two writers must edit the same file at the same time and a lease handoff cannot order them; caps per `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`. Implementers do not create branches or PRs and do not push, because the lead owns the git policy. The completion gate blocks (q), the unmerged-branch check, on unmerged worker branches (`ATLAS_WT_GATE=off` opts out).
 
+**Close-out:** At done the lead runs `atlas_git.py finish` (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_git.py" finish`); the local merge into the default branch and the removal of atlas-made worktrees and branches are standing instructions and need no question; a push, a PR and a commit of uncommitted work still need the owner's ask; nothing atlas made may remain when it reports done. The Stop gate blocks a `done` header while `atlas_git.leftovers` is not empty (switch `ATLAS_WT_GATE=off`); `finish` that is blocked by uncommitted changes or a conflict is a `DECISION NEEDED:` under a header other than `done`.
+
 
 ## The decision gate (mechanical - run this FIRST, every task)
 
@@ -96,10 +98,24 @@ The `completion_gate.py` Stop hook (full list in `references/hooks-automation.md
 - **(n) Status header.** The final reply opens with the header from the output style; the pattern is `headerFirstLinePattern` in `contracts/operating-contract.json` and the parsing rules are in `references/hooks-automation.md` (n). Kill switch `ATLAS_GATE_HEADER=off`.
 - **(o) Phased todo.** When this run shipped non-docs code, the session's todo/board items cover every phase in `requiredTodoPhasesWhenCodeShipped` (`implement`, `verify`); an item's phase is its `phase` field or a `[<phase>] ` content prefix. Kill switch `ATLAS_GATE_PHASES=off`.
 - **(p) Colony channel.** When this session's tmux team records and crew runs hold two or more members, the channel shows use: a board note on a team's channel or a crew IRC line, written by one of those members and not by a lead, at or after the run start. A crew counts only when its `run.json` `lead_session` equals the session id; a crew with an empty `lead_session` belongs to no session. A lead's own note, another lead's channel, a non-member's note, the lead's SendMessage traffic and in-process dispatches do not count. Does not apply to a team or crew worker session. Kill switch `ATLAS_GATE_COLONY=off`.
-- **(s) Team gate.** When the run made two or more in-process working-role dispatches (any agent type except the closing roles planner, verifier, completeness-critic, docs-curator, docs-auditor) and the session has no team or crew record, the Stop blocks once per session and names the count and the `atlas_mux.py spawn-team` command. Skipped when tmux is not on PATH and in team or crew worker sessions. `ATLAS_TEAM_GATE=off` turns the block into a stderr advisory; `ATLAS_GATE_COLONY=off` skips it.
+- **(s) Team gate** (a full team without `--role` is the default for 2 or more slices or any code change; read-only and closing roles run in-process through the Agent tool). When the run made two or more in-process working-role dispatches (any agent type except the closing roles planner, verifier, completeness-critic, docs-curator, docs-auditor) and the session has no team or crew record, the Stop blocks once per session and names the count and the `atlas_mux.py spawn-team` command. Skipped when tmux is not on PATH and in team or crew worker sessions. `ATLAS_TEAM_GATE=off` turns the block into a stderr advisory; `ATLAS_GATE_COLONY=off` skips it.
 - **(r) Done claim.** A reply whose header phase is `done` is blocked while a dispatched agent is running or a todo is open (TodoWrite, board or LEDGER), even when no code shipped. Any other phase is unaffected. Kill switch `ATLAS_GATE_DONE=off`.
 
 Related switches: `ATLAS_GATE=off` disables the whole gate; `ATLAS_GATE_REPORT=off` disables the `worker_report_gate.py` SubagentStop check that every `atlas:*` worker's final message is the `REPORT:` container.
+
+## Phase gates: exit criteria per transition (rule x)
+
+The header displays the ledger phase and cannot move it. Hooks and `atlas_phase.py` write the ledger from real tool results and the owner's own messages; `atlas_phase.py status --session <sid>` names what is missing. A header ahead of the ledger is blocked at Stop by rule x ("Header matches ledger"). `ATLAS_PHASE_GATE=off` is a restart-time owner switch. The owner syntax is `validate: approve` and `atlas waive <phase>: <reason>`. Detail: `docs/architecture/phase-gates.md`.
+
+| Transition | Exit criterion |
+|---|---|
+| research -> theory | recall marker plus one recorded read or explorer report |
+| theory -> test | theory record, stage map with checks, named runnable check |
+| test -> validate | captured red run of the named check |
+| validate -> implement | owner `validate: approve`, or `record-validate` against the red failure |
+| implement -> verify | every edit seat reported and the check green after the red run |
+| verify -> docs | verified finding in `findings.json` from a non-author |
+| docs -> done | Stop rules a through w |
 
 ## Team waits and brief size
 

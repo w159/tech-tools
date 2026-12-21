@@ -10,6 +10,12 @@ Newest activity on top. Items move from Backlog -> In Progress -> Done.
 
 ## In Progress
 
+### Atlas phase gates (added 2026-12-21)
+
+- [ ] Phase ledger, capture, PreToolUse gate, Stop rule x, status surfaces and docs landed per `docs/plans/2026-12-21-phase-gates.md`; integration and the full gate (`scripts/gate.sh full`) remain, then move this item to the CHANGELOG with evidence. Reference: `docs/architecture/phase-gates.md`.
+
+- [ ] omp harness coverage of the phase gate: `contracts/hook-bridge.json` lists `phase_gate` as not bridged, so a session under `ATLAS_HARNESS=omp` is ungated. omp has no failed-tool event, so red capture (`hook_capture_red`, fed by PostToolUseFailure) needs its own design.
+
 ### Dashboard redesign (withdrawn 2026-10-22)
 
 - [deferred] Dashboard redesign: withdrawn 2026-10-22; any new attempt starts from a user-approved mockup and a real-browser acceptance pass at 1024 and 1440 with the default landing state.

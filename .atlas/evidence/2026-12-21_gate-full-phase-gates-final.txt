@@ -1,0 +1,4 @@
+command: bash scripts/gate.sh full (lead, 2026-12-21, final tree: restore-teams + phase gates after fix round 4 and doc corrections)
+exit: 0
+steps: versions 0s, prompt-lessons 0s, attribution 0s, root-pytest 13s, telemetry-node 0s, bun-omp-mod 56s, tsc-relative-imports 20s, mcp-tsc 0s, bun-scripts 12s, leftover-pytest 3s, atlas-py 189s, lab-py 66s, mod-gate-live 1s
+total 360s

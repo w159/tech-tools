@@ -29,7 +29,7 @@ call, no prompt-only nagging.
 | Step | Where | What |
 |---|---|---|
 | measure | Stop, every fire | Reads the main thread's Bash calls since the prompt started from the transcript, keeps the test runners the gate already re-runs (`hooks/gate_rerun.py` allowlist), parses their summaries (pytest, unittest, jest, vitest, go, cargo) and upserts one row per prompt. |
-| ratchet | Stop, pass path | The accepted baseline per test command only rises. A Stop whose final run of a baselined command passes fewer tests is blocked with rule `t`. |
+| ratchet | Stop, pass path | The accepted baseline per test command only rises. A Stop whose final run of a baselined command passes fewer tests is blocked with rule `t`. A call that chains several test or gate commands files no count, so it neither sets nor is checked against a baseline. |
 | feed | UserPromptSubmit | The next prompt gets at most 600 characters of facts from recent rows. A clean history adds 0 bytes. |
 | show | Stop that accepts | One terminal line: score, change vs the last run, best, tests, red runs, gate blocks, wall time. The status line shows `quality N (+d)`. |
 
@@ -70,7 +70,16 @@ scored, never fed. Docs and `.atlas/` edits do not count as code.
 - Never raised by a red run, a blocked Stop, or a loop-capped accept of a drop.
 - `python3 plugins/atlas/scripts/atlas_quality.py rebaseline --root .
   [--command "..."]` lowers it when a drop is intended (tests deleted on
-  purpose).
+  purpose). With `--command` it clears that one command's baseline, and the
+  rule `t` message gives this form; without it, it clears every baseline. A
+  `--command` that has no baseline prints `no baseline recorded for that
+  command; N command(s) still baselined` and exits 1, and clears nothing
+  (`main` in `scripts/atlas_quality.py`).
+- A call whose commands share one output files no pass count under any of
+  them: the commands of one `ctx_batch_execute` call come back holding the
+  same output object, which is the whole call's, so `test_runs` records
+  `passed` as None for each (a failure in the output still marks the run
+  red). This is the same rule as for chained commands in one Bash call.
 
 ## Feed
 

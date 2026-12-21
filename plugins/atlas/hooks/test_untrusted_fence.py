@@ -78,7 +78,14 @@ STOP_EMITTERS: dict[str, dict[str, int]] = {
     # newlines/backticks stripped, never tool output) and the two accepted-Stop quality lines (stop_line:
     # numbers only).
     # The 5th systemMessage is the gave-up notice merge inside _print_decision, which moved to gate_block_loop.py.
-    "completion_gate_core.py": {"_print_decision": 13, "systemMessage": 4},
+    # 14th _print_decision is rule (x) (_phase_ahead_reason): header and ledger phases come from a fixed list; the ledger's free text (check cmd, seat names) is stripped of backticks/newlines and clipped to 80 chars.
+    # 15th _print_decision is the same rule (x) text for an unflagged session that has a ledger (F2):
+    # it prints the reason from _phase_ahead_reason unchanged, so the same clipping applies; no new outside text.
+    # 16th _print_decision is rule (y) close-out (_closeout_reason in gate_delegation.py). Reviewed for outside text:
+    # branch/worktree names come from git and are passed through _safe_name (whitespace, control and format
+    # characters such as U+2028/U+0085/U+202E and backticks removed, clipped to 80), at most 5 are listed, and
+    # the rest is fixed text plus this plugin's own atlas_git.py path.
+    "completion_gate_core.py": {"_print_decision": 16, "systemMessage": 4},
     "gate_block_loop.py": {"_print_decision": 0, "systemMessage": 1},
 }
 

@@ -290,8 +290,8 @@ def status_contract_lines(active_style=""):
     if not style or style == ATLAS_OUTPUT_STYLE:
         return [
             f"Every user-visible reply opens {_header_rule()}. "
-            "Before the first tool call, say in a line what you will do; then at each phase change send one line, only the header; the full reply comes once. "
-            "Reply once: when complete, blocked, or needing a decision."
+            "Before the first tool call, say your plan; at each phase change send only the header; each time `wait` returns, send the header plus seats reported; one full reply when done, blocked, or needing a decision. "
+            "The phase is read from the ledger; `atlas_phase.py status` shows what is missing."
         ]
     return [
         f"STYLE OVERRIDE: outputStyle is {style!r}, not {ATLAS_OUTPUT_STYLE!r}; it may suppress the atlas style. "
@@ -313,7 +313,7 @@ def team_flow_line():
         f'Team flow (begin each Bash call with S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
         f'<class> <effort> --paths a,b ; {mux} spawn-team --class C --effort E --paths a,b --task "..." ; '
         f"{mux} wait --team T --max-s 570 ; {mux} reap --team T. "
-        "Wait in the foreground (timeout 600000) until done; never reply empty to wait."
+        "Wait in the foreground."
     )
 
 
@@ -967,7 +967,7 @@ def git_hygiene_boot(cwd, now=None):
         return None
     return (
         f"git hygiene: {' and '.join(over)} at the cap (new ones are refused) - "
-        "run atlas_git.py status; merged ones are cleaned automatically, unmerged work never is."
+        "atlas_git.py status lists them; at done run atlas_git.py finish (merges and removes atlas-made branches and worktrees, no question)."
     )
 
 
@@ -1619,10 +1619,10 @@ def main():
         "validate -> implement (atlas:implementer only) -> verify (test stamp or "
         "atlas:verifier) -> docs (atlas:docs-curator); evidence before any done claim. "
         "The lead delegates all work: inline at most one target-code file and a few lookup reads. "
-        "With tmux every atlas role is a seat (spawn-team --role), not the Agent tool; "
-        "else one in-process atlas:<role> at a time. Independent slices go out together: "
-        "one team, --role R --count N and a `## member:` heading per slice (or a full team); "
-        "seat after seat only when the next needs the previous result. Multi-step: atlas-orchestrate.",
+        "With tmux, 2 or more slices or any code change get the full team (spawn-team, a full team without --role, "
+        "a `## member:` heading per slice); --role R is one bounded seat (--count N for N same-role slices). "
+        "Read-only and closing roles run in-process through the Agent tool; "
+        "without tmux, one in-process atlas:<role> at a time. Multi-step: atlas-orchestrate.",
     ]
     if (
         os.environ.get("ATLAS_HARNESS") != "omp"

@@ -106,18 +106,19 @@ contract) and `references/laws-and-gates.md` (session and Stop gates).
   Never pass a `model` param. No built-in agent types (`general-purpose`, `Explore` are
   denied). Two concerns are two dispatches. Every dispatch carries an `atlas:`-prefixed
   `agent`, a non-empty `name` and the `SCOPE:` line; check all three before sending.
-- **Every role is a background tmux seat**: with tmux on PATH the Agent tool is not used for
-  `atlas:*` roles, read-only and closing roles included; the hook denies it and names the command:
-  `python3 plugins/atlas/scripts/atlas_mux.py spawn-team --role R --class C --effort E --task-file F`
-  (a full team without `--role`; brief under `.atlas/.run/briefs/`). Independent slices go out
-  together: one team with `--role R --count N` and a `## member:` heading per slice (or a full team
-  without `--role`). One seat after another is only for work where the next seat needs the
-  previous seat's result. Without tmux, one bounded
-  in-process `atlas:*` worker at a time is the fallback. Never run two writers on the same files.
+- **Full teams are the default**: with tmux on PATH, work of 2 or more slices or any code change
+  (implement, fix, db, test, ui-test) goes to the full team, a full team without `--role`:
+  `python3 plugins/atlas/scripts/atlas_mux.py spawn-team --class C --effort E --task-file F`
+  (brief under `.atlas/.run/briefs/`; a `## member:` heading per independent slice). `--role R` is
+  one bounded seat (`--role R --count N` for N same-role slices). Read-only and closing roles
+  (explorer, planner, verifier, completeness-critic, docs-auditor, docs-curator, db-prober) run
+  in-process through the Agent tool; working roles go to tmux and the hook denies them in the Agent
+  tool, naming the command. Without tmux, one bounded in-process `atlas:*` worker at a time is the
+  fallback. Never run two writers on the same files.
 - **Waiting and replies**: run `atlas_mux.py wait --team T --max-s 570` as a foreground Bash call
   (timeout 600000), repeat until the team finishes, read a `report:` path only when the wait summary shows a failure or lacks a detail, then `reap --team T`.
   Do not end the turn to wait or use an empty reply (a Monitor on `wait` is for when there is other
-  work). One line before the first tool call, one header-only line at each phase change, then one full reply when
+  work). One line before the first tool call, one header-only line at each phase change, one line each time `wait` returns (header plus seat tally, e.g. `2/5 seats reported, running: implementer-2, verifier`), then one full reply when
   complete, blocked or needing a decision; a user message mid-run gets one or two lines and the work continues.
 - **Inline work**: at most one target-code file and a handful of reads for a lookup; anything more
   goes to a worker. The lead's own tools are for briefs, bookkeeping (`atlas_todo.py`,
@@ -130,4 +131,7 @@ contract) and `references/laws-and-gates.md` (session and Stop gates).
   ROADMAP and README are present; each implementer dispatch is covered by a real test run
   and a `verified` finding (`plugins/atlas/scripts/atlas_finding.py`); every todo is completed
   or dropped (close advisor items with `atlas_todo.py complete --id <id> --evidence "<proof>"`,
-  then re-run `list`); worker branches are merged and removed.
+  then re-run `list`); at done the lead runs `python3 plugins/atlas/scripts/atlas_git.py finish`, which merges
+  every atlas-made branch into the default branch locally and removes atlas-made worktrees and branches (standing
+  instructions, no question; a push, a PR and a commit of uncommitted work still need the owner's ask); nothing
+  atlas made may remain when it reports done.

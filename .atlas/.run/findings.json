@@ -18883,5 +18883,869 @@
     "verified_at": "2026-12-16T16:03:32+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "ingest-brief-labels",
+    "surface": "plugins/atlas/scripts/session_ingest.py",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Worker briefs with one DELIVERABLE/OUT OF SCOPE/STOP CONDITIONS label no longer score as user corrections",
+    "evidence": [
+      "test_session_ingest: Ran 143 tests OK (new test red before edit, failures=3); bash scripts/gate.sh full exit 0 (.atlas/.run/gate-full.log, total 266s); replay of the 20 recorded 14-day user_correction rows: HEAD detector flags 6, edited detector flags 5"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-18T19:29:00+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "sequential-shared-tree",
+    "surface": "plugins/atlas/scripts/atlas_mux.py",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "spawn-team --sequential resolves to a shared tree, so each member starts on the previous member's edits",
+    "evidence": [
+      "dry-run: --sequential -> isolation shared, 0 worktrees; without it -> worktree, 2 worktrees; test_atlas_mux.py green (new test red before: 'shared' != 'worktree'); gate.sh full exit 0 (264s) and gate.sh commit exit 0"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-18T19:37:19+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "ratchet-count-attribution",
+    "surface": "plugins/atlas/scripts/atlas_quality.py",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Test ratchet files no pass count when one shell call chains two summary-capable commands",
+    "evidence": [
+      "replay of today's call (pytest ; gate.sh commit ; echo): 2 summary segments, so no count; gate alone and piped pytest: 1; test_atlas_quality.py 23 passed (2 new tests failed with the fix reverted); gate.sh full exit 0, 265s"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-18T21:12:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "pasted-content-signals",
+    "surface": "plugins/atlas/scripts/session_ingest.py",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Text inside pasted_content blocks of a user message is not scored as the user's own signal",
+    "evidence": [
+      "replay of the 5 live 14-day user_correction rows: 2 pasted-block rows dropped, 3 real corrections still scored; test_session_ingest.py 144 passed (new test red before); gate.sh full exit 0, 267s"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-18T22:37:24+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "ratchet-rebaseline-one-command",
+    "surface": "plugins/atlas/scripts/atlas_quality.py",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Rule (t) message names rebaseline --command, which clears one baseline instead of all",
+    "evidence": [
+      "temp-root CLI run: --command left ['pytest -q'], bare form printed 'all baselines cleared'; test_atlas_quality.py 24 passed (new message test red before); test_completion_gate.py 846 passed; gate.sh full exit 0, 267s"
+    ],
+    "doc_refs": [],
+    "reproduction": "",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-18T22:37:24+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "t2fb14d-rule-A",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "RULE A: tripwire routes implement/fix/test to full team (no --role); tests pass",
+    "evidence": [
+      "tripwire_dispatch_spec.py _team_note one_seat; test_dispatch_tripwire 412 passed; test_atlas_contract 149 passed (merged 3 worktrees at /tmp scratch)"
+    ],
+    "doc_refs": [],
+    "reproduction": "TeamGateTest probe: atlas:implementer implement/medium and fix/medium, atlas:test-engineer test/medium -> ROUTE 'spawn-team --class C --effort E --task-file' with no --role",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T08:58:12+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-2e62"
+  },
+  {
+    "id": "t2fb14d-rule-B",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "RULE B: explorer, planner, verifier, completeness-critic, docs-curator, db-prober allowed in-process with tmux on PATH",
+    "evidence": [
+      "tripwire_dispatch_spec.py _team_blocks/_team_note; probe decisions None for 6 roles; pre-380ebca3 closing/read-only set is the same (CLOSING_ROLES unchanged, READ_ONLY_ROLES={explorer,db-prober})"
+    ],
+    "doc_refs": [],
+    "reproduction": "TeamGateTest probe with fake tmux and ATLAS_TEAM_GATE=on; docs-auditor denied only by a SCOPE mismatch (docs/low team is docs-curator), not ROUTE",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T08:58:12+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-2e62"
+  },
+  {
+    "id": "t2fb14d-rule-C",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "RULE C: gate red after merging the three slices",
+    "evidence": [
+      "scripts/gate.sh push exit 1: test_atlas_mux_roles.py::Wait::test_max_s_on_a_running_team_prints_one_line_and_touches_nothing (new 'progress:' line, test not updated); test_fable52_guide.py::test_lead_files: orchestrator style lost 'recap that stands on its own' (baseline 2090d76e has it)"
+    ],
+    "doc_refs": [],
+    "reproduction": "git worktree of 2090d76e plus the 3 worker diffs; bash scripts/gate.sh push </dev/null; .venv/bin/python -m pytest plugins/atlas/scripts/test_atlas_mux_roles.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T08:58:12+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-2e62"
+  },
+  {
+    "id": "phase-gates-replay",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Replay 74161b4f and full walk: spawn, product Edit and verifier denied until artifacts; mux CLI rc2 starts nothing; owner approve grants; green needed for verify",
+    "evidence": [
+      "/tmp/vf5620/drv.py; event_dispatch.py PreToolUse deny text; atlas_mux spawn-team rc=2"
+    ],
+    "doc_refs": [],
+    "reproduction": "python driver in /tmp/vf5620 over hook CLI event_dispatch.py, prompt_optimizer.py, atlas_phase.py with tmp root, ATLAS_HOME, TMPDIR. Note: deny text says 'missing: the current phase artifact' when artifact is met but not advanced.",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T09:53:11+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5620"
+  },
+  {
+    "id": "phase-gates-capture",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Red/green capture not faked by echo, other command, '|| true', '; exit 0', or green before red; same-second green dropped (strict >)",
+    "evidence": [
+      "/tmp/vf5620/drv.py; ledger check.red/green read back"
+    ],
+    "doc_refs": [],
+    "reproduction": "w.fail / w.post via event_dispatch.py PostToolUseFailure / PostToolUse with fake and real commands",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T09:53:11+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5620"
+  },
+  {
+    "id": "phase-gates-owner-only",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Grants only from prompt line 1 (tool output, harness events, line 2, fence, worker env blocked) but a prompt payload with agent_id grants; ledger deletion, corruption, python3 -c path pieces, rm -rf .atlas, git clean -fdx, find -delete are allowed and open the PreToolUse and mux gates (fail-open); next prompt resets to research",
+    "evidence": [
+      "/tmp/vf5620/drv.py; check_spawn(empty|corrupt|deleted)=None; PreToolUse spawn-team allow with stale sig"
+    ],
+    "doc_refs": [],
+    "reproduction": "write '' to or delete .atlas/.run/phase/<sid>.json then PreToolUse Bash spawn-team via event_dispatch.py: no deny",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T09:53:12+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5620"
+  },
+  {
+    "id": "phase-gates-lockout",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Phase gates allow worker, subagent, no-ledger, off, omp, crash, audit, docs; every deny names a working command",
+    "evidence": [
+      "/tmp/v9edd/h/lock.py",
+      "/tmp/v9edd/h/drive.py",
+      "/tmp/v9edd/h/time.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -I /tmp/v9edd/h/lock.py; python3 -I /tmp/v9edd/h/drive.py; python3 -I /tmp/v9edd/h/time.py (allow cases ALLOW; crash logged to hook-faults.jsonl; named board/status/reclass/advance commands rc 0; per call 38.0 ms no ledger, 63.2 ms ledger, bare python 17.7 ms). Caveats: docs-class must name-check a runnable test command to reach docs; research/theory deny fixes are prose not literal commands",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T09:55:30+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9edd"
+  },
+  {
+    "id": "phase-gates-status",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Ledger status reads fine (tamper true, zero todos, bun 352 pass, tsc 5 errors) but docs phase display is 'docs', which mod PHASES drops and rule x ignores",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_phase.py:341",
+      "plugins/atlas/mod/data/ledger.ts:11",
+      "plugins/atlas/hooks/completion_gate_core.py:889"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -I /tmp/v9edd/h/disp.py -> 'phase docs display docs'; rule x with header done at ledger docs -> empty. Also phases group lists only phases up to the current one (atlas_gates.py:402-404). bun test mod/data: 352 pass 1 skip 0 fail",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T09:55:30+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9edd"
+  },
+  {
+    "id": "phase-gates-docs",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "phase-gates.md claims diverge from code: docs display=verify, test stamp, gate_evidence, one line per phase",
+    "evidence": [
+      "docs/architecture/phase-gates.md",
+      "plugins/atlas/scripts/atlas_phase.py:254-262"
+    ],
+    "doc_refs": [],
+    "reproduction": "grep -n gate_evidence plugins/atlas/scripts/atlas_phase.py (none); _verified_finding reads findings.json only; advance sets display=docs. All file:line cites resolve; both CHANGELOGs carry Unreleased entry; 0 banned chars in 79 changed files",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T09:55:30+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9edd"
+  },
+  {
+    "id": "phase-gates-selfimprove",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas_selffix routes hooks/, contracts/, atlas_phase*, tests to review but not atlas_mux.py, atlas_gates.py, atlas_selffix.py, mod/data/ledger.ts",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_selffix.py:73-75,576-600"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -I /tmp/v9edd/h/sf.py (tmp git repo): atlas_mux.py NOT-ROUTED, atlas_gates.py NOT-ROUTED, atlas_selffix.py NOT-ROUTED; phase_gate.py, operating-contract.json, atlas_phase.py, hooks.json, test_phase_gate_pre.py, test_atlas_mux_phase.py REVIEW",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T09:55:30+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9edd"
+  },
+  {
+    "id": "phase-gates-owner-only",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Tampered or lost ledger still allowed through the live PreToolUse path (phase_gate._pre returns None when _live_ledger fails); phase_gate_pre.handle, check_spawn, Stop x, CLI do deny",
+    "evidence": [
+      "plugins/atlas/hooks/phase_gate.py:65-80,195-205 (_live_ledger returns None on bad sig or missing file, so _pre never reaches phase_gate_pre.handle); /tmp/v76cd/drv.py,disp.py,more.py outputs"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/v76cd && python3 drv.py; python3 disp.py (event_dispatch.py PreToolUse: intact=DENY, stale-sig=allow, deleted+marker=allow); python3 more.py (phase.key reads, stale-sig: 7/7 allow; rm -rf .atlas then spawn-team via hook: allow)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T10:52:32+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-76cd"
+  },
+  {
+    "id": "phase-gates-owner-only",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Grants owner-only holds, but key read with absent ledger and rm of seen-marker/.atlas/.run pass the dispatcher",
+    "evidence": [
+      "/tmp/v5aba/c1.py /tmp/v5aba/c1b.py /tmp/v5aba/c4.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/v5aba/c1b.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T11:06:59+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5aba"
+  },
+  {
+    "id": "phase-gates-docs",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "phase-gates.md line 37 says absent ledger still refuses phase.key reads; dispatcher allows; Known limits omit rm path and same-second rule",
+    "evidence": [
+      "docs/architecture/phase-gates.md:37; /tmp/v5aba/c1.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/v5aba/c1.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T11:07:02+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5aba"
+  },
+  {
+    "id": "phase-gates-owner-only",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Round 4: key reads denied with no/intact/tampered ledger; seen-folder rm/mv denied; benign phase commands and worker edit of phase_gate.py allowed; rm -rf .atlas/.run judged research",
+    "evidence": [
+      "/tmp/v5aba/c1.py c1b.py c6.py c7.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/v5aba && python3 c1.py && python3 c6.py && python3 c7.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:14:48+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-67ab"
+  },
+  {
+    "id": "phase-gates-replay",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Same-second red then green advances; green before red or lower seq does not",
+    "evidence": [
+      "/tmp/v5aba/c5.py c3b.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/v5aba/c5.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:14:48+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-67ab"
+  },
+  {
+    "id": "phase-gates-capture",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Red captured only for the named check; unchanged c3c/c4 pass",
+    "evidence": [
+      "/tmp/v5aba/c3c.py c4.py c5.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/v5aba/c3c.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:14:49+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-67ab"
+  },
+  {
+    "id": "phase-gates-docs",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "phase-gates.md:37 says a lost ledger is re-created by the next hook call (only the owner prompt does); :113 implies a literal phase-seen in code is scanned (ctx_execute rmtree literal allowed); rm -rf ATLAS_HOME unlisted",
+    "evidence": [
+      "docs/architecture/phase-gates.md:37,113; /tmp/v5aba/c8.py c1b.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/v5aba/c8.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T11:14:49+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-67ab"
+  },
+  {
+    "id": "phase-gates-docs",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "phase-gates.md: 3 target sentences now true; load_checked absent sentence 'Every other call is allowed' false for Edit/ctx_patch naming key/ledger path",
+    "evidence": [
+      "docs/architecture/phase-gates.md:37; hooks/phase_gate_pre.py:76-77,194-196 (_tamper EDIT branch); probe: Edit file_path /x/.atlas/phase.key on absent session -> DENY"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 probe calling phase_gate_pre._check on an absent session; .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_phase_docs.py (5 passed)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T11:20:38+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5313"
+  },
+  {
+    "id": "phase-gates-docs",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "phase-gates.md load_checked paragraph and Known limits match phase_gate.py and phase_gate_pre.py",
+    "evidence": [
+      "docs/architecture/phase-gates.md:37; phase_gate_pre.py _tamper:70-86; phase_gate.py _pre:195-207; test_phase_docs.py 5 passed; 0 banned chars in 66 files"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_phase_docs.py; phase_gate_pre._check probes on absent session",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:21:58+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5313"
+  },
+  {
+    "id": "phase-gates-status",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stop rule x, gates group and mod agree with the ledger at docs; one line per path phase",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-3a9b-1797850472529652000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vf3a9b/status.py; python3 /tmp/vf3a9b/gates.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:28:40+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "phase-gates-selfimprove",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas_selffix routes gate, hook, contract, phase script, mux, gates, quality and ledger.ts paths to review",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-3a9b-1797850472529652000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vf3a9b/selffix.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:28:40+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "phase-gates-lockout",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Worker, subagent, no ledger, off switch, crash, audit and docs sessions are not locked out; every deny names a working command",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-3a9b-1797850472529652000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vf3a9b/lock.py; python3 /tmp/vf3a9b/lock2.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:28:40+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "restore-teams",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Full team default, in-process read-only roles, per-wait progress line: full gate exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-21_gate-full-restore-teams.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:28:40+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead"
+  },
+  {
+    "id": "remaining-f1-tamper",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "F1 denies hold with live and tampered ledgers; with NO ledger rm/mv of ATLAS_HOME is allowed (5 of 5 payloads)",
+    "evidence": [
+      "/tmp/vf3a9b/f1.py; phase_gate.py:206-211 forwards absent sessions only for phase.key/phase-seen"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/vf3a9b && python3 f1.py (none block: rm -rf $ATLAS_HOME, \"$ATLAS_HOME\", resolved, realpath, mv $ATLAS_HOME x -> allow)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T11:52:20+00:00",
+    "verified_by": "verifier-cdc0",
+    "stamped_by": "verifier-cdc0"
+  },
+  {
+    "id": "remaining-f2-stop-rule",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "F2 Stop rule x blocks unflagged ledger at research with header verify; no ledger, matching header, worker print nothing; cap gives up after 3 blocks",
+    "evidence": [
+      "/tmp/vf3a9b/f2.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/vf3a9b && python3 f2.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:52:20+00:00",
+    "verified_by": "verifier-cdc0",
+    "stamped_by": "verifier-cdc0"
+  },
+  {
+    "id": "remaining-f3-verifier-stamp",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "F3 lead/implementer/--by forgeries do not advance, but ATLAS_WORKER_NAME=verifier-5620 or atlas:verifier on atlas_finding.py (no token issued) stamps stamped_by accordingly and advances verify->docs",
+    "evidence": [
+      "/tmp/vf3a9b/f3.py,f3b.py; atlas_finding.py:_writer"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/vf3a9b && python3 f3.py; python3 f3b.py (Bash hook does not deny the env-prefixed call)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T11:52:20+00:00",
+    "verified_by": "verifier-cdc0",
+    "stamped_by": "verifier-cdc0"
+  },
+  {
+    "id": "phase-gates-lockout",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "lockout re-run: no ledger allows, worker/agent_id/off switch/crash allow, tampered and lost denied with status hint, reset on next prompt",
+    "evidence": [
+      "/tmp/vf3a9b/lock.py,lock2.py,f1.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/vf3a9b && python3 lock.py && python3 lock2.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:52:20+00:00",
+    "verified_by": "verifier-cdc0",
+    "stamped_by": "verifier-cdc0"
+  },
+  {
+    "id": "phase-gates-status",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "status/display: docs displays as verify; header done blocked at docs, verify passes",
+    "evidence": [
+      "/tmp/vf3a9b/status.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/vf3a9b && python3 status.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:52:20+00:00",
+    "verified_by": "verifier-cdc0",
+    "stamped_by": "verifier-cdc0"
+  },
+  {
+    "id": "phase-gates-selfimprove",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "selffix infra paths route to REVIEW (hooks, contracts, atlas_phase/mux/gates/selffix/quality, mod/data); atlas_doctor and non-plugin hooks auto",
+    "evidence": [
+      "/tmp/vf3a9b/selffix.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/vf3a9b && python3 selffix.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T11:52:20+00:00",
+    "verified_by": "verifier-cdc0",
+    "stamped_by": "verifier-cdc0"
+  },
+  {
+    "id": "remaining-f1-tamper",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "no ledger live and tampered ledger deny rm and mv of ATLAS_HOME, read only and unrelated commands allowed",
+    "evidence": [
+      "/tmp/vf3a9b/f1.py,plugins/atlas/hooks/phase_gate_pre.py _kills_home,plugins/atlas/hooks/phase_gate.py _pre"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vf3a9b/f1.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T12:22:52+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-c164",
+    "sig": "fcec62d82f5affe2d2f66f43ffd6f13a1a3e795d90f03a2e46d738cc052709c8"
+  },
+  {
+    "id": "remaining-f3-verifier-stamp",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "lead env and hand written and edited rows do not advance, token verified seat row advances",
+    "evidence": [
+      "/tmp/vf3a9b/f3.py,/tmp/vf3a9b/f4.py,plugins/atlas/scripts/atlas_phase.py _verified_finding"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vf3a9b/f3.py; python3 /tmp/vf3a9b/f4.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T12:22:52+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-c164",
+    "sig": "099f50e6ad881cc1df2600f2780c44a6e9c259e250c110510e7bab8cfe8a1a08"
+  },
+  {
+    "id": "remaining-inprocess-verifier",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "in process verifier capture advances only for host fields atlas verifier success verified same id, honest walks reach done",
+    "evidence": [
+      "/tmp/vf3a9b/f4.py,/tmp/vf3a9b/walk.py,plugins/atlas/hooks/phase_gate.py _verifier_finding_id"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vf3a9b/f4.py; python3 /tmp/vf3a9b/walk.py tmux; python3 /tmp/vf3a9b/walk.py inproc",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T12:22:52+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-c164",
+    "sig": "2febfdb7a6f2ec7222c7f8f8ac7605ca0c94c7dd9ca5e0f3da2a25994ea0d4b3"
+  },
+  {
+    "id": "remaining-f4-mux-handback",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Worktree work is applied to the lead tree before a held verifier starts, conflicts block the launch",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-aee6-1797853997654872000.txt .atlas/evidence/2026-12-21_gate-full-remaining-issues.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 plugins/atlas/scripts/test_atlas_mux_handback.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T12:35:30+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "144d0322761c9179e028febb798b1f81fc7eca3d64f13fa1bc0123586d0c5412"
+  },
+  {
+    "id": "remaining-f5-quality",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Batch calls file no pass count and rebaseline of an unknown command exits 1",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-aee6-1797853997654872000.txt .atlas/evidence/2026-12-21_gate-full-remaining-issues.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/scripts/test_atlas_quality.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T12:35:30+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "1c7e2bee472aeda1d9596a5c15fe6a8fc9965618496117082ed44c963133767f"
+  },
+  {
+    "id": "remaining-f6-facts",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Facts line lists open todos of the current plan only",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-aee6-1797853997654872000.txt .atlas/evidence/2026-12-21_gate-full-remaining-issues.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas && bun test mod/host/discipline.test.ts",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T12:35:30+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "db606259738173c254e354c3972dfe74b6e43d27d503902ff31071dfb8a26aef"
+  },
+  {
+    "id": "remaining-docs",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Docs for the remaining issues round match the code",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-aee6-1797853997654872000.txt .atlas/evidence/2026-12-21_gate-full-remaining-issues.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_phase_docs.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T12:35:31+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "a556f8ef5e9157c4923bdb49820e61a0ab1f626b692265dd38c65742f3a65243"
+  },
+  {
+    "id": "remaining-validate-home-text",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Unittest red satisfies record-validate, home delete match is exact, verify text names both routes",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-aee6-1797853997654872000.txt .atlas/evidence/2026-12-21_gate-full-remaining-issues.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/scripts/test_atlas_phase.py plugins/atlas/hooks/test_phase_capture.py plugins/atlas/hooks/test_phase_gate_pre.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T12:35:31+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "339add337350cdd3354c830096abacffd668aa6cf8eb5e1d6f326ffb3c587e32"
+  },
+  {
+    "id": "closeout-finish",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "finish loses no work in tmp repo scenarios, refusals change nothing, caveats noted",
+    "evidence": [
+      "/tmp/vf/stoprule.py,plugins/atlas/scripts/atlas_git.py:1039"
+    ],
+    "doc_refs": [],
+    "reproduction": "python harness over tmp repos in /tmp/vf running atlas_git.py finish, plus real repo finish --dry-run",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T13:02:34+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-dfbe",
+    "sig": "a2b8de29ac937021fd779b77ffa2767eb3b17ca354ae308dd769904f60cd14e7"
+  },
+  {
+    "id": "closeout-stop-rule",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stop rule y blocks done with leftovers, passes after finish, verify, worker, no repo, off switch, plain chat",
+    "evidence": [
+      "/tmp/vf/stoprule.py,plugins/atlas/hooks/gate_delegation.py:520"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vf/stoprule.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T13:02:35+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-dfbe",
+    "sig": "c9bd610983b35730b24000a00419f894c6c82285548d700f0bb0c72c63ce6ab5"
+  },
+  {
+    "id": "closeout-finish-fixes",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Close-out ownership narrowed, untracked clash and odd names handled, second worktree case explained",
+    "evidence": [
+      ".atlas/evidence/2026-12-21_gate-full-closeout.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/scripts/test_atlas_git_finish.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T13:42:08+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "e9f49a39b5d3794fed2a776e4759120d08087bb4c19d6be37f916011f38e3dfc"
+  },
+  {
+    "id": "open-items-o1-o2-o3",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Test hooks start no detached sender, stamp identity logs agent_id, same second team ids differ",
+    "evidence": [
+      ".atlas/evidence/2026-12-21_gate-full-closeout.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/scripts/test_atlas_analytics_hot.py plugins/atlas/hooks/test_gate_evidence_stamp_identity.py plugins/atlas/scripts/test_atlas_mux_handback.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T13:42:08+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "6328168c22ccfbd2c20beb0fc2e81dc1b60684f6bb40bd668e27a9849d5af221"
+  },
+  {
+    "id": "no-runtime-state-in-source",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Prompt optimizer tests no longer write a ledger under plugins, guard test added",
+    "evidence": [
+      ".atlas/evidence/2026-12-21_gate-full-closeout.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_atlas_contract.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T13:42:08+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "4067525ee3e7e51cd1ea5d8387a40aa55a76eedf3a9d0d61e7718dcee91b82f1"
   }
 ]

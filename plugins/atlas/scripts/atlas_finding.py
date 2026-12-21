@@ -117,15 +117,17 @@ def _writer(by: str | None) -> str:
     import atlas_todo
 
     root = os.environ.get("ATLAS_PROJECT_ROOT") or None
-    if atlas_todo.owner_token_issued(root, name) and not atlas_todo.verify_owner_token(
-        root, name, os.environ.get("ATLAS_OWNER_TOKEN")
+    # No issued token, or a wrong one: the name is a claim, not identity, so the row is the lead's.
+    if not (
+        atlas_todo.owner_token_issued(root, name)
+        and atlas_todo.verify_owner_token(root, name, os.environ.get("ATLAS_OWNER_TOKEN"))
     ):
         return "lead"
     return name
 
 
 def build_entry(args: argparse.Namespace) -> dict:
-    return {
+    row = {
         "id": args.id,
         "surface": args.surface,
         "category": args.category,
@@ -143,6 +145,14 @@ def build_entry(args: argparse.Namespace) -> dict:
         # verified_by == stamped_by as a self-stamp.
         "stamped_by": _writer(None),
     }
+    # The phase ledger's verify gate accepts only a row signed here (phase key under $ATLAS_HOME).
+    try:
+        import atlas_phase
+
+        row["sig"] = atlas_phase.sign_row(row)
+    except OSError as exc:
+        print("atlas_finding: WARNING row not signed (%s)" % exc, file=sys.stderr)
+    return row
 
 
 # --- durable per-finding records ----------------------------------------------
