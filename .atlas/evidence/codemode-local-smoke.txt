@@ -1,0 +1,13 @@
+bundle: plugins/armada/mcp/codemode/server.mjs 1327109 bytes
+mode=only server={"name":"armada-codemode","version":"0.4.0"} tools=["approve_script"]
+stderr: [armada codemode] only: 0 of 12 connectors configured (none)
+mode=(unset) server={"name":"armada-codemode","version":"0.4.0"} tools=[]
+stderr: [armada codemode] off: set ARMADA_CODEMODE=only in ~/.config/atlas/atlas.env to turn it on
+
+## 2026-12-17 with a dummy KNOWBE4_API_KEY (no real credentials)
+mode=only server={"name":"armada-codemode","version":"0.4.0"} tools=["search","execute","apply_writes","save_script","approve_script"]
+stderr: [armada codemode] only: 1 of 12 connectors configured (knowbe4)
+mode=add server={"name":"armada-codemode","version":"0.4.0"} tools(35)=["knowbe4_navigate","knowbe4_back","knowbe4_status" ...]
+stderr: [armada codemode] add: 1 of 12 connectors configured (knowbe4)
+mode=on server=undefined tools=undefined
+stderr: [armada codemode] fatal: armada codemode: ARMADA_CODEMODE must be one of off, add, only

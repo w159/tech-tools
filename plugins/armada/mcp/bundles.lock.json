@@ -17,6 +17,12 @@
       "bundle_sha256": "6983d6b61fac893dcf9eb008bc2e6543d81b4fbbcb58ca25b4ef919ebcd4900c",
       "bytes": 1038296
     },
+    "codemode": {
+      "package": "mcp_servers/mcp-gateway",
+      "source_sha256": "4e4a69ed681a9ff4840a819d1ec9d4b6dc5ae1169607e9b22981136823d73bbd",
+      "bundle_sha256": "bdd8ff297b8d00c48c6bd22efa6a86e032433113d368a3d873b7ed1c5b514adf",
+      "bytes": 1329526
+    },
     "connectwise": {
       "package": "mcp_servers/connectwise-manage-mcp",
       "source_sha256": "dea7c8e452c0a84585a68f071a81bdc920fd4d101d76b81fa6eed91e9e674900",
