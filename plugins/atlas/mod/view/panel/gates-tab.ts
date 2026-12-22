@@ -54,12 +54,15 @@ function timeline(m: PanelModel): PanelLine[] {
   const age = `-${windowText(span).replace(/^last /, '')}`;
   return [
     BLANK,
-    head(m, 'TIMELINE', [], [r(`  events ${dot(ui)} ${s.bucketS}s a bar${denied >= 0 && denied < n ? ` ${dot(ui)} ${g(ui, '┃', '#')} denied` : ''}`, 'muted')]),
+    head(m, 'TIMELINE', [], [r(fitPhrases(['  events', `${s.bucketS}s a bar`, ...(denied >= 0 && denied < n ? [`${g(ui, '┃', '#')} denied`] : [])], usable(m) - 9, ` ${dot(ui)} `), 'muted')]), // H7 (round 9): whole phrases, never `den…`
     { runs: [r(' '.repeat(2 + room - n)), ...ticks] },
     // the age label sits under the first bar the session has, `now` under the newest
     row(m, [r(' '.repeat(Math.max(0, Math.min(room - n + pre, usable(m) - 6 - [...age].length)))), r(age, 'muted')], [r('now', 'muted')], undefined, 1),
   ];
 }
+
+/** The leading phrases that fit `room` cells joined by `sep` (the first always). */
+const fitPhrases = (ps: readonly string[], room: number, sep: string): string => { let k = ps.length; while (k > 1 && cells(ps.slice(0, k).join(sep)) > room) k--; return ps.slice(0, k).join(sep); };
 
 const markOf = (m: PanelModel, s: 'done' | 'failed'): string => stateRun(s, m.ui).t;
 

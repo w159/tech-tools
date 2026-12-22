@@ -135,7 +135,7 @@ describe('H7: the 110 fit', () => {
   test('the gates head drops whole phrases at 38, never `4 gate…`', () => {
     const t = side('gates', { columns: 38 }).join('\n');
     expect(t).toMatch(/GATES +2 gates/);
-    expect(t).not.toMatch(/gate…|gates…/);
+    expect(t).not.toMatch(/gate…|gates…|den…/); // the TIMELINE legend too drops whole phrases
   });
   test('one blank cell at least before the band\'s chip', () => {
     for (const cols of [145, 110, 100, 89, 70]) expect(rows(bandTree(els, model(cols), band))[0]!).toMatch(/ +▾ health/);
