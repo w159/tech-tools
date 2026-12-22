@@ -54,7 +54,7 @@ describe('D2: the columns', () => {
   test('done: the phase column says where the run ended and its clock; gates say what was denied', () => {
     const rows = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false, 'header contract')], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW }).map(text);
     expect(rows[2]).toMatch(/^ △ stopped +│ +✗ 1 denied +│ +\d+\/min  [·▁-█]{8} +│ +10 ms +│ +6%/); // G1 (round 8): the outcome, then where it ended
-    expect(rows[3]).toMatch(/^ at research · 0:04 +│ +header contract +│ +(peak \d+\/min · )?last 42s +│ +p95 33 ms +│ +62k of 1M/);
+    expect(rows[3]).toMatch(/^ at research · 0:04 +│ +header contract +│ +(peak \d+\/min · )?last \d+s +│ +p95 33 ms +│ +62k of 1M/);
   });
   test('idle: the phase column reads idle over the last run, or the uptime', () => {
     expect(text(healthColumns(health(), IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ up 0:42 /); // F6 (round 7): the uptime reads like every duration

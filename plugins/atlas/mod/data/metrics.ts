@@ -111,10 +111,10 @@ export type EventRate = {
   bucketS: number;
 };
 
-/** G7 (round 8): the bucket a series of `n` cells uses: the smallest of 1, 2, 5, 10 and 15 s whose `n` buckets reach back to the session's start, so a series fills its slot with the
- * whole session from the first minutes (a young session no longer draws a row of dots in front of three cells), and 15 s once the session is older than the slot. Unknown age: 15 s. */
+/** G7 (round 8): the bucket a series of `n` cells uses: the largest of 1, 2, 5, 10 and 15 s whose `n` buckets still fit inside the session, so every cell holds live time and the series fills
+ * its slot (no row of dots for the time before the session started; only a session younger than `n` seconds keeps a few), and 15 s once the session is older than the slot. Unknown age: 15 s. */
 export const FILL_BUCKETS = [1, 2, 5, 10, RATE_BUCKET_S] as const;
-export const fillBucket = (upSecs: number | undefined, n: number): number => (upSecs === undefined ? RATE_BUCKET_S : FILL_BUCKETS.find((b) => b * Math.max(1, n) >= upSecs) ?? RATE_BUCKET_S);
+export const fillBucket = (upSecs: number | undefined, n: number): number => (upSecs === undefined ? RATE_BUCKET_S : [...FILL_BUCKETS].reverse().find((b) => b * Math.max(1, n) <= upSecs) ?? FILL_BUCKETS[0]);
 
 /** The one event rate at clock `clockMs` (F2): from the raw stamps when the pulse kept them, else from its own 15 s buckets (aligned the same way). The per-minute figure and the peak always count
  * 15 s buckets; the `n` cells use fillBucket (G7, round 8) when the stamps allow it, so a series fills its slot, its newest bucket the one that holds `now`. */
