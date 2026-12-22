@@ -16,7 +16,7 @@ const dash = (m: PanelModel): string => (m.ui.ascii ? '-' : DASH);
 function sessionState(m: PanelModel, h: Health): { text: string; tone: Tone; mark: Run } {
   const ui = m.ui;
   const denied = h.gates.denied ?? h.gates.checks.filter((c) => !c.ok).length;
-  if (gatesFailed(h)) return { text: `${denied || 1} denied`, tone: 'bad', mark: stateRun('failed', ui) };
+  if (gatesFailed(h) && denied > 0) return { text: `${denied} denied`, tone: 'bad', mark: stateRun('failed', ui) }; // R1: the band pill's own figure, never a made-up 1
   if ((h.ctxPct ?? 0) >= 90) return { text: 'context full', tone: 'bad', mark: stateRun('failed', ui) };
   if ((h.ctxPct ?? 0) >= 70 || latencyLevel(h.hooks?.latency?.p50 ?? 0) !== 'ok') return { text: 'degraded', tone: 'warn', mark: stateRun('blocked', ui) };
   return { text: 'healthy', tone: 'ok', mark: stateRun('done', ui) };
@@ -115,11 +115,11 @@ function runsHeader(m: PanelModel, runs: { secs: number; ok: boolean }[]): Panel
   return head(m, 'RUNS', [], [r(`   ${runs.length} run${runs.length === 1 ? '' : 's'} ${dot(ui)} med ${elapsedClock(f.med)} ${dot(ui)} p90 ${elapsedClock(f.p90)}`, 'muted'), ...(failed ? [r(` ${dot(ui)} `, 'muted'), r(`${failed} failed`, 'bad')] : [])]);
 }
 
-/** The "last" row: the three newest runs, newest first. */
+/** The "last" row: the three newest runs, newest first; `last 3 of 4` when the header counts more than it lists (R1: the count never disagrees with the list). */
 function lastRunsRow(m: PanelModel, runs: { secs: number; ok: boolean }[]): PanelLine {
   const ui = m.ui;
   const lastRuns = runs.slice(-3).reverse();
-  return row(m, [r('last  ', 'muted'), ...lastRuns.flatMap((x, i): Run[] => [r(i ? '   ' : ''), { ...stateRun(x.ok ? 'done' : 'failed', ui), t: `${stateRun(x.ok ? 'done' : 'failed', ui).t} ` }, r(elapsedClock(x.secs), x.ok ? 'text' : 'sub')])]);
+  return row(m, [r(runs.length > lastRuns.length ? `last ${lastRuns.length} of ${runs.length}  ` : 'last  ', 'muted'), ...lastRuns.flatMap((x, i): Run[] => [r(i ? '   ' : ''), { ...stateRun(x.ok ? 'done' : 'failed', ui), t: `${stateRun(x.ok ? 'done' : 'failed', ui).t} ` }, r(elapsedClock(x.secs), x.ok ? 'text' : 'sub')])]);
 }
 
 /** The RUNS section: the summary, the bar chart and the last runs, or the empty line. */

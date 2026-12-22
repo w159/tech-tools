@@ -141,7 +141,7 @@ describe('status', () => {
     const at = rows.findIndex((l) => l.includes('SESSION'));
     expect(rows.slice(at).join('\n')).toMatch(/uptime +15h 57m/);
     expect(rows.slice(at).join('\n')).toMatch(/branch +main/);
-    expect(rows.slice(at).join('\n')).toMatch(/last run +✓ 8:12 +5\/7 done/);
+    expect(rows.slice(at).join("\n")).toMatch(/last run +✓ 8:12 +5\/7 todos/); // R1: the todo figure is named as todos
     expect(rows.slice(at).join('\n')).toMatch(/release +17\.32\.0/);
     expect(body(live('route', 80, { health: undefined })).join('\n')).not.toContain('SESSION');
   });

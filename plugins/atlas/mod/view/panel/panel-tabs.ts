@@ -3,7 +3,7 @@
 // gates carrying its denial count (red) and channel its unread count (accent) as badges.
 import { workerTally } from '../../data/tally';
 import { chipRun } from '../../input/clickable';
-import { gateCounts, gatesTotal } from '../../design/vocab';
+import { deniedCalls, gateCounts, gatesTotal } from '../../design/vocab';
 import { cells, inkFor, UI_STATES, type Run, type Tone, type Ui, type UiState } from '../../design/atlas-ui';
 import { wordOf } from './pane/activity';
 import { type PanelTab, type PanelWorker, dot, type PanelModel, countedGates, gatesOf, groupOk, groupPending, groupFailing, type PanelLine, line, fitRuns, r, BLANK } from './panel-shared';
@@ -80,7 +80,8 @@ export const channelLabel = (name: string | undefined, fallback = 'channel'): st
 /** The gates in the one vocabulary (mod/design/vocab.ts): denials summed over the groups that fired, `ok` or `N denied`; never a pass ratio. `fired` counts the groups that hold lines. */
 export function gatesFigure(m: Pick<PanelModel, 'gates' | 'core'>): { text: string; tone: Tone; deny: number; fired: number } {
   const t = gatesTotal(countedGates(gatesOf(m)).map((g) => gateCounts({ ok: groupOk(g), pending: groupPending(g), lines: g.lines.length, pass: g.lines.length - groupFailing(g) })));
-  return { text: t.text, tone: t.tone, deny: t.deny, fired: t.fired };
+  const deny = deniedCalls(gatesOf(m) as never); // R1 (round 5): the band pill's own figure (band-frame deniedOf), never a count of failing lines
+  return { text: deny > 0 ? `${deny} denied` : t.deny > 0 ? 'not all read' : t.text, tone: deny > 0 ? 'bad' : t.deny > 0 ? 'warn' : t.tone, deny, fired: t.fired };
 }
 /** The badges of the strip: gates its denial count, channel its unread count; a tab with nothing to count has none. */
 export function stripBadges(m: Pick<PanelModel, 'gates' | 'core' | 'unread'>): Record<string, string> {
