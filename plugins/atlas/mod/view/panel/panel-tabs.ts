@@ -53,12 +53,15 @@ export function stripRows<T extends { label: string }>(items: readonly T[], inne
 /** The strip both hosts draw at `cols` cells: every tab as a chip on one row where they fit, else the short labels, else the leading tabs that fit beside a `more ›` chip and the rest in `folded` (shown in place of them while the `more` chip is open).
  * `badges`: a count per tab id, drawn beside its chip. No tab is ever swapped for another; the pane header names the product, the lit chip the tab. */
 export function stripLayout(cols: number, _lit?: string, badges: Readonly<Record<string, string>> = {}): StripForm & { rows: StripTab[][]; folded: StripTab[]; more: boolean; /** Always true: no key prefix is drawn. */ bare: boolean } {
-  const f = STRIP_FORM;
-  const room = Math.max(1, cols);
+  let f = STRIP_FORM;
+  const room = Math.max(1, cols - 1); // H7 (round 9): one blank cell stays at the pane's right edge, so the last chip never touches it (r8f-110 drew `chan` cut at the edge)
   let words = stripTabs(false, badges);
   if (chipsWidth(words, f) <= room) return { ...f, rows: [words], folded: [], more: false, bare: true };
   words = stripTabs(true, badges);
   if (chipsWidth(words, f) <= room) return { ...f, rows: [words], folded: [], more: false, bare: true };
+  const tight: StripForm = { ...f, gap: 1 }; // the chips one cell apart before any tab folds away
+  if (chipsWidth(words, tight) <= room) return { ...tight, rows: [words], folded: [], more: false, bare: true };
+  f = STRIP_FORM;
   const moreW = 2 * f.pad + cells('more ›');
   const backW = 2 * f.pad + cells('‹ back');
   let n = words.length - 1;
@@ -131,8 +134,9 @@ export function tabRows(m: PanelModel): PanelLine[] {
   const { segs } = stripSegs(m);
   const runs = segs.flatMap((s): Run[] => {
     // G3 (round 8): a tab is THE chip (the band's recipe: the raised tile, the accent label), the lit one filled with the accent; its count sits inside it (`gates 1`), never beside it
-    if (s.kind === 'chip') return [s.lit ? r(s.text, 'ink', { bold: true, bg: 'accent' }) : ((c) => ({ t: s.text, tone: badgeTone(s.tab?.id ?? ''), bold: true, ...(c.bgHex ? { bgHex: c.bgHex } : {}) }))(chipRun(s.text.trim(), m.ui, 'tab')) /* R5: an idle tab is the raised chip, the band's idiom */];
-    if (s.kind === 'more' || s.kind === 'back') return [{ ...chipRun(s.kind === 'more' ? moreWord(false, m.ui) : backWord(m.ui), m.ui, MORE_KEY), ...(s.lit ? { tone: 'ink' as const, bg: 'accent' as const, bgHex: undefined } : {}) }];
+    // H4 (round 9): every tab is THE chip (the raised tile); the lit one keeps the tile and turns its words the bright text: the violet fill is the ATLAS pill's alone
+    if (s.kind === 'chip') return [((c) => ({ t: s.text, tone: s.lit ? ('text' as const) : badgeTone(s.tab?.id ?? ''), bold: true, ...(c.bgHex ? { bgHex: c.bgHex } : {}) }))(chipRun(s.text.trim(), m.ui, 'tab'))];
+    if (s.kind === 'more' || s.kind === 'back') return [{ ...chipRun(s.kind === 'more' ? moreWord(false, m.ui) : backWord(m.ui), m.ui, MORE_KEY), ...(s.lit ? { tone: 'text' as const } : {}) }];
     return [r(s.text)];
   });
   return [line(fitRuns(runs, m.cols))];

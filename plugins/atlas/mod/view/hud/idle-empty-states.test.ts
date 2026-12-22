@@ -61,7 +61,7 @@ describe('2: the idle band at 110 says more than one line of figures when no pan
   }
   test('with the panel up the band reads as it does closed (the uptime is the card\'s and the panel\'s)', () => {
     const rows = rowsOf(model(150, { panel: true }));
-    expect(rows[0]!.trimEnd()).toMatch(/▾ vitals$/); // D1 (round 6): the one expand chip, pane on screen or not
+    expect(rows[0]!.trimEnd()).toMatch(/▾ health$/); // D1 (round 6): the one expand chip, pane on screen or not
     expect(rows[0]).toMatch(/ctx [━─]+ +18%/);
     expect(rows[0]).toContain('gates armed'); // round W G: not prompted yet, so the chip says armed
     expect(rows.join('\n')).not.toMatch(/last run|\d+ events?\b/);
@@ -146,9 +146,9 @@ describe('8: the card has no second badge; the band row ends on one edge and one
 });
 
 describe('9: one accent, for what answers a click', () => {
-  test('the vitals button is the accent (the band has no tab chips any more, round 2 D9; named `vitals` since G3, round 8)', () => {
+  test('the health button is the accent chip (the band has no tab chips any more, round 2 D9; H3, round 9: named `health`, the one word of the view)', () => {
     const t = bandTree(els, model(150), handlers) as unknown as Node;
-    const btn = leaves(t).find((n) => String(n.props.children).includes('vitals'))!;
+    const btn = leaves(t).find((n) => String(n.props.children).includes('▾ health'))!;
     expect(btn.props.color).toBe('#af87ff'); // round 8: the palette accent (the lead violet), not the lighter chip shade
     expect(leaves(t).some((n) => String(n.props.children).includes('team'))).toBe(false);
   });

@@ -91,11 +91,11 @@ describe('every Button looks clickable', () => {
     }
     test(`the idle status view buttons at ${cols}`, () => buttons(pane(cols, 'route', false)).forEach(looks));
   }
-  test('the lit tab is a filled chip, the others are not', () => {
+  test('the lit tab is the active chip (H4, round 9: the raised tile in the bright text, underlined), the others are not', () => {
     const strip = buttons(pane(150, 'gates', true)).filter((b) => String(b.props.key).startsWith('tab:'));
     expect(strip.length).toBe(4);
     const litStyle = activeChipStyle(uiFromEnv()); // slice S3: the lit chip is the one activeChipStyle (the accent fill; inverse with no colour)
-    const lit = strip.filter((b) => all(b).some((x) => x.kind === 'Text' && x.props.inverse === litStyle.inverse && x.props.backgroundColor === litStyle.backgroundColor));
+    const lit = strip.filter((b) => all(b).some((x) => x.kind === 'Text' && x.props.inverse === litStyle.inverse && x.props.backgroundColor === litStyle.backgroundColor && x.props.underline === litStyle.underline && x.props.color === litStyle.color));
     expect(lit.map((b) => b.props.key)).toEqual(['tab:gates']);
   });
 });
@@ -138,7 +138,7 @@ describe('c: every tab is a click chip and pressing it acts (no key is bound)', 
     expect(calls.sort()).toEqual(['view:channel', 'view:core', 'view:gates', 'view:route']);
   });
   test('the chips stay on a 56-column strip and on a 36-column one, still without a hotkey', () => {
-    for (const [cols, count] of [[56, 4], [36, 2 + 1]] as const) { // 36: two tab chips and the `more ›` chip (D14)
+    for (const [cols, count] of [[56, 4], [36, 4]] as const) { // H7 (round 9): at 36 the chips close up one cell apart with the short labels before any tab folds behind `more ›`
       const chips = all(pane(cols)).filter((x) => x.kind === 'Button' && String(x.props.key).startsWith('tab:'));
       expect(chips, `${cols}`).toHaveLength(count);
       expect(chips.every((b) => b.props.hotkey === undefined)).toBe(true);
