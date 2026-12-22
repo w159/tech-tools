@@ -78,7 +78,7 @@ describe('J: empty tabs own their body', () => {
 describe('K: 110 parity', () => {
   test('the pane open at 110 is the closed row (D1, round 6: with its expand chip): width independent', () => {
     for (const cols of [150, 110, 100]) for (const kind of ['idle', 'working', 'done'] as Kind[]) {
-      expect(row(kind, cols, true).trimEnd()).toMatch(/▾ health$/);
+      expect(row(kind, cols, true).trimEnd()).toMatch(/▾ vitals$/);
       if (cols < 121) expect(row(kind, cols, true).slice(0, 62)).toBe(row(kind, cols, false).slice(0, 62)); // AA2: the same slots at the same columns, with the chip after them
     }
   });
@@ -133,7 +133,7 @@ describe('the band gates chip and its pill, in the redesigned band', () => {
     expect(old[0]!.fg).not.toBe(fresh);
   });
   test('with the pane open at 110 (band 89) the band keeps the events spark with its figure (F7, round 7)', () => {
-    for (const kind of ['idle', 'working', 'done'] as Kind[]) expect(row(kind, 89, true)).toMatch(/│ events [·▁-█]{8} +\d+\/min /); // F7 (round 7): at 89 the events keep their figure; hook is shed from the right
+    for (const kind of ['idle', 'working', 'done'] as Kind[]) expect(row(kind, 89, true)).toMatch(/│ events +\d+\/min [·▁-█]{8,}/); // F7 (round 7): at 89 the events keep their figure; hook is shed from the right; G6 (round 8): value then spark
   });
   test('the idle head is the same at 110 and 150', () => {
     for (const cols of [150, 110, 100, 89]) expect(row('idle', cols, false)).toMatch(/^ ◆ ATLAS  ◌ idle up 0:41/);
