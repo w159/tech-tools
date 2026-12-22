@@ -210,7 +210,8 @@ function sessionRows(m: PanelModel): PanelLine[] {
   if (h.branch) rows.push(kv(m, '  branch', [r(h.branch, 'text')], 12));
   if (h.last) {
     const ok = h.last.failed === 0;
-    rows.push(kv(m, '  last run', [{ ...stateRun(ok ? 'done' : 'failed', ui), t: `${stateRun(ok ? 'done' : 'failed', ui).t} ${h.last.secs !== undefined ? elapsedClock(h.last.secs) : ''}`.trimEnd() }, r(`  ${h.last.done}/${h.last.total} done`, 'muted')], 12));
+    // R1 (round 5): the todo figure only where the run had todos, named as todos (it read `0/0 done` beside the band's `done 6/6`)
+    rows.push(kv(m, '  last run', [{ ...stateRun(ok ? 'done' : 'failed', ui), t: `${stateRun(ok ? 'done' : 'failed', ui).t} ${h.last.secs !== undefined ? elapsedClock(h.last.secs) : ''}`.trimEnd() }, ...(h.last.total > 0 ? [r(`  ${h.last.done}/${h.last.total} todos`, 'muted')] : [])], 12));
   }
   if (h.version) rows.push(kv(m, '  release', [r(h.version, 'text')], 12));
   return rows.length ? [catHead(m, 'SESSION', 'time'), ...rows] : [];

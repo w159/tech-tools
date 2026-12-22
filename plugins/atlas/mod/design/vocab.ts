@@ -61,12 +61,21 @@ type DenyLine = { id: string; ok: boolean; detail?: string; label?: string; pend
  * A pending line is not a denial (fix1728): one marked `pending` (runstate.withPending), and, for raw groups (register.ts reads them before withPending), a failing `completion` line while no
  * Stop has been refused: Stop alone decides those, so until it refuses they are conditions not reached yet. The same rule as withPending, kept here so vocab imports no runstate. */
 export function deniedCalls(groups: readonly { id?: string; lines: readonly DenyLine[] }[], skip = 'stop-verdict'): number {
+  return deniedLines(groups, skip).reduce((n, l) => n + deniedIn(l), 0);
+}
+
+/** The gate lines that count as denials (R1, round 5: the one set the band pill, the tab badge, the gates header and its DENIED cards all read). A group whose source could not be
+ * read (an `error` with no lines) holds no denial: it is unavailable, not a refused call. */
+export function deniedLines<L extends DenyLine>(groups: readonly { id?: string; lines: readonly L[] }[], skip = 'stop-verdict'): L[] {
   const refused = groups.some((g) => g.lines.some((l) => l.id === skip && /blocked$/.test(l.label ?? '')));
   const counted = refused ? groups : groups.filter((g) => g.id !== 'completion');
-  return counted
-    .flatMap((g) => g.lines.filter((l) => !l.ok && !l.pending && l.id !== skip))
-    .reduce((n, l) => n + deniedIn(l), 0);
+  return counted.flatMap((g) => g.lines.filter((l) => !l.ok && !l.pending && l.id !== skip));
 }
+/** The same lines as `group:line` keys, for a view that lists them from its own copy of the groups. */
+export const deniedKeys = (groups: readonly { id?: string; lines: readonly DenyLine[] }[], skip = 'stop-verdict'): Set<string> => {
+  const set = new Set(deniedLines(groups, skip));
+  return new Set(groups.flatMap((g) => g.lines.filter((l) => set.has(l)).map((l) => `${g.id}:${l.id}`)));
+};
 
 /** The leading count a line detail states (`2 calls denied`), else one. */
 function deniedIn(l: DenyLine): number {

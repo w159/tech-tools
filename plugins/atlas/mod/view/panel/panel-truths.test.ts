@@ -276,10 +276,11 @@ describe('row geometry and glyph vocabulary, on every tab', () => {
 
 describe('the gates tab under stress', () => {
   const errored = [{ id: 'routing', title: 'Tool routing', error: 'route drifted', lines: [] }] as never;
-  test('a gate group that errors is a failing check, never a green one', () => {
+  test('a gate group that errors is never a green one, and never a denial (R1, round 5: the band pill counts it as none, so the panel does too)', () => {
     const text = body(live('gates', 62, { gates: errored })).join('\n');
-    expect(text).toMatch(/GATES +this run +✓ 0 +✗ 1/);
-    expect(text).toMatch(/✗ Tool routing/);
+    expect(text).toMatch(/GATES +this run +✓ 0 +✗ 0/);
+    expect(text).toMatch(/○ Tool routing/);
+    expect(text).toMatch(/NOT READ/);
     expect(text).toContain('route drifted');
   });
   test('a long reason wraps on its words and never past the pane; the whole fix is what a press copies', () => {

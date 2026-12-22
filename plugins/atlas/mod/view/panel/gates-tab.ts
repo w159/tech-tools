@@ -6,11 +6,12 @@ import { dataCell, dataStateOf } from '../../data/datastate';
 import { BLANK, countedGates, gatesOf, moving, oneLine, r, type PanelGate, type PanelGateLine, type PanelLine, type PanelModel } from './panel-shared';
 import { clipUi, col, g, head, row, usable, wrapWords } from './tab-kit';
 import { gatesFigure } from './panel-tabs';
+import { deniedKeys } from '../../design/vocab';
 
-type Entry = { label: string; ok: boolean; pending: boolean; line?: PanelGateLine; group: PanelGate };
+type Entry = { label: string; ok: boolean; pending: boolean; line?: PanelGateLine; group: PanelGate; /** R1: a group whose source could not be read: not a denial, never a red card. */ unread?: true };
 const entriesOf = (m: PanelModel): Entry[] =>
   countedGates(gatesOf(m)).flatMap((gr) =>
-    gr.error && !gr.lines.length ? [{ label: gr.title || gr.id, ok: false, pending: false, group: gr } as Entry]
+    gr.error && !gr.lines.length ? [{ label: gr.title || gr.id, ok: false, pending: false, group: gr, unread: true } as Entry]
       : gr.lines.map((l): Entry => ({ label: l.label || l.id, ok: l.ok, pending: !!l.pending, line: l, group: gr })));
 
 function cardRows(m: PanelModel, e: Entry, ago: string): PanelLine[] {
@@ -59,7 +60,8 @@ function gatesHeader(m: PanelModel, es: Entry[], denied: Entry[]): PanelLine[] {
   const ui = m.ui;
   const fig = gatesFigure(m);
   const passed = es.filter((e) => e.ok && !e.pending).length;
-  const right: Run[] = [r(`${markOf(m, 'done')} ${passed}`, 'ok', { bold: true }), r(`   ${markOf(m, 'failed')} ${fig.deny || denied.length}`, 'bad', { bold: true })];
+  // R1 (round 5): the denied figure is the band pill's and the tab badge's own (deniedCalls), with its unit; a check that could not be read is not a denial
+  const right: Run[] = [r(`${markOf(m, 'done')} ${passed}`, 'ok', { bold: true }), r(`   ${markOf(m, 'failed')} ${fig.deny}`, 'bad', { bold: true })];
   // M6: how the gates were read: a failed read is `err`, a snapshot older than its refresh interval is `~` with its real age
   const rd = m.read;
   const state = rd ? dataStateOf({ has: true, failed: !!rd.failed?.gates, ...(rd.ageSecs !== undefined ? { ageSecs: rd.ageSecs } : {}), ...(rd.refreshSecs !== undefined ? { refreshSecs: rd.refreshSecs } : {}) }) : undefined;
@@ -81,7 +83,8 @@ function gridCells(es: Entry[]): { e: Entry; n: number }[] {
 /** One grid cell: the mark and the gate name; a gate that changes state eases in (mod/motion). */
 function gridCellRuns(m: PanelModel, e: Entry, label: string, cw: number): Run[] {
   const ui = m.ui;
-  const mark = e.pending ? stateRun('queued', ui) : stateRun(e.ok ? 'done' : 'failed', ui);
+  const mark = e.pending || e.unread ? stateRun('queued', ui) : stateRun(e.ok ? 'done' : 'failed', ui);
+  if (e.unread) return [{ ...mark, t: `${mark.t} `, tone: 'warn' }, col(ui, label, cw - 2, 'warn')]; // R1: a source that could not be read is not a denial: amber `○`, its reason under NOT READ
   const cell: Run[] = [{ ...mark, t: `${mark.t} `, ...(e.ok ? {} : { bold: true }) }, col(ui, label, cw - 2, e.ok ? 'sub' : 'bad')];
   return e.line ? moving(cell, `gate:${e.line.id}`, e.ok ? 'done' : 'blocked', m) : cell;
 }
@@ -104,6 +107,18 @@ function gateGrid(m: PanelModel, es: Entry[]): PanelLine[] {
   return out;
 }
 
+/** NOT READ (R1, round 5): a gate group whose source could not be read, with the reason, in amber: never a red denial card, never in the denied figure. */
+function unreadSection(m: PanelModel, es: Entry[]): PanelLine[] {
+  if (!es.length) return [];
+  const ui = m.ui;
+  const U = usable(m);
+  const bar = (): Run => r(`${g(ui, '▌', '|')} `, 'warn');
+  return [BLANK, head(m, 'NOT READ'), ...es.flatMap((e) => [
+    { runs: [r(' '), bar(), r(clipUi(ui, e.label, Math.max(4, U - 2)), 'warn', { bold: true })] },
+    ...wrapWords(ui, `unavailable: ${oneLine(e.group.error)}`, Math.max(8, U - 2), 3).map((t) => ({ runs: [r(' '), bar(), r(t, 'text')] })),
+  ])];
+}
+
 /** The DENIED section: a card per denied gate, the newest denial's age on the first. */
 function deniedSection(m: PanelModel, denied: Entry[]): PanelLine[] {
   const rows: PanelLine[] = [BLANK, head(m, 'DENIED')];
@@ -116,6 +131,7 @@ function deniedSection(m: PanelModel, denied: Entry[]): PanelLine[] {
 export function gatesRows(m: PanelModel): PanelLine[] {
   const es = entriesOf(m);
   if (!es.length) return [head(m, 'GATES'), BLANK, row(m, [r('no gates reported yet', 'muted')], [], undefined, 1)];
-  const denied = es.filter((e) => !e.ok);
-  return [...gatesHeader(m, es, denied), ...gateGrid(m, es), ...deniedSection(m, denied), ...timeline(m)];
+  const counted = deniedKeys(gatesOf(m) as never);
+  const denied = es.filter((e) => !e.ok && !e.unread && (!e.line || counted.has(`${e.group.id}:${e.line.id}`))); // R1: the DENIED cards are the lines the denied figure counts
+  return [...gatesHeader(m, es, denied), ...gateGrid(m, es), ...unreadSection(m, es.filter((e) => e.unread)), ...deniedSection(m, denied), ...timeline(m)];
 }

@@ -47,7 +47,7 @@ describe('sidebar golden text', () => {
     expect(r.some((l) => l.trim().startsWith('PHASE'))).toBe(true);
     expect(r.some((l) => l.includes('PLAN') && l.includes('1 of 7'))).toBe(true);
     expect(r.some((l) => l.includes('TEAM') && l.includes('1 running') && l.includes('1 failed') && l.includes('1 waiting'))).toBe(true);
-    expect(r[2]).toMatch(/gates {2}1 /); // the tool-routing group holds no data: it is not a third gate (gateTally); the unmet completion line is pending until a Stop refuses, so the badge is the one denial
+    expect(r[2]).not.toMatch(/gates {2}\d/); // R1 (round 5): the header group's read error is no denial (the band pill's deniedCalls), the unmet completion line is pending until a Stop refuses: no badge
   });
   test('route lists every plan task with its state mark, not only the current phase', () => {
     const r = rows('route').join('\n');
@@ -65,7 +65,7 @@ describe('sidebar golden text', () => {
   });
   test('team at 38 columns (the 110-column pane) draws the strip as one row of chips with the trailing tabs behind `more ›` (D14), and keeps name and state', () => {
     const r = rows('cols38');
-    expect(r[2]!.trim().replace(/ +/g, ' ').replace(/ \d+/g, '')).toBe('health status more ›');
+    expect(r[2]!.trim().replace(/ +/g, ' ').replace(/ \d+/g, '')).toBe('health status gates chan'); // R1: no denial badge, so the four short chips fit one row
     expect(r[3]!.match(/━+/g)).toHaveLength(1); // the lit status chip's segment
     expect(r.join('\n')).toContain('explorer-1');
     for (const l of r) expect([...l].length).toBeLessThanOrEqual(37);
