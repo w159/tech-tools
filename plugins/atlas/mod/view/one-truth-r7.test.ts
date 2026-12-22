@@ -241,3 +241,12 @@ describe('F1 (round 7): the health columns never cut a label, value or detail', 
     expect(short).toHaveLength(4); // a slot with room for one row only keeps the round 6 form
   });
 });
+
+import { bar as meter } from './panel/tab-kit';
+describe('F6 (round 7): one meter', () => {
+  test('0 % is an empty dim track, never a full heavy line (r6f-150/done.txt:12 `context ━━━━━━━━━━━━━━━━ 0%`)', () => {
+    const runs = meter({ ascii: false }, 0, 16, 'ok');
+    expect(runs.map((x) => x.t).join('')).toBe('─'.repeat(16));
+    expect(meter({ ascii: false }, 50, 16, 'ok').map((x) => x.t).join('')).toBe('━'.repeat(8) + '─'.repeat(8));
+  });
+});
