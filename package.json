@@ -1,6 +1,6 @@
 {
   "name": "tech-tools",
-  "version": "6.5.1",
+  "version": "6.6.0",
   "description": "atlas, armada and programmer agent skills and the atlas extension for Pi",
   "private": true,
   "files": [
