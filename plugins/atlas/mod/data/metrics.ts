@@ -107,9 +107,17 @@ export type EventRate = {
   peak: number;
   /** The span the cells cover, capped at the session's age: `last 2m`, `last 35s` (never a window longer than the session). */
   windowSecs: number;
+  /** G7 (round 8): the seconds one cell covers (fillBucket). */
+  bucketS: number;
 };
 
-/** The one event rate at clock `clockMs` (F2): from the raw stamps when the pulse kept them, else from its own 15 s buckets (aligned the same way). */
+/** G7 (round 8): the bucket a series of `n` cells uses: the smallest of 1, 2, 5, 10 and 15 s whose `n` buckets reach back to the session's start, so a series fills its slot with the
+ * whole session from the first minutes (a young session no longer draws a row of dots in front of three cells), and 15 s once the session is older than the slot. Unknown age: 15 s. */
+export const FILL_BUCKETS = [1, 2, 5, 10, RATE_BUCKET_S] as const;
+export const fillBucket = (upSecs: number | undefined, n: number): number => (upSecs === undefined ? RATE_BUCKET_S : FILL_BUCKETS.find((b) => b * Math.max(1, n) >= upSecs) ?? RATE_BUCKET_S);
+
+/** The one event rate at clock `clockMs` (F2): from the raw stamps when the pulse kept them, else from its own 15 s buckets (aligned the same way). The per-minute figure and the peak always count
+ * 15 s buckets; the `n` cells use fillBucket (G7, round 8) when the stamps allow it, so a series fills its slot, its newest bucket the one that holds `now`. */
 export function eventRate(h: Pick<Health, 'pulse' | 'upSecs'>, clockMs: number, n: number = RATE_CELLS): EventRate {
   const p = h.pulse;
   const nowMs = Math.max(clockMs, p?.at ?? 0);
@@ -131,15 +139,27 @@ export function eventRate(h: Pick<Health, 'pulse' | 'upSecs'>, clockMs: number, 
       if (i >= 0 && i < span) all[i]! += Math.max(0, v);
     });
   }
-  const cells = all.slice(-n);
   const minute = (end: number): number => all.slice(Math.max(0, end - PER_MIN + 1), end + 1).reduce((s, x) => s + x, 0);
   const perMin = minute(span - 1);
   let peak = perMin;
   for (let e = span - n; e < span; e++) peak = Math.max(peak, minute(e));
-  const startBucket = h.upSecs !== undefined ? Math.floor((nowMs - h.upSecs * 1000) / bms) : -Infinity;
-  const live = Math.max(1, Math.min(n, cur - startBucket + 1));
-  const windowSecs = h.upSecs !== undefined ? Math.min(n * RATE_BUCKET_S, Math.max(0, Math.floor(h.upSecs))) : n * RATE_BUCKET_S;
-  return { cells, live, perMin, peak, windowSecs };
+  const bucketS = p?.stamps ? fillBucket(h.upSecs, n) : RATE_BUCKET_S;
+  let cells = all.slice(-n);
+  if (bucketS !== RATE_BUCKET_S) {
+    const fms = bucketS * 1000;
+    const fcur = Math.floor(nowMs / fms);
+    cells = new Array<number>(n).fill(0);
+    for (const at of p!.stamps!) {
+      const i = n - 1 - (fcur - Math.floor(at / fms));
+      if (i >= 0 && i < n) cells[i]!++;
+      else if (i >= n) cells[n - 1]!++;
+    }
+  }
+  const fms = bucketS * 1000;
+  const startBucket = h.upSecs !== undefined ? Math.floor((nowMs - h.upSecs * 1000) / fms) : -Infinity;
+  const live = Math.max(1, Math.min(n, Math.floor(nowMs / fms) - startBucket + 1));
+  const windowSecs = h.upSecs !== undefined ? Math.min(n * bucketS, Math.max(0, Math.floor(h.upSecs))) : n * bucketS;
+  return { cells, live, perMin, peak, windowSecs, bucketS };
 }
 
 /** F6 (round 7): `11 ms`, the one way a millisecond figure is written on every surface. */
