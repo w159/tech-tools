@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Research without claude-mem (atlas): `scripts/atlas_phase.py` asks for the recall marker only when claude-mem is installed (`hooks/recall_gate.py` `recall_possible`). Before, a session without the plugin could never leave research, so every code edit and team spawn was refused.
+- Telemetry opt-out (atlas): `scripts/atlas_mux.py` passes `DO_NOT_TRACK` and `ATLAS_ANALYTICS` to team workers. Before, workers counted and tried to send usage after the lead had opted out by environment variable.
+- Custom `ATLAS_HOME` (atlas): `scripts/atlas_mux.py` passes it to team workers, so a verifier seat signs with the lead's key and `verify` can be met.
+- Folders that are not projects (atlas): `hooks/phase_gate.py` creates no ledger where `scripts/atlas_scope.py` arms no gate, so a scratch or unmarked folder is not locked and gets no `.atlas/`.
+- Stop rule x (atlas): the command that supplies the missing artifact is no longer cut at 80 characters.
+- Plugin validation (atlas): `types/index.d.ts` declares `sidebarFlips`, so `claude plugin validate plugins/atlas` passes.
+- Transport note (atlas): `spawn-team` without tmux says it fell back to claude-bg, not `unknown ATLAS_COLONY_TRANSPORT ''`.
+- Tests (atlas): `omp/extension.test.ts` passes on a machine without a user status line copy, `test_atlas_mux_hardening.py` counts a zombie as dead, and the suites no longer inherit `DO_NOT_TRACK` or reach the real telemetry endpoint (`scripts/_test_isolation.py`).
+
 ## 18.5.0 - 2026-12-22
 
 ### Added
