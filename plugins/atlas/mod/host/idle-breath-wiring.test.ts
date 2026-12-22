@@ -154,7 +154,7 @@ describe('wire-expert: the pulse', () => {
 });
 
 describe('wire-expert: idle breathing', () => {
-  test('(b) at idle, with the band drawn or not, one second redraws nothing', async () => {
+  test('(b) at idle with nothing on screen one second redraws nothing; with the band drawn it redraws once (R3, round 5: the idle heartbeat, never the 10 Hz loop)', async () => {
     const b = await boot();
     await b.advance(20_000); // the boot run ends and rests, nothing drawn
     const before = b.rec.tickWrites;
@@ -165,7 +165,7 @@ describe('wire-expert: idle breathing', () => {
     const start = seen;
     await b.advance(1000, async () => { if (b.rec.tickWrites !== seen) { seen = b.rec.tickWrites; await b.band(); } }); // the host redraws on every write
     const redraws = b.rec.tickWrites - start;
-    expect(redraws).toBe(0); // at rest the frame loop is stopped: the pill no longer breathes at 10 Hz (idle CPU), a finished run drew its idle word once
+    expect(redraws).toBe(1); // at rest the frame loop is stopped (no 10 Hz breath, idle CPU); the 1 Hz heartbeat redraws once a second so the uptime and the spark move (it read 0: a frozen idle frame)
   });
 });
 

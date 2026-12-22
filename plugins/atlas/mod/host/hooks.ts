@@ -43,7 +43,7 @@ import { resetWatch, stopWatch, wake, watch } from './rest';
 import { buildCore, coreTick, gateGroups, leadMessages, resetCore } from './core-tick';
 import { parseMsgArgs } from '../input/msg';
 import { atlasSlot, bandHandlers, effectiveRows, healthInOf, noteArgv, publishHudState, readStatuslineRows, sidebarHandlers } from './handlers';
-import { armFrameLoop, armTick, easeTick, ensureFrameLoop, heldFinal, heldWork, hostTurnRunning, isWorkingNow, leadWait, motionTick, originOf, runBandModel, STOP_SETTLE_MS, syncHistory, verdictFast, wakeLoops } from './frame';
+import { armFrameLoop, armIdleHeart, armTick, easeTick, ensureFrameLoop, heldFinal, heldWork, hostTurnRunning, isWorkingNow, leadWait, motionTick, originOf, runBandModel, STOP_SETTLE_MS, syncHistory, verdictFast, wakeLoops } from './frame';
 import { resetReads } from '../data/readinfo';
 import { teamTrace } from './team-trace';
 
@@ -165,6 +165,7 @@ async function boot($: EngineInterface, cwd: string, interactive: boolean): Prom
 			// The frame loop: the spinner and the run clock beat on their own `$.clock.every`, never behind a store update (an idle session writes nothing; see frameBeat).
 			S.lastBeatMs = await $.clock.now();
 			armFrameLoop($);
+			armIdleHeart($); // R3: one redraw a second at rest, so idle is never a frozen frame
 			// The slow tick: gauges, motion and the Stop verdict, plus the loop's watchdog.
 			// TICK_MS while anything animates, IDLE_TICK_MS at rest; wakeLoops (hook events, a working host turn) brings it back at once.
 			armTick($, async () => {
@@ -375,7 +376,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		try {
 		const motionCtx = S.motion?.ctx(); // the frame clock the motion driver stamped: the HUD, the band and the pane draw one frame, never a render apart
 		const agentsView = (await $.env.get('ATLAS_HUD_AGENTS').catch(() => undefined)) === 'table' ? undefined : ('chomp' as const); // ATLAS_HUD_AGENTS=table: the k9s-style table instead of the Chomp-bot lanes
-		const hudView = { cols: columns, tick: frame, ui: look.ui, rich: look.rich, now: snapshot.now, clock: clockNow, motion: motionCtx, ...(leadWait(clockNow) ? { leadNote: leadWait(clockNow) } : {}), ...(agentsView ? { agentsView } : {}) }; // wave 40: the band's clock too, so SUBAGENTS TIME matches the band; the board's clock too: one `claimed_at`, one elapsed
+		const hudView = { cols: columns, tick: frame, ui: look.ui, rich: look.rich, now: snapshot.now, clock: clockNow, motion: motionCtx, ...(leadWait(clockNow) ? { leadNote: leadWait(clockNow) } : {}), ...(agentsView ? { agentsView } : {}), ...(S.runClock.startMs !== null ? { leadSince: S.runClock.startMs } : {}) }; // wave 40: the band's clock too, so SUBAGENTS TIME matches the band; the board's clock too: one `claimed_at`, one elapsed
 		const hudOn = (await $.env.get('ATLAS_HUD').catch(() => undefined)) !== 'off'; // ATLAS_HUD=off: no TODO / Subagents rows
 		const running = agents.some(isRunning);
 		const runningCount = agents.filter(isRunning).length;
