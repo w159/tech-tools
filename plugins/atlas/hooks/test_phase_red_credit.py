@@ -14,6 +14,17 @@ import gate_test_credit
 import phase_gate_pre
 
 
+_GATES = mock.patch.dict(os.environ, {"ATLAS_GATES": "always"})
+
+
+def setUpModule():
+    _GATES.start()  # the fixtures live in a temp directory, where no gate arms by design
+
+
+def tearDownModule():
+    _GATES.stop()
+
+
 class RedCredit(Base):
     def red_after(self, command, error=FAIL_TEXT):
         self.make_ledger("test")
