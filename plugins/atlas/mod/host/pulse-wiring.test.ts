@@ -143,30 +143,30 @@ const button = (tree: Node, key: string, text?: string): Node => {
 const HIST = `${RUN}/history.json`;
 
 describe('D1/D2 (round 6): the band row carries the live cells; the expand chip opens the health columns under it', () => {
-  const hasColumns = (t: string): boolean => /phase +│ +gates +│ +events +│ +hook p50/.test(t);
+  const hasColumns = (t: string): boolean => /run › +│ +gates › +│ +events › +│ +hooks ›/.test(t); // H4 (round 9): each label is the chip that opens its view
   test('at 110 columns, idle, the band row itself says gates, the tool spark and rate, hook and ctx, then the one expand chip; no strip above it', async () => {
     const b = await boot();
     await b.rest();
     const t = textOf(await b.band(110));
     expect(t).not.toContain('▸ details'); // the narrow strip is gone
-    expect(t).toMatch(/◆ ATLAS +◌ idle .*(gates armed|\d not read) › .*│ (events )? *\d+\/min [·▁-█]{8,} │ hook(  none yet| p50 +\d+ ms) +▾ vitals/); // F5/F7 (round 7): ctx is shed first at 110, hook says none yet before its first sample; G6 (round 8): value then spark
+    expect(t).toMatch(/◆ ATLAS +◌ idle .*(gates armed|\d not read) › .*│ (events )? *\d+\/min [▁-█]{1,12} +│ hook(  none yet| p50 +\d+ ms) +▾ health/); // F5/F7 (round 7): ctx is shed first at 110, hook says none yet before its first sample; G6 (round 8): value then spark
   });
 
-  test('the expand chip opens the columns under the band (F7, round 7: the row keeps its cells, only the chip turns `▴`); `▴ vitals` collapses them', async () => {
+  test('the expand chip opens the columns under the band (F7, round 7: the row keeps its cells, only the chip turns `▴`); `▴ health` collapses them', async () => {
     const b = await boot();
     await b.rest();
-    await press(button(await b.band(110), 'band:health', 'vitals'));
+    await press(button(await b.band(110), 'band:health', 'health'));
     const open = textOf(await b.band(110));
     expect(hasColumns(open)).toBe(true);
-    expect(open.indexOf('ATLAS')).toBeLessThan(open.indexOf('phase')); // the columns sit under the band row
-    expect(open).toMatch(/▴ vitals/);
+    expect(open.indexOf('ATLAS')).toBeLessThan(open.indexOf('run ›')); // the columns sit under the band row
+    expect(open).toMatch(/▴ health/);
     expect(open).not.toMatch(/status ›|channel ›/); // no navigation chips come and go
     const before = textOf(await b.band(110));
-    expect(before.slice(0, before.indexOf('▴'))).toMatch(/events +\d+\/min [·▁-█]{8,}/); // the row keeps its figures
-    await press(button(await b.band(110), 'band:health', 'vitals'));
+    expect(before.slice(0, before.indexOf('▴'))).toMatch(/events +\d+\/min [▁-█]{1,12}/); // the row keeps its figures
+    await press(button(await b.band(110), 'band:health', 'health'));
     const closed = textOf(await b.band(110));
     expect(hasColumns(closed)).toBe(false);
-    expect(closed).toContain('▾ vitals');
+    expect(closed).toContain('▾ health');
   });
 
   test('the columns open beside a placed pane too, and the gates chip opens the pane on its view', async () => {
@@ -174,7 +174,7 @@ describe('D1/D2 (round 6): the band row carries the live cells; the expand chip 
     await b.rest();
     b.panes.push({ id: 'atlas', isPlaced: true, isShown: true });
     await b.advance(3000, async () => { await b.band(150); });
-    await press(button(await b.band(150), 'band:health', 'vitals'));
+    await press(button(await b.band(150), 'band:health', 'health'));
     const open = await b.band(150);
     expect(hasColumns(textOf(open))).toBe(true);
     await press(button(open, 'band:gates#0'));
@@ -182,16 +182,17 @@ describe('D1/D2 (round 6): the band row carries the live cells; the expand chip 
     b.panes.length = 0;
   });
 
-  test('while working the HUD keeps the slot: the band row keeps its figures and draws no columns', async () => {
+  test('H5 (round 9): while the lead works alone there is no lane row under the band: the open columns stay and the band row keeps its figures', async () => {
     const b = await boot();
     await b.rest();
-    await press(button(await b.band(110), 'band:health', 'vitals'));
+    await press(button(await b.band(110), 'band:health', 'health'));
     b.props.working = true;
     await b.cap.one('prompt.submit')(b.$, { text: 'go', origin: { kind: 'user' } }, noopNext);
     await b.advance(400, async () => { await b.band(110); });
     const t = textOf(await b.band(110));
-    expect(hasColumns(t)).toBe(false);
-    expect(t).toMatch(/\d+\/min [·▁-█]{8,}/);
+    expect(hasColumns(t)).toBe(true);
+    expect(t).not.toMatch(/lead +[◐◓◑◒]/);
+    expect(t).toMatch(/\d+\/min [▁-█]{1,12}/);
     b.props.working = false;
   });
 });
@@ -221,9 +222,9 @@ describe('D5 (round 6): the desktop app draws the band', () => {
     expect(button(t, 'desk:less')).toBeDefined();
     const svg = svgOf(t)!;
     expect(svg.props.source).toMatch(/^<svg [^>]*viewBox="0 0 \d+ \d+"/);
-    for (const label of ['phase', 'gates', 'events', 'hook p50']) expect(svg.props.source).toContain(`>${label}</text>`); // the terminal's columns, in its order
+    for (const label of ['run', 'gates', 'events', 'hooks']) expect(svg.props.source).toContain(`>${label}</text>`); // the terminal's columns, in its order
     expect(svg.props.source).not.toContain('>context</text>'); // G4 (round 8): no context column before the host reports a reading
-    expect(svg.props.alt).toMatch(/^phase idle .*gates .*events .*hook p50 /);
+    expect(svg.props.alt).toMatch(/^run no run yet .*gates .*events .*hooks /);
     await press(button(t, 'desk:view:gates'));
     const g = await b.desk();
     expect(walk(g).filter((n) => n.kind === 'Button' && n.props.variant === 'primary').map((n) => n.props.label)).toEqual(['gates']);
@@ -259,22 +260,22 @@ describe('C1 (round 6): another plugin shares the band', () => {
   test('at 110 columns in 24 rows the open health columns yield: Atlas keeps its band row and the other row shows whole', async () => {
     const b = await boot();
     await b.rest();
-    await press(button(await b.band(110, false, 24, 24), 'band:health', 'vitals'));
+    await press(button(await b.band(110, false, 24, 24), 'band:health', 'health'));
     const alone = await b.band(110, false, 24, 24);
-    expect(textOf(alone)).toMatch(/phase +│ +gates/); // alone, Atlas draws its health columns under the band
+    expect(textOf(alone)).toMatch(/run › +│ +gates ›/); // alone, Atlas draws its health columns under the band
     expect(treeRows(alone) + treeRows(other)).toBeGreaterThan(WINDOW_24); // and the stack is cut: Ponytail's figures fall under `n more`
     await b.list([{ plugin: 'atlas', tree: alone }, { plugin: 'ponytail', tree: other }]);
     await b.advance(100); // the one repaint the list asks for
     const shared = await b.band(110, false, 24, 24);
     const t = textOf(shared);
     expect(t).toContain('ATLAS'); // the band row stays
-    expect(t).not.toMatch(/phase +│ +gates/);
-    expect(t).toMatch(/\d+\/min [·▁-█]{8,} │ hook/); // with no columns under it the row keeps its own figures
+    expect(t).not.toMatch(/run › +│ +gates ›/);
+    expect(t).toMatch(/\d+\/min [▁-█]{1,12} +│ hook/); // with no columns under it the row keeps its own figures
     expect(treeRows(shared)).toBeGreaterThanOrEqual(1);
     expect(treeRows(shared) + treeRows(other)).toBeLessThanOrEqual(WINDOW_24);
     await b.list([{ plugin: 'atlas', tree: shared }]); // the other plugin went: the columns come back
     await b.advance(100);
-    expect(textOf(await b.band(110, false, 24, 24))).toMatch(/phase +│ +gates/);
+    expect(textOf(await b.band(110, false, 24, 24))).toMatch(/run › +│ +gates ›/);
   });
 });
 
@@ -298,9 +299,9 @@ describe('y1-live: the history file (Y1a)', () => {
     // the next session starts from that file
     const c = await boot({ [HIST]: text! });
     await c.rest();
-    await press(button(await c.band(110), 'band:health', 'vitals'));
+    await press(button(await c.band(110), 'band:health', 'health'));
     const cols = textOf(await c.band(110));
-    expect(cols).toMatch(/prev run [✓✗] \d+:\d\d/); // D2 (round 6): the phase column says the earlier session's last run
+    expect(cols).toMatch(/[✓✗] \d+:\d\d .*last run, earlier session/); // D2 (round 6), H8 (round 9): the run column says the earlier session's last run
   });
 
   test('a corrupt history file reads as an empty history: the band says idle, not a placeholder', async () => {

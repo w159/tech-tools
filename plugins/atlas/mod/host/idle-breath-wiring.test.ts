@@ -132,7 +132,7 @@ describe('wire-expert: the pulse', () => {
     await b.advance(600); // the poll rebuilds the snapshot with the new usage
     const band = textOf(await b.band());
     expect(band).toMatch(/ctx [━─=]+ +6%/);
-    expect(band).toMatch(/events +\d+\/min [·▁-█]{8,}/); // the figure, then the events spark (eighth blocks, round 3 E10; G6 round 8: value then spark)
+    expect(band).toMatch(/events +\d+\/min [▁-█]{1,12}/); // the figure, then the events spark (eighth blocks, round 3 E10; G6 round 8: value then spark)
     await press(button(await b.band(), 'band:health'));
     const card = textOf(await b.band());
     expect(card).toContain('64k of 1M');
@@ -192,16 +192,16 @@ describe('wire-expert: the close controls', () => {
     expect(walk(await b.pane()).some((n) => n.kind === 'Button' && n.props.key === 'panel:close')).toBe(false);
     expect(textOf(await b.pane())).not.toContain('[✕]');
   });
-  test('(e) the band chip that opens the health columns (`▴ vitals`, selected) closes them', async () => {
+  test('(e) the band chip that opens the health columns (`▴ health`, selected) closes them', async () => {
     const b = await boot();
     await b.rest();
-    await press(button(await b.band(), 'band:health', 'vitals'));
+    await press(button(await b.band(), 'band:health', 'health'));
     const open = await b.band();
-    expect(textOf(open)).toMatch(/phase +│ +gates/);
+    expect(textOf(open)).toMatch(/run › +│ +gates ›/);
     expect(textOf(open)).not.toContain('hide');
-    expect(textOf(open)).toContain('▴ vitals');
-    await press(button(open, 'band:health', 'vitals'));
-    expect(textOf(await b.band())).not.toMatch(/phase +│ +gates/);
+    expect(textOf(open)).toContain('▴ health');
+    await press(button(open, 'band:health', 'health'));
+    expect(textOf(await b.band())).not.toMatch(/run › +│ +gates ›/);
   });
 });
 
