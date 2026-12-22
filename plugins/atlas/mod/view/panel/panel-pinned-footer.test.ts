@@ -174,7 +174,7 @@ const button = (tree: Node, key: string, text?: string): Node => {
 const press = async (n: Node): Promise<void> => { n.props.onPress(); await settle(); };
 
 describe('D1/D2 (round 6): the health columns open under the band, with or without the panel', () => {
-  const COLUMNS = /phase +│ +gates +│ +tools \/ min/;
+  const COLUMNS = /phase +│ +gates +│ +events/;
   const boot = async () => {
     const h = bootHarness();
     resetCore();
@@ -184,11 +184,12 @@ describe('D1/D2 (round 6): the health columns open under the band, with or witho
     await h.advance(20_000, async () => { await band(h); }); // the boot run rests until the band reads idle
     return h;
   };
-  test('the expand chip opens the columns; a navigation chip opens the panel on its view and the columns stay; the chip still toggles them with the panel up', async () => {
+  test('the expand chip opens the columns; the gates chip opens the panel on its view and the columns stay; the chip still toggles them with the panel up', async () => {
     const h = await boot();
     await press(button(await band(h), 'band:health', 'health'));
     expect(textOf(await band(h))).toMatch(COLUMNS);
-    await press(button(await band(h), 'band:view:route')); // the expanded row's `status ›` chip
+    expect(all(await band(h)).some((n) => n.kind === 'Button' && String(n.props.key).startsWith('band:view:'))).toBe(false); // F7 (round 7): no navigation chips come with the columns
+    await press(button(await band(h), 'band:gates#0')); // the row's own gates chip, the same open or closed
     await settle();
     expect(h.rec.opens).toContain('atlas');
     expect(textOf(await band(h))).toMatch(COLUMNS); // the columns are the band's own: the panel opening does not close them

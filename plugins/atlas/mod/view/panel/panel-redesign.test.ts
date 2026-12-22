@@ -139,7 +139,7 @@ describe('status', () => {
   test('SESSION: only what the mod holds: uptime, branch, last run, release', () => {
     const rows = body(live('route', 80));
     const at = rows.findIndex((l) => l.includes('SESSION'));
-    expect(rows.slice(at).join('\n')).toMatch(/uptime +15h 57m/);
+    expect(rows.slice(at).join('\n')).toMatch(/uptime +15:57:00/); // F6 (round 7): one duration format
     expect(rows.slice(at).join('\n')).toMatch(/branch +main/);
     expect(rows.slice(at).join("\n")).toMatch(/last run +✓ 8:12 +5\/7 todos/); // R1: the todo figure is named as todos
     expect(rows.slice(at).join('\n')).toMatch(/release +17\.32\.0/);
@@ -157,8 +157,8 @@ describe('health', () => {
     const rows = body(live('core', 62));
     expect(rows.find((l) => l.includes('SESSION'))).toMatch(/■? ?2 denied$|2 denied/);
     expect(rows.find((l) => l.startsWith(' context'))).toMatch(/━+ +27% +339k \/ 1M$/);
-    expect(rows.find((l) => l.includes('hook p50'))).toMatch(/2ms +p95 9ms +[▁-█]+$/);
-    expect(rows.find((l) => l.includes('tools/min'))).toMatch(/\d+ +peak \d+ +[▁-█]+$/);
+    expect(rows.find((l) => l.includes('hook p50'))).toMatch(/2 ms +p95 9 ms +[▁-█]+$/);
+    expect(rows.find((l) => /^ events/.test(l))).toMatch(/\d+\/min +peak \d+\/min +[·▁-█]{8} *$/);
     expect(rows.find((l) => l.includes('denials'))).toMatch(/^ denials +2 +last 2m ago/);
   });
   test('a healthy session reads `healthy`, a hot context or slow hooks `degraded`', () => {
@@ -170,7 +170,7 @@ describe('health', () => {
     const rows = body(live('core', 62, { health: { gates: { total: 0, green: 0, checks: [] } } as never }));
     expect(rows.find((l) => l.startsWith(' context'))).toMatch(/—$/);
     expect(rows.find((l) => l.includes('hook p50'))).toContain('—');
-    expect(rows.find((l) => l.includes('tools/min'))).toContain('—');
+    expect(rows.find((l) => /^ events/.test(l))).toContain('none yet'); // F5 (round 7)
     expect(rows.find((l) => l.includes('RUNS'))).toContain('idle · 0 gates armed');
   });
   test('RUNS: the summary line and the bar chart, ok green and failed red, y axis max and 0, oldest / newest', () => {

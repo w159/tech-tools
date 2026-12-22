@@ -55,7 +55,7 @@ describe('gates: reader result to rendered cell', () => {
   test('stale gates never age the hook rows: the hook log is in memory with no refresh interval', () => {
     noteGatesRead(gatesOf(GOOD), NOW);
     const out = bodyLines(model('core', NOW + 90_000)).map((l) => lineText(l).trimEnd());
-    const hooks = out.filter((l) => /hook p50|tools\/min/.test(l));
+    const hooks = out.filter((l) => /hook p50|events/.test(l));
     expect(hooks.length).toBe(2);
     expect(hooks.some((l) => l.includes('~'))).toBe(false);
   });

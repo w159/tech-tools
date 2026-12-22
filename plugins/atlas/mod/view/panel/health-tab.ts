@@ -1,9 +1,9 @@
-// health-tab.ts: the health tab of the redesigned side panel (approved mockup `health`): SESSION state, context / hook / tools / denials rows with thin bars and sparklines, the RUNS summary and bar chart, the last runs.
+// health-tab.ts: the health tab of the redesigned side panel (approved mockup `health`): SESSION state, context / hook / events / denials rows with thin bars and sparklines, the RUNS summary and bar chart, the last runs.
 // Every figure is one the mod already computes (data/metrics, data/pulse, data/idle-health); a figure it does not have reads `—`, never an invented one.
 import { elapsedClock, stateRun, type Run, type Tone } from '../../design/atlas-ui';
 import { blockSpark } from '../../design/chart';
 import { agoText, gatesFailed, tokenText, type Health } from '../../data/idle-health';
-import { P95_MIN_SAMPLES, runFigures, runsOf } from '../../data/metrics';
+import { eventRate, msText, P95_MIN_SAMPLES, perMinText, rateSpark, runFigures, runsOf } from '../../data/metrics';
 import { ctxLevel, latencyLevel } from '../band/band-frame';
 import { BLANK, dot, r, type PanelLine, type PanelModel } from './panel-shared';
 import { bar, g, head, kv, padL, row, usable } from './tab-kit';
@@ -26,15 +26,6 @@ function sessionState(m: PanelModel, h: Health): { text: string; tone: Tone; mar
 /** The one ramp of the band's slots (band-frame ctxLevel / latencyLevel), as a tone. */
 const level = (l: 'ok' | 'warn' | 'bad'): Tone => l;
 const ctxTone = (pct: number): Tone => level(ctxLevel(pct));
-
-/** Events per minute (the newest four 15-second buckets) and the busiest minute, from the pulse. */
-function toolRate(h: Health): { now: number; peak: number; series: number[] } | undefined {
-  const ev = h.pulse?.events;
-  if (!ev || !ev.length) return undefined;
-  const sum4 = (i: number): number => ev.slice(Math.max(0, i - 3), i + 1).reduce((n, x) => n + x, 0);
-  const sums = ev.map((_, i) => sum4(i));
-  return { now: sums[sums.length - 1]!, peak: Math.max(...sums), series: ev.slice(-14) };
-}
 
 /** The runs chart: one bar per run (the newest that fit), ok green and failed red, the y axis labelled with its maximum and 0. */
 function runsChart(m: PanelModel, h: Health, height: number): PanelLine[] {
@@ -77,7 +68,7 @@ function contextRow(m: PanelModel, h: Health, U: number): PanelLine {
 function p95Run(m: PanelModel, lat: { p95: number; n: number }): Run {
   if (lat.n < P95_MIN_SAMPLES) return r(dash(m), 'muted');
   const lv = level(latencyLevel(lat.p95));
-  return r(`${lat.p95}ms`, lv === 'ok' ? 'text' : lv);
+  return r(msText(lat.p95), lv === 'ok' ? 'text' : lv);
 }
 
 /** R7 (round 5): a metric row's sparkline sits in one column flush right at every row (they started at columns 30, 26 and 30: main-150/c-0-health.txt:10-12): the value runs are padded to
@@ -98,14 +89,21 @@ function hookRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
   const lat = h.hooks?.latency;
   const ring = (h.hooks?.recent ?? []).filter((x) => x.ms !== undefined).map((x) => x.ms!).reverse();
   return lat
-    ? sparkRow(m, 'hook p50', [r(`${lat.p50}ms`, level(latencyLevel(lat.p50)), { bold: true }), r('   p95 ', 'muted'), p95Run(m, lat)], ring.length ? ring : undefined, sparkW, 'info', 20)
+    ? sparkRow(m, 'hook p50', [r(msText(lat.p50), level(latencyLevel(lat.p50)), { bold: true }), r('   p95 ', 'muted'), p95Run(m, lat)], ring.length ? ring : undefined, sparkW, 'info', 20)
     : kv(m, 'hook p50', [r(dash(m), 'muted'), r('  no handler samples yet', 'dim')], KEY_W);
 }
 
-/** The tools-per-minute row: the current rate, the peak and a sparkline. */
-function toolsRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
-  const rate = toolRate(h);
-  return rate ? sparkRow(m, 'tools/min', [r(`${rate.now}`, 'text', { bold: true }), r(`   peak ${rate.peak}`, 'muted')], rate.series, sparkW, 'info') : kv(m, 'tools/min', [r(dash(m), 'muted')], KEY_W);
+/** F2 (round 7): the events row, the one series every surface draws (data/metrics eventRate): the per-minute figure, the peak minute and the window, the same 15 s cells. */
+function eventsRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
+  if (!h.pulse) return kv(m, 'events', [r('none yet', 'muted')], KEY_W); // F5 (round 7): words, never a bare dash
+  const ev = eventRate(h, Math.max(m.now ?? 0, h.pulse.at ?? 0));
+  const U = usable(m);
+  const spark = ev.cells.some((x) => x > 0) ? r(rateSpark(ev, { ascii: m.ui.ascii }), 'info') : r(g(m.ui, '─', '-').repeat(ev.cells.length), 'dim');
+  const values: Run[] = [r(perMinText(ev.perMin), 'text', { bold: true }), r(`   peak ${perMinText(ev.peak)}`, 'muted')]; // the window is said once, on the status tab's HEALTH head
+  const w = Math.max(sparkW, ev.cells.length); // the sparks' one column (R7): the window's cells start where every spark starts
+  const room = Math.max(0, U - KEY_W - w - 2);
+  const used = values.reduce((n, x) => n + [...x.t].length, 0);
+  return kv(m, 'events', [...values, ...(used < room ? [r(' '.repeat(room - used))] : []), r('  '), spark], KEY_W);
 }
 
 /** The denials row: the count, when the last one happened and a one-bucket sparkline. */
@@ -154,7 +152,7 @@ export function healthRows(m: PanelModel, room: number): PanelLine[] {
   const rows: PanelLine[] = [
     head(m, 'SESSION', [{ ...st.mark, t: `${st.mark.t} `, tone: st.tone, bold: true }, r(st.text, st.tone, { bold: true })]), BLANK,
     contextRow(m, h, U), BLANK,
-    hookRow(m, h, sparkW), toolsRow(m, h, sparkW), denialsRow(m, h, sparkW), BLANK,
+    hookRow(m, h, sparkW), eventsRow(m, h, sparkW), denialsRow(m, h, sparkW), BLANK,
   ];
   rows.push(...runsSection(m, h, room, rows.length));
   return rows;

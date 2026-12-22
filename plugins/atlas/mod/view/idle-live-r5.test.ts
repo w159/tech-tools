@@ -38,8 +38,8 @@ const tab = (view: SidebarModel['ui']['view'], health: object): string[] => {
 };
 
 describe('R3: idle is live', () => {
-  test('the uptime ticks each second: seconds under a minute, then minutes and seconds', () => {
-    expect([upText(9), upText(59), upText(61), upText(252), upText(3725)]).toEqual(['9s', '59s', '1m 01s', '4m 12s', '1h 02m']);
+  test('the uptime ticks each second, in the one duration format (F6, round 7: `0:09`, never `9s` beside `up 0:09`)', () => {
+    expect([upText(9), upText(59), upText(61), upText(252), upText(3725)]).toEqual(['0:09', '0:59', '1:01', '4:12', '1:02:05']);
   });
   test('two idle status frames one second apart differ (main-150/idle-0..2 were byte-identical)', () => {
     expect(status({ upSecs: 10 }).join('\n')).not.toBe(status({ upSecs: 11 }).join('\n'));
@@ -84,18 +84,15 @@ describe('R5: one control idiom', () => {
     expect(keys).toEqual(['band:gates', 'band:health']);
     expect(textWidth(row)).toBeLessThanOrEqual(110);
   });
-  test('D1: expanded, the row drops the figures the columns carry and holds `status ›`, `gates ›`, `channel ›`, `close` while the pane is on screen, then `▴ health`', () => {
-    const views: string[] = [];
-    let closed = 0;
-    const on: BandHandlers = { openView: (v) => views.push(v), toggleTodos() {}, toggleHealth() {}, paneOpen: true, closePane: () => { closed++; } };
+  test('F7 (round 7): expanded, the row keeps its cells in their order and only the chip turns `▴ health`; no navigation chips come and go', () => {
+    const on: BandHandlers = { openView() {}, toggleTodos() {}, toggleHealth() {}, paneOpen: true, closePane() {} };
+    const closedRow = rows(bandTree(els, bandModel({ columns: 88 }, { panel: true, open: false }), on) as unknown as N)[0]!;
     const tree = bandTree(els, bandModel({ columns: 88 }, { panel: true, open: true }), on) as unknown as N;
     const row = rows(tree)[0]!;
-    expect(row).not.toMatch(/tools|hook|ctx|│/);
-    expect(row.trimEnd()).toMatch(/status › +gates › +channel › +close +▴ health$/);
-    const buttons = all(tree).filter((n) => n.kind === 'Button');
-    for (const b of buttons) if (String(b.props.key).startsWith('band:view:') || b.props.key === 'band:close') (b.props.onPress as () => void)();
-    expect(views).toEqual(['route', 'gates', 'channel']);
-    expect(closed).toBe(1);
+    expect(row.replace('▴', '▾')).toBe(closedRow);
+    expect(row).not.toMatch(/status ›|channel ›|close/);
+    expect(row.trimEnd()).toMatch(/▴ health$/);
+    expect(all(tree).filter((n) => n.kind === 'Button').map((b) => String(b.props.key).split('#')[0]).filter((k, i, a) => a.indexOf(k) === i)).toEqual(['band:gates', 'band:health']);
     expect(textWidth(row)).toBeLessThanOrEqual(88);
   });
   test('the panel tabs are the band\'s chips: an idle tab sits on the raised tile, the lit one is filled', () => {
@@ -117,8 +114,8 @@ describe('R7: charts sized to their data', () => {
   });
   test('the health sparklines start at one column', () => {
     const t = tab('core', { pulse: { ...PULSE1, events: [0, 0, 0, 1, 4, 2, 0, 0, 0, 0, 0, 0, 3, 1] }, hooks: { ...HOOKS, latency: { p50: 4, p95: 9, n: 6 }, recent: [{ label: 'tool.call', ageSecs: 3, ms: 4 }, { label: 'tool.call', ageSecs: 5, ms: 9 }] } });
-    const sparkCol = (l: string): number => l.search(/[▁▂▃▄▅▆▇█─]{6,}/);
-    const cols = t.filter((l) => /^ (hook p50|tools\/min|denials)/.test(l)).map(sparkCol);
+    const sparkCol = (l: string): number => l.search(/[·▁▂▃▄▅▆▇█─]{6,}/);
+    const cols = t.filter((l) => /^ (hook p50|events|denials)/.test(l)).map(sparkCol);
     expect(cols.length).toBe(3);
     expect(new Set(cols).size).toBe(1);
   });

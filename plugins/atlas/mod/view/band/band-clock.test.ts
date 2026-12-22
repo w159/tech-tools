@@ -41,7 +41,7 @@ const model = (kind: Kind, columns: number, over: Partial<BandModel> = {}, healt
 } as BandModel);
 /** The display column the `▸ health` chip starts at. */
 const chipCol = (row: string): number => textWidth(row.slice(0, row.indexOf('▸ health')));
-const SPARK = /[▁-█]+/;
+const SPARK = /[·▁-█]{8}/;
 
 describe('D2: the head', () => {
   for (const cols of [150, 110]) {
@@ -67,7 +67,7 @@ describe('D2: the head', () => {
     const at = (secs: number): string => first(model('idle', 150, {}, { hooks: hooks({ lastEventSecs: secs }) }));
     expect(at(12)).toMatch(/◌ idle up 0:09/);
     expect(at(12)).not.toContain('last');
-    expect(at(12)).toMatch(/hook p50 +—/);
+    expect(at(12)).toMatch(/hook +none yet/); // F5 (round 7): words before the first sample, never a bare dash
   });
   test('idle with no event seen draws no `last` extra', () => {
     const row = first(model('idle', 150, {}, { hooks: hooks({ lastEventSecs: undefined }) }));
@@ -113,7 +113,7 @@ describe('D10 (AA2): narrowing: slots take their narrow forms, then are shed who
   const feats = (cols: number, k: Kind) => {
     const row = first(model(k, cols));
     const spark = (row.match(SPARK)?.[0] ?? '').length;
-    return { row, ctx: /ctx(?: [━]+)? +[\d—]+%?/.test(row), hook: /hook(?: p50)? +[\d—]/.test(row), rate: /[▁-█]{8} +[\d—]+\/m/.test(row), spark, chip: row.includes('▾ health'), head: /◌ idle|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] |✓ done/.test(row) };
+    return { row, ctx: /ctx(?: [━─]+)? +(\d+%|none yet)/.test(row), hook: /hook(?: p50)? +(\d+ ms|none yet)/.test(row), rate: /[·▁-█]{8} +\d+\/min/.test(row), spark, chip: row.includes('▾ health'), head: /◌ idle|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] |✓ done/.test(row) };
   };
   for (const k of KINDS) test(`(g) ${k}: ctx goes first, then hook, then the peak figure; the head stays and no row is wider than its band`, () => {
     const f = WIDTHS.map((c) => feats(c, k));
@@ -126,10 +126,10 @@ describe('D10 (AA2): narrowing: slots take their narrow forms, then are shed who
       if (x.hook) expect(x.spark).toBe(8);
     }
     const at = (c: number) => f[WIDTHS.indexOf(c)]!;
-    // D1 (round 6): every live cell stays while a narrow form of it fits (ctx `ctx   6%`, hook `hook   3ms`, the bare spark), and the one expand chip is always there
+    // D1 (round 6), F7 (round 7): ctx takes its narrow form, the events drop their label, then cells are shed from the right (ctx first); the figure always rides with the spark; the expand chip is always there
     expect(at(118)).toMatchObject({ ctx: true, hook: true, rate: true, spark: 8, chip: true });
-    expect(at(110)).toMatchObject({ ctx: true, hook: true, rate: true, spark: 8, chip: true });
-    expect(at(100)).toMatchObject({ ctx: true, hook: true, spark: 8, chip: true });
+    expect(at(110)).toMatchObject({ ctx: false, hook: true, rate: true, spark: 8, chip: true });
+    expect(at(100)).toMatchObject({ ctx: false, hook: true, rate: true, spark: 8, chip: true });
     expect(at(86).chip).toBe(true);
     expect(at(62)).toMatchObject({ hook: false, chip: true });
   });

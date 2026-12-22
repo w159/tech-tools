@@ -80,16 +80,17 @@ describe('AA2: the band is slots of one width each', () => {
   test('the spark is 8 cells at every width where it shows, whatever the data', () => {
     for (const cols of [145, 120, 110, 100, 89, 70, 55]) for (const kind of ['idle', 'working', 'done'] as Kind[]) {
       const row = bandAt(kind, cols, cols < 100);
-      const run = row.match(/[▁-█]+/)?.[0];
+      const run = row.match(/[·▁-█]{2,}/)?.[0];
       if (run) expect([...run], `${kind}@${cols}`).toHaveLength(8);
     }
-    expect([...bandAt('idle', 145, false, { pulse: undefined }).match(/[▁-█]+/)![0]]).toHaveLength(8); // no pulse: the same 8 dim cells
+    expect(bandAt('idle', 145, false, { pulse: undefined })).toMatch(/events +none yet/); // F5 (round 7): no pulse, no invented spark
   });
-  test('D1 (round 6): narrower, ctx and hook take their narrow forms first; then ctx is shed, then hook', () => {
-    expect(bandAt('working', 109, false)).toMatch(/ctx +6%/);
-    expect(bandAt('working', 109, false)).toMatch(/hook +7ms/);
+  test('D1 (round 6), F7 (round 7): narrower, ctx takes its narrow form first; then cells are shed from the right, ctx, then hook', () => {
+    expect(bandAt('working', 118, false)).toMatch(/ctx +6%/);
+    expect(bandAt('working', 109, false)).not.toContain('ctx');
+    expect(bandAt('working', 109, false)).toMatch(/hook p50 +7 ms/);
     expect(bandAt('working', 89, true)).not.toContain('ctx');
-    expect(bandAt('working', 89, true)).toMatch(/hook +7ms/);
+    expect(bandAt('working', 89, true)).not.toContain('hook');
     expect(bandAt('working', 70, false)).not.toContain('hook');
     for (const cols of [145, 109, 89, 70, 55, 44]) expect(textWidth(bandAt('working', cols, cols < 100))).toBeLessThanOrEqual(cols);
   });
@@ -221,19 +222,19 @@ describe('AA1 (redesigned health tab): the band and the health tab read the same
     return text(bandRuns({ snapshot: snap, live: [], gates: [], columns: 145, tick: 0, maxRows: 12, ui, health: { ...h, button: true } } as BandModel, true));
   };
   test('the hook p50, the context percent and the newest run read the same on the band and the health tab', () => {
-    expect(bandText()).toMatch(/hook p50 +7ms/);
+    expect(bandText()).toMatch(/hook p50 +7 ms/);
     expect(bandText()).toMatch(/ctx +\S+ +6%/);
     const tab = panelRows(world('core', 62, h)).join('\n');
-    expect(tab).toMatch(/hook p50 +7ms/);
+    expect(tab).toMatch(/hook p50 +7 ms/);
     expect(tab).toMatch(/context +\S+ +6%/);
     expect(tab).toContain(`✗ ${m.run!.text}`); // the newest run, failed, in the one m:ss text
   });
-  test('the tool rate reads the same: the band `n/m` slot and the health tools/min row', () => {
+  test('F2 (round 7): the events read the same: the band `n/min` slot and the health tab`s events row', () => {
     const events = [...new Array<number>(20).fill(0), 0, 0, 1, 3, 0, 2, 5, 1];
     const hh = health({ pulse: { events, ctx: [], runs: [], stamps: undefined } as never });
     const snap = busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, contextPct: 6, now: NOW });
     const band = text(bandRuns({ snapshot: snap, live: [], gates: [], columns: 145, tick: 0, maxRows: 12, ui, health: { ...hh, button: true } } as BandModel, true));
-    expect(band).toMatch(/tools \S+ +8\/m/);
-    expect(panelRows(world('core', 62, hh)).join('\n')).toMatch(/tools\/min +8 +peak \d+/);
+    expect(band).toMatch(/events \S+ +8\/min/);
+    expect(panelRows(world('core', 62, hh)).join('\n')).toMatch(/events +8\/min +peak \d+\/min/);
   });
 });

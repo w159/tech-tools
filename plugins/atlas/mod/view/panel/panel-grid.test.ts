@@ -59,7 +59,7 @@ describe('f: headings never move between idle, working and done', () => {
 describe('g: no clock in the panel while working or done', () => {
   for (const cols of WIDTHS) for (const kind of ['working', 'done'] as const) test(`${cols} ${kind}: the run time is the band's alone`, () => {
     const all = [...headerRows(world(cols, kind)).map(lineText), ...body(world(cols, kind))].join('\n');
-    expect(all.replace(/up \d+:\d\d(:\d\d)?/g, '')).not.toMatch(/\d:\d\d/);
+    expect(all.replace(/up(time)? +\d+:\d\d(:\d\d)?/g, '')).not.toMatch(/\d:\d\d/); // F6 (round 7): the uptime is labelled and reads like every duration
     expect(all).not.toMatch(/\b(working|done) \d+:/); // R2: `done 5/5` is the phase figure the band shows too, not a clock
   });
 });

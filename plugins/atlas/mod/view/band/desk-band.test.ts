@@ -26,7 +26,7 @@ const model = (over: Partial<DeskModel> = {}): DeskModel => ({ health: h, run: {
 describe('D5: the desktop band', () => {
   test('the health view is the terminal\'s own columns, in its order (context included)', () => {
     expect(deskColumns(model()).map((c) => c.label)).toEqual(columnsOf(h, model().run, { cols: 1_000, clockMs: NOW }).map((c) => c.label));
-    expect(deskColumns(model()).map((c) => c.label)).toEqual(['phase', 'gates', 'tools / min', 'hooks p50', 'context']);
+    expect(deskColumns(model()).map((c) => c.label)).toEqual(['phase', 'gates', 'events', 'hook p50', 'context']);
   });
   test('the gates view is one column per gate, the status view the run', () => {
     expect(deskColumns(model({ view: 'gates' })).map((c) => [c.label, c.value[0]!.t])).toEqual([['header', '✗ failing'], ['routing', '✓ ok']]);
@@ -41,14 +41,14 @@ describe('D5: the desktop band', () => {
     expect(src).toContain(`fill="${k.dim}">phase</text>`);
     expect(src).toContain(`fill="${k.warn}">done</text>`); // D4: a finished run with a denial is not green
     expect(src).toContain(`fill="${k.bad}">✗ 1 denied</text>`);
-    expect((src.match(/<rect /g) ?? []).length).toBe(6); // the tools spark as bars, never block glyphs
+    expect((src.match(/<rect /g) ?? []).length).toBe(6); // the events spark as bars, never block glyphs
     expect(src).not.toMatch(/[▁-█]/);
     const tricky = columnsSvg([{ key: 'x', label: 'a<b & "c"', value: [{ t: '<v>', tone: 'text' }], detail: 'd>e' }], ui);
     expect(tricky).toContain('a&lt;b &amp; &quot;c&quot;');
     expect(tricky).not.toContain('<v>');
   });
   test('the alt says every column in words', () => {
-    expect(deskAlt(deskColumns(model()))).toMatch(/^phase done \(research · 0:04\), gates ✗ 1 denied \(header contract\), tools \/ min \d+ \(peak \d+ · last min\), hooks p50 10 ms \(p95 33 ms\), context 6% \(62k of 1M\)$/);
+    expect(deskAlt(deskColumns(model()))).toMatch(/^phase done \(research · 0:04\), gates ✗ 1 denied \(header contract\), events \d+\/min \(peak \d+\/min · last \d+s\), hook p50 10 ms \(p95 33 ms\), context 6% \(62k of 1M\)$/);
   });
   test('expanded: the toggles (active one primary, the rest plain), no Board, `Less` on the right; collapsed: words and `More`', () => {
     const presses: string[] = [];
@@ -62,6 +62,6 @@ describe('D5: the desktop band', () => {
     const closed = deskTree(els as never, model({ open: false }), { toggle() {}, view() {} }) as unknown as Node;
     expect(all(closed).filter((n) => n.kind === 'Button').map((b) => b.props.label)).toEqual(['More']);
     const words = all(closed).filter((n) => n.kind === 'Text').map((n) => String(n.props.children)).join('');
-    expect(words).toBe(' ◆ ATLAS ✓ done 1 of 6 · research · 1 denied · 2 tools/min · hooks 10 ms · context 6%');
+    expect(words).toBe(' ◆ ATLAS ✓ done 1 of 6 · research · 1 denied · events 2/min · hook p50 10 ms · context 6%');
   });
 });

@@ -28,10 +28,10 @@ describe('D2: the columns', () => {
       const rows = at(cols);
       expect(rows).toHaveLength(COLUMNS_ROWS);
       expect(rows[0]!.trim()).toMatch(/^─+$/);
-      expect(rows[1]!).toMatch(/^ phase +│ +gates +│ +tools \/ min +│ +hooks p50 *$/);
+      expect(rows[1]!).toMatch(/^ phase +│ +gates +│ +events +│ +hook p50 *$/);
     }
-    for (const cols of [COLS_FIVE, 145]) expect(at(cols)[1]!).toMatch(/hooks p50 +│ +context *$/);
-    expect(at(55)[1]!).toMatch(/^ phase +│ +gates +│ +tools \/ … +│ +hooks p50 *$/); // 55 cells (110 beside the pane): a label too long for its column is cut inside it
+    for (const cols of [COLS_FIVE, 145]) expect(at(cols)[1]!).toMatch(/hook p50 +│ +context *$/);
+    expect(at(55)[1]!).toMatch(/^ phase +│ +gates +│ +events +│ +hook p50 *$/); // 55 cells (110 beside the pane)
   });
   test('every row is exactly the band width; the `│` divider has two spaces each side; a long detail is cut inside its own column', () => {
     for (const cols of [55, 88, 105, 130, 145]) {
@@ -45,11 +45,11 @@ describe('D2: the columns', () => {
   });
   test('done: the phase column says where the run ended and its clock; gates say what was denied', () => {
     const rows = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false, 'header contract')], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW }).map(text);
-    expect(rows[2]).toMatch(/^ done +│ +✗ 1 denied +│ +\d+  [▁-█]{6} +│ +10 ms +│ +6%/);
-    expect(rows[3]).toMatch(/^ research · 0:04 +│ +header contract +│ +peak \d+ · last min +│ +p95 33 ms +│ +62k of 1M/);
+    expect(rows[2]).toMatch(/^ done +│ +✗ 1 denied +│ +\d+\/min  [·▁-█]{8} +│ +10 ms +│ +6%/);
+    expect(rows[3]).toMatch(/^ research · 0:04 +│ +header contract +│ +peak \d+\/min · last 42s +│ +p95 33 ms +│ +62k of 1M/);
   });
   test('idle: the phase column reads idle over the last run, or the uptime', () => {
-    expect(text(healthColumns(health(), IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ up 42s /);
+    expect(text(healthColumns(health(), IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ up 0:42 /); // F6 (round 7): the uptime reads like every duration
     const prev = health({ pulse: { events: [], ctx: [], runs: [{ secs: 4, ok: true, at: NOW - 60_000 }], at: NOW } } as never);
     expect(text(healthColumns(prev, IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ last run ✓ 0:04 /);
   });
@@ -69,7 +69,7 @@ describe('D2: the columns', () => {
   });
   test('before any measure the context column says so; with no hook timed the hooks column says how many are armed', () => {
     const c = columnsOf(health({ ctxPct: undefined, tokens: undefined, hooks: { total: 0, byLabel: [], recent: [] } } as never), IDLE, { cols: 145, clockMs: NOW });
-    expect(c.find((x) => x.key === 'context')!.detail).toBe('not measured yet');
+    expect(c.find((x) => x.key === 'context')!.detail).toBe('after the first reply');
     expect(c.find((x) => x.key === 'hooks')!.detail).toBe('6 hooks armed');
   });
   test('gatesClean: an unread gate source is no failure', () => {

@@ -3,7 +3,8 @@
 import { cells, stateRun, type Run, type Tone } from '../../design/atlas-ui';
 import { agoText } from '../../data/idle-health';
 import { dataCell, dataStateOf } from '../../data/datastate';
-import { BLANK, countedGates, gatesOf, moving, oneLine, r, type PanelGate, type PanelGateLine, type PanelLine, type PanelModel } from './panel-shared';
+import { eventRate, RATE_BUCKET_S } from '../../data/metrics';
+import { BLANK, countedGates, dot, gatesOf, moving, oneLine, r, type PanelGate, type PanelGateLine, type PanelLine, type PanelModel } from './panel-shared';
 import { clipUi, col, g, head, row, usable, wrapWords } from './tab-kit';
 import { gatesFigure } from './panel-tabs';
 import { deniedKeys } from '../../design/vocab';
@@ -34,22 +35,25 @@ function lrCard(m: PanelModel, left: Run[], right: Run[]): Run[] {
   return [...left, ...(rw ? [r(' '.repeat(Math.max(1, U - lw - rw))), ...right] : [])];
 }
 
-/** The timeline of checks over the last five minutes: a tick per 15-second bucket that saw hook events, the bucket of the last denial `┃` red. */
+/** The TIMELINE: the one event series (data/metrics eventRate, F2 round 7) as ticks, one per 15 s bucket, as many as the pane holds and never more than the session has lived; the bucket of the
+ * last denial `┃` red. The axis names the span the ticks really cover. */
 function timeline(m: PanelModel): PanelLine[] {
   const ui = m.ui;
   const h = m.health;
-  const ev = h?.pulse?.events;
-  if (!h || !ev || !ev.length) return [];
-  const n = Math.min(ev.length, Math.max(8, usable(m) - 4));
-  const buckets = ev.slice(-n);
-  const denied = h.denyAgeSecs !== undefined ? n - 1 - Math.floor(h.denyAgeSecs / 15) : -1;
-  const ticks: Run[] = buckets.map((v, i) => (i === denied ? r(g(ui, '┃', '#'), 'bad', { bold: true }) : v > 0 ? r(g(ui, '│', '|'), 'ok') : r(g(ui, '·', '.'), 'dim')));
-  const mins = Math.max(1, Math.round((n * 15) / 60));
+  if (!h?.pulse) return [];
+  const want = Math.max(8, usable(m) - 4);
+  const lived = h.upSecs !== undefined ? Math.max(1, Math.floor(h.upSecs / RATE_BUCKET_S) + 1) : want;
+  const known = h.pulse.stamps ? want : h.pulse.events.length; // the pulse's own buckets reach back this far; never more ticks than the record holds
+  const n = Math.max(1, Math.min(want, lived, known));
+  const ev = eventRate(h, Math.max(m.now ?? 0, h.pulse.at ?? 0), n);
+  const denied = h.denyAgeSecs !== undefined ? n - 1 - Math.floor(h.denyAgeSecs / RATE_BUCKET_S) : -1;
+  const ticks: Run[] = ev.cells.map((v, i) => (i === denied ? r(g(ui, '┃', '#'), 'bad', { bold: true }) : v > 0 ? r(g(ui, '│', '|'), 'ok') : r(g(ui, '·', '.'), 'dim')));
+  const span = h.upSecs !== undefined ? Math.min(n * RATE_BUCKET_S, h.upSecs) : n * RATE_BUCKET_S;
   return [
     BLANK,
-    head(m, 'TIMELINE', [], [r('  each tick one gate check', 'muted')]),
+    head(m, 'TIMELINE', [], [r(`  events ${dot(ui)} one tick per ${RATE_BUCKET_S} s`, 'muted')]),
     { runs: [r('  '), ...ticks] },
-    row(m, [r(`-${mins}m`, 'muted')], [r('now', 'muted')], undefined, 1),
+    row(m, [r(`-${span >= 60 ? `${Math.round(span / 60)}m` : `${Math.max(1, Math.floor(span))}s`}`, 'muted')], [r('now', 'muted')], undefined, 1),
   ];
 }
 

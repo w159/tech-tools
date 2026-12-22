@@ -191,7 +191,7 @@ describe('colour', () => {
   test('context and hook latency use the band ramp: amber from 70% and over 100 ms, red from 90% and over 500 ms', () => {
     const toneOf = (h: Partial<Health>, key: string): string | undefined => {
       const line = bodyLines(live('core', 110, { health: { ...HEALTH, ...h } })).find((l) => lineText(l).includes(key))!;
-      return line.runs.find((x) => /^\d+(%|ms)$/.test(x.t.trim()))?.tone ?? line.runs.find((x) => /\d+%/.test(x.t))?.tone;
+      return line.runs.find((x) => /^\d+(%| ms)$/.test(x.t.trim()))?.tone ?? line.runs.find((x) => /\d+%/.test(x.t))?.tone;
     };
     expect(ctxLevel(69)).toBe('ok');
     expect(ctxLevel(70)).toBe('warn');
@@ -323,9 +323,9 @@ describe('the status tab, the rest of what it still says', () => {
   });
   test('the hook p95 reads a dash until 5 samples back it, and its p50 is always the figure', () => {
     const few = body(live('core', 110, { health: { ...HEALTH, hooks: { ...HEALTH.hooks!, latency: { n: 3, p50: 12, p95: 40 } } } })).find((l) => l.includes('hook p50'))!;
-    expect(few).toMatch(/12ms +p95 +—/);
+    expect(few).toMatch(/12 ms +p95 +—/);
     const many = body(live('core', 110, { health: HEALTH })).find((l) => l.includes('hook p50'))!;
-    expect(many).toMatch(/2ms +p95 +9ms/);
+    expect(many).toMatch(/2 ms +p95 +9 ms/);
   });
   test('a blocked note is marked `▲` in the error colour, handoff and done `✓` in the ok green', () => {
     const notes = [{ at: '10:00:00', ms: 1, from: 'a', kind: 'blocked', text: 'b' }, { at: '10:01:00', ms: 2, from: 'b', kind: 'handoff', text: 'h' }, { at: '10:02:00', ms: 3, from: 'c', kind: 'done', text: 'd' }] as never;

@@ -56,10 +56,10 @@ const WORK_HOOKS = { runTool: 'Bash', runTools: 6, lastEventSecs: 5 };
 
 describe('B1: 150, pane open, idle: the heartbeat ramps ◌ ◎ ◌ ◌ and the clock rolls (D1, round 6: every live cell in its narrow form, then the one expand chip)', () => {
   const frames = [
-    ' ◆ ATLAS  ◌ idle up 0:41         │  ○ gates armed ›  │ ▁▁▁▅▁▁▁▁ │ hook   —      ▾ health',
-    ' ◆ ATLAS  ◌ idle up 0:41         │  ○ gates armed ›  │ ▁▁▁▅▁▁▁▁ │ hook   —      ▾ health',
-    ' ◆ ATLAS  ◌ idle up 0:41         │  ○ gates armed ›  │ ▁▁▁▅▁▁▁▁ │ hook   —      ▾ health',
-    ' ◆ ATLAS  ◌ idle up 0:42         │  ○ gates armed ›  │ ▁▁▁▅▁▁▁▁ │ hook   —      ▾ health',
+    ' ◆ ATLAS  ◌ idle up 0:41         │  ○ gates armed ›  │ events ····▁▁▃▁  1/min   ▾ health',
+    ' ◆ ATLAS  ◌ idle up 0:41         │  ○ gates armed ›  │ events ····▁▁▃▁  1/min   ▾ health',
+    ' ◆ ATLAS  ◌ idle up 0:41         │  ○ gates armed ›  │ events ····▁▁▃▁  1/min   ▾ health',
+    ' ◆ ATLAS  ◌ idle up 0:42         │  ○ gates armed ›  │ events ····▁▁▃▁  1/min   ▾ health',
   ];
   frames.forEach((f, i) => {
     test(`frame ${i + 1} is the band line, 89 cells`, () => {
@@ -118,7 +118,7 @@ describe('B2: 110, pane open, idle', () => {
 describe('B3 and B4: working', () => {
   const h = { pulse: pulse(SPARK15), hooks: hooks(WORK_HOOKS) };
   test('B3 150 pane open: the spinner turns ⠋ then ⠙ on the shared frame; the pane says the tool, so the band has no detail', () => {
-    const f1 = ' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │  ✓ gates ok ›     │ ▁▁▁▂▁▁█▁ │ hook   —      ▾ health';
+    const f1 = ' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │  ✓ gates ok ›     │ events ····▃▁▂█ 10/min   ▾ health';
     const f2 = f1.replace('⠋', '⠙');
     expect(row({ kind: 'working', cols: 89, panel: true, tick: 0, ctx: 6, health: h })).toBe(fill(f1, 89));
     expect(row({ kind: 'working', cols: 89, panel: true, tick: 1, ctx: 6, health: h })).toBe(fill(f2, 89));
@@ -157,7 +157,7 @@ describe('B5 and B6: done', () => {
     expect(row({ kind: 'done', cols: 145, panel: false, rest: 13, ctx: 6, health: h }).slice(0, 41)).toBe(' ◆ ATLAS  ✓ done 6/6 · verify · ended 13s');
   });
   test('B5 150 pane open: no detail beside the pane, the figures take its room', () => {
-    expect(row({ kind: 'done', cols: 89, panel: true, rest: 12, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6 · verify    │  ✓ gates ok ›     │ ▂▁▁█▁▁▇▁ │ hook   —      ▾ health', 89));
+    expect(row({ kind: 'done', cols: 89, panel: true, rest: 12, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6 · verify    │  ✓ gates ok ›     │ events ····▂▂█▇ 15/min   ▾ health', 89));
   });
   test('B6 110 pane open (the gates pill is its own width below 75 cells; the expand chip keeps its cells, D1 round 6)', () => {
     expect(row({ kind: 'done', cols: 55, panel: true, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6  │  ✓ gates ok ›         ▾ health', 55));
@@ -190,7 +190,7 @@ describe('B5 and B6: done', () => {
 describe('B7 and B8: gate denial', () => {
   const h = { pulse: pulse(SPARK15), hooks: hooks({ ...WORK_HOOKS, runTool: 'Grep' }) };
   test('B7 150 pane open: `■ 2 denied` counts denied calls, not failing checks', () => {
-    expect(row({ kind: 'working', cols: 89, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │  ■ 2 denied ›     │ ▁▁▁▂▁▁█▁ │ hook   —      ▾ health', 89));
+    expect(row({ kind: 'working', cols: 89, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │  ■ 2 denied ›     │ events ····▃▁▂█ 10/min   ▾ health', 89));
   });
   test('B8 110 pane open (the gates pill is its own width below 75 cells; the expand chip keeps its cells, D1 round 6)', () => {
     expect(row({ kind: 'working', cols: 55, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6  │  ■ 2 denied ›         ▾ health', 55));
@@ -247,18 +247,18 @@ describe('B9: 150, pane closed (band 145): idle, working, done; the health chip 
   const idleH = { pulse: pulse([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]), hooks: hooks({ latency: { n: 1, p50: 2, p95: 2 } }) };
   test('idle: hook latency from the handlers, the ctx slot reads a dim dash before its first datum', () => {
     const got = row({ kind: 'idle', cols: 145, panel: false, gates: GATES_ARMED as never[], health: idleH });
-    expect(got).toBe(fill(' ◆ ATLAS  ◌ idle up 0:41                    │  ○ gates armed ›  │ tools ▁▁▁▁▁▁▁▁  1/m │ hook p50   2ms │ ctx ━━━━━━━   —                ▾ health', 145));
+    expect(got).toBe(fill(' ◆ ATLAS  ◌ idle up 0:41                    │  ○ gates armed ›  │ events ····▃▁▁▁  1/min  │ hook p50   2 ms │ ctx  none yet             ▾ health', 145));
     expect(textWidth(got)).toBe(145);
   });
   const lat = { n: 8, p50: 3, p95: 5 };
   // The spec's own counts (15 and 26) are not the sum of the 20 cells it draws at its own scale (21 and 28); the band prints the real sum, so those two figures are the only cells that differ.
   test('working: hook and ctx fill their slots, the detail closes up after the head, the chip stays right-anchored', () => {
     const got = row({ kind: 'working', cols: 145, panel: false, ctx: 6, health: { pulse: pulse([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3, 3, 3, 0, 0, 0, 0, 1, 7, 3], 0.01), hooks: hooks({ ...WORK_HOOKS, latency: lat }) } });
-    expect(got).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱ · Bash          │  ✓ gates ok ›     │ tools ▂▁▁█▁▁▄▁ 11/m │ hook p50   3ms │ ctx ━━━━━━━   6%               ▾ health', 145));
+    expect(got).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱ · Bash          │  ✓ gates ok ›     │ events ····▁▂█▄ 11/min  │ hook p50   3 ms │ ctx ───────   6%          ▾ health', 145));
   });
   test('done', () => {
     const got = row({ kind: 'done', cols: 145, panel: false, rest: 12, ctx: 6, health: { pulse: pulse([0, 0, 2, 2, 3, 2, 2, 0, 0, 0, 0, 0, 1, 0, 0, 1, 5, 3, 7, 0], 0.01), hooks: hooks({ ...WORK_HOOKS, lastEventSecs: 10, latency: lat }) } });
-    expect(got).toBe(fill(' ◆ ATLAS  ✓ done 6/6 · verify · ended 12s   │  ✓ gates ok ›     │ tools ▄▁▁█▁▁▁▁ 15/m │ hook p50   3ms │ ctx ━━━━━━━   6%               ▾ health', 145)); // Y1c: one age per state
+    expect(got).toBe(fill(' ◆ ATLAS  ✓ done 6/6 · verify · ended 12s   │  ✓ gates ok ›     │ events ····▆▄█▁ 15/min  │ hook p50   3 ms │ ctx ───────   6%          ▾ health', 145)); // Y1c: one age per state
   });
   test('the chips: gates opens the gates tab, health toggles the columns; both raised on the 239 fill, one chip each (D3, round 6)', () => {
     const calls: string[] = [];
@@ -287,7 +287,7 @@ describe('B9: 150, pane closed (band 145): idle, working, done; the health chip 
 describe('B10: 110, pane closed (band 100): working', () => {
   test('D1 (round 6): every live cell stays in its narrow form (the bare spark, `hook  3ms`, `ctx   6%`), the chip is right-anchored', () => {
     const got = row({ kind: 'working', cols: 100, panel: false, ctx: 6, health: { pulse: pulse(SPARK15), hooks: hooks({ ...WORK_HOOKS, latency: { n: 3, p50: 3, p95: 4 } }) } });
-    expect(got).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │  ✓ gates ok ›     │ ▁▁▁▂▁▁█▁ │ hook   3ms │ ctx   6%    ▾ health', 100));
+    expect(got).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │  ✓ gates ok ›     │ ····▃▁▂█ 10/min  │ hook p50   3 ms  ▾ health', 100));
   });
 });
 
@@ -319,19 +319,19 @@ describe('the rules the frames rest on', () => {
     expect(amber({})).toEqual([]);
     expect(amber({ ctx: 70 })).toEqual(['━━━━━', '  70%']);
     expect(amber({}, { hooks: hooks({ ...WORK_HOOKS, latency: { n: 3, p50: 50, p95: 80 } }) })).toEqual([]);
-    expect(amber({}, { hooks: hooks({ ...WORK_HOOKS, latency: { n: 3, p50: 120, p95: 180 } }) })).toEqual(['120ms']);
+    expect(amber({}, { hooks: hooks({ ...WORK_HOOKS, latency: { n: 3, p50: 120, p95: 180 } }) })).toEqual(['120 ms']);
     const red = bandRuns(model({ kind: 'working', cols: 145, panel: false, ctx: 6, health: { ...h, hooks: hooks({ ...WORK_HOOKS, latency: { n: 3, p50: 600, p95: 700 } }) } }), true).filter((x) => x.fg === xtermHex(203)).map((x) => x.t);
-    expect(red).toEqual(['600ms']);
+    expect(red).toEqual(['600 ms']);
   });
-  test('AA2/D1: narrowing: the spark is always 8 cells, the detail drops under 129, every live cell keeps a narrow form before it is shed (ctx first, then hook), nothing overflows', () => {
+  test('AA2/D1/F7: narrowing: the spark is always 8 cells with its figure, the detail drops under 129, ctx takes its narrow form, then cells are shed from the right (ctx, then hook), nothing overflows', () => {
     const w = (cols: number, panel = false): string => row({ kind: 'working', cols, panel, ctx: 6, health: { pulse: pulse(SPARK15, 0.01), hooks: hooks({ ...WORK_HOOKS, latency: { n: 3, p50: 3, p95: 4 } }) } });
-    for (const cols of [145, 129, 128, 118, 110, 100, 89, 70]) expect([...w(cols, cols === 70).match(/│ (?:tools )?([▁-█]+)/)![1]!]).toHaveLength(8);
+    for (const cols of [145, 129, 128, 118, 110, 100, 89, 70]) { expect([...w(cols, cols === 70).match(/│ (?:events )?([·▁-█]+)/)![1]!]).toHaveLength(8); expect(w(cols, cols === 70)).toMatch(/[·▁-█]{8} +\d+\/min/); }
     expect(w(129)).toContain('Bash');
     expect(w(128)).not.toContain('Bash');
     for (const cols of [145, 129, 128, 118]) { expect(w(cols)).toContain('hook p50'); expect(w(cols)).toContain('ctx'); }
-    for (const cols of [110, 100, 99]) { expect(w(cols)).toContain('hook   3ms'); expect(w(cols)).toContain('ctx   6%'); }
-    expect(w(89)).toContain('hook   3ms');
-    expect(w(89)).not.toContain('ctx');
+    expect(w(118)).toMatch(/ctx +6%/); // the narrow form
+    for (const cols of [110, 100, 99]) { expect(w(cols)).toContain('hook p50   3 ms'); expect(w(cols)).not.toContain('ctx'); }
+    expect(w(89)).not.toContain('hook');
     expect(w(70, true)).not.toContain('hook');
     for (const cols of [145, 120, 100, 89, 84, 70, 55, 44, 40, 29, 20]) expect(textWidth(w(cols))).toBeLessThanOrEqual(cols);
     expect(w(145)).not.toContain('$0.01');

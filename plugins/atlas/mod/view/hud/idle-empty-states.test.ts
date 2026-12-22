@@ -55,16 +55,16 @@ describe('2: the idle band at 110 says more than one line of figures when no pan
     test(`at ${cols} with no panel: one row, no tab chips under it (round 2 D9), no last run, event count or age line`, () => {
       const rows = rowsOf(model(cols));
       expect(rows).toHaveLength(1);
-      expect(rows.join('\n')).not.toMatch(/last run|events|last \d+s ago|status/);
+      expect(rows.join('\n')).not.toMatch(/last run|\d+ events?\b|last \d+s ago|status/); // F2 (round 7): the events slot is named, its count is a rate
       expect(rows[0]).toContain('gates armed'); // round W G: not prompted yet, so the chip says armed
     });
   }
   test('with the panel up the band reads as it does closed (the uptime is the card\'s and the panel\'s)', () => {
     const rows = rowsOf(model(150, { panel: true }));
     expect(rows[0]!.trimEnd()).toMatch(/▾ health$/); // D1 (round 6): the one expand chip, pane on screen or not
-    expect(rows[0]).toMatch(/ctx [━]+ +18%/);
+    expect(rows[0]).toMatch(/ctx [━─]+ +18%/);
     expect(rows[0]).toContain('gates armed'); // round W G: not prompted yet, so the chip says armed
-    expect(rows.join('\n')).not.toMatch(/last run|events/);
+    expect(rows.join('\n')).not.toMatch(/last run|\d+ events?\b/);
   });
 });
 
@@ -119,7 +119,7 @@ describe('5: each fact once across the band, the card and the panel', () => {
     expect(rowsOf(model(110, { hooks: ONE })).join('\n')).not.toMatch(/last run|1 event|last 7s ago/);
   });
   test('the band with the panel up repeats neither the panel`s uptime nor its events', () => {
-    expect(rowsOf(model(150, { panel: true, hooks: ONE }))[0]).not.toMatch(/event/); // v1 frame spec: the idle head carries `up M:SS` open or closed
+    expect(rowsOf(model(150, { panel: true, hooks: ONE }))[0]).not.toMatch(/\d+ events?\b/); // v1 frame spec: the idle head carries `up M:SS` open or closed
   });
 });
 
@@ -166,7 +166,7 @@ describe('11: the status tab`s ribbon does not repeat the lit chip', () => {
 describe('12: `context 6%` on the band; the tokens and the window only in the session detail', () => {
   test('band says `context 18%` with no tokens', () => {
     const r = rowsOf(model(150, { panel: false }))[0]!;
-    expect(r).toMatch(/ctx [━]+ +18%/); // slice S2: the band says `ctx 18%`
+    expect(r).toMatch(/ctx [━─]+ +18%/); // slice S2: the band says `ctx 18%`
     expect(r).not.toMatch(/tok/);
   });
 });

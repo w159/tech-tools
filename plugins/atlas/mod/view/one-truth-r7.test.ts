@@ -1,0 +1,134 @@
+// Round 7 (spec-r7.md): what the four critics agreed on after round 6, checked across the band, the health columns under it and the side panel's tabs.
+// F2: one event series, one name, one unit, one window (r6f-150/done.txt:11 `6 ev · peak 5 / 15s` under `last 4m`, c-0-health.txt:38-40 `tools / min 6 … peak 5 · last min`,
+// c-1-gates.txt:22 `-7m` at 35 s of uptime).
+import { describe, expect, test } from 'claude-code/testing';
+import type { ClientElements } from 'claude-code';
+import { bandHealth, bandRun, bandTree, type BandHandlers, type BandModel } from './band/band';
+import { sidebarTree, type GateGroup, type SidebarModel } from './panel/pane/sidebar';
+import { healthColumns } from './hud/columns-frame';
+import { busySnap, NOW } from '../live_fixture';
+import { uiFromEnv, type Run } from '../design/atlas-ui';
+import { forgetPhases } from './panel/pane/sidebar-model';
+
+const ui = { ...uiFromEnv({}), color: 'truecolor' as const };
+type N = { kind: string; props: Record<string, unknown> };
+const mk = (kind: string) => (props: Record<string, unknown>) => ({ kind, props });
+const els = { Box: mk('Box'), Text: mk('Text'), Button: mk('Button'), Input: mk('Input') } as unknown as ClientElements;
+const kids = (n: N): N[] => { const c = n.props.children; return (Array.isArray(c) ? c : c == null ? [] : [c]).filter((x: unknown): x is N => typeof x === 'object' && x !== null); };
+const textOf = (n: N): string => (typeof n.props.children === 'string' ? n.props.children : kids(n).map(textOf).join(''));
+const rows = (n: unknown): string[] => kids(n as N).map(textOf);
+const runText = (row: Run[]): string => row.map((x) => x.t).join('');
+const band: BandHandlers = { openView() {}, toggleTodos() {}, toggleHealth() {}, paneOpen: true, closePane() {} };
+const pane = { selectRecipient() {}, toggle() {}, draftChange() {}, send() {}, copy() {}, focus() {}, expand() {}, setView() {} };
+
+const GATES: GateGroup[] = [
+  { id: 'completion', title: 'Completion gate', lines: [{ id: 'm', label: 'Code changes delegated', ok: true }] },
+  { id: 'header', title: 'Header contract', lines: [{ id: 'header-matched', label: 'Header contract', ok: false, detail: 'first line did not match the ATLAS header pattern' }] },
+];
+const snap = () => busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, phase: 'done' as never, now: NOW, channel: 'r7' });
+// six events in the last 20 s of a 35 s session: the per-minute figure is 6 on every surface
+const STAMPS = [1, 2, 3, 4, 5, 6].map((k) => NOW - k * 3_000);
+const PULSE = { events: [], ctx: [], runs: [{ secs: 4, ok: true, at: NOW - 15_000 }], stamps: STAMPS, at: NOW };
+const model = (columns: number, o: { panel?: boolean; open?: boolean } = {}): BandModel => ({ snapshot: snap(), live: [], gates: GATES, columns, tick: 0, maxRows: 12, ui, ranSecs: 4, restSecs: 15, entered: ['research'], clockNow: NOW, health: { upSecs: 35, version: '18.7.0', branch: 'HEAD', panel: !!o.panel, button: true, open: !!o.open, pulse: PULSE } } as never);
+const side = (view: SidebarModel['ui']['view'], columns = 55): string[] => {
+  forgetPhases();
+  const h = bandHealth(model(93, { panel: true }))!;
+  const m: SidebarModel = { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: null, draft: '', view }, look: ui, columns, rows: 40, health: h, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
+  return rows(sidebarTree(els, m, pane));
+};
+const columns = (cols: number): string[] => {
+  const b = model(cols, { open: true });
+  return healthColumns(bandHealth(b)!, bandRun(b), { cols, ui, clockMs: NOW }).map(runText);
+};
+
+describe('F2 (round 7): one series, one name, one window', () => {
+  test('the band, the columns, the status tab and the health tab all say `events` and the same `6/min`', () => {
+    const b = rows(bandTree(els, model(145), band))[0]!;
+    expect(b).toMatch(/events [·▁-█]{8} +6\/min/);
+    const c = columns(145).join('\n');
+    expect(c).toMatch(/│ +events +│/);
+    expect(c).toMatch(/│ +6\/min +[·▁-█]{8} +│/);
+    const status = side('route').join('\n');
+    expect(status).toMatch(/events +[·▁-█]{8} +6\/min · peak 6\/min/);
+    const health = side('core').join('\n');
+    expect(health).toMatch(/events +6\/min +peak 6\/min/);
+    for (const t of [b, c, status, health]) {
+      expect(t).not.toMatch(/tools ?\/ ?min|\bev\b|\d\/m\b|last min|\/ 15s/); // the old names, units and windows
+    }
+  });
+  test('the peak is never below the current figure, and every window is the session`s age at most (35 s here)', () => {
+    const c = columns(145).join('\n');
+    expect(c).toMatch(/peak 6\/min · last 35s/);
+    const status = side('route').join('\n');
+    expect(status).toMatch(/HEALTH +last 35s/);
+    expect(status).not.toMatch(/last 4m/);
+    const gates = side('gates').join('\n');
+    expect(gates).not.toMatch(/-7m|-[2-9]m/); // the timeline axis spans the 35 s the session has lived
+    expect(gates).toMatch(/-35s +now/);
+  });
+});
+
+// F5: no bare dashes at idle (r6f-110/idle-0.txt:40 `hook   —   │ ctx   —`). F6: one format per unit (`up 0:09` beside `up 15s` and `uptime 36s`; `9ms` beside `9 ms`).
+// F7: a stable band (r6f-150/c-0-health.txt:36: opening the columns swapped the cells for `status ›  channel ›`).
+const fresh = (columns: number, o: { open?: boolean; kind?: 'idle' | 'working' | 'done'; hook?: boolean } = {}): BandModel => {
+  const s = busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, contextPct: 0, phase: (o.kind === 'done' ? 'done' : 'research') as never, now: NOW, channel: 'r7' });
+  return {
+    snapshot: s, live: [], gates: GATES, columns, tick: 0, maxRows: 12, ui, clockNow: NOW,
+    ...(o.kind === 'working' ? { working: true, workSecs: 3 } : {}), ...(o.kind === 'done' ? { ranSecs: 4, restSecs: 15, entered: ['research'] } : {}),
+    health: { upSecs: 35, version: '18.7.0', branch: 'HEAD', button: true, open: !!o.open, pulse: { ...PULSE, runs: [] }, hooks: { total: 1, byLabel: [], recent: [], ...(o.hook ? { latency: { n: 6, p50: 9, p95: 30 } } : {}) } },
+  } as never;
+};
+
+describe('F5 (round 7): before data a cell says so in words, never a bare dash', () => {
+  test('the idle band at 150 and 110 and the columns say `none yet`, no `—`', () => {
+    for (const cols of [145, 108]) {
+      const b = rows(bandTree(els, fresh(cols), band))[0]!;
+      expect(b).not.toContain('—');
+      expect(b).toMatch(/hook +none yet/);
+    }
+    expect(rows(bandTree(els, fresh(145), band))[0]!).toMatch(/ctx +none yet/);
+    const b = fresh(145, { open: true });
+    const c = healthColumns(bandHealth(b)!, bandRun(b), { cols: 145, ui, clockMs: NOW }).map(runText).join('\n');
+    expect(c).not.toContain('—');
+  });
+});
+
+describe('F6 (round 7): one format per unit', () => {
+  test('the uptime reads `0:35` on the band, the columns and the status tab; milliseconds read `9 ms` everywhere', () => {
+    const b = fresh(145, { open: true, hook: true });
+    const bandRow = rows(bandTree(els, b, band))[0]!;
+    const cols = healthColumns(bandHealth(b)!, bandRun(b), { cols: 145, ui, clockMs: NOW }).map(runText).join('\n');
+    forgetPhases();
+    const m: SidebarModel = { snapshot: b.snapshot, gates: GATES, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'idle' }, clock: NOW } as never;
+    const status = rows(sidebarTree(els, m, pane)).join('\n');
+    const health = rows(sidebarTree(els, { ...m, ui: { ...m.ui, view: 'core' } }, pane)).join('\n');
+    expect(bandRow).toContain('up 0:35');
+    expect(cols).toContain('up 0:35');
+    expect(status).toMatch(/uptime +0:35/);
+    for (const t of [bandRow, cols, status, health]) {
+      expect(t).not.toMatch(/\bup(time)? +\d+s\b/);
+      expect(t).not.toMatch(/\d+ms\b/);
+    }
+    expect(bandRow).toMatch(/9 ms/);
+    expect(status).toMatch(/9 ms/);
+    expect(health).toMatch(/9 ms/);
+  });
+});
+
+describe('F7 (round 7): a stable band', () => {
+  const cellsOf = (row: string): string[] => row.split('│').map((c) => c.trim().replace(/[·▁-█]{8}/, 'SPARK').replace(/\d+(\/min| ms|%)/g, 'N$1').replace(/none yet/, 'N').split(/ +/)[0]!);
+  test('opening the columns changes only the chip; no navigation chips come and go', () => {
+    for (const cols of [145, 108, 89]) {
+      const closed = rows(bandTree(els, fresh(cols), band))[0]!;
+      const open = rows(bandTree(els, fresh(cols, { open: true }), band))[0]!;
+      expect(open.replace('▴', '▾')).toBe(closed);
+      expect(open).not.toMatch(/status ›|channel ›|close/);
+    }
+  });
+  test('the cells and their order are fixed per width whatever the state or the data', () => {
+    for (const cols of [145, 118, 108, 89]) {
+      const sets = (['idle', 'working', 'done'] as const).flatMap((kind) => [false, true].map((hook) => cellsOf(rows(bandTree(els, fresh(cols, { kind, hook }), band))[0]!).slice(2)));
+      for (const s of sets) expect(s).toEqual(sets[0]!);
+    }
+  });
+});

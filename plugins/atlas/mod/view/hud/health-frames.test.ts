@@ -236,8 +236,8 @@ describe('Y1a: idle RUNS and HOOKS are the persisted figures, labelled', () => {
     const rows = statusHooksRows(frameKit(ui, 60), h);
     expect(text(rows[1]!)).toMatch(/hook · last 64 calls +n +p50 +p95 +last/);
     const tool = rows.find((r) => text(r).includes('tool.call'))!;
-    expect(text(tool)).toMatch(/tool\.call +0 +8ms +13ms +prev$/); // AA4: the persisted row is tagged `prev` and dimmed
-    const cells = tool.filter((x) => x.t.trim() === '8ms' || x.t.trim() === '13ms');
+    expect(text(tool)).toMatch(/tool\.call +0 +8 ms +13 ms +prev$/); // AA4: the persisted row is tagged `prev` and dimmed
+    const cells = tool.filter((x) => x.t.trim() === '8 ms' || x.t.trim() === '13 ms');
     expect(cells).toHaveLength(2);
     for (const c of cells) expect(c.tone).toBe('sub'); // AA4: an earlier session's row is dimmed whole, the figures read grey
   });
@@ -404,8 +404,8 @@ describe('Y1d: the narrow idle health strip', () => {
   test('two rows: the state, the last run and the runs figures over the gates, hooks p50, context and the events spark (AA1: the one hook figure is the median)', () => {
     const rows = rowsText(strip(idle));
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatch(/^ ◌ idle · up 20s · last run 1:30 failed · 3 runs · med 0:41 · 1 failed +▸ details ?$/); // R3 (round 5): the uptime rides beside the run, so the row ticks
-    expect(rows[1]).toMatch(/^ gates ok · hooks p50 \d+ms · ctx 6% · [▁-█]{8} 2 ev · peak \d+ \/ \d+s/);
+    expect(rows[0]).toMatch(/^ ◌ idle · up 0:20 · last run 1:30 failed · 3 runs · med 0:41 · 1 failed +▸ details ?$/); // R3 (round 5): the uptime rides beside the run, so the row ticks
+    expect(rows[1]).toMatch(/^ gates ok · hooks p50 \d+ ms · ctx 6% · events [·▁-█]{8} 2\/min/);
     for (const r of strip(idle)) expect(r.reduce((n, x) => n + [...x.t].length, 0)).toBe(110); // each row fills the width exactly
   });
 
@@ -416,7 +416,7 @@ describe('Y1d: the narrow idle health strip', () => {
     const ok = strip({ ...idle, pulse: { ...idle.pulse!, runs: [{ secs: 5, ok: true, at: 1 }] } })[0]!;
     expect(ok.find((x) => x.t === 'ok')!.fg).toBe(k.ok);
     const row2 = strip({ ...idle, ctxPct: 85, hooks: { ...idle.hooks!, latency: { n: 6, p50: 700, p95: 800 } } })[1]!;
-    expect(row2.find((x) => x.t === '700ms')!.fg).toBe(k.bad);
+    expect(row2.find((x) => x.t === '700 ms')!.fg).toBe(k.bad);
     expect(row2.find((x) => x.t === '85%')!.fg).toBe(k.warn);
     expect(strip(idle)[1]!.find((x) => x.t === 'gates ')!.fg).toBe(k.dim);
   });

@@ -41,7 +41,7 @@ const first = (b: BandModel): string => rows(b)[0]!;
 
 /** The segments the band row draws, by id, in the order they appear. */
 const idsIn = (row: string): string[] => [
-  ['gates', /gates ok|\d+ denied|○ gates/], ['events', /[▁-█]{4,}/], ['ctx', /ctx(?: [━]+)? +\d+%/], ['health', /▾ health/],
+  ['gates', /gates ok|\d+ denied|○ gates/], ['events', /[·▁-█]{4,}/], ['ctx', /ctx(?: [━]+)? +\d+%/], ['health', /▾ health/],
 ].map(([id, re]) => ({ id: id as string, at: row.search(re as RegExp) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.id);
 
 const ORDER = ['gates', 'events', 'ctx', 'health'];
@@ -59,9 +59,9 @@ describe('(a) the band is one row of a fixed order; the head, the cap and (D1, r
     });
   }
   test('the wide band reads like the frame spec', () => {
-    expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ +○ gates armed › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/);
-    expect(first(model('working', 150, false)).trimEnd()).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 [▰▱]+ +│ +✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/);
-    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done 6\/6 · verify · ended 1s +│ +✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/); // Y1c: no `last 0s` beside `ended 1s`
+    expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ +○ gates armed › +│ events [·▁-█]{8} +[0-9]+\/min +│ hook +none yet +│ ctx [━─]+ +6% +.*▾ health$/);
+    expect(first(model('working', 150, false)).trimEnd()).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 [▰▱]+ +│ +✓ gates ok › +│ events [·▁-█]{8} +[0-9]+\/min +│ hook +none yet +│ ctx [━─]+ +6% +.*▾ health$/);
+    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done 6\/6 · verify · ended 1s +│ +✓ gates ok › +│ events [·▁-█]{8} +[0-9]+\/min +│ hook +none yet +│ ctx [━─]+ +6% +.*▾ health$/); // Y1c: no `last 0s` beside `ended 1s`
   });
 });
 
@@ -73,7 +73,7 @@ describe('(b) with the pane open the band is the same row (D1, round 6: the expa
       expect(open.trimEnd()).toMatch(/▾ health$/);
       if (kind === 'idle') {
         // AA2: beside the open pane the band is the same slots without the detail; the spark is 8 cells; every live cell stays in a form that fits
-        expect(open.trimEnd()).toMatch(cols >= 110 ? /tools [▁-█]{8} +[0-9]+\/m │ hook p50 +— +│ ctx [━]+ +6% +▾ health$/ : /│ [▁-█]{8} │ hook +— +│ ctx +6% +▾ health$/);
+        expect(open.trimEnd()).toMatch(cols >= 110 ? /events [·▁-█]{8} +[0-9]+\/min +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/ : /│ [·▁-█]{8} +[0-9]+\/min +│ hook +none yet +▾ health$/);
         expect(open.trimEnd()).not.toMatch(/last \d|\$\d/);
       } else if (cols < 121) expect(closed.slice(0, 62)).toBe(open.slice(0, 62)); // AA2: the same slots at the same columns, the chip after them
       else expect(open.slice(0, 12)).toBe(closed.slice(0, 12));
@@ -188,7 +188,7 @@ describe('(f) at 110 with the pane closed the band is one row (round 2 D9: tabs 
     const rs = kids(bandTree(els, b, handlers) as unknown as Node);
     expect(rs).toHaveLength(1);
     expect(all(rs[0]!).filter((n) => n.kind === 'Button').map((n) => String(n.props.key).split('#')[0]).filter((k, i, a) => a.indexOf(k) === i)).toEqual(['band:gates', 'band:health']);
-    for (const r of rows(b)) expect(r).not.toMatch(/last run|last \d+s ago| events?\b|status/);
+    for (const r of rows(b)) expect(r).not.toMatch(/last run|last \d+s ago|status/); // F2 (round 7): the band names its events slot like every surface
   });
   test('a run that ended adds no `last run m:ss` to the band', () => {
     const joined = rows(model('done', 110, false)).join('\n');
@@ -202,10 +202,10 @@ describe('(g) no pulse, no spark', () => {
     const { pulse: _p, ...noPulse } = HEALTH;
     for (const kind of ['idle', 'working', 'done'] as Kind[]) {
       const row = first({ ...model(kind, 150, false), health: noPulse });
-      expect(row).not.toMatch(/[⣀-⣿]|[▂-█]/); // AA2: the spark slot is a fixed 8 cells, all dim baseline `▁`, with `peak —`; nothing is invented
-      expect(row).toMatch(/▁{8} +—\/m/);
+      expect(row).not.toMatch(/[⣀-⣿]|[▁-█]/); // F5 (round 7): no event record, no spark and no figure; nothing is invented
+      expect(row).toMatch(/events +none yet +│/);
       expect(row).toMatch(/gates (ok|armed)/);
-      expect(row).toMatch(/ctx [━]+ +6%/);
+      expect(row).toMatch(/ctx [━─]+ +6%/);
     }
   });
 });
