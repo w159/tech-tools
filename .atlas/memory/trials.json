@@ -3,7 +3,9 @@
   "03f3f035-c69c-43ac-88a8-644d8850ba02",
   "8a3aba84-d7f5-4618-adba-81e34994bed5",
   "f22ce834-69b0-45f8-bd66-1a374eb06024",
-  "74161b4f-155d-4830-844d-2a66eac9c32b"
+  "74161b4f-155d-4830-844d-2a66eac9c32b",
+  "68522b91-5d13-4353-b889-00b0b8ab0f86",
+  "60ab62d8-515f-45f5-897d-1fcba02e180b"
  ],
  "kinds": {},
  "lessons": {
@@ -198,12 +200,12 @@
    "history": [],
    "kind": "assumption",
    "off": {
-    "clean": 0,
-    "runs": 1
+    "clean": 1,
+    "runs": 2
    },
    "on": {
-    "clean": 1,
-    "runs": 1
+    "clean": 2,
+    "runs": 2
    },
    "pooled": false,
    "reason": "",
@@ -217,12 +219,12 @@
    "history": [],
    "kind": "assumption",
    "off": {
-    "clean": 0,
-    "runs": 0
+    "clean": 1,
+    "runs": 1
    },
    "on": {
-    "clean": 2,
-    "runs": 2
+    "clean": 3,
+    "runs": 3
    },
    "pooled": false,
    "reason": "",

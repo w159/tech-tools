@@ -250,9 +250,12 @@ def _other_session_writes(conn, session_id: str, since, root) -> set:
     since `since`. Fail open: empty set on any error."""
     out = set()
     try:
+        import atlas_db
+
         for (summary,) in conn.execute(
             "SELECT input_summary FROM tool_calls WHERE session_id<>? AND ts>=? "
-            "AND LOWER(tool_name) IN ('write','edit','multiedit','notebookedit')",
+            "AND LOWER(tool_name) IN ('write','edit','multiedit','notebookedit') "
+            f"AND {atlas_db.TOOK_EFFECT}",
             (session_id, since),
         ):
             d = json.loads(summary or "{}")
@@ -308,7 +311,8 @@ def _missing_delegation(session_id: str, transcript_path: str = "", root=None) -
         ]
         for (summary,) in conn.execute(
             "SELECT input_summary FROM tool_calls WHERE session_id=? AND ts>=? "
-            "AND is_sidechain=0 AND tool_name IN ('Write','Edit','MultiEdit','NotebookEdit')",
+            "AND is_sidechain=0 AND tool_name IN ('Write','Edit','MultiEdit','NotebookEdit') "
+            f"AND {atlas_db.TOOK_EFFECT}",
             (session_id, started),
         ):
             paths.append(json.loads(summary or "{}").get("file_path") or "")

@@ -232,6 +232,17 @@ class MainInProcessTest(unittest.TestCase):
             self.assertIn('python3 "$S/atlas_mux.py" wait --team T --max-s 570', ctx)
             self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", ctx)
 
+    def test_pi_boot_names_pi_tools_not_claude_dispatch(self):
+        """Pi has no tmux teams and no Agent tool: boot names atlas_agent instead."""
+        with mock.patch.dict(os.environ, {"ATLAS_HARNESS": "pi"}):
+            _, out = run_main_inprocess({"session_id": "s1", "cwd": self.tmp}, self.env)
+            confirmed, _why = session_boot.mod_surface_status()
+        ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(confirmed)
+        self.assertIn("atlas_agent", ctx)
+        for claude_only in ("spawn-team", "Agent tool", "atlas mod:"):
+            self.assertNotIn(claude_only, ctx)
+
     def test_main_emits_contract_and_system_message_absent_deps(self):
         """No deps present -> contract emitted, systemMessage asks to run atlas."""
         with (

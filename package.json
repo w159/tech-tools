@@ -1,0 +1,30 @@
+{
+  "name": "tech-tools",
+  "version": "6.4.0",
+  "description": "atlas, armada and programmer agent skills and the atlas extension for Pi",
+  "private": true,
+  "files": [
+    "pi/",
+    "plugins/atlas",
+    "plugins/armada",
+    "plugins/programmer",
+    "LICENSE"
+  ],
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "extensions": [
+      "./pi/index.ts"
+    ],
+    "skills": [
+      "./plugins/atlas/skills",
+      "./plugins/armada/skills",
+      "./plugins/programmer/skills"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  }
+}

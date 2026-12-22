@@ -1074,7 +1074,7 @@ def note_max_bytes() -> int:
 
 
 _EXIT_TAIL_RE = re.compile(r"^exit -?\d")
-_REPORT_STATUS_RE = re.compile(r"^STATUS: (DONE|FAILED|BLOCKED)\s*$", re.M)
+_REPORT_STATUS_RE = re.compile(r"^STATUS: (DONE|PARTIAL|FAILED|BLOCKED)\s*$", re.M)
 
 
 def _save_full_report(root: Optional[str], owner: str, text: str) -> Optional[str]:
@@ -1115,8 +1115,8 @@ def report_status_error(text: str) -> Optional[str]:
     if _REPORT_STATUS_RE.search(text):
         return None
     return (
-        "report_missing_status: a final report needs a line `STATUS: DONE`, `STATUS: FAILED` or "
-        "`STATUS: BLOCKED`; add it and post again. Do not post a progress or waiting message as the final report."
+        "report_missing_status: a final report needs a line `STATUS: DONE`, `STATUS: PARTIAL`, `STATUS: FAILED` "
+        "or `STATUS: BLOCKED`; add it and post again. Do not post a progress or waiting message as the final report."
     )
 
 
@@ -1124,7 +1124,7 @@ def _report_with_exit(text: str) -> str:
     """Append the closing `exit` line wait reads, derived from STATUS, when the body has none."""
     if _EXIT_TAIL_RE.match(text.rstrip().rsplit("\n", 1)[-1]):
         return text
-    done = re.search(r"^STATUS: DONE\s*$", text, re.M)
+    done = re.search(r"^STATUS: (?:DONE|PARTIAL)\s*$", text, re.M)  # a spent budget is not a failure
     return text.rstrip() + ("\nexit 0" if done else "\nexit 1 [failed: see STATUS]")
 
 

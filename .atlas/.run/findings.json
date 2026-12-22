@@ -19747,5 +19747,510 @@
     "verified_by": "lead",
     "stamped_by": "lead",
     "sig": "4067525ee3e7e51cd1ea5d8387a40aa55a76eedf3a9d0d61e7718dcee91b82f1"
+  },
+  {
+    "id": "fix-18-3-1-phase",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Phase slice: subagent can still Read phase.key (Read, Grep, ctx_read allowed); curly-apostrophe and question-like prompts grant approval",
+    "evidence": [
+      "plugins/atlas/hooks/phase_gate_pre.py _tamper judges only code, edit and shell tools; phase_gate._pre with agent_id and Read on phase.key returns allow; is_go_ahead grants for 'ok, what does this do'. Other phase checks reproduced OK"
+    ],
+    "doc_refs": [],
+    "reproduction": "call phase_gate._pre with agent_id, tool_name=Read, file_path=phase.key in a scratch ATLAS_HOME",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T22:41:55+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9d5c",
+    "sig": "17e24c51781fa5a4876fbf1602f60dd388e90689678d1a8997e5f4e65e221e7a"
+  },
+  {
+    "id": "fix-18-3-1-git",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Git slice: finish/allow behaviors hold, but 13 closeout stop-rule tests and test_cli_exit_codes now fail",
+    "evidence": [
+      "plugins/atlas/hooks/test_closeout_stop_rule.py::CloseoutStopRule::test_block_respects_the_loop_cap; plugins/atlas/scripts/test_atlas_git.py::CheckActionTests::test_cli_exit_codes"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_closeout_stop_rule.py plugins/atlas/scripts/test_atlas_git.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T22:41:55+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9d5c",
+    "sig": "c3520d78395b7f56119b19feec700683fa8722239c7f2d01a784fa91e1cfa73b"
+  },
+  {
+    "id": "fix-18-3-1-routing",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Routing slice: deny and surfaces work, but a pytest comment is still exempt from the inline count and a boot-text test fails",
+    "evidence": [
+      "plugins/atlas/hooks/tripwire_shell_policy.py _TEST_RUNNER_RE matches anywhere ('cat notes.txt # pytest' exempt); plugins/atlas/hooks/test_dispatch_tripwire.py::RoutingTextTest::test_boot_text_names_the_board_step_and_the_tools"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_dispatch_tripwire.py; tripwire_shell_policy._runs_atlas_or_tests('Bash',{'command':'cat notes.txt # pytest'})",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T22:41:55+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9d5c",
+    "sig": "bbe1ac1a1a4fd3e5f22dcd9b412e79e3911e5bbd2a70f06ffec8183d1a23685d"
+  },
+  {
+    "id": "fix-18-3-1-stop",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stop slice: idle rule and tmp-evidence refusal work, but STATUS: PARTIAL is rejected by the report path",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_todo.py:1077 report_status_error rejects STATUS: PARTIAL and _report_with_exit appends exit 1; plugins/atlas/contracts/worker-protocol.json:12; plugins/atlas/hooks/worker_report_gate_core.py:233"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -c 'import atlas_todo; print(atlas_todo.report_status_error(\"STATUS: PARTIAL\"))' with plugins/atlas/scripts on sys.path",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T22:41:55+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-9d5c",
+    "sig": "9ebeeb72acb85408395e9fb0bb1d8fd8ab7db7cd10fcc21160fa76d7a782fdc3"
+  },
+  {
+    "id": "fix-18-3-1-phase",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Phase slice: key unreadable by subagent Read/Grep/ctx_read/cat, go-ahead phrases fixed; ledger stays readable by design (spec 4A)",
+    "evidence": [
+      "plugins/atlas/hooks/test_phase_gate_pre.py::test_key_file_tools_cannot_read_the_key",
+      "plugins/atlas/hooks/test_phase_gate_pre.py::test_read_only_shell_of_the_ledger_passes; docs/plans/2026-12-21-phase-gates.md:71 allows ledger reads, so the re-check wording 'ledger read denied' is NOT met: Read, Grep, ctx_read, cat of the ledger are allowed",
+      "phase_gate.is_go_ahead returns False for the five questioning phrases, True for 'go ahead' and 'proceed'; 696 passed, 174 subtests"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_phase_gate_pre.py plugins/atlas/hooks/test_dispatch_tripwire.py plugins/atlas/hooks/test_phase_stop_rule.py plugins/atlas/scripts/test_atlas_mux_more.py plugins/atlas/scripts/test_atlas_git_finish.py plugins/atlas/scripts/test_atlas_phase.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:14:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-34ea",
+    "sig": "2d17ed33ddee589f8c0c9a1d93bfd2b0211c1758e75e6879176cf4ca63c2f64f"
+  },
+  {
+    "id": "fix-18-3-1-git",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Git slice: created branches are recorded in the ledger; closeout and git CLI tests pass",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_git.py::CheckActionTests::test_cli_exit_codes and plugins/atlas/hooks/test_closeout_stop_rule.py: 14 passed",
+      "plugins/atlas/scripts/atlas_wt.py:159, plugins/atlas/scripts/atlas_mux.py:2606 call note_created; atlas_wt.py add in a scratch repo wrote worker/s1 to .atlas/.run/git-ledger.json"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_closeout_stop_rule.py plugins/atlas/scripts/test_atlas_git.py::CheckActionTests::test_cli_exit_codes",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:14:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-34ea",
+    "sig": "1e010164607f65eb0b102e0d5b2d379dc20946859143c189d512d15c40e3d3f4"
+  },
+  {
+    "id": "fix-18-3-1-routing",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Routing slice: pytest mention counts as inline op, real test run and atlas_phase advance do not; boot text test passes",
+    "evidence": [
+      "plugins/atlas/hooks/test_dispatch_tripwire.py::TestRunnerPositionTest",
+      "plugins/atlas/hooks/test_dispatch_tripwire.py::RoutingTextTest::test_boot_text_names_the_board_step_and_the_tools",
+      "hook replay: 'cat notes.txt # pytest' and 'grep -rn pytest src/' add 1 read op; '.venv/bin/python -m pytest -q x.py' and 'atlas_phase.py advance' add 0"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_phase_gate_pre.py plugins/atlas/hooks/test_dispatch_tripwire.py plugins/atlas/hooks/test_phase_stop_rule.py plugins/atlas/scripts/test_atlas_mux_more.py plugins/atlas/scripts/test_atlas_git_finish.py plugins/atlas/scripts/test_atlas_phase.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:14:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-34ea",
+    "sig": "139d22baafb0548517c93c7d3a9d8131d67581cea7b6fc48fb8b0f0767693200"
+  },
+  {
+    "id": "fix-18-3-1-stop",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stop slice: STATUS PARTIAL not accepted end to end - worker-protocol.json statusValues and jsonSchema enum omit it",
+    "evidence": [
+      "plugins/atlas/contracts/worker-protocol.json:11 and :21 list only DONE, FAILED, BLOCKED; plugins/atlas/omp/worker-report.ts injects report.jsonSchema as a strict outputSchema, so an omp worker cannot return PARTIAL",
+      "PASS parts: atlas_todo.report_status_error None, appended line 'exit 0', worker_report_gate_core.check_report [], atlas_mux._wait_outcome done; plugins/atlas/scripts/test_atlas_mux_more.py::test_protocol_pattern_accepts_partial checks only firstLinePattern"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 -c \"import json;r=json.load(open('plugins/atlas/contracts/worker-protocol.json'))['report'];print(r['statusValues'],r['jsonSchema']['properties']['status']['enum'])\"",
+    "proposed_fix": "add PARTIAL to report.statusValues and report.jsonSchema.properties.status.enum, and assert both in the protocol test",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T23:14:25+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-34ea",
+    "sig": "34184a28ac38b05e24581c5b35fcb6c4a9acc4b52aa1674104fdd357b11301ab"
+  },
+  {
+    "id": "fix-18-3-1-stop",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stop slice: idle-turn stop rule, STATUS: PARTIAL in protocol status list and schema enum, temp-path evidence refused",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_mux_more.py::WorkerHandbackAndWait::test_protocol_pattern_accepts_partial",
+      "plugins/atlas/hooks/test_phase_stop_rule.py",
+      ".atlas/.run/board/reports/verifier-34ea-1797894873771617000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "scripts/gate.sh full (exit 0, total 324s)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:24:22+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "632bd7fc05ee3584e5e53169178b7845082f8dd9b27933ab8655e626533596ac"
+  },
+  {
+    "id": "fix-18-3-1-phase",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Phase slice: session id agreement, empty key refused, subagent key rules, natural owner go-ahead, reclass cannot lower effort",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_phase.py",
+      "plugins/atlas/hooks/test_phase_gate_pre.py",
+      ".atlas/evidence/2026-12-21_fix-wave-gate-full.txt",
+      ".atlas/.run/board/reports/verifier-34ea-1797894873771617000.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "scripts/gate.sh full (exit 0, 324s; log .atlas/evidence/2026-12-21_fix-wave-gate-full.txt)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:26:38+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "10cb81db2142ecdc8b0169f8ba5ef8c39a56e9c4f8720e035c2e60d4342654ca"
+  },
+  {
+    "id": "fix-18-3-1-git",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Git slice: finish keeps worktrees with ignored files and hand-made atlas branches; allow needs an owner go-ahead",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_git_finish.py",
+      ".atlas/evidence/2026-12-21_fix-wave-gate-full.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "scripts/gate.sh full (exit 0, 324s; log .atlas/evidence/2026-12-21_fix-wave-gate-full.txt)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:26:38+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "aace209197efe3fa4cfb0e499f9d35d38536e298c6754a5b311f4d9e884a3aca"
+  },
+  {
+    "id": "fix-18-3-1-routing",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Routing slice: concurrent read-only dispatches go to tmux; atlas_phase verbs exempt from the inline count; text aligned",
+    "evidence": [
+      "plugins/atlas/hooks/test_dispatch_tripwire.py",
+      ".atlas/evidence/2026-12-21_fix-wave-contract-tests.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "scripts/gate.sh full (exit 0, 324s; log .atlas/evidence/2026-12-21_fix-wave-gate-full.txt)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:26:38+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "e855a541368a4d698f30ffa4b1d2d17a03108c372853b1dfdd9be54aeccdfde7"
+  },
+  {
+    "id": "fix-18-3-1-stop",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stop slice: idle-turn stop rule, STATUS: PARTIAL in protocol, temp-path evidence refused",
+    "evidence": [
+      "plugins/atlas/hooks/test_phase_stop_rule.py",
+      "plugins/atlas/scripts/test_atlas_mux_more.py::WorkerHandbackAndWait::test_protocol_pattern_accepts_partial",
+      ".atlas/evidence/2026-12-21_fix-wave-gate-full.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "scripts/gate.sh full (exit 0, 324s; log .atlas/evidence/2026-12-21_fix-wave-gate-full.txt)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:26:38+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "b943c2ae9332b3cd62a95a3b0d18df463bd5eaeb4eea6de1aedda27bf2d21cfa"
+  },
+  {
+    "id": "fix-18-3-1-stop",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "stop slice: PARTIAL status in worker protocol and idle-turn Stop rule",
+    "evidence": [
+      "plugins/atlas/contracts/worker-protocol.json",
+      "plugins/atlas/hooks/test_phase_stop_rule.py + plugins/atlas/scripts/test_atlas_mux_more.py + test_atlas_finding.py + test_atlas_mux_handback.py: 124 passed, 18 subtests; plugins/atlas/omp/worker-report.test.ts 12 pass; hand-built Stop payload: research header blocked (x), DECISION NEEDED and done-at-done passed"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_mux_more.py plugins/atlas/hooks/test_phase_stop_rule.py plugins/atlas/scripts/test_atlas_finding.py plugins/atlas/scripts/test_atlas_mux_handback.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:28:57+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5b82",
+    "sig": "63cf4909fcb05304f8b4463ff68e1a2530baf22d0b2eab888af6ce2749ef81fc"
+  },
+  {
+    "id": "fix-18-3-1-round2",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "round 2 fixes: phase gate pre and dispatch tripwire tests hold",
+    "evidence": [
+      "plugins/atlas/hooks/test_phase_gate_pre.py + plugins/atlas/hooks/test_dispatch_tripwire.py: 476 passed, 151 subtests passed"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_phase_gate_pre.py plugins/atlas/hooks/test_dispatch_tripwire.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:28:57+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-5b82",
+    "sig": "72f661a965f70d27cb5a4c4d6b60d32e1879b0b5e46bd3f01e0d0f1245a769fe"
+  },
+  {
+    "id": "pi-hooks",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Pi hook bridge behaves as claimed, but the pi session boot still says Pi has no tmux teams (false in this tree)",
+    "evidence": [
+      "plugins/atlas/hooks/session_boot_core.py:1645-1650 says atlas_mux has no Pi seats; plugins/atlas/scripts/atlas_mux.py accepts --harness pi; plugins/atlas/hooks/test_session_boot.py:236 asserts the stale text; pi/README.md:15 stale. Reproduced OK: deny blocks, crash allows, MultiEdit keeps 2 edits, Stop continues once, one session id, git_guard blocks force push, bun test ./pi 24 pass"
+    ],
+    "doc_refs": [],
+    "reproduction": "ATLAS_HARNESS=pi python3 plugins/atlas/hooks/session_boot.py (stdin startup payload); bun script with fake ExtensionAPI over pi/hooks.ts",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-21T23:47:32+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-8756",
+    "sig": "053d3ce81b3f1545e8a87a2f597642aec9872f14f8b4ed21b1cc7eb799368ee5"
+  },
+  {
+    "id": "pi-agents",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Pi atlas_agent and connectors do what was claimed against Pi 1.11.0 types and docs; not run in a real Pi",
+    "evidence": [
+      "pi/agents.test.ts and pi/connectors.test.ts 13 pass; fake child: read-only agent argv --tools read,grep,find, no ToolSearch, STATUS with PARTIAL, 1s timeout kills; 53 agents load incl department; 18 connectors all deferred"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun test ./pi/agents.test.ts ./pi/connectors.test.ts; bun script calling registerAgents with ATLAS_PI_BIN fake and connectorConfigs",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:47:33+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-8756",
+    "sig": "2f783ca3e2e194394b4f30346416277c7d9e9a07e917798d0350616996afd86c"
+  },
+  {
+    "id": "pi-teams-gate",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas_mux pi harness, package test and gate wiring reproduce; not run in a real Pi or tmux; ATLAS_LEAD_SESSION has no reader",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_mux_pi.py, test_atlas_mux.py, scripts/test_pi_package.py 279 passed; ruff clean; scripts/gate.sh:125,246-249,265,279,300. Caveat: comment at atlas_mux.py:111 says hooks read ATLAS_LEAD_SESSION, pi/hooks.ts:147 reads ATLAS_PI_LEAD_SESSION so a mux seat reports its own session id"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_mux_pi.py plugins/atlas/scripts/test_atlas_mux.py scripts/test_pi_package.py; spawn-team --harness pi --role explorer --count 1 --task x --dry-run --json",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-21T23:47:36+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-8756",
+    "sig": "7ced49b35bef3237df9301584858ffb0e0d55d586e895b9fd9bd9f54713a4901"
+  },
+  {
+    "id": "gatefb-recall-tmpdir",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Recall marker seen across hook and CLI TMPDIRs",
+    "evidence": [
+      "worktree b28f recall_gate.py _mark_recalled, atlas_phase.py _home_marker; test_gate_false_blocks RecallAcrossTmpdirTest fails on 6951c5f1, passes fixed; replay ok. Residual: a search made before the ledger exists stays unmet; real-session TMPDIR split not observed"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3.14 /tmp/vfy35aa.M1sWc4/replay.py /tmp/vfy35aa.M1sWc4 fixed (section A)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T01:51:52+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-35aa",
+    "sig": "956d31d570d40958b410bea7c9811cafbaf2bbbdc712ad9ffb8d58b37062e348"
+  },
+  {
+    "id": "gatefb-ledger-match",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "phase.sh no longer treated as the phase ledger; ledger and phase.key writes still refused",
+    "evidence": [
+      "worktree b28f phase_gate_pre.py:33; LedgerPathTest; replay B and C: tampered, unsigned, flipped-defaulted ledgers refused. Pre-existing on base too: cd .atlas/.run && rm -rf phase is allowed"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3.14 /tmp/vfy35aa.M1sWc4/replay.py /tmp/vfy35aa.M1sWc4 fixed (sections B, C)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T01:51:54+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-35aa",
+    "sig": "dd0c9f37a3f7a2dc0f77ad55af53d2e43a91beba20f35f12e37555c1a05996eb"
+  },
+  {
+    "id": "gatefb-default-effort",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Unclassified runs no longer demand owner approval at validate; reclass to high still does",
+    "evidence": [
+      "worktree b28f atlas_phase.py hook_init and _missing; replay D. Caveats: SCOPE x/high dispatches do not reclass the ledger; old defaulted-high ledger plus reclass without effort still asks"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3.14 /tmp/vfy35aa.M1sWc4/replay.py /tmp/vfy35aa.M1sWc4 fixed (section D)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T01:51:55+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-35aa",
+    "sig": "634d1c9b8dfcc7fcb45850cbcbc5a1542cdd2b6b3aec7643c49d87ed0e3a2b29"
+  },
+  {
+    "id": "gatefb-refused-edits",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Refused or failed edits no longer trigger Stop letter m; successful undelegated edit still does",
+    "evidence": [
+      "worktree 46bb gate_delegation.py, atlas_db.py TOOK_EFFECT; real PreToolUse deny, session_ingest, completion_gate.py: base blocks m, fixed does not; success case still blocks"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3.14 /tmp/vfy35aa.M1sWc4/replay2.py /tmp/vfy35aa.M1sWc4 fixed",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T01:51:57+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-35aa",
+    "sig": "ecca3df53d0cfb6fcf3628adf63f805efcbb8c18e7fed82b3bb889022783c953"
+  },
+  {
+    "id": "gatefb-swift-runner",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "swift test allowlist accepts a listing run, which clears m on a red package",
+    "evidence": [
+      "worktree 46bb gate_rerun.py normalize: argv[:3] check misses options before list; swift test --package-path P list exits 0 with a failing test; full Stop replay clears m. Claim said listing forms are rejected. Green swift test itself clears m correctly"
+    ],
+    "doc_refs": [],
+    "reproduction": "swift test --package-path /tmp/vfy35aa.M1sWc4/sw list",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T01:51:59+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-35aa",
+    "sig": "da40f7f5f1132a88947f7031052adfe64787a36584ed9c726f3bbcc216837659"
+  },
+  {
+    "id": "gatefb-swift-runner",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "swift test clears m only when tests run and pass; listing forms rejected",
+    "evidence": [
+      "plugins/atlas/hooks/gate_rerun.py swift_runs_nothing; real Stop hook in temp repos: green abs package-path clears m, red and 'list' forms keep it; 573 passed, 1 failed (EnvDocContract, atlas_mux.py names from another change set, passes on HEAD)"
+    ],
+    "doc_refs": [],
+    "reproduction": "/Users/jerry/MEGA/Projects/Agentic/tech-tools/.venv/bin/python /tmp/vgf-scripts/stop.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T02:16:45+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "247fbdfc4bde3a75ef154b1258caaa4cc7c98147b4867738cb86e355888b8111"
+  },
+  {
+    "id": "gatefb-merged-tree",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Gate false-block fixes pass on the merged tree",
+    "evidence": [
+      "plugins/atlas/hooks/test_gate_false_blocks.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_gate_false_blocks.py plugins/atlas/hooks/test_gate_rerun.py plugins/atlas/scripts/test_atlas_phase.py plugins/atlas/hooks/test_atlas_contract.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T02:19:55+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "c65460ea8655e74d61faf92525912e61df04805452f8c6579656cbd8d18a06b9"
+  },
+  {
+    "id": "gate-rerun-60ab62-1797908700",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q plugins/atlas/hooks/test_gate_false_blocks.py plugins/atlas/hooks/test_gate_rerun.py plugins/atlas/scripts/test_atlas_phase.py plugins/atlas/hooks/test_atlas_contract.py`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-22_030500_gate-rerun_60ab62.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-22T03:05:00+00:00",
+    "verified_by": "completion-gate",
+    "session": "60ab62d8-515f-45f5-897d-1fcba02e180b"
   }
 ]

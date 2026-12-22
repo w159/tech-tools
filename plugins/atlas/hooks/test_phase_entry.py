@@ -162,12 +162,12 @@ class AbsentLedgerTests(EntryBase):
             with self.subTest(cmd=cmd):
                 self.assertFalse(self.denied(self.pre("Bash", command=cmd)))
 
-    def test_home_kill_skipped_for_worker_env_and_agent_id(self):
+    def test_home_kill_skipped_for_worker_env_and_denied_for_agent_id(self):
         with mock.patch.dict(os.environ, {"ATLAS_WORKER_NAME": "implementer-1"}):
             self.assertFalse(self.denied(self.pre("Bash", command="rm -rf $ATLAS_HOME")))
         raw = json.dumps({"hook_event_name": "PreToolUse", "session_id": SID, "cwd": self.root, "agent_id": "a1",
                           "tool_name": "Bash", "tool_input": {"command": "rm -rf $ATLAS_HOME"}})
-        self.assertFalse(self.denied(ed.run_event("PreToolUse", raw)))
+        self.assertTrue(self.denied(ed.run_event("PreToolUse", raw)))  # tamper rules bind subagents too
 
 
 class LostLedgerTests(EntryBase):
@@ -181,6 +181,23 @@ class LostLedgerTests(EntryBase):
         spawn = self.spawn()
         self.assertTrue(self.denied(spawn), spawn)
         self.assertIn("research", spawn[1])
+
+
+class RecallAfterAdviceTests(EntryBase):
+    """18.3.1 defect 1: the advisory reminder must not stop a later recall from writing its marker."""
+
+    def test_search_after_the_advice_still_marks_the_session(self):
+        import recall_gate
+
+        sid = "advised-then-searched"
+        tmp = os.path.join(self.tmp.name, "gate")
+        with mock.patch.object(recall_gate, "GATE_MARKER_DIR", tmp):
+            os.makedirs(tmp)
+            open(recall_gate._advised_marker(sid), "w").close()
+            call = {"session_id": sid, "cwd": self.root, "tool_name": "mcp__plugin_claude-mem_mcp-search__search",
+                    "tool_input": {}}
+            self.assertIsNone(recall_gate._decide(call))
+            self.assertTrue(os.path.exists(recall_gate._marker(sid)))
 
 
 if __name__ == "__main__":

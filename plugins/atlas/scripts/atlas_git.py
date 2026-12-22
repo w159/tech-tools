@@ -438,10 +438,9 @@ def agent_made(root, branch: str, policy=None) -> bool:
 
 
 def closeout_made(root, branch: str) -> bool:
-    """Narrower than agent_made(): close-out merges and deletes, so it only owns worker/ and atlas/
-    branches and ledger entries. claude/ and worktree-agent- names may be the user's own."""
-    if branch.startswith(("worker/", "atlas/")):
-        return True
+    """Narrower than agent_made(): close-out merges and deletes, so it only owns
+    branches in the creation ledger (note_created). A name prefix proves nothing: the user may have
+    made atlas/x, worker/x or claude/x by hand."""
     return branch in (_read_json(_ledger_path(root)).get("branches") or {})
 
 
@@ -931,7 +930,8 @@ def check_action(
         "reason_class": "protected",
         "reason": "atlas git policy: refusing to %s %s (%s).%s Work on a branch instead: `%s branch <slug>` "
         "(reuses atlas/<slug> if it exists). Only if the user explicitly asked for %s in this conversation: "
-        '`%s allow %s --reason "<their words>"` (they confirm it in a permission prompt), then retry.'
+        'ask the owner; any plain go-ahead reply counts. Then `%s allow %s --reason "<their words>"` '
+        "and retry."
         % (verb, ref, why, in_use, script, ref, script, ref),
     }
 
@@ -941,16 +941,17 @@ def check_action(
 
 
 def _wt_dirty(path: str) -> bool:
-    """Any uncommitted or untracked work in a worktree (a missing directory has none)."""
+    """Any uncommitted, untracked or ignored file in a worktree (a missing directory has none).
+    Ignored counts: `git worktree remove` deletes those without asking."""
     return os.path.isdir(path) and bool(
-        git(path, "status", "--porcelain", check=False).stdout.strip()
+        git(path, "status", "--porcelain", "--ignored", check=False).stdout.strip()
     )
 
 
 def leftovers(root, policy=None) -> list:
     """Every agent-made branch or worktree still open. Empty list means the repo is clean.
 
-    Agent-made = agent_made() (prefixes, ledger) plus any linked worktree under <root>/.atlas/wt.
+    Agent-made = closeout_made() (creation ledger) plus any linked worktree under <root>/.atlas/wt.
     The default branch and worktrees atlas did not make never appear."""
     root = Path(root)
     pol = policy or load_policy(root)
@@ -968,7 +969,7 @@ def leftovers(root, policy=None) -> list:
             continue
         br = w.get("branch")
         if _wt_dirty(path):
-            state, why = "dirty", "worktree has uncommitted or untracked work"
+            state, why = "dirty", "worktree has uncommitted, untracked or ignored files"
         elif merged(_full(br) if br else w.get("head")):
             state, why = "merged", "work is merged but the worktree is still open"
         else:
@@ -986,7 +987,8 @@ def leftovers(root, policy=None) -> list:
         if br:
             seen.add(br)
     refs = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", check=False)
-    for name in _lines(refs):
+    # split on \n only: git allows U+2028 in a ref name and splitlines() would cut it in two
+    for name in filter(None, refs.stdout.split("\n")):
         if name == base or name in seen or not closeout_made(root, name):
             continue
         done = merged(_full(name))
@@ -1124,10 +1126,11 @@ def finish(root, dry_run: bool = False) -> dict:
             continue
         if path and os.path.isdir(path):
             if _wt_dirty(path):
-                block(b, "worktree %s has uncommitted or untracked work" % path,
-                      "commit or discard that work yourself, then rerun")
+                block(b, "worktree %s has uncommitted, untracked or ignored files" % path,
+                      "commit, move or discard them yourself, then rerun")
                 continue
             if not dry_run:
+                note_created(root, b)  # the branch stays ours if it outlives its worktree
                 p = git(root, "worktree", "remove", path, check=False)  # no --force, ever
                 if p.returncode != 0:
                     block(b, "worktree remove refused: %s" % p.stderr.strip()[-200:], "inspect %s" % path)
@@ -1140,7 +1143,10 @@ def finish(root, dry_run: bool = False) -> dict:
             continue
         # -D is safe here: is_merged() just proved the branch is in base (-d would judge against HEAD)
         if not dry_run:
-            git(root, "branch", "-D", "--", b, check=False)
+            p = git(root, "branch", "-D", "--", b, check=False)
+            if p.returncode != 0:
+                block(b, "branch delete refused: %s" % p.stderr.strip()[-200:], "inspect %s, then rerun" % b)
+                continue
         out["removed"].append("branch " + b)
     for r in rows:  # detached worktrees have no branch to delete
         if r["branch"] or merge_dir is None:
@@ -1220,6 +1226,7 @@ def main(argv=None) -> int:
     a.add_argument("branch")
     a.add_argument("--minutes", type=int, default=30)
     a.add_argument("--reason", default="")
+    a.add_argument("--session", help="default: CLAUDE_CODE_SESSION_ID")
     k = sub.add_parser("check")
     k.add_argument("action", choices=("commit", "push", "branch", "worktree", "pr"))
     k.add_argument("--branch")
@@ -1252,6 +1259,13 @@ def main(argv=None) -> int:
         if args.cmd == "allow":
             if not args.reason.strip():
                 raise GitError("allow needs --reason quoting the user's request")
+            try:
+                import atlas_phase
+            except ImportError:
+                atlas_phase = None
+            go_ahead = getattr(atlas_phase, "owner_go_ahead", None)
+            if go_ahead and not go_ahead(root, args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")):
+                raise GitError("ask the owner; any plain go-ahead reply counts")
             return _emit(
                 {
                     "ok": True,

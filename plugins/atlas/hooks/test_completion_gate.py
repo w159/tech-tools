@@ -6160,6 +6160,32 @@ class PhantomDropTest(GateOrchestrationTest):
             completion_gate._missing_delegation("sess-orch", "", self.tmp), [real]
         )
 
+    def test_refused_or_failed_edits_are_not_shipped_code(self):
+        """A hook-denied or errored Edit changed nothing: neither (m) nor the run's changed paths count it."""
+        c = atlas_db.connect(self.env["ATLAS_DB"])
+        rid = atlas_db.current_run_id(c, "sess-orch") or atlas_db.latest_run_id(c, "sess-orch")
+        files = {}
+        for i, (name, is_error, text) in enumerate((
+            ("denied.py", 1, "PreToolUse:Edit hook error: [atlas gate] Missing: claude-mem recall marker"),
+            ("failed.py", 1, "String to replace not found in file."),
+            ("done.py", 0, "updated"),
+        )):
+            files[name] = os.path.join(self.tmp, name)
+            with open(files[name], "w") as f:
+                f.write("x = 1\n")
+            atlas_db.insert_tool_call(c, "sess-orch", {
+                "tool_use_id": f"tu-{i}", "tool_name": "Edit", "ts": time.time(),
+                "input_summary": json.dumps({"file_path": files[name]}),
+            })
+            atlas_db.update_tool_result(c, f"tu-{i}", is_error, len(text), text)
+        c.commit()
+        changed = atlas_db.run_changed_paths(c, rid)
+        c.close()
+        self.assertEqual(changed, [files["done.py"]])
+        self.assertEqual(
+            completion_gate._missing_delegation("sess-orch", "", self.tmp), [files["done.py"]]
+        )
+
     def test_delegation_exempts_mux_worker_env(self):
         real = os.path.join(self.tmp, "real.py")
         with open(real, "w") as f:

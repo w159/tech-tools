@@ -1,0 +1,16 @@
+tsc-relative-imports           29s
+mcp-tsc                         0s
+atlas-py-fast                  35s
+lab-py-fast                     3s
+bun-pi                          3s
+bun-omp                        10s
+bun-mod                        19s
+bun-scripts                     5s
+root-pytest                    19s
+leftover-pytest                 5s
+versions                        0s
+prompt-lessons                  1s
+attribution                     0s
+telemetry-node                  1s
+mod-gate-live                   2s
+total 35s

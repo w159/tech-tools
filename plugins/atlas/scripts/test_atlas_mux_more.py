@@ -555,7 +555,7 @@ class WorkerHandbackAndWait(unittest.TestCase):
         brief = mux.team_brief(rec, rec["members"][0], "/r", "c", "lead")
         # the final message is the report: the brief no longer sends workers to the heredoc `report` call
         self.assertNotIn(f"python3 {todo} report", brief)
-        self.assertIn("STATUS: DONE|FAILED|BLOCKED", brief)
+        self.assertIn("STATUS: DONE|PARTIAL|FAILED|BLOCKED", brief)
 
     def test_wait_lists_the_report_file_and_judges_by_status_not_exit_code(self):
         rec = {"team_id": "kw", "members": [{"name": "a"}], "transport": "tmux", "created": 1.0}
@@ -682,7 +682,7 @@ class WorkerHandbackAndWait(unittest.TestCase):
     def test_brief_carries_the_budget_line_and_omits_it_at_zero(self):
         rec = {"team_id": "t", "task": "x", "file_scope": [], "members": [{"name": "w1", "role": "r"}]}
         with mock.patch.dict(os.environ, {"ATLAS_WORKER_BUDGET_MIN": "12"}):
-            self.assertIn("Budget: 12 min for this one slice. Past it, stop and report STATUS: BLOCKED",
+            self.assertIn("Budget: 12 min for this one slice. Past it, stop and report STATUS: PARTIAL",
                           mux.team_brief(rec, rec["members"][0], "/r", "c", "lead"))
         with mock.patch.dict(os.environ, {"ATLAS_WORKER_BUDGET_MIN": "0"}):
             self.assertNotIn("Budget:", mux.team_brief(rec, rec["members"][0], "/r", "c", "lead"))
@@ -722,6 +722,27 @@ class WorkerHandbackAndWait(unittest.TestCase):
         self.assertLess(time.time() - t0, 5)
         self.assertEqual(code, 0)
         self.assertRegex(err, r"1/2 reported: a reported, b running")
+
+
+class PartialReportStatus(unittest.TestCase):
+    """STATUS: PARTIAL (budget spent) is a valid final report on every report path."""
+
+    def test_report_command_accepts_partial_and_closes_with_exit_0(self):
+        import atlas_todo
+
+        self.assertIsNone(atlas_todo.report_status_error("STATUS: PARTIAL\nrest"))
+        self.assertTrue(atlas_todo._report_with_exit("STATUS: PARTIAL\nrest").endswith("\nexit 0"))
+
+    def test_protocol_pattern_accepts_partial(self):
+        import json
+        import re
+
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "contracts", "worker-protocol.json")
+        with open(path, encoding="utf-8") as f:
+            report = json.load(f)["report"]
+        self.assertRegex("STATUS: PARTIAL", re.compile(report["firstLinePattern"]))
+        self.assertIn("PARTIAL", report["statusValues"])
+        self.assertIn("PARTIAL", report["jsonSchema"]["properties"]["status"]["enum"])
 
 
 if __name__ == "__main__":

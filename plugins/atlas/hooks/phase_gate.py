@@ -17,6 +17,7 @@ ledger is never re-signed or extended. Stdlib only.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -36,6 +37,15 @@ NAME = "phase_gate"
 _PHASES = "research|theory|test|validate|implement|verify|docs"
 _APPROVE = re.compile(r"^\s*validate:\s*approve\b(.*)$", re.I)
 _WAIVE = re.compile(r"^\s*atlas waive (%s):\s*(\S.{9,})$" % _PHASES, re.I)
+# A plain go-ahead in the owner's own words ("yes", "proceed", "please fix it") is a grant.
+_GO_START = re.compile(r"(?:yes|y|ok|okay|go ahead|go|proceed|continue|do it|approved|approve|sounds good|ship it|"
+                       r"implement|fix it|make it so|lgtm)(?![\w'-])", re.I)
+_GO_INSTRUCTION = re.compile(r"(?:[,.;:!]\s*|\b(?:please|then|and|now|just|so|you (?:can|may|should))\s+)"
+                             r"(?:proceed|go ahead|implement|fix)\b", re.I)
+_NEGATION = re.compile(r"\b(?:no|not|never|don'?t|can'?t|cannot|won'?t|stop|wait|hold)\b", re.I)
+# A prompt that asks for information, even when it opens with "ok" or "go": never a go-ahead.
+_ASKING = re.compile(r"\b(?:explain\w*|describe|tell (?:me|us)|show (?:me|us)|nothing)\b|\bgo (?:through|over)\b"
+                     r"|^(?:yes|ok|okay)\W+(?:so\s+)?(?:what|why|how|which|who|where|when)\b", re.I)
 _READ_TOOLS = re.compile(r"Read|Grep|Glob|mcp__.*(?:ctx_read|ctx_search|ctx_compose|ctx_glob)")
 _PASS_WORD = re.compile(r"\b(?:passed|ok|OK)\b")
 
@@ -240,9 +250,8 @@ def _post(data, event):
 
 def _pre(data):
     # Unlike capture, the gate must judge a tampered or lost ledger (deny / research), so only "absent"
-    # (never gated) skips here; phase_gate_pre.handle owns the off switch, worker, subagent and crash skips.
-    if data.get("agent_id") or data.get("agent_type"):
-        return None
+    # (never gated) skips here; phase_gate_pre.handle owns the off switch, worker and crash skips, and
+    # holds a subagent to the key and ledger tamper rules only.
     sid, root = _sid_root(data)
     if sid is None:
         return None
@@ -278,6 +287,9 @@ def _reset_ledger(root, sid, status):
         old_time = int(os.path.getmtime(path))
     except OSError:
         pass  # lost: nothing on disk to keep
+    with contextlib.suppress(OSError):  # a forged empty or short key: the owner's prompt replaces it
+        if os.path.getsize(atlas_phase._key_path()) < atlas_phase.KEY_MIN_BYTES:
+            os.remove(atlas_phase._key_path())
     atlas_phase.hook_init(root, sid)
 
     def keep(doc):
@@ -285,6 +297,17 @@ def _reset_ledger(root, sid, status):
     atlas_phase.update(root, sid, keep)
     return "[atlas] phase gate: the phase ledger was %s (old sha256 %s); it was reset to research (reset recorded)." % (
         "deleted" if status == "lost" else "edited, emptied or corrupt", old_sha[:12] or "none")
+def is_go_ahead(prompt):
+    """True when the owner's prompt is an instruction to proceed. Only the first line outside code fences and
+    quotes is judged, so a pasted log or quote below it cannot grant; a question or a negation never does."""
+    typed = re.sub(r"```.*?(?:```|\Z)", "", prompt, flags=re.S).strip()
+    first = next((ln.strip() for ln in typed.splitlines() if ln.strip() and not ln.lstrip().startswith(">")), "")
+    first = first.replace("\u2019", "'")  # phones and editors type a curly apostrophe in don't
+    if not first or typed.endswith("?") or first.endswith("?") or _NEGATION.search(first) or _ASKING.search(first):
+        return False
+    return bool(_GO_START.match(first) or _GO_INSTRUCTION.search(first))
+
+
 def on_user_prompt(data, prompt):
     """UserPromptSubmit: create the ledger if absent, record an owner approval or waiver found on the
     first non-empty line of the owner's own prompt. Returns an additionalContext line or None. Never
@@ -312,7 +335,11 @@ def on_user_prompt(data, prompt):
         if first.lstrip().startswith("/"):
             return notice
         sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
-        if _APPROVE.match(first):
+        explicit = _APPROVE.match(first)
+        go = bool(explicit) or (not _WAIVE.match(first) and is_go_ahead(prompt))
+        if go:
+            doc = atlas_phase.hook_grant(root, sid, "go_ahead", "", sha)
+        if explicit or (go and doc.get("phase") == "validate"):
             doc = atlas_phase.hook_grant(root, sid, "approve", "validate", sha)
             return _join(notice, "[atlas] phase gate: recorded owner approval for validate (seq %s)" % doc.get("seq"))
         m = _WAIVE.match(first)

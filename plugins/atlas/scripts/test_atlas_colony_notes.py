@@ -25,7 +25,7 @@ def _run_cli(*argv) -> dict:
 
 
 class BriefAndArgvTests(unittest.TestCase):
-    def test_three_member_brief_is_at_most_960_bytes_and_keeps_the_contract(self):
+    def test_three_member_brief_stays_small_and_keeps_the_contract(self):
         rec = atlas_mux.build_team("audit", "medium", ["src/a.py"], "check the parser")
         rec["members"] = [
             {"name": n, "role": "explorer"}
@@ -42,9 +42,9 @@ class BriefAndArgvTests(unittest.TestCase):
                 "proj@main/lead-6d0ddb",
                 "lead-6d0ddb",
             )
-        # 1040: the budget line, the 1200-char report cap and the tool routes (context-mode, claude-mem, fallow)
-        # are part of the contract; measured 1032 bytes
-        self.assertLessEqual(len(brief.encode()), 1040, len(brief.encode()))
+        # 1360: the budget line, the STATUS: PARTIAL rule, the report byte cap and the named tool routes
+        # (lean-ctx, context-mode, claude-mem, fallow) are part of the contract; measured 1347 bytes
+        self.assertLessEqual(len(brief.encode()), 1360, len(brief.encode()))
         for needle in (
             "check the parser",
             "src/a.py",

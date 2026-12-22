@@ -10,7 +10,7 @@ The gate now does the independent check itself, which is stronger and cheaper:
   1. `last_test_command` reads the transcript (never the model's summary) for the last test-runner
      command the main thread ran during this run.
   2. `normalize` accepts it only in a strict allowlisted form (pytest, stdlib unittest, npm/yarn/pnpm/bun test, go test,
-     cargo test, make test, npx vitest run/jest; optional `cd <dir inside root> &&`, optional trailing
+     cargo test, swift test, make test, npx vitest run/jest; optional `cd <dir inside root> &&`, optional trailing
      `2>&1`, `> file`, `&> file`, `| tail -N`, `| head -N`; no other shell metacharacters). Anything else
      is not re-run.
   3. `rerun` executes it in the project root with a timeout, as argv (no shell).
@@ -73,6 +73,7 @@ _RUNNERS = (
     ("bun", "test"),
     ("go", "test"),
     ("cargo", "test"),
+    ("swift", "test"),
     ("make", "test"),
     ("npx", "vitest", "run"),
     ("npx", "jest"),
@@ -83,7 +84,32 @@ _RUNNERS = (
     ("./scripts/gate.sh",),
 )
 # A run that proves nothing: it lists or prints help or passes with no tests. Never a re-run or a proof.
-_INELIGIBLE_FLAGS = frozenset({"--collect-only", "--co", "--help", "-h", "--passWithNoTests"})
+_INELIGIBLE_FLAGS = frozenset({"--collect-only", "--co", "--help", "-h", "--passWithNoTests",
+                               "--list-tests", "-l", "--show-codecov-path"})
+# `swift test` forms that run no test; `list` and `last` count only as subcommands, not as an option's value.
+_SWIFT_NO_RUN = frozenset({"list", "last", "-l", "--list-tests", "-h", "-help", "--help", "--version",
+                           "--show-codecov-path", "--show-code-coverage-path", "--show-coverage-path"})
+_SWIFT_VALUE_OPTS = frozenset('''--package-path --cache-path --config-path --security-path --scratch-path
+    --swift-sdks-path --toolset --pkg-config-path --manifest-cache --netrc-file --resolver-fingerprint-checking
+    --resolver-signing-entity-checking --default-registry-url -c --configuration -Xcc -Xswiftc -Xlinker -Xcxx
+    --triple --sdk --toolchain --swift-sdk --sanitize -j --jobs --explicit-target-dependency-import-check
+    --build-system -debug-info-format --experimental-codesize-profile-output-dir --traits --attachments-path
+    --num-workers --maximum-repetitions --repeat-until -s --specifier --filter --skip --xunit-output'''.split())
+
+
+def swift_runs_nothing(args: list) -> bool:
+    """True when the arguments after `swift test` make it list, print or skip both test libraries."""
+    if {"--disable-xctest", "--disable-swift-testing"} <= set(args):
+        return True
+    rest = iter(args)
+    for tok in rest:
+        if tok in _SWIFT_VALUE_OPTS:
+            next(rest, None)
+        elif tok in _SWIFT_NO_RUN:
+            return True
+    return False
+
+
 # Every tool whose call can carry a shell command the session ran: Bash plus the context-mode and lean-ctx
 # shell tools (what completion_gate_core accepts as a test run). One set, so no caller counts only Bash.
 SHELL_TOOLS = frozenset({
@@ -223,7 +249,7 @@ def normalize(command: str, root: Path, ran: bool = False) -> tuple[list, Path] 
         argv = shlex.split(cmd)
     except ValueError:
         return None
-    if _INELIGIBLE_FLAGS.intersection(argv):
+    if _INELIGIBLE_FLAGS.intersection(argv) or (argv[:2] == ["swift", "test"] and swift_runs_nothing(argv[2:])):
         return None
     for prefix in _RUNNERS:
         if tuple(argv[: len(prefix)]) == prefix:

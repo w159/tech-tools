@@ -110,9 +110,8 @@ contract) and `references/laws-and-gates.md` (session and Stop gates).
   (implement, fix, db, test, ui-test) goes to the full team, a full team without `--role`:
   `python3 plugins/atlas/scripts/atlas_mux.py spawn-team --class C --effort E --task-file F`
   (brief under `.atlas/.run/briefs/`; a `## member:` heading per independent slice). `--role R` is
-  one bounded seat (`--role R --count N` for N same-role slices). Read-only and closing roles
-  (explorer, planner, verifier, completeness-critic, docs-auditor, docs-curator, db-prober) run
-  in-process through the Agent tool; working roles go to tmux and the hook denies them in the Agent
+  one bounded seat (`--role R --count N` for N same-role slices). Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool.
+  Working roles go to tmux and the hook denies them in the Agent
   tool, naming the command. Without tmux, one bounded in-process `atlas:*` worker at a time is the
   fallback. Never run two writers on the same files.
 - **Waiting and replies**: run `atlas_mux.py wait --team T --max-s 570` as a foreground Bash call

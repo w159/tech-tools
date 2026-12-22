@@ -105,3 +105,12 @@ describe('pending phase lines are not denials', () => {
     expect(deniedCalls(withPending([g]) as never)).toBe(1);
   });
 });
+
+
+describe('readLedger file name', () => {
+  test('truncates the session id to 128 characters as atlas_phase.py does', async () => {
+    const sid = 'a'.repeat(200);
+    const fs = memFs({ [`${ROOT}/.atlas/.run/phase/${'a'.repeat(128)}.json`]: ledgerDoc() });
+    expect((await readLedger(fs, ROOT, sid))?.display).toBe('test');
+  });
+});

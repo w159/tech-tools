@@ -316,14 +316,15 @@ class OwnerSyntaxTests(Base):
 
     def test_first_line_approve_grants_with_prompt_hash(self):
         prompt = "validate: approve\nthe design is fine"
-        grants = self.grant(prompt)
+        grants = [g for g in self.grant(prompt) if g["kind"] == "approve"]
         self.assertEqual(len(grants), 1)
         self.assertEqual(grants[0]["kind"], "approve")
         self.assertEqual(grants[0]["phase"], "validate")
         self.assertEqual(grants[0]["msg_sha"], hashlib.sha256(prompt.encode()).hexdigest())
 
     def test_approve_is_case_insensitive_and_skips_leading_blank_lines(self):
-        self.assertEqual(len(self.grant("\n\n  Validate:   APPROVE, go")), 1)
+        kinds = [g["kind"] for g in self.grant("\n\n  Validate:   APPROVE, go")]
+        self.assertEqual(kinds.count("approve"), 1)
 
     def test_approved_word_does_not_grant(self):
         self.assertEqual(self.grant("validate: approved"), [])
@@ -586,6 +587,44 @@ class WiringTests(unittest.TestCase):
 
     def test_dispatcher_outer_matcher_covers_failure_event(self):
         self.assertEqual(ed.outer_matcher("PostToolUseFailure"), "Bash|mcp__.*")
+
+
+class GoAheadTests(Base):
+    """18.3.1 defect 10: a plain affirmative owner prompt is the owner's grant."""
+
+    def say(self, prompt, phase="validate", **extra):
+        self.make_ledger(phase)
+        phase_gate.on_user_prompt(dict(self.prompt_data(prompt), **extra), prompt)
+        return atlas_phase.load(self.root, SID)
+
+    def kinds(self, doc):
+        return [g["kind"] for g in doc["grants"]]
+
+    def test_affirmative_prompts_approve_validate_and_record_a_go_ahead(self):
+        for prompt in ("yes", "Y.", "ok", "go ahead", "Proceed with it", "lgtm", "do it", "looks right, proceed",
+                       "please fix the bug", "sounds good"):
+            with self.subTest(prompt=prompt):
+                kinds = self.kinds(self.say(prompt))
+                self.assertIn("approve", kinds)
+                self.assertIn("go_ahead", kinds)
+                self.assertTrue(atlas_phase.owner_go_ahead(self.root, SID))
+                os.remove(atlas_phase.ledger_path(self.root, SID))
+                os.remove(atlas_phase._seen_path(SID))
+
+    def test_not_a_go_ahead(self):
+        for prompt in ("should we proceed?", "do not proceed", "don't fix it", "no", "ok wait", "yes, but stop",
+                       "why is the fix broken", "what does implement mean here", "```\nproceed\n```",
+                       "> go ahead\nwhat is this", "ok, what does this do", "continue explaining",
+                       "go through the logs and tell me what failed", "ok but first explain the plan",
+                       "don\u2019t, just fix nothing"):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.say(prompt)["grants"], [])
+
+    def test_subagent_prompt_is_never_a_go_ahead(self):
+        self.assertEqual(self.say("proceed", agent_id="a1")["grants"], [])
+
+    def test_go_ahead_before_validate_records_no_approval(self):
+        self.assertEqual(self.kinds(self.say("proceed", phase="theory")), ["go_ahead"])
 
 
 if __name__ == "__main__":

@@ -348,7 +348,7 @@ class CheckReportTest(Tmp):
         self.assertEqual(
             self.check("hello"),
             [
-                "the first non-empty line is not `STATUS: DONE|FAILED|BLOCKED`",
+                "the first non-empty line is not `STATUS: DONE|PARTIAL|FAILED|BLOCKED`",
                 "missing labels: STATUS, STEPS, FILES_CHANGED, EVIDENCE, DELIVERABLE, NEXT",
             ],
         )
@@ -358,7 +358,7 @@ class CheckReportTest(Tmp):
         )
         self.assertEqual(
             self.check(GOOD.replace("STATUS: DONE", "STATUS: MAYBE")),
-            ["the first non-empty line is not `STATUS: DONE|FAILED|BLOCKED`"],
+            ["the first non-empty line is not `STATUS: DONE|PARTIAL|FAILED|BLOCKED`"],
         )
 
     def test_steps_validation(self):
@@ -512,7 +512,7 @@ class CloseBoardItemTest(unittest.TestCase):
         self.assertEqual((iid, status), ("a", "blocked"))
         self.assertEqual(
             ev,
-            "worker finished without a valid report: the first non-empty line is not `STATUS: DONE|FAILED|BLOCKED`; "
+            "worker finished without a valid report: the first non-empty line is not `STATUS: DONE|PARTIAL|FAILED|BLOCKED`; "
             "missing labels: STATUS, STEPS, FILES_CHANGED, EVIDENCE, DELIVERABLE, NEXT",
         )
 

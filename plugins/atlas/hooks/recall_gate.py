@@ -150,6 +150,14 @@ def _mark_recalled(session: str) -> None:
     os.makedirs(GATE_MARKER_DIR, exist_ok=True)
     with contextlib.suppress(FileExistsError):
         os.close(os.open(_marker(session), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    import atlas_phase  # lazy: once per session, and hooks run on every tool call
+
+    # atlas_phase.py runs in the lead's shell, whose TMPDIR may not be this one.
+    # Written for every recall: the search can precede the session's ledger.
+    with contextlib.suppress(OSError):
+        path = atlas_phase._home_marker(session)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "a").close()
 
 
 def _denied_marker(session: str) -> str:
@@ -352,6 +360,9 @@ def _decide(data: dict) -> str | None:
         # ~/.claude/plugins (~16 ms) and must not run on every tool call.
         if os.path.exists(_marker(session)):
             return None  # already satisfied this session
+        if _is_recall(tool_name, data.get("tool_input")):
+            _mark_recalled(session)  # before any short circuit: a recall after the advice still counts
+            return None
         if os.path.exists(_unarmed_marker(session)):
             return None  # unmounted verdict cached for this session (traced once)
         advisory = os.environ.get("ATLAS_RECALL_GATE") != "deny"
@@ -367,9 +378,6 @@ def _decide(data: dict) -> str | None:
             return None  # enabled in settings but its MCP server is not mounted here: no deadlock
         contract = _contract()
         if contract is None:
-            return None
-        if _is_recall(tool_name, data.get("tool_input")):
-            _mark_recalled(session)  # the recall itself: allow and satisfy the gate
             return None
         if advisory:
             # Claude Code renders any PreToolUse deny as a red hook error, so by default the

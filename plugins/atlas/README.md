@@ -470,9 +470,9 @@ is armed; the text holds a ready `atlas_mux.py spawn-team --class C --effort E` 
 under `.atlas/.run/briefs/`. A full team is the default for 2 or more slices and
 for any code change (classes implement, fix, db, test, ui-test); `--role R` is
 for one bounded seat of one working role, and `--role R --count N` for N slices
-of the same role. Read-only and closing roles (explorer, planner, verifier,
-completeness-critic, docs-auditor, docs-curator, db-prober) are exempt: they run
-in-process as an Agent call, with or without tmux. Each time `atlas_mux.py wait`
+of the same role.
+Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor).
+Each time `atlas_mux.py wait`
 returns, the lead sends one line, the status header plus the tally that `wait`
 prints as `progress: k/m seats reported, running: <names>`. A simple task (one working seat or effort `low`, no team launched) is
 the lead's own inline work and is not denied (`ATLAS_INLINE_SIMPLE=off` gates it).

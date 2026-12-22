@@ -23,6 +23,7 @@
 		"ctx_glob": "mcp__lean_ctx_ctx_glob",
 		"ctx_read": "mcp__lean_ctx_ctx_read",
 		"ctx_shell": "mcp__lean_ctx_ctx_shell",
+"ctx_patch": "mcp__lean_ctx_ctx_patch",
 		"ctx_execute": "mcp__context_mode_context_mode_ctx_execute",
 		"ctx_batch_execute": "mcp__context_mode_context_mode_ctx_batch_execute",
 		"ctx_execute_file": "mcp__context_mode_context_mode_ctx_execute_file",

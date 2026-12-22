@@ -64,6 +64,12 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-22 | gatefb-swift-runner | verified | swift test clears m only when tests run and pass; listing forms rejected | [2026-12-22_gatefb-swift-runner.md](2026-12-22_gatefb-swift-runner.md) |
+| 2026-12-22 | gatefb-refused-edits | verified | Refused or failed edits no longer trigger Stop letter m; successful undelegated edit still does | [2026-12-22_gatefb-refused-edits.md](2026-12-22_gatefb-refused-edits.md) |
+| 2026-12-22 | gatefb-recall-tmpdir | verified | Recall marker seen across hook and CLI TMPDIRs | [2026-12-22_gatefb-recall-tmpdir.md](2026-12-22_gatefb-recall-tmpdir.md) |
+| 2026-12-22 | gatefb-merged-tree | verified | Gate false-block fixes pass on the merged tree | [2026-12-22_gatefb-merged-tree.md](2026-12-22_gatefb-merged-tree.md) |
+| 2026-12-22 | gatefb-ledger-match | verified | phase.sh no longer treated as the phase ledger; ledger and phase.key writes still refused | [2026-12-22_gatefb-ledger-match.md](2026-12-22_gatefb-ledger-match.md) |
+| 2026-12-22 | gatefb-default-effort | verified | Unclassified runs no longer demand owner approval at validate; reclass to high still does | [2026-12-22_gatefb-default-effort.md](2026-12-22_gatefb-default-effort.md) |
 | 2026-12-21 | t2fb14d-rule-C | rejected | RULE C: gate red after merging the three slices | [2026-12-21_t2fb14d-rule-c.md](2026-12-21_t2fb14d-rule-c.md) |
 | 2026-12-21 | t2fb14d-rule-B | verified | RULE B: explorer, planner, verifier, completeness-critic, docs-curator, db-prober allowed in-process with tmux on PATH | [2026-12-21_t2fb14d-rule-b.md](2026-12-21_t2fb14d-rule-b.md) |
 | 2026-12-21 | t2fb14d-rule-A | verified | RULE A: tripwire routes implement/fix/test to full team (no --role); tests pass | [2026-12-21_t2fb14d-rule-a.md](2026-12-21_t2fb14d-rule-a.md) |
@@ -77,6 +83,9 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 | 2026-12-21 | remaining-f2-stop-rule | verified | F2 Stop rule x blocks unflagged ledger at research with header verify; no ledger, matching header, worker print nothing; cap gives up after 3 blocks | [2026-12-21_remaining-f2-stop-rule.md](2026-12-21_remaining-f2-stop-rule.md) |
 | 2026-12-21 | remaining-f1-tamper | verified | no ledger live and tampered ledger deny rm and mv of ATLAS_HOME, read only and unrelated commands allowed | [2026-12-21_remaining-f1-tamper.md](2026-12-21_remaining-f1-tamper.md) |
 | 2026-12-21 | remaining-docs | verified | Docs for the remaining issues round match the code | [2026-12-21_remaining-docs.md](2026-12-21_remaining-docs.md) |
+| 2026-12-21 | pi-teams-gate | verified | atlas_mux pi harness, package test and gate wiring reproduce; not run in a real Pi or tmux; ATLAS_LEAD_SESSION has no reader | [2026-12-21_pi-teams-gate.md](2026-12-21_pi-teams-gate.md) |
+| 2026-12-21 | pi-hooks | rejected | Pi hook bridge behaves as claimed, but the pi session boot still says Pi has no tmux teams (false in this tree) | [2026-12-21_pi-hooks.md](2026-12-21_pi-hooks.md) |
+| 2026-12-21 | pi-agents | verified | Pi atlas_agent and connectors do what was claimed against Pi 1.11.0 types and docs; not run in a real Pi | [2026-12-21_pi-agents.md](2026-12-21_pi-agents.md) |
 | 2026-12-21 | phase-gates-status | verified | status/display: docs displays as verify; header done blocked at docs, verify passes | [2026-12-21_phase-gates-status.md](2026-12-21_phase-gates-status.md) |
 | 2026-12-21 | phase-gates-selfimprove | verified | selffix infra paths route to REVIEW (hooks, contracts, atlas_phase/mux/gates/selffix/quality, mod/data); atlas_doctor and non-plugin hooks auto | [2026-12-21_phase-gates-selfimprove.md](2026-12-21_phase-gates-selfimprove.md) |
 | 2026-12-21 | phase-gates-replay | verified | Same-second red then green advances; green before red or lower seq does not | [2026-12-21_phase-gates-replay.md](2026-12-21_phase-gates-replay.md) |
@@ -86,6 +95,15 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 | 2026-12-21 | phase-gates-capture | verified | Red captured only for the named check; unchanged c3c/c4 pass | [2026-12-21_phase-gates-capture.md](2026-12-21_phase-gates-capture.md) |
 | 2026-12-21 | open-items-o1-o2-o3 | verified | Test hooks start no detached sender, stamp identity logs agent_id, same second team ids differ | [2026-12-21_open-items-o1-o2-o3.md](2026-12-21_open-items-o1-o2-o3.md) |
 | 2026-12-21 | no-runtime-state-in-source | verified | Prompt optimizer tests no longer write a ledger under plugins, guard test added | [2026-12-21_no-runtime-state-in-source.md](2026-12-21_no-runtime-state-in-source.md) |
+| 2026-12-21 | fix-18-3-1-stop | rejected | Stop slice: idle rule and tmp-evidence refusal work; STATUS PARTIAL was missing from worker-protocol.json lists (fix added afterwards, not re-verified) | [2026-12-21_fix-wave-stop.md](2026-12-21_fix-wave-stop.md) |
+| 2026-12-21 | fix-18-3-1-routing | verified | Routing slice: a pytest mention counts as an inline op, a real test run and atlas_phase advance do not | [2026-12-21_fix-wave-routing.md](2026-12-21_fix-wave-routing.md) |
+| 2026-12-21 | fix-18-3-1-phase | verified | Phase slice: key unreadable by subagent tools, natural go-ahead reply grants approval; ledger stays readable by design | [2026-12-21_fix-wave-phase.md](2026-12-21_fix-wave-phase.md) |
+| 2026-12-21 | fix-18-3-1-git | verified | Git slice: created branches are recorded in the ledger; closeout and git CLI tests pass | [2026-12-21_fix-wave-git.md](2026-12-21_fix-wave-git.md) |
+| 2026-12-21 | fix-18-3-1-stop | verified | stop slice: PARTIAL status in worker protocol and idle-turn Stop rule | [2026-12-21_fix-18-3-1-stop.md](2026-12-21_fix-18-3-1-stop.md) |
+| 2026-12-21 | fix-18-3-1-routing | verified | Routing slice: concurrent read-only dispatches go to tmux; atlas_phase verbs exempt from the inline count; text aligned | [2026-12-21_fix-18-3-1-routing.md](2026-12-21_fix-18-3-1-routing.md) |
+| 2026-12-21 | fix-18-3-1-round2 | verified | round 2 fixes: phase gate pre and dispatch tripwire tests hold | [2026-12-21_fix-18-3-1-round2.md](2026-12-21_fix-18-3-1-round2.md) |
+| 2026-12-21 | fix-18-3-1-phase | verified | Phase slice: session id agreement, empty key refused, subagent key rules, natural owner go-ahead, reclass cannot lower effort | [2026-12-21_fix-18-3-1-phase.md](2026-12-21_fix-18-3-1-phase.md) |
+| 2026-12-21 | fix-18-3-1-git | verified | Git slice: finish keeps worktrees with ignored files and hand-made atlas branches; allow needs an owner go-ahead | [2026-12-21_fix-18-3-1-git.md](2026-12-21_fix-18-3-1-git.md) |
 | 2026-12-21 | closeout-stop-rule | verified | Stop rule y blocks done with leftovers, passes after finish, verify, worker, no repo, off switch, plain chat | [2026-12-21_closeout-stop-rule.md](2026-12-21_closeout-stop-rule.md) |
 | 2026-12-21 | closeout-finish | verified | finish loses no work in tmp repo scenarios, refusals change nothing, caveats noted | [2026-12-21_closeout-finish.md](2026-12-21_closeout-finish.md) |
 | 2026-12-21 | closeout-finish-fixes | verified | Close-out ownership narrowed, untracked clash and odd names handled, second worktree case explained | [2026-12-21_closeout-finish-fixes.md](2026-12-21_closeout-finish-fixes.md) |

@@ -774,6 +774,8 @@ class RouteScopeTest(unittest.TestCase):
             nudge = self._arm("r2", "audit every hook across the whole repo for leaks")
         self.assertIn("spawn-team --class audit --effort high", nudge)
         self.assertNotIn("parallel in-process", nudge)
+        self.assertNotIn("roles run in-process", nudge)
+        self.assertIn("only for a single-slice lookup or a closing role", nudge)
 
     def test_read_only_team_runs_in_process_in_parallel(self):
         # 17.35.0 sent read-only classes to spawn-team; explorers are read-only roles the team gate skips.

@@ -9,8 +9,9 @@ import json
 import os
 import sys
 import tempfile
+import types
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -100,6 +101,7 @@ class LeftoversTests(Base):
     def test_session_branch_row_when_lead_is_on_an_atlas_branch(self):
         repo, _ = local_repo()
         sh(repo, "git", "checkout", "-q", "-b", "atlas/x")
+        g.note_created(repo, "atlas/x")
         commit(repo, "x.txt")
         rows = [r for r in g.leftovers(repo) if r["kind"] == "session-branch"]
         self.assertEqual(["atlas/x"], [r["name"] for r in rows])
@@ -118,6 +120,7 @@ class FinishTests(Base):
         add_worker(repo, "a", "a.txt")
         add_worker(repo, "b", "b.txt")
         sh(repo, "git", "checkout", "-q", "-b", "atlas/sess")
+        g.note_created(repo, "atlas/sess")
         commit(repo, "sess.txt")
         code, out = cli(repo)
         self.assertEqual(0, code)
@@ -186,6 +189,7 @@ class FinishTests(Base):
         out = g.finish(repo)
         self.assertFalse(out["ok"])
         self.assertTrue(out["blocked"])
+        self.assertIn("no commits", out["blocked"][0]["reason"])
         self.assertEqual("", sh(repo, "git", "for-each-ref"))
 
     def test_untracked_work_in_merged_worktree_blocks_removal(self):
@@ -201,6 +205,7 @@ class FinishTests(Base):
     def test_default_branch_in_second_worktree_receives_the_merge(self):
         repo, _ = local_repo()
         sh(repo, "git", "checkout", "-q", "-b", "atlas/s")
+        g.note_created(repo, "atlas/s")
         commit(repo, "s.txt")
         other = repo.parent / "main-wt"
         sh(repo, "git", "worktree", "add", "-q", str(other), "main")
@@ -212,6 +217,7 @@ class FinishTests(Base):
         repo, _ = local_repo()
         add_worker(repo, "p", "p.txt")
         sh(repo, "git", "checkout", "-q", "-b", "atlas/s")
+        g.note_created(repo, "atlas/s")
         commit(repo, "s.txt")
         before = snapshot(repo)
         code, out = cli(repo, "--dry-run")
@@ -290,6 +296,7 @@ class CloseoutEdgeTests(Base):
         add_worker(repo, "w", "w.txt")
         commit(repo, "u.txt", "tracked on main")
         sh(repo, "git", "checkout", "-q", "-b", "atlas/s", "main~1")
+        g.note_created(repo, "atlas/s")
         commit(repo, "s.txt")
         (repo / "u.txt").write_text("untracked here\n")
         before = snapshot(repo)
@@ -318,6 +325,7 @@ class CloseoutEdgeTests(Base):
         repo, _ = local_repo()
         add_worker(repo, "k", "k.txt")
         sh(repo, "git", "checkout", "-q", "-b", "atlas/s")
+        g.note_created(repo, "atlas/s")
         commit(repo, "s.txt")
         other = repo.parent / "main-wt"
         sh(repo, "git", "worktree", "add", "-q", str(other), "main")
@@ -337,6 +345,103 @@ class CloseoutEdgeTests(Base):
         code, out = cli(repo)
         self.assertEqual(0, code, out)
         self.assertEqual({"main"}, branch_set(repo))
+
+
+class FinishSafetyTests(Base):
+    """finish must never destroy work it did not create."""
+
+    def test_ignored_file_keeps_the_worktree(self):
+        repo, _ = local_repo()
+        commit(repo, ".gitignore", "secret.env\n")
+        wt = add_worker(repo, "ig", "ig.txt", merge=True)
+        (wt / "secret.env").write_text("keep me\n")
+        out = g.finish(repo)
+        self.assertFalse(out["ok"], out)
+        self.assertTrue((wt / "secret.env").exists(), "ignored file was deleted")
+        self.assertIn("ignored", out["blocked"][0]["reason"])
+
+    def test_hand_made_atlas_and_worker_branches_are_left_alone(self):
+        repo, _ = local_repo()
+        for name in ("atlas/mine", "worker/mine"):
+            sh(repo, "git", "branch", name)
+        self.assertEqual([], g.leftovers(repo))
+        out = g.finish(repo)
+        self.assertEqual([], out["removed"])
+        self.assertTrue({"atlas/mine", "worker/mine"} <= branch_set(repo))
+
+    def test_ref_name_with_unicode_line_separator_stays_whole(self):
+        repo, _ = local_repo()
+        name = "worker/x\u2028y"
+        sh(repo, "git", "branch", name)
+        g.note_created(repo, name)
+        self.assertEqual([name], [r["name"] for r in g.leftovers(repo)])
+
+    def test_failed_branch_delete_is_not_reported_removed(self):
+        repo, _ = local_repo()
+        sh(repo, "git", "worktree", "add", "-q", "-b", "atlas/held", str(repo.parent / "held"), "main")
+        g.note_created(repo, "atlas/held")
+        out = g.finish(repo)
+        self.assertNotIn("branch atlas/held", out["removed"])
+        self.assertIn("atlas/held", [b["name"] for b in out["blocked"]])
+        self.assertFalse(out["ok"])
+
+    def test_failed_checkout_refuses_and_changes_nothing(self):
+        repo, _ = local_repo()
+        add_worker(repo, "c", "c.txt")
+        sh(repo, "git", "checkout", "-q", "-b", "atlas/s")
+        g.note_created(repo, "atlas/s")
+        commit(repo, "s.txt")
+        (repo / ".git" / "index.lock").write_text("")
+        before = snapshot(repo)
+        with self.assertRaisesRegex(g.GitError, "checkout"):
+            g.finish(repo)
+        self.assertEqual(before, snapshot(repo))
+
+    def test_finish_never_changes_a_remote_ref(self):
+        repo, bare = local_repo(origin=True)
+        add_worker(repo, "r", "r.txt")
+        sh(repo, "git", "push", "-q", "origin", "worker/r")
+        before = sh(bare, "git", "for-each-ref")
+        out = g.finish(repo)
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(before, sh(bare, "git", "for-each-ref"))
+
+
+class AllowGateTests(Base):
+    """`allow` needs the owner's go-ahead once atlas_phase can tell."""
+
+    def allow(self, repo, phase, *extra):
+        with mock.patch.dict(sys.modules, {"atlas_phase": phase}), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            code = g.main(["--root", str(repo), "allow", "main", "--reason", "user said so", *extra])
+        return code, err.getvalue()
+
+    def test_allow_refuses_without_a_go_ahead(self):
+        repo, _ = local_repo()
+        code, err = self.allow(repo, types.SimpleNamespace(owner_go_ahead=lambda root, sid: False))
+        self.assertEqual(1, code)
+        self.assertIn("ask the owner; any plain go-ahead reply counts", err)
+        self.assertIsNone(g.active_grant(repo, "main"))
+
+    def test_allow_grants_for_the_session_the_owner_approved(self):
+        repo, _ = local_repo()
+        seen = []
+        fake = types.SimpleNamespace(owner_go_ahead=lambda root, sid: seen.append(sid) or True)
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "env-sid"}):
+            self.assertEqual(0, self.allow(repo, fake)[0])
+            self.assertEqual(0, self.allow(repo, fake, "--session", "arg-sid")[0])
+        self.assertEqual(["env-sid", "arg-sid"], seen)
+        self.assertIsNotNone(g.active_grant(repo, "main"))
+
+    def test_allow_keeps_old_behavior_without_the_function(self):
+        repo, _ = local_repo()
+        self.assertEqual(0, self.allow(repo, types.SimpleNamespace())[0])
+
+    def test_protected_deny_text_says_how_to_get_the_grant(self):
+        repo, _ = local_repo()
+        pol = dict(g.load_policy(repo), on_protected="deny")
+        v = g.check_action(repo, "commit", branch="main", policy=pol)
+        self.assertIn("ask the owner; any plain go-ahead reply counts", v["reason"])
 
 
 if __name__ == "__main__":

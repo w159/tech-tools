@@ -226,6 +226,11 @@ tools/atlas-lab/**/.env.*
 !plugins/
 !plugins/**
 
+# ---- Pi package: root manifest and adapter (see pi/README.md) ----
+!/package.json
+!/pi/
+!/pi/**
+
 # ---- .claude-plugin - root Claude Code marketplace manifest ----
 # Note: /.* and /.*/ in SECTION 2 block root-level dotdirs; we must re-allow this one.
 !.claude-plugin/

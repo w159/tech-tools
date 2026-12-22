@@ -166,6 +166,9 @@ failing one blocks the Stop: (o), (p) and (s) once per session, every other one,
       block blocks both kinds, shadow only records, off disables. Fresh
       Stops only (a stop_hook_active continuation passes), sidechains and
       short replies are skipped, and any error fails open.
+  (x) also covers the idle turn: a phase-ledger session ends with a header that is not `done`/`blocked`, no
+      `DECISION NEEDED:` line, and no team, dispatch or background job running. Blocks once
+      per turn; off with ATLAS_PHASE_GATE=off; workers and sidechains exempt.
   (w) Running team unwatched: a tmux team of this session still has a running
       member and no live `atlas_mux wait` process (`_unwatched_teams`). A
       member's exit wakes no one, so the Stop is blocked until a Monitor on
@@ -890,12 +893,12 @@ def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
         order = ["research", "theory", "test", "validate", "implement", "verify", "done"]
         if status == "lost":  # the ledger file is gone: the next hook call re-creates it at research
             if head not in order or head == "research":
-                return ""
+                return _idle_turn_reason(data, root, head)
             return (f"BLOCK (x) - the header says `{head}` but the phase ledger is at `research` "
                     "(the ledger file is missing and resets to research). Correct the header to `research`.")
         shown = atlas_phase.display_phase(doc)  # docs displays as verify
         if head not in order or shown not in order or order.index(head) <= order.index(shown):
-            return ""
+            return _idle_turn_reason(data, root, head)
         # miss can carry the ledger's free text (the named check command, edit seat names):
         # strip backticks and newlines and clip to 80 chars, the way rule (t) clips its command.
         miss = [re.sub(r"[`\r\n]+", " ", str(s))[:80] for s in atlas_phase._pending(str(root), doc)]
@@ -904,6 +907,24 @@ def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
     except Exception as exc:  # a broken ledger library must never block a Stop
         atlas_hook_guard.fault("completion_gate", exc)
         return ""
+
+
+def _idle_turn_reason(data: dict, root: Path, head: str) -> str:
+    """(x) The header names a live phase but nothing is running and no decision is asked: it looks busy
+    and is not. A stop_hook_active continuation passes, so it blocks once per turn."""
+    text = str(data.get("last_assistant_message") or "")
+    if (
+        head in ("done", "blocked")
+        or "DECISION NEEDED:" in text
+        or data.get("stop_hook_active")
+        or _payload_is_sidechain(data)
+        or _is_worker_session()
+        or _has_running_background_job(data)
+        or _has_in_flight_dispatch(data, root)
+    ):
+        return ""
+    return (f"BLOCK (x) - nothing is running and the header says {head}: continue the work now, "
+            "or end with `done`, `blocked`, or a `DECISION NEEDED:` question")
 
 
 def _done_claim_why(reason: str) -> list:
@@ -1374,7 +1395,7 @@ def _main() -> int:
                     rerun_note = (
                         "[atlas] Definition-of-done letters a, b, g, k, m and o are open.\n"
                         "-> Run the project's tests once with Bash as one plain command (e.g. `python3 -m pytest -q`, "
-                        "`npm test`, `go test ./...`, `bash scripts/gate.sh`; not chained or piped), then Stop again: "
+                        "`npm test`, `go test ./...`, `swift test`, `bash scripts/gate.sh`; not chained or piped), then Stop again: "
                         "the gate re-runs it and a green exit clears them.\n"
                     )
         if red_signal and blocked_reply:

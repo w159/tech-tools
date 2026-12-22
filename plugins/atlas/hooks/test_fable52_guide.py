@@ -213,7 +213,7 @@ def test_crew_mux() -> None:
     )
     _check(
         "plugins/atlas/scripts/atlas_mux.py",
-        has=("STATUS: DONE|FAILED|BLOCKED, then STEPS/FILES_CHANGED/EVIDENCE/DELIVERABLE/NEXT",),
+        has=("STATUS: DONE|PARTIAL|FAILED|BLOCKED, then STEPS/FILES_CHANGED/EVIDENCE/DELIVERABLE/NEXT",),
         lacks=("Do not retry sends", "Post no other notes to the board"),
     )
     _check(

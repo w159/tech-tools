@@ -4171,6 +4171,17 @@ class BriefOutputTests(unittest.TestCase):
         self.assertEqual(["a", "b"], [m["name"] for m in json.loads(full)["members"]])
         self.assertLess(len(out), len(full))
 
+    def test_partial_seat_is_reported_and_does_not_fail_the_team(self):
+        import atlas_mux
+
+        row = {"name": "a", "exit": 0, "duration_s": 5, "last_status": "STATUS: PARTIAL", "dead_without_report": False}
+        self.assertEqual("done", atlas_mux._wait_outcome([row], True, False))
+        text = atlas_mux._brief_wait({"team_id": "t1", "ok": True, "outcome": "done", "members": [row]})
+        lines = text.splitlines()
+        self.assertEqual("team t1: 1/1 finished, 1 partial", lines[0])
+        self.assertIn("a exit 0 5s partial", lines[1])
+        self.assertNotIn("FAILED", text)
+
     def test_wait_brief_ends_with_a_progress_line_for_the_lead(self):
         import atlas_mux
 
@@ -4264,7 +4275,22 @@ class BriefOutputTests(unittest.TestCase):
 
         rec = {"members": [{"name": "a", "role": "implementer"}], "task": "t", "file_scope": [], "worktrees": {}}
         text = atlas_mux.team_brief(rec, rec["members"][0], "/r", "c", "lead")
-        self.assertIn("at most 1200 chars", text)
+        import atlas_todo
+
+        self.assertNotIn("1200 chars", text)
+        self.assertNotIn("DELIVERABLE file", text)
+        self.assertIn(f"first {atlas_todo.note_max_bytes()} bytes", text)
+        self.assertIn("saved automatically under the board reports directory", text)
+        with mock.patch.dict(os.environ, {"ATLAS_NOTE_MAX_BYTES": "777"}):
+            self.assertIn("first 777 bytes", atlas_mux.team_brief(rec, rec["members"][0], "/r", "c", "lead"))
+        for tool in ("ctx_read", "ctx_search", "ctx_shell", "ctx_patch", "ctx_execute", "Read, Grep, Glob and Bash"):
+            self.assertIn(tool, text)
+        self.assertEqual(1, text.count("ctx_read"))
+        self.assertIn("Or STATUS: PARTIAL when you ran out of budget", text)
+        with mock.patch.object(atlas_mux, "_worker_budget_min", return_value=30):
+            budget = atlas_mux.team_brief(rec, rec["members"][0], "/r", "c", "lead").split("Budget:")[1]
+        self.assertIn("STATUS: PARTIAL", budget)
+        self.assertNotIn("BLOCKED", budget)
         for tool in ("lean-ctx", "context-mode", "claude-mem", "fallow"):
             self.assertIn(tool, text)
         for rule in ("mcp__plugin_claude-mem_mcp-search__search", "mcp__fallow__analyze"):

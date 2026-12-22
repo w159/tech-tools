@@ -11,6 +11,7 @@ at the cost tier its agent definition declares:
 
   claude: claude -p --agent atlas:<role> --model <m> --effort <e> --permission-mode <p> <prompt>
           (tier from plugins/atlas/agents/<role>.md `model:` / `effort:`)
+  pi:     pi -p --no-session --tools <profile> --model <tier> --thinking <t> -- <role brief + prompt>
   omp:    omp -p --model=<concrete> --thinking=<t> <role brief + prompt>
           (tier from plugins/atlas/omp/agents/<role>.md `model:` list / `thinkingLevel:`;
           omp has no --agent flag, so the role's body is prepended to the prompt.
@@ -107,6 +108,7 @@ FORWARDED_ENV = (
     "OMP_PROFILE",
     "ATLAS_LEAD_NAME",
     "ATLAS_CHANNEL",
+    "ATLAS_LEAD_SESSION",  # pi seats: the hooks tell a worker seat from the lead by it
     # the lead's agent/session name; claude-bg brief adds the SendMessage native-wake
     # paragraph only when it is set (see _bg_brief) and the worker env carries it for the wake
     "ATLAS_LEAD_AGENT",
@@ -324,6 +326,10 @@ def _progress_line(reported: int, total: int, running: list) -> str:
     return f"{tally}, running: {', '.join(running)}" if running else tally
 
 
+def _is_partial(member: dict) -> bool:
+    return str(member.get("last_status") or "").startswith("STATUS: PARTIAL")
+
+
 def _brief_wait(out: dict) -> str:
     rows = out["members"]
     done = sum(1 for m in rows if m["exit"] is not None)
@@ -332,6 +338,8 @@ def _brief_wait(out: dict) -> str:
         lines = [f"team {out['team_id']}: {done}/{len(rows)} finished, TIMED OUT after --timeout {out.get('timeout_s')}s; {running} still running (run wait again with a larger --timeout, or reap)"]
     else:
         lines = [f"team {out['team_id']}: {done}/{len(rows)} finished" + (f" after {out['elapsed_s']}s" if out.get("elapsed_s") is not None else "") + ("" if out["ok"] else (", FAILED" if out.get("outcome") == "failed" else ", NOT finished"))]
+    if partial := sum(map(_is_partial, rows)):
+        lines[0] += f", {partial} partial"
     for m in rows:
         if m.get("never_launched"):
             state = f"never launched: {m.get('launch_error')}"
@@ -339,6 +347,8 @@ def _brief_wait(out: dict) -> str:
             state = f"exit {m['exit']}" + (f" {m['duration_s']}s" if m.get("duration_s") is not None else "") + (f" ({m['failure']})" if m.get("failure") else "")
         else:
             state = "dead without report" if m["dead_without_report"] else "waiting" if m.get("waiting") else "running"
+        if _is_partial(m):
+            state += " partial"
         lines.append(f"  {m['name']} {state}" + (f" {m['last_status']}" if m.get("last_status") else ""))
         if m.get("report_file") and os.path.exists(m["report_file"]):
             lines.extend(f"    {d}" for d in _report_digest(m["report_file"]))
@@ -723,9 +733,9 @@ def _tier(
     or for omp no pattern that resolves), the caller must pass an explicit --model
     AND the harness tier flag; the explicit model always wins and, for omp, must
     itself resolve to a concrete selector."""
-    # codex has no agent files of its own: it reads the claude role (body is prepended to the brief)
+    # codex and pi have no agent files of their own: they read the claude role (body is prepended to the brief)
     def_path = (
-        _agents_dir("claude" if harness == "codex" else harness, agents_dir)
+        _agents_dir("claude" if harness in ("codex", "pi") else harness, agents_dir)
         / f"{role}.md"
     )
     fields, body = _frontmatter(def_path)
@@ -740,6 +750,12 @@ def _tier(
     if harness == "claude":
         def_model = fields.get("model") or None
         explicit = model
+    elif harness == "pi":
+        # Pi has no role table: the claude tier name is a valid `--model` pattern, ATLAS_PI_MODEL_<TIER> pins another.
+        tier = fields.get("model") or ""
+        def_model = os.environ.get(f"ATLAS_PI_MODEL_{tier.upper()}") or tier or None
+        explicit = model
+        fm_level = fields.get("effort") or None
     else:
         config = _omp_config_path()
         roles = _omp_roles(config)
@@ -788,6 +804,44 @@ def _codex_body(body: str) -> str:
         .replace("SendMessage", "collaboration.send_message")
         .replace("TodoWrite", "the available work-state/todo tool")
         .replace("mcp__plugin_", "mcp__")
+    )
+
+
+_PI_READ_TOOLS = ("read", "grep", "find", "ls", "bash")
+
+
+def _pi_tools(role: str, tools_profile: str | None) -> str:
+    """`--tools` of a pi seat. Plain names replace pi's whole default selection, and MCP tools are kept
+    (pi 1.11.0 docs/cli.md, "Tools"). A spawn without a profile follows the role's own `disallowedTools`."""
+    if tools_profile is None:
+        blocked = _frontmatter(_agents_dir("claude", None) / f"{role}.md")[0].get("disallowedTools", "")
+        tools_profile = "read" if re.search(r"\bWrite\b", blocked) else "edit"
+    return ",".join(_PI_READ_TOOLS + (("edit", "write") if tools_profile in ("edit", "exec") else ()))
+
+
+def _pi_body(body: str) -> str:
+    """Claude-only vocabulary to pi's: MCP tools are `mcp__<server>__<tool>` and there is no ToolSearch."""
+    out = _CODEX_TOOL_SEARCH.sub(lambda m: "Tools to use when present: " + m.group(1), body)
+    out = re.sub(r"mcp__plugin_[A-Za-z0-9-]+_", "mcp__", out)
+    return out.replace("ToolSearch", "tool discovery").replace("TodoWrite", "a todo list")
+
+
+def pi_seat_env(team_id: str) -> dict:
+    """Env of a pi seat beyond the common pins. ATLAS_PI_WORKER stops the atlas pi extension from registering
+    its dispatch tool in the seat (pi/agents.ts)."""
+    return {
+        "ATLAS_HARNESS": "pi",
+        "ATLAS_TEAM_ID": team_id,
+        "ATLAS_PI_WORKER": "1",
+        "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT),
+    }
+
+
+def _lead_session(args) -> str:
+    """Session id of the lead a seat reports to: the team record's (a held member is launched by `wait`), else env."""
+    team = getattr(args, "team", None) or {}
+    return (team.get("source") or {}).get("session") or next(
+        (os.environ[k] for k in SESSION_ENV if os.environ.get(k)), ""
     )
 
 
@@ -901,6 +955,16 @@ def harness_argv(
             permission_mode,
             prompt,
         ]
+    if harness == "pi":
+        # pi 1.11.0 docs/cli.md: -p prints the final text and exits (the report hand-back), --thinking takes the
+        # claude effort names, `--` ends option parsing. The fixed first line also keeps a task that starts with
+        # `@` from being read as a file argument.
+        argv = ["pi", "-p", "--no-session", "--tools", _pi_tools(role, tools_profile)]
+        if model:
+            argv += ["--model", model]
+        if level:
+            argv += ["--thinking", level]
+        return argv + ["--", f"You are the atlas:{role} worker.\n\n{_pi_body(body).strip()}\n\n# Task\n{prompt}"]
     # --mode json: one JSON event per line, so atlas_panefeed renders tool rows like the claude feed
     argv = ["omp", "-p", "--mode", "json"]
     if model:
@@ -929,10 +993,10 @@ def _validate(args) -> str | None:
     for label, value in (("run", args.run), ("name", args.name), ("agent", args.agent)):
         if not NAME_RE.match(value or ""):
             return f"invalid {label} {value!r}: use [A-Za-z0-9_-]"
-    if args.harness in ("omp", "codex") and args.effort:
+    if args.harness in ("omp", "codex", "pi") and args.effort:
         return f"--effort is a claude flag; {args.harness} workers take --thinking"
     if args.harness == "claude" and args.thinking:
-        return "--thinking is an omp flag; claude workers take --effort"
+        return "--thinking is an omp/pi flag; claude workers take --effort"
     if not os.path.isfile(args.prompt_file):
         return f"prompt file not found: {args.prompt_file}"
     return None
@@ -1523,7 +1587,7 @@ def _spawn_registered(args, root: str, chan) -> int:
                 },
                 1,
             )
-        use = "tmux"  # omp workers keep panes
+        use = "tmux"  # omp and pi workers keep panes
     # Session creation, the name check and new-window run under one lock (_open_window):
     # parallel spawns of one run raced check-then-create and 7 of 8 failed.
     worker = [
@@ -1569,6 +1633,8 @@ def _spawn_registered(args, root: str, chan) -> int:
     # ATLAS_GATE (a gate the lead switched off would come back on). An allowlist, never a copy of the lead's environment.
     forwarded = [f"{k}={os.environ[k]}" for k in FORWARDED_ENV if os.environ.get(k)]
     unset = []
+    if args.harness == "pi" and (lead_session := _lead_session(args)):
+        forwarded.append(f"ATLAS_LEAD_SESSION={lead_session}")
     if ollama:
         # a tmux pane inherits the tmux server's env, not this client's: the provider env travels in the pane
         # command, and the account token is removed so the CLI cannot silently fall back to it
@@ -1668,6 +1734,8 @@ def cmd_run_worker(args) -> int:
             _claude_plugin_dir(args.harness, root),
         )
     env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name)
+    if args.harness == "pi":
+        env.update(pi_seat_env(args.run))
     channel = (os.environ.get("ATLAS_CHANNEL") or "").strip()
     lead = (os.environ.get("ATLAS_LEAD_NAME") or "").strip()
     if not channel:
@@ -2401,15 +2469,18 @@ def team_brief(rec: dict, member: dict, root: str, chan: str, lead: str) -> str:
         f"Read {cmd} notes --to {me} {flags}\n"
         # the final message IS the report (run-worker posts it and saves it whole); a heredoc `report` call is
         # denied by the approval prefix rule and the Bash parser, so workers are not told to run it
-        "Final message = your report, nothing before it: STATUS: DONE|FAILED|BLOCKED, then STEPS/FILES_CHANGED/EVIDENCE/DELIVERABLE/NEXT. Do not post it with atlas_todo.py.\n"
+        "Final message = your report, nothing before it: STATUS: DONE|PARTIAL|FAILED|BLOCKED, then STEPS/FILES_CHANGED/EVIDENCE/DELIVERABLE/NEXT. Do not post it with atlas_todo.py.\n"
+        "Or STATUS: PARTIAL when you ran out of budget: findings so far are valid; list what is not done.\n"
         f"Note {lead} 1st, peers last (short progress notes only).\n"
-        # no tool name: the callable name differs per harness, and a wrong one is worse than none
-        "Read big files in ranges; use lean-ctx, not shell, to read.\n"
+        # bare tool names: the callable prefix differs per harness
+        "When they load, use lean-ctx (ctx_read, ctx_search, ctx_shell, ctx_patch) and context-mode (ctx_execute) "
+        "in place of native Read, Grep, Glob and Bash; native only as fallback. Read big files in ranges.\n"
         "Noisy output (tests, builds, logs): context-mode, print only the answer. Prior work: claude-mem search. "
         "JS/TS: fallow.\n"
-        "Report at most 1200 chars; more detail goes in a DELIVERABLE file."
+        f"The board row keeps the first {atlas_todo.note_max_bytes()} bytes of your report; "
+        "the full report is saved automatically under the board reports directory."
         + (
-            f"\nBudget: {budget} min for this one slice. Past it, stop and report STATUS: BLOCKED + what remains."
+            f"\nBudget: {budget} min for this one slice. Past it, stop and report STATUS: PARTIAL + what is not done."
             if (budget := _worker_budget_min())
             else ""
         )
@@ -2587,7 +2658,13 @@ def add_worktree(root: str, wt: dict) -> str | None:
     except Exception:  # noqa: BLE001 -- fail-open: hygiene modules never block a spawn by crashing
         pass
     res = _git(["worktree", "add", "-b", wt["branch"], wt["path"], wt.get("start") or "HEAD"], root, timeout=120)
-    return None if res.returncode == 0 else (res.stderr or res.stdout).strip()[-300:]
+    if res.returncode != 0:
+        return (res.stderr or res.stdout).strip()[-300:]
+    with contextlib.suppress(Exception):  # fail-open like the hygiene check above
+        import atlas_git
+
+        atlas_git.note_created(root, wt["branch"])  # finish only closes branches in this ledger
+    return None
 
 
 def _ahead_of_others(root: str, branch: str) -> int | None:
@@ -2863,7 +2940,7 @@ def supervise(rec: dict, spawn, is_done, sleep=time.sleep, poll_s: float = 1.0) 
     return results
 
 
-SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "ATLAS_SESSION_ID")
+SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "ATLAS_SESSION_ID", "PI_SESSION_ID")
 
 
 def _lead_run(root: str, session: str | None) -> tuple:
@@ -2918,13 +2995,17 @@ COLONY_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
 
 def _lead_harness(env=None) -> str:
-    """The harness the lead runs under, from its env: ATLAS_HARNESS, else OMP_*/PI_*/OMPCODE -> omp (checked first:
-    omp also exports Claude-compat vars), CODEX_* -> codex, CLAUDECODE/CLAUDE_CODE_* -> claude. '' when unknown."""
+    """The harness the lead runs under, from its env: ATLAS_HARNESS, else OMPCODE/OMP_* -> omp (checked first:
+    omp also exports Claude-compat vars), PI_SESSION_ID -> pi (pi 1.11.0 sets it for child processes), other PI_* -> omp, CODEX_* -> codex, CLAUDECODE/CLAUDE_CODE_* -> claude. '' when unknown."""
     env = os.environ if env is None else env
-    if env.get("ATLAS_HARNESS") in ("omp", "claude", "codex"):
+    if env.get("ATLAS_HARNESS") in ("omp", "claude", "codex", "pi"):
         return env["ATLAS_HARNESS"]
     keys = list(env)
-    if "OMPCODE" in keys or any(k.startswith(("OMP_", "PI_")) for k in keys):
+    if "OMPCODE" in keys or any(k.startswith("OMP_") for k in keys):
+        return "omp"
+    if "PI_SESSION_ID" in keys:
+        return "pi"
+    if any(k.startswith("PI_") for k in keys):
         return "omp"
     if any(k.startswith("CODEX_") for k in keys):
         return "codex"
@@ -3058,7 +3139,7 @@ def _wait_outcome(members: list, finished: bool, timed_out: bool) -> str:
         m.get("exit") not in (0, None)
         or m.get("never_launched")
         or m.get("dead_without_report")
-        # exit 0 with STATUS: BLOCKED/FAILED is not success (audit A-031)
+        # exit 0 with STATUS: BLOCKED/FAILED is not success (audit A-031); PARTIAL (budget spent) is not a failure
         or re.match(r"STATUS:\s*(BLOCKED|FAILED)\b", str(m.get("last_status") or ""))
         for m in members
     )
@@ -3885,7 +3966,7 @@ def _parser() -> argparse.ArgumentParser:
     def worker_opts(sp, internal=False, permission_default: str | None = "acceptEdits"):
         sp.add_argument("--run", required=True)
         sp.add_argument("--name", required=True)
-        sp.add_argument("--harness", choices=("claude", "omp", "codex"), required=True)
+        sp.add_argument("--harness", choices=("claude", "omp", "codex", "pi"), required=True)
         sp.add_argument("--agent", required=True, help="atlas role, e.g. implementer")
         sp.add_argument("--prompt-file", required=True)
         sp.add_argument(
@@ -3901,7 +3982,7 @@ def _parser() -> argparse.ArgumentParser:
             "--effort", help="claude only: override the definition's effort"
         )
         sp.add_argument(
-            "--thinking", help="omp only: override the definition's thinkingLevel"
+            "--thinking", help="omp and pi only: override the definition's thinking level"
         )
         sp.add_argument(
             "--agents-dir",
@@ -3915,7 +3996,7 @@ def _parser() -> argparse.ArgumentParser:
         sp.add_argument(
             "--tools-profile",
             choices=("read", "edit", "exec"),
-            help="claude only: scope-matrix tools_profile; widens the worker's scoped --allowedTools rules",
+            help="claude and pi: scope-matrix tools_profile; widens the worker's scoped --allowedTools rules (pi: --tools)",
         )
         sp.add_argument(
             "--command-override", help="test-only: shell command replacing the harness"
@@ -3961,7 +4042,9 @@ def _parser() -> argparse.ArgumentParser:
     st.add_argument(
         "--session", help="lead session id for wave attribution and the team channel"
     )
-    st.add_argument("--harness", choices=("claude", "omp", "codex"), default="claude")
+    # a pi lead gets pi seats; every other lead keeps the claude default
+    st.add_argument("--harness", choices=("claude", "omp", "codex", "pi"),
+                    default="pi" if _lead_harness() == "pi" else "claude")
     st.add_argument("--dry-run", action="store_true")
     st.add_argument("--attempts", type=int, default=1, help="best-of-N: N isolated worktree attempts of the one edit member")
     st.add_argument("--sequential", action="store_true", help="step loop: one member at a time, the next starts when the last exits")

@@ -226,7 +226,7 @@ _MUX_TEAM_VERBS = ("spawn-team", "wait", "reap")
 _SHELL_OPS = {"&&", "||", ";", "|", "&", ";;", "|&"}
 
 
-_BOOKKEEPING_SCRIPTS = ("atlas_todo.py", "atlas_finding.py", "atlas_irc.py")
+_BOOKKEEPING_SCRIPTS = ("atlas_todo.py", "atlas_finding.py", "atlas_irc.py", "atlas_phase.py")
 
 
 def _inline_route(kind):
@@ -254,10 +254,41 @@ def _is_bookkeeping_call(tool, tinput):
 # `T=$(... spawn-team ...)`, `pytest > /tmp/out; tail /tmp/out`, `atlas_mux.py kill`): 50 of 53 inline-op
 # denials on 2026-11-21..25 were of that shape, so the gate denied the very commands it demands.
 _ATLAS_OR_TEST_RE = lre(
-    r"\batlas_(?:mux|crew|todo|finding|resolve|irc|git|wt)\.py\b"
+    r"\batlas_(?:mux|crew|todo|finding|resolve|irc|git|wt|phase)\.py\b"
     r"|\b(?:pytest|vitest|jest|mypy|pyright|ruff|eslint|tsc)\b"
     r"|\b(?:bun|npm|pnpm|yarn|go|cargo|swift|deno)\s+(?:run\s+)?test\b"
 )
+
+
+# The test-runner words may sit anywhere; an atlas script counts only as the command being run (or as a
+# `M=.../atlas_mux.py` assignment that `python3 $M` runs), never as an argument or a quoted word.
+_ATLAS_SCRIPT = r"atlas_(?:mux|crew|todo|finding|resolve|irc|git|wt|phase)\.py"
+_ATLAS_RUN_RE = lre(
+    r"(?:^|[;&|\n({]|\$\(|`|\b(?:then|do|else)\s)\s*(?:\w+=(?:\$\(|\S*)\s*)*"
+    r"(?:(?:timeout\s+\S+|env|nohup|time|exec|uv\s+run)\s+(?:\w+=\S*\s+)*)*"
+    r"(?:\S*python[\d.]*[\"']?\s+(?:-\S+\s+)*)?[\"']?(?:[^\s\"';&|]*/)?" + _ATLAS_SCRIPT + r"\b"
+)
+_ATLAS_ASSIGN_RE = lre(r"\b(\w+)=[\"']?[^\s\"';&|]*" + _ATLAS_SCRIPT + r"\b")
+# The runner must be the command itself (after wrappers), not a word in an argument or a comment.
+_TEST_RUNNER_RE = lre(
+    r"(?:^|[;&|\n({]|\$\(|`|\b(?:then|do|else)\s)\s*(?:\w+=(?:\$\(|\S*)\s*)*"
+    r"(?:(?:timeout\s+\S+|env|nohup|time|exec|xargs|npx|bunx|(?:uv|poetry)\s+run|pnpm\s+exec)\s+(?:(?:-\S+|\w+=\S*)\s+)*)*"
+    r"(?:(?:\S*python[\d.]*|\$\{?\w+\}?|\"\")\s+(?:-(?!m\b)\S+\s+)*-m\s+)?(?:[^\s\"';&|]*/)?"
+    r"(?:(?:pytest|vitest|jest|mypy|pyright|ruff|eslint|tsc)(?![\w.-])"
+    r"|(?:bun|npm|pnpm|yarn|go|cargo|swift|deno)\s+(?:run\s+)?test\b)"
+)
+_COMMENT_RE = lre(r"(?<![^\s;&|(])#[^\n]*")
+
+
+def _runs_atlas_script(command):
+    # a quoted string is data unless it is a lone script path
+    bare = _QUOTED_RE.sub(lambda m: m[0] if re.fullmatch(r"[\"'][^\s;&|]*\.py[\"']", m[0]) else '""', command)
+    if _ATLAS_RUN_RE.search(bare):
+        return True
+    return any(
+        re.search(r"python[\d.]*\s+(?:-\S+\s+)*[\"']?\$\{?" + m[1] + r"\b", command)
+        for m in _ATLAS_ASSIGN_RE.finditer(command)
+    )
 
 
 # In-place edits and writes outside scratch space keep the command counted.
@@ -278,7 +309,8 @@ def _runs_atlas_or_tests(tool, tinput):
     if not isinstance(command, str):
         return False
     command = _unwrap_lean_ctx(command)
-    if "<<" in command or not _ATLAS_OR_TEST_RE.search(command):
+    bare = _COMMENT_RE.sub("", _QUOTED_RE.sub('""', command))
+    if "<<" in command or not (_TEST_RUNNER_RE.search(bare) or _runs_atlas_script(command)):
         return False
     # Quoted text (finding titles, evidence strings) is data, not a write; a quoted redirect target
     # collapses to `> ""` and still counts.

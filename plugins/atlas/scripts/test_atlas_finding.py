@@ -37,6 +37,31 @@ def _findings(root: Path):
     return json.loads((root / ".atlas" / ".run" / "findings.json").read_text())
 
 
+class AtlasFindingTmpEvidence(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / "docs").mkdir()
+        self.addCleanup(self._tmp.cleanup)
+
+    def _stamp(self, status, *evidence):
+        args = ["--id", "S1", "--status", status, "--title", "t"]
+        for e in evidence:
+            args += ["--evidence", e]
+        return _run(args, self.root)
+
+    def test_verified_on_tmp_only_evidence_is_refused(self):
+        r = self._stamp("verified", "/tmp/check.py:3", "python3 /private/tmp/v.py", "/var/folders/ab/x.sh")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(".atlas/evidence/", r.stderr)
+        self.assertFalse((self.root / ".atlas" / ".run" / "findings.json").exists())
+
+    def test_durable_evidence_or_other_status_is_accepted(self):
+        for args in (("verified", "/tmp/a.py", "tests/test_a.py::T::t"), ("verified", "/tmp/a.py", "a.py:1"),
+                     ("needs-evidence", "/tmp/a.py")):
+            self.assertEqual(self._stamp(*args).returncode, 0, args)
+
+
 class AtlasFindingCli(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

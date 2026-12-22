@@ -71,6 +71,9 @@ class HeldVerifierHandBackTests(unittest.TestCase):
         self.assertTrue(self.rec.get("base"), "fixture: dirty lead must give a snapshot base")
         self.wt = self.rec["worktrees"]["implementer-1"]
         self.assertIsNone(self.mux.add_worktree(self.repo, self.wt))
+        import atlas_git
+
+        self.assertTrue(atlas_git.closeout_made(self.repo, self.wt["branch"]))
         pathlib.Path(self.rec["worktrees"]["implementer-1"]["path"], "f.txt").write_text(BASE.replace("line 2\n", "line 2 worker\n"))
         pathlib.Path(self.wt["path"], "new_by_worker.txt").write_text("fresh\n")
         (pathlib.Path(self.repo, ".atlas/.run/teams") / "thb1.json").write_text(json.dumps(self.rec))
