@@ -49,11 +49,11 @@ export const head = (m: Pick<PanelModel, 'cols' | 'ui'>, title: string, right: r
 /** A key/value row: the key in a muted label column. */
 export const kv = (m: Pick<PanelModel, 'cols' | 'ui'>, key: string, rest: readonly Run[], keyW = 10): PanelLine => row(m, [r(padR(key, keyW), 'muted'), ...rest]);
 const rule = (ui: Pick<Ui, 'ascii'>, n: number, tone: Tone = 'dim'): Run => r(g(ui, '─', '-').repeat(Math.max(0, n)), tone);
-
 /** A thin bar: `pct` of `width` cells filled in `tone`, the rest the dim track. */
+/** F6 (round 7): the one meter of every surface (the band's ctx too): `━` filled in its tone over a dim `─` track, so 0 % reads empty, never a full line. */
 export function bar(ui: Pick<Ui, 'ascii'>, pct: number, width: number, tone: Tone): Run[] {
   const k = Math.max(0, Math.min(width, Math.round((width * pct) / 100)));
-  return [r(g(ui, '━', '=').repeat(k), tone), r(g(ui, '━', '-').repeat(width - k), 'dim')];
+  return [r(g(ui, '━', '=').repeat(k), tone), r(g(ui, '─', '-').repeat(width - k), 'dim')];
 }
 /** The segmented plan bar: `▰` done (ok), running (accent), then `▱` for the rest; every segment is one item up to `max` cells, scaled above that. */
 export function segBar(ui: Pick<Ui, 'ascii'>, done: number, running: number, total: number, max = 14): Run[] {
