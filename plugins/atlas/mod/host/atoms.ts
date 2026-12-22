@@ -60,6 +60,7 @@ export const BAND_SHOWN_MS = 2000; // a band drawn within this long is on screen
 /** Every module-level variable more than one host module reads or writes. A module `let` cannot be assigned from an importing module, so they live on one object (never `$`). */
 export const S: {
 	beatFrame: number;
+	beatClockMs: number | null;
 	sessionStartMs: number | null;
 	pluginVersion: string | undefined;
 	branchName: string | undefined;
@@ -118,6 +119,7 @@ export const S: {
 } = {
 	/** The frame the last beat published: the band and the pane renders both read THIS value, so they never turn adjacent frames (critique 26: `⠸`/`⠼`, `◑`/`◓`). */
 	beatFrame: 0,
+	beatClockMs: null, // H6 (round 9): the clock reading of the last beat: the band and the pane read their uptime, ages and event series at it, so they never draw two seconds apart
 	sessionStartMs: null, // wave 42: the idle health's `up 12:04`: the clock reading at this session's start
 	pluginVersion: undefined, // read from plugin.json at boot
 	branchName: undefined, // the git branch at boot; absent when git said nothing

@@ -183,27 +183,32 @@ export const VERDICT_WAIT_MS = 20_000;
 /** G1 (round 8): the turn ended and no gate run started after it has finished: every surface reads `checking`, never the previous verdict. */
 export const verdictPending = (clockNow: number): boolean => S.verdictWaitAt !== null && clockNow - S.verdictWaitAt < VERDICT_WAIT_MS;
 
-export async function healthInOf($: EngineInterface, clockNow: number): Promise<HealthIn> {
+/** H6 (round 9): the clock every health figure of a render reads: the last beat's reading while fresh (band and pane redraw on one beat: one second, one set of event buckets), else the render's. */
+export const BEAT_FRESH_MS = 1500;
+export const shownClock = (clockNow: number): number => (S.beatClockMs !== null && clockNow >= S.beatClockMs && clockNow - S.beatClockMs < BEAT_FRESH_MS ? S.beatClockMs : clockNow);
+
+export async function healthInOf($: EngineInterface, renderNow: number): Promise<HealthIn> {
+	const shownNow = shownClock(renderNow);
 	const usage = await read($, usageState);
 	// Y1d: the pane counts as up only while the engine has it placed: below 144 columns an unasked pane is open but waits undrawn, and the band and its health columns then stand in for it
 	const listed = await (async () => $.ui.panes())().catch(() => undefined);
 	const panelUp = (await read($, paneOpenedState)) && (listed === undefined || listed.some((p) => p.id === PANE_ID && p.isPlaced));
-	noteDenied(deniedCalls(await gateGroups($)), clockNow); // N3: the gates chip reads red until DENY_RED_SECS after the denied count last rose
-	const denyAge = denyAgeSecs(clockNow);
-	const hist = historyView(clockNow); // Y1a: what earlier sessions recorded, drawn as `prev`
+	noteDenied(deniedCalls(await gateGroups($)), shownNow); // N3: the gates chip reads red until DENY_RED_SECS after the denied count last rose
+	const denyAge = denyAgeSecs(shownNow);
+	const hist = historyView(shownNow); // Y1a: what earlier sessions recorded, drawn as `prev`
 	return {
 		...(denyAge !== undefined ? { denyAgeSecs: denyAge } : {}),
-		...(S.sessionStartMs !== null ? { upSecs: Math.max(0, Math.floor((clockNow - S.sessionStartMs) / 1000)) } : {}),
+		...(S.sessionStartMs !== null ? { upSecs: Math.max(0, Math.floor((shownNow - S.sessionStartMs) / 1000)) } : {}),
 		...(S.pluginVersion ? { version: S.pluginVersion } : {}),
 		...(S.branchName ? { branch: S.branchName } : {}),
 		...(S.tmuxHere !== undefined ? { tmux: S.tmuxHere } : {}),
 		...(typeof usage.tokens === 'number' ? { tokens: usage.tokens } : {}),
 		...(typeof S.usageWindow === 'number' ? { window: S.usageWindow } : {}),
-		hooks: hookStats(clockNow, 40, S.runClock.startMs ?? undefined), // the panel's RECENT grows into the free rows of a tall pane
-		pulse: pulseOf(clockNow),
+		hooks: hookStats(shownNow, 40, S.runClock.startMs ?? undefined), // the panel's RECENT grows into the free rows of a tall pane
+		pulse: pulseOf(shownNow),
 		...(hist ? { hist } : {}),
 		open: S.healthOpenNow,
-		...(verdictPending(clockNow) ? { checking: true as const } : {}),
+		...(verdictPending(shownNow) ? { checking: true as const } : {}),
 		...(panelUp ? { panel: true } : {}), // the side panel is up: it says the gates, the uptime, the context and the events; the band and the card say only what it does not
 	};
 }
