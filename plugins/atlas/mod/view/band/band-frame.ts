@@ -22,21 +22,26 @@ const NARROW_BELOW = 75;
 export const DETAIL_FROM = 129;
 /** The figure slots' widths: the tool rate (label, spark, figure), `hook p50 7ms`, `ctx ━━━━━━━ 27%`. */
 export const SPARK_W = RATE_CELLS;
-/** F2 (round 7): the events slot, `events ▁▂▁█▁▁▂▁  6/min`; its narrow form drops the label, never the figure. */
+/** F2 (round 7), G5/G6 (round 8): the events slot, `events  6/min ▁▂▁█▁▁▂▁`: the figure (RATE_W, right-aligned), then the spark, which takes every cell the row has left; its narrower forms
+ * drop the label, then the spark, never the figure. */
 const RATE_W = 7;
-const TOOLS_W = 7 + SPARK_W + 1 + RATE_W;
-/** F5 (round 7): a slot is one width whether it has data or not; before its first datum it says so in words (`hook  none yet`, `ctx  none yet`), never a bare `—`. */
+const LABEL_W = 'events '.length;
+const SPARK_MIN = 2;
+/** F5 (round 7): a slot is one width whether it has data or not; before its first datum it says so in words (`hook  none yet`), never a bare `—`. */
 const NONE_YET = 'none yet';
 export const HOOK_W = 'hook p50 '.length + '999 ms'.length;
 const CTX_BAR_W = 7;
 export const CTX_W = 4 + CTX_BAR_W + 1 + 4;
-/** The context's narrow form: `ctx  27%`, `ctx  none yet`. */
-const CTX_NARROW_W = 'ctx  '.length + NONE_YET.length;
+/** The context's narrow form: `ctx  27%`. G4 (round 8): no ctx slot before the context has a reading. */
+const CTX_NARROW_W = 'ctx '.length + 5;
 /** Kept for the panel's own layout (peak text); the ribbon no longer draws a peak slot. */
 export const PEAK_W = 12;
 /** The gates pill and the health chip, in cells, padding included. */
 export const GATES_CHIP_W = 17;
-export const HEALTH_CHIP_W = 10;
+/** G3 (round 8): the expand chip names one thing: `▾ vitals` opens the columns under the band (the side panel's `health` tab is another view, so the two never share a name). */
+export const VITALS = 'vitals';
+export const VITALS_CHIP_W = 4 + VITALS.length;
+export const HEALTH_CHIP_W = VITALS_CHIP_W;
 /** Press keys: the gates pill opens the pane on its gates tab, the health chip toggles the card. A `#n` suffix keeps the pieces of one chip apart; hover scopes read what is before it. */
 export const BAND_GATES_KEY = 'band:gates';
 export const BAND_HEALTH_KEY = 'band:health';
@@ -45,9 +50,6 @@ export const BAND_VIEW_KEY = 'band:view:';
 export const BAND_CLOSE_KEY = 'band:close';
 /** A denial reads red for this long after it was raised (and for as long as the run works). */
 export const DENY_RED_SECS = 300;
-/** The braille phase spinner of the ribbon, ten frames of SPIN_MS. */
-const BRAILLE = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
-const SPIN_MS = 100;
 /** A new denial pulses its pill this long. */
 export const PULSE_MS = 400;
 
@@ -59,7 +61,7 @@ export type BandFrameIn = {
   kind: 'idle' | 'working' | 'done';
   /** The shared spinner clock in ms: the spinner frame and the rate window read it. */
   clockMs: number;
-  /** The working spinner glyph for the ASCII form (`|/-\`). */
+  /** G7 (round 8): the working spinner glyph of this frame (the shared circle quarters, `|/-\` in ASCII): the band turns the glyph every surface turns. */
   spin: string;
   /** Reduced motion: the spinner holds one glyph and one colour. */
   still: boolean;
@@ -74,15 +76,31 @@ export type BandFrameIn = {
 
 /** F4 (round 7): the one fail glyph of the gates on every surface (the band chip said `■` beside the columns' and the pane's `✗`). */
 const FAIL = STATE_GLYPHS.failed;
-/** F4 (round 7): THE verdict of a finished run, one glyph and one tone on the band head, the columns, the side panel's PHASE head and the desktop: the done mark green when no gate
- * failed and no call was denied, else the gate warning `△` amber (round 6 left it amber in the band and the card, green in the pane). */
-export function runVerdict(h: Health, ui: Pick<Ui, 'ascii'>): { glyph: string; tone: 'ok' | 'warn' } {
+/** The mark of a verdict that is not known yet (G1, round 8): the turn ended and the gates have not been read since. */
+export const CHECKING_GLYPH = '◌';
+/** F4 (round 7), G1 (round 8): THE verdict of a finished run, one glyph and one tone on the band head, the columns, the side panel's PHASE head and the desktop: the done mark green when no gate
+ * failed and no call was denied, the gate warning `△` amber when one did, and while the turn's gates are not read yet (`h.checking`) a neutral `◌`, never a ✓ that flips a frame later. */
+export function runVerdict(h: Health, ui: Pick<Ui, 'ascii'>): { glyph: string; tone: 'ok' | 'warn' | 'text' } {
+  if (h.checking) return { glyph: ui.ascii ? '.' : CHECKING_GLYPH, tone: 'text' };
   return gatesClean(h) ? { glyph: ui.ascii ? STATE_ASCII.done : STATE_GLYPHS.done, tone: 'ok' } : { glyph: ui.ascii ? WARN_ASCII : WARN_HOLLOW, tone: 'warn' };
+}
+
+/** G1 (round 8): a finished run's outcome and its coverage as two facts, the one wording every surface prints: `checking` (verdict not read yet), `done · 6/6` (every step ran),
+ * `done · research only` / `done · 3 of 6 steps` (a clean run that needed fewer), `stopped at research` (a gate denied before the plan's end). `denied`: the denied calls, said beside it where there is room. */
+export function runOutcome(h: Health, run: { entered?: number; of?: number; ended?: string }, ui: Pick<Ui, 'ascii'>): { glyph: string; tone: 'ok' | 'warn' | 'text'; word: string; coverage: string; text: string; denied: number } {
+  const v = runVerdict(h, ui);
+  const all = run.entered !== undefined && !!run.of && run.entered >= run.of;
+  const denied = h.checking ? 0 : deniedOf(h);
+  if (h.checking) return { ...v, word: 'checking', coverage: '', text: 'checking', denied };
+  const clean = v.tone === 'ok';
+  const word = clean || all ? 'done' : 'stopped';
+  const coverage = all ? `${run.of}/${run.of}` : !clean ? (run.ended ? `at ${run.ended}` : '') : run.entered === 1 && run.ended ? `${run.ended} only` : run.entered !== undefined && run.of ? `${run.entered} of ${run.of} steps` : '';
+  return { ...v, word, coverage, text: coverage ? `${word}${word === 'stopped' ? ' ' : ' · '}${coverage}` : word, denied };
 }
 
 /** F4 (round 7): the mark of one run on a list (RUNS, the columns' `last run`): a failed run `✗`; this session's newest run, while the gates say it ended with a denial,
  * the verdict's `△` amber (it read a green tick in RUNS beside `1 denied`); any other run the done mark. */
-export function runMark(h: Health, x: { ok: boolean; prev: boolean }, newest: boolean, ui: Pick<Ui, 'ascii'>): { glyph: string; tone: 'ok' | 'warn' | 'bad' } {
+export function runMark(h: Health, x: { ok: boolean; prev: boolean }, newest: boolean, ui: Pick<Ui, 'ascii'>): { glyph: string; tone: 'ok' | 'warn' | 'bad' | 'text' } {
   if (!x.ok) return { glyph: ui.ascii ? STATE_ASCII.failed : FAIL, tone: 'bad' };
   return newest && !x.prev ? runVerdict(h, ui) : { glyph: ui.ascii ? STATE_ASCII.done : STATE_GLYPHS.done, tone: 'ok' };
 }
@@ -104,8 +122,8 @@ export function deniedOf(h: Health): number {
 }
 
 export const bandLook = (ui: Ui) => ui.theme === 'latte'
-  ? { fill: PALETTES.latte.base, text: PALETTES.latte.text, dim: xtermHex(241), rule: xtermHex(250), chipBg: xtermHex(253), chipFg: xtermHex(54), litBg: xtermHex(147), litFg: xtermHex(54), alertBg: xtermHex(224), alertFg: xtermHex(124), ok: PALETTES.latte.ok, warn: PALETTES.latte.warn, bad: PALETTES.latte.bad, work: xtermHex(54), ramp: [xtermHex(97), xtermHex(98), xtermHex(54)] as const }
-  : { fill: xtermHex(235), text: xtermHex(252), dim: xtermHex(244), rule: xtermHex(238), chipBg: xtermHex(239), chipFg: xtermHex(183), litBg: xtermHex(60), litFg: xtermHex(255), alertBg: xtermHex(52), alertFg: xtermHex(210), ok: ui.color === '256' ? PALETTES.mocha.ok : xtermHex(78), warn: xtermHex(214), bad: xtermHex(203), work: xtermHex(183), ramp: [xtermHex(97), xtermHex(141), xtermHex(183)] as const };
+  ? { fill: PALETTES.latte.base, text: PALETTES.latte.text, dim: xtermHex(241), rule: xtermHex(250), chipBg: xtermHex(253), chipFg: PALETTES.latte.accent, litBg: PALETTES.latte.accent, litFg: PALETTES.latte.ink, alertBg: xtermHex(224), alertFg: xtermHex(124), ok: PALETTES.latte.ok, warn: PALETTES.latte.warn, bad: PALETTES.latte.bad, work: xtermHex(54), ramp: [xtermHex(97), xtermHex(98), xtermHex(54)] as const }
+  : { fill: xtermHex(235), text: xtermHex(252), dim: xtermHex(244), rule: xtermHex(238), chipBg: xtermHex(239), chipFg: PALETTES.mocha.accent, litBg: PALETTES.mocha.accent, litFg: PALETTES.mocha.ink, alertBg: xtermHex(52), alertFg: xtermHex(210), ok: ui.color === '256' ? PALETTES.mocha.ok : xtermHex(78), warn: xtermHex(214), bad: xtermHex(203), work: xtermHex(183), ramp: [xtermHex(97), xtermHex(141), xtermHex(183)] as const };
 
 /** The frame's text pieces: `fg` the colour, `dim`/`text` shorthand; every piece sits on the panel unless it is a chip. */
 export function bandFrameRuns(a: BandFrameIn): Run[] {
@@ -129,7 +147,7 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   const glyph = (full: string, plain: string): string => (ascii ? plain : full);
 
   // Fixed geometry: every slot has one width per band width, whatever the state or the data, so a separator sits at the same column in idle, working and done; a slot is shed whole, from the end, when it does not fit:
-  // state slot (head, and the detail packed after it from DETAIL_FROM when the pane is closed), gates pill, tool rate, hook p50, ctx, then the health chip right-anchored.
+  // state slot (head, and the detail packed after it from DETAIL_FROM when the pane is closed), gates pill, events, hook p50, ctx (once it has data), then the vitals chip right-anchored.
   const detailOn = cols >= DETAIL_FROM && h.panel !== true;
   const stateW = detailOn ? HEAD_W + 1 + DETAIL_W : cols >= NARROW_BELOW ? HEAD_W : HEAD_NARROW;
   // ---- the gates pill ----
@@ -139,10 +157,11 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   const tail = glyph('›', '>');
   // R5 (round 5): below NARROW_BELOW (the pane open at 110) the pill is its own width, not the fixed 15 cells, so the tab chips keep room beside it
   const pillW = cols >= NARROW_BELOW ? GATES_CHIP_W : 0;
-  // D3 (round 6): the gates pill is a raised chip like every other control (one cell of padding each side, `›` navigates to the gates view)
-  const body = (text: string, fg: string, dot: { t: string; fg: string }, o: { bg?: string; tailFg?: string } = {}): Run[] => chip([{ t: ` ${dot.t} `, fg: dot.fg }, { t: text, fg }, { t: ` ${tail} `.padEnd(Math.max(0, pillW - 3 - cellsOf(text))), fg: o.tailFg ?? k.dim, bold: false }], BAND_GATES_KEY, o.bg ?? k.chipBg);
+  // D3 (round 6), G3 (round 8): the gates pill is THE chip recipe (one cell of padding each side, the raised tile, the accent label, `›` navigates to the gates view); only a state glyph, and a denial, carry their own colour
+  const body = (text: string, fg: string, dot: { t: string; fg: string }, o: { bg?: string; tailFg?: string } = {}): Run[] => chip([{ t: ` ${dot.t} `, fg: dot.fg }, { t: text, fg }, { t: ` ${tail} `.padEnd(Math.max(0, pillW - 3 - cellsOf(text))), fg: o.tailFg ?? k.chipFg, bold: false }], BAND_GATES_KEY, o.bg ?? k.chipBg);
   let gates: Run[];
-  if (denied > 0) {
+  if (a.kind === 'done' && h.checking) gates = body('checking', k.chipFg, { t: glyph(CHECKING_GLYPH, '.'), fg: k.chipFg }); // G1 (round 8): no `gates ok` before the turn's gates are read
+  else if (denied > 0) {
     const fresh = a.kind === 'working' || h.denyAgeSecs === undefined || h.denyAgeSecs < DENY_RED_SECS;
     const pulsing = a.denyPulseMs !== undefined && a.denyPulseMs >= 0 && a.denyPulseMs < PULSE_MS && ui.color !== 'none';
     gates = pulsing
@@ -153,11 +172,11 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   } else if (h.gates.checks.some((c) => c.unread)) {
     // F4 (round 7): a gate source that could not be read is said, amber, as the pane's GATES head says it; never `gates ok` above it
     gates = body(`${h.gates.checks.filter((c) => c.unread).length} not read`, k.warn, { t: glyph('○', 'o'), fg: k.warn });
-  } else if (g.fired === 0 || !promptedOf(a.kind, h)) gates = body('gates armed', k.dim, { t: glyph('○', 'o'), fg: k.dim });
-  else gates = body('gates ok', k.ok, { t: glyph('\u2713', '*'), fg: k.ok });
+  } else if (g.fired === 0 || !promptedOf(a.kind, h)) gates = body('gates armed', k.chipFg, { t: glyph('○', 'o'), fg: k.chipFg }); // G3 (round 8): an armed chip is the live accent chip, never grey on grey
+  else gates = body('gates ok', k.chipFg, { t: glyph('\u2713', '*'), fg: k.ok });
   const joinW = 3;
 
-  // ---- the state slot: head, then the detail closed up after it (`✓ done 6/6 · ended 18s`), padded to the slot's one width ----
+  // ---- the state slot: head, then the detail closed up after it (`✓ done · 6/6 · ended 18s`), padded to the slot's one width ----
   const head: Run[] = [];
   const bar = (n: number, of: number, fg: string): Run[] => {
     const cellsN = Math.min(8, Math.max(0, of));
@@ -168,13 +187,13 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   if (a.kind === 'idle') {
     head.push(on(ascii ? '.' : '◌', k.dim, { tone: 'sub' }), dim(' idle'), ...(h.upSecs !== undefined ? [dim(` up ${elapsedClock(h.upSecs)}`)] : []));
   } else if (a.kind === 'done') {
-    const n = a.phase.entered; // R2: the steps the run entered, never every step (`done 1/6` after research alone)
-    // D4 (round 6): green only when no gate failed and no call was denied, else the warning tone; the head names the step the run ended in (`✓ done 1/6 · research`), not a bar
-    const v = runVerdict(h, ui);
-    const mark = on(v.glyph, v.tone === 'ok' ? k.ok : k.warn, { tone: v.tone });
-    head.push(mark, txt(' done'), ...(n !== undefined ? [dim(` ${n}/${a.phase.of}`)] : []), ...(a.phase.ended ? [dim(' · '), txt(a.phase.ended)] : []));
+    // G1 (round 8): the outcome and the coverage as two facts (`✓ done · 6/6`, `△ stopped at research`, `◌ checking`), never `done 1/6`; the tail goes whole when the slot is short
+    const o = runOutcome(h, { ...(a.phase.entered !== undefined ? { entered: a.phase.entered } : {}), of: a.phase.of, ...(a.phase.ended ? { ended: a.phase.ended } : {}) }, ui);
+    const mark = on(o.glyph, o.tone === 'ok' ? k.ok : o.tone === 'warn' ? k.warn : k.text, { tone: o.tone });
+    head.push(mark, txt(` ${o.word}`), ...(o.coverage ? [dim(`${o.word === 'stopped' ? ' ' : ' · '}${o.coverage}`)] : []));
   } else {
-    const spin = ascii ? a.spin : BRAILLE[a.still ? 0 : Math.floor(a.clockMs / SPIN_MS) % BRAILLE.length]!;
+    // G7 (round 8): the one spinner (the circle quarters every surface turns, on the shared frame), never a second braille set
+    const spin = a.spin;
     head.push(on(spin, k.work, { tone: 'accent' }), txt(` ${a.phase.word || 'working'}`, { bold: true }), ...(a.phase.word ? [dim(` ${a.phase.n}/${a.phase.of}`), ...bar(a.phase.n, a.phase.of, k.work)] : []));
   }
   const widthOf = (runs: readonly Run[]): number => runs.reduce((n, x) => n + textWidth(x.t), 0);
@@ -192,9 +211,10 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
     }
     return [...out, ...pad(left)];
   };
-  const detailText = a.kind === 'working' ? (h.hooks?.runTool ?? '').replace(/^mcp__.*__/, '') : a.kind === 'done' && a.restSecs !== undefined ? `ended ${agoText(a.restSecs)}` : '';
+  const detailText = a.kind === 'working' ? (h.hooks?.runTool ?? '').replace(/^mcp__.*__/, '') : a.kind === 'done' && a.restSecs !== undefined && !h.checking ? `ended ${agoText(a.restSecs)}` : '';
   const detailRoom = stateW - widthOf(head);
-  const detailRun: Run[] = detailOn && detailText && detailRoom >= 5 ? [dim(fitText(` · ${detailText}`, detailRoom))] : [];
+  // a tool name may be cut (`· ctx_compos`); `ended 12s` is whole or not at all (G1, round 8: never `ended 1…`)
+  const detailRun: Run[] = !detailOn || !detailText ? [] : a.kind === 'working' ? (detailRoom >= 5 ? [dim(fitText(` · ${detailText}`, detailRoom))] : []) : textWidth(` · ${detailText}`) <= detailRoom ? [dim(` · ${detailText}`)] : [];
   const state: Run[] = fitHead([...head, ...detailRun], stateW);
   const lead: Run[] = [...cap, ...pad(1), ...state];
   const used0 = capW + 1 + stateW;
@@ -204,22 +224,58 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   const out: Run[] = [...lead];
   let w = used0;
   const gatesW = widthOf(gates);
-  // F7 (round 7): the row is the same open or closed: its cells and their order are fixed per width, only the toggle chip says `▴` (lit) while the columns are open.
+  // F7 (round 7): the row is the same open or closed: its cells and their order are fixed per width, only the toggle chip is lit while the columns are open.
   if (w + joinW + gatesW <= cols) { out.push(...join(), ...gates); w += joinW + gatesW; }
 
   // ---- the figures: events, hook p50, ctx (all from data/metrics) ----
   const m = metricsOf(h);
   const healthChip = h.button === true; // D1 (round 6): one expand chip at every width, pane on screen or not
-  const limit = cols - (healthChip ? HEALTH_CHIP_W : 0); // the pane-closed health chip keeps its own cells at the right edge
-  const slots: { w: number; runs: () => Run[]; alts?: { w: number; runs: () => Run[] }[] }[] = [];
-  // F2 (round 7): the one event series (data/metrics eventRate): 15 s buckets anchored to the clock, the per-minute figure always beside it.
-  const rate = eventRate(h, a.clockMs);
+  const limit = cols - (healthChip ? VITALS_CHIP_W : 0); // the vitals chip keeps its own cells at the right edge
+  // G5 (round 8): one field order (events, hook p50, ctx) and one drop order, right to left. Each cell has a narrowest form; the cells that fit in those forms (a prefix of the order) are kept,
+  // then grown in the same order (the events label, the ctx bar), and every cell left over goes to the events spark (G7: the series fills its slot), so no width leaves a hole between the cells.
+  const inkOf = (lv: 'ok' | 'warn' | 'bad'): Partial<Run> => (lv === 'bad' ? { fg: k.bad, tone: 'bad' } : lv === 'warn' ? { fg: k.warn, tone: 'warn' } : { fg: k.ok, tone: 'ok' });
+  const ctxOn = !!m.ctx && m.ctx.pct > 0; // G4 (round 8): a meter appears once it has data
+  const rate = eventRate(h, a.clockMs, 4);
+  const rateNat = textWidth(perMinText(rate.perMin));
+  /** The figure: right-aligned in RATE_W cells with the cell before the spark (`  6/min `, `99+/min`); `tight`: its own width only, the narrowest form. */
+  const rateText = (tight: boolean): string => (tight ? perMinText(rate.perMin) : fitText(perMinText(rate.perMin).padStart(RATE_W - 1).padEnd(RATE_W), RATE_W));
+  const hookRuns = (): Run[] => (m.hook ? [dim('hook p50 '), txt(fitText(msText(m.hook.p50).padStart(6), 6), inkOf(latencyLevel(m.hook.p50)))] : [dim('hook  '), dim(NONE_YET), ...pad(HOOK_W - 6 - NONE_YET.length)]);
+  const ctxRuns = (full: boolean): Run[] => {
+    const c = m.ctx!;
+    if (!full) return [dim('ctx '), c.prev ? dim(`${String(c.pct).padStart(4)}%`) : txt(`${String(c.pct).padStart(4)}%`, inkOf(ctxLevel(c.pct)))];
+    const lit = Math.min(CTX_BAR_W, Math.round((CTX_BAR_W * c.pct) / 100));
+    const ink = c.prev ? { fg: k.dim, tone: 'sub' as const } : inkOf(ctxLevel(c.pct));
+    return [dim('ctx '), on((ascii ? '=' : '━').repeat(lit), ink.fg!, { tone: ink.tone }), on((ascii ? '-' : '─').repeat(CTX_BAR_W - lit), k.rule, { tone: 'dim' }), c.prev ? dim(` ${String(c.pct).padStart(3)}%`) : txt(` ${String(c.pct).padStart(3)}%`, inkOf(ctxLevel(c.pct)))];
+  };
+  const order: ('events' | 'hook' | 'ctx')[] = ['events', 'hook', ...(ctxOn ? (['ctx'] as const) : [])];
+  const noRecordW = LABEL_W + 1 + NONE_YET.length;
+  // a cell is kept in its usual form (the events figure with an 8-cell spark, `hook p50  12 ms`, `ctx  27%`) while every cell before it keeps its own; only a lone events cell narrows further
+  const stdW = { events: h.pulse ? RATE_W + SPARK_W : noRecordW, hook: HOOK_W, ctx: CTX_NARROW_W } as const;
+  let room = limit - w;
+  const kept: ('events' | 'hook' | 'ctx')[] = [];
+  for (const id of order) { if (room < joinW + stdW[id]) break; kept.push(id); room -= joinW + stdW[id]; }
+  let sparkN = 0;
+  let label = false;
+  let ctxFull = false;
+  let tight = false;
+  if (kept.includes('events') && h.pulse) sparkN = SPARK_W;
+  else if (!kept.length && h.pulse && room >= joinW + rateNat) {
+    // the events cell alone, narrowed: the figure and a short spark, else the bare figure
+    kept.push('events');
+    room -= joinW;
+    if (room >= RATE_W + SPARK_MIN) { sparkN = room - RATE_W; room = 0; } else { tight = true; room -= rateNat; }
+  }
+  // grow, in field order: the events label, then the ctx bar; every cell left after that is the spark's
+  if (sparkN && room >= LABEL_W) { label = true; room -= LABEL_W; }
+  if (kept.includes('ctx') && room >= CTX_W - CTX_NARROW_W) { ctxFull = true; room -= CTX_W - CTX_NARROW_W; }
+  if (sparkN && room > 0) { sparkN += room; room = 0; } // every spare cell is history: the spark fills the row
+  const ev = sparkN ? eventRate(h, a.clockMs, sparkN) : rate;
   const sparkRuns = (): Run[] => {
-    const cells = [...rateSpark(rate, { ascii })];
-    const pre = cells.length - rate.live;
+    const cells = [...rateSpark(ev, { ascii })];
+    const pre = cells.length - ev.live;
     const runs: Run[] = [];
     cells.forEach((ch, i) => {
-      const v = i < pre ? -1 : rate.cells[i]!;
+      const v = i < pre ? -1 : ev.cells[i]!;
       const fg = v <= 0 ? k.rule : k.ramp[Math.min(2, Math.floor((i * 3) / cells.length))]!;
       const prev = runs.at(-1);
       if (prev && prev.fg === fg) prev.t += ch;
@@ -227,42 +283,39 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
     });
     return runs;
   };
-  const inkOf = (lv: 'ok' | 'warn' | 'bad'): Partial<Run> => (lv === 'bad' ? { fg: k.bad, tone: 'bad' } : lv === 'warn' ? { fg: k.warn, tone: 'warn' } : { fg: k.ok, tone: 'ok' });
-  const rateRun = (): Run => txt(perMinText(rate.perMin).padStart(RATE_W - 1).padEnd(RATE_W)); // `  6/min `, `99+/min`: the digits right-aligned, one spare cell for the `+`
-  // The events slot gives way in one step before it goes: the label first (`▄▁▁█▁▁▂▁  6/min`); the figure stays while the slot does.
-  // F5: with no event record at all (no pulse) the slot says so in words, never an invented `0/min` or a bare dash
-  const noRecord = (w: number): Run[] => [dim('events  '), dim(NONE_YET), ...pad(w - 8 - NONE_YET.length)];
-  slots.push({ w: TOOLS_W, runs: () => (h.pulse ? [dim('events '), ...sparkRuns(), txt(' '), rateRun()] : noRecord(TOOLS_W)), alts: [{ w: SPARK_W + 1 + RATE_W, runs: () => (h.pulse ? [...sparkRuns(), txt(' '), rateRun()] : noRecord(SPARK_W + 1 + RATE_W)) }] });
-  // F6 (round 7): one millisecond format on every surface (data/metrics msText): `11 ms`.
-  slots.push({
-    w: HOOK_W,
-    runs: () => (m.hook ? [dim('hook p50 '), txt(fitText(msText(m.hook.p50).padStart(6), 6), inkOf(latencyLevel(m.hook.p50)))] : [dim('hook  '), dim(NONE_YET), ...pad(HOOK_W - 6 - NONE_YET.length)]),
-  });
-  slots.push({
-    w: CTX_W,
-    runs: () => {
-      if (!m.ctx) return [dim('ctx  '), dim(NONE_YET), ...pad(CTX_W - CTX_NARROW_W)];
-      const lit = Math.min(CTX_BAR_W, Math.round((CTX_BAR_W * m.ctx.pct) / 100));
-      const ink = m.ctx.prev ? { fg: k.dim, tone: 'sub' as const } : inkOf(ctxLevel(m.ctx.pct));
-      return [dim('ctx '), on((ascii ? '=' : '━').repeat(lit), ink.fg!, { tone: ink.tone }), on((ascii ? '-' : '─').repeat(CTX_BAR_W - lit), k.rule, { tone: 'dim' }), m.ctx.prev ? dim(` ${String(m.ctx.pct).padStart(3)}%`) : txt(` ${String(m.ctx.pct).padStart(3)}%`, inkOf(ctxLevel(m.ctx.pct)))];
-    },
-    alts: [{ w: CTX_NARROW_W, runs: () => (m.ctx ? [dim('ctx '), m.ctx.prev ? dim(`${String(m.ctx.pct).padStart(4)}%`) : txt(`${String(m.ctx.pct).padStart(4)}%`, inkOf(ctxLevel(m.ctx.pct))), ...pad(CTX_NARROW_W - 9)] : [dim('ctx  '), dim(NONE_YET)]) }],
-  });
-  // D1 (round 6), F7 (round 7): every live cell stays while any form of it fits. The first plan whose cells all fit wins: full forms, then the narrower forms (ctx, then the events'),
-  // and only then are cells shed whole from the end (ctx goes first, then hook, then the events). The plan depends on the width alone: a slot is one width with or without data.
-  const forms = slots.map((sl) => [{ w: sl.w, runs: sl.runs }, ...(sl.alts ?? [])]);
-  const PLANS: readonly (readonly number[])[] = [[0, 0, 0], [0, 0, 1], [1, 0, 1], [0, 0], [1, 0], [0], [1], []];
-  const plan = PLANS.find((p) => w + p.reduce((n, f, i) => n + joinW + forms[i]![f]!.w, 0) <= limit) ?? [];
-  plan.forEach((f, i) => { const form = forms[i]![f]!; out.push(...join(), ...form.runs()); w += joinW + form.w; });
+  for (const id of kept) {
+    out.push(...join());
+    w += joinW;
+    let runs: Run[];
+    if (id === 'events') {
+      // F5: with no event record at all (no pulse) the slot says so in words, never an invented `0/min` or a bare dash. G6 (round 8): value, then spark, on every surface.
+      runs = h.pulse ? [...(label ? [dim('events ')] : []), txt(rateText(tight)), ...(sparkN ? sparkRuns() : [])] : [dim('events '), dim(NONE_YET), txt(' ')];
+    } else runs = id === 'hook' ? hookRuns() : ctxRuns(ctxFull);
+    out.push(...runs);
+    w += widthOf(runs);
+  }
 
-  // ---- the health chip, right-anchored ----
-  if (healthChip && w + HEALTH_CHIP_W <= cols) {
+  // ---- the vitals chip, right-anchored ----
+  if (healthChip && w + VITALS_CHIP_W <= cols) {
     const open = h.open === true;
-    out.push(...pad(cols - w - HEALTH_CHIP_W), ...chip([{ t: ` ${open ? (ascii ? '^' : '▴') : ascii ? 'v' : '▾'} health `, fg: open ? k.litFg : k.chipFg }], BAND_HEALTH_KEY, open ? k.litBg : k.chipBg));
+    out.push(...pad(cols - w - VITALS_CHIP_W), ...chip([{ t: ` ${open ? (ascii ? '^' : '▴') : ascii ? 'v' : '▾'} ${VITALS} `, fg: open ? k.litFg : k.chipFg }], BAND_HEALTH_KEY, open ? k.litBg : k.chipBg));
     return out;
   }
   out.push(...pad(cols - w));
   return out;
+}
+
+/** G6 (round 8): the band row's grid: the cell of every slot separator `│` and the vitals chip's first cell, so the columns under the band divide where it does. */
+export function bandGrid(runs: readonly Run[]): { seps: number[]; chipX?: number; width: number } {
+  const seps: number[] = [];
+  let x = 0;
+  let chipX: number | undefined;
+  for (const r of runs) {
+    if ((r.t === '│' || r.t === '|') && r.tone === 'dim') seps.push(x);
+    if (r.press === BAND_HEALTH_KEY && chipX === undefined) chipX = x;
+    x += textWidth(r.t);
+  }
+  return { seps, ...(chipX !== undefined ? { chipX } : {}), width: x };
 }
 
 const cellsOf = (s: string): number => textWidth(s);

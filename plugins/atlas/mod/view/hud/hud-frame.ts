@@ -1,4 +1,4 @@
-import { cells, clipEll, ellOf, markOf, PALETTE5, PALETTES, RETURNED, runsCells, stateGlyph, stateRun, surfaceHex, roleHex, type MarkState, type Run, type Tone, type Ui, type UiState } from '../../design/atlas-ui';
+import { cells, clipEll, ellOf, markOf, PALETTE5, PALETTES, RETURNED, runsCells, spinClock, stateGlyph, stateRun, surfaceHex, roleHex, type MarkState, type Run, type Tone, type Ui, type UiState } from '../../design/atlas-ui';
 import { roleOf } from '../../design/theme';
 import { chompLanes } from './chomp-lanes';
 import { blockSpark } from '../../design/chart';
@@ -393,7 +393,7 @@ export function agentBox(rows: readonly AgentRow[], o: SurfaceOpts, b: BlockOpts
   const shown = all.filter((a) => w.shown.includes(a));
   const out: Run[][] = [top];
   if (o.agentsView === 'chomp') {
-    out.push(...chompLanes(shown, { cols, maxRows: shown.length, ui, now: o.now ?? 0 })); // Chomp-bot lanes replace the table body; the title row above is unchanged
+    out.push(...chompLanes(shown, { cols, maxRows: shown.length, ui, now: spinClock(o.now ?? 0, o.tick ?? 0) })); // Chomp-bot lanes replace the table body; the title row above is unchanged. G7 (round 8): on the shared frame clock, so the lane's spinner turns with the band's
   } else {
     const facts = factsOf(all, o);
     const lay = agentCols(facts, cols);

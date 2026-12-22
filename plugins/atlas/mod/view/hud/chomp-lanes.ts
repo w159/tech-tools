@@ -107,7 +107,8 @@ const blankField = (fieldW: number): Cell[] => Array.from({ length: fieldW }, ()
 /** A lane that is not running: its end text (a thinking lane has no tool call yet, so no food and no text). */
 function endField(r: AgentRow, mood: BotMood, fieldW: number, ui: Ui): Cell[] {
   const field = blankField(fieldW);
-  if (mood === 'think') return field;
+  // G7 (round 8): a lane with no call to chew on says what it is doing in words (`lead ◐ 0:03 ▕◉ ▬▌ working`), never a bare row of glyphs
+  if (mood === 'think') { [...clipEll(r.state === 'queued' ? 'queued' : 'working', fieldW, ellOf(ui))].forEach((ch, k) => { field[k] = { ch, tone: 'sub' }; }); return field; }
   const tone = mood === 'failed' ? 'bad' : 'muted';
   [...clipEll(endText(r), fieldW, ellOf(ui))].forEach((ch, k) => { field[k] = { ch, tone }; });
   return field;

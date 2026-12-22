@@ -39,8 +39,8 @@ describe('D5: the desktop band', () => {
     expect(src).toMatch(/<line x1="0" y1="0.5" x2="\d+" y2="0.5"/);
     const k = bandLook(ui);
     expect(src).toContain(`fill="${k.dim}">phase</text>`);
-    expect(src).toContain(`fill="${k.warn}">△ done</text>`); // D4, F4: a finished run with a denial is not green
-    expect(src).toContain(`fill="${k.bad}">✗ 1 denied</text>`);
+    expect(src).toContain(`fill="${k.warn}">△ stopped</text>`); // D4, F4: a finished run with a denial is not green; G1 (round 8): it stopped, in words
+    expect(src).toContain(`fill="${k.text}">✗ 1 denied</text>`); // G2 (round 8): red on the band cell and the gates row only; the card says it in neutral text
     expect((src.match(/<rect /g) ?? []).length).toBe(6); // the events spark as bars, never block glyphs
     expect(src).not.toMatch(/[▁-█]/);
     const tricky = columnsSvg([{ key: 'x', label: 'a<b & "c"', value: [{ t: '<v>', tone: 'text' }], detail: 'd>e' }], ui);
@@ -48,7 +48,7 @@ describe('D5: the desktop band', () => {
     expect(tricky).not.toContain('<v>');
   });
   test('the alt says every column in words', () => {
-    expect(deskAlt(deskColumns(model()))).toMatch(/^phase △ done \(research · 0:04\), gates ✗ 1 denied \(header contract\), events \d+\/min \(peak \d+\/min · last \d+s\), hook p50 10 ms \(p95 33 ms\), context 6% \(62k of 1M\)$/);
+    expect(deskAlt(deskColumns(model()))).toMatch(/^phase △ stopped \(at research · 0:04\), gates ✗ 1 denied \(header contract\), events \d+\/min \((peak \d+\/min · )?last \d+s\), hook p50 10 ms \(p95 33 ms\), context 6% \(62k of 1M\)$/);
   });
   test('expanded: the toggles (active one primary, the rest plain), no Board, `Less` on the right; collapsed: words and `More`', () => {
     const presses: string[] = [];

@@ -25,7 +25,7 @@ import { chipText, STRIP_TABS } from '../panel/panel-layout';
 import { fitText, textWidth } from '../../design/theme';
 import { chipStyle, hoverStyle } from '../../input/clickable';
 import type { Health, HealthIn } from '../../data/idle-health';
-import { BAND_CLOSE_KEY, BAND_GATES_KEY, BAND_VIEW_KEY } from './band-frame';
+import { BAND_CLOSE_KEY, BAND_GATES_KEY, BAND_VIEW_KEY, bandGrid } from './band-frame';
 import type { ColumnsRun } from '../hud/columns-frame';
 import { gateTitle } from '../../data/gate-words';
 
@@ -169,6 +169,7 @@ function healthOf(b: BandModel, s: LiveSnapshot, tally: ReturnType<typeof gateTa
     ...(ran !== undefined ? { last: { secs: ran, done: Math.min(total, progress.done), total, agents: wave?.workers ?? 0, failed: wave?.failed ?? 0, ...(workers.length ? { workers } : {}), ...(b.restSecs !== undefined ? { endedAgo: Math.max(0, Math.round(b.restSecs)) } : {}) } } : {}),
     ...(h.open ? { open: true } : {}),
     ...(h.panel ? { panel: true } : {}),
+    ...(h.checking ? { checking: true as const } : {}),
   };
 }
 
@@ -446,7 +447,8 @@ export function bandRun(b: BandModel): ColumnsRun {
   const at = steps.indexOf(m.leadPhase ?? m.phase);
   const inRun = m.entered ? steps.filter((p) => m.entered!.includes(p)) : [];
   const secs = kind === 'working' ? m.turnSecs ?? m.elapsedSecs : m.ranSecs ?? m.lastRun?.secs;
-  return { kind: kind === 'idle' || kind === 'done' || kind === 'blocked' ? kind : 'working', ...(at >= 0 ? { word: steps[at]!, n: at + 1 } : {}), of: steps.length, ...(m.entered ? { entered: inRun.length } : {}), ...(inRun.length ? { ended: inRun[inRun.length - 1]! } : {}), ...(secs !== undefined ? { secs } : {}) };
+  const grid = m.health ? bandGrid(bandLines({ ...m, health: { ...m.health, button: true } })[0]?.runs ?? []) : undefined; // G6 (round 8): the columns divide where the band row does
+  return { kind: kind === 'idle' || kind === 'done' || kind === 'blocked' ? kind : 'working', ...(at >= 0 ? { word: steps[at]!, n: at + 1 } : {}), of: steps.length, ...(m.entered ? { entered: inRun.length } : {}), ...(inRun.length ? { ended: inRun[inRun.length - 1]! } : {}), ...(secs !== undefined ? { secs } : {}), ...(grid && grid.seps.length ? { grid } : {}) };
 }
 
 /** Wave 42: the idle health the band, the HUD card and the side panel share (band.tsx builds it from the band's own inputs); undefined when the caller passed none. */
