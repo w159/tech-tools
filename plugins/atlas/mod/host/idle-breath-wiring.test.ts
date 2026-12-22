@@ -132,11 +132,11 @@ describe('wire-expert: the pulse', () => {
     await b.advance(600); // the poll rebuilds the snapshot with the new usage
     const band = textOf(await b.band());
     expect(band).toMatch(/ctx [━─=]+ +6%/);
-    expect(band).toMatch(/events [·▁-█]{8} +\d+\/min/); // the events spark (eighth blocks, round 3 E10) with its figure (F2, round 7)
+    expect(band).toMatch(/events +\d+\/min [·▁-█]{8,}/); // the figure, then the events spark (eighth blocks, round 3 E10; G6 round 8: value then spark)
     await press(button(await b.band(), 'band:health'));
     const card = textOf(await b.band());
     expect(card).toContain('64k of 1M');
-    expect(card).toMatch(/events[\s\S]*peak \d+\/min · last \d+s/); // F2 (round 7): the events column says its peak and its window
+    expect(card).toMatch(/events[\s\S]*(peak \d+\/min · )?last \d+s/); // F2 (round 7): the events column says its window, G4 (round 8) its peak only where it differs
   });
   test('(g) a new session resets the pulse and the hook log', async () => {
     const b = await boot();
@@ -149,7 +149,7 @@ describe('wire-expert: the pulse', () => {
     await press(button(await b.band(), 'band:health'));
     const card = textOf(await b.band());
     expect(card).not.toContain('64k of 1M');
-    expect(card).toContain('after the first reply'); // the context column starts over with the new session
+    expect(card).not.toContain('context'); // G4 (round 8): the context column starts over with the new session: no column before the first reading
   });
 });
 
@@ -176,10 +176,9 @@ describe('wire-expert: one spinner', () => {
     await b.advance(1500, async () => { await b.band(); });
     const band = textOf(await b.band());
     const pane = textOf(await b.pane());
-    const braille = /ATLAS +([⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏])/.exec(band)?.[1]; // the band's working head is a braille spinner (ribbon redesign), one of ten frames
-    const glyph = braille === undefined ? undefined : '◐◓◑◒'[('⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'.indexOf(braille)) % 4]; // the panel's rows turn the circle quarters on the same frame index (truth 41)
-    expect(braille).toBeDefined();
-    expect(pane).toMatch(/[◐◓◑◒]/); // the pane turns circle quarters, the band a braille head: two families on purpose (ribbon redesign)
+    const glyph = /ATLAS +([◐◓◑◒])/.exec(band)?.[1]; // G7 (round 8): the band's working head turns the one spinner, the circle quarters
+    expect(glyph).toBeDefined();
+    expect(pane).toContain(glyph!); // the pane turns the same glyph on the same frame: one spinner, one cadence
     // The host's turn flag is register.ts module state that no session hook resets: end the turn this test started, so a later
     // file's boot (y1-live) does not read a working host before its first band render.
     b.props.working = false;
@@ -193,15 +192,15 @@ describe('wire-expert: the close controls', () => {
     expect(walk(await b.pane()).some((n) => n.kind === 'Button' && n.props.key === 'panel:close')).toBe(false);
     expect(textOf(await b.pane())).not.toContain('[✕]');
   });
-  test('(e) the band chip that opens the health columns (`▴ health`, selected) closes them', async () => {
+  test('(e) the band chip that opens the health columns (`▴ vitals`, selected) closes them', async () => {
     const b = await boot();
     await b.rest();
-    await press(button(await b.band(), 'band:health', 'health'));
+    await press(button(await b.band(), 'band:health', 'vitals'));
     const open = await b.band();
     expect(textOf(open)).toMatch(/phase +│ +gates/);
     expect(textOf(open)).not.toContain('hide');
-    expect(textOf(open)).toContain('▴ health');
-    await press(button(open, 'band:health', 'health'));
+    expect(textOf(open)).toContain('▴ vitals');
+    await press(button(open, 'band:health', 'vitals'));
     expect(textOf(await b.band())).not.toMatch(/phase +│ +gates/);
   });
 });

@@ -161,7 +161,7 @@ describe('usage counters', () => {
     await register(on, {});
     const pick = (k: string) => handlers.get(k)!;
     await pick('session.start')(s.$, { cwd: '/tmp/proj', surface: 'terminal', isInteractive: true }, noopNext);
-    const e = { surface: 'terminal', viewport: { columns: 110, rows: 40, isFullscreen: true }, props: { hasSurvey: false, bodyColumns: 110 } };
+    const e = { surface: 'terminal', viewport: { columns: 150, rows: 40, isFullscreen: true }, props: { hasSurvey: false, bodyColumns: 150 } }; // G5 (round 8): the dock opens by itself only from 144 columns
     await pick('ui.render|AbovePrompt')(s.$, e, noopNext).catch(() => undefined);
     await pick('prompt.submit')(s.$, { text: 'go' }, noopNext);
     expect(s.opens).toHaveLength(1);

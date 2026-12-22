@@ -42,10 +42,12 @@ export type Health = {
   denyAgeSecs?: number;
   /** The side panel is drawn beside the transcript: it already says the gates, the uptime, the context, the events and the last run, so the band and the card say only what it does not. */
   panel?: boolean;
+  /** G1 (round 8): the turn ended and the gates have not been read since: the run's verdict is not known, so every surface reads `checking` (never the last verdict, never a ✓). */
+  checking?: true;
 };
 
 /** The raw inputs register.ts hands the band; band.tsx completes them from the snapshot, the gates and the run clocks. */
-export type HealthIn = { panel?: boolean; /** Z4: tmux is on this machine (register.ts probes it at boot). */ tmux?: boolean; /** Seconds since the denied-call count last rose (pulse.denyAgeSecs). */ denyAgeSecs?: number; /** The observed history (pulse.ts pulseOf); absent until register.ts wires it: the band then draws no events spark. */ pulse?: Pulse; /** Y1a: the persisted history (history.ts historyView). */ hist?: HistView; upSecs?: number; version?: string; branch?: string; tokens?: number | null; window?: number | null; hooks?: HookStats; open?: boolean };
+export type HealthIn = { panel?: boolean; /** Z4: tmux is on this machine (register.ts probes it at boot). */ tmux?: boolean; /** Seconds since the denied-call count last rose (pulse.denyAgeSecs). */ denyAgeSecs?: number; /** The observed history (pulse.ts pulseOf); absent until register.ts wires it: the band then draws no events spark. */ pulse?: Pulse; /** Y1a: the persisted history (history.ts historyView). */ hist?: HistView; upSecs?: number; version?: string; branch?: string; tokens?: number | null; window?: number | null; hooks?: HookStats; open?: boolean; /** G1 (round 8): the verdict of the run that just ended is not read yet. */ checking?: true };
 
 const r = (t: string, tone: Run['tone'] = 'text', o: Partial<Run> = {}): Run => ({ t, tone, ...o });
 const glue = (): Run => r(' · ', 'sub');

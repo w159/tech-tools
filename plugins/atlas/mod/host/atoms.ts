@@ -20,16 +20,16 @@ export const PANE_ON_DEMAND = { id: PANE_ID, title: 'Atlas', rows: 12, closeOnEs
 export const BOARD_ID = 'atlas-board';
 export const PANE_BOARD = { id: BOARD_ID, title: 'Board', rows: 14, closeOnEscape: true, focus: true } as const;
 
-// X5: idle is never empty. The pane is opened at rest at every width: the engine places an unasked pane from 144 columns, an open behind the person's prompt (asked) from 110, so the rest-time open asks for it
-// at every width (it draws at once from 144) and the first prompt asks again (it docks from 110). One rule, one pane, the status tab first.
-const DOCK_ASKED_MIN_COLUMNS = 110;
+// X5: idle is never empty. G5 (round 8): the pane opens by itself only where the engine docks it beside a full transcript (144 columns and up, fullscreen): at rest and, if the
+// rest-time open was not placed, at the first prompt. Narrower (110), it opened at the first prompt and cut the transcript to 61 columns; there the band carries the live health and the
+// pane opens only when the person presses a chip.
 export const DOCK_MIN_COLUMNS = 144; // the engine places an unasked pane only from 144 columns (UiOpenResult)
 
-/** The rest-time open: a fullscreen terminal, whatever its width (below 144 the engine keeps the pane undrawn until a prompt asks for it). */
-export const shouldDockRest = (v: { isFullscreen?: boolean; columns: number }): boolean => v.isFullscreen === true;
+/** The rest-time open: a fullscreen terminal at least DOCK_MIN_COLUMNS wide. */
+export const shouldDockRest = (v: { isFullscreen?: boolean; columns: number }): boolean => v.isFullscreen === true && v.columns >= DOCK_MIN_COLUMNS;
 
-/** The pane the first prompt of a run may open: fullscreen and at least 110 columns wide (narrower, an asked pane would sit inline above the prompt). */
-export const shouldDockAsked = (v: { isFullscreen?: boolean; columns: number } | undefined): boolean => v !== undefined && v.isFullscreen === true && v.columns >= DOCK_ASKED_MIN_COLUMNS;
+/** The pane the first prompt of a run may open: fullscreen and at least DOCK_MIN_COLUMNS wide (narrower, it would halve the transcript). */
+export const shouldDockAsked = (v: { isFullscreen?: boolean; columns: number } | undefined): boolean => v !== undefined && v.isFullscreen === true && v.columns >= DOCK_MIN_COLUMNS;
 
 /** Toast why a pane waits undrawn, once per open call. */
 export function toastUnplaced($: EngineInterface, r: { isPlaced: boolean; reason?: string }): void {
@@ -82,6 +82,8 @@ export const S: {
 	gatesSig: string;
 	gatesDirty: boolean;
 	gatesUrgent: boolean;
+	/** G1 (round 8): the engine clock at the turn's end (Stop allowed, the answer's turn.complete) until a gate run that started after it has finished: the verdict is not known yet. */
+	verdictWaitAt: number | null;
 	verdictSig: string;
 	/** Background tasks the lead started and has not seen end (data/background.ts); drawn as the lead lane's `waiting:` note. */
 	bgTasks: BgTask[];
@@ -144,6 +146,7 @@ export const S: {
 	gatesSig: '', // signature of the gate inputs at the last poll
 	gatesDirty: false, // a gate input moved since the last run
 	gatesUrgent: false, // the Stop verdict moved: the next run skips the GATES_MIN_MS gap
+	verdictWaitAt: null, // G1 (round 8): set at the turn's end, cleared by the first gate run started after it
 	verdictSig: '', // stat signature of stop-verdict.json at the last poll
 	bgTasks: [],
 	gateOpen: null,

@@ -62,10 +62,11 @@ function stubEngine(placed: (args: OpenArgs) => boolean = () => true) {
 const noopNext: AnyNext = async (input) => input;
 
 describe('sidebar open requests', () => {
-  test('shouldDockAsked: fullscreen and >= 110 columns only (the engine floor for asked panes); the pane never opens at rest', () => {
+  test('G5 (round 8): shouldDockAsked: fullscreen and >= 144 columns only (never at 110, where the pane would halve the transcript)', () => {
     expect(shouldDockAsked({ isFullscreen: true, columns: 160 })).toBe(true);
-    expect(shouldDockAsked({ isFullscreen: true, columns: 110 })).toBe(true);
-    expect(shouldDockAsked({ isFullscreen: true, columns: 109 })).toBe(false);
+    expect(shouldDockAsked({ isFullscreen: true, columns: 144 })).toBe(true);
+    expect(shouldDockAsked({ isFullscreen: true, columns: 143 })).toBe(false);
+    expect(shouldDockAsked({ isFullscreen: true, columns: 110 })).toBe(false);
     expect(shouldDockAsked({ isFullscreen: false, columns: 160 })).toBe(false);
     expect(shouldDockAsked(undefined)).toBe(false);
   });
@@ -107,9 +108,9 @@ describe('sidebar open requests', () => {
     expect(opens).toHaveLength(1); // opened once: a pane the person closed stays closed
   });
 
-  // A2 (critique 14): the engine places an UNASKED pane from 144 columns, but an open made behind the person's prompt is "asked" and
-  // docks from 110 (types UiOpenResult). The first prompt of a run at 110 fullscreen opens the pane, once, and never after a by-hand close.
-  describe('A2: the first prompt opens the pane at 110 columns', () => {
+  // A2 (critique 14), G5 (round 8): the first prompt of a run opens the pane only where it docks beside a full transcript (144 columns and up, fullscreen), once, and never after a
+  // by-hand close. At 110 it no longer opens by itself (it cut the transcript to 61 columns): a chip opens it.
+  describe('A2, G5: the first prompt opens the pane from 144 columns, never at 110', () => {
     const at = (columns: number, isFullscreen = true) => ({ surface: 'terminal', viewport: { columns, rows: 40, isFullscreen }, props: { hasSurvey: false, bodyColumns: columns } });
     async function session(columns: number, isFullscreen = true) {
       const { on, pick } = captureOn();
@@ -120,17 +121,15 @@ describe('sidebar open requests', () => {
       const submit = () => pick('prompt.submit')(engine, { text: 'go' }, noopNext);
       return { engine, opens, pick, draw, submit };
     }
-    test('110 fullscreen: the prompt opens the docked pane once, with no focus', async () => {
+    test('110 fullscreen: neither the render nor the prompt opens the pane', async () => {
       const s = await session(110);
       await s.draw();
-      expect(s.opens).toEqual([]); // the render alone asks nothing at 110
+      expect(s.opens).toEqual([]);
       await s.submit();
-      expect(s.opens).toEqual([{ id: 'atlas', title: 'Atlas', columns: 56 }]);
-      await s.submit();
-      expect(s.opens).toHaveLength(1);
+      expect(s.opens).toEqual([]);
     });
-    test('never below 110, never inline; at 150 the render opens nothing and the first prompt opens the pane once, as at 110', async () => {
-      for (const [columns, full] of [[100, true], [110, false], [109, true]] as const) { const s = await session(columns, full); await s.draw(); await s.submit(); expect(s.opens).toEqual([]); }
+    test('never below 144, never inline; at 150 the render opens nothing and the first prompt opens the pane once', async () => {
+      for (const [columns, full] of [[100, true], [110, true], [143, true], [150, false]] as const) { const s = await session(columns, full); await s.draw(); await s.submit(); expect(s.opens).toEqual([]); }
       const wide = await session(150);
       await wide.draw();
       expect(wide.opens).toEqual([]);
@@ -140,7 +139,7 @@ describe('sidebar open requests', () => {
       expect(wide.opens).toHaveLength(1);
     });
     test('a pane the person closed by hand is not opened again by a later prompt', async () => {
-      const s = await session(110);
+      const s = await session(150);
       await s.draw();
       await s.submit();
       await s.pick('ui.close')(s.engine, { id: 'atlas', origin: { kind: 'person' } }, noopNext);
@@ -148,7 +147,7 @@ describe('sidebar open requests', () => {
       expect(s.opens).toHaveLength(1);
     });
     test('the open is made before any await (the engine counts it asked only while the prompt is behind it)', async () => {
-      const s = await session(110);
+      const s = await session(150);
       await s.draw();
       const p = s.submit();
       expect(s.opens).toHaveLength(1); // synchronous: recorded before the hook's first await settles
@@ -156,8 +155,8 @@ describe('sidebar open requests', () => {
     });
   });
 
-  // X5: idle is never empty. The pane opens at rest at every width (the engine draws an unasked pane from 144 columns; below that the first prompt asks for it and it docks from 110).
-  describe('X5: the pane opens at rest at every width', () => {
+  // X5, G5 (round 8): the pane opens at rest where the engine docks it (144 columns and up); at 110 the band carries the live health and the pane waits for a press.
+  describe('X5, G5: the pane opens at rest from 144 columns', () => {
     const at = (columns: number, isFullscreen = true) => ({ surface: 'terminal', viewport: { columns, rows: 40, isFullscreen }, props: { hasSurvey: false, bodyColumns: columns } });
     async function rest(columns: number, placed: (a: OpenArgs) => boolean = () => true, isFullscreen = true) {
       const { on, pick } = captureOn();
@@ -170,11 +169,11 @@ describe('sidebar open requests', () => {
       guard.rendering = false;
       return { engine, opens, toasts, pick, tick: () => dockTick(engine), submit: () => pick('prompt.submit')(engine, { text: 'go' }, noopNext) };
     }
-    test('shouldDockRest: any fullscreen terminal, whatever its width', () => {
-      expect([shouldDockRest({ isFullscreen: true, columns: 150 }), shouldDockRest({ isFullscreen: true, columns: 110 }), shouldDockRest({ isFullscreen: true, columns: 90 })]).toEqual([true, true, true]);
+    test('shouldDockRest: a fullscreen terminal of 144 columns or more', () => {
+      expect([shouldDockRest({ isFullscreen: true, columns: 150 }), shouldDockRest({ isFullscreen: true, columns: 144 }), shouldDockRest({ isFullscreen: true, columns: 110 }), shouldDockRest({ isFullscreen: true, columns: 90 })]).toEqual([true, true, false, false]);
       expect(shouldDockRest({ isFullscreen: false, columns: 150 })).toBe(false);
     });
-    for (const columns of [150, 110]) test(`${columns} fullscreen: one tick after the first render opens the pane at rest, once, with no focus`, async () => {
+    for (const columns of [150]) test(`${columns} fullscreen: one tick after the first render opens the pane at rest, once, with no focus`, async () => {
       const s = await rest(columns);
       expect(s.opens).toEqual([]); // the render itself writes and opens nothing
       await s.tick();
@@ -184,13 +183,21 @@ describe('sidebar open requests', () => {
       await s.submit();
       expect(s.opens).toHaveLength(1); // placed at rest: the first prompt need not ask again
     });
-    test('below 144 the engine keeps the unasked pane undrawn: no toast at rest, and the first prompt asks for it again (docks from 110)', async () => {
+    test('110 fullscreen: no open at rest and none at the first prompt (G5, round 8)', async () => {
+      const s = await rest(110);
+      await s.tick();
+      await Promise.resolve();
+      expect(s.opens).toEqual([]);
+      expect(s.toasts).toEqual([]);
+      await s.submit();
+      expect(s.opens).toEqual([]);
+    });
+    test('an unplaced rest-time open at 150 is asked again by the first prompt', async () => {
       let calls = 0;
-      const s = await rest(110, () => ++calls > 1); // the first (unasked) open waits undrawn, the second (behind the prompt) is placed
+      const s = await rest(150, () => ++calls > 1);
       await s.tick();
       await Promise.resolve();
       expect(s.opens).toHaveLength(1);
-      expect(s.toasts).toEqual([]);
       await s.submit();
       expect(s.opens).toHaveLength(2);
     });

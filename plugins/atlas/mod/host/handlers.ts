@@ -178,6 +178,11 @@ export async function openBoard($: EngineInterface): Promise<void> {
 
 /** Band presses: open (or focus) the pane on a view, close it, or open the Board pane. */
 /** Wave 42: the idle health's raw inputs: uptime on the clock, the version and branch read at boot, the tokens the host measured, whether the card is open. */
+/** G1 (round 8): how long a turn's end may read `checking` before the last verdict stands again (a gate run that never comes back must not hold it for ever). */
+export const VERDICT_WAIT_MS = 20_000;
+/** G1 (round 8): the turn ended and no gate run started after it has finished: every surface reads `checking`, never the previous verdict. */
+export const verdictPending = (clockNow: number): boolean => S.verdictWaitAt !== null && clockNow - S.verdictWaitAt < VERDICT_WAIT_MS;
+
 export async function healthInOf($: EngineInterface, clockNow: number): Promise<HealthIn> {
 	const usage = await read($, usageState);
 	// Y1d: the pane counts as up only while the engine has it placed: below 144 columns an unasked pane is open but waits undrawn, and the band and its health columns then stand in for it
@@ -198,6 +203,7 @@ export async function healthInOf($: EngineInterface, clockNow: number): Promise<
 		pulse: pulseOf(clockNow),
 		...(hist ? { hist } : {}),
 		open: S.healthOpenNow,
+		...(verdictPending(clockNow) ? { checking: true as const } : {}),
 		...(panelUp ? { panel: true } : {}), // the side panel is up: it says the gates, the uptime, the context and the events; the band and the card say only what it does not
 	};
 }
