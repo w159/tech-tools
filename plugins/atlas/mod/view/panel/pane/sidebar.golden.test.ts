@@ -1,5 +1,5 @@
 // Characterization (NOT design evidence; the design mocks are in contracts/panel-golden.ts): sidebarTree over representative models serializes identically across refactors.
-// Regenerate the fixture only on an intended visual change (see sidebar.golden-cases.ts). Regenerated on purpose for the panel redesign (tabs health / status / gates / channel).
+// Regenerate the fixture only on an intended visual change (see sidebar.golden-cases.ts). Regenerated on purpose for the panel redesign (tabs health / status / gates / channel), and again for round 8 (G3 quiet tab rule, one spinner on the rail).
 import { describe, expect, test } from 'claude-code/testing';
 import { goldenText as rawGoldenText, serializeGolden as rawSerializeGolden } from './sidebar.golden-cases';
 import { GOLDEN } from './sidebar.golden-fixture';
@@ -39,8 +39,8 @@ describe('sidebar golden text', () => {
       expect(r[3]).toMatch(/^ [─━]+$/);
     }
   });
-  test('the lit tab is the filled chip with one accent segment of the rule under it', () => {
-    for (const k of ['route', 'channel', 'gates', 'core']) expect(rows(k)[3]!.match(/━+/g)).toHaveLength(1);
+  test('the lit tab is the filled chip; the rule under the strip is one quiet light line (G3, round 8: no heavy accent segment)', () => {
+    for (const k of ['route', 'channel', 'gates', 'core']) { expect(rows(k)[3]).not.toContain('━'); expect(rows(k)[3]).toMatch(/^ ─+$/); }
   });
   test('route: the phase timeline, the plan with `n of m`, the team tally in words', () => {
     const r = rows('route');
@@ -66,7 +66,7 @@ describe('sidebar golden text', () => {
   test('team at 38 columns (the 110-column pane) draws the strip as one row of chips with the trailing tabs behind `more ›` (D14), and keeps name and state', () => {
     const r = rows('cols38');
     expect(r[2]!.trim().replace(/ +/g, ' ').replace(/ \d+/g, '')).toBe('health status gates chan'); // R1: no denial badge, so the four short chips fit one row
-    expect(r[3]!.match(/━+/g)).toHaveLength(1); // the lit status chip's segment
+    expect(r[3]).toMatch(/^ ─+$/); // G3 (round 8): the rule is one quiet light line, the lit chip alone marks the tab
     expect(r.join('\n')).toContain('explorer-1');
     for (const l of r) expect([...l].length).toBeLessThanOrEqual(37);
   });

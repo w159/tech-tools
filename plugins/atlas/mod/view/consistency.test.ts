@@ -190,8 +190,8 @@ function panelFacts(host: 'cc' | 'omp', tab: PanelTab, s: LiveSnapshot): Facts {
   if (tab === 'route') {
     // redesign: the status tab draws `PLAN n of m`, one row per item (the glyph is its state; a failed or blocked row adds its word on a second line) and a `TEAM` tally with one row per agent.
     // It carries no gates line and no phase word of its own (the phase is the stepper, the gates are the gates tab), so those facts are read from the tabs that draw them.
-    const railAt = rows.findIndex((r: string) => /^ [●◉○✓◐▲]─/.test(r));
-    const lit = railAt < 0 ? -1 : [...rows[railAt]!.matchAll(/[●◉○✓◐▲]/g)].findIndex((m) => m[0] === '◉');
+    const railAt = rows.findIndex((r: string) => /^ [●◉○✓◐◓◑◒▲]─/.test(r));
+    const lit = railAt < 0 ? -1 : [...rows[railAt]!.matchAll(/[●◉○✓◐◓◑◒▲]/g)].findIndex((m) => /[◉◐◓◑◒]/.test(m[0])); // G7 (round 8): the working step turns the one spinner
     const word = lit < 0 ? undefined : (rows[railAt + 1] ?? '').trim().split(/\s+/)[lit]; // the stepper: the lit node and the name under it
     f.phase = word !== undefined && expected.rail.ids.includes(word) ? `${expected.rail.ids.indexOf(word) + 1}/${expected.rail.ids.length}` : undefined;
     f.todo = todoOf(/^ PLAN .*$/m.exec(text)?.[0] ?? '');
@@ -206,7 +206,7 @@ function panelFacts(host: 'cc' | 'omp', tab: PanelTab, s: LiveSnapshot): Facts {
   if (tab === 'channel') { const m = /^ #\S+\s+(\d+) people(?: · (\d+) unread)?/m.exec(text); if (m) f.channel = { people: Number(m[1]), unread: Number(m[2] ?? 0) }; }
   if (tab === 'gates') {
     f.gates = gatePairs(text);
-    const tally = /^ GATES .*?✓ (\d+)(?:\s+✗ (\d+))?\s*$/m.exec(text); // the ribbon's figure is the passed and the failed count: `✓ 2   ✗ 1`
+    const tally = /^ GATES .*?(\d+) passed(?: · (\d+) denied)?\s*$/m.exec(text); // the ribbon's figure is the passed and the denied count in words: `2 passed · 1 denied` (G2, round 8)
     f.gatesGreen = tally ? `${tally[1]}/${Number(tally[1]) + Number(tally[2] ?? 0)}` : undefined;
   }
   // the core tab's evidence figure is `n/m` over the plan (critique 10 B4): only its m is the plan total; its n counts evidence, not done rows, so the done count is the world's own

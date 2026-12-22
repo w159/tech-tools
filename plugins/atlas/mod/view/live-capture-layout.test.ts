@@ -88,7 +88,7 @@ describe('2. the tab strip fits the pane and the lit tab is the filled chip', ()
         for (const r of rows) expect(hostW(r.trimEnd())).toBeLessThanOrEqual(cols);
         expect(rows.join('\n')).not.toMatch(/\b[rtcgko]: (rt|tm|ch|gt|co|bd)\b/); // C4: no two-letter form
         const entry = STRIP_TABS.find((t) => t.id === tab)!;
-        const lit = prows.flatMap((p) => p.runs).filter((x) => x.bg === 'accent').map((x) => x.t.trim());
+        const lit = prows.flatMap((p) => p.runs).filter((x) => x.bg === 'accent').map((x) => x.t.trim().replace(/ \d+$/, '')); // G2 (round 8): a count rides inside its chip
         expect(rows.join('\n')).not.toMatch(/\b[rtcgko]: /); // wave 43: no key letter is drawn
         expect(lit).toHaveLength(1);
         expect(['status', 'team', 'chan', 'channel', 'gates', 'core', 'health', 'more ›']).toContain(lit[0]); // a lit tab folded behind `more ›` fills that chip

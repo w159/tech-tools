@@ -66,13 +66,13 @@ describe('change 9: one tab strip on both hosts', () => {
     expect(stripOf(ccRows('route', 60))[0]!.trim().replace(/ +/g, ' ')).toMatch(/^health status gates( \d+)? channel( \d+)?$/);
     expect(stripOf(ccRows('route', 30)).map((x) => x.trim().replace(/ +/g, ' '))).toEqual(['health status more ›']);
   });
-  test('the lit chip is filled and an accent segment of the rule sits under it, on both hosts', () => {
+  test('G3 (round 8): the lit chip is filled and the rule under the strip is one quiet line (no second accent mark), on both hosts', () => {
     for (const tab of TABS) {
       const rows = panelText(panelWorld(tab, 120, mocha, { core }));
       const at = rows.findIndex((l) => l.startsWith('  health'));
-      const word = LABELS[TABS.indexOf(tab)]!;
-      expect(rows[at + 1]!.indexOf('━')).toBe(rows[at]!.indexOf(` ${word} `));
-      expect(rows[at + 1]!.match(/━+/g)).toHaveLength(1);
+      expect(rows[at]!).toContain(` ${LABELS[TABS.indexOf(tab)]!}`);
+      expect(rows[at + 1]!).not.toContain('━');
+      expect(rows[at + 1]!.trim()).toMatch(/^─+$/);
     }
   });
 });

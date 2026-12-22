@@ -45,15 +45,16 @@ describe('pane box', () => {
   });
 });
 
-describe('the rule under the strip (the lit chip is the filled one, its rule segment the accent)', () => {
-  test('one strip row at every width and for every view; exactly one tab Button is lit per view; one accent segment on the rule row right under the strip', () => {
+describe('the rule under the strip (the lit chip is the filled one; G3, round 8: the rule one quiet line)', () => {
+  test('one strip row at every width and for every view; exactly one tab Button is lit per view; G3 (round 8): the rule row right under the strip is one quiet line', () => {
     let wrapped = 0;
     for (const columns of [20, 24, 30, 40, 70]) for (const view of VIEWS) {
       const c = kids(tree(columns, view));
       const rowIdx = c.map((n, i) => (isTabsRow(n) ? i : -1)).filter((i) => i >= 0);
       if (rowIdx.length > 1) wrapped++;
       const rule = c[rowIdx.at(-1)! + 1]!;
-      expect([columns, view, (textOf(rule).match(/━+/g) ?? []).length]).toEqual([columns, view, 1]);
+      expect([columns, view, (textOf(rule).match(/━+/g) ?? []).length]).toEqual([columns, view, 0]);
+      expect([columns, view, /─/.test(textOf(rule))]).toEqual([columns, view, true]);
       expect([columns, view, c.filter((n) => !isTabsRow(n) && n !== rule).some((n) => /━/.test(textOf(n)))]).toEqual([columns, view, false]); // no other row carries a heavy rule
       const btns = rowIdx.flatMap((i) => all(c[i]!)).filter((n) => n.kind === 'Button');
       const own = btns.filter((n) => n.props.key === `tab:${view}`).length;

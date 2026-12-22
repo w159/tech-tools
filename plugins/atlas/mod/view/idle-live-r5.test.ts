@@ -58,13 +58,16 @@ describe('R4: idle is never empty', () => {
     const body = t.join('\n');
     expect(body.match(/\bidle\b/g) ?? []).toHaveLength(1);
     expect(body).not.toMatch(/ACTIVITY\s*\n\s*—/);
-    for (const s of ['HEALTH', 'GATES', 'HOOKS', 'SESSION']) expect(body).toContain(s);
+    for (const s of ['HEALTH', 'GATES', 'HOOKS']) expect(body).toContain(s); // G4 (round 8): SESSION's uptime, branch and release are said once, by the HEALTH head and the pane header
+    expect(body).toMatch(/HEALTH +up 0:10/);
+    expect(body).toMatch(/4 hooks waiting +no call yet/); // the hooks with no call fold into one line
     expect(body).toMatch(/○ Gate list +not read/); // the unread gate source, said as such (F4, round 7: named for what it is)
   });
-  test('no more than about a third of a 40-row pane is blank at idle', () => {
-    const t = status({});
+  test('no more than about a third of a 40-row pane is blank at idle; G7 (round 8): the rows the folds free are the session\'s HISTORY', () => {
+    const t = status({ pulse: { events: [], ctx: [], runs: [], stamps: [NOW - 9_000, NOW - 4_000, NOW - 3_500], at: NOW } });
+    expect(t.join('\n')).toMatch(/HISTORY +3 events/);
     const blank = t.slice(4).filter((l) => !l.trim()).length + Math.max(0, 40 - t.length);
-    expect(blank / 40).toBeLessThanOrEqual(0.36);
+    expect(blank / 40).toBeLessThanOrEqual(0.4); // G4 (round 8): the `none yet` hook rows and the repeated session rows are gone (they filled the pane with dead rows); the live HISTORY chart takes up to four of the freed rows
   });
   test('with history the status tab shows the earlier runs (count, median, the newest results), not only the health tab', () => {
     const body = status({ hist: HIST }).join('\n');
@@ -79,19 +82,19 @@ describe('R5: one control idiom', () => {
   test('D1: collapsed at 110 the row is the live cells and one expand chip: no tab chips, no `close`', () => {
     const tree = bandTree(els, bandModel({ columns: 110 }, { panel: false }), handlers(true)) as unknown as N;
     const row = rows(tree)[0]!;
-    expect(row.trimEnd()).toMatch(/▾ health$/);
+    expect(row.trimEnd()).toMatch(/▾ vitals$/);
     const keys = [...new Set(all(tree).filter((n) => n.kind === 'Button').map((n) => String(n.props.key).split('#')[0]))];
     expect(keys).toEqual(['band:gates', 'band:health']);
     expect(textWidth(row)).toBeLessThanOrEqual(110);
   });
-  test('F7 (round 7): expanded, the row keeps its cells in their order and only the chip turns `▴ health`; no navigation chips come and go', () => {
+  test('F7 (round 7): expanded, the row keeps its cells in their order and only the chip turns `▴ vitals`; no navigation chips come and go', () => {
     const on: BandHandlers = { openView() {}, toggleTodos() {}, toggleHealth() {}, paneOpen: true, closePane() {} };
     const closedRow = rows(bandTree(els, bandModel({ columns: 88 }, { panel: true, open: false }), on) as unknown as N)[0]!;
     const tree = bandTree(els, bandModel({ columns: 88 }, { panel: true, open: true }), on) as unknown as N;
     const row = rows(tree)[0]!;
     expect(row.replace('▴', '▾')).toBe(closedRow);
     expect(row).not.toMatch(/status ›|channel ›|close/);
-    expect(row.trimEnd()).toMatch(/▴ health$/);
+    expect(row.trimEnd()).toMatch(/▴ vitals$/);
     expect(all(tree).filter((n) => n.kind === 'Button').map((b) => String(b.props.key).split('#')[0]).filter((k, i, a) => a.indexOf(k) === i)).toEqual(['band:gates', 'band:health']);
     expect(textWidth(row)).toBeLessThanOrEqual(88);
   });

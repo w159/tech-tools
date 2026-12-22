@@ -88,7 +88,8 @@ export function stripBadges(m: Pick<PanelModel, 'gates' | 'core' | 'unread'>): R
   const deny = gatesFigure(m).deny;
   return { ...(deny > 0 ? { gates: String(deny) } : {}), ...(m.unread > 0 ? { channel: String(m.unread) } : {}) };
 }
-const badgeTone = (id: string): Tone => (id === 'gates' ? 'bad' : 'accent');
+/** G2 (round 8): a count rides inside its tab chip in the chip's own ink: the denial's red is the band chip's and the gate row's, never a third red on the strip. */
+const badgeTone = (_id: string): Tone => 'accent';
 /** The tab the strip lights: the team view is the status one. */
 const litOf = (tab: PanelTab): string => (tab === 'team' ? 'route' : tab);
 /** `project`, `branch` as the header reads them: from the channel name (`tech-tools@main`) and the health's branch. */
@@ -118,7 +119,7 @@ export function stripSegs(m: Pick<PanelModel, 'cols' | 'ui' | 'tab' | 'expanded'
   const lit = m.board ? 'board' : litOf(m.tab); // the board the band opens is no tab: no chip is lit over it
   const f = stripLayout(m.cols, lit, stripBadges(m));
   const open = m.expanded === MORE_KEY;
-  const chips = (tabs: readonly StripTab[]): StripSeg[] => tabs.flatMap((t, i): StripSeg[] => [...(i ? [{ kind: 'gap' as const, text: ' '.repeat(f.gap), lit: false }] : []), { kind: 'chip', text: chipText(t.label, f), tab: t, lit: t.id === lit }]);
+  const chips = (tabs: readonly StripTab[]): StripSeg[] => tabs.flatMap((t, i): StripSeg[] => [...(i ? [{ kind: 'gap' as const, text: ' '.repeat(f.gap), lit: false }] : []), { kind: 'chip', text: chipText(`${t.label}${badgeText(t.badge)}`, f), tab: t, lit: t.id === lit }]);
   const lead: StripSeg = { kind: 'lead', text: ' '.repeat(f.lead), lit: false };
   const gap: StripSeg = { kind: 'gap', text: ' '.repeat(f.gap), lit: false };
   const litFolded = lit !== 'board' && !f.rows[0]!.some((t) => t.id === lit); // the lit tab is behind `more ›` (even one the folded row has no room to list)
@@ -129,7 +130,8 @@ export function stripSegs(m: Pick<PanelModel, 'cols' | 'ui' | 'tab' | 'expanded'
 export function tabRows(m: PanelModel): PanelLine[] {
   const { segs } = stripSegs(m);
   const runs = segs.flatMap((s): Run[] => {
-    if (s.kind === 'chip') return [s.lit ? r(s.text, 'ink', { bold: true, bg: 'accent' }) : ((c) => ({ t: s.text, tone: c.tone, bold: true, ...(c.bgHex ? { bgHex: c.bgHex } : {}) }))(chipRun(s.text.trim(), m.ui, 'tab')) /* R5: an idle tab is the raised chip, the band's idiom */, ...(s.tab?.badge ? [r(badgeText(s.tab.badge), badgeTone(s.tab.id), { bold: true })] : [])];
+    // G3 (round 8): a tab is THE chip (the band's recipe: the raised tile, the accent label), the lit one filled with the accent; its count sits inside it (`gates 1`), never beside it
+    if (s.kind === 'chip') return [s.lit ? r(s.text, 'ink', { bold: true, bg: 'accent' }) : ((c) => ({ t: s.text, tone: badgeTone(s.tab?.id ?? ''), bold: true, ...(c.bgHex ? { bgHex: c.bgHex } : {}) }))(chipRun(s.text.trim(), m.ui, 'tab')) /* R5: an idle tab is the raised chip, the band's idiom */];
     if (s.kind === 'more' || s.kind === 'back') return [{ ...chipRun(s.kind === 'more' ? moreWord(false, m.ui) : backWord(m.ui), m.ui, MORE_KEY), ...(s.lit ? { tone: 'ink' as const, bg: 'accent' as const, bgHex: undefined } : {}) }];
     return [r(s.text)];
   });
@@ -139,12 +141,11 @@ export function tabRows(m: PanelModel): PanelLine[] {
 export function tabRule(m: PanelModel): PanelLine {
   const ui = m.ui;
   const { segs } = stripSegs(m);
-  const heavy = ui.ascii ? '=' : '━';
   const light = ui.ascii ? '-' : '─';
   const runs: Run[] = segs.flatMap((s): Run[] => {
     const n = cells(s.text);
-    const badge = s.tab?.badge ? cells(badgeText(s.tab.badge)) : 0; // the heavy segment is the chip; its badge sits on the light rule
-    return s.kind === 'lead' ? [r(' '.repeat(n))] : [r((s.lit ? heavy : light).repeat(n), s.lit ? 'accent' : 'dim'), ...(badge ? [r(light.repeat(badge), 'dim')] : [])];
+    // G3 (round 8): the lit chip is filled: the rule under the strip is one quiet line, no second accent mark under it
+    return s.kind === 'lead' ? [r(' '.repeat(n))] : [r(light.repeat(n), 'dim')];
   });
   const used = runs.reduce((n, x) => n + cells(x.t), 0);
   return line(fitRuns([...runs, r(light.repeat(Math.max(0, m.cols - used - 1)), 'dim')], m.cols));

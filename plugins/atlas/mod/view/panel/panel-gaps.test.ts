@@ -51,8 +51,8 @@ describe('channel: the closure note of a failed item is a failure', () => {
 describe('G4: the PHASE timeline', () => {
   const dots = (m: PanelModel): string => body(m).find((l) => /[●◉○▲–]─/.test(l) || /^ [●◉○▲–] /.test(l))!.replace(/[─ ]+/g, '');
   test('a snapshot whose phase is `done` lights the stages the run entered and skips the rest (R2, round 5: never every stage)', () => {
-    expect(dots(live('route', 62, { phase: 'done' }))).toBe('––––');
-    expect(dots(live('route', 62, { phase: 'done', entered: ['plan'] }))).toBe('●–––');
+    expect(dots(live('route', 62, { phase: 'done' }))).toBe('○○○○'); // G1 (round 8): steps never reached are hollow and dim, never a dash
+    expect(dots(live('route', 62, { phase: 'done', entered: ['plan'] }))).toBe('●○○○'); // G1 (round 8): the skipped steps are hollow, dim (tone, not glyph)
   });
   test('an unknown phase lights none', () => {
     expect(dots(live('route', 62, { phase: 'nonsense' }))).toBe('○○○○');

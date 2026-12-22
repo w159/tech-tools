@@ -42,13 +42,13 @@ describe('side panel design goldens', () => {
 });
 
 describe('tab strip', () => {
-  test('lists health status gates channel by name; the lit tab is the filled chip with an accent segment on the rule', () => {
+  test('lists health status gates channel by name; the lit tab is the filled chip, the rule under the strip one quiet line (G3, round 8)', () => {
     for (const t of tabs) {
       const [strip, rule] = headerRows(panelWorld(t, 120, mocha)).slice(2, 4);
       expect(lineText(strip!).trim().replace(/ +/g, ' ').replace(/ \d/g, '')).toBe('health status gates channel');
       const lit = strip!.runs.find((x) => x.bold && x.bg === 'accent')!;
-      expect(lit.t.trim()).toBe(PANEL_TABS.find((x) => x.id === t)!.label);
-      expect(lineText(rule!)).toMatch(/━/);
+      expect(lit.t.trim().replace(/ \d+$/, '')).toBe(PANEL_TABS.find((x) => x.id === t)!.label); // G2 (round 8): a count rides inside its chip
+      expect(lineText(rule!)).not.toMatch(/━/);
     }
     expect(STRIP_TABS.map((t) => t.label)).toEqual(['health', 'status', 'gates', 'channel']);
   });
@@ -176,12 +176,12 @@ describe('gates tab', () => {
   test('fix1728: no Stop refused, the group has no denial: its lines are neither red nor counted denied', () => {
     const out = rows('gates', 100, { gates: [{ id: 'completion', title: 'Completion gate', lines: base.map((l) => ({ ...l, ok: true, pending: l.id === 'verify' })) }] });
     expect(out.join('\n')).not.toMatch(/✗ [a-z]/i);
-    expect(out.find((l) => l.includes('GATES'))).toMatch(/✓ 1 +✗ 0$/); // the pending line is neither passed nor denied
+    expect(out.find((l) => l.includes('GATES'))).toMatch(/1 passed$/); // the pending line is neither passed nor denied (G2, round 8: words, never a bare `✗ 0`)
     expect(out.join('\n')).toContain('○ verification');
   });
   test('a failing line is a card: its label, its reason and the first fix; the header counts it as denied', () => {
     const out = rows('gates', 100, { gates: g() });
-    expect(out.find((l) => l.includes('GATES'))).toMatch(/✓ 1 +✗ 1$/);
+    expect(out.find((l) => l.includes('GATES'))).toMatch(/1 passed · 1 denied$/);
     const at = out.findIndex((l) => l.includes('DENIED'));
     expect(out[at + 2]).toContain('verification coverage');
     expect(out[at + 3]).toContain('no verified finding');
@@ -262,9 +262,9 @@ describe('core tab (the health tab: the old core rows sit under CORE)', () => {
     const gates = [{ id: 'lint', title: 'Lint', lines: [{ id: 'l1', label: 'style', ok: true }] }, { id: 'doctor', title: 'Doctor', lines: [{ id: 'd1', label: 'x', ok: false }, { id: 'd2', label: 'y', ok: true }] }];
     for (const cols of [150, 110, 80]) {
       const gatesTab = rows('gates', cols, { gates }).join('\n');
-      expect([cols, gatesTab]).toEqual([cols, expect.stringMatching(/GATES +this run +✓ 2 +✗ 1/)]);
+      expect([cols, gatesTab]).toEqual([cols, expect.stringMatching(/GATES +2 gates · 3 checks +2 passed · 1 denied/)]); // G2 (round 8): what the numbers count, in words
       expect(gatesTab).not.toMatch(/\d+ of \d+ green|\d+\/\d+ green/);
-      expect(rows('route', cols, { gates })[2]).toMatch(/gates {2}1 /); // the strip badge: the one denial
+      expect(rows('route', cols, { gates })[2]).toMatch(/gates 1 /); // the count inside the tab chip: the one denial
     }
   });
   test('B2: a drifted dispatch route makes the routing line fail on the gates tab, the verdict the core row states', () => {
@@ -330,7 +330,7 @@ describe('shared invariants', () => {
     const route = rows('route', 120).join('\n');
     expect(route).toContain('3 of 7');
     expect(route).toMatch(/1 running/);
-    expect(rows('route', 120)[2]).toMatch(/gates {2}1 /); // the denial badge
+    expect(rows('route', 120)[2]).toMatch(/gates 1 /); // the denial count, inside its chip
     for (const l of rows('route', 120).slice(0, 9).filter((x, i) => i !== 2)) expect(l.replace(/\d+ of \d+|\d+\/\d+/g, '')).not.toMatch(/(^|\s)\d+$/); // no bare number ends a row (the strip's badges are the one count a tab word carries)
   });
   test('the latte theme changes tones only, never text', () => {

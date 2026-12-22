@@ -25,9 +25,7 @@ function stripEls(els: ClientElements, m: SidebarModel, on: SidebarHandlers, ui:
   const bg = panelBg(ui);
   const { segs } = stripSegs(pm);
   const open = m.ui.expanded === MORE_KEY;
-  const sub = ui.color === 'none' ? undefined : runHex({ tone: 'sub' }, ui.theme, ui.color);
   const accent = ui.color === 'none' ? undefined : runHex({ tone: 'accent' }, ui.theme, ui.color);
-  const badgeColour = (id: string): string | undefined => (ui.color === 'none' ? undefined : runHex({ tone: id === 'gates' ? 'bad' : 'accent' }, ui.theme, ui.color));
   const pressOf = (id: string) => () => {
     if (open) on.toggle(MORE_KEY); // a pick from the folded row closes it
     on.setView(id as SidebarView);
@@ -37,7 +35,8 @@ function stripEls(els: ClientElements, m: SidebarModel, on: SidebarHandlers, ui:
     if (s.kind === 'more' || s.kind === 'back') {
       const key = s.kind === 'more' ? 'tab:more' : 'tab:back';
       const word = s.kind === 'more' ? (ui.ascii ? 'more >' : 'more ›') : (ui.ascii ? '< back' : '‹ back');
-      const text = els.Text(s.lit ? { ...activeChipStyle(ui), hover: hoverStyle(ui, key), children: chipText(word) } : { color: sub, bold: true, backgroundColor: bg, hover: hoverStyle(ui, key), children: chipText(word) });
+      const tile = chipStyle(ui); // G3 (round 8): `more ›` and `‹ back` are THE chip too (accent on the raised tile), never grey text on the panel
+      const text = els.Text(s.lit ? { ...activeChipStyle(ui), hover: hoverStyle(ui, key), children: chipText(word) } : { color: accent, bold: true, backgroundColor: tile.backgroundColor ?? bg, ...(tile.underline ? { underline: true } : {}), hover: hoverStyle(ui, key), children: chipText(word) });
       return els.Button({ key, plain: true, children: [text], label: word, onPress: () => on.toggle(MORE_KEY) });
     }
     const tab = s.tab!;
@@ -45,8 +44,8 @@ function stripEls(els: ClientElements, m: SidebarModel, on: SidebarHandlers, ui:
     // R5 (round 5): one control idiom: an idle tab is the band's raised chip (the accent on the raised tile, bold), the lit one the filled accent chip; it read as bare grey text
     const tile = chipStyle(ui);
     const text = els.Text(s.lit ? { ...activeChipStyle(ui), hover: hoverStyle(ui, key), children: s.text } : { color: accent, bold: true, backgroundColor: tile.backgroundColor ?? bg, ...(tile.underline ? { underline: true } : {}), hover: hoverStyle(ui, key), children: s.text });
-    const badge = tab.badge ? [els.Text({ color: badgeColour(tab.id), bold: true, backgroundColor: bg, children: ` ${tab.badge}` })] : [];
-    return els.Button({ key, plain: true, children: [text, ...badge], label: tab.label, onPress: pressOf(tab.id) });
+    // G2, G3 (round 8): the count is inside the chip (stripSegs puts it in the chip's text), in the chip's own ink: one chip, one press, no red badge beside it
+    return els.Button({ key, plain: true, children: [text], label: tab.label, onPress: pressOf(tab.id) });
   };
   return [els.Box({ key: 'tabs', flexDirection: 'row', flexShrink: 0, backgroundColor: bg, children: segs.map(piece) })];
 }

@@ -159,8 +159,8 @@ describe('category colours', () => {
     const m = still({ workers: [worker('alpha', 'running')], phases: ['a', 'b', 'c'], phase: 'b', entered: ['a', 'b'] });
     const head = (title: string): string | undefined => rowsOf(m).find((l) => text(l).startsWith(` ${title}`))?.runs.find((x) => x.t === title)?.tone;
     for (const t of ['PHASE', 'PLAN', 'TEAM', 'ACTIVITY']) expect([t, head(t)]).toEqual([t, 'muted']);
-    const rail = rowsOf(m).find((l) => /^ [●◉○]/.test(text(l)))!;
-    expect(rail.runs.filter((x) => /[●◉]/.test(x.t)).map((x) => x.tone)).toEqual([CATEGORY_TOKEN.phase, CATEGORY_TOKEN.phase]);
+    const rail = rowsOf(m).find((l) => /^ [●◉○◐◓◑◒]/.test(text(l)))!;
+    expect(rail.runs.filter((x) => /[●◉◐◓◑◒]/.test(x.t)).map((x) => x.tone)).toEqual([CATEGORY_TOKEN.phase, CATEGORY_TOKEN.phase]); // G7 (round 8): the current step turns the one spinner, in the phase colour
   });
   test('a short pane gives up ACTIVITY and TIMELINE before the lists', () => {
     const m = still({ workers: [worker('alpha', 'running')] });
