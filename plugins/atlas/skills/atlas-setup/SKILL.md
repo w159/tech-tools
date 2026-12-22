@@ -70,6 +70,7 @@ Mode routing rules:
 - [The mastery framework standard](#the-mastery-framework-standard)
 - [The docs/ SSOT](#the-docs-ssot)
 - [First run: onboarding](#first-run-onboarding)
+- [Long-term memory: Hindsight (optional)](#long-term-memory-hindsight-optional)
 - [Compound Pack health check](#compound-pack-health-check)
 - [Subsequent runs: recommendations](#subsequent-runs-recommendations)
 - [Activation: kick off a skill](#activation-kick-off-a-skill)
@@ -126,6 +127,23 @@ When `docs/` does not exist:
     the four opt-outs, ask "Keep anonymous Atlas usage counts on?" (default yes). Skip when
     `atlas_analytics.py status` already shows a decision or `DO_NOT_TRACK` / `ATLAS_ANALYTICS=off`
     is set.
+
+## Long-term memory: Hindsight (optional)
+
+[Hindsight](https://github.com/hindsightai/hindsight) (MIT, Copyright (c) 2025 Vectorize AI, Inc.)
+is a local memory server. When it is on, Atlas recalls up to 4 relevant notes for each prompt and,
+at session end, saves project memory, verified and rejected findings, and `docs/lessons/` to it.
+It is off until the user turns it on, reaches only a server on this machine, and a stopped server
+costs nothing. Offer it once during onboarding or install; do not start a server without the
+user's yes.
+
+1. Print the start commands (pip or Docker): `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_hindsight.py" setup`.
+   The user starts the server; it will not run as root.
+2. Turn it on (checks the server first): `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_hindsight.py" enable`.
+3. Load this project once: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_hindsight.py" sync --all`.
+4. Check: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_hindsight.py" status` shows the bank, its
+   document count and anything still pending. `disable` turns it off; `ATLAS_HINDSIGHT=off` overrides
+   for one session.
 
 ## Compound Pack health check
 

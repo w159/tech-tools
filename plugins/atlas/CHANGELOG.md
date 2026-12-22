@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (branch mods-round5) - 2026-12-22: atlas mods round 5
+## 18.7.0 - 2026-12-22: mods round 5 (branch mods-round5, not on main)
 
 ### Changed
 - Phase rail (atlas mods): a finished run marks only the phases it entered as done; the rest read as skipped (`–`) and the count is entered over total (`done 1/6`). Before, `mod/design/rail.ts` lit every step once the phase was `done`, so the band said `done 6/6` after a run that only researched. The band records the entered steps (`mod/data/entered.ts`) and the panel reads the same record. The rail stays on one row, with 3-letter labels when full ones do not fit.
@@ -12,6 +12,14 @@
 - Tools: `tools/mods-lab/` captures the mods from a real Claude Code session against a local stand-in API and scores them beside btop and htop.
 
 Measured with four critic models (opus, sonnet, fable, haiku), mean over 10 dimensions: fresh session 4.30 to 5.58 (each critic +0.8 to +1.8), with history 4.40 to 5.58; btop about 7.9. Tests: 5034 run, 0 fail (`bun test mod omp`, truecolor and no colour); `tsc` shows the same 5 errors as main. Details: docs/audits/2026-12-22_atlas-mods-round5.md.
+## 18.6.0 - 2026-12-22
+
+### Added
+- Hindsight long-term memory (atlas, optional): `scripts/atlas_hindsight.py` talks to a local [Hindsight](https://github.com/hindsightai/hindsight) server (MIT, Copyright (c) 2025 Vectorize AI, Inc.) over its REST API. `hooks/prompt_optimizer_core.py` adds up to 4 recalled notes (900 characters) per prompt; `hooks/hindsight_sync.py`, in the Stop tail with a 4 s slice, saves new or changed project memory entries, verified and rejected findings, and `docs/lessons/`. Off until `atlas_hindsight.py enable`; loopback only; secrets redacted; a server that does not answer is skipped for 120 s; a reset or reinstalled server gets everything again. Setup step in `skills/atlas-setup/SKILL.md`. Tests: `scripts/test_atlas_hindsight.py` (21). Measured with a stand-in embedding model: the exact finding was recalled for 2 of 8 paraphrased questions (0 of 8 without Hindsight), about 1,000 characters and 130-200 ms added per prompt ([audit](../../docs/audits/2026-12-22_atlas-18.6.0-hindsight.md)).
+
+### Fixed
+- Agents (atlas): every file in `plugins/atlas/agents/` withholds `mcp__plugin_armada_codemode`, the Code Mode server added in Armada 2.8.0, so Atlas subagents do not carry its tools when Code Mode is on (`hooks/test_atlas_contract.py` NoNestedSubagentsContract).
+- Telemetry (marketplace): `telemetry/allowed-keys.json` lists the fault keys of the new `hindsight_sync` hook.
 
 ## 18.5.1 - 2026-12-22
 
