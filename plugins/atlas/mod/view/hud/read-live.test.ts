@@ -44,7 +44,7 @@ describe('gates: reader result to rendered cell', () => {
   test('fresh read (inside the 30 s interval): plain age, no mark', () => {
     noteGatesRead(gatesOf(GOOD), NOW);
     const r = gatesHead(NOW + 5_000);
-    expect(r).toContain('this run');
+    expect(r).toMatch(/2 gates . 2 checks/); // G2 (round 8): the header counts what it counts in place of `this run`
     expect(r).not.toContain('~');
     expect(r).not.toContain('err');
   });

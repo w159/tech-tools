@@ -19,10 +19,11 @@ const entriesOf = (m: PanelModel): Entry[] =>
 function cardRows(m: PanelModel, e: Entry, ago: string): PanelLine[] {
   const ui = m.ui;
   const U = usable(m);
-  const bar = (tone: Tone = 'bad', bold = false): Run => r(`${g(ui, '▌', '|')} `, tone, bold ? { bold: true } : {});
+  // G2 (round 8): the card explains the denial in the neutral text: red is the band chip's and the gate's own row
+  const bar = (tone: Tone = 'muted', bold = false): Run => r(`${g(ui, '▌', '|')} `, tone, bold ? { bold: true } : {});
   const detail = e.line ? oneLine(e.line.detail) : unreadWords(e.group.error ?? ''); // a group whose source could not be read says so, in words (F4, round 7)
   const fix = oneLine(e.line?.fix);
-  const out: PanelLine[] = [{ runs: [r(' '), ...lrCard(m, [bar('bad', true), r(clipUi(ui, e.label, Math.max(4, U - 2 - ago.length - 4)), 'bad', { bold: true })], ago ? [r(ago, 'dim')] : [])] }];
+  const out: PanelLine[] = [{ runs: [r(' '), ...lrCard(m, [bar('muted', true), r(clipUi(ui, e.label, Math.max(4, U - 2 - ago.length - 4)), 'text', { bold: true })], ago ? [r(ago, 'dim')] : [])] }];
   if (detail) for (const t of wrapWords(ui, detail, Math.max(8, U - 2), 6)) out.push({ runs: [r(' '), bar(), r(t, 'text')] });
   // the fix line: a press opens it, a second press copies the command (the row's `copy`)
   if (fix) out.push({ runs: [r(' '), bar(), r('fix  ', 'muted'), r(clipUi(ui, fix, Math.max(4, U - 2 - 5)), 'cyan')], press: { kind: 'toggle', key: `fix:${e.group.id}:${e.line?.id ?? ''}`, copy: fix } });
@@ -36,23 +37,23 @@ function lrCard(m: PanelModel, left: Run[], right: Run[]): Run[] {
   return [...left, ...(rw ? [r(' '.repeat(Math.max(1, U - lw - rw))), ...right] : [])];
 }
 
-/** The TIMELINE: the one event series (data/metrics eventRate, F2 round 7) as ticks, one per 15 s bucket, as many as the pane holds and never more than the session has lived; the bucket of the
- * last denial `┃` red. The axis names the span the ticks really cover. */
+/** The TIMELINE: the one event series (data/metrics eventRate, F2 round 7) as ticks across the whole row, the newest bucket at `now` on the right (G7, round 8: the bucket is the one that lets the
+ * series fill the row, data/metrics fillBucket; never three ticks at the far left of a long axis); the bucket of the last denial a bold `┃`. The axis names the span the ticks cover. */
 function timeline(m: PanelModel): PanelLine[] {
   const ui = m.ui;
   const h = m.health;
   if (!h?.pulse) return [];
   const want = Math.max(8, usable(m) - 4);
   const lived = h.upSecs !== undefined ? Math.max(1, Math.floor(h.upSecs / RATE_BUCKET_S) + 1) : want;
-  const known = h.pulse.stamps ? want : h.pulse.events.length; // the pulse's own buckets reach back this far; never more ticks than the record holds
-  const n = Math.max(1, Math.min(want, lived, known));
+  const n = h.pulse.stamps ? want : Math.max(1, Math.min(want, lived, h.pulse.events.length)); // without the raw stamps the record holds 15 s buckets only: never more ticks than it has
   const ev = eventRate(h, Math.max(m.now ?? 0, h.pulse.at ?? 0), n);
-  const denied = h.denyAgeSecs !== undefined ? n - 1 - Math.floor(h.denyAgeSecs / RATE_BUCKET_S) : -1;
-  const ticks: Run[] = ev.cells.map((v, i) => (i === denied ? r(g(ui, '┃', '#'), 'bad', { bold: true }) : v > 0 ? r(g(ui, '│', '|'), 'ok') : r(g(ui, '·', '.'), 'dim')));
-  const span = h.upSecs !== undefined ? Math.min(n * RATE_BUCKET_S, h.upSecs) : n * RATE_BUCKET_S;
+  const denied = h.denyAgeSecs !== undefined ? n - 1 - Math.floor(h.denyAgeSecs / ev.bucketS) : -1;
+  const pre = n - ev.live;
+  const ticks: Run[] = ev.cells.map((v, i) => (i === denied ? r(g(ui, '┃', '#'), 'text', { bold: true }) : i < pre ? r(' ') : v > 0 ? r(g(ui, '│', '|'), 'ok') : r(g(ui, '·', '.'), 'dim')));
+  const span = h.upSecs !== undefined ? Math.min(n * ev.bucketS, h.upSecs) : n * ev.bucketS;
   return [
     BLANK,
-    head(m, 'TIMELINE', [], [r(`  events ${dot(ui)} one tick per ${RATE_BUCKET_S} s`, 'muted')]),
+    head(m, 'TIMELINE', [], [r(`  events ${dot(ui)} one tick per ${ev.bucketS} s`, 'muted')]),
     { runs: [r('  '), ...ticks] },
     row(m, [r(`-${span >= 60 ? `${Math.round(span / 60)}m` : `${Math.max(1, Math.floor(span))}s`}`, 'muted')], [r('now', 'muted')], undefined, 1),
   ];
@@ -60,20 +61,22 @@ function timeline(m: PanelModel): PanelLine[] {
 
 const markOf = (m: PanelModel, s: 'done' | 'failed'): string => stateRun(s, m.ui).t;
 
-/** The GATES header and its blank: passed / denied counts, and how the gates were read. */
+/** The GATES header and its blank. G2 (round 8): the counts say what they count, the same words as the status tab (`4 gates · 12 checks`), and `passed` / `denied` in words (never a bare
+ * `✗ 1`), in the neutral text: red is the band chip's and the denied check's own row. */
 function gatesHeader(m: PanelModel, es: Entry[], denied: Entry[]): PanelLine[] {
   const ui = m.ui;
   const fig = gatesFigure(m);
   const passed = es.filter((e) => e.ok && !e.pending).length;
-  // R1 (round 5): the denied figure is the band pill's and the tab badge's own (deniedCalls), with its unit; a check that could not be read is not a denial
-  const right: Run[] = [r(`${markOf(m, 'done')} ${passed}`, 'ok', { bold: true }), r(`   ${markOf(m, 'failed')} ${fig.deny}`, 'bad', { bold: true })];
+  const nGates = countedGates(gatesOf(m)).length;
+  const right: Run[] = [r(`${passed} passed`, 'muted'), ...(fig.deny > 0 ? [r(` ${dot(ui)} `, 'muted'), r(`${fig.deny} denied`, 'text', { bold: true })] : [])];
   // M6: how the gates were read: a failed read is `err`, a snapshot older than its refresh interval is `~` with its real age
   const rd = m.read;
   const state = rd ? dataStateOf({ has: true, failed: !!rd.failed?.gates, ...(rd.ageSecs !== undefined ? { ageSecs: rd.ageSecs } : {}), ...(rd.refreshSecs !== undefined ? { refreshSecs: rd.refreshSecs } : {}) }) : undefined;
   const readMark = state ? dataCell(state, ui.ascii) : '';
   // F4 (round 7): a failed read says so in words (`read failed`), never the table cell's `err`
   const readWord = state?.kind === 'error' ? 'read failed' : readMark;
-  return [head(m, 'GATES', right, [r('  this run', 'muted'), ...(readWord ? [r(` ${readWord}`, state!.kind === 'error' ? 'bad' : 'warn')] : [])]), BLANK];
+  void denied;
+  return [head(m, 'GATES', right, [r(`  ${nGates} ${nGates === 1 ? 'gate' : 'gates'} ${dot(ui)} ${es.length} ${es.length === 1 ? 'check' : 'checks'}`, 'muted'), ...(readWord ? [r(` ${readWord}`, state!.kind === 'error' ? 'bad' : 'warn')] : [])]), BLANK];
 }
 
 /** Identical rows (one label, one verdict) are one cell with a `×N` count: `Native Read calls ×4`. */
@@ -96,10 +99,10 @@ function gridCellRuns(m: PanelModel, e: Entry, label: string, cw: number): Run[]
   return e.line ? moving(cell, `gate:${e.line.id}`, e.ok ? 'done' : 'blocked', m) : cell;
 }
 
-/** The grid: as many columns as the width holds, each `✓ name`. */
-function gateGrid(m: PanelModel, es: Entry[]): PanelLine[] {
+/** The grid: as many columns as the width holds, each `✓ name`; `at`: the cells it is indented. */
+function gateGrid(m: PanelModel, es: Entry[], at = 2): PanelLine[] {
   const ui = m.ui;
-  const U = usable(m);
+  const U = usable(m) - (at - 2);
   const grid = gridCells(es);
   const labelOf = (e: Entry, n: number): string => (n > 1 ? `${e.label} ${g(ui, '×', 'x')}${n}` : e.label);
   const longest = Math.max(...grid.map(({ e, n }) => cells(labelOf(e, n))));
@@ -109,9 +112,35 @@ function gateGrid(m: PanelModel, es: Entry[]): PanelLine[] {
   const out: PanelLine[] = [];
   for (let i = 0; i < grid.length; i += ncols) {
     const cellRuns = grid.slice(i, i + ncols).flatMap(({ e, n }) => gridCellRuns(m, e, labelOf(e, n), cw));
-    out.push({ runs: [r('  '), ...cellRuns] });
+    out.push({ runs: [r(' '.repeat(at)), ...cellRuns] });
   }
   return out;
+}
+
+/** G2 (round 8): the checks under the gate they belong to, so the gates tab and the status tab count the same gates: a row per gate (its mark, its name, `6 checks` or `1 denied` flush
+ * right), its checks under it; a gate with a denied check first. */
+function gateGroups(m: PanelModel, es: Entry[]): PanelLine[] {
+  const ui = m.ui;
+  const U = usable(m);
+  const groups: { group: PanelGate; es: Entry[] }[] = [];
+  for (const e of es) {
+    const at = groups.find((x) => x.group === e.group);
+    if (at) at.es.push(e); else groups.push({ group: e.group, es: [e] });
+  }
+  const bad = (x: { es: Entry[] }): boolean => x.es.some((e) => !e.ok && !e.pending && !e.unread);
+  const ordered = [...groups.filter(bad), ...groups.filter((x) => !bad(x))];
+  return ordered.flatMap((x): PanelLine[] => {
+    const unread = x.es.every((e) => e.unread);
+    const failing = x.es.filter((e) => !e.ok && !e.pending && !e.unread).length;
+    const lone = x.es.length === 1 && x.es[0]!.label === gateTitle(x.group); // a gate of one check named as the gate: its row is the check
+    // the red is the denied check's own row: the gate's row when it is that check, else the check under it
+    const mark = unread ? { ...stateRun('queued', ui), tone: 'warn' as const } : failing ? { ...stateRun('failed', ui), ...(lone ? {} : { tone: 'text' as const }) } : stateRun('done', ui);
+    const said = unread ? 'not read' : failing ? `${failing} denied` : `${x.es.length} ${x.es.length === 1 ? 'check' : 'checks'}`;
+    const left: Run[] = [{ ...mark, t: `${mark.t} ` }, r(clipUi(ui, gateTitle(x.group), Math.max(6, U - 16)), unread ? 'warn' : failing && lone ? 'bad' : 'text', { bold: true })];
+    const line = lone ? x.es[0]!.line : undefined; // a lone check's row is the gate's: a change of its verdict eases in here (mod/motion)
+    const title = row(m, line ? moving(left, `gate:${line.id}`, line.ok ? 'done' : 'blocked', m) : left, [r(said, 'muted')], undefined, 1);
+    return unread || lone ? [title] : [title, ...gateGrid(m, x.es, 4)];
+  });
 }
 
 /** NOT READ (R1, round 5): a gate group whose source could not be read, with the reason, in amber: never a red denial card, never in the denied figure. */
@@ -140,5 +169,5 @@ export function gatesRows(m: PanelModel): PanelLine[] {
   if (!es.length) return [head(m, 'GATES'), BLANK, row(m, [r('no gates reported yet', 'muted')], [], undefined, 1)];
   const counted = deniedKeys(gatesOf(m) as never);
   const denied = es.filter((e) => !e.ok && !e.unread && (!e.line || counted.has(`${e.group.id}:${e.line.id}`))); // R1: the DENIED cards are the lines the denied figure counts
-  return [...gatesHeader(m, es, denied), ...gateGrid(m, es), ...unreadSection(m, es.filter((e) => e.unread)), ...deniedSection(m, denied), ...timeline(m)];
+  return [...gatesHeader(m, es, denied), ...gateGroups(m, es), ...unreadSection(m, es.filter((e) => e.unread)), ...deniedSection(m, denied), ...timeline(m)];
 }
