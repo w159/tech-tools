@@ -46,6 +46,8 @@ import { atlasSlot, bandHandlers, effectiveRows, healthInOf, noteArgv, publishHu
 import { armFrameLoop, armIdleHeart, armTick, easeTick, ensureFrameLoop, heldFinal, heldWork, hostTurnRunning, isWorkingNow, leadWait, motionTick, originOf, runBandModel, STOP_SETTLE_MS, syncHistory, verdictFast, wakeLoops } from './frame';
 import { resetReads } from '../data/readinfo';
 import { teamTrace } from './team-trace';
+import { bandWindow, shareBudget } from '../view/band/share';
+import { noteShared, othersTook } from './band-share';
 
 // Declared here, not imported: Claude Code's mod loader only accepts atoms declared in the file that uses them.
 // fallow-ignore-next-line code-duplication -- the loader rejects imported atoms, so each host file must declare its own copy
@@ -383,7 +385,9 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const report = await readStatuslineRows($, snapshot.root);
 		if (report) noteBilling(report.billing); // a fresh report decides; a stale one keeps the last (a login's billing does not change mid-session)
 		const slotRows = e.props.maxRows ?? 0;
-		const budget = e.props.maxRows === undefined ? 0 : effectiveRows(slotRows, e.viewport, report?.rows ?? null, runningCount); // no slot reported: nothing to cap
+		const ownBudget = e.props.maxRows === undefined ? 0 : effectiveRows(slotRows, e.viewport, report?.rows ?? null, runningCount); // no slot reported: nothing to cap
+		// C1 (round 6): the band is shared. Other plugins' rows (heard at AbovePromptList) show whole: Atlas's optional rows (strip, health columns, HUD) give way first, its band row stays.
+		const budget = e.props.maxRows === undefined ? 0 : shareBudget(ownBudget, othersTook(), bandWindow(slotRows, e.viewport));
 		await read($, easeTickState); // a glide bumps it each frame: the band redraws with the value `easedNow` gives for this instant
 		const glide = await read($, gaugeState);
 		const eased = glide ? easedNow(glide, await $.clock.now()) : undefined;
@@ -464,6 +468,9 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 			release();
 		}
 	});
+
+	// C1 (round 6): the band's settled rows, one per plugin: Atlas measures what the others took (host/band-share.ts) and passes the list on untouched.
+	on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => { noteShared($, e.props.rows); return next(e); });
 
 	// The Atlas sidebar: a native tree, so its elements join the engine's focus ring.
 	on('ui.render', { component: 'Pane' }, async ($, e, next) => {
