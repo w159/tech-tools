@@ -11,7 +11,7 @@ Every path fails open: any exception is logged through atlas_hook_guard.fault an
 allowed. Skipped (allow, no write) when ATLAS_PHASE_GATE is off, the session is a worker, the
 payload comes from a subagent (agent_id / agent_type), the harness is omp, or no ledger exists.
 
-Only the lead's own run is captured: a seat's run lives in its own session. A bad-signature
+Only the lead's own run is captured (live, or from its own transcript): a seat's run lives in its own session. A bad-signature
 ledger is never re-signed or extended. Stdlib only.
 """
 
@@ -48,6 +48,18 @@ _ASKING = re.compile(r"\b(?:explain\w*|describe|tell (?:me|us)|show (?:me|us)|no
                      r"|^(?:yes|ok|okay)\W+(?:so\s+)?(?:what|why|how|which|who|where|when)\b", re.I)
 _READ_TOOLS = re.compile(r"Read|Grep|Glob|mcp__.*(?:ctx_read|ctx_search|ctx_compose|ctx_glob)")
 _PASS_WORD = re.compile(r"\b(?:passed|ok|OK)\b")
+_CD = re.compile(r"^cd\s+([\w./~@+-]+)\s*&&\s*")
+_ENV = re.compile(r"^(?:[A-Za-z_]\w*=[\w./:,@%+=-]*\s+)+")
+# `atlas_phase.py name-check --cmd '<check>'` names the check, it does not run it.
+_NAMING = re.compile(r"""(atlas_phase\.py[^;&|\n]*?)\s--cmd[= ]+(?:'[^']*'|"[^"]*")""")
+_UNRUN = re.compile(r"command not found|No module named|Missing script|Permission denied", re.I)
+# Output of a run that started no test (counted runs never reach this): bad option, missing path or node.
+_USAGE = re.compile(r"^ERROR: |^usage: |unrecognized arguments|no tests ran|No tests found", re.M)
+# Env assignments that cannot change what a runner runs; any other one makes it a different command.
+_HARMLESS_ENV = frozenset("CI NO_COLOR FORCE_COLOR PY_COLORS TERM COLUMNS LINES LANG LC_ALL TZ "
+                          "PYTHONUNBUFFERED PYTHONDONTWRITEBYTECODE".split())
+_SKIP_DIRS = frozenset({"node_modules", "dist", "build", "target", "venv", "__pycache__"})
+_TEST_FILE = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*$|[._-](test|spec)\.\w+$|Tests?\.\w+$")
 
 
 def _fault(exc, cwd=None):
@@ -105,47 +117,86 @@ def _text(resp):
     return ""
 
 
+def _canon(cmd, root):
+    """(directory, env, command): where the command runs (a leading `cd <dir inside root> &&`), the env
+    assignments that can change the run, and the rest without redirects to files. Pipes, `||` and `;` stay,
+    so they never match a plain check."""
+    import gate_rerun
+
+    where, env, cmd = os.path.realpath(root), (), cmd.strip()
+    if "\n" in cmd:
+        return where, env, cmd
+    m = _CD.match(cmd)
+    if m:
+        to = os.path.realpath(os.path.join(where, os.path.expanduser(m.group(1))))
+        if os.path.isdir(to) and (to == where or to.startswith(where + os.sep)):
+            where, cmd = to, cmd[m.end():]
+    m = _ENV.match(cmd)
+    if m:
+        env = tuple(a for a in m.group().split() if a.split("=")[0] not in _HARMLESS_ENV)
+        cmd = cmd[m.end():]
+    cmd = re.sub(gate_rerun._REDIRECTS + r"\s*$", "", cmd)
+    return where, env, re.sub(r"\s+", " ", cmd).strip()
+
+
 def _matches_check(data, root, check):
-    """True when a shell command of this call IS the named check: its raw stripped text equals the stored
-    raw (`|| true` and `; exit 0` do not change command_key, section 11 ruling 4), and it normalizes to
-    the same allowlisted runner key (an echo of the failure text cannot fake it)."""
+    """True when a shell command of this call IS the named check: the same directory, env and command after
+    _canon (`|| true` and `; exit 0` still differ, section 11 ruling 4), and it normalizes to an allowlisted
+    runner (an echo of the failure text cannot fake it)."""
     if not isinstance(check, dict) or not check.get("key"):
         return False
-    import atlas_quality
     import gate_rerun
     from pathlib import Path
 
-    want = (check.get("raw") or check.get("cmd") or "").strip()
+    want = _canon(check.get("raw") or check.get("cmd") or "", root)
     for cmd in gate_rerun.shell_commands(data.get("tool_name") or "", data.get("tool_input")):
-        if cmd.strip() != want:
-            continue
-        part = gate_rerun.runnable_part(cmd, Path(root), ran=True)
-        if part and atlas_quality.command_key(part) == check["key"]:
+        got = _canon(cmd, root)
+        if got == want and gate_rerun.runnable_part(got[2], Path(root), ran=True):
             return True
     return False
 
 
-def _red(data, root, sid, doc):
+def _mentions_check(data, root, check):
+    """True when a shell command of this call contains the named check in any shape. Much looser than
+    _matches_check: it only ever drops a harvested red. Naming the check (`name-check --cmd`) is not a run."""
+    import gate_rerun
+
+    want = re.sub(r"\s+", " ", _canon(check.get("raw") or check.get("cmd") or "", root)[2])
+    return bool(want) and any(
+        want in re.sub(r"\s+", " ", _NAMING.sub(r"\1", cmd))
+        for cmd in gate_rerun.shell_commands(data.get("tool_name") or "", data.get("tool_input")))
+
+
+def _red(data, root, sid, doc, phases=("test",)):
     import atlas_lessons
     import atlas_phase
     import atlas_quality
 
     check = doc.get("check")
-    if doc.get("phase") != "test" or data.get("is_interrupt"):
+    if doc.get("phase") not in phases or data.get("is_interrupt"):
         return
     err = data.get("error")
-    if not isinstance(err, str) or "Command timed out" in err:
-        return
-    m = atlas_quality._EXIT.match(err.splitlines()[0] if err.strip() else "")
-    if not m or int(m.group(1)) < 1:
+    if not isinstance(err, str) or not _matches_check(data, root, check):
         return
     tuid = data.get("tool_use_id") or ""
-    if tuid and tuid == ((check or {}).get("red") or {}).get("tool_use_id"):
+    if tuid and tuid == (check.get("red") or {}).get("tool_use_id"):
         return  # the same tool call is never counted twice
-    if not _matches_check(data, root, check):
-        return
+    m = atlas_quality._EXIT.match(err.splitlines()[0] if err.strip() else "")
     counts = atlas_quality.parse_counts(err)
-    if counts is not None and counts["failed"] <= 0:
+    if counts is not None and not counts["failed"] and not counts["passed"]:
+        counts = None  # collection or compile error: nothing was counted
+    why = ""
+    if "Command timed out" in err or not m or int(m.group(1)) < 1:
+        why = "it did not end with the command's own `Exit code N`"
+    elif int(m.group(1)) in (124, 126, 127) or (counts is None and _UNRUN.search(err)):
+        why = "exit %s: the check never ran (timeout, command not found or not permitted)" % m.group(1)
+    elif counts is None and (_USAGE.search(err) or (
+            int(m.group(1)) in (4, 5) and "pytest" in str(check.get("cmd")))):
+        why = "exit %s: it ran no test (usage error or nothing collected)" % m.group(1)
+    elif counts is not None and counts["failed"] <= 0:
+        why = "it exited nonzero with no failed test"
+    if why:
+        atlas_phase.hook_note_uncredited(root, sid, why)
         return
     atlas_phase.hook_capture_red(
         root, sid, int(m.group(1)),
@@ -155,6 +206,92 @@ def _red(data, root, sid, doc):
         tool_use_id=tuid,
         tail=err,
     )
+
+
+def _failed(out):
+    """True when a run's output counts a failed test (an MCP shell reports no error flag for one)."""
+    import atlas_quality
+
+    return bool((atlas_quality.parse_counts(out) or {}).get("failed"))
+
+
+def _newest_test_edit(root):
+    newest = 0.0
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not d.startswith(".")]
+        for name in files:
+            path = os.path.join(base, name)
+            if _TEST_FILE.search(os.path.relpath(path, root)):
+                with contextlib.suppress(OSError):
+                    newest = max(newest, os.path.getmtime(path))
+    return newest
+
+
+def _harvest(data):
+    """Credit a failing run made before the check was named (or missed live): the latest recorded Bash
+    tool_use/tool_result pair of the named check in this session's own transcript, never message text.
+    Any later call that contains the check and is not itself a red of it (a pass, a piped or reshaped run,
+    a batch) makes that red stale."""
+    live = _live_ledger(data)
+    if live is None:
+        return
+    root, sid, doc = live
+    check = doc.get("check") or {}
+    path = data.get("transcript_path")
+    if (doc.get("phase") not in ("theory", "test") or check.get("red") or not check.get("key")
+            or not isinstance(path, str) or os.path.basename(path) != sid + ".jsonl"):
+        return
+    import gate_rerun
+
+    pending, last, stale = {}, None, False
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if '"tool_use"' not in line and '"tool_result"' not in line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                    content = rec["message"]["content"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if rec.get("isSidechain") or not isinstance(content, list):
+                    continue
+                for b in content:
+                    if not isinstance(b, dict):
+                        continue
+                    if rec.get("type") == "assistant" and b.get("type") == "tool_use" and b.get("name") in gate_rerun.SHELL_TOOLS:
+                        call = {"tool_name": b["name"], "tool_input": b.get("input")}
+                        exact = _matches_check(call, root, check)
+                        if exact or _mentions_check(call, root, check):
+                            pending[b.get("id")] = (call, exact)
+                    elif rec.get("type") == "user" and b.get("type") == "tool_result" and b.get("tool_use_id") in pending:
+                        call, exact = pending[b["tool_use_id"]]
+                        if exact and call["tool_name"] == "Bash" and b.get("is_error"):
+                            last, stale = (call, b, gate_rerun._epoch(rec.get("timestamp"))), False
+                        elif not (exact and len(gate_rerun.shell_commands(call["tool_name"], call["tool_input"])) == 1
+                                  and _failed(gate_rerun._result_text(b))):
+                            stale, last = stale or last is not None, None  # possibly green
+    except OSError:
+        return
+    if last is None:
+        if stale:
+            import atlas_phase
+
+            atlas_phase.hook_note_uncredited(root, sid, "a later run of the check may have passed; run the check again")
+        return
+    call, block, at = last
+    if at is None or at + 1 <= _newest_test_edit(root):  # transcript stamps may be whole seconds
+        import atlas_phase
+
+        atlas_phase.hook_note_uncredited(root, sid, "the last failing run is older than the last test-file edit")
+        return
+    err = gate_rerun._result_text(block)
+    _red({**call, "error": err, "tool_use_id": block["tool_use_id"]}, root, sid, doc, ("theory", "test"))
+
+
+def _runs_phase_cli(data):
+    inp = data.get("tool_input")
+    return isinstance(inp, dict) and "atlas_phase.py" in str(inp.get("command") or "")
 
 
 def _green(data, root, sid, doc):
@@ -246,6 +383,8 @@ def _post(data, event):
     if re.fullmatch(_READ_TOOLS, tool):
         atlas_phase.hook_note_read(root, sid)
     _green(data, root, sid, doc)
+    if _runs_phase_cli(data):  # name-check just ran
+        _harvest(data)
 
 
 def _pre(data):
@@ -257,6 +396,11 @@ def _pre(data):
         return None
     import atlas_phase
 
+    if _runs_phase_cli(data):  # before `advance` reads the ledger
+        try:
+            _harvest(data)
+        except Exception as exc:  # noqa: BLE001 -- a capture bug must not skip the gate below
+            _fault(exc)
     try:
         import phase_gate_pre
     except ModuleNotFoundError as exc:

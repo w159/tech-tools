@@ -32,7 +32,6 @@ _READ_ONLY_WORDS = frozenset({"cat", "ls", "jq", "head", "tail", "wc", "stat", "
 _HOOK_ONLY = re.compile(r"atlas_phase\.py.*\bhook_(?:init|note_read|capture_red|capture_green|grant|waive)\b")
 _NAMES_LEDGER = re.compile(r"\.atlas/\.run/phase(?![\w.-])|phase\.key|phase-seen")
 _KEY_OR_MARKER = ("phase.key", "phase-seen")  # names still refused when the session has no ledger
-_WRITE_REDIRECT = re.compile(r"(?<![0-9&<])>>?\s*(?!/dev/null|&)")
 _PATTERN_FIRST = ("grep", "rg")  # their first operand is the search pattern, not a file
 _MENTION_ONLY = ("echo", "ls", "test", "stat")  # never print a file's content
 
@@ -278,6 +277,19 @@ def _seat_gate(data, root, sid, doc):
     return _deny(text + " The reply header does not move the ledger." + hint)
 
 
+def _effort_is_high(data):
+    """True when this call dispatches at high effort: an atlas agent prompt with a `SCOPE: <class>/high`
+    line, or `atlas_mux.py spawn|spawn-team --effort high`."""
+    tool, inp = _tool(data), data.get("tool_input") or {}
+    if tool in ("Agent", "Task"):
+        return str(inp.get("subagent_type") or "").startswith("atlas:") and bool(
+            re.search(r"^\s*SCOPE:\s*[\w-]+/high\b", str(inp.get("prompt") or ""), re.M))
+    if tool not in _SHELL_TOOLS:
+        return False
+    flags = _mux_call(str(inp.get("command") or ""))[1]
+    return flags.get("--effort") == "high" and "--dry-run" not in flags
+
+
 def _is_dispatch(data):
     from todo_capture import _is_dispatch
 
@@ -337,12 +349,16 @@ def _check(data):
         return _tamper(data, sid) if hit else None
     if "agent_id" in data or "agent_type" in data:
         return _tamper(data, sid)  # a subagent is otherwise never gated
+    high = status == "ok" and _effort_is_high(data)
+    if high:  # recorded from the real call, allowed or denied
+        atlas_phase.hook_raise_high(root, sid)
     out = (_tamper(data, sid) or _empty_board(data, root, sid)
            or _seat_gate(data, root, sid, doc) or _product_edit(data, root, sid, doc, status))
+    if out is None and high and atlas_phase.hook_high_needs_owner(root, sid):
+        out = _deny("this high-effort dispatch comes after validate passed without the owner: ask the owner; "
+                    "any plain go-ahead reply counts (or `validate: approve`). Then re-send.")
     roles = _spawn_roles(data)[0] if out is None and status == "ok" else []
     if roles:
-        import atlas_phase
-
         atlas_phase.hook_note_dispatch(root, sid, roles)
     return out
 

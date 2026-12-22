@@ -726,6 +726,14 @@ test("panel width is the terminal width less the Text padding, never under 40, 1
 	}
 });
 
+test("a host's minWidth fits the panel below 40 columns and hides it below the floor", () => {
+	const f = fixture();
+	expect(widthOf(f, { columns: () => 30, minWidth: 20 })).toBe(28);
+	const h = harness();
+	createChannelView({ ...h.deps, columns: () => 21, minWidth: 20 } as never).open(h.ui, { channel: CHAN, members: ["A"], cwd: f.root });
+	expect(h.calls.flatMap((l) => l ?? [])).toEqual([]);
+});
+
 test("spinFrame: wraps, mirrors negatives and fractions, and falls back to the plain spinner for non-finite counters", () => {
 	expect(spinFrame(0)).toBe("◐");
 	expect(spinFrame(4)).toBe("◐");

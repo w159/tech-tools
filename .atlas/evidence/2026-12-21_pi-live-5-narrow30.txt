@@ -1,0 +1,50 @@
+ -login-32a1bb7a.md
+ The task file holds this
+ atlas:implementer dispatch's
+ prompt. With tmux, working
+ subagents run as a team or
+ crew (atlas_crew.py run
+ --spec S --files G --goal
+ "..."), never in-process.
+ Independent slices go out
+ together: a full team with a
+ `## member:` heading per
+ slice in the task file. One
+ in-process atlas dispatch at
+ a time is for a single-slice
+ read-only lookup or a
+ closing role.
+
+
+
+ atlas_team action="spawn"
+ class="implement"
+ effort="low" task="fix
+ login"
+ {"ok": true, "stub": true,
+ "team_id": "tstub",
+ "channel": "stub/lead",
+ "members": [{"name":
+ "implementer-stub", "ok":
+ true}]}
+
+
+ turn 4 done
+
+
+ also check logout
+
+
+ turn 5 done
+
+  ◆ ATLAS  todo 0/1
+ ╭─ TODO ─────────── 0/1 ▰ ─╮
+ │   ITEM        STATE      │
+ ▌ ◐ fix the l…  running    │
+ ╰──────────────────────────╯
+──────────────────────────────
+
+──────────────────────────────
+/private/tmp/pilive.35h_d6b...
+5.8%/128k (auto)             m
+atlas implement 0/1 · 0 liv...

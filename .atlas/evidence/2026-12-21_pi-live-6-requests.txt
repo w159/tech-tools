@@ -1,0 +1,9 @@
+Fake-model requests (what the model received). ATLAS_GATES=always (work dir is under /tmp), ATLAS_PHASE_GATE=off, atlas_mux.py stubbed in a temp copy.
+req1: STEERMARK count=0 last=user: [{"type": "text", "text": "please fix the login bug"}]
+req2: STEERMARK count=0 last=tool: "(no output)"
+req3: STEERMARK count=0 last=tool: "ROUTE - this work goes to a tmux team: run the command below\n  python3 \"/private/tmp/pilive.35h_d6b3/pkg/plugins/atlas/scripts/atlas_mux.py\" spawn-team --harness pi --class implement --effort medium --task-file /private/tmp/pilive.35h_d6b3/work/.atlas/.run/briefs/fix-login-32a1bb7a.md\nThe task file holds this atlas:implementer dispatch's prompt. With tmux, working subagents run as a team or c
+req4: STEERMARK count=0 last=tool: "{\"ok\": true, \"stub\": true, \"team_id\": \"tstub\", \"channel\": \"stub/lead\", \"members\": [{\"name\": \"implementer-stub\", \"ok\": true}]}"
+req5: STEERMARK count=1 last=user: [{"type": "text", "text": "also check logout"}]
+atlas_mux stub argv:
+["/private/tmp/pilive.35h_d6b3/pkg/plugins/atlas/hooks/../scripts/atlas_mux.py", "reap-stale", "--root", "/private/tmp/pilive.35h_d6b3/work"]
+["/private/tmp/pilive.35h_d6b3/pkg/plugins/atlas/scripts/atlas_mux.py", "spawn-team", "--json", "--class", "implement", "--effort", "low", "--task", "fix login", "--harness", "pi", "--session", "pilive"]

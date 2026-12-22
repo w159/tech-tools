@@ -11,6 +11,7 @@ import { boardRoot, sessionTodos } from "./channel-view";
 import { hudText, paintHud } from "./hud-paint";
 import { hudMotionItems } from "../mod/view/hud/hud";
 import { Motion, reducedMotion } from "../mod/motion/motion";
+import { withSpinFrame } from "../mod/design/atlas-ui";
 import type { TodoItem } from "../mod/contract";
 
 export const TODO_WIDGET_KEY = "atlas-todo";
@@ -55,6 +56,9 @@ export interface FallbackDeps {
 	clearFrame?: (h: unknown) => void;
 	/** Clock in ms. */
 	now?: () => number;
+	/** Widget width and row cap; a host that pads or truncates widgets (Pi) passes smaller ones. */
+	width?: () => number;
+	maxRows?: number;
 }
 const FRAME_MS = 100; // a transition redraws at the spinner's rate, only while it is open
 
@@ -67,11 +71,12 @@ export function registerTodoFallback(pi: Pick<ExtensionAPI, "on">, deps: Fallbac
 			t.unref?.();
 			return t;
 		});
-	const clearIv = deps.clearInterval ?? ((h: unknown) => clearInterval(h as Timer));
+	const clearIv = deps.clearInterval ?? ((h: unknown) => clearInterval(h as ReturnType<typeof setInterval>));
 	const setFrame = deps.setFrame ?? setIv;
 	const clearFrame = deps.clearFrame ?? clearIv;
 	const clock = deps.now ?? Date.now;
-	const motion = new Motion(!reducedMotion(env));
+	const still = reducedMotion(env); // reduced motion or NO_COLOR: one glyph, no animation timer
+	const motion = new Motion(!still);
 	let anim: unknown;
 	let spinIv: unknown; // the spinner timer: runs only while a plan row is in progress
 	let native = false;
@@ -118,12 +123,13 @@ export function registerTodoFallback(pi: Pick<ExtensionAPI, "on">, deps: Fallbac
 			const input = { todos: planOf(rows), agents: [] };
 			const at = clock();
 			motion.observe("hud-todo", hudMotionItems(input, { now: at }).todos, at);
-			const lines = paintHud(input, { cols: widgetWidth(), maxRows: MAX_ROWS, now: at, motion: motion.ctx(at) });
+			const draw = () => paintHud(input, { cols: (deps.width ?? widgetWidth)(), maxRows: deps.maxRows ?? MAX_ROWS, now: at, motion: motion.ctx(at) });
+			const lines = still ? withSpinFrame(0, draw) : draw();
 			set(lines.length ? lines : undefined);
 			if (motion.animating(at)) anim ??= setFrame(() => paint(), FRAME_MS);
 			else stopAnim();
 			// A running row turns its spinner every frame on its own timer (the 2 s poll is for data); the timer is gone on the paint nothing runs.
-			if (rows.some((r) => r.status === "in_progress")) spinIv ??= setFrame(() => paint(), FRAME_MS);
+			if (!still && rows.some((r) => r.status === "in_progress")) spinIv ??= setFrame(() => paint(), FRAME_MS);
 			else stopSpin();
 		} catch {
 			// fail soft: a bad board never breaks the session

@@ -84,8 +84,7 @@ _RUNNERS = (
     ("./scripts/gate.sh",),
 )
 # A run that proves nothing: it lists or prints help or passes with no tests. Never a re-run or a proof.
-_INELIGIBLE_FLAGS = frozenset({"--collect-only", "--co", "--help", "-h", "--passWithNoTests",
-                               "--list-tests", "-l", "--show-codecov-path"})
+_INELIGIBLE_FLAGS = frozenset({"--collect-only", "--co", "--help", "-h", "--passWithNoTests"})
 # `swift test` forms that run no test; `list` and `last` count only as subcommands, not as an option's value.
 _SWIFT_NO_RUN = frozenset({"list", "last", "-l", "--list-tests", "-h", "-help", "--help", "--version",
                            "--show-codecov-path", "--show-code-coverage-path", "--show-coverage-path"})
@@ -118,7 +117,19 @@ SHELL_TOOLS = frozenset({
     "mcp__plugin_context-mode_context-mode__ctx_batch_execute",
     "mcp__plugin_context-mode_context-mode__ctx_execute_file",
     "mcp__lean-ctx__ctx_shell",
+    "mcp__lean-ctx__shell",
 })
+
+
+def _unwrap(cmd: str) -> str:
+    """`lean-ctx -c '<cmd>'` (lean-ctx's PreToolUse hook rewrites Bash calls to it) is `<cmd>`."""
+    try:
+        argv = shlex.split(cmd)
+    except ValueError:
+        return cmd
+    if len(argv) == 3 and os.path.basename(argv[0]) == "lean-ctx" and argv[1] == "-c":
+        return argv[2]
+    return cmd
 
 
 def shell_commands(name: str, inp) -> list:
@@ -140,7 +151,7 @@ def shell_commands(name: str, inp) -> list:
         code = inp.get("code")
         return [code] if isinstance(code, str) and code.strip() else []
     cmd = inp.get("command")
-    return [cmd] if isinstance(cmd, str) and cmd.strip() else []
+    return [_unwrap(cmd)] if isinstance(cmd, str) and cmd.strip() else []
 # Output redirection to a plain file path (`> out.txt 2>&1`, `&> log`) is dropped with the other trailers:
 # the gate captures the output itself and runs argv without a shell, so no file is ever written. Context
 # routing sends long test output to a file, and missing that form left (m) open after a green run.

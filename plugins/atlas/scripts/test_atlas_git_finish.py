@@ -433,10 +433,6 @@ class AllowGateTests(Base):
         self.assertEqual(["env-sid", "arg-sid"], seen)
         self.assertIsNotNone(g.active_grant(repo, "main"))
 
-    def test_allow_keeps_old_behavior_without_the_function(self):
-        repo, _ = local_repo()
-        self.assertEqual(0, self.allow(repo, types.SimpleNamespace())[0])
-
     def test_protected_deny_text_says_how_to_get_the_grant(self):
         repo, _ = local_repo()
         pol = dict(g.load_policy(repo), on_protected="deny")

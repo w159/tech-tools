@@ -7,8 +7,8 @@
  * forces armed, ATLAS_GATES=off forces unarmed. Never throws: any error (and a
  * missing cwd) reads as armed.
  */
-import { Database } from "bun:sqlite";
 import { existsSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import * as nodePath from "node:path";
 import { atlasKnob } from "./knobs";
@@ -19,18 +19,27 @@ export const PROJECT_MARKERS = [".git", ".claude", ".atlas", "package.json", "py
 const HISTORY_SQL =
 	"SELECT 1 FROM projects p JOIN runs r ON r.project_id=p.id JOIN dispatches d ON d.run_id=r.id WHERE p.root_path IN (?,?) LIMIT 1";
 
+const load = createRequire(import.meta.url);
+
+/** True when HISTORY_SQL finds a row: bun:sqlite under omp, node:sqlite under Pi (Node). */
+function historyRow(file: string, paths: [string, string]): boolean {
+	const bun = Boolean(process.versions.bun);
+	const conn = bun ? new (load("bun:sqlite").Database)(file, { readwrite: true, create: false }) : new (load("node:sqlite").DatabaseSync)(file);
+	try {
+		// bun's query() is finalized by close(); its prepare() is not and would keep the WAL open
+		return (bun ? conn.query(HISTORY_SQL) : conn.prepare(HISTORY_SQL)).get(paths[0], paths[1]) != null;
+	} finally {
+		conn.close();
+	}
+}
+
 /** True when the atlas DB has a project row for cwd with >=1 dispatch ever. Only runs a SELECT; any error reads as no history.
  * Opened with a read-write handle (create:false): a readonly handle cannot open a WAL DB when no -shm exists. */
 function hasDispatchHistory(paths: [string, string], env: Record<string, string | undefined>): boolean {
 	try {
 		const db = env.ATLAS_DB || nodePath.join(homedir(), ".atlas", "atlas.db");
 		if (!existsSync(db)) return false;
-		const conn = new Database(db, { readwrite: true, create: false });
-		try {
-			return conn.query(HISTORY_SQL).get(paths[0], paths[1]) != null;
-		} finally {
-			conn.close();
-		}
+		return historyRow(db, paths);
 	} catch {
 		return false;
 	}

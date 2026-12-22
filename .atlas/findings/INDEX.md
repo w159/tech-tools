@@ -64,6 +64,14 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-22 | teee397-red-capture | verified | Red credit: every probe shape credited or refused as required | [2026-12-22_teee397-red-capture.md](2026-12-22_teee397-red-capture.md) |
+| 2026-12-22 | teee397-pytest-l-git-allow | verified | pytest -l counts as a test run; atlas_git allow needs an owner go-ahead | [2026-12-22_teee397-pytest-l-git-allow.md](2026-12-22_teee397-pytest-l-git-allow.md) |
+| 2026-12-22 | teee397-high-approval | verified | Denied high spawn records high; owner asked once; late raise blocks until one go-ahead; unscoped medium never asked | [2026-12-22_teee397-high-approval.md](2026-12-22_teee397-high-approval.md) |
+| 2026-12-22 | teee397-axios | verified | axios removed from node-auvik and fallow ignore list; lockfile consistent | [2026-12-22_teee397-axios.md](2026-12-22_teee397-axios.md) |
+| 2026-12-22 | t5e591f43-pi-reduced-motion | verified | Todo box holds a still glyph under reduced motion | [2026-12-22_t5e591f43-pi-reduced-motion.md](2026-12-22_t5e591f43-pi-reduced-motion.md) |
+| 2026-12-22 | t5e591f43-pi-mods-2 | verified | Pi: todo box fits 41/30/22 cols; steered message context exactly once; loads in real Pi; STATUSLINE and CHANNELS off work | [2026-12-22_t5e591f43-pi-mods-2.md](2026-12-22_t5e591f43-pi-mods-2.md) |
+| 2026-12-22 | t3fbd30-implementer-f22b | verified | Pi mods slice: status line, todo widget, team panel, atlas-core, atlas-tui run in real Pi; omp unchanged | [2026-12-22_t3fbd30-implementer-f22b.md](2026-12-22_t3fbd30-implementer-f22b.md) |
+| 2026-12-22 | t3fbd30-implementer-2792 | verified | Pi limits slice: secret escaping, input-event prompt hooks, lead session id, pi teams boot line | [2026-12-22_t3fbd30-implementer-2792.md](2026-12-22_t3fbd30-implementer-2792.md) |
 | 2026-12-22 | gatefb-swift-runner | verified | swift test clears m only when tests run and pass; listing forms rejected | [2026-12-22_gatefb-swift-runner.md](2026-12-22_gatefb-swift-runner.md) |
 | 2026-12-22 | gatefb-refused-edits | verified | Refused or failed edits no longer trigger Stop letter m; successful undelegated edit still does | [2026-12-22_gatefb-refused-edits.md](2026-12-22_gatefb-refused-edits.md) |
 | 2026-12-22 | gatefb-recall-tmpdir | verified | Recall marker seen across hook and CLI TMPDIRs | [2026-12-22_gatefb-recall-tmpdir.md](2026-12-22_gatefb-recall-tmpdir.md) |

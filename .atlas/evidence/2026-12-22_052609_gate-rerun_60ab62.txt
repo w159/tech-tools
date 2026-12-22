@@ -1,0 +1,11 @@
+completion-gate re-run (independent of the model)
+cwd: /Users/jerry/MEGA/Projects/Agentic/tech-tools
+command: .venv/bin/python -m pytest -q plugins/atlas/hooks/test_phase_red_credit.py plugins/atlas/hooks/test_gate_false_blocks.py plugins/atlas/hooks/test_gate_rerun.py plugins/atlas/scripts/test_atlas_phase.py plugins/atlas/hooks/test_atlas_contract.py
+exit: 0
+seconds: 38.52
+--- output tail ---
+................................................................................................................................................................... [ 42%]
+.......................................................................................................sss..................... [ 75%]
+...............................................................................................                        [100%]
+382 passed, 3 skipped, 292 subtests passed in 38.17s
+

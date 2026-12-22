@@ -1,6 +1,6 @@
 /**
  * Script resolution that survives a stale install: an omp session started before
- * `omp plugin upgrade atlas` keeps `import.meta.dir` pointing at the deleted versioned cache
+ * `omp plugin upgrade atlas` keeps `import.meta.dirname` pointing at the deleted versioned cache
  * dir (`~/.omp/plugins/cache/plugins/tech-tools___atlas___<old>/`), so module-level script
  * paths go dark and hooks silently never run. Resolve lazily at call time; when the live copy
  * is gone, fall back to the newest sibling install that still ships the script.
@@ -55,7 +55,7 @@ export function pluginScriptFallback(here: string): string {
 
 /** `<plugin>/scripts/<name>` from this module's location, with the stale-install fallback above. */
 export function pluginScript(name: string): string {
-	return pluginScriptFallback(nodePath.resolve(import.meta.dir, "..", "scripts", name));
+	return pluginScriptFallback(nodePath.resolve(import.meta.dirname, "..", "scripts", name));
 }
 
 /**
@@ -92,7 +92,7 @@ export function pluginRootFallback(here: string): string {
 
 /** This module's plugin root, with the stale-install fallback above. Resolved per call so a mid-session `omp plugin upgrade atlas` is picked up. */
 export function pluginRoot(): string {
-	return pluginRootFallback(nodePath.resolve(import.meta.dir, ".."));
+	return pluginRootFallback(nodePath.resolve(import.meta.dirname, ".."));
 }
 
 /** The version `installed_plugins.json` (three levels above a versioned install dir) lists for atlas: this marketplace's entry, else any atlas entry. */
@@ -109,7 +109,7 @@ function installedAtlasVersion(pluginDir: string, marketplace: string): unknown 
  * plugins seconds after start; the TypeScript in memory stays old until restart). Undefined when the versions
  * match, the load dir is not a versioned install, or the registry is unreadable. Never throws.
  */
-export function staleSessionNotice(pluginDir: string = nodePath.resolve(import.meta.dir, "..")): string | undefined {
+export function staleSessionNotice(pluginDir: string = nodePath.resolve(import.meta.dirname, "..")): string | undefined {
 	try {
 		const m = nodePath.basename(pluginDir).match(VERSIONED);
 		if (!m) return undefined;

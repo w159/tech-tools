@@ -121,6 +121,21 @@ test("fallback widget: idle schedules no frame timer; a state change runs it, dr
 	expect(h.widgets.at(-1)!.join("\n")).toBe(rest);
 });
 
+test("fallback widget: under reduced motion or NO_COLOR a running row draws a still glyph and starts no timer", () => {
+	for (const env of [{ ATLAS_REDUCED_MOTION: "1" }, { NO_COLOR: "1" }]) {
+		const b = board(rows("in_progress"));
+		const h = harness(b.root, env);
+		h.start();
+		const first = h.widgets.at(-1)!.join("\n");
+		for (const dt of [100, 2000, 2100]) {
+			h.t.clock += dt;
+			h.t.poll?.();
+			expect(h.widgets.at(-1)!.join("\n")).toBe(first);
+		}
+		expect(h.t.frames).toBe(0);
+	}
+});
+
 test("fallback widget: ATLAS_REDUCED_MOTION=1 and NO_COLOR never start the frame timer", () => {
 	for (const env of [{ ATLAS_REDUCED_MOTION: "1" }, { NO_COLOR: "1" }]) {
 		const b = board(rows("pending"));

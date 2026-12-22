@@ -1,0 +1,50 @@
+atlas-frontend, atlas-handoff, atlas-harden, atlas-orchestrate, atlas-plan, atlas-prompt,
+atlas-prototype, atlas-readme, atlas-refactor, atlas-review, atlas-run-watch, atlas-security,
+atlas-setup, atlas-ship, atlas-status, atlas-taste, atlas-testing, atlas-ux-test, atlas-wiki,
+atlas-worktree, principles, review
+
+[Extensions]
+  fake.ts, pi
+
+
+ Warning: fd not found. Offline mode enabled, skipping download.
+
+ Atlas ready (run /atlas:atlas-setup to complete setup)
+ Atlas collects anonymous usage counts to see how well it works for people (which Atlas skills,
+ hooks and gates fire, how crew runs end, which errors hooks swallow, summed per week; never code,
+ prompts, paths, names, messages or IDs). A week-to-date total is sent at session start, at most
+ once an hour; weekly totals are published in the tech-tools repo. See exactly what would be sent:
+ python3 /private/tmp/pilive.35h_d6b3/pkg/plugins/atlas/scripts/atlas_analytics.py preview | turn
+ off: ATLAS_ANALYTICS=off, DO_NOT_TRACK=1, or python3
+ /private/tmp/pilive.35h_d6b3/pkg/plugins/atlas/scripts/atlas_analytics.py disable | details:
+ python3 /private/tmp/pilive.35h_d6b3/pkg/plugins/atlas/scripts/atlas_analytics.py explain
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys
+ on` to ~/.tmux.conf and restart tmux.
+
+ Warning: MCP servers need attention:
+   asana: needs sign-in
+   clickup: needs sign-in
+   fireflies: needs sign-in
+ Run /mcp to fix.
+
+
+ please fix the login bug
+
+
+
+ $ sleep 9
+
+ Elapsed 2.0s
+
+
+ ╭─ TODO ───────────────────────────────────────────────────────────────────────────────── 0/1 ▰ ─╮
+ │   ITEM                                        STATE     OWNER                                  │
+ ▌ ◓ fix the login bug                           running   lead                                   │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
+── ⠙ Working ───────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+/private/tmp/pilive.35h_d6b3/work (main)
+5.5%/128k (auto)                                                                                   m
+run 0:02, 0 tools | atlas implement 0/1 · 0 live · gates ? · verified never

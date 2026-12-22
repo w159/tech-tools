@@ -1259,12 +1259,9 @@ def main(argv=None) -> int:
         if args.cmd == "allow":
             if not args.reason.strip():
                 raise GitError("allow needs --reason quoting the user's request")
-            try:
-                import atlas_phase
-            except ImportError:
-                atlas_phase = None
-            go_ahead = getattr(atlas_phase, "owner_go_ahead", None)
-            if go_ahead and not go_ahead(root, args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")):
+            import atlas_phase
+
+            if not atlas_phase.owner_go_ahead(root, args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")):
                 raise GitError("ask the owner; any plain go-ahead reply counts")
             return _emit(
                 {

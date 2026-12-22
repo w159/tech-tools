@@ -78,6 +78,8 @@ export interface ViewDeps {
 	clearFrame?: (h: unknown) => void;
 	clearTimeout?: (h: unknown) => void;
 	columns?: () => number | undefined; // terminal width; default process.stdout.columns, else 120
+	/** Narrowest panel a host can show without wrapping; below it the panel is hidden. Unset: 40, never hidden. */
+	minWidth?: number;
 	gates?: GatesCache; // default: atlas_gates.py through spawnText, armed projects only
 	headerPhase?: () => string | undefined; // the lead's latest ATLAS header phase this turn (registerChannelView)
 	asksUser?: () => boolean; // the lead's latest reply this turn waits on the person (data/runstate asksUser): the band reads `blocked: needs you`
@@ -117,8 +119,8 @@ export function liveWorkers(root: string, channel: string): LiveWorker[] {
 }
 
 /** Panel width for a terminal of `columns` (pi-tui Text pads one cell each side); 120 when unknown. */
-function panelWidth(columns: number | undefined): number {
-	return Math.max(40, (columns ?? 122) - 2);
+function panelWidth(columns: number | undefined, floor = 40): number {
+	return Math.max(floor, (columns ?? 122) - 2);
 }
 
 type RegMember = { name?: string; role?: string; joined?: number; ended_at?: unknown; exit_code?: unknown };
@@ -503,7 +505,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 			t.unref?.();
 			return t;
 		});
-	const clearIv = deps.clearInterval ?? ((h: unknown) => clearInterval(h as Timer));
+	const clearIv = deps.clearInterval ?? ((h: unknown) => clearInterval(h as ReturnType<typeof setInterval>));
 	const setFrame = deps.setFrame ?? setIv;
 	const clearFrame = deps.clearFrame ?? clearIv;
 	const setTo =
@@ -513,7 +515,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 			t.unref?.();
 			return t;
 		});
-	const clearTo = deps.clearTimeout ?? ((h: unknown) => clearTimeout(h as Timer));
+	const clearTo = deps.clearTimeout ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setInterval>));
 
 	const gates = deps.gates ?? createGatesCache(spawnText, now, nodePath.join(pluginRoot(), "scripts", "atlas_gates.py"));
 	const coreSource = createCoreSource();
@@ -636,7 +638,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 		const frameAt = now(); // the spinner clock: one frame per SPINNER_MS of the (injectable) clock
 		const frame = Math.floor(frameAt / SPINNER_MS);
 		const model: PanelModel = {
-			width: panelWidth(columns()),
+			width: panelWidth(columns(), deps.minWidth),
 			maxLines: MAX_LINES,
 			phase,
 			...(asks() ? { blocked: true } : {}), // critique 18 A4: the lead asked the person; the Claude band says the same (mod/register.ts)
@@ -662,7 +664,8 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 		const seen = panelMotionOf(model);
 		motion.observe("board", seen.board, at);
 		motion.observe("band", seen.band, at);
-		const lines = renderPanel({ ...model, motion: motion.ctx(at) });
+		const hidden = deps.minWidth !== undefined && (columns() ?? 122) - 2 < deps.minWidth;
+		const lines = hidden ? [] : renderPanel({ ...model, motion: motion.ctx(at) });
 		if (motion.animating(at)) anim ??= setFrame(() => { try { paint(); } catch { /* fail soft */ } }, MOTION_FRAME_MS);
 		else stopAnim();
 		// Working = a dispatched member is unfinished: the spinner steps on its own timer, and the timer is gone on the paint it is not.

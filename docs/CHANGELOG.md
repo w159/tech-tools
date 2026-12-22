@@ -1,5 +1,20 @@
 # Changelog
 
+## atlas 18.5.0, marketplace 6.5.0 - 2026-12-22
+
+### Added
+- Pi mods (marketplace): `pi/ui.ts` and `pi/statusline.ts` give Pi the omp status line, todo box, team panel, `atlas_team` tool, `/atlas-core` and `/atlas-tui`, from the shared modules in `plugins/atlas/omp`. Checked in Pi 1.11.0 with a fake model. Not on Pi: rate-limit and spend columns, output style.
+
+### Fixed
+- Failing test runs (atlas): `hooks/phase_gate.py` credits a failing run of the named check when another hook wrapped it in `lean-ctx -c`, when it ran before the check was named, and when the test failed to load. A run in another directory, a usage error, or a failure older than a pass is not credited. `atlas_phase.py advance` says why a run was not credited.
+- High effort (atlas): `hooks/phase_gate_pre.py` records high effort when the lead starts a high-effort team, so validate asks the owner once. Sessions with no stated scope are still not asked.
+- Test credit (atlas): `hooks/gate_test_credit.py` no longer credits `swift test list`, and `hooks/gate_rerun.py` accepts `pytest -l` again.
+- Pi limits (atlas): `hooks/session_boot_core.py` names Pi tmux teams, a tmux Pi seat reports the lead's session id, `pi/connectors.ts` escapes `$` in connector settings, and `pi/hooks.ts` runs the prompt hooks on the owner's own text only.
+- Reduced motion (atlas): the todo box in `omp/todo-fallback.ts` holds a still glyph under `ATLAS_REDUCED_MOTION=1` or `NO_COLOR`, on omp and Pi.
+
+### Removed
+- Unused `axios` dependency of `mcp_node/node-auvik`, and code in `plugins/atlas` that a simplicity review of 18.4.0 found unneeded (`.atlas/evidence/2026-12-21_simplicity-review-18.4.0.md`).
+
 ## atlas 18.4.0, marketplace 6.4.0 - 2026-12-21
 
 ### Added

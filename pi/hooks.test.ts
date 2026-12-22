@@ -75,6 +75,7 @@ const result = (toolName: string, input: object, isError = false, id = "c1") =>
 	handlers.tool_result!({ toolName, toolCallId: id, input, content: [{ type: "text", text: "out" }], isError }, ctx);
 const prompt = async (text = "hi") => {
 	const event = { messageType: "user", prompt: text, systemPromptOptions: { sections: {} as Record<string, string> } };
+	await handlers.input?.({ text, source: "interactive" }, ctx);
 	await handlers.before_agent_start!(event, ctx);
 	return event.systemPromptOptions.sections;
 };
@@ -207,5 +208,69 @@ test("a worker shares the lead's session id, carries agent_id and skips lead-onl
 	expect(tags()).toEqual(["pre"]);
 	expect([log()[0]!.payload.session_id, log()[0]!.payload.agent_id]).toEqual(["sid-1", "child"]);
 	delete process.env.ATLAS_PI_WORKER;
-	delete process.env.ATLAS_PI_LEAD_SESSION;
+	delete process.env.ATLAS_LEAD_SESSION;
+});
+
+test("only the owner's own text reaches UserPromptSubmit, as typed", async () => {
+	behave({ prompt: context("prompt") });
+	await handlers.input!({ text: "from an extension", source: "extension" }, ctx);
+	expect(tags()).toEqual([]);
+	await handlers.input!({ text: "/skill:x go", source: "rpc" }, ctx);
+	expect(log().map((r) => r.payload.prompt)).toEqual(["/skill:x go"]);
+	const event = { messageType: "user", prompt: "<skill>expanded</skill>", systemPromptOptions: { sections: {} as Record<string, string> } };
+	await handlers.before_agent_start!(event, ctx);
+	expect(event.systemPromptOptions.sections.atlas_hooks).toBe("prompt-context");
+	expect(tags()).toEqual(["prompt"]);
+});
+
+test("context for a message steered into a run arrives with the next tool result", async () => {
+	behave({ prompt: context("prompt") });
+	await handlers.input!({ text: "also this", source: "interactive", streamingBehavior: "steer" }, ctx);
+	const out = await result("read", { path: "a" });
+	expect(out.content.at(-1).text).toBe("prompt-context");
+});
+
+const turnEnd = () => handlers.turn_end?.({ entries: [] }, ctx);
+const steer = () => handlers.input!({ text: "also this", source: "interactive", streamingBehavior: "steer" }, ctx);
+const entry = { type: "custom_message", customType: "atlas-hooks", content: "prompt-context", display: false };
+
+test("steered context with no later tool result is appended at the turn boundary, once", async () => {
+	behave({ prompt: context("prompt") });
+	await prompt();
+	await steer();
+	expect(await turnEnd()).toEqual({ entries: [entry] });
+	expect(await turnEnd()).toBeUndefined();
+	expect((await result("read", { path: "a" }))).toBeUndefined();
+});
+
+test("steered context that reached a tool result is not repeated at the turn boundary", async () => {
+	behave({ prompt: context("prompt") });
+	await steer();
+	await result("read", { path: "a" });
+	expect(await turnEnd()).toBeUndefined();
+});
+
+test("context steered while the Stop hooks run is appended at the settle boundary, once", async () => {
+	behave({ prompt: context("prompt"), stop: { sleep: 1 } });
+	await prompt();
+	const settling = settle();
+	await steer();
+	expect((await settling).entries).toEqual([entry]);
+	expect(await turnEnd()).toBeUndefined();
+});
+
+test("a spawn-team command in hook text names --harness pi, without doubling it", async () => {
+	const reason = 'run python3 "/p/atlas_mux.py" spawn-team --class C\n  atlas_mux.py spawn-team --harness pi --class C';
+	behave({ pre: { out: { hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: reason } } } });
+	expect((await call("read", { path: "a" })).reason).toBe('run python3 "/p/atlas_mux.py" spawn-team --harness pi --class C\n  atlas_mux.py spawn-team --harness pi --class C');
+});
+
+test("a tmux seat reports the lead id atlas_mux hands it", async () => {
+	process.env.ATLAS_PI_WORKER = "1";
+	process.env.ATLAS_LEAD_SESSION = "lead-9";
+	load();
+	await call("read", { path: "a" });
+	expect([log()[0]!.payload.session_id, log()[0]!.payload.agent_id]).toEqual(["lead-9", "sid-1"]);
+	delete process.env.ATLAS_PI_WORKER;
+	delete process.env.ATLAS_LEAD_SESSION;
 });

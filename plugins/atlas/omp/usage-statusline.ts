@@ -42,11 +42,12 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { classifyModel } from "@oh-my-pi/pi-catalog";
 import { visibleWidth } from "@oh-my-pi/pi-tui/text/width";
-import { execFile } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { pluginScript } from "./plugin-path";
+import { fetchAtlasSegment, fetchFallowSegment } from "./status-segments";
+
+export { fetchAtlasSegment };
 
 const WIDGET_KEY = "usage-statusline";
 export const USAGE_STATUSLINE_WIDGET_KEY = WIDGET_KEY;
@@ -984,41 +985,21 @@ function refreshFallow(ctx: ExtensionContext, force: boolean): void {
 		if (fallowBusy || (!force && Date.now() - fallowAt < 60_000)) return;
 		fallowBusy = true;
 		fallowAt = Date.now();
-		execFile(FALLOW_BIN, ["--root", ctx.cwd, "impact", "statusline"], { timeout: 5_000 }, (err, stdout) => {
+		void fetchFallowSegment(FALLOW_BIN, ctx.cwd).then((line) => {
 			fallowBusy = false;
-			try {
-				const line = String(stdout ?? "").trim().split("\n")[0] ?? "";
-				const next = !err && line.startsWith("fallow impact") ? line : undefined;
-				// store only: the next wrapped write (pi-lens/ponytail) emits it. Emitting
-				// here would resend cached lens text over a fresh unwrapped repaint.
-				fallowText = next;
-			} catch {
-				// cosmetic only
-			}
+			// store only: the next wrapped write (pi-lens/ponytail) emits it. Emitting
+			// here would resend cached lens text over a fresh unwrapped repaint.
+			fallowText = line;
 		});
 	} catch {
 		fallowBusy = false;
 	}
 }
 
-// Atlas run-state segment: the text comes from scripts/atlas_status_segment.py so omp and
-// Claude Code print byte-identical wording (a TS port would drift). Same async execFile +
-// 60 s cache as fallow above; the script keeps its own 60 s cache, so a call is cheap.
+// Atlas run-state segment: status-segments.ts, same 60 s cache as fallow above.
 let atlasText: string | undefined;
 let atlasAt = 0;
 let atlasBusy = false;
-const PYTHON_BIN = Bun.which("python3");
-
-/** The segment line for `cwd` ("" when the project has no .atlas or the script fails). */
-export function fetchAtlasSegment(cwd: string, home?: string, now?: number): Promise<string> {
-	return new Promise((resolve) => {
-		if (!PYTHON_BIN) return resolve("");
-		const args = [pluginScript("atlas_status_segment.py"), "--text", cwd];
-		if (home) args.push("--home", home);
-		if (now !== undefined) args.push("--now", String(now));
-		execFile(PYTHON_BIN, args, { timeout: 5_000 }, (err, stdout) => resolve(err ? "" : String(stdout ?? "").trim()));
-	});
-}
 
 function refreshAtlas(ctx: ExtensionContext, force: boolean): void {
 	if (atlasBusy || (!force && Date.now() - atlasAt < 60_000)) return;

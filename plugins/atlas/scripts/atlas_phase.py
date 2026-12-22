@@ -28,7 +28,7 @@ for _p in (_HERE, os.path.join(_HERE, "..", "hooks")):
         sys.path.insert(0, _p)
 
 CONTRACT_PATH = os.path.join(_HERE, "..", "contracts", "operating-contract.json")
-HOOK_ONLY = ("hook_init", "hook_note_read", "hook_capture_red", "hook_capture_green", "hook_grant", "hook_waive", "hook_note_verified",
+HOOK_ONLY = ("hook_init", "hook_note_read", "hook_capture_red", "hook_capture_green", "hook_note_uncredited", "hook_raise_high", "hook_grant", "hook_waive", "hook_note_verified",
              "hook_note_dispatch")
 HOOK_ONLY_MSG = "hook-only: recorded from the real tool result or the owner's own message"
 
@@ -279,6 +279,39 @@ def hook_capture_red(root, sid, exit_code, passed=0, failed=1, failures=None, to
     return update(root, sid, fn)
 
 
+def hook_note_uncredited(root, sid, why):
+    """Why the last failing run of the named check was not credited; `advance` prints it."""
+    def fn(doc):
+        doc["check"] = {**(doc.get("check") or {}), "why_not": why}
+
+    return update(root, sid, fn)
+
+
+def _raise_high(doc):
+    """Make `doc` explicitly high. Only a go-ahead given after this point approves; a raise made after
+    validate passed without the owner also has to get one before the next high dispatch."""
+    if doc.get("effort") == "high" and not doc.get("defaulted"):
+        return
+    doc["effort"], doc["defaulted"] = "high", False
+    doc["high_after_grants"] = len(doc.get("grants", []))
+    doc["high_unapproved"] = ("validate" in doc["path"]
+                              and phase_index(doc, doc["phase"]) > phase_index(doc, "validate")
+                              and not (_waived(doc, "validate") or _granted(doc, "validate")))
+
+
+def hook_raise_high(root, sid):
+    """A high-effort dispatch (the gate saw the real call) makes the run explicitly high. Never lowers."""
+    return update(root, sid, _raise_high)
+
+
+def hook_high_needs_owner(root, sid):
+    """True while a raise to high made after validate still waits for the owner's go-ahead."""
+    doc = load(root, sid)
+    if not doc or not doc.get("high_unapproved") or _granted(doc, "validate"):
+        return False
+    return not any(g.get("kind") == "go_ahead" for g in doc["grants"][doc["high_after_grants"]:])
+
+
 def hook_capture_green(root, sid, exit_code=0, passed=0, failed=0, tool_use_id=""):
     def fn(doc):
         doc["check"] = {**(doc.get("check") or {}), "green": _result(doc, exit_code, passed, failed, [], tool_use_id)}
@@ -304,13 +337,12 @@ def hook_waive(root, sid, phase, reason, msg_sha):
 
 # -- exit artifacts --------------------------------------------------------------------------------
 
-_READ_ONLY_ROLES = frozenset({"explorer", "planner", "db-prober", "docs-auditor", "completeness-critic", "verifier"})
-
-
 def _read_only(doc):
     """A session nobody classified, at theory with nothing recorded, that only ever dispatched read-only roles."""
+    import atlas_todo  # lazy: only an advance or a gate question needs the role list
+
     roles = set(doc.get("dispatched", []))
-    return bool(doc.get("defaulted") and doc.get("phase") == "theory" and roles and roles <= _READ_ONLY_ROLES
+    return bool(doc.get("defaulted") and doc.get("phase") == "theory" and roles and roles <= atlas_todo.READ_ONLY_ROLES
                 and not doc.get("check") and not doc.get("phases", {}).get("theory", {}).get("artifact"))
 
 def _marker(sid):
@@ -404,13 +436,19 @@ def _missing(root, doc):
                 "atlas_phase.py " + " and ".join(miss) + " --session ... --root ..."
     elif phase == "test":
         if not check.get("red"):
-            return "a red run of the named check", f"run `{check.get('cmd', '<named check>')}` and let it fail"
+            why = f" (last failing run not credited: {check['why_not']})" if check.get("why_not") else ""
+            return "a red run of the named check", (
+                f"run `{check.get('cmd', '<named check>')}` yourself with the Bash tool in the lead session and let it "
+                f"fail{why}. Not credited: a seat's run, a lean-ctx or context-mode MCP shell run, a run piped or "
+                "chained with `||`/`;`, a different command, or a run older than a test-file edit")
     elif phase == "validate":
         pp = _contract()
         # `defaulted` covers ledgers written when the unclassified default was still high
         high = doc["effort"] in pp["validateOwnerEfforts"] and not doc.get("defaulted")
         owner = high or art.get("owner_choice")
-        if _granted(doc, "validate") or (not owner and art.get("regex_ok")):
+        after = doc.get("high_after_grants")
+        late_go = after is not None and any(g.get("kind") == "go_ahead" for g in doc.get("grants", [])[after:])
+        if _granted(doc, "validate") or late_go or (not owner and art.get("regex_ok")):
             return None
         if owner:
             return "owner approval", "ask the owner; any plain go-ahead reply counts (or `validate: approve`)"
@@ -615,6 +653,9 @@ def _cmd_reclass(a):
         inserted = [p for p in new[:new.index(d["phase"])] if p not in d["path"] and not d["phases"].get(p, {}).get("met")]
         if inserted:
             d["phase"] = d["display"] = inserted[0]
+        if a.effort == "high":
+            d["path"] = new  # judged against the new path, at the phase it now stands in
+            _raise_high(d)
         d["class"], d["path"], d["defaulted"] = a.cls, new, False
         if a.effort:
             d["effort"] = a.effort

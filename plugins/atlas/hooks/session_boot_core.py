@@ -303,7 +303,7 @@ def status_contract_lines(active_style=""):
     ]
 
 
-def team_flow_line():
+def team_flow_line(harness=""):
     """The default team flow as runnable commands with THIS plugin's absolute root. The lead's Bash
     never has CLAUDE_PLUGIN_ROOT, so a `${CLAUDE_PLUGIN_ROOT}` command ran the repo's scripts (live-230).
     Hooks get the root in the env (omp passes its own); else derive it from this file."""
@@ -313,7 +313,7 @@ def team_flow_line():
     mux = 'python3 "$S/atlas_mux.py"'
     return (
         f'Team flow (in Bash: S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
-        f'<class> <effort> ; python3 "$S/atlas_todo.py" set \'<json>\' --session <id> before the first dispatch ; {mux} spawn-team --class C --effort E --task "..." ; '
+        f'<class> <effort> ; python3 "$S/atlas_todo.py" set \'<json>\' --session <id> before the first dispatch ; {mux} spawn-team{harness} --class C --effort E --task "..." ; '
         f"{mux} wait --team T --max-s 570 (foreground); reap --team T."
     )
 
@@ -1623,11 +1623,10 @@ def main():
         if os.environ.get("ATLAS_HARNESS") in ("omp", "pi")  # no ~/.claude outputStyle there
         else read_output_style()
     )
+    head = ("Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
+            "evidence before any done claim. The lead delegates all work (inline: one target-code file, a few reads). ")
     lines = [
-        "Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
-        "evidence before any done claim. The lead delegates all work "
-        "(inline: one target-code file, a few reads). "
-        "Code change: full team without --role, `## member:` per slice (--role R --count N: one role). "
+        head + "Code change: full team without --role, `## member:` per slice (--role R --count N: one role). "
         "Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. "
         "No tmux: one atlas:<role> at a time. Multi-step: atlas-orchestrate.",
     ]
@@ -1642,13 +1641,13 @@ def main():
                     f"atlas mod: not confirmed active ({_mod_why}); the header stays plain "
                     "text, only the output style's **ATLAS** brand and phase label apply."
                 )
-    if os.environ.get("ATLAS_HARNESS") == "pi":  # atlas_mux has no Pi seats: replace the team routing
+    if os.environ.get("ATLAS_HARNESS") == "pi":  # Pi has no Agent tool: replace the team routing
         lines[0] = (
-            "Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
-            "evidence before any done claim. The lead delegates all work (inline: one target-code file, a few reads). "
-            "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
-            "for independent slices. Pi has no tmux teams. Multi-step: atlas-orchestrate."
+            head + "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
+            "for independent slices. With tmux, 2 or more slices or any code change get a team (spawn-team below). "
+            "Multi-step: atlas-orchestrate."
         )
+        lines.append(team_flow_line(" --harness pi"))
     else:
         lines.append(team_flow_line())
     # git hygiene, security and the analytics first-run notice: early, so the 3500-byte cap never drops them
