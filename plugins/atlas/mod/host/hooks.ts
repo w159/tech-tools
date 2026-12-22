@@ -18,7 +18,7 @@ import { easedNow, type GaugeMoves, newRunClock, stepKind } from '../view/band/b
 import { hudAgents, hudLingerEnd, hudListsAgents, hudRows, isAlive, isRunning, namedAgents, resetFirstDone, segmentOf } from '../view/hud/hud';
 import { rowOf, type Segment } from '../design/runs';
 import { forgetEnded, liveWorkers, queuedMembers, resetWorkerFacts, withOwnerStates, workerStates } from '../data/live';
-import { sidebarTree } from '../view/panel/pane/sidebar';
+import { sidebarTree, type SidebarView } from '../view/panel/pane/sidebar'; import { BAND_VIEW_KEY } from '../view/band/band-frame';
 import { boardTree } from '../view/board/todo-panel';
 import { ownTodos } from '../data/todos';
 import { asksUser, gateTally, stepBlocked, stopRefusal, withCoreTally } from '../data/runstate';
@@ -456,7 +456,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 			fullscreen: e.viewport?.isFullscreen === true,
 		});
 		const handlers = { ...bandHandlers($), paneOpen: await read($, paneOpenedState) }; // the one-row bar draws `open` or `close` by it
-		const hudPress = { press: (key: string): void => { if (key === 'band:health') handlers.toggleHealth?.(); else if (key === CARD_MORE_KEY) handlers.openView('route'); }, hover: (key: string): object => hoverStyle(look.ui, key) }; // the card's `▾ hide` chip toggles the card like the band's `▸ health`
+		const hudPress = { press: (key: string): void => { if (key === 'band:health') handlers.toggleHealth?.(); else if (key === CARD_MORE_KEY) handlers.openView('route'); else if (key.startsWith(BAND_VIEW_KEY)) handlers.openView(key.slice(BAND_VIEW_KEY.length) as SidebarView); }, hover: (key: string): object => hoverStyle(look.ui, key) }; // the card's `▾ hide` chip toggles the card like the band's `▸ health`
 		S.bandDrawnMs = clockNow;
 		const band = bandTree(els, plan.band, handlers);
 		// One blank row between the band and the HUD (A3), in the HUD's own panel fill.

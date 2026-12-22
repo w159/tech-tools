@@ -23,21 +23,20 @@ const IDLE: ColumnsRun = { kind: 'idle' };
 const DONE: ColumnsRun = { kind: 'done', of: 6, entered: 1, ended: 'research', secs: 4 };
 
 describe('D2: the columns', () => {
-  test('a thin rule, then the label, value and detail rows: four columns under 130 cells, five (context) from it', () => {
+  test('a thin rule, then the label, value and detail rows: four columns under 130 cells, five (context) from it; H4 (round 9): each label is a chip that opens its view', () => {
     const at = (cols: number) => healthColumns(health(), DONE, { cols, ui, clockMs: NOW }).map(text);
     for (const cols of [88, 105, 129]) {
       const rows = at(cols);
       expect(rows).toHaveLength(COLUMNS_ROWS);
       expect(rows[0]!.trim()).toMatch(/^─+$/);
-      expect(rows[1]!).toMatch(/^ phase +│ +gates +│ +events +│ +hook p50 *$/);
+      expect(rows[1]!).toMatch(/^ +run › +│ +gates › +│ +events › +│ +hooks › *$/);
     }
-    for (const cols of [COLS_FIVE, 145]) expect(at(cols)[1]!).toMatch(/hook p50 +│ +context *$/);
-    // F1 (round 7): at 55 cells (110 beside the pane) one row would cut the values: two rows of two, nothing cut
+    for (const cols of [COLS_FIVE, 145]) expect(at(cols)[1]!).toMatch(/hooks › +│ +context › *$/);
     expect(at(55)).toHaveLength(1 + 2 * 3 + 1); // G6 (round 8): a blank gutter row between the two rows of columns
-    expect(at(55)[1]!).toMatch(/^ phase +│ +gates *$/);
+    expect(at(55)[1]!).toMatch(/^ +run › +│ +gates › *$/);
     expect(at(55)[4]!.trim()).toBe('');
-    expect(at(55)[5]!).toMatch(/^ events +│ +hook p50 *$/);
-    for (const r of at(55)) expect(r).not.toContain('…');
+    expect(at(55)[5]!).toMatch(/^ +events › +│ +hooks › *$/);
+    for (const r of at(55)) expect(r).not.toMatch(/\S…/); // a cut falls at a word, never inside one
   });
   test('every row is exactly the band width; the `│` divider has two spaces each side; the dividers keep one column in each row of columns', () => {
     for (const cols of [55, 88, 105, 130, 145]) {
@@ -51,35 +50,37 @@ describe('D2: the columns', () => {
       }
     }
   });
-  test('done: the phase column says where the run ended and its clock; gates say what was denied', () => {
+  test('H8 (round 9): done: the card says what the band row does not: the run clock and how far it got, the gate that denied and what it said, the window and the peak, the p95', () => {
     const rows = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false, 'header contract')], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW }).map(text);
-    expect(rows[2]).toMatch(/^ △ stopped +│ +✗ 1 denied +│ +\d+\/min  [·▁-█]{8} +│ +10 ms +│ +6%/); // G1 (round 8): the outcome, then where it ended
-    expect(rows[3]).toMatch(/^ at research · 0:04 +│ +header contract +│ +(peak \d+\/min · )?last \d+s +│ +p95 33 ms +│ +62k of 1M/);
+    expect(rows[2]).toMatch(/^ ran 0:04 +│ +header +│ +[▁-█]{1,12} +│ +p95 33 ms +│ +6%/);
+    expect(rows[3]).toMatch(/^ ended at research +│ +header contract +│ +last 60s · peak \d+ \/ 5s +│ +over 8 calls +│ +62k of 1M/);
+    for (const r of rows) expect(r).not.toMatch(/△ stopped|✗ 1 denied|\d+\/min|p50/); // never the band row's own figures again
   });
-  test('idle: the phase column reads idle over the last run, or the uptime', () => {
-    expect(text(healthColumns(health(), IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ up 0:42 /); // F6 (round 7): the uptime reads like every duration
+  test('idle: the run column reads the last run, or that none came yet', () => {
+    expect(text(healthColumns(health(), IDLE, { cols: 105, ui, clockMs: NOW })[2]!)).toMatch(/^ no run yet /);
     const prev = health({ pulse: { events: [], ctx: [], runs: [{ secs: 4, ok: true, at: NOW - 60_000 }], at: NOW } } as never);
-    expect(text(healthColumns(prev, IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ last run ✓ 0:04 /);
+    expect(text(healthColumns(prev, IDLE, { cols: 105, ui, clockMs: NOW })[2]!)).toMatch(/^ ✓ 0:04 /);
+    expect(text(healthColumns(prev, IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ last run /);
   });
-  test('colour only for state: labels and details dim, a plain value in the text tone, the done word green only when no gate failed', () => {
+  test('colour only for state: details dim, labels the chip accent on its tile, a plain value in the text tone', () => {
     const rows = healthColumns(health(), DONE, { cols: 145, ui, clockMs: NOW });
     const dim = xtermHex(244);
-    for (const r of [rows[1]!, rows[3]!]) for (const x of r) if (x.t.trim() && x.t.trim() !== '│') expect(x.fg).toBe(dim);
-    const done = rows[2]!.find((x) => x.t === '✓ done')!; // G1 (round 8): a clean run ends `done` (its coverage, `research only`, is the detail's)
-    expect(done.tone).toBe('ok');
-    expect(done.bold).toBe(true);
+    for (const x of rows[3]!) if (x.t.trim() && x.t.trim() !== '│') expect(x.fg).toBe(dim);
+    for (const x of rows[1]!.filter((x) => x.press)) expect(x.bgHex).toBe(xtermHex(239)); // H4 (round 9): THE chip, on its raised tile
+    expect(rows[2]!.find((x) => x.t === 'ran 0:04')!.tone).toBe('text');
+    expect(rows[2]!.find((x) => x.t === 'p95 33 ms')!.tone).toBe('text'); // a healthy latency is not coloured
     const denied = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false)], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW });
-    expect(denied[2]!.find((x) => x.t === '△ stopped')!.tone).toBe('warn'); // D4, F4 (round 7): a finished run with a denial reads `△` in the warning tone, as on the band and the pane
-    expect(denied[2]!.find((x) => x.t.includes('denied'))!.tone).toBe('text'); // G2 (round 8): red is the band chip's and the gate row's, not the columns'
-    expect(rows[2]!.find((x) => x.t === '10 ms')!.tone).toBe('text'); // a healthy latency is not coloured
+    expect(denied[2]!.find((x) => x.t === 'header')!.tone).toBe('text'); // G2 (round 8): red is the band chip's and the gate row's, not the columns'
   });
-  test('nothing in the columns is pressable: the band row holds the controls', () => {
-    for (const r of healthColumns(health(), DONE, { cols: 145, ui, clockMs: NOW })) for (const x of r) expect(x.press).toBeUndefined();
+  test('H4 (round 9): only the labels are pressable, each opening the pane on its view', () => {
+    const rows = healthColumns(health(), DONE, { cols: 145, ui, clockMs: NOW });
+    for (const r of [rows[0]!, rows[2]!, rows[3]!]) for (const x of r) expect(x.press).toBeUndefined();
+    expect(rows[1]!.filter((x) => x.press).map((x) => x.press)).toEqual(['band:view:route', 'band:view:gates', 'band:view:route', 'band:view:route', 'band:view:core']);
   });
   test('G4 (round 8): before any measure there is no context column; with no hook timed the hooks column says how many are armed', () => {
     const c = columnsOf(health({ ctxPct: undefined, tokens: undefined, hooks: { total: 0, byLabel: [], recent: [] } } as never), IDLE, { cols: 145, clockMs: NOW });
     expect(c.find((x) => x.key === 'context')).toBeUndefined();
-    expect(c.find((x) => x.key === 'hooks')!.detail).toBe('6 hooks armed');
+    expect(c.find((x) => x.key === 'hooks')!.detail).toBe('no call yet');
   });
   test('gatesClean: an unread gate source is no failure', () => {
     expect(gatesClean(health())).toBe(true);

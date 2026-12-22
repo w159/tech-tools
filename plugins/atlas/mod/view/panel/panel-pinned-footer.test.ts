@@ -174,7 +174,7 @@ const button = (tree: Node, key: string, text?: string): Node => {
 const press = async (n: Node): Promise<void> => { n.props.onPress(); await settle(); };
 
 describe('D1/D2 (round 6): the health columns open under the band, with or without the panel', () => {
-  const COLUMNS = /phase +│ +gates +│ +events/;
+  const COLUMNS = /run › +│ +gates › +│ +events ›/;
   const boot = async () => {
     const h = bootHarness();
     resetCore();
@@ -186,31 +186,33 @@ describe('D1/D2 (round 6): the health columns open under the band, with or witho
   };
   test('the expand chip opens the columns; the gates chip opens the panel on its view and the columns stay; the chip still toggles them with the panel up', async () => {
     const h = await boot();
-    await press(button(await band(h), 'band:health', 'vitals'));
+    await press(button(await band(h), 'band:health', 'health'));
     expect(textOf(await band(h))).toMatch(COLUMNS);
-    expect(all(await band(h)).some((n) => n.kind === 'Button' && String(n.props.key).startsWith('band:view:'))).toBe(false); // F7 (round 7): no navigation chips come with the columns
+    // F7 (round 7): no navigation chips come with the band row; H4 (round 9): the columns' own labels are chips (`gates ›`) that open their view
+    const views = all(await band(h)).filter((n) => n.kind === 'Button' && String(n.props.key).startsWith('band:view:'));
+    expect(views.map((n) => all(n).filter((x) => x.kind === 'Text').map((x) => String(x.props.children)).join('').trim())).toEqual(['run ›', 'gates ›', 'events ›', 'hooks ›']);
     await press(button(await band(h), 'band:gates#0')); // the row's own gates chip, the same open or closed
     await settle();
     expect(h.rec.opens).toContain('atlas');
     expect(textOf(await band(h))).toMatch(COLUMNS); // the columns are the band's own: the panel opening does not close them
-    await press(button(await band(h), 'band:health', 'vitals'));
+    await press(button(await band(h), 'band:health', 'health'));
     expect(textOf(await band(h))).not.toMatch(COLUMNS);
     expect(all(await band(h)).some((n) => n.kind === 'Button' && String(n.props.key).startsWith('band:gates'))).toBe(true); // collapsed, the gates chip opens the panel on its gates tab
     await h.one('ui.close')(h.$, { id: 'atlas', origin: { kind: 'person' } }, noopNext);
     await settle();
     expect(textOf(await band(h))).not.toMatch(COLUMNS); // they do not come back by themselves
-    await press(button(await band(h), 'band:health', 'vitals'));
+    await press(button(await band(h), 'band:health', 'health'));
     expect(textOf(await band(h))).toMatch(COLUMNS);
   });
-  test('the band chip reads `▾ vitals` collapsed and `▴ vitals` (selected) expanded; it collapses what it opened', async () => {
+  test('the band chip reads `▾ health` collapsed and `▴ health` (selected) expanded; it collapses what it opened', async () => {
     const h = await boot();
-    expect(textOf(button(await band(h), 'band:health', 'vitals'))).toContain('▾ vitals');
-    await press(button(await band(h), 'band:health', 'vitals'));
+    expect(textOf(button(await band(h), 'band:health', 'health'))).toContain('▾ health');
+    await press(button(await band(h), 'band:health', 'health'));
     const open = await band(h);
     expect(textOf(open)).toMatch(COLUMNS);
-    expect(textOf(button(open, 'band:health', 'vitals'))).toContain('▴ vitals');
+    expect(textOf(button(open, 'band:health', 'health'))).toContain('▴ health');
     expect(textOf(open)).not.toContain('hide');
-    await press(button(open, 'band:health', 'vitals'));
+    await press(button(open, 'band:health', 'health'));
     expect(textOf(await band(h))).not.toMatch(COLUMNS);
   });
 });
