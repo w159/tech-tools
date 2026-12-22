@@ -46,6 +46,8 @@ export type BandHandlers = { openView(v: SidebarView): void; toggleTodos(): void
 export const BAND_BUTTONS: readonly { id: SidebarView | 'board'; label: string }[] = STRIP_TABS; // the side panel's own tab strip (wave 36: the first tab, still the `r` key, reads `status`, as its header does)
 const buttonWidth = (b: { label: string }): number => textWidth(chipText(b.label)); // a chip is its label with a space each side
 const LEFT_MIN = 24; // cells the bar's own runs keep before the control tabs may draw
+/** R5: the cells the left runs keep beside the tab chips: the pill, the narrow state head and the gates pill at its own width (`◆ ATLAS  ✓ done 1/6  │ ■ 1 denied ›`). */
+const KEEP_LEFT = 37;
 const KEYS_W = BAND_BUTTONS.reduce((n, b) => n + buttonWidth(b), 0) + BAND_BUTTONS.length - 1; // one cell between chips: each is its own tile
 
 /** `mcp__lean-ctx__ctx_shell` and `mcp__plugin_x_srv__tool` both read as the bare tool name. */
@@ -147,7 +149,7 @@ function healthOf(b: BandModel, s: LiveSnapshot, tally: ReturnType<typeof gateTa
     const first = lines.find((l) => !l.ok) ?? lines[0];
     const said = first ? `${first.label}${first.detail ? `: ${first.detail}` : ''}`.replace(/\s+/g, ' ').trim() : '';
     const note = said.length <= GATE_NOTE_MAX ? said : ''; // a long gate sentence is the gates tab's to show: here it would only be cut
-    return { id: c.id, ok: c.ok, ...(c.pending ? { pending: true as const } : {}), ...(g ? { title: g.title, lines: lines.length, pass: lines.filter((l) => l.ok).length } : {}), ...(note ? { note } : {}) };
+    return { id: c.id, ok: c.ok, ...(c.pending ? { pending: true as const } : {}), ...(g?.error && !g.lines.length ? { unread: true as const } : {}), ...(g ? { title: g.title, lines: lines.length, pass: lines.filter((l) => l.ok).length } : {}), ...(note ? { note } : {}) };
   };
   return {
     gates: { total: tally.total, green: tally.green, checks: tally.checks.map(check), denied: deniedCalls(groups) },
@@ -272,7 +274,7 @@ function chipButton(els: ClientElements, key: string, label: string, onPress: ()
 
 /** The one-row bar's control group, always at its right end: pane closed: `open`; pane open: the tab chips (when LEFT_MIN cells stay for the left runs, unless the footer key row draws them) and `close`.
  * Press `open` = the pane on its first tab, with focus (PANE_ON_DEMAND); in fullscreen the host docks it, on the main screen it is drawn inline above the prompt. */
-function controlChips(els: ClientElements, cols: number, on: BandHandlers, ui: Ui, tabs: boolean): { chips: RenderElement[]; width: number } {
+function controlChips(els: ClientElements, cols: number, on: BandHandlers, ui: Ui, tabs: boolean, o: { keepLeft?: number; shown?: boolean } = {}): { chips: RenderElement[]; width: number; tabs: number } {
   const bg = panelBg(ui);
   const gap = (): RenderElement => els.Text({ backgroundColor: bg, children: ' ' });
   const press = (id: SidebarView | 'board'): (() => void) => (id === 'board' ? on.toggleTodos : () => on.openView(id));
@@ -283,12 +285,25 @@ function controlChips(els: ClientElements, cols: number, on: BandHandlers, ui: U
     parts.push(chipButton(els, key, label, onPress, ui, bg));
     width += textWidth(chipText(label));
   };
+  let n = 0;
   if (!on.paneOpen) add('band:open', 'open', () => on.openView(BAND_BUTTONS[0]!.id as SidebarView));
   else {
-    if (tabs && cols - KEYS_W - 9 >= LEFT_MIN) for (const b of BAND_BUTTONS) add(`band:${b.id}`, b.label, press(b.id));
-    if (on.closePane) add('band:close', 'close', on.closePane);
+    // R5 (round 5): the tab chips that fit, in strip order, at every width (one rule: at 110 with the pane open the band keeps `health` and `close` where it dropped every chip). The left runs keep
+    // `keepLeft` cells (the pill, the state head and the gates pill). `close` only while the pane is on screen: at rest under 144 columns the host does not place it, so the tabs open it and there is nothing to close.
+    const closeOn = !!on.closePane && o.shown !== false;
+    const closeW = closeOn ? textWidth(chipText('close')) + 1 : 0;
+    const room = cols - Math.max(LEFT_MIN, o.keepLeft ?? LEFT_MIN) - closeW - 1;
+    let used = 0;
+    if (tabs) for (const b of BAND_BUTTONS) {
+      const bw = textWidth(chipText(b.label)) + (n ? 1 : 0);
+      if (used + bw > room) break;
+      used += bw;
+      n++;
+      add(`band:${b.id}`, b.label, press(b.id));
+    }
+    if (closeOn) add('band:close', 'close', on.closePane!);
   }
-  return { chips: [...parts, gap()], width };
+  return { chips: [...parts, gap()], width, tabs: n };
 }
 
 /** The footer with its tab chips (a row of real clickable chips, accent and bold, lit under the pointer). */
@@ -370,8 +385,11 @@ const isBandHead = (l: Line): boolean => !l.board && !l.keys;
 /** The one-row bar ends in its controls: the control chips and the plan's lines with the first row laid out again in the columns they leave. */
 function withControls(els: ClientElements, plan: NonNullable<ReturnType<typeof bandPlan>>, on?: BandHandlers): { tail: ReturnType<typeof controlChips> | undefined; lines: Line[] } {
   const { cols, ui, m, keysW } = plan;
-  const tail = on?.paneOpen !== undefined ? controlChips(els, cols, on, ui, !(cols >= 80 && plan.lines.some((l) => l.keys))) : undefined;
-  const head = tail ? missionLines({ ...m, cols: cols - tail.width, keysWidth: keysW }).find(isBandHead) : undefined;
+  const shown = m.health ? m.health.panel === true : undefined; // with health the band knows whether the pane is on screen; without it (fixtures, omp) it is taken as shown
+  const tail = on?.paneOpen !== undefined ? controlChips(els, cols, on, ui, !(cols >= 80 && plan.lines.some((l) => l.keys)), { keepLeft: KEEP_LEFT, ...(shown !== undefined ? { shown } : {}) }) : undefined;
+  // R5: the tab chips already open the pane on health: the frame's own `▸ health` card chip beside them read `▸ health  health` (main-110/idle-0.txt:40). The strip's `▸ details` toggles the card.
+  const mm = tail && tail.tabs > 0 && m.health ? { ...m, health: { ...m.health, button: false } } : m;
+  const head = tail ? missionLines({ ...mm, cols: cols - tail.width, keysWidth: keysW }).find(isBandHead) : undefined;
   return { tail, lines: head ? plan.lines.map((l, i) => (i === plan.lines.findIndex(isBandHead) ? head : l)) : plan.lines };
 }
 

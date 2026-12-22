@@ -3,8 +3,8 @@
 // in mod/view/panel/panel-layout.ts that the omp painter prints too). Each tab is a click chip (no key letters are drawn or bound); the strip folds into `more ›` only where the chips do not fit and never overflows into the neighbouring pane.
 // Pure: every handler arrives as a closure, nothing here holds state or touches `$`.
 import type { ClientElements, RenderElement } from 'claude-code';
-import { cells, markOf, runHex, spinClock, type Ui, type UiState } from '../../../design/atlas-ui'; import { lookUi } from '../../../design/look';
-import { activeChipStyle, hoverStyle } from '../../../input/clickable';
+import { markOf, runHex, spinClock, type Ui, type UiState } from '../../../design/atlas-ui'; import { lookUi } from '../../../design/look';
+import { activeChipStyle, chipStyle, hoverStyle } from '../../../input/clickable';
 import { bodyLines, boardEmptyRows, centred, chipText, frameTabOf, MORE_KEY, recentRows, ribbonRow, stripSegs, tabRule, type PanelModel, stripRows, type StripSeg } from '../panel-layout';
 import { liveWorkers, withOwnerStates, workerStates } from '../../../data/live';
 import { ownTodos } from '../../../data/todos';
@@ -26,6 +26,7 @@ function stripEls(els: ClientElements, m: SidebarModel, on: SidebarHandlers, ui:
   const { segs } = stripSegs(pm);
   const open = m.ui.expanded === MORE_KEY;
   const sub = ui.color === 'none' ? undefined : runHex({ tone: 'sub' }, ui.theme, ui.color);
+  const accent = ui.color === 'none' ? undefined : runHex({ tone: 'accent' }, ui.theme, ui.color);
   const badgeColour = (id: string): string | undefined => (ui.color === 'none' ? undefined : runHex({ tone: id === 'gates' ? 'bad' : 'accent' }, ui.theme, ui.color));
   const pressOf = (id: string) => () => {
     if (open) on.toggle(MORE_KEY); // a pick from the folded row closes it
@@ -41,7 +42,9 @@ function stripEls(els: ClientElements, m: SidebarModel, on: SidebarHandlers, ui:
     }
     const tab = s.tab!;
     const key = `tab:${tab.id}`;
-    const text = els.Text(s.lit ? { ...activeChipStyle(ui), hover: hoverStyle(ui, key), children: s.text } : { color: sub, backgroundColor: bg, hover: hoverStyle(ui, key), children: s.text });
+    // R5 (round 5): one control idiom: an idle tab is the band's raised chip (the accent on the raised tile, bold), the lit one the filled accent chip; it read as bare grey text
+    const tile = chipStyle(ui);
+    const text = els.Text(s.lit ? { ...activeChipStyle(ui), hover: hoverStyle(ui, key), children: s.text } : { color: accent, bold: true, backgroundColor: tile.backgroundColor ?? bg, ...(tile.underline ? { underline: true } : {}), hover: hoverStyle(ui, key), children: s.text });
     const badge = tab.badge ? [els.Text({ color: badgeColour(tab.id), bold: true, backgroundColor: bg, children: ` ${tab.badge}` })] : [];
     return els.Button({ key, plain: true, children: [text, ...badge], label: tab.label, onPress: pressOf(tab.id) });
   };
@@ -99,13 +102,9 @@ export function boardViewRibbon(model: SidebarModel, cols: number, ui: Ui): { ti
   return { title: `SIDEPANEL ${ui.ascii ? '|' : '·'} board`, right: '' };
 }
 
-/** The board's one footer row: the totals line (`● 2 done  ■ 1 failed · total 0:57`) with the close hint flush right; the longest form of the hint the row has room for. Nothing to total: the hint alone. */
-function footerRow(totals: readonly BoardLine[], cols: number, ui: Ui): BoardLine | null {
-  const base = totals[0]?.runs ?? [{ t: '  ', tone: 'text' as const }];
-  const used = base.reduce((n, x) => n + cells(x.t), 0);
-  const hint = ['o closes the board', 'o closes'].find((h) => used + 2 + cells(h) <= cols - 1);
-  if (!hint) return totals[0] ?? null;
-  return { runs: [...base, { t: ' '.repeat(Math.max(2, cols - 1 - used - cells(hint))), tone: 'text' as const }, { t: hint, tone: 'muted' as const }] };
+/** The board's one footer row: the totals line (`● 2 done  ■ 1 failed · total 0:57`). R5 (round 5): no key hint beside it (it read `o closes the board`; the mods print no key hints, the band's board chip closes the board). */
+function footerRow(totals: readonly BoardLine[], _cols: number, _ui: Ui): BoardLine | null {
+  return totals[0] ?? null;
 }
 
 /** The board view's rows (design wave 24): a summary row, every item with its owner in one right column, and the record of how the run closed. Nothing on the board: one dim line. The band's board button opens it; it is no tab of the strip. */

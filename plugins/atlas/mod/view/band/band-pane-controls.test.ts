@@ -40,11 +40,14 @@ describe('the one-row band controls', () => {
       expect(d.calls).toEqual([`open:${BAND_BUTTONS[0]!.id}`]);
     });
 
-    test(`${name} at ${columns} columns, pane open: a \`close\` chip${columns >= 80 ? ' and the tab chips' : ''}; pressing close closes the pane`, () => {
+    test(`${name} at ${columns} columns, pane open: a \`close\` chip and the tab chips that fit, in strip order (R5, round 5: a narrow band keeps a prefix, never none); pressing close closes the pane`, () => {
       const d = draw(snap, columns, { paneOpen: true });
       expect(d.keys).toContain('band:close');
       expect(d.keys).not.toContain('band:open');
-      for (const b of BAND_BUTTONS) expect(d.keys.includes(`band:${b.id}`)).toBe(columns >= 80);
+      const shown = BAND_BUTTONS.filter((b) => d.keys.includes(`band:${b.id}`)).map((b) => b.id);
+      expect(shown).toEqual(BAND_BUTTONS.slice(0, shown.length).map((b) => b.id)); // a prefix of the strip
+      expect(shown.length).toBeGreaterThanOrEqual(1);
+      if (columns >= 120) expect(shown).toHaveLength(BAND_BUTTONS.length);
       expect(d.rows).toHaveLength(1);
       d.button('band:close').props.onPress();
       expect(d.calls).toEqual(['close']);

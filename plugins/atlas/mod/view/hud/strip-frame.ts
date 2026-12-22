@@ -12,6 +12,8 @@ import { metricsOf, runFigures, runsOf } from '../../data/metrics';
 import { frameKit, latencyLevel } from './status-frame';
 import { textWidth } from '../../design/theme';
 import { WIRED_HOOKS } from '../../host/hook-log';
+import { callBuckets } from '../../data/live';
+import { RATE_BUCKET_MS, SPARK_W } from '../band/band-frame';
 
 /** The side pane docks at rest from this width (register.ts DOCK_MIN_COLUMNS); below it the strip stands in for it. */
 export const STRIP_BELOW_COLS = 144;
@@ -58,7 +60,7 @@ export function healthStripRows(h: Health, o: { cols: number; ui: Ui }): Run[][]
 
   // ---- row 2: gates, hooks, context, the events spark ----
   const sum = gatesSummary(h);
-  const denied = Math.max(sum.deny, h.gates.denied ?? 0);
+  const denied = Math.max(0, h.gates.denied ?? sum.deny); // R1 (round 5): the band pill's figure (deniedCalls); a gate source that could not be read is no denial
   const armed = sum.fired === 0 || !promptedOf('idle', h);
   const gatesField = field(denied > 0 ? [dim('gates '), red(`${denied} denied`)] : armed ? [dim('gates '), txt(`${h.gates.checks.length || sum.fired} armed`)] : [dim('gates '), green('ok')], 9);
   // Z2, Z3: the p95 only from 5 samples (else the median, named p50), in the one latency colour
@@ -67,8 +69,13 @@ export function healthStripRows(h: Health, o: { cols: number; ui: Ui }): Run[][]
   const hooksField = field(lat ? [dim('hooks p50 '), paint(lat.p50)] : [dim('hooks '), txt(`${WIRED_HOOKS.length} armed`)], 6);
   const ctxVal = m.ctx?.pct;
   const ctxField = field(ctxVal === undefined ? [] : [dim('ctx '), (ctxVal >= 90 ? red : ctxVal >= 70 ? amber : green)(m.ctx!.text), ...(m.ctx!.prev ? [dim(' prev')] : [])], 7);
-  const ev = m.activity.vals.slice(-8);
-  const evField = field(h.pulse ? [on(blockSpark(ev, 8, { ascii, min: m.scale }), k.ramp[1]!, { tone: 'accent' }), txt(` ${m.activity.total}`), dim(` ev · ${m.peakText}`)] : [], 5);
+  // R3/R7 (round 5): the band's own window (eight cells of RATE_BUCKET_MS ending at the render clock, from the raw stamps), so the strip's spark and the band's are one shape (main-110/idle-0.txt:39 vs :40)
+  // and it slides with the clock; without stamps, the pulse's own buckets
+  const stamps = h.pulse?.stamps;
+  const ev = stamps && h.pulse?.at !== undefined ? callBuckets(stamps, h.pulse.at, SPARK_W, RATE_BUCKET_MS) : m.activity.vals.slice(-SPARK_W);
+  const evPeak = Math.max(0, ...ev);
+  const evTotal = ev.reduce((n, x) => n + x, 0);
+  const evField = field(h.pulse ? [on(blockSpark(ev, SPARK_W, { ascii, min: m.scale }), k.ramp[1]!, { tone: 'accent' }), txt(` ${stamps ? evTotal : m.activity.total}`), dim(stamps ? ` ev/1m · peak ${evPeak} / ${RATE_BUCKET_MS / 1000}s` : ` ev · ${m.peakText}`)] : [], 5);
   const row2 = line([gatesField, hooksField, ctxField, evField], []);
 
   return [row1, row2];

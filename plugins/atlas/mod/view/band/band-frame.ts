@@ -42,7 +42,7 @@ export const DENY_RED_SECS = 300;
 const BRAILLE = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
 const SPIN_MS = 100;
 /** The tool-rate window: eight cells of this many ms (a minute); the window slides with the clock. */
-const RATE_BUCKET_MS = 7500;
+export const RATE_BUCKET_MS = 7500;
 /** A new denial pulses its pill this long. */
 export const PULSE_MS = 400;
 
@@ -75,8 +75,9 @@ export const latencyLevel = (ms: number): 'ok' | 'warn' | 'bad' => (ms > 500 ? '
 
 /** The denied-call count the gates pill shows: 0 when none, else 1..99. The one reading the pill and the motion feed share. */
 export function deniedOf(h: Health): number {
-  const g = gatesSummary(h);
-  return g.deny > 0 || (h.gates.denied ?? 0) > 0 ? Math.max(1, Math.min(99, h.gates.denied ?? g.deny)) : 0;
+  // R1 (round 5): the denied calls (vocab.deniedCalls) whenever the band counted them, the figure every tab reads; a failing check that denied nothing (a gate source that could not be read) is no `1 denied`
+  const d = h.gates.denied ?? gatesSummary(h).deny;
+  return d > 0 ? Math.min(99, d) : 0;
 }
 
 export const bandLook = (ui: Ui) => ui.theme === 'latte'
@@ -113,7 +114,9 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   const g = gatesSummary(h);
   const chip = (pieces: { t: string; fg: string; bold?: boolean }[], key: string, bg?: string): Run[] => pieces.map((p, i): Run => ({ t: p.t, tone: 'accent', fg: p.fg, bgHex: bg ?? k.fill, bold: p.bold ?? true, press: pieces.length > 1 ? `${key}#${i}` : key, hover: true }));
   const tail = glyph('›', '>');
-  const body = (text: string, fg: string, dot: { t: string; fg: string }, o: { bg?: string; tailFg?: string } = {}): Run[] => chip([{ t: `${dot.t} `, fg: dot.fg }, { t: text, fg }, { t: ` ${tail}`.padEnd(GATES_CHIP_W - 2 - cellsOf(text)), fg: o.tailFg ?? k.dim, bold: false }], BAND_GATES_KEY, o.bg);
+  // R5 (round 5): below NARROW_BELOW (the pane open at 110) the pill is its own width, not the fixed 15 cells, so the tab chips keep room beside it
+  const pillW = cols >= NARROW_BELOW ? GATES_CHIP_W : 0;
+  const body = (text: string, fg: string, dot: { t: string; fg: string }, o: { bg?: string; tailFg?: string } = {}): Run[] => chip([{ t: `${dot.t} `, fg: dot.fg }, { t: text, fg }, { t: ` ${tail}`.padEnd(pillW - 2 - cellsOf(text)), fg: o.tailFg ?? k.dim, bold: false }], BAND_GATES_KEY, o.bg);
   let gates: Run[];
   if (denied > 0) {
     const fresh = a.kind === 'working' || h.denyAgeSecs === undefined || h.denyAgeSecs < DENY_RED_SECS;

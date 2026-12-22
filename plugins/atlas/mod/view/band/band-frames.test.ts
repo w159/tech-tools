@@ -123,8 +123,8 @@ describe('B3 and B4: working', () => {
     expect(row({ kind: 'working', cols: 89, panel: true, tick: 0, ctx: 6, health: h })).toBe(fill(f1, 89));
     expect(row({ kind: 'working', cols: 89, panel: true, tick: 1, ctx: 6, health: h })).toBe(fill(f2, 89));
   });
-  test('B4 110 pane open', () => {
-    expect(row({ kind: 'working', cols: 55, panel: true, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6  │ ✓ gates ok ›    │ ▁▁▁▂▁▁█▁ 10/m', 55));
+  test('B4 110 pane open (R5, round 5: the gates pill is its own width below 75 cells, so the tab chips keep room)', () => {
+    expect(row({ kind: 'working', cols: 55, panel: true, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6  │ ✓ gates ok › │ ▁▁▁▂▁▁█▁ 10/m', 55));
   });
   test('the head names the contract phase out of six, not the five-step rail', () => {
     expect(row({ kind: 'working', cols: 89, panel: true, phase: 'implement', health: h })).toContain('⠋ implement 5/6');
@@ -159,8 +159,8 @@ describe('B5 and B6: done', () => {
   test('B5 150 pane open: no detail beside the pane, the figures take its room', () => {
     expect(row({ kind: 'done', cols: 89, panel: true, rest: 12, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6 ▰▰▰▰▰▰      │ ✓ gates ok ›    │ tools ▂▁▁█▁▁▇▁ 15/m │ hook p50   —', 89));
   });
-  test('B6 110 pane open', () => {
-    expect(row({ kind: 'done', cols: 55, panel: true, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6  │ ✓ gates ok ›    │ ▂▁▁█▁▁▇▁ 15/m', 55));
+  test('B6 110 pane open (R5, round 5: the gates pill is its own width below 75 cells, so the tab chips keep room)', () => {
+    expect(row({ kind: 'done', cols: 55, panel: true, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6  │ ✓ gates ok › │ ▂▁▁█▁▁▇▁ 15/m', 55));
   });
   test('only the done glyph is ok green', () => {
     const rs = bandRuns(model({ kind: 'done', cols: 89, panel: true, ctx: 6, health: h }), true);
@@ -181,8 +181,8 @@ describe('B7 and B8: gate denial', () => {
   test('B7 150 pane open: `■ 2 denied` counts denied calls, not failing checks', () => {
     expect(row({ kind: 'working', cols: 89, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │ ■ 2 denied ›    │ tools ▁▁▁▂▁▁█▁ 10/m │ hook p50   —', 89));
   });
-  test('B8 110 pane open', () => {
-    expect(row({ kind: 'working', cols: 55, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6  │ ■ 2 denied ›    │ ▁▁▁▂▁▁█▁ 10/m', 55));
+  test('B8 110 pane open (R5, round 5: the gates pill is its own width below 75 cells, so the tab chips keep room)', () => {
+    expect(row({ kind: 'working', cols: 55, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6  │ ■ 2 denied › │ ▁▁▁▂▁▁█▁ 10/m', 55));
   });
   test('the denial pill is red text (fg 203) while the run works, on the band fill, no chip of its own', () => {
     const rs = bandRuns(model({ kind: 'working', cols: 89, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h }), true);

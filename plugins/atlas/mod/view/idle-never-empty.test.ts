@@ -15,7 +15,7 @@ const txt = (r: readonly Run[]): string => r.map((x) => x.t).join('').trimEnd();
 const checks = ['completion', 'tripwire', 'routing', 'header'].map((id) => ({ id, ok: true, lines: 0, pass: 0 }));
 const h: Health = { gates: { total: 4, green: 4, checks }, ctxPct: 18, tokens: 42_000, upSecs: 724, branch: 'main', version: '17.21.1' };
 const BANNED = ['appear here', 'no tasks yet', 'none running yet', 'no runs yet'];
-const GATES = /4 gates armed|gates 4 armed/;
+const GATES = /4 gates armed|gates +4 armed|GATES +4 armed/; // R4 (round 5): the status tab's GATES head carries `4 armed` flush right
 const empty = { todos: [], agents: [], root: '/tmp/proj' } as never;
 const empties = { workers: [], notes: [], gates: [], todos: [], core: null, lead: undefined };
 
