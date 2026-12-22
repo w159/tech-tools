@@ -1,0 +1,91 @@
+// D2 (round 6): the expanded health columns under the band row, and the run they read (band.tsx bandRun).
+import { describe, expect, test } from 'claude-code/testing';
+import { uiFromEnv, xtermHex, type Run } from '../../design/atlas-ui';
+import { textWidth } from '../../design/theme';
+import type { Health } from '../../data/idle-health';
+import { bandRun, type BandModel } from '../band/band';
+import { busySnap } from '../../live_fixture';
+import { columnsOf, COLS_FIVE, COLUMNS_ROWS, gatesClean, healthColumns, type ColumnsRun } from './columns-frame';
+
+const ui = { ...uiFromEnv({}), color: 'truecolor' as const };
+const NOW = 4_000_000_000_000;
+const check = (id: string, ok = true, note?: string) => ({ id, ok, title: id, lines: 2, pass: ok ? 2 : 1, ...(note ? { note } : {}) });
+const health = (over: Partial<Health> = {}): Health => ({
+  gates: { total: 4, green: 4, checks: ['completion', 'tripwire', 'routing', 'header'].map((id) => check(id)) },
+  ctxPct: 6, tokens: 62_000, window: 1_000_000, upSecs: 42,
+  hooks: { total: 6, byLabel: [{ label: 'prompt.submit', n: 1 }], recent: [], latency: { n: 8, p50: 10, p95: 33 } },
+  pulse: { events: [], ctx: [], runs: [], stamps: [NOW - 50_000, NOW - 20_000, NOW - 19_000, NOW - 3_000], at: NOW },
+  ...over,
+} as Health);
+const text = (row: Run[]): string => row.map((x) => x.t).join('');
+const IDLE: ColumnsRun = { kind: 'idle' };
+const DONE: ColumnsRun = { kind: 'done', of: 6, entered: 1, ended: 'research', secs: 4 };
+
+describe('D2: the columns', () => {
+  test('a thin rule, then the label, value and detail rows: four columns under 130 cells, five (context) from it', () => {
+    const at = (cols: number) => healthColumns(health(), DONE, { cols, ui, clockMs: NOW }).map(text);
+    for (const cols of [88, 105, 129]) {
+      const rows = at(cols);
+      expect(rows).toHaveLength(COLUMNS_ROWS);
+      expect(rows[0]!.trim()).toMatch(/^─+$/);
+      expect(rows[1]!).toMatch(/^ phase +│ +gates +│ +tools \/ min +│ +hooks p50 *$/);
+    }
+    for (const cols of [COLS_FIVE, 145]) expect(at(cols)[1]!).toMatch(/hooks p50 +│ +context *$/);
+    expect(at(55)[1]!).toMatch(/^ phase +│ +gates +│ +tools \/ … +│ +hooks p50 *$/); // 55 cells (110 beside the pane): a label too long for its column is cut inside it
+  });
+  test('every row is exactly the band width; the `│` divider has two spaces each side; a long detail is cut inside its own column', () => {
+    for (const cols of [55, 88, 105, 130, 145]) {
+      const rows = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('routing', false, 'Native Grep calls: 2 calls denied by the routing gate')] }, denied: 2 } as never), DONE, { cols, ui, clockMs: NOW }).map(text);
+      for (const r of rows) expect(textWidth(r)).toBe(cols);
+      for (const r of rows.slice(1)) expect(r.split('│').slice(1).every((part) => part.startsWith('  '))).toBe(true);
+      for (const r of rows.slice(1)) expect(r.split('│').slice(0, -1).every((part) => part.endsWith('  '))).toBe(true);
+      const starts = rows.slice(1).map((r) => [...r].flatMap((c, i) => (c === '│' ? [i] : [])));
+      expect(new Set(starts.map((s) => s.join(','))).size).toBe(1); // the dividers sit at one column on every row
+    }
+  });
+  test('done: the phase column says where the run ended and its clock; gates say what was denied', () => {
+    const rows = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false, 'header contract')], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW }).map(text);
+    expect(rows[2]).toMatch(/^ done +│ +✗ 1 denied +│ +\d+  [▁-█]{6} +│ +10 ms +│ +6%/);
+    expect(rows[3]).toMatch(/^ research · 0:04 +│ +header contract +│ +peak \d+ · last min +│ +p95 33 ms +│ +62k of 1M/);
+  });
+  test('idle: the phase column reads idle over the last run, or the uptime', () => {
+    expect(text(healthColumns(health(), IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ up 42s /);
+    const prev = health({ pulse: { events: [], ctx: [], runs: [{ secs: 4, ok: true, at: NOW - 60_000 }], at: NOW } } as never);
+    expect(text(healthColumns(prev, IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ last run ✓ 0:04 /);
+  });
+  test('colour only for state: labels and details dim, a plain value in the text tone, the done word green only when no gate failed', () => {
+    const rows = healthColumns(health(), DONE, { cols: 145, ui, clockMs: NOW });
+    const dim = xtermHex(244);
+    for (const r of [rows[1]!, rows[3]!]) for (const x of r) if (x.t.trim() && x.t.trim() !== '│') expect(x.fg).toBe(dim);
+    const done = rows[2]!.find((x) => x.t === 'done')!;
+    expect(done.tone).toBe('ok');
+    expect(done.bold).toBe(true);
+    const denied = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false)], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW });
+    expect(denied[2]!.find((x) => x.t === 'done')!.tone).toBe('warn'); // D4: a finished run with a denial reads in the warning tone
+    expect(rows[2]!.find((x) => x.t === '10 ms')!.tone).toBe('text'); // a healthy latency is not coloured
+  });
+  test('nothing in the columns is pressable: the band row holds the controls', () => {
+    for (const r of healthColumns(health(), DONE, { cols: 145, ui, clockMs: NOW })) for (const x of r) expect(x.press).toBeUndefined();
+  });
+  test('before any measure the context column says so; with no hook timed the hooks column says how many are armed', () => {
+    const c = columnsOf(health({ ctxPct: undefined, tokens: undefined, hooks: { total: 0, byLabel: [], recent: [] } } as never), IDLE, { cols: 145, clockMs: NOW });
+    expect(c.find((x) => x.key === 'context')!.detail).toBe('not measured yet');
+    expect(c.find((x) => x.key === 'hooks')!.detail).toBe('6 hooks armed');
+  });
+  test('gatesClean: an unread gate source is no failure', () => {
+    expect(gatesClean(health())).toBe(true);
+    expect(gatesClean(health({ gates: { total: 1, green: 0, checks: [{ id: 'x', ok: false, unread: true }], denied: 0 } }))).toBe(true); // the band's denied figure counts denied calls (vocab.deniedCalls): an unread source denied none
+    expect(gatesClean(health({ gates: { total: 1, green: 0, checks: [check('x', false)] } }))).toBe(false);
+  });
+});
+
+describe('D2: bandRun, the run the columns read', () => {
+  const snap = (over: Record<string, unknown> = {}) => busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, contextPct: 6, now: NOW, ...over } as never);
+  const model = (over: Partial<BandModel>): BandModel => ({ snapshot: snap(), live: [], gates: [], columns: 145, tick: 0, maxRows: 12, ui, health: { upSecs: 1 }, ...over } as BandModel);
+  test('done names the last step the run entered and its clock', () => {
+    expect(bandRun(model({ snapshot: snap({ phase: 'done' }), ranSecs: 4, restSecs: 3, entered: ['research', 'theory'] }))).toMatchObject({ kind: 'done', entered: 2, ended: 'theory', secs: 4, of: 6 });
+  });
+  test('working names the step it is on', () => {
+    expect(bandRun(model({ snapshot: snap({ phase: 'implement' }), working: true, workSecs: 7 }))).toMatchObject({ kind: 'working', word: 'implement', n: 5, of: 6, secs: 7 });
+  });
+});

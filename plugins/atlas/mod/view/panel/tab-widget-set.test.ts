@@ -240,11 +240,12 @@ describe('X5: the band at the pane-open width keeps state, gates chip and the sp
     const tree = bandTree(els, { snapshot, live: [], gates: ['a', 'b', 'c', 'd'].map(g), columns, tick: 0, maxRows: 12, ui, health: hs } as never, { openView() {}, toggleTodos() {}, toggleHealth() {} }) as unknown as N;
     return textOf(kids(tree)[0]!);
   };
-  for (const cols of [57, 58, 60]) test(`idle at ${cols} cells with the pane open`, () => {
+  for (const cols of [57, 58, 60, 62, 64]) test(`idle at ${cols} cells with the pane open`, () => {
     const row = bandRow(cols);
     expect(textWidth(row)).toBeLessThanOrEqual(cols);
     expect(row).toContain('◌ idle');
     expect(row).toContain('gates');
-    expect(row).toMatch(/[▁-█]{8}/); // AA2: the 8-cell spark fits from 53 cells
+    expect(row.trimEnd()).toMatch(/▾ health$/); // D1 (round 6): the one expand chip keeps its ten cells at every width
+    if (cols >= 62) expect(row).toMatch(/[▁-█]{8}/); // AA2: the 8-cell spark fits beside the chip from 62 cells
   });
 });

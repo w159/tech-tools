@@ -61,7 +61,7 @@ describe('2: the idle band at 110 says more than one line of figures when no pan
   }
   test('with the panel up the band reads as it does closed (the uptime is the card\'s and the panel\'s)', () => {
     const rows = rowsOf(model(150, { panel: true }));
-    expect(rows[0]).not.toContain('health'); // v1 frame spec: the health chip shows only with the pane closed
+    expect(rows[0]!.trimEnd()).toMatch(/▾ health$/); // D1 (round 6): the one expand chip, pane on screen or not
     expect(rows[0]).toMatch(/ctx [━]+ +18%/);
     expect(rows[0]).toContain('gates armed'); // round W G: not prompted yet, so the chip says armed
     expect(rows.join('\n')).not.toMatch(/last run|events/);

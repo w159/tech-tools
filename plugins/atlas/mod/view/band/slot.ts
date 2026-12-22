@@ -66,7 +66,7 @@ export type SlotInput = {
 	held: number;
 	/** Epoch ms the slot last grew (the caller keeps it with `held`): a fall waits SLOT_FALL_HOLD_MS after it. */
 	riseAt?: number;
-	/** Wave 42: the expanded health card (hud-surface healthCardRows), drawn in the HUD's place while the band's `▾ health` button is open and nothing else would draw. */
+	/** Wave 42: the expanded health (D2, round 6: hud/columns-frame healthColumns), drawn in the HUD's place while the band's `▾ health` chip is open and nothing else would draw. */
 	healthCard?: Segment[][];
 };
 /** `lead`: empty host-coloured rows above the band that make up the budget (never filled bars); `held` is the content height (band area, blank, boxes) the run has reached. */
@@ -85,7 +85,7 @@ function fixedHud(i: SlotInput): Segment[][] {
 	const hudCap = Math.min(HUD_MAX_ROWS, Math.max(0, budget - BAND_KEEP_ROWS)); // the band keeps its row; the HUD takes every other row it can use
 	const kind = bandKindOf(i.bandIn([], 1));
 	const drawn = hudRows(hudIn, { ...hudView, maxRows: hudCap, reserve: true, settled: true, ...(kind === 'idle' ? { idle: true } : {}), ...(kind === 'working' ? { working: true } : {}) }) as Segment[][];
-	return drawn.length === 0 && i.healthCard?.length ? i.healthCard.slice(0, hudCap) : drawn; // A-028: the open health card stands in for an empty HUD here too, not only in the unfixed slot
+	return drawn.length === 0 && i.healthCard?.length && hudCap >= i.healthCard.length ? i.healthCard : drawn; // A-028: the open health columns stand in for an empty HUD here too, not only in the unfixed slot (D2: whole or not at all)
 }
 
 /** The slot is exactly the rows drawn, so it falls as finished rows leave (once per row that left, never below what is drawn). It rises at once, and a fall within SLOT_FALL_HOLD_MS of a rise waits (blank rows under the HUD). */
@@ -94,8 +94,12 @@ function fixedHeld(i: SlotInput, used: number): number {
 	return holding ? Math.min(i.held, i.budget) : used;
 }
 
-function composeFixed(i: SlotInput): SlotPlan {
-	const hud = fixedHud(i);
+/** D2 (round 6): the band row reads expanded (no figures, the navigation chips) only while the health columns are on screen under it; where the HUD takes the slot it keeps its figures. */
+const collapsed = (m: BandModel): BandModel => (m.health?.open ? { ...m, health: { ...m.health, open: false } } : m);
+
+function composeFixed(input: SlotInput): SlotPlan {
+	const hud = fixedHud(input);
+	const i = hud.length > 0 && hud === input.healthCard ? input : { ...input, bandIn: (rows: Segment[][], maxRows: number | undefined) => collapsed(input.bandIn(rows, maxRows)) };
 	const used = BAND_KEEP_ROWS + hud.length;
 	const held = fixedHeld(i, used);
 	return { hud, band: i.bandIn(hud, 1), gap: 0, pad: Math.max(0, held - used), held, lead: 0, riseAt: used > i.held ? i.now : i.riseAt ?? 0 };
@@ -117,8 +121,8 @@ export function composeSlot(input: SlotInput): SlotPlan {
 	}
 	const { budget, columns, hudIn, hudView } = i;
 	let showsCard = false; // set once the HUD proper turns out empty: the open health card then stands in its place, with the blank row a HUD block has under the band
-	const gapOf = (rows: readonly Segment[][]): number => hudGapRows(showsCard || hudListsAgents(rows as Segment[][]), rows.length, budget);
-	const bandFor = (rows: Segment[][]): BandModel => i.bandIn(rows, i.hasSlot ? budget - rows.length - gapOf(rows) : undefined);
+	const gapOf = (rows: readonly Segment[][]): number => hudGapRows(!showsCard && hudListsAgents(rows as Segment[][]), rows.length, budget); // D2 (round 6): the health columns open with their own rule, right under the band: no blank row
+	const bandFor = (rows: Segment[][]): BandModel => ((m) => (showsCard ? m : collapsed(m)))(i.bandIn(rows, i.hasSlot ? budget - rows.length - gapOf(rows) : undefined));
 	const view = hudView.agentsView;
 	const want = hudWantRows(hudIn, columns, i.now, view);
 	const hudCap = Math.min(HUD_MAX_ROWS, hudSlotCap(budget, hudCompactRows(hudIn, columns, view), hudFloorRows(hudIn, columns, i.now, view), BAND_MIN_ROWS, i.running, i.agentsListed, want));

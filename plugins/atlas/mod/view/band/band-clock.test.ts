@@ -79,7 +79,7 @@ describe('D2: the head', () => {
 describe('D9: fixed slots', () => {
   for (const cols of [150, 110]) {
     test(`(d) the chip sits at the same column in idle, working and done at ${cols}, flush to the last cell`, () => {
-      const cs = KINDS.map((k) => { const row = first(model(k, cols)); expect(row).toContain('▸ health'); return chipCol(row); });
+      const cs = KINDS.map((k) => { const row = first(model(k, cols)); expect(row).toContain('▾ health'); return chipCol(row); });
       expect(new Set(cs).size).toBe(1);
       for (const k of KINDS) expect(textWidth(first(model(k, cols)).trimEnd())).toBeGreaterThanOrEqual(cols - 1);
     });
@@ -108,12 +108,12 @@ describe('D9: fixed slots', () => {
   });
 });
 
-describe('D10 (AA2): narrowing: slots are shed whole from the end, the spark is 8 cells at every width, the head stays', () => {
+describe('D10 (AA2): narrowing: slots take their narrow forms, then are shed whole from the end; the spark is 8 cells at every width, the head stays', () => {
   const WIDTHS = Array.from({ length: 111 }, (_, i) => 150 - i); // 150 down to 40, every width
   const feats = (cols: number, k: Kind) => {
     const row = first(model(k, cols));
     const spark = (row.match(SPARK)?.[0] ?? '').length;
-    return { row, ctx: /ctx [━]+ +[\d—]+%?/.test(row), hook: /hook p50/.test(row), rate: /tools [▁-█]{8} +[\d—]+\/m/.test(row), spark, chip: row.includes('▸ health'), head: /◌ idle|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] |✓ done/.test(row) };
+    return { row, ctx: /ctx(?: [━]+)? +[\d—]+%?/.test(row), hook: /hook(?: p50)? +[\d—]/.test(row), rate: /[▁-█]{8} +[\d—]+\/m/.test(row), spark, chip: row.includes('▾ health'), head: /◌ idle|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] |✓ done/.test(row) };
   };
   for (const k of KINDS) test(`(g) ${k}: ctx goes first, then hook, then the peak figure; the head stays and no row is wider than its band`, () => {
     const f = WIDTHS.map((c) => feats(c, k));
@@ -123,12 +123,13 @@ describe('D10 (AA2): narrowing: slots are shed whole from the end, the spark is 
       expect(x.head).toBe(true);
       if (x.spark > 0) expect(x.spark).toBe(8);
       if (x.ctx) expect(x.hook).toBe(true); // ctx never outlives hook
-      if (x.hook) expect(x.rate).toBe(true);
+      if (x.hook) expect(x.spark).toBe(8);
     }
     const at = (c: number) => f[WIDTHS.indexOf(c)]!;
-    expect(at(118)).toMatchObject({ ctx: true, hook: true, rate: true, spark: 8, chip: true }); // from 118 every slot is there (the ribbon's slots are wider than the frame spec's)
-    expect(at(110)).toMatchObject({ ctx: false, hook: true, rate: true, spark: 8, chip: true });
-    expect(at(100)).toMatchObject({ ctx: false, hook: true, rate: true, spark: 8, chip: true });
+    // D1 (round 6): every live cell stays while a narrow form of it fits (ctx `ctx   6%`, hook `hook   3ms`, the bare spark), and the one expand chip is always there
+    expect(at(118)).toMatchObject({ ctx: true, hook: true, rate: true, spark: 8, chip: true });
+    expect(at(110)).toMatchObject({ ctx: true, hook: true, rate: true, spark: 8, chip: true });
+    expect(at(100)).toMatchObject({ ctx: true, hook: true, spark: 8, chip: true });
     expect(at(86).chip).toBe(true);
     expect(at(62)).toMatchObject({ hook: false, chip: true });
   });
@@ -154,9 +155,9 @@ describe('D1 (band half): the chips', () => {
     press(model('idle', 150), on, 'band:gates');
     expect(calls).toEqual(['card', 'view:gates']);
   });
-  test('(h) pane open: the band draws no health chip, so a card can never open beside the panel; the gates chip stays', () => {
+  test('(h) pane open: the band keeps its one expand chip (D1, round 6: the columns open under the band, beside the pane) and the gates chip', () => {
     const root = bandTree(els, model('idle', 150, {}, { panel: true }), handlers) as unknown as Node;
     const keys = all(root).filter((n) => n.kind === 'Button').map((n) => String(n.props.key).split('#')[0]).filter((k, i, a) => a.indexOf(k) === i);
-    expect(keys).toEqual(['band:gates']);
+    expect(keys).toEqual(['band:gates', 'band:health']);
   });
 });

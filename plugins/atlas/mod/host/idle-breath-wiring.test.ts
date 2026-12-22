@@ -124,7 +124,7 @@ const button = (tree: Node, key: string, text?: string): Node => {
 };
 
 describe('wire-expert: the pulse', () => {
-  test('(a) a session.measure reaches the band (ctx) and the card (tokens of the window, events)', async () => {
+  test('(a) a session.measure reaches the band (ctx) and the health columns (tokens of the window, the tool rate)', async () => {
     const b = await boot();
     await b.rest();
     await b.measure({ context: { tokens: 64_000, percent: 6, window: 1_000_000 }, cost: { usd: 0.04 } });
@@ -136,7 +136,7 @@ describe('wire-expert: the pulse', () => {
     await press(button(await b.band(), 'band:health'));
     const card = textOf(await b.band());
     expect(card).toContain('64k of 1M');
-    expect(card).toMatch(/── ACTIVITY ─+ \d+ ev · peak \d+ \/ [\d.]+[sm]/);
+    expect(card).toMatch(/tools \/ min[\s\S]*peak \d+ · last min/); // D2 (round 6): the tools column's detail
   });
   test('(g) a new session resets the pulse and the hook log', async () => {
     const b = await boot();
@@ -149,7 +149,7 @@ describe('wire-expert: the pulse', () => {
     await press(button(await b.band(), 'band:health'));
     const card = textOf(await b.band());
     expect(card).not.toContain('64k of 1M');
-    expect(card).toMatch(/\b1 ev\b/); // only the new session's own start
+    expect(card).toContain('not measured yet'); // the context column starts over with the new session
   });
 });
 
@@ -193,16 +193,16 @@ describe('wire-expert: the close controls', () => {
     expect(walk(await b.pane()).some((n) => n.kind === 'Button' && n.props.key === 'panel:close')).toBe(false);
     expect(textOf(await b.pane())).not.toContain('[✕]');
   });
-  test('(e) the band chip that opens the card (`▾ health`, selected) closes it, as does the title chip', async () => {
+  test('(e) the band chip that opens the health columns (`▴ health`, selected) closes them', async () => {
     const b = await boot();
     await b.rest();
     await press(button(await b.band(), 'band:health', 'health'));
     const open = await b.band();
-    expect(textOf(open)).toContain('HEALTH');
+    expect(textOf(open)).toMatch(/phase +│ +gates/);
     expect(textOf(open)).not.toContain('hide');
-    expect(textOf(open)).toContain('▾ health');
+    expect(textOf(open)).toContain('▴ health');
     await press(button(open, 'band:health', 'health'));
-    expect(textOf(await b.band())).not.toContain('HEALTH');
+    expect(textOf(await b.band())).not.toMatch(/phase +│ +gates/);
   });
 });
 

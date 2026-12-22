@@ -41,40 +41,39 @@ const first = (b: BandModel): string => rows(b)[0]!;
 
 /** The segments the band row draws, by id, in the order they appear. */
 const idsIn = (row: string): string[] => [
-  ['gates', /gates ok|\d+ denied|○ gates/], ['events', /[▁-█]{4,}/], ['ctx', /ctx [━]+ +\d+%/], ['health', /▸ health/],
+  ['gates', /gates ok|\d+ denied|○ gates/], ['events', /[▁-█]{4,}/], ['ctx', /ctx(?: [━]+)? +\d+%/], ['health', /▾ health/],
 ].map(([id, re]) => ({ id: id as string, at: row.search(re as RegExp) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.id);
 
 const ORDER = ['gates', 'events', 'ctx', 'health'];
 
-describe('(a) the band is one row of a fixed order; the head and the cap always stay, the health chip only with the pane closed', () => {
+describe('(a) the band is one row of a fixed order; the head, the cap and (D1, round 6) the one expand chip always stay', () => {
   for (const cols of [150, 110, 100, 89, 80, 60, 55]) for (const panel of [false, true]) for (const kind of ['idle', 'working', 'done'] as Kind[]) {
     test(`${kind} at ${cols} ${panel ? 'pane open' : 'pane closed'}`, () => {
       const row = first(model(kind, cols, panel));
       expect(textWidth(row)).toBeLessThanOrEqual(cols);
       const ids = idsIn(row);
       expect(ids).toEqual(ORDER.filter((id) => ids.includes(id))); // what stays keeps the fixed order of the frame spec
-      if (panel) expect(ids).not.toContain('health');
-      else if (cols >= 80) expect(ids.at(-1)).toBe('health');
+      if (cols >= 55) expect(ids.at(-1)).toBe('health');
       expect(row).toContain(' ◆ ATLAS  ');
       expect(row).toMatch(kind === 'idle' ? /◌ idle( up [\d:]+)? +│/ : kind === 'working' ? /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement/ : /✓ done/);
     });
   }
   test('the wide band reads like the frame spec', () => {
-    expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ ○ gates armed › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▸ health$/);
-    expect(first(model('working', 150, false)).trimEnd()).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 [▰▱]+ +│ ✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▸ health$/);
-    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done 6\/6 [▰▱]+ · ended 1s +│ ✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▸ health$/); // Y1c: no `last 0s` beside `ended 1s`
+    expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ +○ gates armed › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/);
+    expect(first(model('working', 150, false)).trimEnd()).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 [▰▱]+ +│ +✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/);
+    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done 6\/6 [▰▱]+ · ended 1s +│ +✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/); // Y1c: no `last 0s` beside `ended 1s`
   });
 });
 
-describe('(b) with the pane open the band is the same row without the health chip', () => {
+describe('(b) with the pane open the band is the same row (D1, round 6: the expand chip stays)', () => {
   for (const kind of ['idle', 'working', 'done'] as Kind[]) for (const cols of [150, 100]) {
     test(`${kind} at ${cols}`, () => {
-      const closed = first(model(kind, cols, false)).replace(/ *▸ health *$/, '');
+      const closed = first(model(kind, cols, false));
       const open = first(model(kind, cols, true));
-      expect(open).not.toContain('health');
+      expect(open.trimEnd()).toMatch(/▾ health$/);
       if (kind === 'idle') {
-        // AA2: beside the open pane the band is the same slots without the detail; the spark is 8 cells and says its peak; at 150 hook and ctx slots are always there
-        expect(open.trimEnd()).toMatch(cols >= 110 ? /tools [▁-█]{8} +[0-9]+\/m │ hook p50 +— +│ ctx [━]+ +6%$/ : /tools [▁-█]{8} +[0-9]+\/m │ hook p50 +—$/);
+        // AA2: beside the open pane the band is the same slots without the detail; the spark is 8 cells; every live cell stays in a form that fits
+        expect(open.trimEnd()).toMatch(cols >= 110 ? /tools [▁-█]{8} +[0-9]+\/m │ hook p50 +— +│ ctx [━]+ +6% +▾ health$/ : /│ [▁-█]{8} │ hook +— +│ ctx +6% +▾ health$/);
         expect(open.trimEnd()).not.toMatch(/last \d|\$\d/);
       } else if (cols < 121) expect(closed.slice(0, 62)).toBe(open.slice(0, 62)); // AA2: the same slots at the same columns, the chip after them
       else expect(open.slice(0, 12)).toBe(closed.slice(0, 12));

@@ -206,11 +206,11 @@ describe('12: the open card is one even block, spaced like the TODO box', () => 
     expect(title.bold).toBe(true);
     expect(title.press).toBe('band:health'); // round W M: the title is the toggle
   });
-  test('the slot leaves the blank row under the band a HUD block has', () => {
+  test('D2 (round 6): the open health sits right under the band, no blank row (the columns open with their own rule)', () => {
     const card = padRows(healthCardRows(h, { cols: 110, ui }), 110).map((r) => r.map((x) => ({ t: x.t })));
     const hudIn = { todos: [], agents: [], root: '/tmp/proj', phases: { ids: ['plan'], active: 0 } };
     const plan = composeSlot({ budget: 40, hasSlot: true, hudOn: true, runOn: false, columns: 110, hudIn, hudView: { cols: 110, tick: 0, ui }, running: false, agentsListed: false, orchestrated: false, now: NOW, bandIn: (_r: unknown, maxRows: number | undefined) => model(110, { maxRows: maxRows ?? 12 }), held: 0, healthCard: card } as never);
     expect(plan.hud.length).toBe(card.length);
-    expect(plan.gap).toBe(1);
+    expect(plan.gap).toBe(0);
   });
 });

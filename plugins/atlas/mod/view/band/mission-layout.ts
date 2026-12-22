@@ -515,7 +515,7 @@ function standardForms(m: MissionModel, ui: Ui): Form[] {
     const kind: 'idle' | 'working' | 'done' = st.kind === 'done' ? 'done' : st.kind === 'idle' ? 'idle' : 'working';
     const steps = m.todoPhases?.length ? m.todoPhases : m.phases;
     const at = steps.indexOf(m.leadPhase ?? m.phase);
-    const frame = bandFrameRuns({ cols: m.cols, ui, cap, kind, clockMs: m.now ?? m.tick * 100, spin: phaseGlyph('working', bandFrame(m), ui.ascii), still: !!m.still, phase: { word: at >= 0 ? steps[at]! : '', n: at + 1, of: steps.length, ...(m.entered ? { entered: steps.filter((p) => m.entered!.includes(p)).length } : {}) }, ...(m.restSecs !== undefined ? { restSecs: m.restSecs } : {}), ...denyPulse(m), health: m.health });
+    const frame = bandFrameRuns({ cols: m.cols, ui, cap, kind, clockMs: m.now ?? m.tick * 100, spin: phaseGlyph('working', bandFrame(m), ui.ascii), still: !!m.still, phase: { word: at >= 0 ? steps[at]! : '', n: at + 1, of: steps.length, ...(m.entered ? { entered: steps.filter((p) => m.entered!.includes(p)).length, ...((x) => (x ? { ended: x } : {}))(steps.filter((p) => m.entered!.includes(p)).at(-1)) } : {}) }, ...(m.restSecs !== undefined ? { restSecs: m.restSecs } : {}), ...denyPulse(m), health: m.health });
     return [{ runs: frame, min: 0 }, { runs: [...cap], min: 0 }];
   }
   // State 38: a blocked band's run clock (`▲ blocked · stop refused 0:37`) goes before the reason, the word `todo` or a count does: only the word forms keep it.

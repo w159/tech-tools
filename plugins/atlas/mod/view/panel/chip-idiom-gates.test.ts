@@ -76,9 +76,9 @@ describe('J: empty tabs own their body', () => {
 });
 
 describe('K: 110 parity', () => {
-  test('the pane open at 110 is the closed row without the health chip: width independent', () => {
+  test('the pane open at 110 is the closed row (D1, round 6: with its expand chip): width independent', () => {
     for (const cols of [150, 110, 100]) for (const kind of ['idle', 'working', 'done'] as Kind[]) {
-      expect(row(kind, cols, true)).not.toContain('health');
+      expect(row(kind, cols, true).trimEnd()).toMatch(/▾ health$/);
       if (cols < 121) expect(row(kind, cols, true).slice(0, 62)).toBe(row(kind, cols, false).slice(0, 62)); // AA2: the same slots at the same columns, with the chip after them
     }
   });
@@ -113,7 +113,7 @@ describe('the band gates chip and its pill, in the redesigned band', () => {
   const deny = [{ id: 'routing', title: 'routing', lines: [{ id: 'g', label: 'Native Grep calls', ok: false, detail: '2 calls denied' }] }] as never[];
   test('before any prompt the chip is a grey `○ gates armed ›`, pressable with a hover', () => {
     const rs = chip(bandRuns(model('idle', 150, false, {}, { hooks: { total: 0, byLabel: [], recent: [] } }), true));
-    expect(text(rs)).toBe('○ gates armed ›');
+    expect(text(rs)).toBe(' ○ gates armed › '); // D3 (round 6): a raised chip, one cell of padding each side
     expect(rs.every((x) => x.hover === true && x.fg === rs[0]!.fg)).toBe(true);
   });
   test('after a prompt with no denial it is `✓ gates ok ›` with the dot in green and the chip on one fill', () => {
@@ -132,8 +132,8 @@ describe('the band gates chip and its pill, in the redesigned band', () => {
     expect(text(old)).toContain('■ 2 denied ›');
     expect(old[0]!.fg).not.toBe(fresh);
   });
-  test('with the pane open at 110 (band 89) the band keeps the tool spark with its unit', () => {
-    for (const kind of ['idle', 'working', 'done'] as Kind[]) expect(row(kind, 89, true)).toMatch(/tools [▁-█]{8} +[\d—]+\/m/);
+  test('with the pane open at 110 (band 89) the band keeps the tool spark and the hook cell (D1, round 6: the narrow forms)', () => {
+    for (const kind of ['idle', 'working', 'done'] as Kind[]) expect(row(kind, 89, true)).toMatch(/│ [▁-█]{8} │ hook /);
   });
   test('the idle head is the same at 110 and 150', () => {
     for (const cols of [150, 110, 100, 89]) expect(row('idle', cols, false)).toMatch(/^ ◆ ATLAS  ◌ idle up 0:41/);
