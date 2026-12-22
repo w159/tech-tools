@@ -45,14 +45,14 @@ describe('the stepper tells which phases the run entered', () => {
   const dots = (m: PanelModel): string => body(m).find((l) => /[●◉○▲–]─/.test(l) || /^ [●◉○▲–] /.test(l))!.replace(/[─ ]+/g, '');
   const entered = (list: string[], over: Partial<PanelModel>) => live('route', 62, { entered: list, ...over });
   test('a finished run greens only the phases it entered', () => {
-    expect(dots(entered(['plan', 'research'], { run: { kind: 'done', secs: 30, startMs: 0, frame: 0 } }))).toBe('●●––'); // R2: the steps it never entered read skipped, not pending
+    expect(dots(entered(['plan', 'research'], { run: { kind: 'done', secs: 30, startMs: 0, frame: 0 } }))).toBe('●●○○'); // R2: the steps it never entered are not done; G1 (round 8): hollow and dim, never a `–` that reads as a minus
     expect(dots(entered(['plan', 'research', 'build', 'verify'], { run: { kind: 'done', secs: 30, startMs: 0, frame: 0 } }))).toBe('●●●●');
   });
   test('a blocked run keeps the phases it entered green and lights the blocked one with `▲`', () => {
     expect(dots(entered(['plan', 'research'], { run: { kind: 'blocked', secs: 30, startMs: 0, frame: 0 } }))).toBe('●▲○○');
   });
   test('a working run lights its current phase and a phase it skipped stays empty', () => {
-    expect(dots(entered(['plan', 'build'], { phase: 'build' }))).toBe('●–◉○');
+    expect(dots(entered(['plan', 'build'], { phase: 'build' })).replace(/[◐◓◑◒]/, '◐')).toBe('●○◐○'); // G7 (round 8): the working step turns the one spinner
   });
 });
 
@@ -61,16 +61,17 @@ describe('gate marks and the header figure say one thing', () => {
   test('the header counts the passed and the denied gates, and the grid marks add up to it', () => {
     const m = live('gates', 62, { gates: refusedGates });
     const text = grid(m);
-    expect(text).toMatch(/GATES +this run +✓ 2 +✗ 1/);
-    expect(text.match(/✓ [A-Z]/g)).toHaveLength(2);
-    expect(text.match(/✗ [A-Z]/g)).toHaveLength(1);
+    expect(text).toMatch(/GATES +2 gates · 3 checks +2 passed · 1 denied/); // G2 (round 8): the counts in words
+    const checks = text.split('\n').filter((l) => l.startsWith('    ')).join('\n'); // G2 (round 8): the checks, under their gate's own row
+    expect(checks.match(/✓ [A-Z]/g)).toHaveLength(2);
+    expect(checks.match(/✗ [A-Z]/g)).toHaveLength(1);
   });
   test('a line only Stop decides is pending: drawn `○`, never counted as a pass, so figure and marks agree', () => {
     const pending = [{ id: 'completion', title: 'Completion gate', lines: [{ id: 'a', label: 'Evidence captured', ok: true }, { id: 'i', label: 'Todos drained', ok: true, pending: true }] }] as never;
     const text = grid(live('gates', 62, { gates: pending }));
     expect(text).toContain('○ Todos drained');
-    expect(text).toMatch(/✓ 1 +✗ 0/);
-    expect(text.match(/✓ [A-Z]/g)).toHaveLength(1);
+    expect(text).toMatch(/1 gate · 2 checks +1 passed$/m);
+    expect(text.split('\n').filter((l) => l.startsWith('    ')).join('\n').match(/✓ [A-Z]/g)).toHaveLength(1);
   });
   test('a failing gate is listed under DENIED with its fix', () => {
     const rows = body(live('gates', 62, { gates: refusedGates }));
@@ -257,9 +258,9 @@ describe('row geometry and glyph vocabulary, on every tab', () => {
     const lines = bodyLines(live('route', 62, { entered: ['plan'], phase: 'research' }));
     const head = lines.find((l) => lineText(l).startsWith(' PHASE'))!;
     expect(head.runs.find((x) => /[◐◓◑◒]/.test(x.t))?.tone).toBe('accent');
-    const dots = lines.find((l) => /^ [●◉○]/.test(lineText(l)))!;
+    const dots = lines.find((l) => /^ [●◐◓◑◒○]/.test(lineText(l)))!;
     expect(dots.runs.find((x) => x.t === '●')?.tone).toBe('cat_phase');
-    expect(dots.runs.find((x) => x.t === '◉')?.tone).toBe('cat_phase');
+    expect(dots.runs.find((x) => /^[◐◓◑◒]$/.test(x.t))?.tone).toBe('cat_phase'); // G7 (round 8): the working step is the one spinner, in the phase colour
     expect(dots.runs.find((x) => x.t === '○')?.tone).toBe('dim');
   });
   test('the stepper holds all six contract phases whole', () => {
@@ -278,7 +279,7 @@ describe('the gates tab under stress', () => {
   const errored = [{ id: 'routing', title: 'Tool routing', error: 'route drifted', lines: [] }] as never;
   test('a gate group that errors is never a green one, and never a denial (R1, round 5: the band pill counts it as none, so the panel does too)', () => {
     const text = body(live('gates', 62, { gates: errored })).join('\n');
-    expect(text).toMatch(/GATES +this run +✓ 0 +✗ 0/);
+    expect(text).toMatch(/GATES +1 gate · 1 check +0 passed$/m);
     expect(text).toMatch(/○ Tool routing/);
     expect(text).toMatch(/NOT READ/);
     expect(text).toContain('route drifted');
@@ -297,7 +298,7 @@ describe('the gates tab under stress', () => {
     for (const gates of [refusedGates, errored, [] as never]) {
       const m = live('gates', 62, { gates });
       const header = body(m).find((l) => l.startsWith(' GATES'));
-      const denied = header ? Number(/✗ (\d+)/.exec(header)?.[1] ?? 0) : 0;
+      const denied = header ? Number(/(\d+) denied/.exec(header)?.[1] ?? 0) : 0;
       const strip = lineText(panelLines(m).find((l) => /health +status +gates/.test(lineText(l)))!);
       const shown = Number(/gates +(\d+)/.exec(strip)?.[1] ?? 0);
       expect([denied, shown]).toEqual([denied, denied]);

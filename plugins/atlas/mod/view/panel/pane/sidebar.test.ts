@@ -64,11 +64,13 @@ describe('sidebar shell', () => {
     expect(layerKeys(tree())).toEqual([]);
   });
 
-  test('gates carries its denial count and channel its unread count as a badge inside the chip', () => {
+  test('gates carries its denial count and channel its unread count inside the chip: one Text, the chip\'s own ink (G2, G3 round 8)', () => {
     const t = tree({}, 'route');
-    const gatesBadge = kids(tab(t, 'gates'))[1];
-    expect(gatesBadge?.props.children).toBe(' 1'); // the open fixture's one denial
-    expect(gatesBadge?.props.bold).toBe(true);
+    const chip = kids(tab(t, 'gates'));
+    expect(chip).toHaveLength(1);
+    expect(chip[0]!.props.children).toBe(' gates 1 '); // the open fixture's one denial
+    expect(chip[0]!.props.bold).toBe(true);
+    expect(chip[0]!.props.color).toBe(kids(tab(t, 'core'))[0]!.props.color); // the accent of every idle chip, never a red badge
   });
 
   test('the lit tab is a filled chip, the others sub-tone chips with a hover style; pressing a tab sets that view', () => {
@@ -86,13 +88,8 @@ describe('sidebar shell', () => {
     expect(calls).toContain('view:core');
   });
 
-  test('an accent segment of the rule sits under the lit chip, as wide as the chip', () => {
-    for (const v of ['route', 'gates', 'channel'] as const) {
-      const rule = kids(tree({}, v)).find((n) => n.kind === 'Box' && textOf(n).includes('━'))!;
-      const heavy = kids(rule).find((n) => String(n.props.children).includes('━'))!;
-      const lit = kids(tab(tree({}, v), v))[0]!.props.children as string;
-      expect(String(heavy.props.children).length).toBe(lit.length);
-    }
+  test('G3 (round 8): the lit chip is filled; the rule under the strip is one quiet line, with no second accent mark', () => {
+    for (const v of ['route', 'gates', 'channel'] as const) expect(kids(tree({}, v)).some((n) => n.kind === 'Box' && textOf(n).includes('━'))).toBe(false);
   });
 
   test('L21: at 110 columns the docked pane is 38 cells inner and no strip row overflows it', () => {
@@ -136,7 +133,7 @@ describe('sidebar shell', () => {
       const rowsOf = kids(t).filter((n) => n.kind === 'Box');
       expect(rowsOf.filter((r) => String(r.props.key ?? '').startsWith('tabs:')).length).toBe(0); // closed: never a second strip row
       const lit = kids(t).flatMap((n) => (String(n.props.key ?? '').startsWith('tabs') ? kids(n) : [])).find((n) => n.kind === 'Button' && String(n.props.key) === (folded ? 'tab:more' : 'tab:gates'));
-      expect(lit && String(kids(lit)[0]!.props.children).trim()).toBe(label); // a lit tab behind `more ›` fills that chip
+      expect(lit && String(kids(lit)[0]!.props.children).trim().replace(/ \d+$/, '')).toBe(label); // a lit tab behind `more ›` fills that chip; G2 (round 8): a count rides inside it
     }
   });
 

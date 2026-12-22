@@ -7,7 +7,7 @@ import { dot, gatesOf, moving, nameOf, oneLine, r, stateMark, tallyOf, type Pane
 import { categoryRun, CATEGORY_TOKEN } from '../../design/category';
 import { railGap, railLabels } from '../../design/rail';
 import { compactStatus, compactStatusRows, upText } from './status-idle';
-import { runVerdict } from '../band/band-frame';
+import { runOutcome } from '../band/band-frame';
 import { clipUi, col, g, kv, padR, roleRun, row, usable, w } from './tab-kit';
 import { wordOf } from './pane/activity';
 import { workersByTask } from './panel-rows-route';
@@ -33,7 +33,13 @@ function runWord(m: PanelModel): Run[] {
   const kind = blocked ? 'blocked' : m.run?.kind ?? (m.phase === 'done' ? 'done' : m.lead?.state === 'running' || m.workers.some((x) => x.state === 'running') ? 'working' : 'idle');
   if (kind === 'blocked') return [{ ...stateRun('blocked', ui), t: `${stateRun('blocked', ui).t} `, bold: true }, r('blocked', 'bad', { bold: true })];
   // F4 (round 7): the band's own verdict (band-frame runVerdict): a run that ended with a denial reads `△ done` amber here as on the band and the columns
-  if (kind === 'done') { const v = m.health ? runVerdict(m.health, ui) : { glyph: stateRun('done', ui).t, tone: 'ok' as const }; return [{ t: `${v.glyph} `, tone: v.tone }, r('done', v.tone), ...(m.entered ? [r(` ${m.phases.filter((p) => m.entered!.includes(p)).length}/${m.phases.length}`, 'muted')] : [])]; } // R1/R2: the band's own `done 1/6`
+  // G1 (round 8): the band's own outcome and coverage, two facts (`△ stopped at research · 1 denied`, `✓ done · 6/6`, `◌ checking`), never `done 1/6`
+  if (kind === 'done') {
+    if (!m.health) return [{ t: `${stateRun('done', ui).t} `, tone: 'ok' }, r('done', 'ok')];
+    const inRun = m.entered ? m.phases.filter((p) => m.entered!.includes(p)) : undefined;
+    const o = runOutcome(m.health, { ...(inRun ? { entered: inRun.length, ...(inRun.length ? { ended: inRun.at(-1)! } : {}) } : {}), of: m.phases.length }, ui);
+    return [{ t: `${o.glyph} `, tone: o.tone }, r(o.word, o.tone), ...(o.coverage ? [r(`${o.word === 'stopped' ? ' ' : ' · '}${o.coverage}`, 'muted')] : []), ...(o.denied > 0 ? [r(` · ${o.denied} denied`, 'muted')] : [])];
+  }
   if (kind === 'working') return [{ ...stateMark('running', m, 'phase'), t: `${stateMark('running', m, 'phase').t} ` }, r('working', 'accent')];
   return [r('idle', 'muted')];
 }
@@ -42,11 +48,12 @@ function phaseRows(m: PanelModel): PanelLine[] {
   const title = catHead(m, 'PHASE', 'phase', [], runWord(m));
   if (!m.phases.length) return [title, row(m, [r('no phases yet', 'dim')])];
   const st = stages(m);
+  // G1, G7 (round 8): a step the run never reached is hollow and dim (`○`, never a `–` that reads as a minus); the step that works turns the one spinner, on the frame the PHASE head turns
   const glyph = (s: Stage): Run => {
     if (s === 'done') return categoryRun('phase', g(ui, '●', '*'), { bold: true });
-    if (s === 'current') return categoryRun('phase', g(ui, '◉', '@'), { bold: true });
+    if (s === 'current') return { ...categoryRun('phase', stateMark('running', m, 'phase').t), bold: true };
     if (s === 'blocked') return { ...stateRun('blocked', ui), bold: true };
-    return r(s === 'skipped' ? g(ui, '–', '-') : g(ui, '○', 'o'), 'dim');
+    return r(g(ui, '○', 'o'), 'dim');
   };
   const nameTone = (s: Stage): { tone: Tone; bold?: boolean } => (s === 'current' ? { tone: CATEGORY_TOKEN.phase, bold: true } : s === 'blocked' ? { tone: 'bad', bold: true } : s === 'done' ? { tone: CATEGORY_TOKEN.phase } : { tone: 'dim' });
   const U = usable(m);
@@ -210,13 +217,12 @@ function sessionRows(m: PanelModel): PanelLine[] {
   const rows: PanelLine[] = [];
   const up = h.upSecs;
   if (up !== undefined) rows.push(kv(m, '  uptime', [r(upText(up), 'text')], 12)); // R3: seconds under a minute, then `4m 12s`: it ticks each second it is drawn
-  if (h.branch) rows.push(kv(m, '  branch', [r(h.branch, 'text')], 12));
-  if (h.last) {
+  // G4 (round 8): the branch and the release are the pane header's, said once; G1: no last run's verdict while the next run works
+  if (h.last && m.run?.kind !== 'working') {
     const ok = h.last.failed === 0;
     // R1 (round 5): the todo figure only where the run had todos, named as todos (it read `0/0 done` beside the band's `done 6/6`)
     rows.push(kv(m, '  last run', [{ ...stateRun(ok ? 'done' : 'failed', ui), t: `${stateRun(ok ? 'done' : 'failed', ui).t} ${h.last.secs !== undefined ? elapsedClock(h.last.secs) : ''}`.trimEnd() }, ...(h.last.total > 0 ? [r(`  ${h.last.done}/${h.last.total} todos`, 'muted')] : [])], 12));
   }
-  if (h.version) rows.push(kv(m, '  release', [r(h.version, 'text')], 12));
   return rows.length ? [catHead(m, 'SESSION', 'time'), ...rows] : [];
 }
 

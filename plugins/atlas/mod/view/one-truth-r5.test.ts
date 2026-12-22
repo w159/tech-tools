@@ -41,8 +41,8 @@ describe('R1: one truth per number', () => {
     const b = rows(bandTree(els, bandModel(), band))[0]!;
     expect(b).toContain('✗ 1 denied');
     const gates = side('gates');
-    expect(gates[2]).toMatch(/gates {2}1\b/);
-    expect(gates.join('\n')).toMatch(/GATES +this run +✓ 0 +✗ 1/);
+    expect(gates[2]).toMatch(/gates 1\b/); // G2 (round 8): the count inside its tab chip
+    expect(gates.join('\n')).toMatch(/GATES +\d+ gates? · \d+ checks? +0 passed · 1 denied/); // what the numbers count, in words
     const denied = gates.slice(gates.findIndex((l) => l.includes('DENIED')));
     expect(denied.filter((l) => /▌ \S/.test(l) && !/first line/.test(l)).length).toBe(1); // one card: the header check, never the unread source
     expect(gates.join('\n')).toContain('NOT READ');
@@ -50,9 +50,10 @@ describe('R1: one truth per number', () => {
     expect(health.join('\n')).toMatch(/✗ 1 denied/);
     expect(health.join('\n')).toMatch(/denials +1\b/);
   });
-  test('phase progress: the band and the status tab both say `done 1/6` after a run that entered research alone', () => {
+  test('phase progress: the band and the status tab both say `stopped at research` after a denied run that entered research alone (G1, round 8: the outcome and where it ended, never `done 1/6`)', () => {
     const b = rows(bandTree(els, bandModel(), band))[0]!;
-    expect(b).toContain('done 1/6');
+    expect(b).toContain('stopped at research');
+    expect(b).not.toContain('1/6');
     forgetPhases();
     const h = bandHealth(bandModel())!;
     const m: SidebarModel = { snapshot: { ...snap(), contract: { ...snap().contract, todoPhases: SIX as never } }, gates: GATES, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: h, run: { kind: 'done', secs: 3 } };
@@ -62,7 +63,7 @@ describe('R1: one truth per number', () => {
     recordEntered('r5', SIX, 'done', 'done', 'band');
     const status = rows(sidebarTree(els, m, pane)).join('\n');
     forgetEntered();
-    expect(status).toMatch(/△ done 1\/6/); // F4 (round 7): the run ended with a denial: the band's verdict
+    expect(status).toMatch(/△ stopped at research · 1 denied/); // F4 (round 7): the run ended with a denial: the band's verdict
     expect(status).not.toMatch(/0\/0 done/); // the old `last run ✓ 0:03 0/0 done`
   });
   test('runs: the health header counts four runs and the last list says it shows three of them', () => {

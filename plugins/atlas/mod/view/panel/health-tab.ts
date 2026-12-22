@@ -18,7 +18,7 @@ const dash = (m: PanelModel): string => (m.ui.ascii ? '-' : DASH);
 function sessionState(m: PanelModel, h: Health): { text: string; tone: Tone; mark: Run } {
   const ui = m.ui;
   const denied = h.gates.denied ?? h.gates.checks.filter((c) => !c.ok).length;
-  if (gatesFailed(h) && denied > 0) return { text: `${denied} denied`, tone: 'bad', mark: stateRun('failed', ui) }; // R1: the band pill's own figure, never a made-up 1
+  if (gatesFailed(h) && denied > 0) return { text: `${denied} denied`, tone: 'warn', mark: stateRun('failed', ui) }; // R1: the band pill's own figure, never a made-up 1; G2 (round 8): amber here, red is the band chip's and the gate row's
   if ((h.ctxPct ?? 0) >= 90) return { text: 'context full', tone: 'bad', mark: stateRun('failed', ui) };
   if ((h.ctxPct ?? 0) >= 70 || latencyLevel(h.hooks?.latency?.p50 ?? 0) !== 'ok') return { text: 'degraded', tone: 'warn', mark: stateRun('blocked', ui) };
   return { text: 'healthy', tone: 'ok', mark: stateRun('done', ui) };
@@ -99,7 +99,7 @@ function eventsRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
   const ev = eventRate(h, Math.max(m.now ?? 0, h.pulse.at ?? 0));
   const U = usable(m);
   const spark = ev.cells.some((x) => x > 0) ? r(rateSpark(ev, { ascii: m.ui.ascii }), 'info') : r(g(m.ui, '─', '-').repeat(ev.cells.length), 'dim');
-  const values: Run[] = [r(perMinText(ev.perMin), 'text', { bold: true }), r(`   peak ${perMinText(ev.peak)}`, 'muted')]; // the window is said once, on the status tab's HEALTH head
+  const values: Run[] = [r(perMinText(ev.perMin), 'text', { bold: true }), ...(ev.peak > ev.perMin ? [r(`   peak ${perMinText(ev.peak)}`, 'muted')] : [])]; // G4 (round 8): a peak only where it differs; the window is said once, on the status tab's HEALTH head
   const w = Math.max(sparkW, ev.cells.length); // the sparks' one column (R7): the window's cells start where every spark starts
   const room = Math.max(0, U - KEY_W - w - 2);
   const used = values.reduce((n, x) => n + [...x.t].length, 0);
@@ -112,7 +112,7 @@ function denialsRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
   const at = h.denyAgeSecs;
   const dseries = h.pulse ? Array.from({ length: 14 }, (_, i) => (at !== undefined && 13 - i === Math.floor(at / 15) ? 1 : 0)) : undefined; // no denial: the dim baseline, in the sparks' one column
   return sparkRow(m, 'denials', [
-    r(`${denied}`, denied ? 'bad' : 'text', { bold: true }),
+    r(`${denied}`, 'text', { bold: true }), // G2 (round 8): red is the band chip's and the gate row's
     r(at !== undefined ? `    last ${agoText(at)} ago` : denied ? '' : '    none this session', 'muted'),
   ], dseries, sparkW, 'bad', 1);
 }
@@ -129,7 +129,8 @@ function runsHeader(m: PanelModel, runs: { secs: number; ok: boolean }[]): Panel
 function lastRunsRow(m: PanelModel, h: Health, runs: { secs: number; ok: boolean; prev: boolean }[]): PanelLine {
   const ui = m.ui;
   const lastRuns = runs.slice(-3).reverse();
-  return row(m, [r(runs.length > lastRuns.length ? `last ${lastRuns.length} of ${runs.length}  ` : 'last  ', 'muted'), ...lastRuns.flatMap((x, i): Run[] => { const mk = runMark(h, x, i === 0, ui); return [r(i ? '   ' : ''), { t: `${mk.glyph} `, tone: mk.tone }, r(elapsedClock(x.secs), x.ok ? 'text' : 'sub')]; })]); // F4 (round 7): the newest run wears the band's verdict
+  const working = m.run?.kind === 'working'; // G1 (round 8): no verdict of a run while the next one works
+  return row(m, [r(runs.length > lastRuns.length ? `last ${lastRuns.length} of ${runs.length}  ` : 'last  ', 'muted'), ...lastRuns.flatMap((x, i): Run[] => { const mk = runMark(h, x, i === 0 && !working, ui); return [r(i ? '   ' : ''), { t: `${mk.glyph} `, tone: mk.tone }, r(elapsedClock(x.secs), x.ok ? 'text' : 'sub')]; })]); // F4 (round 7): the newest run wears the band's verdict
 }
 
 /** The RUNS section: the summary, the bar chart and the last runs, or the empty line. */
@@ -149,9 +150,10 @@ export function healthRows(m: PanelModel, room: number): PanelLine[] {
   const U = usable(m);
   const st = sessionState(m, h);
   const sparkW = Math.min(14, Math.max(0, U - KEY_W - 22));
+  const pct = h.ctxPct ?? h.pulse?.ctx.at(-1)?.pct;
   const rows: PanelLine[] = [
     head(m, 'SESSION', [{ ...st.mark, t: `${st.mark.t} `, tone: st.tone, bold: true }, r(st.text, st.tone, { bold: true })]), BLANK,
-    contextRow(m, h, U), BLANK,
+    ...(pct !== undefined && pct > 0 ? [contextRow(m, h, U), BLANK] : []), // G4 (round 8): no context meter before the host reports a reading
     hookRow(m, h, sparkW), eventsRow(m, h, sparkW), denialsRow(m, h, sparkW), BLANK,
   ];
   rows.push(...runsSection(m, h, room, rows.length));

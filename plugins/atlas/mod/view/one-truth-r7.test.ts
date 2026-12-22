@@ -44,23 +44,24 @@ const columns = (cols: number): string[] => {
 describe('F2 (round 7): one series, one name, one window', () => {
   test('the band, the columns, the status tab and the health tab all say `events` and the same `6/min`', () => {
     const b = rows(bandTree(els, model(145), band))[0]!;
-    expect(b).toMatch(/events [·▁-█]{8} +6\/min/);
+    expect(b).toMatch(/events +6\/min [·▁-█]{8,}/); // G6 (round 8): value then spark
     const c = columns(145).join('\n');
     expect(c).toMatch(/│ +events +│/);
-    expect(c).toMatch(/│ +6\/min +[·▁-█]{8} +│/);
+    expect(c).toMatch(/│ +6\/min +[·▁-█]{8,} +│/); // G7 (round 8): the spark fills its column
     const status = side('route').join('\n');
-    expect(status).toMatch(/events +[·▁-█]{8} +6\/min · peak 6\/min/);
+    expect(status).toMatch(/events +6\/min +[·▁-█]{8,}$/m); // G4 (round 8): no peak where it is the figure itself
     const health = side('core').join('\n');
-    expect(health).toMatch(/events +6\/min +peak 6\/min/);
+    expect(health).toMatch(/events +6\/min +[·▁-█]/);
+    expect(health).not.toMatch(/peak 6\/min/);
     for (const t of [b, c, status, health]) {
       expect(t).not.toMatch(/tools ?\/ ?min|\bev\b|\d\/m\b|last min|\/ 15s/); // the old names, units and windows
     }
   });
   test('the peak is never below the current figure, and every window is the session`s age at most (35 s here)', () => {
     const c = columns(145).join('\n');
-    expect(c).toMatch(/peak 6\/min · last 35s/);
+    expect(c).toMatch(/│ last 35s +│/); // G4 (round 8): the peak is said only where it differs from the figure; the window is the session's age
     const status = side('route').join('\n');
-    expect(status).toMatch(/HEALTH +last 35s/);
+    expect(status).toMatch(/HEALTH +up 0:35/); // G4 (round 8): the HEALTH head says the uptime (the series covers the session)
     expect(status).not.toMatch(/last 4m/);
     const gates = side('gates').join('\n');
     expect(gates).not.toMatch(/-7m|-[2-9]m/); // the timeline axis spans the 35 s the session has lived
@@ -86,7 +87,7 @@ describe('F5 (round 7): before data a cell says so in words, never a bare dash',
       expect(b).not.toContain('—');
       expect(b).toMatch(/hook +none yet/);
     }
-    expect(rows(bandTree(els, fresh(145), band))[0]!).toMatch(/ctx +none yet/);
+    expect(rows(bandTree(els, fresh(145), band))[0]!).not.toMatch(/ctx/); // G4 (round 8): no ctx cell before the context has a reading
     const b = fresh(145, { open: true });
     const c = healthColumns(bandHealth(b)!, bandRun(b), { cols: 145, ui, clockMs: NOW }).map(runText).join('\n');
     expect(c).not.toContain('—');
@@ -104,7 +105,7 @@ describe('F6 (round 7): one format per unit', () => {
     const health = rows(sidebarTree(els, { ...m, ui: { ...m.ui, view: 'core' } }, pane)).join('\n');
     expect(bandRow).toContain('up 0:35');
     expect(cols).toContain('up 0:35');
-    expect(status).toMatch(/uptime +0:35/);
+    expect(status).toMatch(/HEALTH +up 0:35/); // G4 (round 8): the uptime is the HEALTH head's, said once
     for (const t of [bandRow, cols, status, health]) {
       expect(t).not.toMatch(/\bup(time)? +\d+s\b/);
       expect(t).not.toMatch(/\d+ms\b/);
@@ -141,19 +142,19 @@ const DENIED_HEADER_R7: GateGroup[] = [GATES[0]!, headerGroup({ matched: false, 
 const done = (gates: GateGroup[]): BandModel => ({ ...model(145), gates });
 describe('F4 (round 7): one verdict colour, one name and one fail glyph per gate', () => {
   const DENIED_HEADER = DENIED_HEADER_R7;
-  test('a finished run with a denial reads `△ done` amber on the band, the columns and the pane`s PHASE head', () => {
+  test('a finished run with a denial reads `△ stopped` amber on the band, the columns and the pane`s PHASE head (G1, round 8: the outcome, then where it ended)', () => {
     const b = done(DENIED_HEADER);
     const bandRow = rows(bandTree(els, b, band))[0]!;
-    expect(bandRow).toMatch(/△ done 1\/\d/);
+    expect(bandRow).toMatch(/△ stopped at research/);
     const c = healthColumns(bandHealth(b)!, bandRun(b), { cols: 145, ui, clockMs: NOW });
-    const phaseCell = c[2]!.find((x) => x.t.includes('done'))!;
-    expect(phaseCell.t).toBe('△ done');
+    const phaseCell = c[2]!.find((x) => x.t.includes('stopped'))!;
+    expect(phaseCell.t).toBe('△ stopped');
     expect(phaseCell.tone).toBe('warn');
     forgetPhases();
     const m: SidebarModel = { snapshot: snap(), gates: DENIED_HEADER, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
     const tree = sidebarTree(els, m, pane) as unknown as N;
     const phaseRow = rows(tree).find((l) => l.startsWith(' PHASE'))!;
-    expect(phaseRow).toMatch(/△ done/);
+    expect(phaseRow).toMatch(/△ stopped/);
     expect(phaseRow).not.toContain('✓');
   });
   test('the newest run in RUNS wears the same verdict: no green tick beside `1 denied` (r6h-150/done.txt:20 `last ✓ 0:03`)', () => {
@@ -239,13 +240,14 @@ describe('F1 (round 7): the health columns never cut a label, value or detail', 
       const rs = healthColumns(bandHealth(b)!, bandRun(b), { cols, ui, clockMs: NOW }).map(runText);
       const all = rs.join('\n');
       expect(all).not.toContain('…');
-      for (const word of ['phase', 'gates', 'events', 'hook p50', '△ done', '✗ 1 denied', 'Header contract', 'research · 0:04', '6/min', 'peak 6/min · last 35s']) expect(all).toContain(word);
+      for (const word of ['phase', 'gates', 'events', 'hook p50', '△ stopped', '✗ 1 denied', 'Header contract', 'at research · 0:04', '6/min', 'last 35s']) expect(all).toContain(word);
       for (const r of rs) expect([...r].length).toBe(cols);
     }
     const one = healthColumns(bandHealth(b)!, bandRun(b), { cols: 108, ui, clockMs: NOW }).map(runText);
     expect(one).toHaveLength(4); // room for one row of columns: the round 6 layout
     const two = healthColumns(bandHealth(b)!, bandRun(b), { cols: 61, ui, clockMs: NOW }).map(runText);
-    expect(two).toHaveLength(7); // two rows of two
+    expect(two).toHaveLength(8); // two rows of two, a blank gutter row between them (G6, round 8)
+    expect(two[4]!.trim()).toBe("");
     const short = healthColumns(bandHealth(b)!, bandRun(b), { cols: 61, ui, clockMs: NOW, rows: 4 }).map(runText);
     expect(short).toHaveLength(4); // a slot with room for one row only keeps the round 6 form
   });

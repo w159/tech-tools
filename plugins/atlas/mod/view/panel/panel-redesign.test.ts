@@ -25,22 +25,22 @@ describe('the strip: health status gates channel', () => {
     expect(STRIP_TABS.map((t) => t.label)).toEqual(['health', 'status', 'gates', 'channel']);
     expect(lineText(tabRows(live('route'))[0]!).trim().replace(/ +/g, ' ')).toBe('health status gates 1 channel 2'); // the world's one denied gate, two unread notes
   });
-  test('the lit tab is a filled accent chip, with an accent segment on the rule below it', () => {
+  test('G3 (round 8): the lit tab is a filled accent chip; the rule below the strip is one quiet line, no second accent mark', () => {
     for (const tab of ['core', 'route', 'gates', 'channel'] as PanelTab[]) {
       const m = live(tab);
       const lit = tabRows(m)[0]!.runs.find((x) => x.bg === 'accent');
       expect(lit?.bold).toBe(true);
       const rule = tabRule(m);
-      const heavy = rule.runs.find((x) => x.tone === 'accent')!;
-      expect(heavy.t).toMatch(/^━+$/);
-      expect(cells(heavy.t)).toBe(cells(lit!.t)); // the segment is as wide as the chip it sits under
-      expect(lineText(rule).indexOf('━')).toBe(lineText(tabRows(m)[0]!).indexOf(lit!.t));
+      expect(rule.runs.find((x) => x.tone === 'accent')).toBeUndefined();
+      expect(lineText(rule)).not.toContain('━');
+      expect(cells(lineText(rule))).toBeLessThanOrEqual(m.cols);
     }
   });
-  test('gates carries its denial count in red, channel its unread count in the accent', () => {
+  test('G2, G3 (round 8): a count rides inside its tab chip in the chip\'s own accent ink (gates its denials, channel its unread), never a red badge beside it', () => {
     const runs = tabRows(live('route'))[0]!.runs;
-    expect(runs.find((x) => x.t === ' 1' && x.tone === 'bad')).toBeTruthy();
-    expect(runs.find((x) => x.t === ' 2' && x.tone === 'accent')).toBeTruthy();
+    expect(runs.find((x) => x.t === ' gates 1 ' && x.tone === 'accent')).toBeTruthy();
+    expect(runs.find((x) => x.t.includes('channel 2'))).toBeTruthy();
+    expect(runs.some((x) => x.tone === 'bad')).toBe(false);
     expect(lineText(tabRows(live('route', 62, { unread: 0, gates: [] }))[0]!)).not.toMatch(/ \d/);
   });
   test('one row and never wider than the pane at every width; the trailing tabs fold into `more ›`, the order never changes', () => {
@@ -81,15 +81,15 @@ describe('status', () => {
   test('PHASE: dots joined by rules, every phase name whole under its dot', () => {
     const rows = body(live('route', 80, { phases: ['research', 'theory', 'test', 'validate', 'implement', 'verify'], phase: 'implement', entered: ['research', 'theory', 'test', 'validate', 'implement'] }));
     const at = rows.findIndex((l) => l.includes('PHASE'));
-    expect(rows[at + 2]).toMatch(/^ ●─+●─+●─+●─+◉─+○$/);
+    expect(rows[at + 2]).toMatch(/^ ●─+●─+●─+●─+[◐◓◑◒]─+○$/); // G7 (round 8): the working step turns the one spinner
     for (const p of ['research', 'theory', 'test', 'validate', 'implement', 'verify']) expect(rows[at + 3]).toContain(p);
-    const dots = [...rows[at + 2]!].map((c, i) => [c, i] as const).filter(([c]) => '●◉○'.includes(c)).map(([, i]) => i);
+    const dots = [...rows[at + 2]!].map((c, i) => [c, i] as const).filter(([c]) => '●◐◓◑◒○'.includes(c)).map(([, i]) => i);
     ['research', 'theory', 'test', 'validate', 'implement', 'verify'].forEach((p, i) => expect(rows[at + 3]!.indexOf(p)).toBe(dots[i]!)); // each name starts under its dot
   });
   test('PHASE colours: done and current in the phase category colour, the rest dim', () => {
     const m = live('route', 80, { phases: ['a', 'b', 'c'], phase: 'b', entered: ['a', 'b'] });
-    const dots = bodyLines(m).filter((l) => /^ [●◉○]/.test(lineText(l))).flatMap((l) => l.runs).filter((x) => /^[●◉○]$/.test(x.t));
-    expect(dots.map((x) => [x.t, x.tone])).toEqual([['●', 'cat_phase'], ['◉', 'cat_phase'], ['○', 'dim']]);
+    const dots = bodyLines(m).filter((l) => /^ [●◐◓◑◒○]/.test(lineText(l))).flatMap((l) => l.runs).filter((x) => /^[●◐◓◑◒○]$/.test(x.t));
+    expect(dots.map((x) => [x.t.replace(/[◐◓◑◒]/, '◐'), x.tone])).toEqual([['●', 'cat_phase'], ['◐', 'cat_phase'], ['○', 'dim']]);
   });
   test('a phase list too wide for one row keeps one row with the three-letter labels, never a wrapped `verify` (R2, round 5)', () => {
     const phases = ['research', 'theory', 'test', 'validate', 'implement', 'verify'];
@@ -136,13 +136,13 @@ describe('status', () => {
     expect(l.press).toMatchObject({ kind: 'worker', name: 'implementer-band' });
     expect(body(m).join('\n')).toMatch(/model +\S+/);
   });
-  test('SESSION: only what the mod holds: uptime, branch, last run, release', () => {
-    const rows = body(live('route', 80));
+  test('SESSION: only what the mod holds: uptime and the last run; G4 (round 8): the branch and release are the pane header\'s, said once; G1: no last run while the next one works', () => {
+    const rows = body(live('route', 80, { run: { kind: 'idle', secs: 0, startMs: 0 } as never }));
     const at = rows.findIndex((l) => l.includes('SESSION'));
     expect(rows.slice(at).join('\n')).toMatch(/uptime +15:57:00/); // F6 (round 7): one duration format
-    expect(rows.slice(at).join('\n')).toMatch(/branch +main/);
+    expect(rows.slice(at).join('\n')).not.toMatch(/branch|release/);
     expect(rows.slice(at).join("\n")).toMatch(/last run +✓ 8:12 +5\/7 todos/); // R1: the todo figure is named as todos
-    expect(rows.slice(at).join('\n')).toMatch(/release +17\.32\.0/);
+    expect(body(live('route', 80)).join('\n')).not.toMatch(/last run/); // the world's run works
     expect(body(live('route', 80, { health: undefined })).join('\n')).not.toContain('SESSION');
   });
   test('a short pane gives up plan and team rows, never its sections', () => {
@@ -166,9 +166,9 @@ describe('health', () => {
     expect(body(live('core', 62, { health: ok })).find((l) => l.includes('SESSION'))).toMatch(/✓ healthy$/);
     expect(body(live('core', 62, { health: { ...(ok as object), ctxPct: 75 } as never })).find((l) => l.includes('SESSION'))).toMatch(/degraded$/);
   });
-  test('a figure the mod does not have reads `—`, never an invented number', () => {
+  test('a figure the mod does not have reads `—`, never an invented number; G4 (round 8): no context meter before a reading', () => {
     const rows = body(live('core', 62, { health: { gates: { total: 0, green: 0, checks: [] } } as never }));
-    expect(rows.find((l) => l.startsWith(' context'))).toMatch(/—$/);
+    expect(rows.find((l) => l.startsWith(' context'))).toBeUndefined();
     expect(rows.find((l) => l.includes('hook p50'))).toContain('—');
     expect(rows.find((l) => /^ events/.test(l))).toContain('none yet'); // F5 (round 7)
     expect(rows.find((l) => l.includes('RUNS'))).toContain('idle · 0 gates armed');
@@ -184,7 +184,8 @@ describe('health', () => {
     const bars = chart.flatMap((l) => l.runs).filter((x) => x.t.includes('▇'));
     expect(new Set(bars.map((x) => x.tone))).toEqual(new Set(['ok', 'bad']));
     expect(rows.find((l) => l.includes('oldest'))).toMatch(/oldest +newest$/);
-    expect(rows.find((l) => l.startsWith(' last'))).toMatch(/last +△ 3:02 +✗ 38:40 +✓ 8:03$/);
+    expect(rows.find((l) => l.startsWith(' last'))).toMatch(/last +✓ 3:02 +✗ 38:40 +✓ 8:03$/); // G1 (round 8): while the next run works the newest finished run wears its own mark, not the live verdict
+    expect(body(live('core', 62, { run: { kind: 'done', secs: 5, startMs: 0 } as never })).find((l) => l.startsWith(' last'))).toMatch(/last +△ 3:02 /); // once done, the band's verdict
   });
   test('the old core tab content sits under a CORE heading', () => {
     const rows = body(live('core', 62, { core: panelWorld('core', 62, mocha, { rows: 40 }).core }));
@@ -199,12 +200,14 @@ describe('gates', () => {
   ];
   test('the header counts what passed and what was denied; the grid lists every gate with its mark', () => {
     const rows = body(live('gates', 62, { gates }));
-    expect(rows[0]).toMatch(/GATES +this run +✓ 3 +✗ 1$/);
-    const grid = rows.slice(2, 4).join(' ');
+    expect(rows[0]).toMatch(/GATES +2 gates · 4 checks +3 passed · 1 denied$/); // G2 (round 8): what the numbers count, in words
+    const grid = rows.slice(2, 6).join(' ');
     for (const g of ['team', 'name', 'scope', 'recall']) expect(grid).toContain(g);
-    expect(rows[2]).toMatch(/^ {2}✗ team +✓ name +✓ scope +✓ recall$/);
+    expect(rows[2]).toMatch(/^ {2}✗ tripwire +1 denied$/); // each gate, its checks under it, a gate with a denial first
+    expect(rows[3]).toMatch(/^ {4}✗ team +✓ name$/);
+    expect(rows[4]).toMatch(/^ {2}✓ routing +2 checks$/);
   });
-  test('a DENIED card: red rule, code, reason, `fix` in cyan, the denial age flush right', () => {
+  test('a DENIED card: the rule, code, reason, `fix` in cyan, the denial age flush right; G2 (round 8): red only on the denied check\'s own row', () => {
     const m = live('gates', 62, { gates });
     const rows = body(m);
     const at = rows.findIndex((l) => l.includes('DENIED'));
@@ -213,7 +216,8 @@ describe('gates', () => {
     expect(rows[at + 4]).toBe(' ▌ fix  atlas_mux.py spawn-team --class fix');
     const fix = bodyLines(m).flatMap((l) => l.runs).find((x) => x.t.startsWith('atlas_mux'))!;
     expect(fix.tone).toBe('cyan');
-    expect(bodyLines(m).flatMap((l) => l.runs).find((x) => x.t === 'team' && x.tone === 'bad')?.bold).toBe(true);
+    const reds = bodyLines(m).flatMap((l) => l.runs).filter((x) => x.tone === 'bad');
+    expect(reds.map((x) => x.t.trim())).toEqual(['✗', 'team']); // the check's mark and name in its grid row; the card itself is neutral
   });
   test('nothing denied: the card list says so', () => {
     expect(body(live('gates', 62, { gates: [gates[1]!] })).join('\n')).toContain('nothing denied');
@@ -384,7 +388,7 @@ describe('truths carried over from the old tab tests', () => {
     expect(rows.find((l) => l.includes('ship it'))).toMatch(/^▸ ▲ ship it/);
     expect(rows.join('\n')).toContain('blocked · blocked: needs your approval');
     expect(body(live('route', 80, { run: { kind: 'blocked', secs: 5, startMs: 0, frame: 0 } })).find((l) => l.includes('PHASE'))).toMatch(/PHASE +▲ blocked$/);
-    expect(body(live('route', 80, { run: { kind: 'done', secs: 5, startMs: 0, frame: 0 } })).find((l) => l.includes('PHASE'))).toMatch(/PHASE +△ done$/); // F4 (round 7): the fixture's run ended with a denial: the band's own verdict
+    expect(body(live('route', 80, { run: { kind: 'done', secs: 5, startMs: 0, frame: 0 } })).find((l) => l.includes('PHASE'))).toMatch(/PHASE +△ stopped · 2 denied$/); // F4 (round 7), G1 (round 8): the fixture's run ended with a denial: the band's own outcome, and how many calls were denied
     expect(body(live('route', 80, { run: { kind: 'working', secs: 5, startMs: 0, frame: 0 } })).find((l) => l.includes('PHASE'))).toMatch(/PHASE +[◐◓◑◒] working$/);
   });
   test('the Claude pane fills its height: header + body + fill is exactly the rows when the body fits', () => {
