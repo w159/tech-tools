@@ -8,7 +8,7 @@ export type HookStats = {
   /** Events seen this session by kind (the label's first word: `tool.call` for `tool.call Bash`), most frequent first. */
   byLabel: { label: string; n: number }[];
   /** The newest events, newest first, with their age at `now` in whole seconds. */
-  recent: { label: string; ageSecs: number; /** The mod's own handler time for this event in whole ms (N1); absent while it is unmeasured (a boot, an event whose hook stamped no exit). */ ms?: number }[];
+  recent: { label: string; ageSecs: number; /** The mod's own handler time for this event in whole ms (N1); absent while it is unmeasured (a boot, an event whose hook stamped no exit). */ ms?: number; /** F3 (round 7): the engine clock the event was seen at: the RECENT list groups by it, so a group never depends on the render's clock. */ at?: number }[];
   /** Age of the newest event that is not the session's own start (the figure `last event 12s ago`); absent when none. */
   lastEventSecs?: number;
   /** Tool calls seen since the run began (`hookStats`'s `since`, the run clock's start); absent when no run is open. The band's `N tools` is this, not the session's total. */
@@ -145,7 +145,7 @@ const rank = (sorted: readonly number[], p: number): number => sorted[Math.min(s
 
 export function hookStats(now: number, max = 8, since?: number): HookStats {
   const samples = [...kindRing.values()].flat().sort((a, b) => a - b);
-  const recent = [...log].reverse().slice(0, max).map((e) => ({ label: e.label, ageSecs: Math.max(0, Math.floor((now - e.at) / 1000)), ...(e.ms !== undefined ? { ms: e.ms } : {}) }));
+  const recent = [...log].reverse().slice(0, max).map((e) => ({ label: e.label, ageSecs: Math.max(0, Math.floor((now - e.at) / 1000)), ...(e.ms !== undefined ? { ms: e.ms } : {}), at: e.at }));
   const last = [...log].reverse().find((e) => e.label !== 'session.start');
   const figures = (label: string, n: number): NonNullable<HookStats['perHook']>[number] => {
     const ms = [...(kindRing.get(label) ?? [])].sort((a, b) => a - b);
