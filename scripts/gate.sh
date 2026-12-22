@@ -120,11 +120,8 @@ leftover_pytest() {
     --ignore=plugins/armada/tests --ignore=plugins/programmer/tests --ignore=tools/atlas-lab
 }
 bun_test() { need bun && in_dir "$ATLAS" bun test "$@"; }
-# the Pi adapter lives at the repo root, outside the atlas bun runner; nothing to run until a test exists
-bun_pi() {
-  compgen -G 'pi/*.test.ts' > /dev/null || { echo "no bun test files to run"; return 0; }
-  need bun && bun test ./pi # ./ because a bare filter matches any path containing "pi"
-}
+# the Pi adapter lives at the repo root, outside the atlas bun runner
+bun_pi() { need bun && bun test ./pi; } # ./ because a bare filter matches any path containing "pi"
 node_test() { need node && in_dir telemetry/server node --test; }
 
 # Fast Python files (repo-relative, one per line) from stdin -> one pytest process per file, $JOBS at a time,

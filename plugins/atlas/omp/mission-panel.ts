@@ -3,9 +3,9 @@
  * draws too. renderPanel turns the omp PanelModel into a MissionModel, paints each layout run in ANSI truecolor from
  * the shared tone palette, and fills the board slot with the omp todo list. omp renders widget strings through
  * pi-tui Text, which is ANSI aware. Every line is clipped by code point OUTSIDE escape sequences and filled with the
- * panel background, so no line is wider than `width` and no escape is ever cut. Pure: renderPanel(model) -> lines.
- * Gate status comes from a throttled async cache over atlas_gates.py.
+ * panel background, so no line is wider than `width` and no escape is ever cut. Pure: renderPanel(model) -> lines. Gate status comes from a throttled async cache over atlas_gates.py.
  */
+import { execFile } from "node:child_process";
 import type { MotionCtx, MotionItem } from "../mod/motion/motion";
 import { coreCells } from "../mod/view/band/core-row";
 import type { CoreModel } from "../mod/data/core";
@@ -222,11 +222,13 @@ export function createGatesCache(spawn: (argv: string[]) => Promise<string>, now
 }
 
 /** Real spawner: stdout of the command, rejecting on nonzero exit or an 8s timeout. */
-export async function spawnText(argv: string[]): Promise<string> {
-	const proc = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", timeout: 8000 });
-	const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-	if (code !== 0) throw new Error(`gates exit ${code}`);
-	return out;
+export function spawnText(argv: string[]): Promise<string> {
+	return new Promise((resolve, reject) => {
+		execFile(argv[0]!, argv.slice(1), { timeout: 8000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+			if (error) reject(new Error(`gates exit ${error.code ?? error.signal}`));
+			else resolve(stdout);
+		});
+	});
 }
 
 /** The band rows alone (plain text, trailing spaces trimmed), for the tier goldens: one row in the widest form that fits, three when rich. */

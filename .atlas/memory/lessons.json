@@ -7,8 +7,8 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T08:15:11Z",
-   "shown": 40,
-   "wins": 2,
+   "shown": 43,
+   "wins": 5,
    "losses": 0,
    "blocks": 13,
    "sessions": [
@@ -21,7 +21,7 @@
     "75460c426e",
     "75c73b9023"
    ],
-   "status": "proven",
+   "status": "graduated",
    "text": "When you ship code, end with a green test run in this prompt; the gate re-runs it as the proof.",
    "last_seen": "2026-12-22T02:19:02Z",
    "repeats": 1
@@ -71,8 +71,8 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
-   "shown": 35,
-   "wins": 2,
+   "shown": 38,
+   "wins": 5,
    "losses": 0,
    "blocks": 15,
    "sessions": [
@@ -85,7 +85,7 @@
     "75460c426e",
     "75c73b9023"
    ],
-   "status": "proven",
+   "status": "graduated",
    "text": "Pair every implementer dispatch with a green test run or an atlas:verifier dispatch before you stop.",
    "last_seen": "2026-12-22T02:19:02Z",
    "repeats": 1
@@ -117,8 +117,8 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T13:19:52Z",
-   "shown": 24,
-   "wins": 4,
+   "shown": 25,
+   "wins": 5,
    "losses": 0,
    "blocks": 8,
    "sessions": [
@@ -127,7 +127,7 @@
     "a9dcabcf34",
     "75460c426e"
    ],
-   "status": "proven",
+   "status": "graduated",
    "text": "When you leave a tmux team running, start a Monitor on atlas_mux.py wait before you stop.",
    "last_seen": "2026-12-21T23:38:37Z"
   },

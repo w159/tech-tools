@@ -161,7 +161,7 @@
       ]
     }
   ],
-  "ignoreDependencies": ["@modelcontextprotocol/sdk", "zod", "claude-code", "axios"],
+  "ignoreDependencies": ["@modelcontextprotocol/sdk", "zod", "claude-code"],
   "ignoreUnresolvedImports": [
     "@oh-my-pi/pi-coding-agent"
   ],

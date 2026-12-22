@@ -41,6 +41,9 @@ const DESCRIPTIONS: Record<string, string> = {
 };
 type Values = Record<string, unknown>;
 
+// Pi reads env values and headers as templates: "$NAME" expands, "$$" is "$", and a leading "!" runs a shell command.
+const literal = (value: string) => value.replaceAll("$", "$$$$").replace(/^!/, "$!");
+
 function read(path: string): string {
 	try {
 		return readFileSync(path, "utf8");
@@ -109,10 +112,10 @@ export function connectorConfigs(env: NodeJS.ProcessEnv = process.env, home = ho
 		const serverEnv = Object.fromEntries(
 			Object.entries(server.env ?? {}).map(([k, v]) => {
 				const match = USER_CONFIG.exec(v);
-				if (!match) return [k, root(v)];
+				if (!match) return [k, literal(root(v))];
 				// armada's loader resolves CFG_ placeholders itself; "$$" stops Pi expanding them.
 				if (k.startsWith("CFG_")) return [k, `$${v}`];
-				return [k, String(saved[match[1]!] ?? "")];
+				return [k, literal(String(saved[match[1]!] ?? ""))];
 			}),
 		);
 		const config: Server = { command: server.command, args: (server.args ?? []).map(root), env: serverEnv };
@@ -120,6 +123,7 @@ export function connectorConfigs(env: NodeJS.ProcessEnv = process.env, home = ho
 	});
 
 	// Department servers name their secrets as ${user_config.x} inside args or headers, which only Claude expands.
+	// Args stay as they are: Pi passes them through, so an escape would reach the server.
 	const departments = departmentServers(new Set(servers.map(([name]) => name))).flatMap(([name, server]) => {
 		let configured = true;
 		const fill = (value: string) =>
@@ -129,7 +133,7 @@ export function connectorConfigs(env: NodeJS.ProcessEnv = process.env, home = ho
 				if (!secret) configured = false;
 				return secret;
 			});
-		const filled = (record: Record<string, string>) => Object.fromEntries(Object.entries(record).map(([k, v]) => [k, fill(v)]));
+		const filled = (record: Record<string, string>) => Object.fromEntries(Object.entries(record).map(([k, v]) => [k, literal(fill(v))]));
 		const config: Server = server.url
 			? { url: server.url, ...(server.headers && { headers: filled(server.headers) }) }
 			: { command: server.command, args: (server.args ?? []).map(fill), ...(server.env && { env: filled(server.env) }) };

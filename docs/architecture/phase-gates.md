@@ -48,7 +48,7 @@ Full path, in order: `research`, `theory`, `test`, `validate`, `implement`, `ver
 | `verify` | research, verify, done | verify |
 | `docs` | research, theory, docs, done | docs |
 
-`seatMinPhase` holds the earliest phase each seat may be spawned in (implementer: implement, test-engineer: test, docs-curator: docs, verifier: verify). An `audit` class cannot reach an editor because `implement` is not on its path. `reclass` can only lengthen a path and cannot lower effort. A phase that `reclass` inserts before the current one has not been met, so the ledger goes back to it (`scripts/atlas_phase.py` `_cmd_reclass`). A session nobody classified, at theory with nothing recorded, that only dispatched read-only roles (explorer, planner, db-prober, docs-auditor, completeness-critic, verifier) advances straight to `done` as class `audit` (`_read_only`).
+`seatMinPhase` holds the earliest phase each seat may be spawned in (implementer: implement, test-engineer: test, docs-curator: docs, verifier: verify). An `audit` class cannot reach an editor because `implement` is not on its path. `reclass` can only lengthen a path and cannot lower effort. A phase that `reclass` inserts before the current one has not been met, so the ledger goes back to it (`scripts/atlas_phase.py` `_cmd_reclass`). A session nobody classified, at theory with nothing recorded, that only dispatched read-only roles (explorer, planner, db-prober, docs-auditor, completeness-critic, verifier, ui-runtime-tester; the list is `atlas_todo.READ_ONLY_ROLES`) advances straight to `done` as class `audit` (`_read_only`).
 
 ## CLI verbs
 
@@ -73,7 +73,13 @@ No CLI verb exists for these. The CLI refuses their names with exit 3, and a han
 - `scripts/atlas_phase.py` `hook_grant` and `scripts/atlas_phase.py` `hook_waive`: called only from the owner's prompt (`hooks/phase_gate.py` `on_user_prompt`).
 - `scripts/atlas_phase.py` `hook_note_dispatch`: records the seat roles of an allowed spawn (`hooks/phase_gate_pre.py` `_check`).
 
-Capture needs the command to match the stored check exactly after normalization, so `|| true` or `; exit 0` appended to a failing run does not record a red or green.
+Capture needs the command to match the stored check after removing what cannot change its exit status (`phase_gate.py` `_canon`): a `lean-ctx -c '...'` wrapper (lean-ctx's PreToolUse hook rewrites Bash calls to it, which is why real red runs went uncredited), redirects to files, and env assignments that cannot change the run (`CI`, colour, terminal, locale and `PYTHONUNBUFFERED`/`PYTHONDONTWRITEBYTECODE` names; any other, such as `PYTEST_ADDOPTS`, `PYTHONPATH` or `NODE_OPTIONS`, must be in the named check too). The command must also run in the same directory as the named check: the root, or the same `cd <dir inside root> &&` the check itself carries (`cd .` is the root). `|| true`, `;` chains and added pipes do not match.
+
+A nonzero exit with no counted test (collection or compile error) is a red. Exit 124, 126, 127, "command not found", "No module named", a permission denial and a timeout are not; neither is a run that started no test (an `ERROR: ` usage or not-found line, "no tests ran", "No tests found", an unrecognized argument, or pytest exit 4 or 5 with nothing counted). A pytest collection error that counts `1 error` is a red at exit 2 or 4. `advance` prints why.
+
+Early runs: when the lead runs `atlas_phase.py` in phase theory or test with no red, the hook reads this session's own transcript and credits the latest Bash tool_use/tool_result pair of the named check, only if it failed and is newer than every test file under the root. A seat's run and MCP shell runs are not credited; the lead runs the named command with Bash. Crediting matches the check exactly; dropping does not. Any later call in any shell tool (`mcp__lean-ctx__shell` included) whose command contains the check and is not itself a red of it (a pass, a piped or reshaped run such as `| tail` or `-v`, a batch of several commands) drops the older red, and `advance` says to run the check again. `name-check --cmd` is naming, not a run.
+
+High effort: a `SCOPE: <class>/high` atlas dispatch or `atlas_mux.py spawn|spawn-team --effort high` from the lead raises the ledger to explicit high, whether the call is then allowed or denied (`hook_raise_high`, never lowered). Only an owner go-ahead given after that approves validate, in whatever phase the owner gives it. If the raise (by a dispatch or `reclass --effort high`) comes after validate passed without the owner, high dispatches are denied until one go-ahead (`hook_high_needs_owner`).
 
 ## Owner syntax
 

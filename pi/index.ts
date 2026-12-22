@@ -17,11 +17,17 @@ const CLAUDE_NOTE = [
 	"ToolSearch -> tool_search when it is active, else call the tool directly; mcp__plugin_armada_<server>__<tool> -> mcp__<server>__<tool>.",
 ].join("\n");
 
-export default function (pi: ExtensionAPI) {
+export default async function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", (event) => {
 		event.systemPromptOptions.sections.tech_tools = CLAUDE_NOTE;
 	});
 	registerConnectors(pi);
 	registerHooks(pi);
 	registerAgents(pi);
+	// Last and imported late: a mod that fails to load must not take the hooks, agents or connectors with it.
+	try {
+		(await import("./ui.ts")).registerUi(pi);
+	} catch (error) {
+		console.error(`atlas: the UI mods are off: ${error instanceof Error ? error.message : String(error)}`);
+	}
 }

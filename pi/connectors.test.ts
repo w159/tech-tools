@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectorConfigs, registerConnectors } from "./connectors";
@@ -46,4 +46,21 @@ test("registerConnectors hands each config to Pi", () => {
 		else process.env.ATLAS_PI_CONNECTORS = before;
 	}
 	expect(seen).toEqual(["vanta"]);
+});
+
+// Pi resolves env values and headers (core/resolve-config-value.js): "$X" and "${X}" expand, "$$" is "$", a leading
+// "!" runs a shell command and "$!" is "!". It passes args through untouched (extensions/mcp/runtime.js).
+test("a saved secret in env is escaped so Pi hands the server the same text", () => {
+	const dir = mkdtempSync(join(tmpdir(), "atlas-pi-saved-"));
+	mkdirSync(join(dir, ".claude"));
+	const options = { cipp_mcp_url: "a${HOME}b$c$$d$", cipp_client_id: "!touch x$" };
+	writeFileSync(join(dir, ".claude", "settings.json"), JSON.stringify({ pluginConfigs: { "armada@tech-tools": { options } } }));
+	const [cipp] = connectorConfigs({ ATLAS_PI_CONNECTORS: "cipp" }, dir);
+	expect(cipp!.config.env!.ARMADA_CIPP_URL_CONFIG).toBe("a$${HOME}b$$c$$$$d$$");
+	expect(cipp!.config.env!.ARMADA_CIPP_CLIENT_ID_CONFIG).toBe("$!touch x$$");
+});
+
+test("a secret in args stays as saved, since Pi does not expand args", () => {
+	const pax8 = connectorConfigs({ PAX8_MCP_TOKEN: "a$b${HOME}" }, home).find((c) => c.name === "pax8")!;
+	expect(pax8.config.args).toContain("x-pax8-mcp-token:a$b${HOME}");
 });

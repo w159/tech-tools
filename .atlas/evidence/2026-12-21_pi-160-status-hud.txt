@@ -1,0 +1,50 @@
+
+ ▀▀█  v1.11.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Skills]
+  armada, armada-brand, armada-connect, armada-department, armada-enterprise, atlas-audit, atlas-bakeoff, atlas-brainstorm, atlas-compound, atlas-debug,
+atlas-doctor, atlas-explain, atlas-frontend, atlas-handoff, atlas-harden, atlas-orchestrate, atlas-plan, atlas-prompt, atlas-prototype, atlas-readme,
+atlas-refactor, atlas-review, atlas-run-watch, atlas-security, atlas-setup, atlas-ship, atlas-status, atlas-taste, atlas-testing, atlas-ux-test, atlas-wiki,
+atlas-worktree, principles, review
+
+[Extensions]
+  demo-panel.ts, pi
+
+
+ Warning: fd not found. Offline mode enabled, skipping download.
+
+ Atlas ready
+
+ Warning: No models available. Use /login to log into a provider via OAuth or API key. See:
+   /private/tmp/pi-sandbox/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   /private/tmp/pi-sandbox/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Warning: MCP servers need attention:
+   asana: needs sign-in
+   clickup: needs sign-in
+   fireflies: needs sign-in
+ Run /mcp to fix.
+
+
+
+
+
+
+
+
+
+ ╭─ TODO ────────────────────────────────────────────────────────────────────────────────────────────────────── 0/2 ▰▱ ─╮
+ │   ITEM                                        STATE     OWNER                                                        │
+ ▌ ◑ port the atlas mods                         running   lead                                                         │
+ │ ○ run real Pi                                 queued    -                                                            │
+ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/private/tmp/pi-f22b.yGdV/proj
+0.0%/0 (auto)                                                                                                                                            unknown
+atlas idle · 0 live · gates ? · verified never | fallow impact off

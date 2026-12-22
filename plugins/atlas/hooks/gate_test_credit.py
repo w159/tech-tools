@@ -29,6 +29,19 @@ _TEST_RUNNER_RE = lre(
 )
 
 
+def _runs_tests(text: str) -> bool:
+    """A test-runner command in `text` that runs tests (`swift test list` only lists them)."""
+    import gate_rerun
+
+    for m in _TEST_RUNNER_RE.finditer(text):
+        if m.group(1).lower() != "swift test":
+            return True
+        args = re.split(r'[;&|\n"]|\\n', text[m.end():], maxsplit=1)[0].split()
+        if not gate_rerun.swift_runs_nothing(args):
+            return True
+    return False
+
+
 def _result_failed(block: dict) -> bool:
     """True when a tool_result block shows a failed run: is_error, `Exit code N`, ctx_shell's
     `[exit:N]`, a pytest/unittest failure summary, or bun's `N fail` line."""
@@ -127,7 +140,7 @@ def _transcript_test_commands(transcript_path: str, started: float | None) -> bo
                     if not (is_bash or is_mcp_shell):
                         continue
                     blob = json.dumps(block.get("input") or {}, default=str)
-                    if _TEST_RUNNER_RE.search(blob):
+                    if _runs_tests(blob):
                         pending.add(block.get("id", ""))
     except (OSError, UnicodeDecodeError):
         return False
@@ -172,7 +185,7 @@ def _tests_executed_this_run(
         return False
     for row in rows:
         summary = row[0] if not hasattr(row, "keys") else row["input_summary"]
-        if summary and _TEST_RUNNER_RE.search(str(summary)):
+        if summary and _runs_tests(str(summary)):
             return True
     return False
 

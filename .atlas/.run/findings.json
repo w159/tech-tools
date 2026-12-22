@@ -20240,17 +20240,226 @@
     "sig": "c65460ea8655e74d61faf92525912e61df04805452f8c6579656cbd8d18a06b9"
   },
   {
-    "id": "gate-rerun-60ab62-1797908700",
+    "id": "gate-rerun-60ab62-1797917169",
     "surface": "test",
     "category": "verification",
     "severity": "info",
-    "title": "completion gate re-ran `.venv/bin/python -m pytest -q plugins/atlas/hooks/test_gate_false_blocks.py plugins/atlas/hooks/test_gate_rerun.py plugins/atlas/scripts/test_atlas_phase.py plugins/atlas/hooks/test_atlas_contract.py`: exit 0",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q plugins/atlas/hooks/test_phase_red_credit.py plugins/atlas/hooks/test_gate_false_blocks.py plugins/atlas/hooks/test_gate_rerun.py plugins/atlas/scripts/test_atlas_phase.py plugins/atlas/hooks/test_atlas_contract.py`: exit 0",
     "evidence": [
-      ".atlas/evidence/2026-12-22_030500_gate-rerun_60ab62.txt"
+      ".atlas/evidence/2026-12-22_052609_gate-rerun_60ab62.txt"
     ],
     "status": "verified",
-    "verified_at": "2026-12-22T03:05:00+00:00",
+    "verified_at": "2026-12-22T05:26:09+00:00",
     "verified_by": "completion-gate",
     "session": "60ab62d8-515f-45f5-897d-1fcba02e180b"
+  },
+  {
+    "id": "teee397-red-capture",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "High-effort team can spawn with no owner approval; red credited for wrong-dir/env usage errors",
+    "evidence": [
+      "plugins/atlas/hooks/phase_gate_pre.py:355 raises only on an allowed call: spawn --effort high denied at theory leaves medium, validate auto-passes, spawn at implement allowed, grants []; phase_gate.py _canon credits 'cd sub && CMD' exit 4 file-not-found"
+    ],
+    "doc_refs": [],
+    "reproduction": "temp probe: phase_gate_pre.handle(spawn-team --effort high) at theory, regex_ok at validate, same spawn at implement; run_failure with 'cd sub && CMD' and 'Exit code 4 ERROR: file or directory not found'",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T04:36:29+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-97dd",
+    "sig": "4027adeb78c31e2cf4960e4a75cf0a977048f262273ee4aa1623ff4ac0dde2d1"
+  },
+  {
+    "id": "teee397-axios",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "axios removed from node-auvik and fallow ignore list; lockfile consistent",
+    "evidence": [
+      "mcp_node/node-auvik/package.json; .fallowrc.json:164; no axios import in src; bundle under plugins/armada/mcp/auvik unchanged; gate push exit 0; fallow audit exit 0"
+    ],
+    "doc_refs": [],
+    "reproduction": "npm ci --dry-run --ignore-scripts on a temp copy of package.json+lock; scripts/gate.sh push </dev/null; fallow audit --base origin/main",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T04:36:30+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-97dd",
+    "sig": "dad20bde559f4a28bfa383a8200b1c10167b51d59cabade0f9ca2272506a20d0"
+  },
+  {
+    "id": "t3fbd30-implementer-2792",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Pi limits slice: secret escaping, input-event prompt hooks, lead session id, pi teams boot line",
+    "evidence": [
+      "bun test ./pi 38/0; 4 pi tests + 2 boot tests fail on 039c7dab sources; 3000 values round-trip through Pi resolve-config-value with 0 mismatch; real Pi rpc UserPromptSubmit fired with lead id; gate.sh push 0; edge: steered-message context with no later tool result is dropped"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun test ./pi; bun fz.ts (round-trip); pi --offline --mode rpc -e repo with python3 shim",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T04:50:13+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-cf9e",
+    "sig": "c20a290002bca39b9de239c40a099bed1f041720eda3e8845e08849cb6195411"
+  },
+  {
+    "id": "t3fbd30-implementer-f22b",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Pi mods slice: status line, todo widget, team panel, atlas-core, atlas-tui run in real Pi; omp unchanged",
+    "evidence": [
+      "real Pi 1.11.0 tmux: empty, board, team, 30/50 cols, throwing setStatus/setWidget, off switches; omp 19.7.0 rpc load 0 extension_error; omp suite 832 pass 2 fail 2 errors, same counts on 039c7dab; fallow audit no issues; cosmetic: todo widget box wraps below 42 cols (pi/ui.ts widgetWidth floor 40)"
+    ],
+    "doc_refs": [],
+    "reproduction": "tmux -L vf new-session ... pi --offline --session-id vfsess -e repo; scripts/gate.sh push </dev/null; cd plugins/atlas/omp && bun test",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T04:50:15+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-cf9e",
+    "sig": "13954696501db4346df07e5399c31c30eca4cf8b5cc409e81a0b6fb3c9cc491b"
+  },
+  {
+    "id": "teee397-red-capture",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Stale red still credited when the newer green ran via mcp__lean-ctx__shell or a piped/flagged Bash form",
+    "evidence": [
+      "plugins/atlas/hooks/gate_rerun.py:114 SHELL_TOOLS lacks mcp__lean-ctx__shell; plugins/atlas/hooks/phase_gate.py _harvest ignores Bash greens that do not _matches_check (| tail, -v, ; echo); other listed refusals and credits passed through event_dispatch.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/v2chk/drv && python3 c2.py (red pair in transcript, then green via mcp__lean-ctx__shell or CMD | tail -5, then name-check: red credited)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T05:13:37+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "88d0aa71e06fae2d867b29d23015c0b6048d8ae9f8b92261b6d3f23a87484a58"
+  },
+  {
+    "id": "teee397-high-approval",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Denied high spawn records high; owner asked once; late raise blocks until one go-ahead; unscoped medium never asked",
+    "evidence": [
+      "plugins/atlas/hooks/phase_gate_pre.py:352-359; plugins/atlas/scripts/atlas_phase.py:290-312; driven via prompt_optimizer.py and event_dispatch.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/v2chk/drv && python3 c1.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T05:13:37+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "b2779d2223a211c599217ec4b47b1c8250675d0af432e488ff4975cf2bd946ab"
+  },
+  {
+    "id": "teee397-pytest-l-git-allow",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "pytest -l counts as a test run; atlas_git allow needs an owner go-ahead",
+    "evidence": [
+      "red credited for 'pytest -l' check; atlas_git allow exit 1 before go-ahead, 0 after, 1 for other session"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/v2chk/drv && python3 c3.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T05:13:37+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "08e8d0bd640596130f07f6661ab0fd6191f47f38d19392953db95b4e6969b58f"
+  },
+  {
+    "id": "t5e591f43-pi-mods-2",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Pi: todo box fits 41/30/22 cols; steered message context exactly once; loads in real Pi; STATUSLINE and CHANNELS off work",
+    "evidence": [
+      "real Pi 1.11.0 fake model; bun test ./pi 45/0; test_pi_package.py 38 passed"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/v2chk/pi/drv && python3 run.py base; python3 run.py off ATLAS_STATUSLINE=off ATLAS_CHANNELS=off ATLAS_REDUCED_MOTION=1",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T05:13:38+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "64cbf123b90a30d84012996592952b9b9a950527eb7bfe1ffcd8e42f08717037"
+  },
+  {
+    "id": "t5e591f43-pi-reduced-motion",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "ATLAS_REDUCED_MOTION=1 does not stop the todo widget spinner (pi/README.md says no animation)",
+    "evidence": [
+      "plugins/atlas/omp/todo-fallback.ts spinIv runs regardless of reducedMotion (pre-existing, shared with omp); glyph rotates in real Pi off run and in a direct module run"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd /tmp/v2chk/rm && bun t.mjs",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T05:13:38+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "38624a19a883a8523d0239b905b5ec7e0fa6eccd1d7237084bb8ff4ed2441173"
+  },
+  {
+    "id": "teee397-red-capture",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Red credit: every probe shape credited or refused as required",
+    "evidence": [
+      "plugins/atlas/hooks/test_phase_red_credit.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_phase_red_credit.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T05:24:39+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "3d11bf1a2a223d176afaf3e9867342d3c5d6c85b4233dba8cf5df22e0efdfba6"
+  },
+  {
+    "id": "t5e591f43-pi-reduced-motion",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Todo box holds a still glyph under reduced motion",
+    "evidence": [
+      "plugins/atlas/omp/motion.test.ts"
+    ],
+    "doc_refs": [],
+    "reproduction": "cd plugins/atlas/omp && bun test motion.test.ts",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T05:24:39+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "4045c7f37f521b338b62ec5a3784116b57f04cbc6819812cdb952fa93f1c25e1"
   }
 ]

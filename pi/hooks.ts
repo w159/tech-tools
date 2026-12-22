@@ -83,6 +83,9 @@ interface Output {
 	updated?: Record<string, unknown>;
 }
 
+/** The hooks print the team command as Claude runs it; a Pi lead's workers must be Pi. */
+const forPi = (text?: string) => text?.replace(/(atlas_mux\.py["']? spawn-team)(?! --harness)/g, "$1 --harness pi");
+
 /** Runs one hook. A crash, timeout or unreadable output allows; only an explicit decision stops anything. */
 function run({ root, command, timeout = 60 }: Hook, payload: Record<string, unknown> & { cwd: string }) {
 	return new Promise<Output>((done) => {
@@ -137,15 +140,20 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 	const worker = Boolean(process.env.ATLAS_PI_WORKER);
 	// Pi cannot add context when a call starts, so hold it until that call's result.
 	const pending = new Map<string, string[]>();
+	let asked: string[] = []; // UserPromptSubmit context waiting to reach the model
 	let boot: string[] = [];
 	let stopped = false; // Claude's stop_hook_active: this prompt was already continued once
+
+	const hookEntry = (customType: string, content: string, display: boolean) => ({ type: "custom_message" as const, customType, content, display });
+	/** Context from a message sent mid-run that no tool result has carried yet; emptied by whoever takes it. */
+	const steered = () => (asked.length ? [hookEntry("atlas-hooks", asked.splice(0).join("\n"), false)] : []);
 
 	/** One session id for every event. Workers report under the lead's, as Claude subagents do. */
 	function session(ctx: ExtensionContext) {
 		const own = ctx.sessionManager.getSessionId();
 		const transcript_path = ctx.sessionManager.getSessionFile();
-		if (worker) return { session_id: process.env.ATLAS_PI_LEAD_SESSION || own, agent_id: own, transcript_path };
-		process.env.ATLAS_PI_LEAD_SESSION = own; // inherited by the workers this process spawns
+		if (worker) return { session_id: process.env.ATLAS_LEAD_SESSION || own, agent_id: own, transcript_path };
+		process.env.ATLAS_LEAD_SESSION = own; // inherited by the workers this process spawns
 		return { session_id: own, transcript_path };
 	}
 
@@ -154,7 +162,12 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		const runs = (hooks[event] ?? []).filter((h) => matches(h.matcher, subject));
 		// async hooks (format after edit) never hold the event up
 		for (const hook of runs.filter((h) => h.async)) void run(hook, payload);
-		const outputs = await Promise.all(runs.filter((h) => !h.async).map((h) => run(h, payload)));
+		const outputs = (await Promise.all(runs.filter((h) => !h.async).map((h) => run(h, payload)))).map((o) => ({
+			...o,
+			deny: forPi(o.deny),
+			block: forPi(o.block),
+			context: forPi(o.context),
+		}));
 		if (ctx.hasUI) for (const o of outputs) if (o.message) ctx.ui.notify(o.message, "info");
 		return outputs;
 	}
@@ -166,13 +179,17 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		boot = contexts(await fire(worker ? "SubagentStart" : "SessionStart", ctx, { source }));
 	});
 
+	// `input` carries what was typed (before skill and template expansion) and says who sent it. An extension's
+	// sendUserMessage and a worker's brief are not the owner speaking.
+	pi.on("input", async (event, ctx) => {
+		if (worker || event.source === "extension") return;
+		if (!event.streamingBehavior) asked = [];
+		asked.push(...contexts(await fire("UserPromptSubmit", ctx, { prompt: event.text })));
+	});
+
 	pi.on("before_agent_start", async (event, ctx) => {
-		let added: string[] = [];
-		if (event.messageType === "user") {
-			stopped = false;
-			if (!worker) added = contexts(await fire("UserPromptSubmit", ctx, { prompt: event.prompt }));
-		}
-		const text = [...boot, ...added].join("\n");
+		if (event.messageType === "user") stopped = false;
+		const text = [...boot, ...asked.splice(0)].join("\n");
 		// sections, not a returned systemPrompt: Pi patches only what changed (docs/extensions.md)
 		if (text) event.systemPromptOptions.sections.atlas_hooks = text;
 	});
@@ -196,9 +213,15 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		const extra = event.isError ? { error: response } : { tool_response: response };
 		const name = event.isError ? "PostToolUseFailure" : "PostToolUse";
 		const outputs = await fire(name, ctx, { ...call, ...extra, tool_use_id: event.toolCallId }, call.tool_name);
-		const context = [...(pending.get(event.toolCallId) ?? []), ...contexts(outputs), ...outputs.flatMap((o) => o.block ?? [])];
+		const context = [...(pending.get(event.toolCallId) ?? []), ...asked.splice(0), ...contexts(outputs), ...outputs.flatMap((o) => o.block ?? [])];
 		pending.delete(event.toolCallId);
 		if (context.length) return { content: [...event.content, { type: "text" as const, text: context.join("\n\n") }] };
+	});
+
+	// A tool result may never come (the message arrived during the last reply): the turn boundary is the next way in.
+	pi.on("turn_end", async (event) => {
+		const late = steered();
+		if (late.length) return { entries: [...event.entries, ...late] };
 	});
 
 	pi.on("agent_before_settle", async (event, ctx) => {
@@ -209,10 +232,10 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 			last_assistant_message: blocks.map((c) => (c.type === "text" ? c.text : "")).join("\n").trim(),
 		});
 		const reason = outputs.find((o) => o.block)?.block;
-		if (!reason || stopped) return;
+		const late = steered(); // typed while the Stop hooks ran, after the last turn_end
+		if (!reason || stopped) return late.length ? { entries: [...event.entries, ...late] } : undefined;
 		stopped = true;
-		const entry = { type: "custom_message" as const, customType: "atlas-stop", content: reason, display: true };
-		return { entries: [...event.entries, entry], continue: true };
+		return { entries: [...event.entries, ...late, hookEntry("atlas-stop", reason, true)], continue: true };
 	});
 
 	pi.on("session_before_compact", async (_event, ctx) => {

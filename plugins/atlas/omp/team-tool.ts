@@ -30,7 +30,7 @@ export interface TeamParams {
 	class?: string;
 	name?: string;
 	effort?: string;
-	harness?: "omp" | "claude" | "codex";
+	harness?: "omp" | "claude" | "codex" | "pi";
 	paths?: string[];
 	task?: string;
 	team?: string;
@@ -46,9 +46,9 @@ const need = (value: string | undefined, label: string): string => {
 
 const muxArgv = (pluginRoot: string, ...rest: string[]): string[] => ["python3", nodePath.join(pluginRoot, "scripts", "atlas_mux.py"), ...rest];
 
-function spawnArgv(p: TeamParams, pluginRoot: string, sessionId?: string): string[] {
-	const harness = p.harness ?? "omp";
-	if (!["omp", "claude", "codex"].includes(harness)) throw new Error(`atlas_team: harness must be omp, claude or codex, got ${harness}`);
+function spawnArgv(p: TeamParams, pluginRoot: string, sessionId?: string, host = "omp"): string[] {
+	const harness = p.harness ?? host;
+	if (!["omp", "claude", "codex", "pi"].includes(harness)) throw new Error(`atlas_team: harness must be omp, claude, codex or pi, got ${harness}`);
 	// --json: lastTeamView parses the spawn result (channel + members) to mount the widget; wait and reap print the short summary.
 	const argv = muxArgv(pluginRoot, "spawn-team", "--json", "--class",need(p.class, "class"), "--effort", need(p.effort, "effort"), "--task", need(p.task, "task"), "--harness", harness);
 	// --session pins the team wave and channel to this lead; without it mux falls back to the latest run (possibly a stale worker's).
@@ -56,8 +56,8 @@ function spawnArgv(p: TeamParams, pluginRoot: string, sessionId?: string): strin
 }
 
 /** argv for atlas_mux.py; throws on a missing required field so the model gets a clear message. */
-export function teamArgv(p: TeamParams, pluginRoot: string, sessionId?: string): string[] {
-	if (p.action === "spawn") return spawnArgv(p, pluginRoot, sessionId);
+export function teamArgv(p: TeamParams, pluginRoot: string, sessionId?: string, host?: string): string[] {
+	if (p.action === "spawn") return spawnArgv(p, pluginRoot, sessionId, host);
 	const argv = muxArgv(pluginRoot, p.action, "--team", need(p.team, "team"));
 	return argv.concat(p.action === "wait" && p.timeout !== undefined ? ["--timeout", String(p.timeout)] : []);
 }
@@ -117,13 +117,15 @@ export function registerTeamTool(
 	run: TeamRunner = defaultRunner,
 	env: Record<string, string | undefined> = process.env,
 	onOpen?: TeamOpen,
+	/** The host harness: the default for spawned workers. */
+	host = "omp",
 ): boolean {
 	if (isWorker(env) || !canRegister(pi)) return false;
-	pi.registerTool!(teamToolDef(pi.typebox!.Type, pluginRoot, run, env, onOpen));
+	pi.registerTool!(teamToolDef(pi.typebox!.Type, pluginRoot, run, env, onOpen, host));
 	return true;
 }
 
-function teamToolDef(T: TypeBuilder, pluginRoot: string, run: TeamRunner, env: Record<string, string | undefined>, onOpen?: TeamOpen) {
+function teamToolDef(T: TypeBuilder, pluginRoot: string, run: TeamRunner, env: Record<string, string | undefined>, onOpen?: TeamOpen, host = "omp") {
 	// The widget mounts from the `task` channel-open path only, so a tmux team needs its own mount: after spawn (the
 	// result names channel + members) and before each wait (it blocks for minutes; the view's poll keeps painting).
 	const safeOpen = (ui: WidgetUi, info: ChannelOpenInfo) => {
@@ -154,7 +156,7 @@ function teamToolDef(T: TypeBuilder, pluginRoot: string, run: TeamRunner, env: R
 			action: T.Union([T.Literal("spawn"), T.Literal("wait"), T.Literal("reap")]),
 			class: T.Optional(T.String()),
 			effort: T.Optional(T.String()),
-			harness: T.Optional(T.String({ description: "worker harness: omp (default), claude or codex" })),
+			harness: T.Optional(T.String({ description: `worker harness: omp, claude, codex or pi (default ${host})` })),
 			name: T.Optional(T.String({ description: "human colony name [a-z0-9-], up to 32 chars; derived from the task when omitted" })),
 			paths: T.Optional(T.Array(T.String())),
 			task: T.Optional(T.String()),
@@ -166,7 +168,7 @@ function teamToolDef(T: TypeBuilder, pluginRoot: string, run: TeamRunner, env: R
 			// wait blocks up to its own timeout; give the child a margin so mux reports the timeout itself.
 			const ms = ((p.action === "wait" ? (p.timeout ?? 600) : 60) + 30) * 1000;
 			beforeRun(p, ctx);
-			const { stdout } = await run(teamArgv(p, pluginRoot, sessionIdOf(ctx)), ctx.cwd, ms);
+			const { stdout } = await run(teamArgv(p, pluginRoot, sessionIdOf(ctx), host), ctx.cwd, ms);
 			afterRun(p, ctx, stdout);
 			return { content: [{ type: "text" as const, text: stdout.trim() || '{"ok": false, "error": "no output"}' }], details: undefined };
 		},

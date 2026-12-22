@@ -1,0 +1,50 @@
+   asana: needs sign-in
+   clickup: needs sign-in
+   fireflies: needs sign-in
+ Run /mcp to fix.
+
+
+ please fix the login bug
+
+
+
+ $ sleep 9
+
+ (no output)
+
+ Took 9.0s
+
+
+
+ atlas_agent agent="atlas:implementer" task="SCOPE: implement/medium\nTOOLS: ToolSearch
+ lean-ctx.\nGOAL: fix t...
+ ROUTE - this work goes to a tmux team: run the command below
+   python3 "/private/tmp/pilive.35h_d6b3/pkg/plugins/atlas/scripts/atlas_mux.py" spawn-team
+ --harness pi --class implement --effort medium --task-file
+ /private/tmp/pilive.35h_d6b3/work/.atlas/.run/briefs/fix-login-32a1bb7a.md
+ The task file holds this atlas:implementer dispatch's prompt. With tmux, working subagents run as
+ a team or crew (atlas_crew.py run --spec S --files G --goal "..."), never in-process. Independent
+ slices go out together: a full team with a `## member:` heading per slice in the task file. One
+ in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role.
+
+
+
+ atlas_team action="spawn" class="implement" effort="low" task="fix login"
+ {"ok": true, "stub": true, "team_id": "tstub", "channel": "stub/lead", "members": [{"name":
+ "implementer-stub", "ok": true}]}
+
+
+ ╭─ TODO ───────────────────────────────────────────────────────────────────────────────── 0/1 ▰ ─╮
+ │   ITEM                                        STATE     OWNER                                  │
+ ▌ ◓ fix the login bug                           running   lead                                   │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
+  ◆ ATLAS  ◓ working 0:01 · todo 0/1
+
+  ○ implementer-stub queued                                                                   0:00
+  checks  △ completion  0/1 green
+── ⠴ Working ───────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+/private/tmp/pilive.35h_d6b3/work (main)
+5.8%/128k (auto)                                                                                   m
+run 0:10, 2 tools | atlas implement 0/1 · 0 live · gates ? · verified never

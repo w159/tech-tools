@@ -8,6 +8,7 @@
  * exit, or a spawn failure is reported as a warning, never thrown.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { spawn } from "node:child_process";
 import { pluginScript } from "./plugin-path";
 
 /** Resolved at call time so an `omp plugin upgrade atlas` mid-session is picked up (plugin-path). */
@@ -20,15 +21,12 @@ export type TuiSpawnResult = { exitCode: number | null; error?: Error };
 export type TuiSpawner = (bin: string, args: string[], opts: { cwd: string }) => Promise<TuiSpawnResult>;
 
 /** Default spawner: the child inherits the terminal while omp's renderer is stopped. */
-const defaultTuiSpawner: TuiSpawner = async (bin, args, opts) => {
-	try {
-		const child = Bun.spawn([bin, ...args], { cwd: opts.cwd, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-		await child.exited;
-		return { exitCode: child.exitCode };
-	} catch (error) {
-		return { exitCode: null, error: error instanceof Error ? error : new Error(String(error)) };
-	}
-};
+const defaultTuiSpawner: TuiSpawner = (bin, args, opts) =>
+	new Promise((resolve) => {
+		const child = spawn(bin, args, { cwd: opts.cwd, stdio: "inherit" });
+		child.on("error", (error) => resolve({ exitCode: null, error }));
+		child.on("close", (exitCode) => resolve({ exitCode }));
+	});
 
 /** Flags with no value the script accepts from the slash command. */
 const BARE_FLAGS: Record<string, true> = { "--all": true };
@@ -94,7 +92,7 @@ export function registerAtlasTuiCommand(pi: Pick<ExtensionAPI, "registerCommand"
 							done(`atlas_tui failed: ${error instanceof Error ? error.message : String(error)}`);
 						},
 					);
-					return { render: () => [] };
+					return { render: () => [], invalidate: () => {} };
 				});
 				if (notice) ctx.ui.notify(`/atlas-tui: ${notice}`, "warning");
 			} catch {
