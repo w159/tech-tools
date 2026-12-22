@@ -104,6 +104,8 @@ function sessionSection(m: PanelModel, h: Health, runsShown: boolean): PanelLine
   return rows.length ? [catHead(m, 'SESSION', 'time'), ...rows] : [];
 }
 
+/** F3 (round 7): RECENT holds this many rows at most, whatever room the pane has: a fixed list, so the pane's foot never moves as events come in. */
+export const RECENT_ROWS = 5;
 /** RECENT: the newest hook events, newest first, each with its age; `n` rows at most. */
 function recentSection(m: PanelModel, h: Health, n: number): PanelLine[] {
   const events = recentEvents(h.hooks?.recent ?? [], Math.max(0, n - 1));
@@ -122,7 +124,7 @@ export function compactStatusRows(m: PanelModel, phase: PanelLine[], room: numbe
   const join = (ps: PanelLine[][]): PanelLine[] => ps.flatMap((p, i) => (i ? [BLANK, ...p] : p));
   let out = join(parts);
   const left = room > 0 ? room - out.length - 1 : 6;
-  const recent = recentSection(m, h, Math.min(left, 12));
+  const recent = recentSection(m, h, Math.min(left, RECENT_ROWS + 1));
   if (recent.length) out = join([...parts, recent]);
   // a short pane gives up whole sections from the end (RECENT went first), never PHASE
   let keep = parts.length;

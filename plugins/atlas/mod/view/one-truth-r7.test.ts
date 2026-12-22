@@ -181,3 +181,42 @@ describe('F4 (round 7): one verdict colour, one name and one fail glyph per gate
     expect(gatesTab).toContain('Gate list');
   });
 });
+
+// F3: a stable RECENT (r6h-110/work-08..11:36-40: `turn finished · 3 events` one second, `turn finished · 2 events` over `stop check` the next).
+import { noteHook, resetHookLog, hookStats } from '../host/hook-log';
+import { recentEvents } from '../data/idle-health';
+
+describe('F3 (round 7): RECENT is one stable list with a fixed number of rows', () => {
+  test('a finished turn is the same rows at every render clock', () => {
+    resetHookLog();
+    const T = 4_000_000_000_000;
+    noteHook('session.start', T - 20_000);
+    noteHook('prompt.submit', T - 6_000);
+    noteHook('tool.call Bash', T - 4_200);
+    noteHook('classic.Stop', T - 2_550); // Stop, the measure and the turn's end land across a second boundary
+    noteHook('session.measure', T - 1_700);
+    noteHook('turn.complete', T - 1_600);
+    const seen = new Set<string>();
+    for (let dt = 0; dt < 3_000; dt += 97) seen.add(recentEvents(hookStats(T + dt, 40).recent, 5).map((r) => r.text).join(' | '));
+    expect([...seen]).toHaveLength(1);
+    expect([...seen][0]).toMatch(/^turn finished · 3 events \| tool call Bash \| prompt sent \| session started$/);
+    resetHookLog();
+  });
+  test('the status tab lists the same number of RECENT rows in a tall pane as in a short one with room', () => {
+    resetHookLog();
+    const T = NOW - 200_000;
+    for (let k = 0; k < 30; k++) noteHook(k % 2 ? 'tool.call Read' : 'tool.call Bash', T + k * 5_000);
+    const b = model(93, { panel: true });
+    const h = { ...bandHealth(b)!, hooks: hookStats(NOW, 40) };
+    const recentRows = (paneRows: number): number => {
+      forgetPhases();
+      const m: SidebarModel = { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: paneRows, health: h, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
+      const all = rows(sidebarTree(els, m, pane));
+      const at = all.findIndex((l) => l.trim() === 'RECENT');
+      return all.slice(at + 1).filter((l) => / ago\s*$/.test(l)).length;
+    };
+    expect(recentRows(80)).toBe(5);
+    expect(recentRows(60)).toBe(5);
+    resetHookLog();
+  });
+});

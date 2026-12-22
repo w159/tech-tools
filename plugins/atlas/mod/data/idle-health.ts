@@ -116,14 +116,19 @@ const rankOf = (label: string): number => { const k = EVENT_RANK.indexOf(label.s
 export type Sev = 'info' | 'ok' | 'bad';
 export const severityOf = (label: string): Sev => (/\b(block(ed)?|den(y|ied)|fail(ed|ure)?|refus(ed|al)|error)\b/i.test(label) ? 'bad' : label.startsWith('turn.complete') ? 'ok' : 'info');
 const SEV_RANK: Record<Sev, number> = { info: 0, ok: 1, bad: 2 };
-/** The recent list as rows: events of one second are one row (`turn finished · 3 events`; the same event twice is `tool call Bash x2`), newest first, at most `max` rows; `sev` is the worst severity of the row's events. */
+/** The recent list as rows: events within one second of a row's newest event are one row (`turn finished · 3 events`; the same event twice is `tool call Bash x2`), newest first,
+ * at most `max` rows; `sev` is the worst severity of the row's events. F3 (round 7): the grouping reads the events' own clock (`at`), never their age at the render's clock, so a
+ * finished turn is one stable row (r6h-110/work-08..11:36-40 flipped each second between `turn finished · 3 events` and `· 2 events` over `stop check`). */
 export type RecentRow = { ageSecs: number; n: number; text: string; sev: Sev };
-export function recentEvents(recent: readonly { label: string; ageSecs: number }[], max: number): RecentRow[] {
-  const groups: { ageSecs: number; labels: string[] }[] = [];
+/** Events this close (ms) to a row's newest event join it. */
+export const RECENT_JOIN_MS = 1000;
+export function recentEvents(recent: readonly { label: string; ageSecs: number; at?: number }[], max: number): RecentRow[] {
+  const groups: { ageSecs: number; at?: number; labels: string[] }[] = [];
   for (const e of recent) {
-    const at = groups.at(-1);
-    if (at && at.ageSecs === e.ageSecs) at.labels.push(e.label);
-    else groups.push({ ageSecs: e.ageSecs, labels: [e.label] });
+    const g = groups.at(-1);
+    const joins = g && (g.at !== undefined && e.at !== undefined ? g.at - e.at < RECENT_JOIN_MS : g.ageSecs === e.ageSecs);
+    if (g && joins) g.labels.push(e.label);
+    else groups.push({ ageSecs: e.ageSecs, ...(e.at !== undefined ? { at: e.at } : {}), labels: [e.label] });
   }
   return groups.slice(0, Math.max(0, max)).map(({ ageSecs, labels }): RecentRow => {
     const best = [...labels].sort((a, b) => rankOf(a) - rankOf(b))[0]!;
