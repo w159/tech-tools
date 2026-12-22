@@ -59,7 +59,9 @@ describe('F2 (round 7): one series, one name, one window', () => {
   });
   test('the peak is never below the current figure, and every window is the session`s age at most (35 s here)', () => {
     const c = columns(145).join('\n');
-    expect(c).toMatch(/│ last 35s +│/); // G4 (round 8): the peak is said only where it differs from the figure; the window is the session's age
+    const win = Number(c.match(/│ last (\d+)s +│/)?.[1]); // G4 (round 8): the peak is said only where it differs from the figure
+    expect(win).toBeGreaterThan(0);
+    expect(win).toBeLessThanOrEqual(35); // G7 (round 8): the cells fill the slot with buckets that fit inside the session's age
     const status = side('route').join('\n');
     expect(status).toMatch(/HEALTH +up 0:35/); // G4 (round 8): the HEALTH head says the uptime (the series covers the session)
     expect(status).not.toMatch(/last 4m/);
@@ -240,7 +242,8 @@ describe('F1 (round 7): the health columns never cut a label, value or detail', 
       const rs = healthColumns(bandHealth(b)!, bandRun(b), { cols, ui, clockMs: NOW }).map(runText);
       const all = rs.join('\n');
       expect(all).not.toContain('…');
-      for (const word of ['phase', 'gates', 'events', 'hook p50', '△ stopped', '✗ 1 denied', 'Header contract', 'at research · 0:04', '6/min', 'last 35s']) expect(all).toContain(word);
+      for (const word of ['phase', 'gates', 'events', 'hook p50', '△ stopped', '✗ 1 denied', 'Header contract', 'at research · 0:04', '6/min']) expect(all).toContain(word);
+      expect(all).toMatch(/last \d+s/); // G7 (round 8): the window is the cells' span, never past the session's 35 s
       for (const r of rs) expect([...r].length).toBe(cols);
     }
     const one = healthColumns(bandHealth(b)!, bandRun(b), { cols: 108, ui, clockMs: NOW }).map(runText);

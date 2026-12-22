@@ -34,9 +34,16 @@ describe('F2: one series, one window', () => {
   });
 
   test('the window never claims more than the session has lived, and the cells before it are dots, never a measured zero', () => {
-    const r = eventRate(at([T0 - 5_000], T0 + 500, 30), T0 + 500);
-    expect(r.windowSecs).toBe(30);
-    expect(windowText(r.windowSecs)).toBe('last 30s');
+    // G7 (round 8): a 30 s session fills the cells with 2 s buckets (fillBucket): no dots, a window inside the session's age
+    const filled = eventRate(at([T0 - 5_000], T0 + 500, 30), T0 + 500);
+    expect(filled.bucketS).toBe(2);
+    expect(filled.windowSecs).toBe(RATE_CELLS * 2);
+    expect(filled.windowSecs).toBeLessThanOrEqual(30);
+    expect(rateSpark(filled)).not.toContain('·');
+    // a session younger than the cells (5 s at 1 s a cell): the time before it started stays dots
+    const r = eventRate(at([T0 - 2_000], T0 + 500, 5), T0 + 500);
+    expect(r.windowSecs).toBe(5);
+    expect(windowText(r.windowSecs)).toBe('last 5s');
     expect(r.live).toBeLessThan(RATE_CELLS);
     const spark = rateSpark(r);
     expect([...spark]).toHaveLength(RATE_CELLS);
