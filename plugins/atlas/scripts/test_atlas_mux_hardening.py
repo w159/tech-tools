@@ -26,7 +26,9 @@ def _alive(pid: int) -> bool:
         os.kill(pid, 0)
     except OSError:
         return False
-    return True
+    # a container's PID 1 may not reap orphans: a zombie is dead
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout
+    return not state.strip().startswith("Z")
 
 
 class WorkerRun(TmpCase):

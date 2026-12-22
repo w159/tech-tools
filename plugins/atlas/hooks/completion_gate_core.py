@@ -900,8 +900,9 @@ def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
         if head not in order or shown not in order or order.index(head) <= order.index(shown):
             return _idle_turn_reason(data, root, head)
         # miss can carry the ledger's free text (the named check command, edit seat names):
-        # strip backticks and newlines and clip to 80 chars, the way rule (t) clips its command.
-        miss = [re.sub(r"[`\r\n]+", " ", str(s))[:80] for s in atlas_phase._pending(str(root), doc)]
+        # strip backticks and newlines and clip what is missing to 80 chars, the way rule (t) clips its command.
+        # The fix is a command to run, so it is clipped far later: half a script path cannot be run.
+        miss = [re.sub(r"[`\r\n]+", " ", str(s))[:n] for s, n in zip(atlas_phase._pending(str(root), doc), (80, 400))]
         return (f"BLOCK (x) - the header says `{head}` but the phase ledger is at `{shown}` "
                 f"(missing: {miss[0]}). Correct the header to `{shown}`, or supply it: {miss[1]}.")
     except Exception as exc:  # a broken ledger library must never block a Stop
