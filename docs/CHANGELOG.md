@@ -6,6 +6,7 @@
 - Hindsight long-term memory (atlas, optional): `scripts/atlas_hindsight.py` talks to a local [Hindsight](https://github.com/hindsightai/hindsight) server (MIT, Copyright (c) 2025 Vectorize AI, Inc.) over its REST API. `hooks/prompt_optimizer_core.py` adds up to 4 recalled notes (900 characters) per prompt; `hooks/hindsight_sync.py`, in the Stop tail with a 4 s slice, saves new or changed project memory entries, verified and rejected findings, and `docs/lessons/`. Off until `atlas_hindsight.py enable`; loopback only; secrets redacted; a server that does not answer is skipped for 120 s; a reset or reinstalled server gets everything again. Setup step in `skills/atlas-setup/SKILL.md`. Tests: `scripts/test_atlas_hindsight.py` (21). Measured with a stand-in embedding model: the exact finding was recalled for 2 of 8 paraphrased questions (0 of 8 without Hindsight), about 1,000 characters and 130-200 ms added per prompt ([audit](audits/2026-12-22_atlas-18.6.0-hindsight.md)).
 
 ### Fixed
+- Agents (atlas): every file in `plugins/atlas/agents/` withholds `mcp__plugin_armada_codemode`, the Code Mode server added in Armada 2.8.0, so Atlas subagents do not carry its tools when Code Mode is on (`hooks/test_atlas_contract.py` NoNestedSubagentsContract).
 - Telemetry (marketplace): `telemetry/allowed-keys.json` lists the fault keys of the new `hindsight_sync` hook.
 
 ## armada 2.8.0, marketplace 6.6.0 - 2026-12-22: Code Mode (mcp-gateway 0.4.0)
