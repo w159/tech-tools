@@ -12,7 +12,7 @@ import { gatesSummary, promptedOf, tokenText, upText, type Health } from '../../
 import { eventRate, metricsOf, msText, P95_MIN_SAMPLES, perMinText, rateSpark, windowText } from '../../data/metrics';
 import { WIRED_HOOKS } from '../../host/hook-log';
 import { fitText, textWidth } from '../../design/theme';
-import { bandLook, ctxLevel, deniedOf, latencyLevel, runVerdict } from '../band/band-frame';
+import { bandLook, ctxLevel, deniedOf, latencyLevel, runMark, runVerdict } from '../band/band-frame';
 
 /** Rows the columns take under the band row in one row of columns: the rule, the labels, the values, the details (F1, round 7: two rows of two take 7). */
 export const COLUMNS_ROWS = 4;
@@ -52,7 +52,7 @@ export function columnsOf(h: Health, run: ColumnsRun, o: { cols: number; clockMs
       ? { key: 'phase', label: 'phase', value: [{ t: run.word || 'working', tone: 'work' }], detail: [run.n && run.of ? `step ${run.n} of ${run.of}` : undefined, clock].filter(Boolean).join(' · ') }
       : run.kind === 'blocked'
         ? { key: 'phase', label: 'phase', value: [{ t: 'blocked', tone: 'bad' }], detail: [run.word, clock].filter(Boolean).join(' · ') }
-        : { key: 'phase', label: 'phase', value: [{ t: 'idle', tone: 'text' }], detail: m.run ? `${m.run.prev ? 'prev' : 'last'} run ${stateGlyph(m.run.ok ? 'done' : 'failed', ui)} ${m.run.text}` : h.upSecs !== undefined ? `up ${upText(h.upSecs)}` : 'ready' };
+        : { key: 'phase', label: 'phase', value: [{ t: 'idle', tone: 'text' }], detail: m.run ? `${m.run.prev ? 'prev' : 'last'} run ${runMark(h, m.run, true, ui).glyph} ${m.run.text}` : h.upSecs !== undefined ? `up ${upText(h.upSecs)}` : 'ready' };
   // ---- gates ----
   const denied = deniedOf(h);
   const sum = gatesSummary(h);

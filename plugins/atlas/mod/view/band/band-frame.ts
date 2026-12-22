@@ -80,6 +80,13 @@ export function runVerdict(h: Health, ui: Pick<Ui, 'ascii'>): { glyph: string; t
   return gatesClean(h) ? { glyph: ui.ascii ? STATE_ASCII.done : STATE_GLYPHS.done, tone: 'ok' } : { glyph: ui.ascii ? WARN_ASCII : WARN_HOLLOW, tone: 'warn' };
 }
 
+/** F4 (round 7): the mark of one run on a list (RUNS, the columns' `last run`): a failed run `✗`; this session's newest run, while the gates say it ended with a denial,
+ * the verdict's `△` amber (it read a green tick in RUNS beside `1 denied`); any other run the done mark. */
+export function runMark(h: Health, x: { ok: boolean; prev: boolean }, newest: boolean, ui: Pick<Ui, 'ascii'>): { glyph: string; tone: 'ok' | 'warn' | 'bad' } {
+  if (!x.ok) return { glyph: ui.ascii ? STATE_ASCII.failed : FAIL, tone: 'bad' };
+  return newest && !x.prev ? runVerdict(h, ui) : { glyph: ui.ascii ? STATE_ASCII.done : STATE_GLYPHS.done, tone: 'ok' };
+}
+
 /** True when no gate failed and no call was denied: the only time a finished run reads green (D4, round 6). An unread gate source is no failure. */
 export const gatesClean = (h: Health): boolean => deniedOf(h) === 0 && !h.gates.checks.some((c) => !c.ok && !c.pending && !c.unread);
 
