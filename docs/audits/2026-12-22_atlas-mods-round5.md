@@ -69,3 +69,6 @@ Still named by most critics after round 7: the band and pane name one gate failu
 differently on two tabs (4 against 12); `△ done 1/6` reads as a contradiction; three control idioms remain (› chips,
 the ▾ chip and pane tabs); idle rows that hold nothing (context 0%, hooks with no calls); at 110 columns the band gaps or
 wraps when the pane docks during a run.
+
+Before and after frames (live terminal captures from tools/mods-lab): img/2026-12-22-mods/ (main before, round 7 after,
+and the 110 by 24 band with Ponytail loaded before and after the sharing fix).
