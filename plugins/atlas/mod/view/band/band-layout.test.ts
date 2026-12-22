@@ -41,7 +41,7 @@ const first = (b: BandModel): string => rows(b)[0]!;
 
 /** The segments the band row draws, by id, in the order they appear. */
 const idsIn = (row: string): string[] => [
-  ['gates', /gates ok|\d+ denied|○ gates/], ['events', /\d+\/min/], ['hook', /hook( p50| +none yet)/], ['ctx', /ctx(?: [━]+)? +\d+%/], ['vitals', /▾ vitals/],
+  ['gates', /gates (ok|armed)|\d+ denied/], ['events', /\d+\/min/], ['hook', /hook( p50| +none yet)/], ['ctx', /ctx(?: [━]+)? +\d+%/], ['vitals', /▾ health/],
 ].map(([id, re]) => ({ id: id as string, at: row.search(re as RegExp) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.id);
 
 const ORDER = ['gates', 'events', 'hook', 'ctx', 'vitals']; // G5 (round 8): one field order at every width, shed from the right
@@ -59,10 +59,11 @@ describe('(a) the band is one row of a fixed order; the head, the cap and (D1, r
     });
   }
   test('the wide band reads like the frame spec', () => {
-    // G5, G6 (round 8): value then spark, the spark taking every spare cell, so the cells meet the chip with no hole
-    expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ +○ gates armed › +│ events +[0-9]+\/min [·▁-█]{9,} │ hook +none yet +│ ctx [━─]+ +6% ▾ vitals$/);
-    expect(first(model('working', 150, false)).trimEnd()).toMatch(/[◐◓◑◒] implement 5\/6 [▰▱]+ +│ +✓ gates ok › +│ events +[0-9]+\/min [·▁-█]{9,} │ hook +none yet +│ ctx [━─]+ +6% ▾ vitals$/);
-    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done · 6\/6 · ended 1s +│ +✓ gates ok › +│ events +[0-9]+\/min [·▁-█]{9,} │ hook +none yet +│ ctx [━─]+ +6% ▾ vitals$/); // Y1c: no `last 0s` beside `ended 1s`; G1: outcome and coverage
+    // G5 (round 8): value then spark; H1 (round 9): the spark is the one series' 60 s window at most (its live cells in a young session), H6: the gates chip says its count with the pane's
+    // mark, H7: one blank cell at least before the chip
+    expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ +✓ 4 gates armed › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/);
+    expect(first(model('working', 150, false)).trimEnd()).toMatch(/[◐◓◑◒] implement 5\/6 [▰▱]+ +│ +✓ 4 gates ok › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/);
+    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done · 6\/6 · ended 1s +│ +✓ 4 gates ok › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/); // Y1c: no `last 0s` beside `ended 1s`; G1: outcome and coverage
   });
 });
 
@@ -71,10 +72,10 @@ describe('(b) with the pane open the band is the same row (D1, round 6: the expa
     test(`${kind} at ${cols}`, () => {
       const closed = first(model(kind, cols, false));
       const open = first(model(kind, cols, true));
-      expect(open.trimEnd()).toMatch(/▾ vitals$/);
+      expect(open.trimEnd()).toMatch(/▾ health$/);
       if (kind === 'idle') {
         // AA2: beside the open pane the band is the same slots without the detail; the spark is 8 cells; every live cell stays in a form that fits
-        expect(open.trimEnd()).toMatch(cols >= 110 ? /events +[0-9]+\/min [·▁-█]{8,} │ hook +none yet +│ ctx [━─]+ +6% ▾ vitals$/ : /│ +[0-9]+\/min [·▁-█]{8,} │ hook +none yet +▾ vitals$/);
+        expect(open.trimEnd()).toMatch(cols >= 110 ? /events +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/ : /│ +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +▾ health$/);
         expect(open.trimEnd()).not.toMatch(/last \d|\$\d/);
       } else if (cols < 121) expect(closed.slice(0, 62)).toBe(open.slice(0, 62)); // AA2: the same slots at the same columns, the chip after them
       else expect(open.slice(0, 12)).toBe(closed.slice(0, 12));

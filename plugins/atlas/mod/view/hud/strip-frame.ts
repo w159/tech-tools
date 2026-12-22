@@ -7,7 +7,7 @@
 import { elapsedClock, type Run, type Ui } from '../../design/atlas-ui';
 import { CARD_KEY } from './card-frame';
 import { agoText, fitFields, gatesSummary, promptedOf, upText, type Health, type HealthField } from '../../data/idle-health';
-import { eventRate, metricsOf, msText, perMinText, rateSpark, runFigures, runsOf } from '../../data/metrics';
+import { eventSeries, metricsOf, msText, perMinText, quietText, runFigures, runsOf, seriesSpark, SPARK_CELLS } from '../../data/metrics';
 import { frameKit, latencyLevel } from './status-frame';
 import { textWidth } from '../../design/theme';
 import { WIRED_HOOKS } from '../../host/hook-log';
@@ -69,8 +69,8 @@ export function healthStripRows(h: Health, o: { cols: number; ui: Ui }): Run[][]
   const ctxVal = m.ctx?.pct;
   const ctxField = field(ctxVal === undefined ? [] : [dim('ctx '), (ctxVal >= 90 ? red : ctxVal >= 70 ? amber : green)(m.ctx!.text), ...(m.ctx!.prev ? [dim(' prev')] : [])], 7);
   // F2 (round 7): the band's own series (data/metrics eventRate), so the strip's spark and the band's are one shape and one figure
-  const ev = eventRate(h, h.pulse?.at ?? 0);
-  const evField = field(h.pulse ? [dim('events '), on(rateSpark(ev, { ascii }), k.ramp[1]!, { tone: 'accent' }), txt(` ${perMinText(ev.perMin)}`)] : [], 5);
+  const ev = eventSeries(h, h.pulse?.at ?? 0); // H1 (round 9): the one series, value then spark as on the band
+  const evField = field(h.pulse ? [dim('events '), txt(`${perMinText(ev.perMin)} `), ev.quiet ? dim(quietText(ev)) : on(seriesSpark(ev, SPARK_CELLS, { ascii }).text, k.work, { tone: 'accent' })] : [], 5);
   const row2 = line([gatesField, hooksField, ctxField, evField], []);
 
   return [row1, row2];

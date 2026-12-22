@@ -5,7 +5,6 @@
 //   hook       the handler latency median and p95 over every sample the hook log holds
 // The result is memoised per Health object, so one snapshot cannot render two different figures; a Health built twice from the same inputs computes the same figures (pure functions of them).
 import { elapsedClock } from '../design/atlas-ui';
-import { blockSpark } from '../design/chart';
 import type { Health } from './idle-health';
 import { RATE_BUCKETS } from './pulse';
 
@@ -90,91 +89,116 @@ export function runFigures(secs: readonly number[]): { med: number; p90: number 
   return { med, p90: sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * 0.9) - 1))]! };
 }
 
-/** F2 (round 7): THE event series every surface draws (band, health columns, side panel, health tab, desktop): the hook events per RATE_BUCKET_S bucket anchored to the clock
- * (`floor(t / 15 s)`, so a past bucket never re-bins as the clock moves), RATE_CELLS buckets ending at the bucket that holds `now`. One name, one unit: `events` per minute. */
-export const RATE_BUCKET_S = 15;
-export const RATE_CELLS = 8;
-/** Buckets in one minute: the per-minute figure sums this many. */
-const PER_MIN = 60 / RATE_BUCKET_S;
-export type EventRate = {
-  /** Events per bucket, oldest first, RATE_CELLS long; the last holds `now`. */
+/** H1 (round 9): THE event series. The band, the expanded card, the side panel's health row, HISTORY, the gates TIMELINE and the desktop all read this one bucket array: one bucket size
+ * (SERIES_BUCKET_S, fixed: the bars never rescale or slide at another speed as the session ages), one clock (the pulse's own reading, `pulse.at`: every surface that reads the same Health draws
+ * the same instant), one scale (max(SERIES_FLOOR, the busiest bucket of the whole array): a bucket draws the same block on every surface). A surface takes the newest `n` cells, so at equal
+ * width two surfaces draw the same shape. The rate is the events of the trailing RATE_WINDOW_S seconds: it falls to 0 a minute after the last event. */
+export const SERIES_BUCKET_S = 5;
+/** Buckets the series holds: 72 x 5 s = 6 minutes (HISTORY's widest window). */
+export const SERIES_LEN = 72;
+/** The sparks' one window: 12 x 5 s = 60 s, the same span the rate counts, on the band, the card and the pane's health row. */
+export const SPARK_CELLS = 12;
+export const RATE_WINDOW_S = 60;
+/** The scale never tops out below this many events per bucket, so one event is a short bar, never a full-height spike. */
+export const SERIES_FLOOR = 4;
+/** Kept names: the per-minute figure counts this window; RATE_CELLS is the sparks' window. */
+export const RATE_BUCKET_S = SERIES_BUCKET_S;
+export const RATE_CELLS = SPARK_CELLS;
+export type EventSeries = {
+  /** Events per bucket, oldest first, SERIES_LEN long; the last holds `now`. */
   cells: number[];
-  /** How many of the newest cells lie inside the session; the older ones are before it began (drawn blank, never as a measured zero). */
+  /** How many of the newest cells lie inside the session (1..SERIES_LEN); the older ones are before it began and are drawn blank, never as a measured zero. */
   live: number;
-  /** Events in the last minute: the newest PER_MIN buckets. */
+  /** Events in the trailing 60 s (the raw stamps when the pulse kept them, else the newest four 15 s buckets). */
   perMin: number;
-  /** The busiest minute (PER_MIN buckets) whose last bucket is in the window: never below `perMin`. */
+  /** The busiest bucket of the array, and the one y scale every surface draws with: max(SERIES_FLOOR, peak). */
   peak: number;
-  /** The span the cells cover, capped at the session's age: `last 2m`, `last 35s` (never a window longer than the session). */
-  windowSecs: number;
-  /** G7 (round 8): the seconds one cell covers (fillBucket). */
+  scale: number;
   bucketS: number;
+  /** Events in the whole array. */
+  total: number;
+  /** Whole seconds since the newest event; absent when the record has none. */
+  lastAgeSecs?: number;
+  /** No event in the trailing 60 s: the surfaces say so in words, never a flat spark. */
+  quiet: boolean;
+  /** The clock the series was read at. */
+  atMs: number;
 };
 
-/** G7 (round 8): the bucket a series of `n` cells uses: the largest of 1, 2, 5, 10 and 15 s whose `n` buckets still fit inside the session, so every cell holds live time and the series fills
- * its slot (no row of dots for the time before the session started; only a session younger than `n` seconds keeps a few), and 15 s once the session is older than the slot. Unknown age: 15 s. */
-export const FILL_BUCKETS = [1, 2, 5, 10, RATE_BUCKET_S] as const;
-export const fillBucket = (upSecs: number | undefined, n: number): number => (upSecs === undefined ? RATE_BUCKET_S : [...FILL_BUCKETS].reverse().find((b) => b * Math.max(1, n) <= upSecs) ?? FILL_BUCKETS[0]);
-
-/** The one event rate at clock `clockMs` (F2): from the raw stamps when the pulse kept them, else from its own 15 s buckets (aligned the same way). The per-minute figure and the peak always count
- * 15 s buckets; the `n` cells use fillBucket (G7, round 8) when the stamps allow it, so a series fills its slot, its newest bucket the one that holds `now`. */
-export function eventRate(h: Pick<Health, 'pulse' | 'upSecs'>, clockMs: number, n: number = RATE_CELLS): EventRate {
+const seriesCache = new WeakMap<object, { s: EventSeries; up: number | undefined }>();
+/** The series of `h`. The clock is the pulse's own reading (`pulse.at`) so two surfaces reading one Health can never draw two instants; `clockMs` only stands in when the pulse has none. */
+export function eventSeries(h: Pick<Health, 'pulse' | 'upSecs'>, clockMs = 0): EventSeries {
   const p = h.pulse;
-  const nowMs = Math.max(clockMs, p?.at ?? 0);
-  const bms = RATE_BUCKET_S * 1000;
+  const hit = p && p.at !== undefined ? seriesCache.get(p) : undefined;
+  if (hit && hit.s.atMs === p!.at && hit.up === h.upSecs) return hit.s;
+  const nowMs = p?.at ?? clockMs;
+  const bms = SERIES_BUCKET_S * 1000;
   const cur = Math.floor(nowMs / bms);
-  const span = n + PER_MIN - 1; // the window plus the buckets the first cell's minute reaches back to
-  const all = new Array<number>(span).fill(0);
+  const cells = new Array<number>(SERIES_LEN).fill(0);
+  let perMin = 0;
+  let newest: number | undefined;
   if (p?.stamps) {
     for (const at of p.stamps) {
-      const i = span - 1 - (cur - Math.floor(at / bms));
-      if (i >= 0 && i < span) all[i]!++;
-      else if (i >= span) all[span - 1]!++; // a stamp after `now` counts in the newest bucket
+      const i = SERIES_LEN - 1 - Math.max(0, cur - Math.floor(at / bms)); // a stamp after `now` counts in the newest bucket
+      if (i >= 0) cells[i]!++;
+      if (nowMs - at < RATE_WINDOW_S * 1000) perMin++;
+      newest = newest === undefined ? at : Math.max(newest, at);
     }
   } else if (p?.events?.length) {
-    const pAt = p.at ?? nowMs;
-    const shift = cur - Math.floor(pAt / bms); // buckets the clock moved since the pulse was read
+    // only the pulse's 15 s buckets: each count sits in the 5 s cell at its bucket's middle; the rate is the newest four
+    // the array's last bucket holds the pulse's own `now`: with no reading of it the buckets sit by position, so every surface draws the same cells whatever its own clock
+    const shift = p.at !== undefined ? Math.floor(nowMs / 15_000) - Math.floor(p.at / 15_000) : 0;
+    const q = 15_000 / bms;
     p.events.forEach((v, j) => {
-      const i = span - 1 - (p.events.length - 1 - j) - shift;
-      if (i >= 0 && i < span) all[i]! += Math.max(0, v);
+      if (!(v > 0)) return;
+      const back = p.events.length - 1 - j + shift; // 15 s buckets before the one that holds `now`
+      const at = Math.min(nowMs, (Math.floor(nowMs / 15_000) - back) * 15_000 + 7_500);
+      const i = p.at !== undefined ? SERIES_LEN - 1 - (cur - Math.floor(at / bms)) : SERIES_LEN - 1 - back * q - Math.floor(q / 2);
+      if (i >= 0 && i < SERIES_LEN) cells[i]! += v;
+      newest = newest === undefined ? at : Math.max(newest, at);
     });
   }
-  const minute = (end: number): number => all.slice(Math.max(0, end - PER_MIN + 1), end + 1).reduce((s, x) => s + x, 0);
-  const perMin = minute(span - 1);
-  let peak = perMin;
-  for (let e = span - n; e < span; e++) peak = Math.max(peak, minute(e));
-  const bucketS = p?.stamps ? fillBucket(h.upSecs, n) : RATE_BUCKET_S;
-  let cells = all.slice(-n);
-  if (bucketS !== RATE_BUCKET_S) {
-    const fms = bucketS * 1000;
-    const fcur = Math.floor(nowMs / fms);
-    cells = new Array<number>(n).fill(0);
-    for (const at of p!.stamps!) {
-      const i = n - 1 - (fcur - Math.floor(at / fms));
-      if (i >= 0 && i < n) cells[i]!++;
-      else if (i >= n) cells[n - 1]!++;
-    }
-  }
-  const fms = bucketS * 1000;
-  const startBucket = h.upSecs !== undefined ? Math.floor((nowMs - h.upSecs * 1000) / fms) : -Infinity;
-  const live = Math.max(1, Math.min(n, Math.floor(nowMs / fms) - startBucket + 1));
-  const windowSecs = h.upSecs !== undefined ? Math.min(n * bucketS, Math.max(0, Math.floor(h.upSecs))) : n * bucketS;
-  return { cells, live, perMin, peak, windowSecs, bucketS };
+  const startBucket = h.upSecs !== undefined ? Math.floor((nowMs - (h.upSecs + 1) * 1000) / bms) : -Infinity; // the age is whole seconds: the session began up to a second before it says
+  const live = h.upSecs === undefined ? SERIES_LEN : p && !p.stamps && p.at === undefined ? Math.max(1, Math.min(SERIES_LEN, Math.ceil((h.upSecs + 1) / SERIES_BUCKET_S))) : Math.max(1, Math.min(SERIES_LEN, cur - startBucket + 1));
+  for (let i = 0; i < SERIES_LEN - live; i++) cells[i] = 0; // nothing before the session started
+  if (!p?.stamps) perMin = sum(cells.slice(-(RATE_WINDOW_S / SERIES_BUCKET_S))); // 15 s buckets only: the rate is the cells' own last minute, so the figure and the bars agree
+  const peak = Math.max(0, ...cells);
+  const out: EventSeries = {
+    cells, live, perMin, peak, scale: Math.max(SERIES_FLOOR, peak), bucketS: SERIES_BUCKET_S, total: sum(cells),
+    ...(newest !== undefined ? { lastAgeSecs: Math.max(0, Math.floor((nowMs - newest) / 1000)) } : {}),
+    quiet: perMin === 0, atMs: nowMs,
+  };
+  if (p && p.at !== undefined) seriesCache.set(p, { s: out, up: h.upSecs });
+  return out;
 }
+
+/** The newest `n` cells of the series as eighth blocks on its one scale: a measured zero is the `▁` baseline, a cell before the session began is blank (no sample, never a dot row). */
+export function seriesSpark(s: EventSeries, n: number, o: { ascii?: boolean; /** Only the cells inside the session (a young session's spark is shorter, never padded with blanks). */ trim?: boolean } = {}): { text: string; vals: number[] } {
+  const ramp = [...(o.ascii ? '_.,-:=+#' : '▁▂▃▄▅▆▇█')];
+  const w = Math.max(0, Math.min(SERIES_LEN, Math.floor(n), o.trim ? s.live : Infinity));
+  const vals = s.cells.slice(SERIES_LEN - w);
+  const pre = Math.max(0, w - s.live);
+  const level = (v: number): number => (v <= 0 ? 0 : Math.min(7, Math.max(1, Math.round((v / s.scale) * 7))));
+  return { text: vals.map((v, i) => (i < pre ? ' ' : ramp[level(v)]!)).join(''), vals: vals.map((v, i) => (i < pre ? -1 : v)) };
+}
+
+/** `last 60s`, `last 4m`, `last 4m 20s`: the one wording of the span a figure covers. */
+export const windowText = (secs: number): string => {
+  const s = Math.max(1, Math.round(secs));
+  if (s < 60 || s === 60) return `last ${s}s`;
+  return s % 60 ? `last ${Math.floor(s / 60)}m ${s % 60}s` : `last ${s / 60}m`;
+};
+/** The sparks' window in words: `last 60s`. */
+export const SPARK_WINDOW = windowText(SPARK_CELLS * SERIES_BUCKET_S);
+/** `peak 3 / 5s`: the busiest bucket and its size, the one wording. */
+export const peakText = (s: Pick<EventSeries, 'peak' | 'bucketS'>): string => `peak ${s.peak} / ${s.bucketS}s`;
+/** The words a quiet series says in place of a flat spark: `quiet`, with the newest event's age where asked (`quiet · last 2m ago`). */
+export const quietText = (s: Pick<EventSeries, 'lastAgeSecs'>, withAge = false): string => (withAge && s.lastAgeSecs !== undefined ? `quiet · last ${s.lastAgeSecs < 60 ? `${s.lastAgeSecs}s` : s.lastAgeSecs < 3600 ? `${Math.floor(s.lastAgeSecs / 60)}m` : `${Math.floor(s.lastAgeSecs / 3600)}h`} ago` : 'quiet');
 
 /** F6 (round 7): `11 ms`, the one way a millisecond figure is written on every surface. */
 export const msText = (ms: number): string => `${Math.round(ms)} ms`;
 /** `6/min`: the one way a per-minute figure is written. */
 export const perMinText = (n: number): string => `${n > 99 ? '99+' : n}/min`;
-/** `last 2m`, `last 35s`: the window an event figure covers. */
-export const windowText = (secs: number): string => `last ${secs >= 60 ? `${Math.round(secs / 60)}m` : `${Math.max(1, Math.floor(secs))}s`}`;
-/** The series as eighth blocks on one scale (max(4, busiest cell), chart.blockSpark); a cell before the session began is a dot (no sample), never the `▁` of a measured zero. */
-export const PRE_CELL = '·';
-export function rateSpark(r: Pick<EventRate, 'cells' | 'live'>, o: { ascii?: boolean } = {}): string {
-  const pre = r.cells.length - r.live;
-  return (o.ascii ? '.' : PRE_CELL).repeat(pre) + blockSpark(r.cells.slice(pre), r.live, { ascii: !!o.ascii, min: Math.max(4, ...r.cells) });
-}
-
 export type Metrics = {
   activity: ChartData;
   /** The y-axis maximum and the top label: max(peak, CHART_AXIS_MIN). */

@@ -77,25 +77,26 @@ describe('AA2: the band is slots of one width each', () => {
       expect(c).toEqual(a);
     });
   }
-  test('G5/G7 (round 8): the spark fills its slot (8 cells or more, the same in idle, working and done), never padded with dots', () => {
+  test('G5 (round 8), H1 (round 9): the spark is the one series\' newest cells, 60 s at most, the same in idle, working and done, never padded with dots', () => {
     for (const cols of [145, 120, 110, 100, 89, 70, 55]) {
       const lens = (['idle', 'working', 'done'] as Kind[]).map((kind) => {
         const run = bandAt(kind, cols, cols < 100).match(/[·▁-█]{2,}/)?.[0];
-        if (run) { expect(run, `${kind}@${cols}`).not.toContain('·'); expect([...run].length, `${kind}@${cols}`).toBeGreaterThanOrEqual(8); }
+        if (run) { expect(run, `${kind}@${cols}`).not.toContain('·'); expect([...run].length, `${kind}@${cols}`).toBeLessThanOrEqual(12); }
         return run ? [...run].length : 0;
       });
       expect(new Set(lens).size, `@${cols}`).toBe(1);
     }
-    expect([...(bandAt('idle', 145, false).match(/[▁-█]{2,}/)?.[0] ?? '')].length).toBeGreaterThan(8); // the spare cells go to the series, not to a gap
     expect(bandAt('idle', 145, false, { pulse: undefined })).toMatch(/events +none yet/); // F5 (round 7): no pulse, no invented spark
   });
   test('D1 (round 6), F7 (round 7): narrower, ctx takes its narrow form first; then cells are shed from the right, ctx, then hook', () => {
     expect(bandAt('working', 118, false)).toMatch(/ctx +6%/);
-    expect(bandAt('working', 109, false)).not.toContain('ctx');
     expect(bandAt('working', 109, false)).toMatch(/hook p50 +7 ms/);
-    expect(bandAt('working', 89, true)).not.toContain('ctx');
-    expect(bandAt('working', 89, true)).not.toContain('hook');
-    expect(bandAt('working', 70, false)).not.toContain('hook');
+    for (const cols of [118, 109, 100, 89, 80, 70, 60]) for (const panel of [false, true]) {
+      const row = bandAt('working', cols, panel);
+      if (!row.includes('hook')) expect(row, `@${cols}`).not.toContain('ctx'); // ctx goes before hook
+      if (!/\/min/.test(row)) expect(row, `@${cols}`).not.toContain('hook'); // and hook before the events
+    }
+    expect(bandAt('working', 60, true)).not.toContain('hook');
     for (const cols of [145, 109, 89, 70, 55, 44]) expect(textWidth(bandAt('working', cols, cols < 100))).toBeLessThanOrEqual(cols);
   });
   test('the card caps its tables at 48 cells and every section rule spans exactly its column', () => {
@@ -239,6 +240,6 @@ describe('AA1 (redesigned health tab): the band and the health tab read the same
     const snap = busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, contextPct: 6, now: NOW });
     const band = text(bandRuns({ snapshot: snap, live: [], gates: [], columns: 145, tick: 0, maxRows: 12, ui, health: { ...hh, button: true } } as BandModel, true));
     expect(band).toMatch(/events +8\/min [▁-█]+/); // G6 (round 8): value then spark, as on every card
-    expect(panelRows(world('core', 62, hh)).join('\n')).toMatch(/events +8\/min +peak \d+\/min/);
+    expect(panelRows(world('core', 62, hh)).find((l) => /^ events/.test(l))).toMatch(/events +8\/min +last 60s +[▁-█]+/); // H1 (round 9): the same figure, the window said one way, the same bars
   });
 });
