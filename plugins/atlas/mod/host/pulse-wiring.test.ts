@@ -5,6 +5,7 @@ import { describe, expect, test } from 'claude-code/testing';
 import type { EngineInterface, On } from 'claude-code';
 import { register, resetCore } from '../register';
 import { memState } from '../test_helpers';
+import { treeRows } from '../view/band/share';
 
 type AnyNext = (input: unknown) => Promise<unknown>;
 type AnyHandler = ($: EngineInterface, e: unknown, next: AnyNext) => Promise<unknown>;
@@ -117,15 +118,17 @@ async function boot(files?: Record<string, string>) {
   await cap.one('session.start')(s.$, { cwd: ROOT, surface: 'terminal', isInteractive: true }, noopNext);
   await settle();
   const props = { working: false };
-  const band = async (columns = 150, fullscreen = false, maxRows = 14): Promise<Node> =>
-    (await cap.one('ui.render', ['component', 'AbovePrompt'])(s.$, { surface: 'terminal', viewport: { isFullscreen: fullscreen, columns }, props: { hasSurvey: false, bodyColumns: columns, maxRows, isWorking: props.working } }, async () => fakeEls.Text({ children: 'prompt' }))) as Node;
+  const band = async (columns = 150, fullscreen = false, maxRows = 14, rows?: number): Promise<Node> =>
+    (await cap.one('ui.render', ['component', 'AbovePrompt'])(s.$, { surface: 'terminal', viewport: { isFullscreen: fullscreen, columns, ...(rows !== undefined ? { rows } : {}) }, props: { hasSurvey: false, bodyColumns: columns, maxRows, isWorking: props.working } }, async () => fakeEls.Box({ children: [] }))) as Node;
+  /** The band's settled rows, as the host hands them to AbovePromptList (C1). */
+  const list = (rows: { plugin: string; tree: unknown }[]) => cap.one('ui.render', ['component', 'AbovePromptList'])(s.$, { surface: 'terminal', props: { rows, hasSurvey: false, isCollapsed: false, isWorking: props.working, maxRows: 24 } }, noopNext);
   const pane = async (columns = 56): Promise<Node> =>
     (await cap.one('ui.render', ['component', 'Pane'])(s.$, { surface: 'terminal', requestId: 'atlas', props: { bodyColumns: columns, scroll: { bodyRows: 40 } } }, noopNext)) as Node;
   const measure = (e: unknown) => cap.one('session.measure')(s.$, e, noopNext);
   const tool = async (n = 1) => { for (let i = 0; i < n; i++) for (const h of cap.all('tool.call')) await h(s.$, { tool: 'Bash' }, noopNext); };
   /** Let the boot run finish and rest until the band reads idle. */
   const rest = async (): Promise<void> => { await s.advance(20_000, async () => { await band(); }); };
-  return { ...s, cap, props, band, pane, measure, tool, rest };
+  return { ...s, cap, props, band, list, pane, measure, tool, rest };
 }
 const press = async (n: Node): Promise<void> => { n.props.onPress(); await settle(); };
 const button = (tree: Node, key: string, text?: string): Node => {
@@ -178,6 +181,43 @@ describe('y1-live: the narrow idle strip (Y1d)', () => {
     expect(hasStrip(open)).toBe(false);
     await press(button(await b.band(110), 'band:health', 'health'));
     expect(hasStrip(textOf(await b.band(110)))).toBe(true);
+  });
+});
+
+describe('C1 (round 6): another plugin shares the band', () => {
+  // Ponytail's details row as the host settles it: a column of its button row, a rule and three-row metric columns (5 rows).
+  const other = fakeEls.Box({ flexDirection: 'column', children: [
+    fakeEls.Box({ flexDirection: 'row', children: [fakeEls.Button({ key: 'full', label: 'full' }), fakeEls.Button({ key: 'details', label: 'Compact' })] }),
+    fakeEls.Box({ flexDirection: 'column', children: [fakeEls.Text({ children: '─'.repeat(100) }), fakeEls.Box({ flexDirection: 'row', children: [0, 1, 2].map((i) => fakeEls.Box({ key: `c${i}`, flexDirection: 'column', children: [fakeEls.Text({ children: 'cost' }), fakeEls.Text({ children: '$0.00' }), fakeEls.Text({ children: '' })] })) })] }),
+  ] });
+  // A 24-row terminal: the band's window is half the rows less the prompt's five, 7 rows for every plugin's rows together.
+  const WINDOW_24 = 7;
+
+  test('the measure: a five-row details row reads 5, a one-row bar 1, Atlas\'s own row is left out', () => {
+    expect(treeRows(other)).toBe(5);
+    expect(treeRows(fakeEls.Box({ flexDirection: 'row', children: [fakeEls.Button({ key: 'a', label: 'a' }), fakeEls.Text({ children: '$0.00' })] }))).toBe(1);
+    // the settled form the host hands AbovePromptList keeps `children` beside `props`
+    const settledTree = { type: 'Box', props: { flexDirection: 'column' }, children: [{ type: 'Box', props: { flexDirection: 'row' }, children: [{ type: 'Button', props: { key: 'x', label: 'x' } }] }, { type: 'Box', props: { flexDirection: 'column' }, children: [{ type: 'Text', props: {}, children: ['─'] }, { type: 'Box', props: { flexDirection: 'row' }, children: [{ type: 'Box', props: { flexDirection: 'column' }, children: [{ type: 'Text', props: {}, children: ['cost'] }, { type: 'Text', props: {}, children: ['$0'] }, { type: 'Text', props: {}, children: [''] }] }] }] }] };
+    expect(treeRows(settledTree)).toBe(5);
+  });
+
+  test('at 110 columns in 24 rows the idle strip yields: Atlas keeps its band row and the other row shows whole', async () => {
+    const b = await boot();
+    await b.rest();
+    const alone = await b.band(110, false, 24, 24);
+    expect(hasStrip(textOf(alone))).toBe(true); // alone, Atlas draws its idle strip above the band
+    expect(treeRows(alone) + treeRows(other)).toBeGreaterThan(WINDOW_24); // and the stack is cut: Ponytail's figures fall under `n more`
+    await b.list([{ plugin: 'atlas', tree: alone }, { plugin: 'ponytail', tree: other }]);
+    await b.advance(100); // the one repaint the list asks for
+    const shared = await b.band(110, false, 24, 24);
+    const t = textOf(shared);
+    expect(t).toContain('ATLAS'); // the band row stays
+    expect(hasStrip(t)).toBe(false);
+    expect(treeRows(shared)).toBeGreaterThanOrEqual(1);
+    expect(treeRows(shared) + treeRows(other)).toBeLessThanOrEqual(WINDOW_24);
+    await b.list([{ plugin: 'atlas', tree: shared }]); // the other plugin went: the strip comes back
+    await b.advance(100);
+    expect(hasStrip(textOf(await b.band(110, false, 24, 24)))).toBe(true);
   });
 });
 
