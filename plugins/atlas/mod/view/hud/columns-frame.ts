@@ -13,7 +13,7 @@ import { gatesSummary, promptedOf, tokenText, upText, type Health } from '../../
 import { metricsOf, P95_MIN_SAMPLES } from '../../data/metrics';
 import { WIRED_HOOKS } from '../../host/hook-log';
 import { fitText, textWidth } from '../../design/theme';
-import { bandLook, ctxLevel, deniedOf, latencyLevel, toolRate } from '../band/band-frame';
+import { bandLook, ctxLevel, deniedOf, gatesClean, latencyLevel, toolRate } from '../band/band-frame';
 
 /** Rows the columns take under the band row: the rule, the labels, the values, the details. */
 export const COLUMNS_ROWS = 4;
@@ -41,8 +41,7 @@ export type ColumnsRun = {
 /** One column: its label, its value runs and its detail. */
 export type Column = { key: string; label: string; value: { t: string; tone: 'text' | 'ok' | 'warn' | 'bad' | 'work' }[]; detail: string };
 
-/** True when no gate failed and no call was denied: the only time a finished run reads green (D4). */
-export const gatesClean = (h: Health): boolean => deniedOf(h) === 0 && !h.gates.checks.some((c) => !c.ok && !c.pending && !c.unread);
+export { gatesClean } from '../band/band-frame';
 
 /** The columns' content, surface-free: the terminal paints them as runs (healthColumns), the desktop as an Svg. `cols`: the cells the row has (four columns under COLS_FIVE). */
 export function columnsOf(h: Health, run: ColumnsRun, o: { cols: number; clockMs: number; ascii?: boolean }): Column[] {

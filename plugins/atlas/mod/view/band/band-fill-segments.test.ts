@@ -84,7 +84,7 @@ describe('E10: the state slot (v1 frame spec: a fixed 17-cell head, the same in 
     expect(dot).toBeDefined();
     expect(dot.bgHex).toBe(BAND_FILL);
     for (const x of rs) expect(x.bgHex).not.toBe(PALETTES.mocha.ok);
-    expect(first(model('done', 150))).toMatch(/✓ done 6\/6 ▰▰▰▰▰▰ · ended 1s/);
+    expect(first(model('done', 150))).toMatch(/✓ done 6\/6 · verify · ended 1s/); // D4 (round 6): the head names the step the run ended in
   });
   test('working head sits on the band fill with the spinner in the accent', () => {
     const rs = afterCap(bandRuns(model('working', 150), true));
