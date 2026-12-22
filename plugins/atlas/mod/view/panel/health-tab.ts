@@ -2,8 +2,8 @@
 // Every figure is one the mod already computes (data/metrics, data/pulse, data/idle-health); a figure it does not have reads `—`, never an invented one.
 import { elapsedClock, stateRun, type Run, type Tone } from '../../design/atlas-ui';
 import { blockSpark } from '../../design/chart';
-import { agoText, gatesFailed, tokenText, type Health } from '../../data/idle-health';
-import { eventRate, msText, P95_MIN_SAMPLES, perMinText, rateSpark, runFigures, runsOf } from '../../data/metrics';
+import { agoText, gatesFailed, tokenText, upText, type Health } from '../../data/idle-health';
+import { eventSeries, msText, P95_MIN_SAMPLES, perMinText, quietText, runFigures, runsOf, SERIES_BUCKET_S, seriesSpark, SPARK_CELLS, SPARK_WINDOW } from '../../data/metrics';
 import { ctxLevel, latencyLevel, runMark } from '../band/band-frame';
 import { BLANK, dot, r, type PanelLine, type PanelModel } from './panel-shared';
 import { bar, g, head, kv, padL, row, usable } from './tab-kit';
@@ -93,24 +93,25 @@ function hookRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
     : kv(m, 'hook p50', [r(dash(m), 'muted'), r('  no handler samples yet', 'dim')], KEY_W);
 }
 
-/** F2 (round 7): the events row, the one series every surface draws (data/metrics eventRate): the per-minute figure, the peak minute and the window, the same 15 s cells. */
+/** H1 (round 9): the events row, the one series every surface draws (data/metrics eventSeries): the per-minute figure and the window in the one wording, then the band's own 60 s of bars in
+ * the sparks' one column (R7); a quiet minute says so in words. */
 function eventsRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
   if (!h.pulse) return kv(m, 'events', [r('none yet', 'muted')], KEY_W); // F5 (round 7): words, never a bare dash
-  const ev = eventRate(h, Math.max(m.now ?? 0, h.pulse.at ?? 0));
+  const s = eventSeries(h, Math.max(m.now ?? 0, h.pulse.at ?? 0));
+  const values: Run[] = [r(perMinText(s.perMin), 'text', { bold: true }), r(`   ${s.quiet ? quietText(s, true) : SPARK_WINDOW}`, 'muted')];
+  if (s.quiet || sparkW < 6) return kv(m, 'events', values, KEY_W);
   const U = usable(m);
-  const spark = ev.cells.some((x) => x > 0) ? r(rateSpark(ev, { ascii: m.ui.ascii }), 'info') : r(g(m.ui, '─', '-').repeat(ev.cells.length), 'dim');
-  const values: Run[] = [r(perMinText(ev.perMin), 'text', { bold: true }), ...(ev.peak > ev.perMin ? [r(`   peak ${perMinText(ev.peak)}`, 'muted')] : [])]; // G4 (round 8): a peak only where it differs; the window is said once, on the status tab's HEALTH head
-  const w = Math.max(sparkW, ev.cells.length); // the sparks' one column (R7): the window's cells start where every spark starts
-  const room = Math.max(0, U - KEY_W - w - 2);
+  const room = Math.max(0, U - KEY_W - sparkW - 2);
   const used = values.reduce((n, x) => n + [...x.t].length, 0);
-  return kv(m, 'events', [...values, ...(used < room ? [r(' '.repeat(room - used))] : []), r('  '), spark], KEY_W);
+  const sp = seriesSpark(s, Math.min(SPARK_CELLS, sparkW), { ascii: m.ui.ascii, trim: true });
+  return kv(m, 'events', [...values, ...(used < room ? [r(' '.repeat(room - used))] : []), r('  '), r(sp.text, 'accent')], KEY_W);
 }
 
 /** The denials row: the count, when the last one happened and a one-bucket sparkline. */
 function denialsRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
   const denied = h.gates.denied ?? h.gates.checks.filter((c) => !c.ok).length;
   const at = h.denyAgeSecs;
-  const dseries = h.pulse ? Array.from({ length: 14 }, (_, i) => (at !== undefined && 13 - i === Math.floor(at / 15) ? 1 : 0)) : undefined; // no denial: the dim baseline, in the sparks' one column
+  const dseries = h.pulse ? Array.from({ length: SPARK_CELLS }, (_, i) => (at !== undefined && SPARK_CELLS - 1 - i === Math.floor(at / SERIES_BUCKET_S) ? 1 : 0)) : undefined; // H1 (round 9): the events row's own 5 s cells; no denial: the dim baseline
   return sparkRow(m, 'denials', [
     r(`${denied}`, 'text', { bold: true }), // G2 (round 8): red is the band chip's and the gate row's
     r(at !== undefined ? `    last ${agoText(at)} ago` : denied ? '' : '    none this session', 'muted'),
@@ -152,7 +153,7 @@ export function healthRows(m: PanelModel, room: number): PanelLine[] {
   const sparkW = Math.min(14, Math.max(0, U - KEY_W - 22));
   const pct = h.ctxPct ?? h.pulse?.ctx.at(-1)?.pct;
   const rows: PanelLine[] = [
-    head(m, 'SESSION', [{ ...st.mark, t: `${st.mark.t} `, tone: st.tone, bold: true }, r(st.text, st.tone, { bold: true })]), BLANK,
+    head(m, 'HEALTH', [{ ...st.mark, t: `${st.mark.t} `, tone: st.tone, bold: true }, r(st.text, st.tone, { bold: true })], h.upSecs !== undefined ? [r(`  up ${upText(h.upSecs)}`, 'muted')] : []), BLANK, // H3 (round 9): the one name of this view: the band chip, the tab and this head say `health`
     ...(pct !== undefined && pct > 0 ? [contextRow(m, h, U), BLANK] : []), // G4 (round 8): no context meter before the host reports a reading
     hookRow(m, h, sparkW), eventsRow(m, h, sparkW), denialsRow(m, h, sparkW), BLANK,
   ];

@@ -58,25 +58,25 @@ describe('R4: idle is never empty', () => {
     const body = t.join('\n');
     expect(body.match(/\bidle\b/g) ?? []).toHaveLength(1);
     expect(body).not.toMatch(/ACTIVITY\s*\n\s*—/);
-    for (const s of ['HEALTH', 'GATES', 'HOOKS']) expect(body).toContain(s); // G4 (round 8): SESSION's uptime, branch and release are said once, by the HEALTH head and the pane header
-    expect(body).toMatch(/HEALTH +up 0:10/);
-    expect(body).toMatch(/4 hooks waiting +no call yet/); // the hooks with no call fold into one line
+    for (const s of ['HISTORY', 'GATES', 'HOOKS']) expect(body).toContain(s); // H3 (round 9): the HEALTH figures are the health tab's; the status tab leads with HISTORY
+    expect(body).toMatch(/PHASE +idle · up 0:10/); // the uptime ticks on the PHASE head, the state word said once
+    expect(body).toMatch(/HOOKS +6 armed · \d+ calls?/); // H8 (round 9): the hooks fold into one summary line
     expect(body).toMatch(/○ Gate list +not read/); // the unread gate source, said as such (F4, round 7: named for what it is)
   });
   test('no more than about a third of a 40-row pane is blank at idle; G7 (round 8): the rows the folds free are the session\'s HISTORY', () => {
     const t = status({ pulse: { events: [], ctx: [], runs: [], stamps: [NOW - 9_000, NOW - 4_000, NOW - 3_500], at: NOW } });
     expect(t.join('\n')).toMatch(/HISTORY +3 events/);
     const blank = t.slice(4).filter((l) => !l.trim()).length + Math.max(0, 40 - t.length);
-    expect(blank / 40).toBeLessThanOrEqual(0.4); // G4 (round 8): the `none yet` hook rows and the repeated session rows are gone (they filled the pane with dead rows); the live HISTORY chart takes up to four of the freed rows
+    expect(blank / 40).toBeLessThanOrEqual(0.45); // H2 (round 9): RECENT keeps the rows of its cap so HISTORY never reflows as events come; G4 (round 8): the `none yet` hook rows and the repeated session rows are gone (they filled the pane with dead rows); the live HISTORY chart takes up to four of the freed rows
   });
   test('G7 (round 8): HISTORY counts the session\'s first event, which sits up to a second past the whole-second age (upSecs 10, session.start 10.6 s ago)', () => {
     const t = status({ pulse: { events: [], ctx: [], runs: [], stamps: [NOW - 10_600, NOW - 4_000], at: NOW } });
     expect(t.join('\n')).toMatch(/HISTORY +2 events/);
   });
-  test('with history the status tab shows the earlier runs (count, median, the newest results), not only the health tab', () => {
+  test('with history the status tab says HISTORY covers this session only; the earlier runs are the health tab\'s RUNS (H3, round 9: no section on two tabs)', () => {
     const body = status({ hist: HIST }).join('\n');
-    expect(body).toMatch(/RUNS +3 runs · med 0:03 +prev/);
-    expect(body).toMatch(/last +✓ 0:04 +✓ 0:03 +✓ 0:03/);
+    expect(body).toMatch(/HISTORY .*this session · last \d+m/);
+    expect(body).not.toMatch(/RUNS/);
   });
 });
 
@@ -86,28 +86,29 @@ describe('R5: one control idiom', () => {
   test('D1: collapsed at 110 the row is the live cells and one expand chip: no tab chips, no `close`', () => {
     const tree = bandTree(els, bandModel({ columns: 110 }, { panel: false }), handlers(true)) as unknown as N;
     const row = rows(tree)[0]!;
-    expect(row.trimEnd()).toMatch(/▾ vitals$/);
+    expect(row.trimEnd()).toMatch(/▾ health$/);
     const keys = [...new Set(all(tree).filter((n) => n.kind === 'Button').map((n) => String(n.props.key).split('#')[0]))];
     expect(keys).toEqual(['band:gates', 'band:health']);
     expect(textWidth(row)).toBeLessThanOrEqual(110);
   });
-  test('F7 (round 7): expanded, the row keeps its cells in their order and only the chip turns `▴ vitals`; no navigation chips come and go', () => {
+  test('F7 (round 7): expanded, the row keeps its cells in their order and only the chip turns `▴ health`; no navigation chips come and go', () => {
     const on: BandHandlers = { openView() {}, toggleTodos() {}, toggleHealth() {}, paneOpen: true, closePane() {} };
     const closedRow = rows(bandTree(els, bandModel({ columns: 88 }, { panel: true, open: false }), on) as unknown as N)[0]!;
     const tree = bandTree(els, bandModel({ columns: 88 }, { panel: true, open: true }), on) as unknown as N;
     const row = rows(tree)[0]!;
     expect(row.replace('▴', '▾')).toBe(closedRow);
     expect(row).not.toMatch(/status ›|channel ›|close/);
-    expect(row.trimEnd()).toMatch(/▴ vitals$/);
+    expect(row.trimEnd()).toMatch(/▴ health$/);
     expect(all(tree).filter((n) => n.kind === 'Button').map((b) => String(b.props.key).split('#')[0]).filter((k, i, a) => a.indexOf(k) === i)).toEqual(['band:gates', 'band:health']);
     expect(textWidth(row)).toBeLessThanOrEqual(88);
   });
-  test('the panel tabs are the band\'s chips: an idle tab sits on the raised tile, the lit one is filled', () => {
+  test('the panel tabs are the band\'s chips: every tab sits on the one raised tile, the lit one in the bright text and underlined (H4, round 9: the violet fill is the pill\'s)', () => {
     forgetPhases();
     const h = bandHealth(bandModel())!;
     const tree = sidebarTree(els, { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: h, run: { kind: 'idle' } }, pane) as unknown as N;
     const tabs = all(tree).filter((n) => n.kind === 'Button' && String(n.props.key).startsWith('tab:')).map((c) => all(c).find((x) => x.kind === 'Text')!.props);
-    expect(new Set(tabs.map((t) => t.backgroundColor)).size).toBe(2); // the lit fill and the one raised tile
+    expect(new Set(tabs.map((t) => t.backgroundColor)).size).toBe(1); // the one raised tile
+    expect(tabs.filter((t) => t.underline).length).toBe(1); // the lit one
   });
 });
 
@@ -121,9 +122,10 @@ describe('R7: charts sized to their data', () => {
   });
   test('the health sparklines start at one column', () => {
     const t = tab('core', { pulse: { ...PULSE1, events: [0, 0, 0, 1, 4, 2, 0, 0, 0, 0, 0, 0, 3, 1] }, hooks: { ...HOOKS, latency: { p50: 4, p95: 9, n: 6 }, recent: [{ label: 'tool.call', ageSecs: 3, ms: 4 }, { label: 'tool.call', ageSecs: 5, ms: 9 }] } });
-    const sparkCol = (l: string): number => l.search(/[·▁▂▃▄▅▆▇█─]{6,}/);
-    const cols = t.filter((l) => /^ (hook p50|events|denials)/.test(l)).map(sparkCol);
-    expect(cols.length).toBe(3);
+    const sparkCol = (l: string): number => l.search(/[·▁▂▃▄▅▆▇█─]{2,}/); // H1 (round 9): a young session's events spark is its live cells
+    const rowsOf = t.filter((l) => /^ (hook p50|events|denials)/.test(l));
+    expect(rowsOf.length).toBe(3);
+    const cols = rowsOf.filter((l) => !/quiet/.test(l)).map(sparkCol); // H1 (round 9): a quiet events row says so in words, no spark
     expect(new Set(cols).size).toBe(1);
   });
 });

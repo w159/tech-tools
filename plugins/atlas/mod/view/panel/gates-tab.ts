@@ -3,7 +3,7 @@
 import { cells, stateRun, type Run, type Tone } from '../../design/atlas-ui';
 import { agoText } from '../../data/idle-health';
 import { dataCell, dataStateOf } from '../../data/datastate';
-import { eventRate, RATE_BUCKET_S } from '../../data/metrics';
+import { eventSeries, SERIES_BUCKET_S, SERIES_LEN, seriesSpark, windowText } from '../../data/metrics';
 import { BLANK, countedGates, dot, gatesOf, moving, oneLine, r, type PanelGate, type PanelGateLine, type PanelLine, type PanelModel } from './panel-shared';
 import { clipUi, col, g, head, row, usable, wrapWords } from './tab-kit';
 import { gatesFigure } from './panel-tabs';
@@ -37,28 +37,27 @@ function lrCard(m: PanelModel, left: Run[], right: Run[]): Run[] {
   return [...left, ...(rw ? [r(' '.repeat(Math.max(1, U - lw - rw))), ...right] : [])];
 }
 
-/** The TIMELINE: the one event series (data/metrics eventRate, F2 round 7) as ticks across the whole row, the newest bucket at `now` on the right (G7, round 8: the bucket is the one that lets the
- * series fill the row, data/metrics fillBucket; never three ticks at the far left of a long axis); the bucket of the last denial a bold `┃`. The axis names the span the ticks cover. */
+/** The TIMELINE: H1 (round 9), the one event series (data/metrics eventSeries) drawn the way the band, the card and HISTORY draw it (the same eighth blocks, the same scale), the newest bucket at
+ * `now` on the right, the bucket of the last denial a bold red `┃` over it. The head names the bucket and the window the row covers. */
 function timeline(m: PanelModel): PanelLine[] {
   const ui = m.ui;
   const h = m.health;
   if (!h?.pulse) return [];
-  const want = Math.max(8, usable(m) - 4);
-  const lived = h.upSecs !== undefined ? Math.max(1, Math.floor(h.upSecs / RATE_BUCKET_S) + 1) : want;
-  const n = h.pulse.stamps ? want : Math.max(1, Math.min(want, lived, h.pulse.events.length)); // without the raw stamps the record holds 15 s buckets only: never more ticks than it has
-  const ev = eventRate(h, Math.max(m.now ?? 0, h.pulse.at ?? 0), n);
-  const denied = h.denyAgeSecs !== undefined ? n - 1 - Math.floor(h.denyAgeSecs / ev.bucketS) : -1;
-  const lead = want - n; // G7 (round 8): a record of 15 s buckets with fewer ticks than the axis: blank cells first, so the newest tick sits at `now` on the right
-  const pre = n - ev.live;
-  const ticks: Run[] = ev.cells.map((v, i) => (i === denied ? r(g(ui, '┃', '#'), 'text', { bold: true }) : i < pre ? r(' ') : v > 0 ? r(g(ui, '│', '|'), 'ok') : r(g(ui, '·', '.'), 'dim')));
-  const span = h.upSecs !== undefined ? Math.min(n * ev.bucketS, h.upSecs) : n * ev.bucketS;
-  const age = `-${span >= 60 ? `${Math.round(span / 60)}m` : `${Math.max(1, Math.floor(span))}s`}`;
+  const room = Math.max(8, Math.min(SERIES_LEN, usable(m) - 3));
+  const n = room >= 24 ? Math.floor(room / 12) * 12 : room; // whole minutes where the row allows
+  const s = eventSeries(h, Math.max(m.now ?? 0, h.pulse.at ?? 0));
+  const sp = seriesSpark(s, n, { ascii: ui.ascii });
+  const denied = h.denyAgeSecs !== undefined && Math.floor(h.denyAgeSecs / s.bucketS) < Math.min(n, s.live) ? n - 1 - Math.floor(h.denyAgeSecs / s.bucketS) : -1; // only inside the session's own bars
+  const ticks: Run[] = [...sp.text].map((ch, i) => (i === denied ? r(g(ui, '┃', '#'), 'text', { bold: true }) : r(ch, sp.vals[i]! > 0 ? 'accent' : 'dim'))); // G2 (round 8): the denial's bucket a bold `┃` in the neutral text (red is the chip's and the row's)
+  const pre = Math.max(0, n - s.live);
+  const span = s.live < n && h.upSecs !== undefined ? Math.max(1, Math.round(h.upSecs)) : n * SERIES_BUCKET_S; // a young session's axis starts at its own age
+  const age = `-${windowText(span).replace(/^last /, '')}`;
   return [
     BLANK,
-    head(m, 'TIMELINE', [], [r(`  events ${dot(ui)} one tick per ${ev.bucketS} s`, 'muted')]),
-    { runs: [r('  '), ...(lead > 0 ? [r(' '.repeat(lead))] : []), ...ticks] },
-    // G7 (round 8): a session younger than the axis starts its ticks part way along it (blank cells before), and the age label sits under its first tick, not at the empty left edge
-    row(m, [r(' '.repeat(Math.max(0, Math.min(lead + pre, usable(m) - 6 - [...age].length)))), r(age, 'muted')], [r('now', 'muted')], undefined, 1),
+    head(m, 'TIMELINE', [], [r(`  events ${dot(ui)} ${s.bucketS}s a bar${denied >= 0 && denied < n ? ` ${dot(ui)} ${g(ui, '┃', '#')} denied` : ''}`, 'muted')]),
+    { runs: [r(' '.repeat(2 + room - n)), ...ticks] },
+    // the age label sits under the first bar the session has, `now` under the newest
+    row(m, [r(' '.repeat(Math.max(0, Math.min(room - n + pre, usable(m) - 6 - [...age].length)))), r(age, 'muted')], [r('now', 'muted')], undefined, 1),
   ];
 }
 
@@ -79,7 +78,20 @@ function gatesHeader(m: PanelModel, es: Entry[], denied: Entry[]): PanelLine[] {
   // F4 (round 7): a failed read says so in words (`read failed`), never the table cell's `err`
   const readWord = state?.kind === 'error' ? 'read failed' : readMark;
   void denied;
-  return [head(m, 'GATES', right, [r(`  ${nGates} ${nGates === 1 ? 'gate' : 'gates'} ${dot(ui)} ${es.length} ${es.length === 1 ? 'check' : 'checks'}`, 'muted'), ...(readWord ? [r(` ${readWord}`, state!.kind === 'error' ? 'bad' : 'warn')] : [])]), BLANK];
+  // H7 (round 9): a narrow pane drops whole phrases (the checks count, then the passed count), never cuts one (`4 gate…`)
+  const gw = `${nGates} ${nGates === 1 ? 'gate' : 'gates'}`;
+  const cw = `${es.length} ${es.length === 1 ? 'check' : 'checks'}`;
+  const readRuns: Run[] = readWord ? [r(` ${readWord}`, state!.kind === 'error' ? 'bad' : 'warn')] : [];
+  const wOf = (rs: readonly Run[]): number => rs.reduce((n, x) => n + cells(x.t), 0);
+  const fits = (fig: readonly Run[], rt: readonly Run[]): boolean => 5 + wOf(fig) + wOf(readRuns) + 1 + wOf(rt) <= usable(m) - 1;
+  const deniedRuns: Run[] = fig.deny > 0 ? [r(`${fig.deny} denied`, 'text', { bold: true })] : [];
+  const forms: [Run[], Run[]][] = [
+    [[r(`  ${gw} ${dot(ui)} ${cw}`, 'muted')], right],
+    [[r(`  ${gw}`, 'muted')], right],
+    [[r(`  ${gw}`, 'muted')], deniedRuns.length ? deniedRuns : [r(`${passed} passed`, 'muted')]],
+  ];
+  const [figure, rt] = forms.find(([a, b]) => fits(a, b)) ?? forms[forms.length - 1]!;
+  return [head(m, 'GATES', rt, [...figure, ...readRuns]), BLANK];
 }
 
 /** Identical rows (one label, one verdict) are one cell with a `×N` count: `Native Read calls ×4`. */

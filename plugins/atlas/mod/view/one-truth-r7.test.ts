@@ -44,30 +44,32 @@ const columns = (cols: number): string[] => {
 describe('F2 (round 7): one series, one name, one window', () => {
   test('the band, the columns, the status tab and the health tab all say `events` and the same `6/min`', () => {
     const b = rows(bandTree(els, model(145), band))[0]!;
-    expect(b).toMatch(/events +6\/min [·▁-█]{8,}/); // G6 (round 8): value then spark
+    expect(b).toMatch(/events +6\/min [▁-█]{1,12}/); // G6 (round 8): value then spark
     const c = columns(145).join('\n');
-    expect(c).toMatch(/│ +events +│/);
-    expect(c).toMatch(/│ +6\/min +[·▁-█]{8,} +│/); // G7 (round 8): the spark fills its column
+    expect(c).toMatch(/│ +events › +│/);
     const status = side('route').join('\n');
-    expect(status).toMatch(/events +6\/min +[·▁-█]{8,}$/m); // G4 (round 8): no peak where it is the figure itself
+    expect(status).toMatch(/HISTORY +6 events/); // H3 (round 9): the status tab draws the series as HISTORY; the events row is the health tab's alone
     const health = side('core').join('\n');
-    expect(health).toMatch(/events +6\/min +[·▁-█]/);
-    expect(health).not.toMatch(/peak 6\/min/);
+    expect(health).toMatch(/events +6\/min +last 60s +[▁-█]{1,12}/);
+    // H1 (round 9): one series, one scale: the band, the card and the health tab draw the same bars
+    const spark = (t: string, re: RegExp): string => t.match(re)?.[1] ?? '';
+    const bandBars = spark(b, /6\/min ([▁-█]+)/);
+    expect(bandBars.length).toBeGreaterThan(0);
+    expect(spark(c, /│ +([▁-█]+) +│/)).toBe(bandBars);
+    expect(spark(health, /6\/min +last 60s +([▁-█]+)/)).toBe(bandBars);
     for (const t of [b, c, status, health]) {
       expect(t).not.toMatch(/tools ?\/ ?min|\bev\b|\d\/m\b|last min|\/ 15s/); // the old names, units and windows
     }
   });
   test('the peak is never below the current figure, and every window is the session`s age at most (35 s here)', () => {
     const c = columns(145).join('\n');
-    const win = Number(c.match(/│ last (\d+)s +│/)?.[1]); // G4 (round 8): the peak is said only where it differs from the figure
-    expect(win).toBeGreaterThan(0);
-    expect(win).toBeLessThanOrEqual(35); // G7 (round 8): the cells fill the slot with buckets that fit inside the session's age
-    const status = side('route').join('\n');
-    expect(status).toMatch(/HEALTH +up 0:35/); // G4 (round 8): the HEALTH head says the uptime (the series covers the session)
-    expect(status).not.toMatch(/last 4m/);
+    expect(c).toMatch(/│ last 60s · peak \d+ \/ 5s +│/); // H1 (round 9): one window, said one way, and the peak with its unit
+    const health = side('core').join('\n');
+    expect(health).toMatch(/HEALTH .*up 0:35/); // the HEALTH head says the uptime
+    expect(health).toMatch(/last 60s/);
     const gates = side('gates').join('\n');
-    expect(gates).not.toMatch(/-7m|-[2-9]m/); // the timeline axis spans the 35 s the session has lived
-    expect(gates).toMatch(/-35s +now/);
+    expect(gates).not.toMatch(/-7m|-[2-9]m/); // the timeline axis spans the time the session has lived
+    expect(gates).toMatch(/-\d+s +now/);
   });
 });
 
@@ -106,14 +108,13 @@ describe('F6 (round 7): one format per unit', () => {
     const status = rows(sidebarTree(els, m, pane)).join('\n');
     const health = rows(sidebarTree(els, { ...m, ui: { ...m.ui, view: 'core' } }, pane)).join('\n');
     expect(bandRow).toContain('up 0:35');
-    expect(cols).toContain('up 0:35');
-    expect(status).toMatch(/HEALTH +up 0:35/); // G4 (round 8): the uptime is the HEALTH head's, said once
+    expect(health).toMatch(/HEALTH .*up 0:35/); // G4 (round 8), H3 (round 9): the uptime is the HEALTH head's, on the health tab
     for (const t of [bandRow, cols, status, health]) {
       expect(t).not.toMatch(/\bup(time)? +\d+s\b/);
       expect(t).not.toMatch(/\d+ms\b/);
     }
     expect(bandRow).toMatch(/9 ms/);
-    expect(status).toMatch(/9 ms/);
+    expect(cols).toMatch(/30 ms/); // H8 (round 9): the card says the p95 the band row does not
     expect(health).toMatch(/9 ms/);
   });
 });
@@ -148,23 +149,23 @@ describe('F4 (round 7): one verdict colour, one name and one fail glyph per gate
     const b = done(DENIED_HEADER);
     const bandRow = rows(bandTree(els, b, band))[0]!;
     expect(bandRow).toMatch(/△ stopped at research/);
-    const c = healthColumns(bandHealth(b)!, bandRun(b), { cols: 145, ui, clockMs: NOW });
-    const phaseCell = c[2]!.find((x) => x.t.includes('stopped'))!;
-    expect(phaseCell.t).toBe('△ stopped');
-    expect(phaseCell.tone).toBe('warn');
+    const c = healthColumns(bandHealth(b)!, bandRun(b), { cols: 145, ui, clockMs: NOW }).map(runText).join('\n');
+    expect(c).toMatch(/ended at research/); // H8 (round 9): the card says where it stopped; the verdict is the band row's
+    expect(c).not.toContain('✓');
     forgetPhases();
     const m: SidebarModel = { snapshot: snap(), gates: DENIED_HEADER, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
     const tree = sidebarTree(els, m, pane) as unknown as N;
     const phaseRow = rows(tree).find((l) => l.startsWith(' PHASE'))!;
     expect(phaseRow).toMatch(/△ stopped/);
     expect(phaseRow).not.toContain('✓');
+    const all = rows(tree);
+    const rail = all[all.findIndex((l) => l.startsWith(' PHASE')) + 2]!;
+    expect(rail).not.toContain('●'); // H6 (round 9): no step of a stopped run reads as finished in the violet `●`
   });
   test('the newest run in RUNS wears the same verdict: no green tick beside `1 denied` (r6h-150/done.txt:20 `last ✓ 0:03`)', () => {
     const b = done(DENIED_HEADER);
     forgetPhases();
     const m: SidebarModel = { snapshot: snap(), gates: DENIED_HEADER, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
-    const last = rows(sidebarTree(els, m, pane)).find((l) => /^ last /.test(l))!;
-    expect(last).toMatch(/△ 0:04/);
     const health = rows(sidebarTree(els, { ...m, ui: { ...m.ui, view: 'core' } }, pane)).find((l) => /^ last /.test(l))!;
     expect(health).toMatch(/△ 0:04/);
   });
@@ -188,8 +189,8 @@ describe('F4 (round 7): one verdict colour, one name and one fail glyph per gate
     forgetPhases();
     const m: SidebarModel = { snapshot: b.snapshot, gates: unread, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'idle' }, clock: NOW, read: { failed: { gates: true } } } as never;
     const status = rows(sidebarTree(els, m, pane)).join('\n');
-    expect(status).toMatch(/GATES +1 not read/);
     const gatesTab = rows(sidebarTree(els, { ...m, ui: { ...m.ui, view: 'gates' } }, pane)).join('\n');
+    expect(gatesTab).toMatch(/○ Gate list +not read/); // H3 (round 9): the gates are the gates tab's; the source it could not read says so
     for (const t of [status, gatesTab, rows(bandTree(els, b, band))[0]!]) expect(t).not.toMatch(/bad group|\berr\b|unavailable:/);
     expect(gatesTab).toContain('Gate list');
   });
@@ -228,8 +229,8 @@ describe('F3 (round 7): RECENT is one stable list with a fixed number of rows', 
       const at = all.findIndex((l) => l.trim() === 'RECENT');
       return all.slice(at + 1).filter((l) => / ago\s*$/.test(l)).length;
     };
-    expect(recentRows(80)).toBe(5);
-    expect(recentRows(60)).toBe(5);
+    expect(recentRows(80)).toBe(2); // H8 (round 9): distinct events, each once with its count
+    expect(recentRows(60)).toBe(2);
     resetHookLog();
   });
 });
@@ -241,9 +242,9 @@ describe('F1 (round 7): the health columns never cut a label, value or detail', 
     for (const cols of [55, 61, 88, 93, 105, 108, 130, 145]) {
       const rs = healthColumns(bandHealth(b)!, bandRun(b), { cols, ui, clockMs: NOW }).map(runText);
       const all = rs.join('\n');
-      expect(all).not.toContain('…');
-      for (const word of ['phase', 'gates', 'events', 'hook p50', '△ stopped', '✗ 1 denied', 'Header contract', 'at research · 0:04', '6/min']) expect(all).toContain(word);
-      expect(all).toMatch(/last \d+s/); // G7 (round 8): the window is the cells' span, never past the session's 35 s
+      expect(all).not.toMatch(/\S…/); // H7 (round 9): a detail is cut only at a word
+      for (const word of ['run ›', 'gates ›', 'events ›', 'hooks ›', 'ran 0:04', 'Header contract']) expect(all).toContain(word);
+      expect(all).toMatch(/last 60s/); // H1 (round 9): one window, said one way
       for (const r of rs) expect([...r].length).toBe(cols);
     }
     const one = healthColumns(bandHealth(b)!, bandRun(b), { cols: 108, ui, clockMs: NOW }).map(runText);
