@@ -191,7 +191,7 @@ async function frameBeat($: EngineInterface): Promise<void> {
 	}
 	S.beatN++;
 	const idleLive = !working && now - S.bandDrawnMs <= BAND_SHOWN_MS; // the band is on screen and nothing works: it breathes and its `up` clock ticks on every 2nd beat (5 Hz)
-	if (beatDue({ working, shown: S.shownKind, open: S.runClock.startMs !== null, ended, flip, idleLive, idleBeat: S.beatN })) await update($, spinnerTickState, (n) => { S.beatFrame = n + 1; return n + 1; });
+	if (beatDue({ working, shown: S.shownKind, open: S.runClock.startMs !== null, ended, flip, idleLive, idleBeat: S.beatN })) await update($, spinnerTickState, (n) => { S.beatFrame = n + 1; S.beatClockMs = now; return n + 1; });
 	await observeBlocked($); // after the bump: the band's redraw is already asked for when the panel's clock starts
 	if (cardsDue()) await placeFinished($, snap as LiveSnapshot, snap as LiveSnapshot); // the run card and the blocked card, on the beat after the band drew the state they name
 	if (!framesWanted(snap as LiveSnapshot, now)) { S.frameTimer?.cancel(); S.frameTimer = null; } // at rest: no timer until wakeLoops or the poll's watchdog finds work
@@ -270,7 +270,7 @@ export async function idleHeartBeat($: EngineInterface): Promise<boolean> {
 	if (!tickAlive || S.frameTimer) return false;
 	const now = await $.clock.now();
 	if (now - S.bandDrawnMs > IDLE_HEART_SHOWN_MS) return false;
-	await update($, spinnerTickState, (n) => { S.beatFrame = n + 1; return n + 1; });
+	await update($, spinnerTickState, (n) => { S.beatFrame = n + 1; S.beatClockMs = now; return n + 1; });
 	return true;
 }
 /** The spinner tick's look at the Stop verdict: the fast path of gatesPoll, plus the urgent gate run it queues (gatesPoll would start it on the next 500 ms poll). */

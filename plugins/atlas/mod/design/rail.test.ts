@@ -46,8 +46,11 @@ describe('the rail fits one row', () => {
   const six = ['research', 'theory', 'test', 'validate', 'implement', 'verify'];
   test('full labels where they fit, else the three-letter ones; never a lone verify on a second row', () => {
     expect(railLabels(six, 80)).toEqual(six);
-    expect(railLabels(six, 53)).toEqual(['res', 'thy', 'tst', 'val', 'imp', 'ver']);
-    expect(railLabels(six, 44)).toEqual(['res', 'thy', 'tst', 'val', 'imp', 'ver']);
+    expect(railLabels(six, 53)).toEqual(['res', 'theo', 'test', 'val', 'impl', 'ver']);
+    expect(railLabels(six, 44)).toEqual(['res', 'theo', 'test', 'val', 'impl', 'ver']);
+    // H3 (round 9): the lit (or stopped) step keeps its whole word where the row allows
+    expect(railLabels(six, 52, 0)).toEqual(['research', 'theo', 'test', 'val', 'impl', 'ver']);
+    expect(railLabels(six, 30, 0)).toEqual(['res', 'theo', 'test', 'val', 'impl', 'ver']);
     expect(railFits(railLabels(six, 53), 53)).toBe(true);
     expect(railFits(railLabels(six, 44), 44)).toBe(true);
   });

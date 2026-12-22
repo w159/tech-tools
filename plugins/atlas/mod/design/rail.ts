@@ -55,13 +55,18 @@ export function railOf(ids: readonly string[], phase: string, last?: string | nu
 export const railNo = (r: Rail): string =>
   r.phase === 'done' ? `${r.states.filter((s) => s === 'done').length}/${r.ids.length}` : `${Math.min(r.index + 1, r.ids.length)}/${r.ids.length}`;
 
-/** The three-letter label of each contract step, for a rail that does not fit with whole words. */
-export const RAIL_SHORT: Readonly<Record<string, string>> = { research: 'res', theory: 'thy', test: 'tst', validate: 'val', implement: 'imp', verify: 'ver' };
+/** H3 (round 9): the one short form of each contract step, for a rail that does not fit with whole words: a word's own head, never a code to decode (`thy`, `tst`). */
+export const RAIL_SHORT: Readonly<Record<string, string>> = { research: 'res', theory: 'theo', test: 'test', validate: 'val', implement: 'impl', verify: 'ver' };
 const shortOf = (id: string): string => RAIL_SHORT[id] ?? id.slice(0, 3);
 /** Cells a rail of `labels` takes on one row: each item is its glyph, a space and the label, items two cells apart. */
 export const railWidth = (labels: readonly string[], gap = 2): number => labels.reduce((n, l, i) => n + (i ? gap : 0) + 2 + [...l].length, 0);
 export const railFits = (labels: readonly string[], width: number, gap = 2): boolean => railWidth(labels, gap) <= width;
 /** The gap between rail items: two cells where the row holds them, else one. */
 export const railGap = (labels: readonly string[], width: number): number => (railFits(labels, width) ? 2 : 1);
-/** The rail's labels for one row of `width` cells: the whole words where they fit, else the three-letter forms. The rail never wraps (a lone `verify` on a second row). */
-export const railLabels = (ids: readonly string[], width: number): string[] => (railFits(ids, width) ? [...ids] : ids.map(shortOf));
+/** The rail's labels for one row of `width` cells: the whole words where they fit, else the step at `keep` (the lit or the stopped one) whole and the rest in the short forms, else every
+ * step short. The rail never wraps (a lone `verify` on a second row). */
+export const railLabels = (ids: readonly string[], width: number, keep = -1): string[] => {
+  if (railFits(ids, width)) return [...ids];
+  const kept = ids.map((id, i) => (i === keep ? id : shortOf(id)));
+  return keep >= 0 && railFits(kept, width, 1) ? kept : ids.map(shortOf);
+};
