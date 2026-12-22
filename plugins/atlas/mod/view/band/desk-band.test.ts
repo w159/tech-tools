@@ -26,11 +26,11 @@ const model = (over: Partial<DeskModel> = {}): DeskModel => ({ health: h, run: {
 describe('D5: the desktop band', () => {
   test('the health view is the terminal\'s own columns, in its order (context included)', () => {
     expect(deskColumns(model()).map((c) => c.label)).toEqual(columnsOf(h, model().run, { cols: 1_000, clockMs: NOW }).map((c) => c.label));
-    expect(deskColumns(model()).map((c) => c.label)).toEqual(['phase', 'gates', 'events', 'hook p50', 'context']);
+    expect(deskColumns(model()).map((c) => c.label)).toEqual(['run', 'gates', 'events', 'hooks', 'context']); // H8 (round 9): the terminal's card, which says what the band row does not
   });
   test('the gates view is one column per gate, the status view the run', () => {
     expect(deskColumns(model({ view: 'gates' })).map((c) => [c.label, c.value[0]!.t])).toEqual([['header', '✗ failing'], ['routing', '✓ ok']]);
-    expect(deskColumns(model({ view: 'status' })).map((c) => c.label)).toEqual(['phase', 'plan', 'agents', 'last run']);
+    expect(deskColumns(model({ view: 'status' })).map((c) => c.label)).toEqual(['run', 'plan', 'agents', 'last run']);
   });
   test('the Svg: one document under the host\'s bound, the rule on top, the terminal\'s colours, text escaped', () => {
     const src = columnsSvg(deskColumns(model()), ui, { events: [0, 1, 3, 0, 2, 1] });
@@ -38,9 +38,9 @@ describe('D5: the desktop band', () => {
     expect(src).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="\d+" height="\d+" viewBox="0 0 \d+ \d+"/);
     expect(src).toMatch(/<line x1="0" y1="0.5" x2="\d+" y2="0.5"/);
     const k = bandLook(ui);
-    expect(src).toContain(`fill="${k.dim}">phase</text>`);
-    expect(src).toContain(`fill="${k.warn}">△ stopped</text>`); // D4, F4: a finished run with a denial is not green; G1 (round 8): it stopped, in words
-    expect(src).toContain(`fill="${k.text}">✗ 1 denied</text>`); // G2 (round 8): red on the band cell and the gates row only; the card says it in neutral text
+    expect(src).toContain(`fill="${k.dim}">run</text>`);
+    expect(src).toContain(`>1 of 6 steps</text>`); // G1 (round 8), H8 (round 9): how far it got, in words (the short form where the whole one would be cut); the outcome is the collapsed row's
+    expect(src).toContain(`fill="${k.text}">header</text>`); // G2 (round 8), H8 (round 9): the card names the gate that denied, in neutral text (red is the band cell's and the gates row's)
     expect((src.match(/<rect /g) ?? []).length).toBe(6); // the events spark as bars, never block glyphs
     expect(src).not.toMatch(/[▁-█]/);
     const tricky = columnsSvg([{ key: 'x', label: 'a<b & "c"', value: [{ t: '<v>', tone: 'text' }], detail: 'd>e' }], ui);
@@ -48,7 +48,7 @@ describe('D5: the desktop band', () => {
     expect(tricky).not.toContain('<v>');
   });
   test('the alt says every column in words', () => {
-    expect(deskAlt(deskColumns(model()))).toMatch(/^phase △ stopped \(at research · 0:04\), gates ✗ 1 denied \(header contract\), events \d+\/min \((peak \d+\/min · )?last \d+s\), hook p50 10 ms \(p95 33 ms\), context 6% \(62k of 1M\)$/);
+    expect(deskAlt(deskColumns(model()))).toMatch(/^run ran 0:04 \(ended at research · 1 of 6 steps\), gates header \(header contract\), events \(last 60s( · peak \d+ \/ 5s)?\), hooks p95 33 ms \(over \d+ calls\), context 6% \(62k of 1M\)$/);
   });
   test('expanded: the toggles (active one primary, the rest plain), no Board, `Less` on the right; collapsed: words and `More`', () => {
     const presses: string[] = [];

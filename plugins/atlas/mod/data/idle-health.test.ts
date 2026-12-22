@@ -38,10 +38,10 @@ describe('idle band shows live health', () => {
     test(`at ${cols}: idle, gates, ctx and the health button replace \`todo -\` and \`no agents\``, () => {
       const row = firstRow(model(cols));
       expect(row).toContain(' ◆ ATLAS  ◌ idle up 12:04');
-      expect(row).toContain('○ gates armed ›');
+      expect(row).toContain('✓ 4 gates armed ›'); // H6 (round 9): the count, with the pane's own mark
       if (cols >= 150) expect(row).toMatch(/ctx [━─]+ +18%/); // the ctx thin bar and its figure; a narrower band drops it first, before the hook figure
       else expect(row).toMatch(/hook +none yet/); // F5 (round 7): words before the first sample, never a bare dash
-      expect(row).toContain('▾ vitals');
+      expect(row).toContain('▾ health');
       expect(row).not.toContain('todo -');
       expect(row).not.toContain('no agents');
       expect(textWidth(row)).toBeLessThanOrEqual(cols);
@@ -82,9 +82,9 @@ describe('the health button', () => {
     if (!x) throw new Error('no health button');
     return x;
   };
-  test('collapsed it reads ▾ vitals, expanded ▴ vitals (the selected chip): the toggle flips the chevron (D3, round 6)', () => {
-    expect(textOf(btn(model(150)))).toBe(' ▾ vitals '); // round 3 (E8): a chip, one cell of padding each side
-    expect(textOf(btn(model(150, { health: { ...HEALTH, open: true } })))).toBe(' ▴ vitals ');
+  test('collapsed it reads ▾ health, expanded ▴ health (the selected chip): the toggle flips the chevron (D3, round 6)', () => {
+    expect(textOf(btn(model(150)))).toBe(' ▾ health '); // round 3 (E8): a chip, one cell of padding each side
+    expect(textOf(btn(model(150, { health: { ...HEALTH, open: true } })))).toBe(' ▴ health ');
   });
   test('it is distinguishable: accent text, a chevron, a hover style', () => {
     const b = btn(model(150));
@@ -113,9 +113,9 @@ describe('the working band keeps its facts and adds the health segments', () => 
     test(`at ${cols} a running band shows the phase head with n/6, the gates chip and ctx, and the health chip (v1 frame spec)`, () => {
       const row = working(cols, true);
       expect(row).toMatch(/^ ◆ ATLAS {2}[◐◓◑◒] implement 5\/6 /); // G7 (round 8): the one spinner, the circle quarters
-      expect(row).toContain('✓ gates ok ›');
+      expect(row).toContain('✓ 4 gates ok ›');
       if (cols >= 150) expect(row).toMatch(/ctx [━─]+ +12%/);
-      expect(row).toContain('▾ vitals');
+      expect(row).toContain('▾ health');
       expect(textWidth(row)).toBeLessThanOrEqual(cols);
       expect(working(cols, false)).not.toContain('health');
     });
@@ -124,7 +124,7 @@ describe('the working band keeps its facts and adds the health segments', () => 
     expect(working(150, true).trimEnd()).toBe(WORKING_150);
   });
 });
-const WORKING_150 = ' ◆ ATLAS  ◐ implement 5/6 ▰▰▰▰▰▱            │  ✓ gates ok ›     │ events none yet  │ hook  none yet  │ ctx ━──────  12%                      ▾ vitals'; // AA2, F5: every slot is there before its first datum, in words; G7 (round 8): the one spinner
+const WORKING_150 = ' ◆ ATLAS  ◐ implement 5/6 ▰▰▰▰▰▱            │  ✓ 4 gates ok ›     │ events none yet  │ hook  none yet  │ ctx ━──────  12%                    ▾ health'; // AA2, F5: every slot is there before its first datum, in words; G7 (round 8): the one spinner
 
 describe('the expanded health card (HUD)', () => {
   const h = { gates: { total: 4, green: 4, checks: ['completion', 'tripwire', 'routing', 'header'].map((id) => ({ id, ok: true, lines: 1, pass: 1 })) }, ctxPct: 18, tokens: 42_000, upSecs: 724, branch: 'main', version: '17.21.1', open: true };

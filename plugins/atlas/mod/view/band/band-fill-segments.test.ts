@@ -57,7 +57,7 @@ describe('E8/E10: static segments on the band fill, two chips (v1 frame spec)', 
       expect(new Set(chips.map((x) => String(x.press).split('#')[0]))).toEqual(new Set(['band:gates', 'band:health']));
       expect(new Set(chips.map((x) => x.bgHex)).size).toBe(1); // one raised fill for every chip
       for (const c of chips) expect(c.bgHex).not.toBe(BAND_FILL);
-      expect(chips.map((x) => x.t).join('')).toContain(' ▾ vitals ');
+      expect(chips.map((x) => x.t).join('')).toContain(' ▾ health ');
     });
     test(`${k} at ${cols}: the static segments are divided by \`│\` and no raised plan tile is drawn`, () => {
       const rs = bandRuns(model(k, cols), true);
@@ -95,12 +95,13 @@ describe('E10: the state slot (v1 frame spec: a fixed 17-cell head, the same in 
 });
 
 describe('E10: the band spark is eighth blocks', () => {
-  for (const k of KINDS) test(`${k} at 150: the per-minute figure, then a block spark of 8 or more cells, no braille`, () => {
+  for (const k of KINDS) test(`${k} at 150: the per-minute figure, then a block spark of the session's live cells (the 60 s window at most), no braille`, () => {
     const row = first(model(k, 150));
     expect(row).not.toMatch(/events [⠀-⣿]/);
-    expect(row).toMatch(/events +\d+\/min [·▁▂▃▄▅▆▇█]{8,}/);
+    expect(row).toMatch(/events +\d+\/min [▁▂▃▄▅▆▇█]{1,12} /);
+    expect(row).not.toMatch(/min [▁-█]*·/); // H1 (round 9): no dot row for the time before the session
     const rs = afterCap(bandRuns(model(k, 150), true));
-    expect(rs.some((x) => /^[·▁]+$/.test(x.t))).toBe(true); // F2 (round 7): cells before the session are dim dots, a measured zero the dim `▁`
+    expect(rs.some((x) => /^▁+$/.test(x.t))).toBe(true); // a measured zero is the dim `▁`
   });
 });
 
@@ -110,18 +111,18 @@ describe('E10: a narrow band (110 columns with the side pane open) keeps the hea
       const row = first(model(k, cols));
       expect(textWidth(row)).toBeLessThanOrEqual(cols);
       expect(row).toMatch(/◌ idle|[◐◓◑◒] |✓ done/);
-      expect(row).toMatch(/[✓○] gates (ok|armed)/);
+      expect(row).toMatch(/✓ \d+ gates (ok|armed)/); // H6 (round 9): the pane's mark and the count
       expect(row).not.toContain('session started');
-      expect(cols >= 70 ? /\d+\/min [·▁▂▃▄▅▆▇█]{8,}/.test(row) : !/[▁-█]{2,}/.test(row) || /\d+\/min/.test(row)).toBe(true); // F2 (round 7): the spark goes with its figure, never bare
+      expect(cols >= 70 ? /\d+\/min [▁▂▃▄▅▆▇█]{1,12}/.test(row) : !/[▁-█]{2,}/.test(row) || /\d+\/min/.test(row)).toBe(true); // F2 (round 7): the spark goes with its figure, never bare
     });
   }
   test('the extras give way before the spark and the head go', () => {
     const at = (c: number) => first(model('working', c));
     expect(at(125)).toMatch(/ctx [━─]* +6%/);
     expect(at(96)).not.toMatch(/ctx/);
-    expect(at(96)).toMatch(/\d+\/min [·▁-█]{8,}/); // the events keep their figure and spark
+    expect(at(96)).toMatch(/\d+\/min [▁-█]{1,12}/); // the events keep their figure and spark
     expect(at(86)).toMatch(/implement 5\/6/);
-    expect(at(86)).toMatch(/\d+\/min [·▁-█]{8,}/); // F2 (round 7): the figure always rides with the spark
+    expect(at(86)).toMatch(/\d+\/min [▁-█]{1,12}/); // F2 (round 7): the figure always rides with the spark
   });
 });
 

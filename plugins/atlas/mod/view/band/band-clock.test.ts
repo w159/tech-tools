@@ -41,7 +41,7 @@ const model = (kind: Kind, columns: number, over: Partial<BandModel> = {}, healt
 } as BandModel);
 /** The display column the `▸ health` chip starts at. */
 const chipCol = (row: string): number => textWidth(row.slice(0, row.indexOf('▸ health')));
-const SPARK = /[·▁-█]{8}/;
+const SPARK = /(?<=\/min )[·▁-█]+/; // H1 (round 9): the spark after its figure, the live cells of the one series
 
 describe('D2: the head', () => {
   for (const cols of [150, 110]) {
@@ -79,7 +79,7 @@ describe('D2: the head', () => {
 describe('D9: fixed slots', () => {
   for (const cols of [150, 110]) {
     test(`(d) the chip sits at the same column in idle, working and done at ${cols}, flush to the last cell`, () => {
-      const cs = KINDS.map((k) => { const row = first(model(k, cols)); expect(row).toContain('▾ vitals'); return chipCol(row); });
+      const cs = KINDS.map((k) => { const row = first(model(k, cols)); expect(row).toContain('▾ health'); return chipCol(row); });
       expect(new Set(cs).size).toBe(1);
       for (const k of KINDS) expect(textWidth(first(model(k, cols)).trimEnd())).toBeGreaterThanOrEqual(cols - 1);
     });
@@ -108,12 +108,12 @@ describe('D9: fixed slots', () => {
   });
 });
 
-describe('D10 (AA2), G5 (round 8): narrowing: one field order shed whole from the right; a kept events cell has its figure and 8 or more spark cells; the head stays', () => {
+describe('D10 (AA2), G5 (round 8): narrowing: one field order shed whole from the right; a kept events cell has its figure and its spark (H1, round 9: the one series\' newest cells); the head stays', () => {
   const WIDTHS = Array.from({ length: 111 }, (_, i) => 150 - i); // 150 down to 40, every width
   const feats = (cols: number, k: Kind) => {
     const row = first(model(k, cols));
     const spark = (row.match(SPARK)?.[0] ?? '').length;
-    return { row, ctx: /ctx(?: [━─]+)? +(\d+%|none yet)/.test(row), hook: /hook(?: p50)? +(\d+ ms|none yet)/.test(row), rate: /\d+\/min [·▁-█]{8,}/.test(row), spark, chip: row.includes('▾ vitals'), head: /◌ idle|[◐◓◑◒] |✓ done/.test(row) };
+    return { row, ctx: /ctx(?: [━─]+)? +(\d+%|none yet)/.test(row), hook: /hook(?: p50)? +(\d+ ms|none yet)/.test(row), rate: /\d+\/min [▁-█]{1,12}/.test(row), spark, chip: row.includes('▾ health'), head: /◌ idle|[◐◓◑◒] |✓ done/.test(row) };
   };
   for (const k of KINDS) test(`(g) ${k}: ctx goes first, then hook, then the peak figure; the head stays and no row is wider than its band`, () => {
     const f = WIDTHS.map((c) => feats(c, k));
@@ -122,12 +122,13 @@ describe('D10 (AA2), G5 (round 8): narrowing: one field order shed whole from th
       expect(textWidth(x.row)).toBeLessThanOrEqual(WIDTHS[i]!);
       expect(x.head).toBe(true);
       if (x.ctx) expect(x.hook).toBe(true); // ctx never outlives hook
-      if (x.hook) expect(x.spark).toBeGreaterThanOrEqual(8); // the events keep their usual form while a cell after them stays
+      if (x.hook) expect(x.spark, x.row).toBeGreaterThanOrEqual(1); // the events keep their figure and spark while a cell after them stays
+      expect(x.spark).toBeLessThanOrEqual(12); // H1 (round 9): never past the one 60 s window
     }
     const at = (c: number) => f[WIDTHS.indexOf(c)]!;
     // G5 (round 8): cells are shed from the right (ctx first, then hook); the figure always rides with the spark; the expand chip is always there
     expect(at(118)).toMatchObject({ ctx: true, hook: true, rate: true, chip: true });
-    expect(at(100)).toMatchObject({ ctx: false, hook: true, rate: true, chip: true });
+    expect(at(100)).toMatchObject({ hook: true, rate: true, chip: true });
     expect(at(86).chip).toBe(true);
     expect(at(62)).toMatchObject({ hook: false, chip: true });
   });

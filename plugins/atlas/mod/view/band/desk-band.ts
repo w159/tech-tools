@@ -14,7 +14,7 @@ import { gatesSummary, promptedOf } from '../../data/idle-health';
 import { elapsedClock, stateGlyph, xtermHex, type Ui } from '../../design/atlas-ui';
 import { columnsOf, type Column, type ColumnsRun } from '../hud/columns-frame';
 import { bandLook, deniedOf, runVerdict } from './band-frame';
-import { eventRate, metricsOf, msText, perMinText } from '../../data/metrics';
+import { eventSeries, metricsOf, msText, perMinText, SPARK_CELLS } from '../../data/metrics';
 import { fitText } from '../../design/theme';
 
 /** The desktop's views: the health columns, the run, the gates. */
@@ -61,12 +61,12 @@ export function deskColumns(m: DeskModel): Column[] {
 }
 
 /** What the columns say, for a reader that cannot see the drawing: `label value detail` per column. */
-export const deskAlt = (cols: readonly Column[]): string => cols.map((c) => `${c.label} ${(c.key === 'events' ? c.value.slice(0, 1) : c.value).map((v) => v.t.trim()).join(' ')}${c.detail ? ` (${c.detail})` : ''}`).join(', '); // the events spark is a picture: the alt says the figure
+export const deskAlt = (cols: readonly Column[]): string => cols.map((c) => `${c.label}${c.key === 'events' && c.value[0]?.tone === 'work' ? '' : ` ${c.value.map((v) => v.t.trim()).join(' ')}`}${c.detail ? ` (${c.detail})` : ''}`).join(', '); // the events spark is a picture: the alt says its window and peak
 
 /** The columns as one SVG document: the rule along its top, then per column the label, the value (a small bar spark for the tools column) and the detail, a divider between columns. The terminal's colours. */
-export function columnsSvg(cols: readonly Column[], ui: Ui, o: { events?: readonly number[] } = {}): string {
+export function columnsSvg(cols: readonly Column[], ui: Ui, o: { events?: readonly number[]; scale?: number } = {}): string {
   const k = bandLook(ui);
-  const tone = { text: k.text, ok: k.ok, warn: k.warn, bad: k.bad, work: k.work } as const;
+  const tone = { text: k.text, ok: k.ok, warn: k.warn, bad: k.bad, work: k.work, dim: k.dim } as const;
   const colW = SVG_W / Math.max(1, cols.length);
   let body = `<line x1="0" y1="0.5" x2="${SVG_W}" y2="0.5" stroke="${k.rule}"/>`;
   cols.forEach((c, i) => {
@@ -75,19 +75,20 @@ export function columnsSvg(cols: readonly Column[], ui: Ui, o: { events?: readon
     const room = colW - (i === 0 ? 14 : 28);
     if (i > 0) body += `<line x1="${x0}" y1="14" x2="${x0}" y2="${SVG_H - 4}" stroke="${k.rule}"/>`;
     body += `<text x="${x}" y="24" font-size="${LABEL_PX}" fill="${k.dim}">${esc(fit(c.label, room, LABEL_PX))}</text>`;
-    const words = c.key === 'events' ? c.value.slice(0, 1) : c.value; // the events spark is drawn as bars, not glyphs
+    const words = c.key === 'events' ? c.value.filter((v) => v.tone !== 'work') : c.value; // the events spark is drawn as bars, not glyphs
     const value = words.map((v) => v.t).join('');
     body += `<text x="${x}" y="45" font-size="${VALUE_PX}" font-weight="600" fill="${tone[words[0]?.tone ?? 'text']}">${esc(fit(value, c.key === 'events' ? room - 60 : room, VALUE_PX, true))}</text>`;
     if (c.key === 'events' && o.events?.length) {
-      const ev = o.events.slice(-8); // the band's own window (data/metrics RATE_CELLS)
-      const max = Math.max(1, ...ev);
+      const ev = o.events.slice(-SPARK_CELLS); // H1 (round 9): the band's own window and scale (data/metrics eventSeries)
+      const max = Math.max(1, o.scale ?? 1, ...ev);
       const bx = x0 + colW - 14 - ev.length * 7;
       ev.forEach((v, j) => {
         const h = v > 0 ? Math.max(2, Math.round((v / max) * 16)) : 1;
         body += `<rect x="${bx + j * 7}" y="${45 - h}" width="4" height="${h}" rx="1" fill="${v > 0 ? k.work : k.rule}"/>`;
       });
     }
-    if (c.detail) body += `<text x="${x}" y="${SVG_H - 6}" font-size="${DETAIL_PX}" fill="${k.dim}">${esc(fit(c.detail, room, DETAIL_PX))}</text>`;
+    const detail = c.short && fit(c.detail, room, DETAIL_PX) !== c.detail ? c.short : c.detail; // H7 (round 9): the short form before a cut
+    if (detail) body += `<text x="${x}" y="${SVG_H - 6}" font-size="${DETAIL_PX}" fill="${k.dim}">${esc(fit(detail, room, DETAIL_PX))}</text>`;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SVG_W}" height="${SVG_H}" viewBox="0 0 ${SVG_W} ${SVG_H}" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">${body}</svg>`;
 }
@@ -103,7 +104,7 @@ function figures(m: DeskModel): { t: string; tone: keyof ReturnType<typeof inks>
   out.push(r.kind === 'done' ? ((v) => ({ t: `${v.glyph} done${r.entered !== undefined && r.of ? ` ${r.entered} of ${r.of}` : ''}${r.ended ? ` · ${r.ended}` : ''}`, tone: v.tone }))(runVerdict(h, { ascii: false })) : r.kind === 'working' ? { t: r.word || 'working', tone: 'work' } : r.kind === 'blocked' ? { t: 'blocked', tone: 'bad' } : { t: 'idle', tone: 'dim' });
   const unread = h.gates.checks.filter((c) => c.unread).length;
   out.push(denied > 0 ? { t: `${denied} denied`, tone: 'bad' } : unread > 0 ? { t: `${unread} not read`, tone: 'warn' } : sum.fired === 0 || !promptedOf(r.kind === 'blocked' ? 'working' : r.kind, h) ? { t: `${h.gates.checks.length || h.gates.total} gates armed`, tone: 'dim' } : { t: 'gates ok', tone: 'ok' });
-  out.push({ t: `events ${perMinText(eventRate(h, m.clockMs).perMin)}`, tone: 'text' });
+  out.push({ t: `events ${perMinText(eventSeries(h, m.clockMs).perMin)}`, tone: 'text' });
   out.push({ t: mm.hook ? `hook p50 ${msText(mm.hook.p50)}` : 'hook p50 none yet', tone: 'text' }); // F5/F6 (round 7): the terminal's own name and unit, words before the first sample
   if (mm.ctx) out.push({ t: `context ${mm.ctx.pct}%`, tone: 'text' });
   return out;
@@ -122,7 +123,7 @@ export function deskTree(els: Els, m: DeskModel, on: DeskHandlers): RenderElemen
   const toggles = DESK_VIEWS.map((v) => els.Button({ key: `desk:view:${v}`, label: v, ...(v === m.view ? { variant: 'primary' } : { plain: true, dimColor: true }), onPress: () => on.view(v) }));
   const cols = deskColumns(m);
   const svg = els.Svg
-    ? els.Svg({ source: columnsSvg(cols, m.ui, { events: eventRate(m.health, m.clockMs).cells }), alt: deskAlt(cols) })
+    ? ((s) => els.Svg!({ source: columnsSvg(cols, m.ui, { events: s.cells, scale: s.scale }), alt: deskAlt(cols) }))(eventSeries(m.health, m.clockMs))
     : els.Text({ children: deskAlt(cols) });
   return els.Box({ flexDirection: 'column', gap: 1, children: [
     els.Box({ flexDirection: 'row', alignItems: 'center', gap: 1, children: [pill, ...toggles, els.Box({ flexGrow: 1 }), els.Button({ key: 'desk:less', label: 'Less', plain: true, onPress: on.toggle })] }),

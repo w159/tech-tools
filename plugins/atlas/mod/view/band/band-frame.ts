@@ -9,7 +9,7 @@
 import { contrast, elapsedClock, PALETTES, STATE_ASCII, STATE_GLYPHS, WARN_ASCII, WARN_HOLLOW, xtermHex, type Run, type Ui } from '../../design/atlas-ui';
 import { idleRamp } from './band-motion';
 import { agoText, gatesSummary, promptedOf, type Health } from '../../data/idle-health';
-import { eventRate, metricsOf, msText, perMinText, rateSpark, RATE_CELLS } from '../../data/metrics';
+import { eventSeries, metricsOf, msText, perMinText, quietText, seriesSpark, SPARK_CELLS } from '../../data/metrics';
 import { fitText, textWidth } from '../../design/theme';
 
 /** Cells of the state head (`⠋ implement 5/6 ▰▰▰▰▰▱`); the detail slot adds a gap and DETAIL_W after it. */
@@ -21,12 +21,14 @@ const NARROW_BELOW = 75;
 /** The detail rides the state slot from this band width, while the pane is closed (the pane's NOW row says it otherwise). */
 export const DETAIL_FROM = 129;
 /** The figure slots' widths: the tool rate (label, spark, figure), `hook p50 7ms`, `ctx ━━━━━━━ 27%`. */
-export const SPARK_W = RATE_CELLS;
+export const SPARK_W = SPARK_CELLS;
 /** F2 (round 7), G5/G6 (round 8): the events slot, `events  6/min ▁▂▁█▁▁▂▁`: the figure (RATE_W, right-aligned), then the spark, which takes every cell the row has left; its narrower forms
  * drop the label, then the spark, never the figure. */
 const RATE_W = 7;
 const LABEL_W = 'events '.length;
 const SPARK_MIN = 2;
+/** The spark's usual form when the row is tight: the newest 4 cells (20 s); it grows to SPARK_W (the 60 s every surface draws) as the row allows. */
+const SPARK_STD = 4;
 /** F5 (round 7): a slot is one width whether it has data or not; before its first datum it says so in words (`hook  none yet`), never a bare `—`. */
 const NONE_YET = 'none yet';
 export const HOOK_W = 'hook p50 '.length + '999 ms'.length;
@@ -37,9 +39,9 @@ const CTX_NARROW_W = 'ctx '.length + 5;
 /** Kept for the panel's own layout (peak text); the ribbon no longer draws a peak slot. */
 export const PEAK_W = 12;
 /** The gates pill and the health chip, in cells, padding included. */
-export const GATES_CHIP_W = 17;
-/** G3 (round 8): the expand chip names one thing: `▾ vitals` opens the columns under the band (the side panel's `health` tab is another view, so the two never share a name). */
-export const VITALS = 'vitals';
+export const GATES_CHIP_W = 19;
+/** H3 (round 9): one word for the health view: the band's chip (`▾ health` opens the health columns under the band), the pane's `health` tab and its HEALTH section say the same word. */
+export const VITALS = 'health';
 export const VITALS_CHIP_W = 4 + VITALS.length;
 export const HEALTH_CHIP_W = VITALS_CHIP_W;
 /** Press keys: the gates pill opens the pane on its gates tab, the health chip toggles the card. A `#n` suffix keeps the pieces of one chip apart; hover scopes read what is before it. */
@@ -158,7 +160,12 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   // R5 (round 5): below NARROW_BELOW (the pane open at 110) the pill is its own width, not the fixed 15 cells, so the tab chips keep room beside it
   const pillW = cols >= NARROW_BELOW ? GATES_CHIP_W : 0;
   // D3 (round 6), G3 (round 8): the gates pill is THE chip recipe (one cell of padding each side, the raised tile, the accent label, `›` navigates to the gates view); only a state glyph, and a denial, carry their own colour
-  const body = (text: string, fg: string, dot: { t: string; fg: string }, o: { bg?: string; tailFg?: string } = {}): Run[] => chip([{ t: ` ${dot.t} `, fg: dot.fg }, { t: text, fg }, { t: ` ${tail} `.padEnd(Math.max(0, pillW - 3 - cellsOf(text))), fg: o.tailFg ?? k.chipFg, bold: false }], BAND_GATES_KEY, o.bg ?? k.chipBg);
+  // H4 (round 9): the chip is as wide as its words; the slot's spare cells sit outside it, plain, before the next `│`
+  const body = (text: string, fg: string, dot: { t: string; fg: string }, o: { bg?: string; tailFg?: string } = {}): Run[] => {
+    const runs = chip([{ t: ` ${dot.t} `, fg: dot.fg }, { t: text, fg }, { t: ` ${tail} `, fg: o.tailFg ?? k.chipFg, bold: false }], BAND_GATES_KEY, o.bg ?? k.chipBg);
+    const spare = pillW - (3 + cellsOf(text) + 3);
+    return spare > 0 ? [...runs, on(' '.repeat(spare), k.text)] : runs;
+  };
   let gates: Run[];
   if (a.kind === 'done' && h.checking) gates = body('checking', k.chipFg, { t: glyph(CHECKING_GLYPH, '.'), fg: k.chipFg }); // G1 (round 8): no `gates ok` before the turn's gates are read
   else if (denied > 0) {
@@ -172,8 +179,12 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   } else if (h.gates.checks.some((c) => c.unread)) {
     // F4 (round 7): a gate source that could not be read is said, amber, as the pane's GATES head says it; never `gates ok` above it
     gates = body(`${h.gates.checks.filter((c) => c.unread).length} not read`, k.warn, { t: glyph('○', 'o'), fg: k.warn });
-  } else if (g.fired === 0 || !promptedOf(a.kind, h)) gates = body('gates armed', k.chipFg, { t: glyph('○', 'o'), fg: k.chipFg }); // G3 (round 8): an armed chip is the live accent chip, never grey on grey
-  else gates = body('gates ok', k.chipFg, { t: glyph('\u2713', '*'), fg: k.ok });
+  } else {
+    // H6 (round 9): armed or passing, the chip says the count with the pane's own mark (`✓ 4 gates armed`, `✓ 4 gates ok`), never a hollow `○` that reads as pending
+    const nG = h.gates.checks.length || h.gates.total;
+    const armed = g.fired === 0 || !promptedOf(a.kind, h);
+    gates = body(`${nG > 0 ? `${nG} ` : ''}${nG === 1 ? 'gate' : 'gates'} ${armed ? 'armed' : 'ok'}`, k.chipFg, { t: glyph('\u2713', '*'), fg: k.ok });
+  }
   const joinW = 3;
 
   // ---- the state slot: head, then the detail closed up after it (`✓ done · 6/6 · ended 18s`), padded to the slot's one width ----
@@ -230,12 +241,14 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   // ---- the figures: events, hook p50, ctx (all from data/metrics) ----
   const m = metricsOf(h);
   const healthChip = h.button === true; // D1 (round 6): one expand chip at every width, pane on screen or not
-  const limit = cols - (healthChip ? VITALS_CHIP_W : 0); // the vitals chip keeps its own cells at the right edge
+  const limit = cols - (healthChip ? VITALS_CHIP_W + 1 : 0); // H7 (round 9): the chip keeps its own cells at the right edge and one blank before it
   // G5 (round 8): one field order (events, hook p50, ctx) and one drop order, right to left. Each cell has a narrowest form; the cells that fit in those forms (a prefix of the order) are kept,
   // then grown in the same order (the events label, the ctx bar), and every cell left over goes to the events spark (G7: the series fills its slot), so no width leaves a hole between the cells.
   const inkOf = (lv: 'ok' | 'warn' | 'bad'): Partial<Run> => (lv === 'bad' ? { fg: k.bad, tone: 'bad' } : lv === 'warn' ? { fg: k.warn, tone: 'warn' } : { fg: k.ok, tone: 'ok' });
   const ctxOn = !!m.ctx && m.ctx.pct > 0; // G4 (round 8): a meter appears once it has data
-  const rate = eventRate(h, a.clockMs, 4);
+  // H1 (round 9): the one series (data/metrics eventSeries): one bucket, one clock, one scale; the band draws its newest SPARK_CELLS cells (the last 60 s), never more, so the card, the pane and
+  // HISTORY draw the same bars at the same width. A quiet minute says so in words.
+  const rate = eventSeries(h, a.clockMs);
   const rateNat = textWidth(perMinText(rate.perMin));
   /** The figure: right-aligned in RATE_W cells with the cell before the spark (`  6/min `, `99+/min`); `tight`: its own width only, the narrowest form. */
   const rateText = (tight: boolean): string => (tight ? perMinText(rate.perMin) : fitText(perMinText(rate.perMin).padStart(RATE_W - 1).padEnd(RATE_W), RATE_W));
@@ -249,8 +262,8 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   };
   const order: ('events' | 'hook' | 'ctx')[] = ['events', 'hook', ...(ctxOn ? (['ctx'] as const) : [])];
   const noRecordW = LABEL_W + 1 + NONE_YET.length;
-  // a cell is kept in its usual form (the events figure with an 8-cell spark, `hook p50  12 ms`, `ctx  27%`) while every cell before it keeps its own; only a lone events cell narrows further
-  const stdW = { events: h.pulse ? RATE_W + SPARK_W : noRecordW, hook: HOOK_W, ctx: CTX_NARROW_W } as const;
+  // a cell is kept in its usual form (the events figure with a short spark, `hook p50  12 ms`, `ctx  27%`) while every cell before it keeps its own; only a lone events cell narrows further
+  const stdW = { events: h.pulse ? RATE_W + SPARK_STD : noRecordW, hook: HOOK_W, ctx: CTX_NARROW_W } as const;
   let room = limit - w;
   const kept: ('events' | 'hook' | 'ctx')[] = [];
   for (const id of order) { if (room < joinW + stdW[id]) break; kept.push(id); room -= joinW + stdW[id]; }
@@ -258,30 +271,29 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   let label = false;
   let ctxFull = false;
   let tight = false;
-  if (kept.includes('events') && h.pulse) sparkN = SPARK_W;
+  if (kept.includes('events') && h.pulse) sparkN = SPARK_STD;
   else if (!kept.length && h.pulse && room >= joinW + rateNat) {
-    // the events cell alone, narrowed: the figure and a short spark, else the bare figure
+    // the events cell alone, narrowed: the figure and the newest cells that fit, else the bare figure
     kept.push('events');
     room -= joinW;
-    if (room >= RATE_W + SPARK_MIN) { sparkN = room - RATE_W; room = 0; } else { tight = true; room -= rateNat; }
+    if (room >= RATE_W + SPARK_MIN) { sparkN = Math.min(SPARK_STD, room - RATE_W); room -= RATE_W + sparkN; } else { tight = true; room -= rateNat; }
   }
-  // grow, in field order: the events label, then the ctx bar; every cell left after that is the spark's
+  // grow, in field order: the events label, the spark up to its one 60 s window (SPARK_W cells), then the ctx bar; the cells left after that are plain spacing before the chip
   if (sparkN && room >= LABEL_W) { label = true; room -= LABEL_W; }
+  if (sparkN && room > 0) { const more = Math.min(SPARK_W - sparkN, room); sparkN += more; room -= more; }
   if (kept.includes('ctx') && room >= CTX_W - CTX_NARROW_W) { ctxFull = true; room -= CTX_W - CTX_NARROW_W; }
-  if (sparkN && room > 0) { sparkN += room; room = 0; } // every spare cell is history: the spark fills the row
-  const ev = sparkN ? eventRate(h, a.clockMs, sparkN) : rate;
   const sparkRuns = (): Run[] => {
-    const cells = [...rateSpark(ev, { ascii })];
-    const pre = cells.length - ev.live;
+    if (rate.quiet) return [dim(fitText(quietText(rate).padEnd(sparkN), sparkN))]; // H1: no event in the last minute: words, never a flat spark
+    const sp = seriesSpark(rate, sparkN, { ascii, trim: true }); // a young session's spark is its live cells, closed up after the figure
     const runs: Run[] = [];
-    cells.forEach((ch, i) => {
-      const v = i < pre ? -1 : ev.cells[i]!;
-      const fg = v <= 0 ? k.rule : k.ramp[Math.min(2, Math.floor((i * 3) / cells.length))]!;
+    [...sp.text].forEach((ch, i) => {
+      const v = sp.vals[i]!;
+      const fg = v < 0 ? k.text : v === 0 ? k.rule : k.work;
       const prev = runs.at(-1);
       if (prev && prev.fg === fg) prev.t += ch;
-      else runs.push(on(ch, fg, { tone: v <= 0 ? 'dim' : 'sub' }));
+      else runs.push(on(ch, fg, { tone: v <= 0 ? 'dim' : 'accent' }));
     });
-    return runs;
+    return [...runs, ...pad(sparkN - sp.vals.length)];
   };
   for (const id of kept) {
     out.push(...join());
@@ -298,7 +310,8 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   // ---- the vitals chip, right-anchored ----
   if (healthChip && w + VITALS_CHIP_W <= cols) {
     const open = h.open === true;
-    out.push(...pad(cols - w - VITALS_CHIP_W), ...chip([{ t: ` ${open ? (ascii ? '^' : '▴') : ascii ? 'v' : '▾'} ${VITALS} `, fg: open ? k.litFg : k.chipFg }], BAND_HEALTH_KEY, open ? k.litBg : k.chipBg));
+    // H4 (round 9): open or closed it is THE chip on its raised tile; open, its words are the bright text (the violet fill is the ATLAS pill's alone)
+    out.push(...pad(cols - w - VITALS_CHIP_W), ...chip([{ t: ` ${open ? (ascii ? '^' : '▴') : ascii ? 'v' : '▾'} ${VITALS} `, fg: open ? k.text : k.chipFg }], BAND_HEALTH_KEY, k.chipBg));
     return out;
   }
   out.push(...pad(cols - w));

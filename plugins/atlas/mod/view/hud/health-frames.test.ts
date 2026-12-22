@@ -405,7 +405,7 @@ describe('Y1d: the narrow idle health strip', () => {
     const rows = rowsText(strip(idle));
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatch(/^ ◌ idle · up 0:20 · last run 1:30 failed · 3 runs · med 0:41 · 1 failed +▸ details ?$/); // R3 (round 5): the uptime rides beside the run, so the row ticks
-    expect(rows[1]).toMatch(/^ gates ok · hooks p50 \d+ ms · ctx 6% · events [·▁-█]{8} 2\/min/);
+    expect(rows[1]).toMatch(/^ gates ok · hooks p50 \d+ ms · ctx 6% · events \d+\/min +[▁-█]+/); // H1 (round 9): value then spark, as on the band
     for (const r of strip(idle)) expect(r.reduce((n, x) => n + [...x.t].length, 0)).toBe(110); // each row fills the width exactly
   });
 
