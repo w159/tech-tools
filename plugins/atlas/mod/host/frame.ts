@@ -250,7 +250,28 @@ export function armTick($: EngineInterface, body?: () => Promise<void>, ms = TIC
 export function sleepTick(end = false): void {
 	S.tickTimer?.cancel();
 	S.tickTimer = null;
-	if (end) tickAlive = false;
+	if (end) { tickAlive = false; heart?.cancel(); heart = null; }
+}
+
+/** R3 (round 5): the idle heartbeat. At rest the frame loop stops, and with it every redraw: the idle band and pane froze byte for byte (main-150/idle-0..2). Once a second, while the band is on
+ * screen and nothing works, one redraw: the uptime, the idle clock and the sliding event spark move. One render a second at rest, never the frame loop's ten. */
+export const IDLE_HEART_MS = 1000;
+/** A band drawn within this long is still on screen for the heartbeat (a beat redraws it, so a band the host shows keeps it alive; a hidden one lets it lapse). */
+export const IDLE_HEART_SHOWN_MS = 3000;
+let heart: { cancel(): void } | null = null;
+export function armIdleHeart($: EngineInterface): void {
+	heart?.cancel();
+	heart = $.clock.every(IDLE_HEART_MS, () => {
+		void idleHeartBeat($).catch(() => undefined);
+	});
+}
+/** One idle beat: a redraw only at rest (no frame loop) with the band on screen. */
+export async function idleHeartBeat($: EngineInterface): Promise<boolean> {
+	if (!tickAlive || S.frameTimer) return false;
+	const now = await $.clock.now();
+	if (now - S.bandDrawnMs > IDLE_HEART_SHOWN_MS) return false;
+	await update($, spinnerTickState, (n) => { S.beatFrame = n + 1; return n + 1; });
+	return true;
 }
 /** The spinner tick's look at the Stop verdict: the fast path of gatesPoll, plus the urgent gate run it queues (gatesPoll would start it on the next 500 ms poll). */
 export async function verdictFast($: EngineInterface, snap: LiveSnapshot): Promise<void> {
