@@ -138,9 +138,9 @@ describe('B3 and B4: working', () => {
 });
 
 describe('R2 (round 5): the done head counts the steps the run entered', () => {
-  test('a run that entered research alone reads `done 1/6` with one lit cell, never `done 6/6` (main-150/done.txt:40)', () => {
+  test('a run that entered research alone reads `done 1/6 · research` (D4, round 6: the step it ended in), never `done 6/6` (main-150/done.txt:40)', () => {
     const got = row({ kind: 'done', cols: 145, panel: false, rest: 12, entered: ['research'] });
-    expect(got).toContain('✓ done 1/6 ▰▱▱▱▱▱');
+    expect(got).toContain('✓ done 1/6 · research');
     expect(got).not.toContain('6/6');
   });
   test('with no record of the steps the head says `done` and no figure', () => {
@@ -153,23 +153,34 @@ describe('R2 (round 5): the done head counts the steps the run entered', () => {
 describe('B5 and B6: done', () => {
   const h = { pulse: pulse(SPARK26), hooks: hooks({ ...WORK_HOOKS, lastEventSecs: 10 }) };
   test('B5 150 pane open: `ended Ns` ticks each second', () => {
-    expect(row({ kind: 'done', cols: 145, panel: false, rest: 12, ctx: 6, health: h }).slice(0, 41)).toBe(' ◆ ATLAS  ✓ done 6/6 ▰▰▰▰▰▰ · ended 12s  ');
-    expect(row({ kind: 'done', cols: 145, panel: false, rest: 13, ctx: 6, health: h }).slice(0, 41)).toBe(' ◆ ATLAS  ✓ done 6/6 ▰▰▰▰▰▰ · ended 13s  ');
+    expect(row({ kind: 'done', cols: 145, panel: false, rest: 12, ctx: 6, health: h }).slice(0, 41)).toBe(' ◆ ATLAS  ✓ done 6/6 · verify · ended 12s');
+    expect(row({ kind: 'done', cols: 145, panel: false, rest: 13, ctx: 6, health: h }).slice(0, 41)).toBe(' ◆ ATLAS  ✓ done 6/6 · verify · ended 13s');
   });
   test('B5 150 pane open: no detail beside the pane, the figures take its room', () => {
-    expect(row({ kind: 'done', cols: 89, panel: true, rest: 12, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6 ▰▰▰▰▰▰      │  ✓ gates ok ›     │ ▂▁▁█▁▁▇▁ │ hook   —      ▾ health', 89));
+    expect(row({ kind: 'done', cols: 89, panel: true, rest: 12, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6 · verify    │  ✓ gates ok ›     │ ▂▁▁█▁▁▇▁ │ hook   —      ▾ health', 89));
   });
   test('B6 110 pane open (the gates pill is its own width below 75 cells; the expand chip keeps its cells, D1 round 6)', () => {
     expect(row({ kind: 'done', cols: 55, panel: true, ctx: 6, health: h })).toBe(fill(' ◆ ATLAS  ✓ done 6/6  │  ✓ gates ok ›         ▾ health', 55));
   });
-  test('only the done glyph is ok green', () => {
+  test('only the done glyph is ok green, and only when no gate failed (D4, round 6)', () => {
     const rs = bandRuns(model({ kind: 'done', cols: 89, panel: true, ctx: 6, health: h }), true);
     const greens = rs.filter((x) => x.fg === xtermHex(78));
-    expect(greens.map((x) => x.t.trim())).toEqual(['✓', '▰▰▰▰▰▰', '✓', 'gates ok']); // the done glyph, its full phase bar, the gates tick and its words (the panel's green)
+    expect(greens.map((x) => x.t.trim())).toEqual(['✓', '✓', 'gates ok']); // the done glyph, the gates tick and its words (the panel's green)
     expect(rs.find((x) => x.t === '✓')!.fg).toBe(xtermHex(78));
   });
+  test('D4 (round 6): a finished run with a denial reads in the warning tone, never green; the head still says the step it ended in', () => {
+    const rs = bandRuns(model({ kind: 'done', cols: 145, panel: false, ctx: 6, gates: GATES_DENY as never[], entered: ['research', 'theory'], health: h }), true);
+    const mark = rs.find((x) => x.t === '✓')!;
+    expect(mark.fg).toBe(xtermHex(214));
+    expect(mark.tone).toBe('warn');
+    const head = rs.slice(0, rs.findIndex((x) => x.t.includes('│')));
+    expect(head.filter((x) => x.fg === xtermHex(78))).toEqual([]); // nothing in the state slot is green
+    expect(text(rs)).toContain('✓ done 2/6 · theory');
+    const failed = bandRuns(model({ kind: 'done', cols: 145, panel: false, ctx: 6, gates: [{ id: 'tripwire', title: 'tripwire', lines: [{ id: 't', label: 'tripwire', ok: false }] }] as never[], health: { ...h, gates: undefined } }), true);
+    expect(failed.find((x) => x.t === '✓')!.tone).toBe('warn'); // a failed gate line is no green either
+  });
   test('the head returns to idle with the session uptime after 60 s', () => {
-    expect(row({ kind: 'done', cols: 145, panel: false, rest: 59, health: h })).toContain('✓ done 6/6 ▰▰▰▰▰▰ · ended 59s');
+    expect(row({ kind: 'done', cols: 145, panel: false, rest: 59, health: h })).toContain('✓ done 6/6 · verify · ended 59s');
     const idle = row({ kind: 'idle', cols: 89, panel: true, upSecs: 125, health: h });
     expect(idle).toContain('idle up 2:05');
     expect(idle).not.toContain('ended');
@@ -247,7 +258,7 @@ describe('B9: 150, pane closed (band 145): idle, working, done; the health chip 
   });
   test('done', () => {
     const got = row({ kind: 'done', cols: 145, panel: false, rest: 12, ctx: 6, health: { pulse: pulse([0, 0, 2, 2, 3, 2, 2, 0, 0, 0, 0, 0, 1, 0, 0, 1, 5, 3, 7, 0], 0.01), hooks: hooks({ ...WORK_HOOKS, lastEventSecs: 10, latency: lat }) } });
-    expect(got).toBe(fill(' ◆ ATLAS  ✓ done 6/6 ▰▰▰▰▰▰ · ended 12s     │  ✓ gates ok ›     │ tools ▄▁▁█▁▁▁▁ 15/m │ hook p50   3ms │ ctx ━━━━━━━   6%               ▾ health', 145)); // Y1c: one age per state
+    expect(got).toBe(fill(' ◆ ATLAS  ✓ done 6/6 · verify · ended 12s   │  ✓ gates ok ›     │ tools ▄▁▁█▁▁▁▁ 15/m │ hook p50   3ms │ ctx ━━━━━━━   6%               ▾ health', 145)); // Y1c: one age per state
   });
   test('the chips: gates opens the gates tab, health toggles the columns; both raised on the 239 fill, one chip each (D3, round 6)', () => {
     const calls: string[] = [];

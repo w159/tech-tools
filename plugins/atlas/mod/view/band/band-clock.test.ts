@@ -54,9 +54,9 @@ describe('D2: the head', () => {
       expect(first(model('working', cols, {}, { hooks: hooks({ runTool: undefined }) }))).toMatch(cols >= 129 ? /implement 5\/6 [▰▱]+ {3,}│/ : /implement 5\/6 [▰▱]+ +│/);
       expect(first(model('working', cols, {}, { hooks: hooks({ runTool: 'a_very_long_tool_name_indeed' }) }))).toMatch(cols >= 121 ? /implement 5\/6 [▰▱]+ · a_very_… +│/ : /implement 5\/6 [▰▱]+ +│/);
     });
-    test(`(b) done at ${cols}: \`✓ done 6/6\` and \`ended 1s\`, no run clock`, () => {
+    test(`(b) done at ${cols}: \`✓ done 6/6 · verify\` (D4, round 6: the step it ended in) and \`ended 1s\`, no run clock`, () => {
       const row = first(model('done', cols));
-      expect(row).toMatch(cols >= 121 ? /✓ done 6\/6 [▰▱]+ · ended 1s +│/ : /✓ done 6\/6 [▰▱]+ +│/);
+      expect(row).toMatch(cols >= 121 ? /✓ done 6\/6 · verify · ended 1s +│/ : /✓ done 6\/6 · verify +│/);
       expect(row).not.toMatch(/\d:\d\d/);
     });
     test(`the run clock appears nowhere on the band at ${cols} (the idle head's uptime is the one \`m:ss\`)`, () => {

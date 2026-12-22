@@ -86,6 +86,9 @@ export function toolRate(h: Health, clockMs: number): { events: number[]; perMin
   return { events, perMin, peak: Math.max(0, ...events) };
 }
 
+/** True when no gate failed and no call was denied: the only time a finished run reads green (D4, round 6). An unread gate source is no failure. */
+export const gatesClean = (h: Health): boolean => deniedOf(h) === 0 && !h.gates.checks.some((c) => !c.ok && !c.pending && !c.unread);
+
 /** The context figure's colour (Y2d): green below 70 %, amber from 70 %, red from 90 %. */
 export const ctxLevel = (pct: number): 'ok' | 'warn' | 'bad' => (pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : 'ok');
 
@@ -162,7 +165,9 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
     head.push(on(ascii ? '.' : '◌', k.dim, { tone: 'sub' }), dim(' idle'), ...(h.upSecs !== undefined ? [dim(` up ${elapsedClock(h.upSecs)}`)] : []));
   } else if (a.kind === 'done') {
     const n = a.phase.entered; // R2: the steps the run entered, never every step (`done 1/6` after research alone)
-    head.push(on(glyph('\u2713', '*'), k.ok, { tone: 'ok' }), txt(' done'), ...(n !== undefined ? [dim(` ${n}/${a.phase.of}`), ...bar(n, a.phase.of, k.ok)] : []));
+    // D4 (round 6): green only when no gate failed and no call was denied, else the warning tone; the head names the step the run ended in (`✓ done 1/6 · research`), not a bar
+    const mark = gatesClean(h) ? on(glyph('\u2713', '*'), k.ok, { tone: 'ok' }) : on(glyph('\u2713', '*'), k.warn, { tone: 'warn' });
+    head.push(mark, txt(' done'), ...(n !== undefined ? [dim(` ${n}/${a.phase.of}`)] : []), ...(a.phase.ended ? [dim(' · '), txt(a.phase.ended)] : []));
   } else {
     const spin = ascii ? a.spin : BRAILLE[a.still ? 0 : Math.floor(a.clockMs / SPIN_MS) % BRAILLE.length]!;
     head.push(on(spin, k.work, { tone: 'accent' }), txt(` ${a.phase.word || 'working'}`, { bold: true }), ...(a.phase.word ? [dim(` ${a.phase.n}/${a.phase.of}`), ...bar(a.phase.n, a.phase.of, k.work)] : []));

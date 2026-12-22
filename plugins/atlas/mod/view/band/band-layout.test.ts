@@ -61,7 +61,7 @@ describe('(a) the band is one row of a fixed order; the head, the cap and (D1, r
   test('the wide band reads like the frame spec', () => {
     expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ +○ gates armed › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/);
     expect(first(model('working', 150, false)).trimEnd()).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 [▰▱]+ +│ +✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/);
-    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done 6\/6 [▰▱]+ · ended 1s +│ +✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/); // Y1c: no `last 0s` beside `ended 1s`
+    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done 6\/6 · verify · ended 1s +│ +✓ gates ok › +│ tools [▁-█]{8} +[0-9]+\/m +│ hook p50 +— +│ ctx [━]+ +6% +.*▾ health$/); // Y1c: no `last 0s` beside `ended 1s`
   });
 });
 
@@ -193,7 +193,7 @@ describe('(f) at 110 with the pane closed the band is one row (round 2 D9: tabs 
   test('a run that ended adds no `last run m:ss` to the band', () => {
     const joined = rows(model('done', 110, false)).join('\n');
     expect(joined).not.toMatch(/last run/);
-    expect(joined).toMatch(/done 6\/6 [▰▱]+ +│/); // AA2: below 121 the band has no detail slot, the panel says `ended`
+    expect(joined).toMatch(/done 6\/6 · verify +│/); // AA2: below 121 the band has no detail slot, the panel says `ended`
   });
 });
 
