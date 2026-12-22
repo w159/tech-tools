@@ -58,6 +58,14 @@ export const gatesFailed = (h: Pick<Health, 'gates'>): boolean => h.gates.checks
 /** The one glyph of the gates figure: `■` when any failed, `◇` when only Stop decides, else `●`. */
 export const gatesMark = (h: Pick<Health, 'gates'>, ui: Ui): Run => stateRun(gatesFailed(h) ? 'failed' : h.gates.checks.some((c) => c.pending) ? 'queued' : 'done', ui);
 
+/** `41s` under a minute, `4m 12s` under an hour, then `1h 04m`: the uptime ticks every second it is drawn (R3). */
+export const upText = (secs: number): string => {
+  const s = Math.max(0, Math.floor(secs));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
+};
+
 /** `12s`, `3m`, `2h`: a whole-number age. */
 export const agoText = (secs: number): string => (secs < 60 ? `${Math.max(0, Math.floor(secs))}s` : secs < 3600 ? `${Math.floor(secs / 60)}m` : `${Math.floor(secs / 3600)}h`);
 /** The one wording of the context figure on every surface: `context 6%`. The tokens it is made of and the window are the session row's detail, never beside it. */

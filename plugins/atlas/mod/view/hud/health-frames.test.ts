@@ -404,7 +404,7 @@ describe('Y1d: the narrow idle health strip', () => {
   test('two rows: the state, the last run and the runs figures over the gates, hooks p50, context and the events spark (AA1: the one hook figure is the median)', () => {
     const rows = rowsText(strip(idle));
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatch(/^ ◌ idle · last run 1:30 failed · 3 runs · med 0:41 · 1 failed +▸ details $|^ ◌ idle · last run 1:30 failed · 3 runs · med 0:41 · 1 failed +▸ details$/);
+    expect(rows[0]).toMatch(/^ ◌ idle · up 20s · last run 1:30 failed · 3 runs · med 0:41 · 1 failed +▸ details ?$/); // R3 (round 5): the uptime rides beside the run, so the row ticks
     expect(rows[1]).toMatch(/^ gates ok · hooks p50 \d+ms · ctx 6% · [▁-█]{8} 2 ev · peak \d+ \/ \d+s/);
     for (const r of strip(idle)) expect(r.reduce((n, x) => n + [...x.t].length, 0)).toBe(110); // each row fills the width exactly
   });
