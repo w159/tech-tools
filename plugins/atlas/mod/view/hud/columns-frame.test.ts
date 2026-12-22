@@ -31,16 +31,22 @@ describe('D2: the columns', () => {
       expect(rows[1]!).toMatch(/^ phase +│ +gates +│ +events +│ +hook p50 *$/);
     }
     for (const cols of [COLS_FIVE, 145]) expect(at(cols)[1]!).toMatch(/hook p50 +│ +context *$/);
-    expect(at(55)[1]!).toMatch(/^ phase +│ +gates +│ +events +│ +hook p50 *$/); // 55 cells (110 beside the pane)
+    // F1 (round 7): at 55 cells (110 beside the pane) one row would cut the values: two rows of two, nothing cut
+    expect(at(55)).toHaveLength(1 + 2 * 3);
+    expect(at(55)[1]!).toMatch(/^ phase +│ +gates *$/);
+    expect(at(55)[4]!).toMatch(/^ events +│ +hook p50 *$/);
+    for (const r of at(55)) expect(r).not.toContain('…');
   });
-  test('every row is exactly the band width; the `│` divider has two spaces each side; a long detail is cut inside its own column', () => {
+  test('every row is exactly the band width; the `│` divider has two spaces each side; the dividers keep one column in each row of columns', () => {
     for (const cols of [55, 88, 105, 130, 145]) {
       const rows = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('routing', false, 'Native Grep calls: 2 calls denied by the routing gate')] }, denied: 2 } as never), DONE, { cols, ui, clockMs: NOW }).map(text);
       for (const r of rows) expect(textWidth(r)).toBe(cols);
       for (const r of rows.slice(1)) expect(r.split('│').slice(1).every((part) => part.startsWith('  '))).toBe(true);
       for (const r of rows.slice(1)) expect(r.split('│').slice(0, -1).every((part) => part.endsWith('  '))).toBe(true);
-      const starts = rows.slice(1).map((r) => [...r].flatMap((c, i) => (c === '│' ? [i] : [])));
-      expect(new Set(starts.map((s) => s.join(','))).size).toBe(1); // the dividers sit at one column on every row
+      for (let g = 1; g < rows.length; g += 3) {
+        const starts = rows.slice(g, g + 3).map((r) => [...r].flatMap((c, i) => (c === '│' ? [i] : [])));
+        expect(new Set(starts.map((s) => s.join(','))).size).toBe(1); // the dividers sit at one column on every row of a group
+      }
     }
   });
   test('done: the phase column says where the run ended and its clock; gates say what was denied', () => {

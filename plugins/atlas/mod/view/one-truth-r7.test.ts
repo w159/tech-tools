@@ -137,9 +137,10 @@ describe('F7 (round 7): a stable band', () => {
 // `✗ Last reply header matched` beside `Header contract`; done.txt:40 `■ 1 denied` beside `✗ 1 denied`; work-06.txt:14-15 `ok` over `not read`; c-1-gates.txt:6,13 `err`, `bad group`).
 import { headerGroup, parseGates, gatesError } from '../host/gates';
 
+const DENIED_HEADER_R7: GateGroup[] = [GATES[0]!, headerGroup({ matched: false, phase: null })];
+const done = (gates: GateGroup[]): BandModel => ({ ...model(145), gates });
 describe('F4 (round 7): one verdict colour, one name and one fail glyph per gate', () => {
-  const DENIED_HEADER: GateGroup[] = [GATES[0]!, headerGroup({ matched: false, phase: null })];
-  const done = (gates: GateGroup[]): BandModel => ({ ...model(145), gates });
+  const DENIED_HEADER = DENIED_HEADER_R7;
   test('a finished run with a denial reads `△ done` amber on the band, the columns and the pane`s PHASE head', () => {
     const b = done(DENIED_HEADER);
     const bandRow = rows(bandTree(els, b, band))[0]!;
@@ -218,5 +219,25 @@ describe('F3 (round 7): RECENT is one stable list with a fixed number of rows', 
     expect(recentRows(80)).toBe(5);
     expect(recentRows(60)).toBe(5);
     resetHookLog();
+  });
+});
+
+// F1: never cut a value (r6f-110/c-0-health.txt:38-40 `tools / …`, `✗ 1 deni…`, `Header c…`, `peak 5 ·…`, `research…` beside a column with spare cells).
+describe('F1 (round 7): the health columns never cut a label, value or detail', () => {
+  test('at 110 with the pane docked (61 cells) and closed, at 150 docked and closed: every word whole, every row the band width', () => {
+    const b = done(DENIED_HEADER_R7);
+    for (const cols of [55, 61, 88, 93, 105, 108, 130, 145]) {
+      const rs = healthColumns(bandHealth(b)!, bandRun(b), { cols, ui, clockMs: NOW }).map(runText);
+      const all = rs.join('\n');
+      expect(all).not.toContain('…');
+      for (const word of ['phase', 'gates', 'events', 'hook p50', '△ done', '✗ 1 denied', 'Header contract', 'research · 0:04', '6/min', 'peak 6/min · last 35s']) expect(all).toContain(word);
+      for (const r of rs) expect([...r].length).toBe(cols);
+    }
+    const one = healthColumns(bandHealth(b)!, bandRun(b), { cols: 108, ui, clockMs: NOW }).map(runText);
+    expect(one).toHaveLength(4); // room for one row of columns: the round 6 layout
+    const two = healthColumns(bandHealth(b)!, bandRun(b), { cols: 61, ui, clockMs: NOW }).map(runText);
+    expect(two).toHaveLength(7); // two rows of two
+    const short = healthColumns(bandHealth(b)!, bandRun(b), { cols: 61, ui, clockMs: NOW, rows: 4 }).map(runText);
+    expect(short).toHaveLength(4); // a slot with room for one row only keeps the round 6 form
   });
 });
