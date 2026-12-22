@@ -14,6 +14,15 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_CONTRACT_GATE_DIR` | state dir default | directory path | Where the completion-gate contract markers are written (hooks/completion_gate_core.py:3689). |
 | `ATLAS_DB` | $ATLAS_HOME/atlas.db | file path | Telemetry sqlite file every hook writes and the dashboard reads (scripts/atlas_db.py:160). |
 | `ATLAS_DOCTOR_STATE` | state dir default | file path | atlas-doctor state file (scripts/atlas_doctor.py:34). |
+| `ATLAS_HINDSIGHT` | config (off) | on, off | Hindsight long-term memory for this session: per-prompt recall and the Stop-time save. Overrides `enabled` in `$ATLAS_HOME/hindsight.json`, which `atlas_hindsight.py enable` writes (scripts/atlas_hindsight.py). |
+| `ATLAS_HINDSIGHT_URL` | http://127.0.0.1:8888 | URL | Hindsight server; loopback only unless `ATLAS_HINDSIGHT_ALLOW_REMOTE=1` and https (scripts/atlas_hindsight.py). |
+| `ATLAS_HINDSIGHT_ALLOW_REMOTE` | off | 1 | Lets `ATLAS_HINDSIGHT_URL` name a non-loopback https host (scripts/atlas_hindsight.py). |
+| `ATLAS_HINDSIGHT_API_KEY` | unset | token | Sent as a Bearer token to a Hindsight server that needs one (scripts/atlas_hindsight.py). |
+| `ATLAS_HINDSIGHT_BANK` | atlas-<name>-<hash> | bank id | Pins the Hindsight bank instead of one per project (scripts/atlas_hindsight.py). |
+| `ATLAS_HINDSIGHT_RECALL_K` | 4 | 1 to 12 | Recalled notes added per prompt (scripts/atlas_hindsight.py). |
+| `ATLAS_HINDSIGHT_RECALL_CHARS` | 900 | 200 to 6000 | Cap on the recalled block per prompt (scripts/atlas_hindsight.py). |
+| `ATLAS_HINDSIGHT_TIMEOUT_S` | 2.5 | seconds | Per-prompt recall timeout (scripts/atlas_hindsight.py). |
+| `ATLAS_HINDSIGHT_SYNC_MAX` | 40 | 1 to 500 | Records saved per Stop; the rest go at the next Stop (scripts/atlas_hindsight.py). |
 | `ATLAS_HOME` | ~/.atlas | directory path | Atlas state directory: atlas.db, memory/, settings.json, crew seals, provider-health.json. Read in hooks/session_boot_core.py:62 and most scripts. |
 | `ATLAS_HOOKSTATE_DIR` | derived from state dir | directory path | Overrides where hook-guard state files live (scripts/atlas_hook_guard.py:78). |
 | `ATLAS_OMP_PLUGINS_DIR` | omp plugins dir | directory path | Where atlas-doctor looks for omp plugins (scripts/atlas_doctor.py:990). |

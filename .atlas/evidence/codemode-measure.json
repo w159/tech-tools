@@ -1,0 +1,93 @@
+{
+  "part1": {
+    "connectors": 12,
+    "direct": {
+      "tools": 362,
+      "bytes": 432517
+    },
+    "codeModeOnly": {
+      "tools": [
+        "search",
+        "execute",
+        "apply_writes",
+        "save_script",
+        "approve_script"
+      ],
+      "bytes": 3696
+    },
+    "perConnector": {
+      "auvik": {
+        "tools": 39,
+        "bytes": 65487
+      },
+      "cipp": {
+        "tools": 3,
+        "bytes": 1162
+      },
+      "connectwise": {
+        "tools": 52,
+        "bytes": 54836
+      },
+      "spanning": {
+        "tools": 14,
+        "bytes": 17189
+      },
+      "falcon": {
+        "tools": 4,
+        "bytes": 2014
+      },
+      "knowbe4": {
+        "tools": 30,
+        "bytes": 29419
+      },
+      "ninjaone": {
+        "tools": 45,
+        "bytes": 61408
+      },
+      "paylocity": {
+        "tools": 16,
+        "bytes": 21359
+      },
+      "threatlocker": {
+        "tools": 30,
+        "bytes": 43252
+      },
+      "vanta": {
+        "tools": 28,
+        "bytes": 30970
+      },
+      "panos": {
+        "tools": 60,
+        "bytes": 76095
+      },
+      "sonicwall": {
+        "tools": 41,
+        "bytes": 29447
+      }
+    },
+    "searchResultBytes": {
+      "overview (no query)": 1693,
+      "\"stale devices\" detail=names": 1390,
+      "\"stale devices\" detail=signatures": 7658,
+      "\"stale devices\" detail=full": 16404,
+      "\"phish prone users\" signatures": 3563,
+      "\"open tickets\" signatures": 4060
+    },
+    "initMs": 1071
+  },
+  "part2": {
+    "task": "How many of 500 users are disabled, and which?",
+    "direct": {
+      "resultBytes": 115926,
+      "msPerRun": 0.47
+    },
+    "codeMode": {
+      "searchBytes": 185,
+      "executeBytes": 414,
+      "totalBytes": 599,
+      "msPerRun": 46.19,
+      "sample": "{\n  \"result\": {\n    \"disabled\": 20,\n    \"ids\": [\n      \"u-1000\",\n      \"u-1025\",\n      \"u-1050\",\n      \"u-1075\",\n      \"u-1100\",\n      \"u-1125\",\n      \"u-1150\",\n      \"u-1175\",\n      \"u-1200\",\n      \""
+    },
+    "runs": 20
+  }
+}

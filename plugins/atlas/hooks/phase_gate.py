@@ -473,6 +473,11 @@ def on_user_prompt(data, prompt):
         if data.get("agent_id") or data.get("agent_type"):
             return None  # a subagent's prompt is never the owner's: no ledger, grant or waiver from it
         _doc, status = atlas_phase.load_checked(root, sid)
+        if status == "absent":
+            import atlas_scope
+
+            if not atlas_scope.gates_armed(root):  # scratch or no project: no gate arms here, and no .atlas/ is left
+                return None
         notice = _reset_ledger(root, sid, status) if status in ("tampered", "lost") else None
         atlas_phase.hook_init(root, sid)
         first = next((ln for ln in prompt.splitlines() if ln.strip()), "").rstrip()

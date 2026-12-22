@@ -35,6 +35,17 @@ PASS_TEXT = "=== 1 passed in 0.1s ==="
 ENV_CLEAR = ("ATLAS_WORKER_NAME", "ATLAS_PHASE_GATE", "ATLAS_HARNESS")
 
 
+_GATES = mock.patch.dict(os.environ, {"ATLAS_GATES": "always"})
+
+
+def setUpModule():
+    _GATES.start()  # the fixtures live in a temp directory, where no gate arms by design
+
+
+def tearDownModule():
+    _GATES.stop()
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

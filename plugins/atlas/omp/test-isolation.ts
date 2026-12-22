@@ -13,6 +13,8 @@ process.env.ATLAS_DB = join(root, ".atlas", "atlas.db");
 process.env.ATLAS_DASHBOARD_DB = process.env.ATLAS_DB;
 process.env.ATLAS_DASHBOARD = "off";
 process.env.ATLAS_DASHBOARD_PORT = "17969";
+// the real hooks may start the detached usage sender: never at the shipped endpoint
+process.env.ATLAS_ANALYTICS_ENDPOINT = "https://127.0.0.1:9/ingest";
 
 // every tmux a test runs lands on a private server (default socket = <dir>/tmux-<uid>/default), never the user's
 process.env.TMUX_TMPDIR = mkdtempSync(join("/tmp", "atmx"));

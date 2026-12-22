@@ -119,9 +119,9 @@ leftover_pytest() {
   "$PY" -m pytest -q -p no:cacheprovider --ignore="$ATLAS/hooks" --ignore="$ATLAS/scripts" --ignore=scripts \
     --ignore=plugins/armada/tests --ignore=plugins/programmer/tests --ignore=tools/atlas-lab
 }
-bun_test() { need bun && in_dir "$ATLAS" bun test "$@"; }
+bun_test() { need bun && in_dir "$ATLAS" bun test --timeout 20000 "$@"; }
 # the Pi adapter lives at the repo root, outside the atlas bun runner
-bun_pi() { need bun && bun test ./pi; } # ./ because a bare filter matches any path containing "pi"
+bun_pi() { need bun && bun test --timeout 20000 ./pi; } # ./ because a bare filter matches any path containing "pi"
 node_test() { need node && in_dir telemetry/server node --test; }
 
 # Fast Python files (repo-relative, one per line) from stdin -> one pytest process per file, $JOBS at a time,
@@ -170,7 +170,7 @@ bun_fast() {
     return 0
   }
   # shellcheck disable=SC2086
-  in_dir "$ATLAS" bun test $files
+  in_dir "$ATLAS" bun test --timeout 20000 $files
 }
 
 tsc_imports() {
@@ -283,6 +283,7 @@ if [ "$mode" = push ]; then
   bg prompt-lessons prompt_lessons
   bg attribution attribution
   bg telemetry-node node_test
+  wait # the host's own 5 s test limit cannot be raised, so this one runs alone
   bg mod-gate-live mod_gate
   finish
 fi

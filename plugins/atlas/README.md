@@ -1600,7 +1600,7 @@ switches:
 | `ATLAS_CHANNELS`                                               | on                       | Colony channels: dispatch steering and the omp channel widget |
 | `ATLAS_STATUSLINE`                                             | on                       | omp statusline only                                           |
 | `ATLAS_INGEST`, `ATLAS_TODO`, `ATLAS_DOCS_REPAIR`              | on                       | Telemetry ingest, board mirror, docs repair                   |
-| `ATLAS_ANALYTICS`                                              | on                       | Anonymous usage counters (`off` or `DO_NOT_TRACK=1` stops them) |
+| `ATLAS_ANALYTICS`                                              | on                       | Anonymous usage counters (`off` or `DO_NOT_TRACK=1` stops them, in team workers too) |
 | `ATLAS_FALLOW`, `ATLAS_CONNECTOR_WATCH`                        | on                       | Commit gate, connector credential advice                      |
 
 Settings: the decision model and the Ollama worker options can also be set as

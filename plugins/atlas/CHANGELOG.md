@@ -6,8 +6,24 @@
 - Hindsight long-term memory (atlas, optional): `scripts/atlas_hindsight.py` talks to a local [Hindsight](https://github.com/hindsightai/hindsight) server (MIT, Copyright (c) 2025 Vectorize AI, Inc.) over its REST API. `hooks/prompt_optimizer_core.py` adds up to 4 recalled notes (900 characters) per prompt; `hooks/hindsight_sync.py`, in the Stop tail with a 4 s slice, saves new or changed project memory entries, verified and rejected findings, and `docs/lessons/`. Off until `atlas_hindsight.py enable`; loopback only; secrets redacted; a server that does not answer is skipped for 120 s; a reset or reinstalled server gets everything again. Setup step in `skills/atlas-setup/SKILL.md`. Tests: `scripts/test_atlas_hindsight.py` (21). Measured with a stand-in embedding model: the exact finding was recalled for 2 of 8 paraphrased questions (0 of 8 without Hindsight), about 1,000 characters and 130-200 ms added per prompt ([audit](../../docs/audits/2026-12-22_atlas-18.6.0-hindsight.md)).
 
 ### Fixed
-- Test (atlas): `scripts/test_atlas_mux_hardening.py` counts a zombie process as dead, so the budget-kill test passes where the container's PID 1 does not reap orphans.
 - Telemetry (marketplace): `telemetry/allowed-keys.json` lists the fault keys of the new `hindsight_sync` hook.
+
+## 18.5.1 - 2026-12-22
+
+### Fixed
+- Research without claude-mem (atlas): `scripts/atlas_phase.py` asks for the recall marker only when claude-mem is installed (`hooks/recall_gate.py` `recall_possible`). Before, a session without the plugin could never leave research, so every code edit and team spawn was refused.
+- Telemetry opt-out (atlas): `scripts/atlas_mux.py` passes `DO_NOT_TRACK` and `ATLAS_ANALYTICS` to team workers. Before, workers counted and tried to send usage after the lead had opted out by environment variable.
+- Custom `ATLAS_HOME` (atlas): `scripts/atlas_mux.py` passes it to team workers, so a verifier seat signs with the lead's key and `verify` can be met.
+- Folders that are not projects (atlas): `hooks/phase_gate.py` creates no ledger where `scripts/atlas_scope.py` arms no gate, so a scratch or unmarked folder is not locked and gets no `.atlas/`.
+- Stop rule x (atlas): the command that supplies the missing artifact is no longer cut at 80 characters.
+- Plugin validation (atlas): `types/index.d.ts` declares `sidebarFlips`, so `claude plugin validate plugins/atlas` passes.
+- Transport note (atlas): `spawn-team` without tmux says it fell back to claude-bg, not `unknown ATLAS_COLONY_TRANSPORT ''`.
+- Tests (atlas): `omp/extension.test.ts` passes on a machine without a user status line copy, `test_atlas_mux_hardening.py` counts a zombie as dead, and the suites no longer inherit `DO_NOT_TRACK` or reach the real telemetry endpoint (`scripts/_test_isolation.py`, `omp/test-isolation.ts`).
+- Push check (repo): `scripts/gate.sh` gives each bun test 20 seconds instead of 5 and runs `mod-gate-live` after the other steps, so tests no longer time out on a slow machine. No test is skipped.
+
+### Known
+- Type check (repo): on a clone without the git-ignored `plugins/atlas/.claude-plugin/types`, `scripts/gate.sh push` and `full` stop at `tsc-relative-imports`: 4,992 errors against a baseline of 4,977, the same count as 18.5.0. Start one interactive `claude --plugin-dir plugins/atlas` session to have Claude Code write the types; the count is then 5.
+- Close-out (atlas): a feature branch the agent makes at the user's request is still merged into the local default branch and deleted by `atlas_git.py finish`.
 
 ## 18.5.0 - 2026-12-22
 
