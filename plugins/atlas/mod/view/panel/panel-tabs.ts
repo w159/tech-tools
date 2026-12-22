@@ -129,7 +129,7 @@ export function stripSegs(m: Pick<PanelModel, 'cols' | 'ui' | 'tab' | 'expanded'
 export function tabRows(m: PanelModel): PanelLine[] {
   const { segs } = stripSegs(m);
   const runs = segs.flatMap((s): Run[] => {
-    if (s.kind === 'chip') return [s.lit ? r(s.text, 'ink', { bold: true, bg: 'accent' }) : r(s.text, 'sub'), ...(s.tab?.badge ? [r(badgeText(s.tab.badge), badgeTone(s.tab.id), { bold: true })] : [])];
+    if (s.kind === 'chip') return [s.lit ? r(s.text, 'ink', { bold: true, bg: 'accent' }) : ((c) => ({ t: s.text, tone: c.tone, bold: true, ...(c.bgHex ? { bgHex: c.bgHex } : {}) }))(chipRun(s.text.trim(), m.ui, 'tab')) /* R5: an idle tab is the raised chip, the band's idiom */, ...(s.tab?.badge ? [r(badgeText(s.tab.badge), badgeTone(s.tab.id), { bold: true })] : [])];
     if (s.kind === 'more' || s.kind === 'back') return [{ ...chipRun(s.kind === 'more' ? moreWord(false, m.ui) : backWord(m.ui), m.ui, MORE_KEY), ...(s.lit ? { tone: 'ink' as const, bg: 'accent' as const, bgHex: undefined } : {}) }];
     return [r(s.text)];
   });

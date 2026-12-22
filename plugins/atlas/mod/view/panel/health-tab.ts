@@ -9,6 +9,8 @@ import { BLANK, dot, r, type PanelLine, type PanelModel } from './panel-shared';
 import { bar, g, head, kv, padL, row, usable } from './tab-kit';
 
 const DASH = '—';
+/** R7: the fewest runs the RUNS chart draws; fewer are one line. */
+export const RUNS_CHART_MIN = 3;
 const KEY_W = 11;
 const dash = (m: PanelModel): string => (m.ui.ascii ? '-' : DASH);
 
@@ -78,33 +80,43 @@ function p95Run(m: PanelModel, lat: { p95: number; n: number }): Run {
   return r(`${lat.p95}ms`, lv === 'ok' ? 'text' : lv);
 }
 
+/** R7 (round 5): a metric row's sparkline sits in one column flush right at every row (they started at columns 30, 26 and 30: main-150/c-0-health.txt:10-12): the value runs are padded to
+ * the room the spark leaves. A series with no sample above zero is a dim baseline, never a row of the lowest block in the data colour. */
+function sparkRow(m: PanelModel, key: string, values: readonly Run[], series: readonly number[] | undefined, sparkW: number, tone: Tone, min?: number): PanelLine {
+  const U = usable(m);
+  if (!series || sparkW < 6) return kv(m, key, values, KEY_W);
+  const room = Math.max(0, U - KEY_W - sparkW - 2);
+  const used = values.reduce((n, x) => n + [...x.t].length, 0);
+  const vals = used > room ? values : [...values, r(' '.repeat(room - used))];
+  const live = series.some((v) => v > 0);
+  const spark = live ? r(blockSpark(series, sparkW, { ascii: m.ui.ascii, ...(min !== undefined ? { min } : {}) }), tone) : r(g(m.ui, '─', '-').repeat(sparkW), 'dim');
+  return kv(m, key, [...vals, r('  '), spark], KEY_W);
+}
+
 /** The hook latency row: p50, p95 and a sparkline of the recent handler times. */
 function hookRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
   const lat = h.hooks?.latency;
   const ring = (h.hooks?.recent ?? []).filter((x) => x.ms !== undefined).map((x) => x.ms!).reverse();
-  return kv(m, 'hook p50', lat
-    ? [r(`${lat.p50}ms`, level(latencyLevel(lat.p50)), { bold: true }), r('   p95 ', 'muted'), p95Run(m, lat), ...(sparkW >= 6 && ring.length ? [r('    '), r(blockSpark(ring, sparkW, { ascii: m.ui.ascii, min: 20 }), 'ok')] : [])]
-    : [r(dash(m), 'muted'), r('  no handler samples yet', 'dim')], KEY_W);
+  return lat
+    ? sparkRow(m, 'hook p50', [r(`${lat.p50}ms`, level(latencyLevel(lat.p50)), { bold: true }), r('   p95 ', 'muted'), p95Run(m, lat)], ring.length ? ring : undefined, sparkW, 'info', 20)
+    : kv(m, 'hook p50', [r(dash(m), 'muted'), r('  no handler samples yet', 'dim')], KEY_W);
 }
 
 /** The tools-per-minute row: the current rate, the peak and a sparkline. */
 function toolsRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
   const rate = toolRate(h);
-  return kv(m, 'tools/min', rate
-    ? [r(`${rate.now}`, 'text', { bold: true }), r(`   peak ${rate.peak}`, 'muted'), ...(sparkW >= 6 ? [r('    '), r(blockSpark(rate.series, sparkW, { ascii: m.ui.ascii }), 'info')] : [])]
-    : [r(dash(m), 'muted')], KEY_W);
+  return rate ? sparkRow(m, 'tools/min', [r(`${rate.now}`, 'text', { bold: true }), r(`   peak ${rate.peak}`, 'muted')], rate.series, sparkW, 'info') : kv(m, 'tools/min', [r(dash(m), 'muted')], KEY_W);
 }
 
 /** The denials row: the count, when the last one happened and a one-bucket sparkline. */
 function denialsRow(m: PanelModel, h: Health, sparkW: number): PanelLine {
   const denied = h.gates.denied ?? h.gates.checks.filter((c) => !c.ok).length;
   const at = h.denyAgeSecs;
-  const dseries = at !== undefined && h.pulse ? Array.from({ length: 14 }, (_, i) => (13 - i === Math.floor(at / 15) ? 1 : 0)) : [];
-  return kv(m, 'denials', [
+  const dseries = h.pulse ? Array.from({ length: 14 }, (_, i) => (at !== undefined && 13 - i === Math.floor(at / 15) ? 1 : 0)) : undefined; // no denial: the dim baseline, in the sparks' one column
+  return sparkRow(m, 'denials', [
     r(`${denied}`, denied ? 'bad' : 'text', { bold: true }),
     r(at !== undefined ? `    last ${agoText(at)} ago` : denied ? '' : '    none this session', 'muted'),
-    ...(dseries.length && sparkW >= 6 ? [r('  '), r(blockSpark(dseries, sparkW, { ascii: m.ui.ascii, min: 1 }), 'bad')] : []),
-  ], KEY_W);
+  ], dseries, sparkW, 'bad', 1);
 }
 
 /** The RUNS header: the count, median and p90, and the failed count when there is one. */
@@ -126,7 +138,10 @@ function lastRunsRow(m: PanelModel, runs: { secs: number; ok: boolean }[]): Pane
 function runsSection(m: PanelModel, h: Health, room: number, used: number): PanelLine[] {
   const runs = runsOf(h);
   if (!runs.length) return [head(m, 'RUNS', [], [r(`   idle · ${h.gates.checks.length} gates armed`, 'muted')])];
-  const chartH = room > 0 ? Math.max(3, Math.min(7, room - (used + 1) - 8)) : 7;
+  // R7 (round 5): a chart sized to its data: under RUNS_CHART_MIN runs one line lists them (it drew nine rows for one run, main-150/c-0-health.txt:14-24); from there the chart is as tall as there are runs, 3 to 7 rows
+  if (runs.length < RUNS_CHART_MIN) return [runsHeader(m, runs), lastRunsRow(m, runs)];
+  const fit = room > 0 ? room - (used + 1) - 8 : 7;
+  const chartH = Math.max(3, Math.min(7, runs.length, fit));
   return [runsHeader(m, runs), BLANK, ...runsChart(m, h, chartH), BLANK, lastRunsRow(m, runs)];
 }
 

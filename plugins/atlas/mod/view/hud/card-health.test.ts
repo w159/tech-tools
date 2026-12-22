@@ -135,7 +135,7 @@ describe('the run duration prints once across band, panel and transcript card', 
       const h = health({ panel: true, last: { secs: 5, done: 1, total: 1, agents: 1, failed: 0, endedAgo: 4, workers: [{ name: 'alpha-explorer', state: 'done', secs: 5 }] } });
       const world = panelWorld('route', 150, ui, { rows: 40, todos: [], workers: [], gates: [], notes: [], run: { kind: 'done', secs: 5, startMs: NOW }, health: { ...h, pulse: BUSY } } as never);
       const panelText = bodyLines(world).map(lineText).join('\n');
-      expect(panelText).toMatch(/last run +✓ 0:05/); // the status tab's SESSION says the finished run once
+      expect(panelText).toMatch(/last +[✓✗] 0:05/); // R4 (round 5): with no plan and no team the status tab lists the run under RUNS (`last ✗ 0:05 ✓ 0:41`), and SESSION does not repeat it
       const ids: string[] = [];
       noteRunFinal(5);
       await placeFinished(engine(ids), { ...doneSnap(NOW - 6000), squad: [{ name: 'alpha-explorer', persona: 'explorer', state: 'running', source: 'task' }] } as unknown as AtlasSnapshot, doneSnap(NOW));

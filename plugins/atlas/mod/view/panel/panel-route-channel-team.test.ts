@@ -92,12 +92,11 @@ describe('item 4: the board (critique 30: colliding axis labels, ticks past the 
       expect(labels.match(/\d:\d\d/g)!.at(-1)).toBe('1:00'); // wave 38: the axis ends at the 0:57 run rounded up to 10 s, at every width
       expect(o[ticks]!.trimEnd().length).toBeLessThanOrEqual(cols - 1); // and no tick runs past the pane
     });
-    test(`${cols} cols: the total and the close hint share the last row`, () => {
+    test(`${cols} cols: the total is the last row, with no key hint (R5, round 5: the mods print no keyboard key hints; it read \`o closes the board\`)`, () => {
       const o = out();
       const foot = o.filter((l) => l.trim()).at(-1)!;
       expect(foot).toMatch(/total 0:57/);
-      expect(foot).toMatch(/o closes/);
-      expect(o.filter((l) => l.includes('o closes'))).toHaveLength(1);
+      expect(o.join('\n')).not.toMatch(/o closes/);
     });
     test(`${cols} cols: no repeated \`5 of 5 items done\` and no unlabelled tick stub`, () => {
       const o = out().join('\n');

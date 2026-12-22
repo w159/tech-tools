@@ -12,9 +12,10 @@ import { dot, nameOf, r, type PanelLine, type PanelModel, type PanelTodo, type P
 import { AGENT_ROWS, workersByTask } from './panel-rows-route';
 import { clipUi, g, padR, roleRun, row, usable } from './tab-kit';
 
-/** A section heading in its category's colour (a figure follows the title, `right` is flush right). */
-export const catHead = (m: Pick<PanelModel, 'cols' | 'ui'>, title: string, cat: Category, figure: readonly Run[] = [], right: readonly Run[] = []): PanelLine =>
-  row(m, [categoryRun(cat, title, { bold: true }), ...figure], right);
+/** A section heading (a figure follows the title, `right` is flush right). R6 (round 5): every section header wears the one header tone, the health and gates tabs' own (tab-kit head):
+ * the rainbow of category colours (PHASE violet, PLAN blue, TEAM cyan, ACTIVITY yellow, SESSION green) spent the state colours on labels. `_cat` is kept for the callers. */
+export const catHead = (m: Pick<PanelModel, 'cols' | 'ui'>, title: string, _cat: Category, figure: readonly Run[] = [], right: readonly Run[] = []): PanelLine =>
+  row(m, [r(title, 'muted', { bold: true }), ...figure], right);
 
 /** The beat of a graphic whose row is mid-transition in the motion view (one of `keys` has an entry inside its window). Without a motion view (frame.ts leaves it out under ATLAS_REDUCED_MOTION) or once the transition ends the graphic rests, so the last frame is the resting render. */
 const beat = (motion: MotionCtx | undefined, keys: readonly string[]): boolean =>
@@ -85,11 +86,16 @@ const activityChart = (m: PanelModel, calls: readonly number[]): PanelLine[] => 
   const W = Math.min(CHART_W, usable(m));
   const series = callSeries(calls, W * 2, now);
   const total = series.reduce((a, b) => a + b, 0);
-  const { rows } = areaChartRuns(series, { width: W, rows: 3 }, m.ui);
+  const peak = Math.max(0, ...series);
+  // R7 (round 5): the chart as tall as its data (four dot rows a braille row): one row for a peak of 4 or less, never three rows with two blank (main-150/work-06.txt panel rows 16-18); the window is labelled under it
+  const chartRows = peak <= 4 ? 1 : peak <= 8 ? 2 : 3;
+  const { rows } = areaChartRuns(series, { width: W, rows: chartRows }, m.ui);
   const pulse = beat(m.motion, pulseKeys(m));
+  const word = `${total} call${total === 1 ? '' : 's'}`;
   return [
-    catHead(m, 'ACTIVITY', 'calls', [r(usable(m) >= 40 ? `  ${total} calls ${dot(m.ui)} last 60s` : `  ${total} calls`, 'sub')]),
+    catHead(m, 'ACTIVITY', 'calls', [r(usable(m) >= 40 ? `  ${word} ${dot(m.ui)} last 60s` : `  ${word}`, 'sub')]),
     ...rows.map((runs) => row(m, pulse ? boldNewest(runs) : runs)),
+    row(m, [r('-60s', 'dim'), r(' '.repeat(Math.max(1, W - 7))), r('now', 'dim')]),
   ];
 };
 /** A cell that is blank or dim has no beat to show. */

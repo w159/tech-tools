@@ -81,12 +81,13 @@ describe('ACTIVITY chart', () => {
     expect(s.at(-1)).toBe(1);
     expect(s[0]).toBe(1);
   });
-  test('three braille rows under a calls-coloured head, with the count', () => {
+  test('braille rows sized to the data under the head, with the count and the window labelled (R7, round 5: 24 calls one a 2 s slot reach one braille row)', () => {
     const rows = activityRows(still({ workers: [worker('alpha', 'running', { calls })] }));
-    expect(rows).toHaveLength(4);
-    expect(rows[0]!.runs.find((x) => x.t === 'ACTIVITY')!.tone).toBe(CATEGORY_TOKEN.calls);
+    expect(rows).toHaveLength(3); // head, one braille row (a peak of 1 per slot), the `-60s ... now` axis
+    expect(text(rows.at(-1)!)).toMatch(/-60s +now/);
+    expect(rows[0]!.runs.find((x) => x.t === 'ACTIVITY')!.tone).toBe('muted'); // R6 (round 5): the one header tone
     expect(text(rows[0]!)).toContain('24 calls');
-    expect(BRAILLE.test(text(rows.at(-1)!))).toBe(true); // the baseline row; the upper rows fill only where a column is tall
+    expect(BRAILLE.test(text(rows.at(-2)!))).toBe(true); // the baseline row
   });
   test('no samples: the section reads the dash and draws no chart or figure', () => {
     const rows = activityRows(still({ workers: [worker('alpha', 'running')] }));
@@ -112,7 +113,7 @@ describe('TIMELINE gantt', () => {
   test('one bar per agent on one axis, the bar coloured by the state', () => {
     const rows = timelineRows(still({ workers: ws }));
     expect(text(rows[0]!)).toContain('TIMELINE');
-    expect(rows[0]!.runs.find((x) => x.t === 'TIMELINE')!.tone).toBe(CATEGORY_TOKEN.time);
+    expect(rows[0]!.runs.find((x) => x.t === 'TIMELINE')!.tone).toBe('muted'); // R6 (round 5): the one header tone
     const bars = rows.slice(1, 3);
     expect(bars.map((l) => text(l).trim().split(/\s/)[0])).toEqual(['alpha', 'beta']);
     expect(bars[0]!.runs.some((x) => x.tone === STATE_TOKEN.running)).toBe(true);
@@ -154,13 +155,10 @@ describe('every new row is exactly the pane width, in both glyph sets', () => {
 });
 
 describe('category colours', () => {
-  test('the section heads wear their category colour, the phase rail the phase colour', () => {
+  test('the section heads wear one header tone (R6, round 5: colour is for state values, never labels); the phase rail keeps the phase colour', () => {
     const m = still({ workers: [worker('alpha', 'running')], phases: ['a', 'b', 'c'], phase: 'b', entered: ['a', 'b'] });
     const head = (title: string): string | undefined => rowsOf(m).find((l) => text(l).startsWith(` ${title}`))?.runs.find((x) => x.t === title)?.tone;
-    expect(head('PHASE')).toBe(CATEGORY_TOKEN.phase);
-    expect(head('PLAN')).toBe(CATEGORY_TOKEN.plan);
-    expect(head('TEAM')).toBe(CATEGORY_TOKEN.agent);
-    expect(head('ACTIVITY')).toBe(CATEGORY_TOKEN.calls);
+    for (const t of ['PHASE', 'PLAN', 'TEAM', 'ACTIVITY']) expect([t, head(t)]).toEqual([t, 'muted']);
     const rail = rowsOf(m).find((l) => /^ [●◉○]/.test(text(l)))!;
     expect(rail.runs.filter((x) => /[●◉]/.test(x.t)).map((x) => x.tone)).toEqual([CATEGORY_TOKEN.phase, CATEGORY_TOKEN.phase]);
   });

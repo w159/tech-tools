@@ -6,6 +6,7 @@ import { roleOf } from '../../design/theme';
 import { dot, gatesOf, moving, nameOf, oneLine, r, stateMark, tallyOf, type PanelLine, type PanelModel, type PanelTodo, type PanelWorker, BLANK, phaseStand } from './panel-shared';
 import { categoryRun, CATEGORY_TOKEN } from '../../design/category';
 import { railGap, railLabels } from '../../design/rail';
+import { compactStatus, compactStatusRows, upText } from './status-idle';
 import { clipUi, col, g, kv, padR, roleRun, row, usable, w } from './tab-kit';
 import { wordOf } from './pane/activity';
 import { workersByTask } from './panel-rows-route';
@@ -206,7 +207,7 @@ function sessionRows(m: PanelModel): PanelLine[] {
   const ui = m.ui;
   const rows: PanelLine[] = [];
   const up = h.upSecs;
-  if (up !== undefined) rows.push(kv(m, '  uptime', [r(up >= 3600 ? `${Math.floor(up / 3600)}h ${Math.floor((up % 3600) / 60)}m` : `${Math.floor(up / 60)}m`, 'text')], 12));
+  if (up !== undefined) rows.push(kv(m, '  uptime', [r(upText(up), 'text')], 12)); // R3: seconds under a minute, then `4m 12s`: it ticks each second it is drawn
   if (h.branch) rows.push(kv(m, '  branch', [r(h.branch, 'text')], 12));
   if (h.last) {
     const ok = h.last.failed === 0;
@@ -219,6 +220,7 @@ function sessionRows(m: PanelModel): PanelLine[] {
 
 /** The whole status tab; the PLAN and TEAM lists give up rows (never the sections) when the pane is shorter than they are. */
 export function statusRows(m: PanelModel, room: number): PanelLine[] {
+  if (compactStatus(m)) return compactStatusRows(m, phaseRows(m), room); // R4 (round 5): no plan and no team: live health up front, the state word once
   // `gfx`: 2 = ACTIVITY and TIMELINE, 1 = ACTIVITY only, 0 = neither; they go first when the pane is short, the lists and SESSION after
   let gfx = 2;
   const build = (np: number, nt: number, session = true): PanelLine[] => {

@@ -14,7 +14,7 @@ import * as ih from '../../data/idle-health';
 import type { Health } from '../../data/idle-health';
 import { hookStats, noteHook, resetHookLog } from '../../host/hook-log';
 import { sidebarTree, type SidebarHandlers } from '../panel/pane/sidebar';
-import { activeChipStyle } from '../../input/clickable';
+import { activeChipStyle, tileOf } from '../../input/clickable';
 
 type Node = { kind: string; props: Record<string, any> };
 const mk = (kind: string) => (props: Record<string, any>): Node => ({ kind, props });
@@ -159,7 +159,7 @@ describe('7: the idle band carries one more live figure, the age of the last eve
 describe('9-10: one clickable idiom: chips for tabs, ▸ for toggles, neither for inputs and labels', () => {
   const side: SidebarHandlers = { selectRecipient() {}, toggle() {}, draftChange() {}, send() {}, copy() {}, focus() {}, expand() {}, setView() {}, toggleTodos() {} };
   const pane = (view: 'route' | 'team'): Node => sidebarTree(els, { snapshot: { ...idleSnap(), now: NOW }, gates: [], ui: { recipient: null, expanded: null, draft: '', view }, columns: 57, rows: 45 }, side) as unknown as Node;
-  test('the lit chip is the accent filled; the other tabs share one plain panel surface', () => {
+  test('the lit chip is the accent filled; the other tabs share one raised chip tile (R5, round 5: the band chips\' own idiom)', () => {
     const chips = all(pane('team')).filter((n) => n.kind === 'Button' && String(n.props.key).startsWith('tab:'));
     expect(chips.length).toBe(4);
     const texts = chips.map((c) => all(c).find((x) => x.kind === 'Text')!.props);
@@ -169,7 +169,7 @@ describe('9-10: one clickable idiom: chips for tabs, ▸ for toggles, neither fo
     expect(lit.length).toBe(1);
     const tiles = texts.filter((t) => !isLit(t)).map((t) => t.backgroundColor);
     expect(new Set(tiles).size).toBe(1);
-    expect(tiles[0]).toBe('#181825'); // the redesign: an inactive tab is sub-tone text on the panel; only the lit chip is filled
+    expect(tiles[0]).toBe(tileOf(uiFromEnv())); // R5: an inactive tab is the band's raised chip (it was sub-tone text on the plain panel, so it did not read as clickable)
   });
   test('the band has no footer chips (round 2 D9: tabs live only in the panel)', () => {
     const chips = all(bandTree(els, model(150), handlers) as unknown as Node).filter((n) => n.kind === 'Button' && String(n.props.key).startsWith('band:') && !/^band:(health|gates)/.test(String(n.props.key)));
@@ -187,7 +187,7 @@ describe('11: the team tab has no orphan time axis when nothing ran', () => {
     const lead = { name: 'lead', state: 'waiting', detail: '', secs: 0 } as never;
     const t = body(world(57, { lead, workers: [], mates: [] }, 'team'));
     expect(t.join('\n')).not.toMatch(/^\s*\d+:\d\d\s+\d+:\d\d\s*$/m);
-    expect(t.join('\n')).toMatch(/^\s*TEAM\s+idle\s*$/m);
+    expect(t.join('\n').match(/\bidle\b/g) ?? []).toHaveLength(1); // R4 (round 5): no plan and no team: the state word once, in the PHASE head (it read `TEAM idle` under `PHASE idle`)
     expect(t.join('\n')).not.toMatch(/no agents/);
     expect(t.join('\n')).not.toContain('0 running');
   });
