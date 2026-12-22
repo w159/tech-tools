@@ -10,7 +10,7 @@
 - Stop rule x (atlas): the command that supplies the missing artifact is no longer cut at 80 characters.
 - Plugin validation (atlas): `types/index.d.ts` declares `sidebarFlips`, so `claude plugin validate plugins/atlas` passes.
 - Transport note (atlas): `spawn-team` without tmux says it fell back to claude-bg, not `unknown ATLAS_COLONY_TRANSPORT ''`.
-- Tests (atlas): `omp/extension.test.ts` passes on a machine without a user status line copy, `test_atlas_mux_hardening.py` counts a zombie as dead, and the suites no longer inherit `DO_NOT_TRACK` or reach the real telemetry endpoint (`scripts/_test_isolation.py`).
+- Tests (atlas): `omp/extension.test.ts` passes on a machine without a user status line copy, `test_atlas_mux_hardening.py` counts a zombie as dead, and the suites no longer inherit `DO_NOT_TRACK` or reach the real telemetry endpoint (`scripts/_test_isolation.py`, `omp/test-isolation.ts`).
 
 ## atlas 18.5.0, marketplace 6.5.0 - 2026-12-22
 
