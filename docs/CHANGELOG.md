@@ -9,9 +9,17 @@
 - Idle never empty (atlas mods): the status tab leads with HEALTH, GATES, RUNS, HOOKS, SESSION and RECENT, says `idle` once, and with history shows the earlier runs.
 - One control idiom (atlas mods): panel tabs use the band's raised chip; the duplicate `▸ health  health` at 110 is gone; at 110 with the pane open the band keeps `health close`; the board's `o closes the board` key hint is removed.
 - One header tone and charts sized to data (atlas mods): section headers share one grey; fewer than three runs is a one-line list; sparklines start at one column; a series with no data is a dim baseline.
+- Ponytail side by side (atlas mods): Atlas hears `AbovePromptList` and yields its optional band rows (idle strip, health columns, HUD rows past the band) to other plugins' rows, so a second plugin's row above the prompt is no longer cut. Reproduced with Ponytail 5.4.0 in a 24-row terminal at 110 columns: before, Ponytail's figures were cut to `↓ 2 more`; after, they show whole and Atlas keeps its one band row (`mod/host/band-share.ts`, `mod/view/band/share.ts`). Commands, state keys, files and the pane do not clash; neither plugin's hooks deny the other's events.
+- Calmer band and health columns (atlas mods): the collapsed band carries the live figures (gates, events per minute with a spark, hook p50, context) and one `▾ health` chip; opening it draws a thin rule and label, value and detail columns with dividers, which never cut a value (two rows of two where one row would). Every band control is the same raised chip.
+- Desktop app (atlas mods): Atlas now draws its band above the prompt on the desktop surface too (buttons with the active view as `primary`, and the same columns as an `Svg`); before, it drew nothing there. Covered by unit tests only: the desktop app cannot run in the cloud container.
+- One events series (atlas mods): every view reads one series, `N/min`, in 15 s buckets anchored to the clock, so past buckets never re-bin and the peak is never below the current figure; windows never claim more than the session's age.
+- One verdict and one name per gate (atlas mods): a finished run with a denial reads amber `△ done` in the band, the columns, the pane and RUNS; the header check is called `Header contract` everywhere; a gate source that could not be read reads `not read`, never `ok`. Fixed: the gates reader threw `bad group` on the `phases` group that `atlas_gates.py --json` now emits, so every gate read as not read.
+- Stable RECENT list, one format per unit (`0:35`, `12 ms`), no bare dashes before data (`none yet`).
 - Tools: `tools/mods-lab/` captures the mods from a real Claude Code session against a local stand-in API and scores them beside btop and htop.
 
 Measured with four critic models (opus, sonnet, fable, haiku), mean over 10 dimensions: fresh session 4.30 to 5.58 (each critic +0.8 to +1.8), with history 4.40 to 5.58; btop about 7.9. Tests: 5034 run, 0 fail (`bun test mod omp`, truecolor and no colour); `tsc` shows the same 5 errors as main. Details: docs/audits/2026-12-22_atlas-mods-round5.md.
+
+Rounds 6 and 7 (Ponytail coexistence, calmer panel, one events series), same four critics: fresh session 5.58 to 5.83 and with history 5.58 to 5.43 against btop and htop, within the critics' spread; against Ponytail's panel Atlas rose from 4.45 (round 5) to 5.95 (round 7) while Ponytail scored 7.2. Details: docs/audits/2026-12-22_atlas-mods-round5.md.
 ## atlas 18.6.0, marketplace 6.7.0 - 2026-12-22
 
 ### Added
