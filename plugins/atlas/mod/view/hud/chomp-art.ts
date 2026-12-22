@@ -15,9 +15,9 @@ export const HEAD_W = 5;
 export const BUG_W = 2;
 export const BUG_COLORS: readonly string[] = ['#f472b6', '#fbbf24', '#a3e635', '#60a5fa', '#c084fc'];
 
-const TEAL = '#2dd4bf';
+const TEAL = '#af87ff'; // H5 (round 9): the band's own violet ramp (xterm 141), never a teal no other surface uses
 const EYE_LIT = '#ecfeff';
-const AMBER = '#fbbf24';
+const AMBER = '#875faf'; // the antenna in the ramp's dark step (xterm 97), not a second amber
 const TOOTH = '#f1f5f9';
 const MOUTH = '#0b0f17';
 const RED = '#f87171';

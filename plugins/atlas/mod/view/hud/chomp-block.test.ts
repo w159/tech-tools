@@ -31,10 +31,11 @@ describe('todos as food', () => {
   test('an owner no lane has falls to the lead lane', () => {
     expect(blockLanes(block({ todos: [todo('orphan', { owner: 'gone' })] }))[0]!.row.name).toBe('lead');
   });
-  test('no lead lane when nothing is open and the lead is not working; with working it shows', () => {
+  test('no lead lane when nothing is open; H5 (round 9): a turn that only works is the band head\'s, so no lane row comes and goes under the band', () => {
     expect(blockLanes(block())).toHaveLength(0);
     expect(draw(block())).toEqual([]);
-    expect(blockLanes(block({ working: true }))).toHaveLength(1);
+    expect(blockLanes(block({ working: true }))).toHaveLength(0);
+    expect(blockLanes(block({ working: true, leadNote: 'waiting: Bash' }))).toHaveLength(1); // something of its own to show: the lane stays
   });
 });
 
