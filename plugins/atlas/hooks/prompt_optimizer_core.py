@@ -1598,6 +1598,26 @@ def _mark_prompt_boundary(data: dict, conn=None) -> None:
         )
 
 
+def hindsight_recall(data: dict, prompt: str) -> str:
+    """Long-term memories Hindsight finds relevant to this prompt, fenced as untrusted, or ''.
+    Off unless Hindsight was enabled for Atlas; a down server is remembered for 120 s. Fail-open."""
+    try:
+        scripts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        import atlas_hindsight
+
+        if not atlas_hindsight.enabled() or atlas_hindsight.is_marked_down():
+            return ""
+        import atlas_paths
+
+        cwd = (data.get("cwd") or "").strip() or os.getcwd()
+        return atlas_hindsight.recall_block(prompt, atlas_paths.project_root(cwd))
+    except Exception as exc:
+        atlas_hook_guard.fault("prompt_optimizer", "hindsight recall failed: %s" % exc)
+        return ""
+
+
 def main() -> int:
     data = atlas_hook_guard.load_payload("prompt_optimizer")
     prompt = (data.get("prompt") or "").strip()
@@ -1659,6 +1679,9 @@ def main() -> int:
     quality = quality_feed(data)
     if quality.get("context"):
         frames.append(quality["context"])
+    recalled = hindsight_recall(data, body if do_it else prompt)
+    if recalled:
+        frames.append(recalled)
     notice = " | ".join(x for x in (_contract_notice(learned), quality.get("system") or "") if x)
     if frames or notice:
         emit_context(*frames, system_message=notice)

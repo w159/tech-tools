@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stop tail: ingest_session, chronicle_facet, memory_capture and nudge in one process.
+"""Stop tail: ingest_session, chronicle_facet, memory_capture, hindsight_sync and nudge in one process.
 
 Four separate interpreters cost four cold starts per Stop. Each hook still owns
 its own logic, payload read, throttle and fail-open handling; this runner only
@@ -11,7 +11,7 @@ writes to stdout, so the combined stream stays one JSON document.
 Time budget: hooks.json gives this process 60 s. chronicle_facet and
 memory_capture read the signals/tool_calls rows ingest_session writes, so ingest
 must stay first; instead of reordering, every hook gets a bounded SIGALRM slice
-(SLICES_S, 51 s in total) so a slow ingest cannot starve the rest. Ingest is
+(SLICES_S, 55 s in total) so a slow ingest cannot starve the rest. Ingest is
 incremental (byte cursor), so an interrupted run resumes on the next ingest.
 Platforms without SIGALRM run unbounded, as before.
 """
@@ -27,11 +27,12 @@ sys.path.insert(0, os.path.join(_HERE, "..", "scripts"))
 import atlas_env  # noqa: E402
 atlas_env.apply_store_env()
 
-TAIL = ("ingest_session", "chronicle_facet", "memory_capture", "nudge")
+TAIL = ("ingest_session", "chronicle_facet", "memory_capture", "hindsight_sync", "nudge")
 
 
 # Seconds per hook; the sum stays under the 60 s hooks.json timeout.
-SLICES_S = {"ingest_session": 30, "chronicle_facet": 8, "memory_capture": 8, "nudge": 5}
+# hindsight_sync is a no-op unless Hindsight is enabled; its HTTP calls time out inside the slice.
+SLICES_S = {"ingest_session": 30, "chronicle_facet": 8, "memory_capture": 8, "hindsight_sync": 4, "nudge": 5}
 
 
 class _SliceExpired(BaseException):
