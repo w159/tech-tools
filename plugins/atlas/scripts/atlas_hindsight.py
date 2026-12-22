@@ -528,6 +528,18 @@ def pending_items(root: str, url: str, bank: str, sent: dict | None = None) -> l
     return todo
 
 
+def _bank_lost(url: str, bank: str, timeout: float) -> bool:
+    """True when the bank the cursor wrote to is gone (404) or holds nothing with nothing queued,
+    as after a reinstall or a fresh Docker volume. Any other error propagates to the caller."""
+    try:
+        data = stats(url, bank, timeout=timeout)
+    except HindsightError as exc:
+        if exc.status == 404:
+            return True
+        raise
+    return not data.get("total_documents") and not data.get("pending_operations")
+
+
 def sync(root: str, limit: int | None = None, async_: bool = True, batch: int = 40,
          timeout: float = RETAIN_TIMEOUT_S, retries: int = 0) -> dict:
     """Retain every item not yet sent (or changed since), at most `limit` of them.
@@ -539,6 +551,8 @@ def sync(root: str, limit: int | None = None, async_: bool = True, batch: int = 
         return {"sent": 0, "pending": 0, "bank": None, "skipped": "url refused"}
     bank = bank_id(root)
     sent = _load_cursor(root, url, bank)
+    if sent and _bank_lost(url, bank, timeout):
+        sent = {}  # the server was reset or reinstalled: the cursor's records are not there any more
     todo = pending_items(root, url, bank, sent)
     pending = len(todo)
     if limit is not None:
