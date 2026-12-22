@@ -59,7 +59,7 @@ describe('R4: idle is never empty', () => {
     expect(body.match(/\bidle\b/g) ?? []).toHaveLength(1);
     expect(body).not.toMatch(/ACTIVITY\s*\n\s*—/);
     for (const s of ['HEALTH', 'GATES', 'HOOKS', 'SESSION']) expect(body).toContain(s);
-    expect(body).toMatch(/○ Gates +not read/); // the unread gate source, said as such
+    expect(body).toMatch(/○ Gate list +not read/); // the unread gate source, said as such (F4, round 7: named for what it is)
   });
   test('no more than about a third of a 40-row pane is blank at idle', () => {
     const t = status({});

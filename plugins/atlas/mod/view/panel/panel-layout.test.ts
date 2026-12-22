@@ -201,7 +201,7 @@ describe('gates tab', () => {
     expect(open[0]!.runs[0]!.t).toBe(' '); // the fix row carries no chevron: its rule stays aligned
   });
   test('an unavailable source says so', () => {
-    expect(rows('gates', 100, { gates: [{ id: 'header', title: 'Header contract', lines: [], error: 'findings.json unreadable' }] }).join('\n')).toContain('unavailable: findings.json unreadable');
+    expect(rows('gates', 100, { gates: [{ id: 'header', title: 'Header contract', lines: [], error: 'findings.json unreadable' }] }).join('\n')).toContain('findings.json unreadable'); // F4 (round 7): the reason in words, no `unavailable:` prefix
   });
   test('no gate data is the design empty state', () => {
     expect(rows('gates', 100, { gates: [] }).join('\n')).toContain('no gates reported yet');

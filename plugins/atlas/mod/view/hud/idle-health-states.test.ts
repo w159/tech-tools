@@ -54,7 +54,7 @@ describe('1: the checks row never repeats the gates figure', () => {
     });
     test(`at ${cols}, a gate not green brings the checks row back`, () => {
       const rows = rowsOf(model(cols, { gates: [...GATES.slice(0, 3), green('header', false)] }));
-      expect(rows.join('\n')).toMatch(/■ 1 denied/); // v1 frame spec: the gates chip carries the denial, the checks row stays out of the band
+      expect(rows.join('\n')).toMatch(/✗ 1 denied/); // v1 frame spec: the gates chip carries the denial, the checks row stays out of the band
     });
   }
 });

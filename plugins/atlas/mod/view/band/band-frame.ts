@@ -6,7 +6,7 @@
 // move when digits change. Narrowing order: state slot, gates pill, events, health chip, detail slot, hook, context.
 // Colour: text on the panel (no band fill), faint rules, green only on the done head and a healthy figure, amber for ctx >= 70 % and hook p50 >= 100 ms, red for the denial mark. Motion (a MotionCtx-free
 // render is the resting one): the spinner turns, the events window moves one 15 s bucket at a time, a new denial pulses its pill once.
-import { contrast, elapsedClock, PALETTES, xtermHex, type Run, type Ui } from '../../design/atlas-ui';
+import { contrast, elapsedClock, PALETTES, STATE_ASCII, STATE_GLYPHS, WARN_ASCII, WARN_HOLLOW, xtermHex, type Run, type Ui } from '../../design/atlas-ui';
 import { idleRamp } from './band-motion';
 import { agoText, gatesSummary, promptedOf, type Health } from '../../data/idle-health';
 import { eventRate, metricsOf, msText, perMinText, rateSpark, RATE_CELLS } from '../../data/metrics';
@@ -72,6 +72,14 @@ export type BandFrameIn = {
   health: Health;
 };
 
+/** F4 (round 7): the one fail glyph of the gates on every surface (the band chip said `■` beside the columns' and the pane's `✗`). */
+const FAIL = STATE_GLYPHS.failed;
+/** F4 (round 7): THE verdict of a finished run, one glyph and one tone on the band head, the columns, the side panel's PHASE head and the desktop: the done mark green when no gate
+ * failed and no call was denied, else the gate warning `△` amber (round 6 left it amber in the band and the card, green in the pane). */
+export function runVerdict(h: Health, ui: Pick<Ui, 'ascii'>): { glyph: string; tone: 'ok' | 'warn' } {
+  return gatesClean(h) ? { glyph: ui.ascii ? STATE_ASCII.done : STATE_GLYPHS.done, tone: 'ok' } : { glyph: ui.ascii ? WARN_ASCII : WARN_HOLLOW, tone: 'warn' };
+}
+
 /** True when no gate failed and no call was denied: the only time a finished run reads green (D4, round 6). An unread gate source is no failure. */
 export const gatesClean = (h: Health): boolean => deniedOf(h) === 0 && !h.gates.checks.some((c) => !c.ok && !c.pending && !c.unread);
 
@@ -131,10 +139,13 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
     const fresh = a.kind === 'working' || h.denyAgeSecs === undefined || h.denyAgeSecs < DENY_RED_SECS;
     const pulsing = a.denyPulseMs !== undefined && a.denyPulseMs >= 0 && a.denyPulseMs < PULSE_MS && ui.color !== 'none';
     gates = pulsing
-      ? body(`${denied} denied`, k.alertFg, { t: glyph('■', 'x'), fg: k.alertFg }, { bg: k.alertBg, tailFg: k.alertFg })
+      ? body(`${denied} denied`, k.alertFg, { t: glyph(FAIL, 'x'), fg: k.alertFg }, { bg: k.alertBg, tailFg: k.alertFg })
       : fresh
-        ? body(`${denied} denied`, k.bad, { t: glyph('■', 'x'), fg: k.bad })
-        : body(`${denied} denied`, k.warn, { t: glyph('■', 'x'), fg: k.warn });
+        ? body(`${denied} denied`, k.bad, { t: glyph(FAIL, 'x'), fg: k.bad })
+        : body(`${denied} denied`, k.warn, { t: glyph(FAIL, 'x'), fg: k.warn });
+  } else if (h.gates.checks.some((c) => c.unread)) {
+    // F4 (round 7): a gate source that could not be read is said, amber, as the pane's GATES head says it; never `gates ok` above it
+    gates = body(`${h.gates.checks.filter((c) => c.unread).length} not read`, k.warn, { t: glyph('○', 'o'), fg: k.warn });
   } else if (g.fired === 0 || !promptedOf(a.kind, h)) gates = body('gates armed', k.dim, { t: glyph('○', 'o'), fg: k.dim });
   else gates = body('gates ok', k.ok, { t: glyph('\u2713', '*'), fg: k.ok });
   const joinW = 3;
@@ -152,7 +163,8 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   } else if (a.kind === 'done') {
     const n = a.phase.entered; // R2: the steps the run entered, never every step (`done 1/6` after research alone)
     // D4 (round 6): green only when no gate failed and no call was denied, else the warning tone; the head names the step the run ended in (`✓ done 1/6 · research`), not a bar
-    const mark = gatesClean(h) ? on(glyph('\u2713', '*'), k.ok, { tone: 'ok' }) : on(glyph('\u2713', '*'), k.warn, { tone: 'warn' });
+    const v = runVerdict(h, ui);
+    const mark = on(v.glyph, v.tone === 'ok' ? k.ok : k.warn, { tone: v.tone });
     head.push(mark, txt(' done'), ...(n !== undefined ? [dim(` ${n}/${a.phase.of}`)] : []), ...(a.phase.ended ? [dim(' · '), txt(a.phase.ended)] : []));
   } else {
     const spin = ascii ? a.spin : BRAILLE[a.still ? 0 : Math.floor(a.clockMs / SPIN_MS) % BRAILLE.length]!;

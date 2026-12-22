@@ -39,7 +39,7 @@ const side = (view: SidebarModel['ui']['view']): string[] => {
 describe('R1: one truth per number', () => {
   test('denied: the band pill, the gates tab badge, the gates header, its DENIED cards and the health header all say 1', () => {
     const b = rows(bandTree(els, bandModel(), band))[0]!;
-    expect(b).toContain('■ 1 denied');
+    expect(b).toContain('✗ 1 denied');
     const gates = side('gates');
     expect(gates[2]).toMatch(/gates {2}1\b/);
     expect(gates.join('\n')).toMatch(/GATES +this run +✓ 0 +✗ 1/);
@@ -62,7 +62,7 @@ describe('R1: one truth per number', () => {
     recordEntered('r5', SIX, 'done', 'done', 'band');
     const status = rows(sidebarTree(els, m, pane)).join('\n');
     forgetEntered();
-    expect(status).toMatch(/✓ done 1\/6/);
+    expect(status).toMatch(/△ done 1\/6/); // F4 (round 7): the run ended with a denial: the band's verdict
     expect(status).not.toMatch(/0\/0 done/); // the old `last run ✓ 0:03 0/0 done`
   });
   test('runs: the health header counts four runs and the last list says it shows three of them', () => {

@@ -39,7 +39,7 @@ describe('D5: the desktop band', () => {
     expect(src).toMatch(/<line x1="0" y1="0.5" x2="\d+" y2="0.5"/);
     const k = bandLook(ui);
     expect(src).toContain(`fill="${k.dim}">phase</text>`);
-    expect(src).toContain(`fill="${k.warn}">done</text>`); // D4: a finished run with a denial is not green
+    expect(src).toContain(`fill="${k.warn}">△ done</text>`); // D4, F4: a finished run with a denial is not green
     expect(src).toContain(`fill="${k.bad}">✗ 1 denied</text>`);
     expect((src.match(/<rect /g) ?? []).length).toBe(6); // the events spark as bars, never block glyphs
     expect(src).not.toMatch(/[▁-█]/);
@@ -48,7 +48,7 @@ describe('D5: the desktop band', () => {
     expect(tricky).not.toContain('<v>');
   });
   test('the alt says every column in words', () => {
-    expect(deskAlt(deskColumns(model()))).toMatch(/^phase done \(research · 0:04\), gates ✗ 1 denied \(header contract\), events \d+\/min \(peak \d+\/min · last \d+s\), hook p50 10 ms \(p95 33 ms\), context 6% \(62k of 1M\)$/);
+    expect(deskAlt(deskColumns(model()))).toMatch(/^phase △ done \(research · 0:04\), gates ✗ 1 denied \(header contract\), events \d+\/min \(peak \d+\/min · last \d+s\), hook p50 10 ms \(p95 33 ms\), context 6% \(62k of 1M\)$/);
   });
   test('expanded: the toggles (active one primary, the rest plain), no Board, `Less` on the right; collapsed: words and `More`', () => {
     const presses: string[] = [];
@@ -62,6 +62,6 @@ describe('D5: the desktop band', () => {
     const closed = deskTree(els as never, model({ open: false }), { toggle() {}, view() {} }) as unknown as Node;
     expect(all(closed).filter((n) => n.kind === 'Button').map((b) => b.props.label)).toEqual(['More']);
     const words = all(closed).filter((n) => n.kind === 'Text').map((n) => String(n.props.children)).join('');
-    expect(words).toBe(' ◆ ATLAS ✓ done 1 of 6 · research · 1 denied · events 2/min · hook p50 10 ms · context 6%');
+    expect(words).toBe(' ◆ ATLAS △ done 1 of 6 · research · 1 denied · events 2/min · hook p50 10 ms · context 6%');
   });
 });

@@ -18,7 +18,7 @@ describe('parseGates', () => {
   });
   test('throws on bad shapes', () => {
     expect(() => parseGates('{}')).toThrow('no groups array');
-    expect(() => parseGates(doc([{ id: 'nope', title: 'x', lines: [] }]))).toThrow('bad group');
+    expect(parseGates(doc([{ id: 'nope', title: 'x', lines: [] }]))).toEqual([]); // F4 (round 7): a well-formed group the mod does not draw is skipped
     expect(() => parseGates(doc([{ id: 'routing', title: 1, lines: [] }]))).toThrow('bad group');
     expect(() => parseGates(doc([{ id: 'routing', title: 'x', lines: 1 }]))).toThrow('bad group');
     expect(() => parseGates(doc([null]))).toThrow('bad group');

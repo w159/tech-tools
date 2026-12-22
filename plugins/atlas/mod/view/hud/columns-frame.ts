@@ -12,7 +12,7 @@ import { gatesSummary, promptedOf, tokenText, upText, type Health } from '../../
 import { eventRate, metricsOf, msText, P95_MIN_SAMPLES, perMinText, rateSpark, windowText } from '../../data/metrics';
 import { WIRED_HOOKS } from '../../host/hook-log';
 import { fitText, textWidth } from '../../design/theme';
-import { bandLook, ctxLevel, deniedOf, gatesClean, latencyLevel } from '../band/band-frame';
+import { bandLook, ctxLevel, deniedOf, latencyLevel, runVerdict } from '../band/band-frame';
 
 /** Rows the columns take under the band row: the rule, the labels, the values, the details. */
 export const COLUMNS_ROWS = 4;
@@ -47,7 +47,7 @@ export function columnsOf(h: Health, run: ColumnsRun, o: { cols: number; clockMs
   // ---- phase ----
   const clock = run.secs !== undefined ? elapsedClock(run.secs) : undefined;
   const phase: Column = run.kind === 'done'
-    ? { key: 'phase', label: 'phase', value: [{ t: 'done', tone: gatesClean(h) ? 'ok' : 'warn' }], detail: [run.ended, clock].filter(Boolean).join(' · ') }
+    ? ((v) => ({ key: 'phase', label: 'phase', value: [{ t: `${v.glyph} done`, tone: v.tone }], detail: [run.ended, clock].filter(Boolean).join(' · ') }))(runVerdict(h, ui)) as Column
     : run.kind === 'working'
       ? { key: 'phase', label: 'phase', value: [{ t: run.word || 'working', tone: 'work' }], detail: [run.n && run.of ? `step ${run.n} of ${run.of}` : undefined, clock].filter(Boolean).join(' · ') }
       : run.kind === 'blocked'
@@ -63,6 +63,8 @@ export function columnsOf(h: Health, run: ColumnsRun, o: { cols: number; clockMs
     ? { key: 'gates', label: 'gates', value: [{ t: `${stateGlyph('failed', ui)} ${denied} denied`, tone: 'bad' }], detail: failing?.note ?? failing?.title ?? `${checks} ${checks === 1 ? 'check' : 'checks'}` }
     : failing
       ? { key: 'gates', label: 'gates', value: [{ t: `${stateGlyph('failed', ui)} ${failing.title ?? failing.id}`, tone: 'warn' }], detail: failing.note ?? 'failing' }
+      : h.gates.checks.some((c) => c.unread)
+        ? { key: 'gates', label: 'gates', value: [{ t: `${h.gates.checks.filter((c) => c.unread).length} not read`, tone: 'warn' }], detail: h.gates.checks.find((c) => c.unread)?.title ?? 'gate list' } // F4 (round 7): the worst row
       : armed
         ? { key: 'gates', label: 'gates', value: [{ t: `${checks} armed`, tone: 'text' }], detail: 'no prompt yet' }
         : { key: 'gates', label: 'gates', value: [{ t: `${stateGlyph('done', ui)} ${checks} ok`, tone: 'ok' }], detail: '0 denied' };

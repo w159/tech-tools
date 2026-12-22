@@ -55,8 +55,8 @@ describe('D4: gates report denials', () => {
     expect(text(frameRow(prompted))).toContain('✓ gates ok');
     expect(chipOf(prompted, /gates ok/)).toHaveLength(1);
   });
-  test('band: denials read `■ N denied` on the red alert chip', () => {
-    expect(text(frameRow(badH))).toContain('■ 2 denied');
+  test('band: denials read `✗ N denied` on the red alert chip', () => {
+    expect(text(frameRow(badH))).toContain('✗ 2 denied');
     const c = chipOf(badH, /denied/)[0]!;
     expect(c.bgHex).not.toBe('#5f0000'); expect(c.tone === 'bad' || c.fg !== undefined).toBe(true); // the ribbon redesign: the alert is red text on the band fill (a filled chip only for a 400 ms pulse)
   });

@@ -59,21 +59,24 @@ describe('gates: reader result to rendered cell', () => {
     expect(hooks.length).toBe(2);
     expect(hooks.some((l) => l.includes('~'))).toBe(false);
   });
-  test('missing script (nonzero exit becomes an error group): the rows say err, not the no-data dash', () => {
+  test('missing script (nonzero exit becomes an error group): the head says `read failed` in words (F4, round 7), not the no-data dash', () => {
     noteGatesRead([gatesError('python3: can not open file atlas_gates.py')], NOW);
-    expect(gatesHead(NOW)).toMatch(/err/);
+    expect(gatesHead(NOW)).toMatch(/read failed/);
+    expect(gatesHead(NOW)).not.toMatch(/\berr\b/);
   });
-  test('unreadable output (bad JSON throws in the parser, the run stores the error group): the gates tab says err and the reason', () => {
+  test('unreadable output (bad JSON throws in the parser, the run stores the error group): the gates tab says the read failed and why, in words', () => {
     let groups;
     try { groups = parseGates('not json'); } catch (e) { groups = [gatesError(String(e))]; }
     noteGatesRead(groups, NOW);
     const out = gatesTab(NOW, groups as never).join('\n');
-    expect(out).toMatch(/err/);
+    expect(out).toMatch(/read failed/);
+    expect(out).toMatch(/the gate script answered in a shape the mod does not read/);
+    expect(out).not.toMatch(/SyntaxError|JSON Parse/);
   });
   test('a later good read clears the failure', () => {
     noteGatesRead([gatesError('boom')], NOW);
     noteGatesRead(gatesOf(GOOD), NOW + 1_000);
-    expect(gatesHead(NOW + 2_000)).not.toContain('err');
+    expect(gatesHead(NOW + 2_000)).not.toContain('read failed');
   });
 });
 

@@ -12,7 +12,7 @@ const optionalString = (key: string, value: unknown): Record<string, string> =>
 
 const isLine = (l: any): boolean => typeof l?.id === 'string' && typeof l.label === 'string' && typeof l.ok === 'boolean';
 
-const isGroup = (g: any): boolean => GROUP_IDS.includes(g?.id) && typeof g.title === 'string' && Array.isArray(g.lines);
+const isGroup = (g: any): boolean => typeof g?.id === 'string' && typeof g.title === 'string' && Array.isArray(g.lines);
 
 function parseLine(l: any): GateGroup['lines'][number] {
   if (!isLine(l)) throw new Error('bad line');
@@ -24,11 +24,12 @@ function parseGroup(g: any): GateGroup {
   return { id: g.id, title: g.title, lines: g.lines.map(parseLine), ...optionalString('error', g.error) };
 }
 
-/** Groups from `atlas_gates.py --json` stdout; throws on anything that is not the documented shape. */
+/** Groups from `atlas_gates.py --json` stdout; throws on anything that is not the documented shape. F4 (round 7): a well-formed group whose id the mod does not draw
+ * (the script's `phases` ledger) is skipped, never a reason to drop every gate as unreadable (r6f-150/c-1-gates.txt:12-13 `Gates · unavailable: bad group`). */
 export function parseGates(stdout: string): GateGroup[] {
   const doc = JSON.parse(stdout) as { groups?: unknown };
   if (!Array.isArray(doc.groups)) throw new Error('no groups array');
-  return doc.groups.map(parseGroup);
+  return doc.groups.map(parseGroup).filter((g) => GROUP_IDS.includes(g.id));
 }
 
 /** A missing script, nonzero exit or bad JSON shows as one group with an error and no lines. */
@@ -42,7 +43,7 @@ export function headerGroup(check: HeaderCheck): GateGroup {
     title: 'Header contract',
     lines: [{
       id: 'header-matched',
-      label: 'Last reply header matched',
+      label: 'Header contract', // F4 (round 7): one name on every surface, the group's own (never `Last reply header matched` beside `Header contract`)
       ok: check.matched,
       detail: check.matched ? `declared phase: ${check.phase ?? 'unknown'}` : 'first line did not match the ATLAS header pattern',
     }],

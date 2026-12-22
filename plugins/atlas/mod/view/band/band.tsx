@@ -27,6 +27,7 @@ import { chipStyle, hoverStyle } from '../../input/clickable';
 import type { Health, HealthIn } from '../../data/idle-health';
 import { BAND_CLOSE_KEY, BAND_GATES_KEY, BAND_VIEW_KEY } from './band-frame';
 import type { ColumnsRun } from '../hud/columns-frame';
+import { gateTitle } from '../../data/gate-words';
 
 export { planRows } from './mission-layout';
 
@@ -150,7 +151,7 @@ function healthOf(b: BandModel, s: LiveSnapshot, tally: ReturnType<typeof gateTa
     const first = lines.find((l) => !l.ok) ?? lines[0];
     const said = first ? `${first.label}${first.detail ? `: ${first.detail}` : ''}`.replace(/\s+/g, ' ').trim() : '';
     const note = said.length <= GATE_NOTE_MAX ? said : ''; // a long gate sentence is the gates tab's to show: here it would only be cut
-    return { id: c.id, ok: c.ok, ...(c.pending ? { pending: true as const } : {}), ...(g?.error && !g.lines.length ? { unread: true as const } : {}), ...(g ? { title: g.title, lines: lines.length, pass: lines.filter((l) => l.ok).length } : {}), ...(note ? { note } : {}) };
+    return { id: c.id, ok: c.ok, ...(c.pending ? { pending: true as const } : {}), ...(g?.error && !g.lines.length ? { unread: true as const } : {}), ...(g ? { title: gateTitle(g), lines: lines.length, pass: lines.filter((l) => l.ok).length } : {}), ...(note ? { note } : {}) };
   };
   return {
     gates: { total: tally.total, green: tally.green, checks: tally.checks.map(check), denied: deniedCalls(groups) },

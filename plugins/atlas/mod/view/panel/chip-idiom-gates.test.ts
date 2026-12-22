@@ -122,14 +122,14 @@ describe('the band gates chip and its pill, in the redesigned band', () => {
     expect(rs[0]!.fg).not.toBe(rs[2]!.fg); // the green mark and word, the grey arrow
     expect(new Set(rs.map((x) => x.bgHex)).size).toBe(1);
   });
-  test('a denial is `■ N denied ›` in red while fresh (also while working), amber after 5 minutes', () => {
+  test('a denial is `✗ N denied ›` in red while fresh (also while working), amber after 5 minutes', () => {
     const at = (kind: Kind, age: number) => chip(bandRuns(model(kind, 150, false, { gates: deny }, { denyAgeSecs: age }), true));
     const reds = [['done', 10], ['done', 299], ['working', 4000]] as const;
-    for (const [kind, age] of reds) expect(text(at(kind, age))).toContain('■ 2 denied ›');
+    for (const [kind, age] of reds) expect(text(at(kind, age))).toContain('✗ 2 denied ›');
     const fresh = at('done', 10)[0]!.fg;
     for (const [kind, age] of reds.slice(1)) expect(at(kind, age)[0]!.fg).toBe(fresh);
     const old = at('done', 301);
-    expect(text(old)).toContain('■ 2 denied ›');
+    expect(text(old)).toContain('✗ 2 denied ›');
     expect(old[0]!.fg).not.toBe(fresh);
   });
   test('with the pane open at 110 (band 89) the band keeps the events spark with its figure (F7, round 7)', () => {
