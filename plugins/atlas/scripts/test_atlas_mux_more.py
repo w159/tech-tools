@@ -183,6 +183,13 @@ class ReportAndClassify(unittest.TestCase):
 
 
 class PaneEnvAndRoot(unittest.TestCase):
+    def test_workers_keep_the_telemetry_opt_out_and_the_atlas_home(self):
+        lead = {"DO_NOT_TRACK": "1", "ATLAS_ANALYTICS": "off", "ATLAS_HOME": "/h/atlas"}
+        with mock.patch.dict(os.environ, lead):
+            pane, worker = mux.pane_env("/r", "w1"), mux.worker_env()
+        for key, value in lead.items():
+            self.assertEqual((pane.get(key), worker.get(key)), (value, value), key)
+
     def test_pane_env_pins_and_forwards_set_vars_only(self):
         fwd = mux.FORWARDED_ENV[:2]
         with mock.patch.dict(os.environ, {fwd[0]: "v0", fwd[1]: ""}):
