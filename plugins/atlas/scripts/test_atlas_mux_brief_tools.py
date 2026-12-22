@@ -21,7 +21,7 @@ class BriefToolRouteTests(unittest.TestCase):
             with self.subTest(harness=harness):
                 brief = self._brief(harness)
                 self.assertIn("Read big files in ranges", brief)
-                self.assertIn("use lean-ctx, not shell, to read", brief)
+                self.assertIn("use lean-ctx (ctx_read, ctx_search, ctx_shell, ctx_patch)", brief)
                 self.assertEqual(brief.count("in ranges"), 1)
 
 

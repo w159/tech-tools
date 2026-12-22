@@ -91,7 +91,7 @@ def ensure_dashboard():
 
                 atlas_hook_guard.fault(
                     "session_boot",
-                    f"dashboard ensure skipped: {script} missing — atlas install is stale"
+                    f"dashboard ensure skipped: {script} missing: atlas install is stale"
                     " (empty/partial scripts dir); reinstall the atlas plugin, then restart"
                     " sessions started before the reinstall",
                 )
@@ -253,6 +253,8 @@ def mod_surface_status(env=None):
     env = os.environ if env is None else env
     if env.get("ATLAS_HARNESS") == "omp":
         return True, "omp renders its own style"
+    if env.get("ATLAS_HARNESS") == "pi":
+        return True, "Pi has no atlas mod"
     if str(env.get("CLAUDE_CODE_REMOTE", "")).lower() in ("1", "true"):
         return False, "cloud session (CLAUDE_CODE_REMOTE=true), no interactive TUI"
     ep = str(env.get("CLAUDE_CODE_ENTRYPOINT", "")).strip()
@@ -310,10 +312,9 @@ def team_flow_line():
     )
     mux = 'python3 "$S/atlas_mux.py"'
     return (
-        f'Team flow (begin each Bash call with S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
-        f'<class> <effort> --paths a,b ; {mux} spawn-team --class C --effort E --paths a,b --task "..." ; '
-        f"{mux} wait --team T --max-s 570 ; {mux} reap --team T. "
-        "Wait in the foreground."
+        f'Team flow (in Bash: S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
+        f'<class> <effort> ; python3 "$S/atlas_todo.py" set \'<json>\' --session <id> before the first dispatch ; {mux} spawn-team --class C --effort E --task "..." ; '
+        f"{mux} wait --team T --max-s 570 (foreground); reap --team T."
     )
 
 
@@ -798,11 +799,18 @@ def prune_run_state(root):
                         os.remove(path)
 
 
+# Appended to the one "Tool routing:" boot line when either server is present.
+TOOL_PREFERENCE = (
+    "Use lean-ctx (ctx_read/search/shell/patch) and context-mode (ctx_execute) over native "
+    "Read/Grep/Glob/Bash/Write/Edit when connected."
+)
+
+
 def open_lead_channel_once(payload, run=None):
     """Open the lead's channel with ZERO members at SessionStart (idempotent, Claude side; omp
     does the same from hook-bridge's first main before_agent_start). The live session then shows
-    as a colony with its lead seat — harness + lead_pid are recorded by atlas_todo
-    open_lead_channel — before any dispatch, and the first dispatch joins this exact channel:
+    as a colony with its lead seat, harness + lead_pid are recorded by atlas_todo
+    open_lead_channel, before any dispatch, and the first dispatch joins this exact channel:
     the lead name here is atlas_todo.lead_name(session_id), the same name the dispatch path
     (omp/channels.ts leadName) uses. Runs the same channel-open CLI the dispatch path runs.
     Fail-open; ATLAS_CHANNELS=off skips; non-project cwds never get board state. run is a test
@@ -1415,7 +1423,8 @@ def main():
 
             _todo_root = atlas_todo.find_root(payload.get("cwd") or os.getcwd())
             # Never create .atlas/.run (or its lock files) in a plain dir or a plain git repo:
-            # carry over only where a board already exists; the first dispatch creates it.
+            # carry over only where a board already exists; the lead creates it with `atlas_todo.py set`
+            # before the first dispatch (phase_gate_pre denies a dispatch with no board plan).
             carry = {}
             if not atlas_db.not_a_project_root(_todo_root):
                 if atlas_todo.board_path(_todo_root).is_file():
@@ -1611,18 +1620,16 @@ def main():
     # omp renders its own output style (omp/style.ts); ~/.claude/settings.json outputStyle does not apply there.
     active_style = (
         ATLAS_OUTPUT_STYLE
-        if os.environ.get("ATLAS_HARNESS") == "omp"
+        if os.environ.get("ATLAS_HARNESS") in ("omp", "pi")  # no ~/.claude outputStyle there
         else read_output_style()
     )
     lines = [
-        "Atlas: orchestrator posture. LOOP: research -> theory -> test (failing check) -> "
-        "validate -> implement (atlas:implementer only) -> verify (test stamp or "
-        "atlas:verifier) -> docs (atlas:docs-curator); evidence before any done claim. "
-        "The lead delegates all work: inline at most one target-code file and a few lookup reads. "
-        "With tmux, 2 or more slices or any code change get the full team (spawn-team, a full team without --role, "
-        "a `## member:` heading per slice); --role R is one bounded seat (--count N for N same-role slices). "
-        "Read-only and closing roles run in-process through the Agent tool; "
-        "without tmux, one in-process atlas:<role> at a time. Multi-step: atlas-orchestrate.",
+        "Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
+        "evidence before any done claim. The lead delegates all work "
+        "(inline: one target-code file, a few reads). "
+        "Code change: full team without --role, `## member:` per slice (--role R --count N: one role). "
+        "Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. "
+        "No tmux: one atlas:<role> at a time. Multi-step: atlas-orchestrate.",
     ]
     if (
         os.environ.get("ATLAS_HARNESS") != "omp"
@@ -1635,7 +1642,15 @@ def main():
                     f"atlas mod: not confirmed active ({_mod_why}); the header stays plain "
                     "text, only the output style's **ATLAS** brand and phase label apply."
                 )
-    lines.append(team_flow_line())
+    if os.environ.get("ATLAS_HARNESS") == "pi":  # atlas_mux has no Pi seats: replace the team routing
+        lines[0] = (
+            "Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
+            "evidence before any done claim. The lead delegates all work (inline: one target-code file, a few reads). "
+            "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
+            "for independent slices. Pi has no tmux teams. Multi-step: atlas-orchestrate."
+        )
+    else:
+        lines.append(team_flow_line())
     # git hygiene, security and the analytics first-run notice: early, so the 3500-byte cap never drops them
     boot_notice = _optional_boot_text("atlas_analytics", "boot_notice")
     if boot_notice:
@@ -1649,8 +1664,8 @@ def main():
         hygiene = git_hygiene_boot(_cwd)
         if hygiene:
             lines.append(hygiene)
-    # Claude Code only (omp has its own settings): how to work without the tools the user's settings deny
-    if os.environ.get("ATLAS_HARNESS") != "omp":
+    # Claude Code only (omp and Pi have their own settings): how to work without the tools the user's settings deny
+    if os.environ.get("ATLAS_HARNESS") not in ("omp", "pi"):
         adapt = _optional_boot_text("atlas_claude_settings", "adapt_line", None, _cwd)
         if adapt:
             lines.append(adapt)
@@ -1678,7 +1693,7 @@ def main():
         lines.append(
             f"Setup gap: {', '.join(absent)} absent - ask the user to run /atlas:atlas-setup to install."
         )
-    if os.environ.get("ATLAS_HARNESS") != "omp":  # report only; the repair is `atlas_doctor.py --fix`
+    if os.environ.get("ATLAS_HARNESS") not in ("omp", "pi"):  # report only; the repair is `atlas_doctor.py --fix`
         settings_gap = _optional_boot_text("atlas_claude_settings", "boot_line")
         if settings_gap:
             lines.append(settings_gap)
@@ -1770,6 +1785,8 @@ def main():
             if found
         }
         for line in tool_routing.boot_lines(root=boot_root, present=present):
+            if line.startswith("Tool routing:") and present & {"lean-ctx", "context-mode"}:
+                line += " " + TOOL_PREFERENCE
             if line and line not in lines:
                 lines.append(line)
 

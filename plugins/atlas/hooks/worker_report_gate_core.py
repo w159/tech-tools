@@ -230,7 +230,7 @@ def check_report(msg, agent_type, cwd, report):
     first = next((ln for ln in lines if ln.strip()), "")
     problems = []
     if not re.match(report["firstLinePattern"], first):
-        problems.append("the first non-empty line is not `STATUS: DONE|FAILED|BLOCKED`")
+        problems.append("the first non-empty line is not `STATUS: DONE|PARTIAL|FAILED|BLOCKED`")
     missing = [
         x
         for x in fields
@@ -287,7 +287,7 @@ def _block(atlas_todo, root, pick, why):
 
 def close_board_item(atlas_todo, root, who, msg, report):
     """Settle the member's open dispatch todo: a valid report completes it (DONE, with the first
-    EVIDENCE item) or marks it blocked (BLOCKED/FAILED); no valid report blocks it with the reason
+    EVIDENCE item) or marks it blocked (PARTIAL/BLOCKED/FAILED); no valid report blocks it with the reason
     so unfinished work stays visible."""
     # The dispatch prompt's `BOARD ITEM: <id>` (recorded on the member at PostToolUse) is the
     # authoritative join: a lead-supplied CHANNEL: prompt skips the owned dispatch todo, so an
@@ -496,7 +496,7 @@ def _stop(p, handed):
         "Your final message is not the atlas report container ("
         + "; ".join(problems)
         + "). Resend it as exactly this container, nothing before the first line:\n\n"
-        "STATUS: DONE | FAILED | BLOCKED\n"
+        "STATUS: DONE | PARTIAL | FAILED | BLOCKED\n"
         "STEPS: <done>/<total>\n"
         "FILES_CHANGED: <path>; <path>   (or: none)\n"
         "EVIDENCE:\n1. <command or read-back> -> <first 3 and last 3 lines of the real output>\n"

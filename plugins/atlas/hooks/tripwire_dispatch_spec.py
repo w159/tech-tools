@@ -409,7 +409,7 @@ def _foreign_worker(subagent_type):
 def _team_blocks(tinput):
     """True when _team_note would deny (route) this dispatch: a working, non-read-only atlas: role or a
     foreign agent type, with tmux on PATH, outside omp and with ATLAS_TEAM_GATE on. Closing and read-only
-    roles run in-process. Pure: touches no state, so the early checks in
+    roles run in-process (_team_route checks their one-at-a-time rule). Pure: touches no state, so the early checks in
     _pre_tool_use can ask it without counting the dispatch toward the advisory."""
     agent = _norm_agent(tinput.get("subagent_type"))
     if agent.startswith("atlas:"):
@@ -422,11 +422,109 @@ def _team_blocks(tinput):
     return atlas_hook_guard.team_gate_routes()
 
 
+def _read_only_slices(tinput, root, session, role):
+    """Slices of a read-only lookup: the most seats of `role` in any SCOPE line's team, or the session's open
+    `[research]` board plan items, whichever is larger. Fail-open: 1."""
+    slices = 1
+    try:
+        resolve, _classes, _known, (class_alias, effort_alias) = _scope_matrix()
+        for cls, effort in _SCOPE_LINE.findall(str(tinput.get("prompt") or "")):
+            try:
+                team = resolve(class_alias.get(cls.lower(), cls), effort_alias.get(effort.lower(), effort))["team"]
+            except ValueError:
+                continue
+            slices = max([slices] + [int(t.get("count", 1)) for t in team if t["role"] == role])
+        import atlas_todo
+
+        slices = max(slices, sum(
+            1
+            for i in atlas_todo._for_session(atlas_todo.load(root).get("items", []), session)
+            if i.get("origin") != "dispatch"
+            and i.get("status") != "completed"
+            and str(i.get("content") or "").startswith("[research]")
+        ))
+    except Exception as exc:
+        _record_fault(exc)
+    return slices
+
+
+def _refused_for_no_board(root, session):
+    """True when phase_gate_pre will deny this dispatch for an empty board: it never runs, so it takes no slot."""
+    try:
+        import atlas_phase
+        import atlas_todo
+
+        if atlas_phase.load_checked(str(root), str(session))[1] == "absent":
+            return False
+        return not atlas_todo.counts(atlas_todo.load(root), session)["needed"]
+    except Exception as exc:
+        _record_fault(exc)
+        return False
+
+
+def _in_process_note(tinput, root, session, cwd=None):
+    """(deny, text) for a read-only or closing atlas: dispatch. With tmux the Agent tool carries ONE in-process
+    atlas dispatch at a time, and a read-only one only for a single-slice lookup."""
+    import shlex
+    import time
+
+    import atlas_hook_guard  # lazy module: see the PEP 562 note at the top
+
+    if not atlas_hook_guard.team_gate_routes():
+        return False, ""
+    role = _norm_agent(tinput.get("subagent_type")).split(":", 1)[-1]
+    root = root or Path(cwd or os.getcwd())
+    slices = _read_only_slices(tinput, root, session, role) if _is_read_only_role("atlas:" + role) else 1
+    tuid = str(_PAYLOAD_TUID[0] or "")
+    busy = False
+    try:
+        with _name_state(root, session) as st:
+            now = time.time()
+            owners = dict(st.get("owners") or {})
+            own = owners.get(tuid) if tuid else None
+            live = [t for t in st.get("open", []) if now - float(t) < HOLD_SECS]
+            # without a tool_use_id no PostToolUse can be matched to a slot, so "still open" is unknowable
+            busy = bool(tuid) and not atlas_env.knob_off("ATLAS_MUX") and any(t != own for t in live)
+            if busy or slices >= 2:
+                live = [t for t in live if t != own]
+                owners.pop(tuid, None)
+            elif tuid and own is None and not _refused_for_no_board(root, session):
+                live.append(now)
+                owners[tuid] = now
+            st["open"], st["owners"], st["slot"] = live, owners, None
+    except Exception as exc:
+        _record_fault(exc)
+    if not busy and slices < 2:
+        return False, ""
+    brief = _route_brief(root, tinput)
+    cmd = (
+        f'python3 "{_OWN_SCRIPTS / "atlas_mux.py"}" spawn-team --role {shlex.quote(role)} --count {max(slices, 2)}'
+        f" --task-file {shlex.quote(str(brief)) if brief else 'F'}"
+    )
+    why = (
+        "another in-process atlas dispatch of this session is still running"
+        if busy
+        else f"this lookup has {slices} slices"
+    )
+    return True, (
+        f"ROUTE - {why}: run the command below, with one `## member:` heading per slice in the task file\n"
+        f"  {cmd}\n"
+        "With tmux, one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing "
+        "role (verifier, completeness-critic, docs-curator, docs-auditor)."
+    )
+
+
+def _runs_in_process(tinput):
+    """True for a read-only or closing atlas: dispatch: the Agent tool roles _in_process_note limits."""
+    agent = _norm_agent(tinput.get("subagent_type"))
+    return agent.startswith("atlas:") and (_is_read_only_role(agent) or not _is_working_role(agent))
+
+
 def _team_route(deny, tinput, root, session, run_key, cwd=None):
     """Run the team check now when it would route this dispatch; True when it denied. Used ahead of the
     paths that return before _scope_gate (unarmed session, one-time spec advisory), so the FIRST working
     dispatch of a session is routed like every later one instead of running in-process."""
-    if not _team_blocks(tinput):
+    if not (_runs_in_process(tinput) or _team_blocks(tinput)):
         return False
     blocked, text = _team_note(root, session, tinput, run_key, cwd)
     if blocked:
@@ -439,14 +537,15 @@ def _team_note(root, session, tinput, run_key, cwd=None):
     working dispatch is denied (the first one and a one-seat scope too): working subagents run as a tmux team,
     or as one seat of that role when the scope has one seat. Without tmux, under omp or with ATLAS_TEAM_GATE=off
     the 2nd in-process working dispatch of a run whose resolved team has 2+ working seats gets an advisory.
-    Closing roles and read-only roles (READ_ONLY_ROLES) are never counted or denied. Fail-open."""
+    Closing roles and read-only roles follow _in_process_note instead. Fail-open."""
     import shutil
+
+    if _runs_in_process(tinput):
+        return _in_process_note(tinput, root, session, cwd)
 
     foreign = _foreign_worker(tinput.get("subagent_type"))
     if not run_key or not (foreign or _is_working_role(tinput.get("subagent_type"))):
         return False, ""
-    if _is_read_only_role(tinput.get("subagent_type")):
-        return False, ""  # D11: neither denied nor counted toward the advisory
     off = atlas_env.knob_off("ATLAS_TEAM_GATE")
     omp = _omp_harness()
     tmux = bool(shutil.which("tmux"))
@@ -519,8 +618,7 @@ def _team_note(root, session, tinput, run_key, cwd=None):
             f"The task file holds this {role or 'general-purpose'} dispatch's prompt. With tmux, working subagents run as a "
             'team or crew (atlas_crew.py run --spec S --files G --goal "..."), never in-process. '
             "Independent slices go out together: a full team with a `## member:` heading per slice in the task file. "
-            "Read-only and closing roles (explorer, planner, verifier, completeness-critic, docs-auditor, docs-curator, "
-            "db-prober) stay in-process."
+            "One in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role."
         )
     if not (scope and scope[2] >= 2):
         return False, ""

@@ -12,6 +12,7 @@ import os
 import contextlib
 import json
 import re
+import shlex
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,7 +55,7 @@ _FINDINGS_WHY = {
 
 _EVIDENCE_TEST_RE = lre(
     r"(?:^|[\s;&|(])(?:python3?\s+-m\s+)?(?:pytest|py\.test|unittest|vitest|bun\s+test|go\s+test|"
-    r"cargo\s+test|npm\s+(?:run\s+)?test|yarn\s+test)\b"
+    r"cargo\s+test|swift\s+test|npm\s+(?:run\s+)?test|yarn\s+test)\b"
     r"|(?:^|[\s;&|(])(?:\S*/)?python(?:3(?:\.\d+)?)?\s+(?:-[A-Za-z]+\s+)*(?:\S*/)?test_\w+\.py\b",
     re.I,
 )
@@ -343,6 +344,20 @@ def _finding_independent(
     return _verifier_backing(root, session_id, item, started)
 
 
+def _swift_no_run(cmd: str) -> bool:
+    """True for a `swift test` form that runs no test (`list`, `--list-tests`, `--version`, ...)."""
+    m = re.search(r"\bswift\s+test\b", cmd, re.I)
+    if not m:
+        return False
+    import gate_rerun
+
+    try:
+        args = shlex.split(cmd[m.end():])
+    except ValueError:
+        args = cmd[m.end():].split()
+    return gate_rerun.swift_runs_nothing(args)
+
+
 def _evidence_test_commands(item: dict) -> list:
     """Test-runner commands a finding names in `reproduction` or `evidence` (text after ` -> ` dropped)."""
     raw = [item.get("reproduction")]
@@ -353,7 +368,7 @@ def _evidence_test_commands(item: dict) -> list:
         if not isinstance(r, str):
             continue
         for cmd in _canon_segments(re.split(r"\s(?:->|=>|#)\s", r, maxsplit=1)[0]):
-            if _EVIDENCE_TEST_RE.search(cmd):
+            if _EVIDENCE_TEST_RE.search(cmd) and not _swift_no_run(cmd):
                 out.append(cmd)
     return out
 

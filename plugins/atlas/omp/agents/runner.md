@@ -54,13 +54,13 @@ Read the files your steps name with `ctx_read`. Run a command whose output is lo
 
 ## Communication
 - Blocked, or a step collides with something a sibling owns: send one short message to the lead, then stop. Use `write` to `agent://<lead name from your dispatch>` (`agent://Main` if none is given). Say the step number, what you saw, and the question.
-- When finished (DONE, FAILED or BLOCKED): post one board note to the lead with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_todo.py" note --owner <your dispatch name> --to lead "<STATUS>: <one line>"`.
+- When finished (DONE, PARTIAL, FAILED or BLOCKED): post one board note to the lead with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_todo.py" note --owner <your dispatch name> --to lead "<STATUS>: <one line>"`.
 - If CLAUDE_PLUGIN_ROOT is empty in your shell, use the absolute script path given in your dispatch.
 - Report only to the lead, because the lead decides what the user hears.
 
 ## Report (your final message; nothing before the first line)
 ```
-STATUS: DONE | FAILED | BLOCKED
+STATUS: DONE | PARTIAL | FAILED | BLOCKED
 STEPS: <done>/<total>
 FILES_CHANGED: <path>; <path>   (or: none)
 EVIDENCE:

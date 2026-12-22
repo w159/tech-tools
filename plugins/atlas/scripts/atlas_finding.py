@@ -126,6 +126,16 @@ def _writer(by: str | None) -> str:
     return name
 
 
+_TMP_PREFIXES = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
+_PATHLIKE_RE = re.compile(r"/|::|\.[A-Za-z]\w*(:\d+)*$")
+
+
+def _only_tmp_evidence(evidence: list) -> bool:
+    """True when the evidence cites paths or test ids and every one lives in a scratch directory."""
+    cited = [t for e in evidence for t in (w.strip("\"'`()[],;:.") for w in str(e).split()) if _PATHLIKE_RE.search(t)]
+    return bool(cited) and all(t.startswith(_TMP_PREFIXES) for t in cited)
+
+
 def build_entry(args: argparse.Namespace) -> dict:
     row = {
         "id": args.id,
@@ -416,6 +426,13 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--json", action="store_true", help="also print the written entry as JSON")
     args = p.parse_args(argv)
 
+    if args.status == "verified" and _only_tmp_evidence(args.evidence or []):
+        print(
+            "atlas_finding: refused: every cited evidence path is in a temporary directory and will vanish. "
+            "Cite a test id, a repo file, or a file under .atlas/evidence/.",
+            file=sys.stderr,
+        )
+        return 1
     root = Path(args.root) if args.root else find_root(Path.cwd())
     if root is None:
         print(

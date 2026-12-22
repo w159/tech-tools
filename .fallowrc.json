@@ -23,6 +23,8 @@
     "plugins/atlas/scripts/dashboard_ui/js/theme-boot.js",
     "plugins/atlas/omp/*.test.ts",
     "plugins/atlas/omp/index.ts",
+    "pi/index.ts",
+    "pi/*.test.ts",
     "plugins/atlas/omp/test-env-preload.ts",
     "test-mcp-tools.mjs",
     "mcp_servers/_shared/annotate-tool.ts",
@@ -159,6 +161,7 @@
       ]
     }
   ],
+  "ignoreDependencies": ["@modelcontextprotocol/sdk", "zod", "claude-code", "axios"],
   "ignoreUnresolvedImports": [
     "@oh-my-pi/pi-coding-agent"
   ],

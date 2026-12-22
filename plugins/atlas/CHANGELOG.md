@@ -1,5 +1,32 @@
 # Changelog
 
+## 18.4.0 - 2026-12-21
+
+### Added
+- Pi support (marketplace): root `package.json` and `pi/` make this repo a Pi package. `pi/hooks.ts` bridges the atlas hooks, `pi/agents.ts` adds the `atlas_agent` tool, and `pi/connectors.ts` registers the armada connectors. `scripts/atlas_mux.py spawn-team --harness pi` runs seats on Pi. `scripts/gate.sh` has a `bun-pi` step, and `scripts/test_pi_package.py` checks the package. Not yet run in a real Pi session. Known limits: the Pi boot text still says Pi has no tmux teams, a tmux Pi seat reports its own session id instead of the lead's, and Pi may expand a `$` in a department connector's settings. See `pi/README.md`.
+
+### Fixed
+- False blocks (atlas): `hooks/recall_gate.py` also records each recall under `$ATLAS_HOME`, so `scripts/atlas_phase.py` finds it when the hook and the shell use different `TMPDIR` values, and when the search came before the ledger. `hooks/phase_gate_pre.py` matches only the `.atlas/.run/phase` directory, so a script such as `.atlas/.run/phase.sh` runs. `hooks/gate_delegation.py` and `scripts/atlas_db.py` count only edits that took effect, so a refused or failed edit no longer raises Stop rule (m). `hooks/gate_rerun.py` and `hooks/gate_evidence.py` accept `swift test`, except forms that run no tests.
+- Recall marker and ledger agreement (atlas): `hooks/recall_gate.py` now records a recall before any early return, so a recall made after the advice counts. `mod/data/ledger.ts` cuts the session id to 128 characters, as `scripts/atlas_phase.py` does.
+- Signing key (atlas): `scripts/atlas_phase.py` refuses an empty or short `phase.key` (under 32 bytes) and writes a new one atomically. `hooks/phase_gate.py` removes a short key on the owner's next prompt.
+- Subagents (atlas): `hooks/phase_gate.py` and `hooks/phase_gate_pre.py` now hold subagent calls to the key and ledger tamper rules. File and search tools, shell globs and code runs that would read the key are denied.
+- Read-only commands (atlas): `hooks/phase_gate_pre.py` no longer denies a command that only mentions the key (`echo`, `ls`, `test`, `stat`, or a `grep`/`rg` pattern) or a plain read of the ledger. A `rm`/`mv` argument containing an unset `$ATLAS_HOME` counts only when it is the bare home.
+- Kept work (atlas): `scripts/atlas_git.py` `finish` keeps a worktree that holds ignored files, reports a refused branch delete, and acts only on branches in the creation ledger, so a hand-made `atlas/*` branch is left alone. `scripts/atlas_mux.py` and `scripts/atlas_wt.py` record the branches they create.
+- Inline-op count (atlas): `hooks/tripwire_shell_policy.py` exempts `atlas_phase.py` calls. A test runner or atlas script is exempt only when it is the command run, not a word in an argument or comment.
+- Verified findings (atlas): `scripts/atlas_finding.py` refuses `--status verified` when every cited path or test id is in a temporary directory.
+
+### Changed
+- Default effort (atlas): `scripts/atlas_phase.py` starts a session with no stated scope at medium, not high, so validate no longer waits for an owner message unless the session is set to high.
+- Owner approval (atlas): `hooks/phase_gate.py` reads a plain go-ahead reply (`yes`, `proceed`, `please fix it`) as a grant. Questions and negations do not count. `validate: approve` still works.
+- `allow` (atlas): `scripts/atlas_git.py allow` requires an owner go-ahead from the last 30 minutes and takes `--session`.
+- Reclass (atlas): `scripts/atlas_phase.py` `reclass` cannot lower effort, and returns to a phase the new path inserts before the current one.
+- Read-only sessions (atlas): `scripts/atlas_phase.py` `advance` moves an unclassified session that only dispatched read-only roles from theory to done. Deny messages now name the `status` command and the script path.
+- Routing (atlas): `hooks/tripwire_dispatch_spec.py` sends 2 or more read-only slices to tmux and allows one in-process atlas dispatch at a time. `CLAUDE.md`, `README.md`, the output style, the orchestrate skill and its references, `hooks/prompt_optimizer_core.py` and `hooks/session_boot_core.py` state the same rule.
+- Session start (atlas): `hooks/session_boot_core.py` tells the lead to set the board before the first dispatch, with shorter boot text.
+- Default tools (atlas): the boot line (`hooks/session_boot_core.py`), the output style and the seat brief (`scripts/atlas_mux.py`) name lean-ctx and context-mode as the default tools for lead and seats. `contracts/tool-names.json` adds `ctx_patch`.
+- Idle turn (atlas): `hooks/completion_gate_core.py` rule x blocks, once per turn, a turn that ends with a header other than `done` or `blocked`, with no `DECISION NEEDED:` line and nothing running. Off with `ATLAS_PHASE_GATE=off`.
+- `STATUS: PARTIAL` (atlas): accepted as a worker status in `contracts/worker-protocol.json`, the report gate, `scripts/atlas_todo.py`, `scripts/atlas_mux.py`, `mod/data/core.ts` and the agent templates. A partial seat exits 0 and shows as partial in `wait`. Seat briefs ask for PARTIAL when the budget runs out and state the report size the board keeps.
+
 ## 18.3.0 - 2026-12-21
 
 - Added, close-out (atlas, C1): `atlas_git.py leftovers(root)` lists every agent-made branch, worktree and session branch still open, and `atlas_git.py finish [--root R] [--dry-run] [--json]` merges them into the default branch locally, removes their worktrees, deletes the branches and prunes. It refuses up front on no commits, a dirty lead tree, a detached HEAD or a merge in progress, aborts a conflicting merge and leaves that branch and worktree as they were, and never pushes.

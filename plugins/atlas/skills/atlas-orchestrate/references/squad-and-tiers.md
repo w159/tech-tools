@@ -51,7 +51,7 @@ off-palette value.
 - **Model/effort:** Claude Code `model: haiku`, `effort: low` (`tier_allow: [haiku, sonnet]`). On omp the roles are `[@atlas-mechanic, @smol]` with thinking off.
 - **Fit:** at most 7 steps on at most 5 named files. Anything larger or needing a judgment call goes to `implementer` (standard tier) or `verifier`/audit agents (judgment tier).
 - **Dispatch:** besides the five required spec blocks, a runner dispatch carries a `STEPS:` block (required and capped by `dispatch_tripwire.py`).
-- **Report:** like every atlas worker it returns the `REPORT:` container (`STATUS`, `STEPS`, `FILES_CHANGED`, `EVIDENCE`, `DELIVERABLE`, `NEXT`; `STATUS` is DONE, FAILED or BLOCKED). See `references/subagent-kit.md`.
+- **Report:** like every atlas worker it returns the `REPORT:` container (`STATUS`, `STEPS`, `FILES_CHANGED`, `EVIDENCE`, `DELIVERABLE`, `NEXT`; `STATUS` is DONE, PARTIAL, FAILED or BLOCKED). See `references/subagent-kit.md`.
 - **Source of truth:** `plugins/atlas/contracts/worker-protocol.json` and `plugins/atlas/agents/runner.md`.
 
 

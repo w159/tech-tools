@@ -590,7 +590,13 @@ class CheckActionTests(Base):
         )
         self.assertEqual(run("check", "commit", "--branch", "feat/x").returncode, 0)
         self.assertEqual(run("allow", "main").returncode, 1)  # needs --reason
-        self.assertEqual(run("allow", "main", "--reason", "user said so").returncode, 0)
+        ask = ["allow", "main", "--reason", "user said so", "--session", "s1"]
+        self.assertEqual(run(*ask).returncode, 1)  # needs the owner's go-ahead
+        import atlas_phase
+
+        atlas_phase.hook_init(str(repo), "s1")
+        atlas_phase.hook_grant(str(repo), "s1", "go_ahead", "", "sha")
+        self.assertEqual(run(*ask).returncode, 0)
         self.assertEqual(run("check", "commit", "--branch", "main").returncode, 0)
         self.assertEqual(run("policy").returncode, 0)
 

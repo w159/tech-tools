@@ -965,6 +965,9 @@ def unpaired_implementer_dispatches(conn, run_id):
 
 
 _WRITE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+# SQL filter on tool_calls: a call that errored or was denied changed no file. NULL (result not ingested
+# yet) still counts.
+TOOK_EFFECT = "COALESCE(is_error,0)=0 AND COALESCE(denied,0)=0"
 
 
 def run_changed_paths(conn, run_id):
@@ -1007,7 +1010,7 @@ def run_changed_paths(conn, run_id):
             start = started_at or 0
             rows = conn.execute(
                 "SELECT input_summary FROM tool_calls WHERE session_id=? "
-                f"AND tool_name IN ({placeholders}) AND ts>=? AND ts<=?",
+                f"AND tool_name IN ({placeholders}) AND ts>=? AND ts<=? AND {TOOK_EFFECT}",
                 (session_id, *_WRITE_TOOLS, start, end),
             ).fetchall()
             for (summary,) in rows:

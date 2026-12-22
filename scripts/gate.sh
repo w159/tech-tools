@@ -120,6 +120,11 @@ leftover_pytest() {
     --ignore=plugins/armada/tests --ignore=plugins/programmer/tests --ignore=tools/atlas-lab
 }
 bun_test() { need bun && in_dir "$ATLAS" bun test "$@"; }
+# the Pi adapter lives at the repo root, outside the atlas bun runner; nothing to run until a test exists
+bun_pi() {
+  compgen -G 'pi/*.test.ts' > /dev/null || { echo "no bun test files to run"; return 0; }
+  need bun && bun test ./pi # ./ because a bare filter matches any path containing "pi"
+}
 node_test() { need node && in_dir telemetry/server node --test; }
 
 # Fast Python files (repo-relative, one per line) from stdin -> one pytest process per file, $JOBS at a time,
@@ -228,7 +233,7 @@ if [ "$mode" = commit ]; then
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
   [ "${#staged[@]}" -gt 0 ] || finish
 
-  atlas_paths=() lab=0 root_hit=0 omp=0 mod=0 bscripts=0 telemetry=0 prompts=0
+  atlas_paths=() lab=0 root_hit=0 pi=0 omp=0 mod=0 bscripts=0 telemetry=0 prompts=0
   for f in "${staged[@]}"; do
     case "$f" in
       plugins/*.md | scripts/check_prompt_lessons.py) prompts=1 ;;
@@ -238,7 +243,10 @@ if [ "$mode" = commit ]; then
       tools/atlas-lab/*) lab=1 ;;
     esac
     case "$f" in
-      scripts/* | plugins/armada/* | plugins/programmer/*) root_hit=1 ;;
+      scripts/* | plugins/armada/* | plugins/programmer/* | pi/* | package.json) root_hit=1 ;;
+    esac
+    case "$f" in
+      pi/* | package.json) pi=1 ;;
     esac
     case "$f" in
       "$ATLAS"/omp/*) omp=1 ;;
@@ -254,6 +262,7 @@ if [ "$mode" = commit ]; then
   [ "$lab" -eq 0 ] || bg lab-py lab_fast
   [ "$root_hit" -eq 0 ] || bg root-pytest root_pytest
   [ "$prompts" -eq 0 ] || bg prompt-lessons prompt_lessons
+  [ "$pi" -eq 0 ] || bg bun-pi bun_pi
   [ "$omp" -eq 0 ] || bg bun-omp bun_fast omp
   [ "$mod" -eq 0 ] || bg bun-mod bun_fast mod
   [ "$bscripts" -eq 0 ] || bg bun-scripts bun_fast scripts
@@ -267,6 +276,7 @@ if [ "$mode" = push ]; then
   bg mcp-tsc mcp_tsc
   bg atlas-py-fast py_all_fast
   bg lab-py-fast lab_fast
+  bg bun-pi bun_pi
   bg bun-omp bun_fast omp
   bg bun-mod bun_fast mod
   bg bun-scripts bun_fast scripts
@@ -287,6 +297,7 @@ step attribution attribution
 step root-pytest root_pytest
 step telemetry-node node_test
 step bun-omp-mod bun_test omp mod
+step bun-pi bun_pi
 step tsc-relative-imports tsc_imports
 step mcp-tsc mcp_tsc
 step bun-scripts bun_test ./scripts

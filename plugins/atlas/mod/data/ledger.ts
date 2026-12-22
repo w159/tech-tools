@@ -7,7 +7,7 @@ export interface LedgerView {
 }
 
 /** The session id becomes a file name, so it is sanitized as atlas_phase.py and the prompt hook do (word characters, dot, dash). */
-const safe = (sid: string): string => sid.replace(/[^A-Za-z0-9_.-]/g, '_');
+const safe = (sid: string): string => sid.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 128);
 const PHASES = new Set(['research', 'theory', 'test', 'validate', 'implement', 'verify', 'done', 'blocked']);
 
 /** Maps a parsed ledger document to the phase the surfaces show. `docs` is a ledger phase with no header id; it shows as verify

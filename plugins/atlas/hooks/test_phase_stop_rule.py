@@ -66,7 +66,13 @@ class StopRuleX(unittest.TestCase):
     tearDown = tcg.ContractVisibilityTest.tearDown
     prepare_run = tcg.ContractVisibilityTest.prepare_run
     gate = tcg.ContractVisibilityTest.gate
-    say = tcg.ContractVisibilityTest.say
+
+    def say(self, text=None, idle=False, **extra):
+        """By default the reply asks for a decision, so the idle-turn rule (z) stays out of rule (x) tests."""
+        if text is not None and not idle:
+            text += "\nDECISION NEEDED: pick one"
+        return tcg.ContractVisibilityTest.say(self, text, **extra)
+
     _gave_up = tcg.ContractVisibilityTest._gave_up
 
     # -- ledger fixture: only the section 3 library names -----------------------
@@ -210,6 +216,40 @@ class StopRuleX(unittest.TestCase):
         self._ledger("test")
         self.assertIn("(x)", self._reason(self.say(IMPLEMENT)))
         self.assertEqual(self.say(TEST, stop_hook_active=True), "")
+
+
+class StopRuleZ(StopRuleX):
+    """(z) a non-terminal header with nothing running and no question looks live but is not."""
+
+    def test_idle_turn_with_live_header_blocks(self):
+        self._ledger("implement")
+        reason = self._reason(self.say(RESEARCH, idle=True))
+        self.assertIn("nothing is running and the header says research: continue the work now", reason)
+
+    def test_idle_turn_blocks_once_per_turn(self):
+        self._ledger("implement")
+        self.assertIn("nothing is running", self.say(RESEARCH, idle=True))
+        self.assertEqual(self.say(RESEARCH, idle=True, stop_hook_active=True), "")
+
+    def test_idle_turn_exemptions_pass(self):
+        self._ledger("implement")
+        self.assertEqual(self.say(BLOCKED, idle=True), "")
+        self.assertEqual(self.say(RESEARCH + "\nDECISION NEEDED: 1 or 2", idle=True), "")
+        for kind in ("shell", "subagent"):
+            task = [{"id": "1", "type": kind, "status": "running"}]
+            self.assertEqual(self.say(RESEARCH, idle=True, background_tasks=task), "", kind)
+        self.assertEqual(self.say(RESEARCH, idle=True, agent_id="a1"), "")
+
+    def test_idle_turn_honors_switch_and_worker(self):
+        self._ledger("implement")
+        base = self.env
+        for extra in ({"ATLAS_PHASE_GATE": "off"}, {"ATLAS_WORKER_NAME": "w1"}):
+            self.env = dict(base, **extra)
+            self.assertNotIn("nothing is running", self.say(RESEARCH, idle=True))
+
+
+for _n in [n for n in dir(StopRuleX) if n.startswith("test_")]:
+    setattr(StopRuleZ, _n, None)
 
 
 class StopRuleXUnflagged(StopRuleX):

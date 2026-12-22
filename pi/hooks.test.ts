@@ -1,0 +1,211 @@
+// Run: bun test pi   (no Pi install needed: a fake ExtensionAPI and a temp plugin root)
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { claudeCall, registerHooks } from "./hooks.ts";
+
+const FAKE = `import json, os, sys, time
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+tag = sys.argv[1]
+payload = json.load(sys.stdin)
+with open(os.path.join(root, "log.jsonl"), "a") as fh:
+    env = {k: os.environ.get(k) for k in ("CLAUDE_PLUGIN_ROOT", "ATLAS_HARNESS")}
+    fh.write(json.dumps({"tag": tag, "payload": payload, "env": env}) + "\\n")
+try:
+    beh = json.load(open(os.path.join(root, "behaviour.json"))).get(tag, {})
+except OSError:
+    beh = {}
+time.sleep(beh.get("sleep", 0))
+if "out" in beh:
+    print(beh["out"] if isinstance(beh["out"], str) else json.dumps(beh["out"]))
+sys.stderr.write(beh.get("err", ""))
+sys.exit(beh.get("exit", 0))
+`;
+
+const cmd = (tag: string, extra: object = {}) => ({ type: "command", command: `python3 "\${CLAUDE_PLUGIN_ROOT}/hooks/fake.py" ${tag}`, timeout: 10, ...extra });
+const group = (matcher: string, ...hooks: object[]) => ({ matcher, hooks });
+
+let plugins: string;
+let handlers: Record<string, (event: any, ctx: any) => any>;
+let ctx: any;
+
+const behave = (b: object) => writeFileSync(join(plugins, "behaviour.json"), JSON.stringify(b));
+const log = (): { tag: string; payload: any; env: any }[] =>
+	existsSync(join(plugins, "log.jsonl"))
+		? readFileSync(join(plugins, "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l))
+		: [];
+const tags = () => log().map((r) => r.tag).sort();
+const put = (path: string, text: string) => {
+	mkdirSync(dirname(join(plugins, path)), { recursive: true });
+	writeFileSync(join(plugins, path), text);
+};
+const load = () => {
+	handlers = {};
+	registerHooks({ on: (e: string, h: any) => (handlers[e] = h) } as any, plugins);
+};
+
+beforeEach(() => {
+	plugins = mkdtempSync(join(tmpdir(), "pi-hooks-"));
+	const hooks = {
+		SessionStart: [group("*", cmd("boot"))],
+		UserPromptSubmit: [group("*", cmd("prompt"))],
+		PreToolUse: [group("*", cmd("pre")), group("Bash", cmd("prebash"))],
+		PostToolUse: [group("Edit|Write|MultiEdit", cmd("post")), group("Edit", cmd("fmt", { async: true }))],
+		PostToolUseFailure: [group("*", cmd("fail"))],
+		Stop: [group("*", cmd("stop"))],
+		PreCompact: [group("*", cmd("compact"))],
+		SessionEnd: [group("*", cmd("end"))],
+	};
+	put("atlas/hooks/hooks.json", JSON.stringify({ hooks }));
+	put("atlas/hooks/fake.py", FAKE);
+	put("atlas/agents/explorer.md", "");
+	put("armada/agents/auditor.md", "");
+	put("armada/.mcp.json", JSON.stringify({ mcpServers: { ninjaone: {} } }));
+	// fake.py finds the log two levels above its own folder's parent
+	put("programmer/.keep", "");
+	ctx = { cwd: plugins, hasUI: false, sessionManager: { getSessionId: () => "sid-1", getSessionFile: () => "/s.jsonl" } };
+	delete process.env.ATLAS_PI_WORKER;
+	load();
+});
+afterEach(() => rmSync(plugins, { recursive: true, force: true }));
+
+const call = (toolName: string, input: object, id = "c1") => handlers.tool_call!({ toolName, toolCallId: id, input }, ctx);
+const result = (toolName: string, input: object, isError = false, id = "c1") =>
+	handlers.tool_result!({ toolName, toolCallId: id, input, content: [{ type: "text", text: "out" }], isError }, ctx);
+const prompt = async (text = "hi") => {
+	const event = { messageType: "user", prompt: text, systemPromptOptions: { sections: {} as Record<string, string> } };
+	await handlers.before_agent_start!(event, ctx);
+	return event.systemPromptOptions.sections;
+};
+const context = (tag: string) => ({ out: { hookSpecificOutput: { additionalContext: `${tag}-context` } } });
+const settle = () => handlers.agent_before_settle!({ entries: [], outcome: "completed", context: { contextMessages: [{ role: "assistant", content: [{ type: "text", text: "bye" }] }] } }, ctx);
+
+test("the hook list comes from hooks.json and its matchers apply", async () => {
+	await call("read", { path: "a" });
+	expect(tags()).toEqual(["pre"]);
+	await call("bash", { command: "ls" });
+	expect(tags()).toEqual(["pre", "pre", "prebash"]);
+	expect(log()[0]!.env).toEqual({ CLAUDE_PLUGIN_ROOT: join(plugins, "atlas"), ATLAS_HARNESS: "pi" });
+});
+
+test("a deny, an ask and an exit 2 block", async () => {
+	for (const permissionDecision of ["deny", "ask"]) {
+		behave({ pre: { out: { hookSpecificOutput: { permissionDecision, permissionDecisionReason: "no" } } } });
+		expect(await call("read", { path: "a" })).toEqual({ block: true, reason: "no" });
+	}
+	behave({ pre: { exit: 2, err: "stop that" } });
+	expect(await call("read", { path: "a" })).toEqual({ block: true, reason: "stop that" });
+});
+
+test("a crash, a timeout and unreadable output allow", async () => {
+	for (const pre of [{ exit: 1, err: "boom" }, { out: "not json" }, { out: "null" }]) {
+		behave({ pre });
+		expect(await call("read", { path: "a" })).toBeUndefined();
+	}
+	// python exits 2 when the script is missing: that is a crash, not a decision
+	rmSync(join(plugins, "atlas/hooks/fake.py"));
+	expect(await call("read", { path: "a" })).toBeUndefined();
+	put("atlas/hooks/fake.py", FAKE);
+	put("atlas/hooks/hooks.json", JSON.stringify({ hooks: { PreToolUse: [group("*", cmd("slow", { timeout: 0.3 }))] } }));
+	behave({ slow: { sleep: 5 } });
+	load();
+	const started = Date.now();
+	expect(await call("read", { path: "a" })).toBeUndefined();
+	expect(Date.now() - started).toBeLessThan(3000);
+});
+
+test("Pi tool names map to Claude names", () => {
+	const name = (tool: string, input: Record<string, unknown> = {}) => claudeCall(tool, input, "/w", plugins).tool_name;
+	for (const [pi, claude] of [["bash", "Bash"], ["read", "Read"], ["edit", "Edit"], ["write", "Write"], ["grep", "Grep"], ["find", "Glob"], ["ls", "LS"], ["powershell", "PowerShell"]])
+		expect(name(pi!)).toBe(claude!);
+	expect(claudeCall("read", { path: "a" }, "/w", plugins).tool_input.file_path).toBe("/w/a");
+	expect(name("mcp__ninjaone__ninjaone_status")).toBe("mcp__plugin_armada_ninjaone__ninjaone_status");
+	expect(name("mcp__lean-ctx__ctx_read")).toBe("mcp__lean-ctx__ctx_read");
+});
+
+test("several edits reach the hooks as MultiEdit with all of them", () => {
+	const edits = [{ oldText: "a", newText: "b" }, { oldText: "c", newText: "d" }];
+	const many = claudeCall("edit", { path: "f", edits }, "/w", plugins);
+	expect(many.tool_name).toBe("MultiEdit");
+	expect(many.tool_input.edits).toEqual([{ old_string: "a", new_string: "b" }, { old_string: "c", new_string: "d" }]);
+	const one = claudeCall("edit", { path: "f", edits: edits.slice(0, 1) }, "/w", plugins);
+	expect([one.tool_name, one.tool_input.old_string, one.tool_input.new_string]).toEqual(["Edit", "a", "b"]);
+});
+
+test("atlas_agent is Agent, and a hook's updatedInput prompt rewrites the task", async () => {
+	expect(claudeCall("atlas_agent", { agent: "explorer", task: "look" }, "/w", plugins)).toEqual({
+		tool_name: "Agent",
+		tool_input: { agent: "explorer", task: "look", subagent_type: "atlas:explorer", prompt: "look", description: "explorer" },
+	});
+	expect(claudeCall("atlas_agent", { agent: "auditor", task: "t" }, "/w", plugins).tool_input.subagent_type).toBe("armada:auditor");
+	behave({ pre: { out: { hookSpecificOutput: { permissionDecision: "allow", updatedInput: { prompt: "look\nCHANNEL: x" } } } } });
+	const input = { agent: "explorer", task: "look" };
+	await call("atlas_agent", input);
+	expect(input.task).toBe("look\nCHANNEL: x");
+});
+
+test("post hooks add context, failures go to PostToolUseFailure, async hooks do not block", async () => {
+	behave({ post: context("post"), pre: context("pre"), fmt: { sleep: 3 } });
+	await call("edit", { path: "f", edits: [{ oldText: "a", newText: "b" }] });
+	const started = Date.now();
+	const patched = await result("edit", { path: "f", edits: [{ oldText: "a", newText: "b" }] });
+	expect(Date.now() - started).toBeLessThan(2000);
+	expect(patched.content.at(-1).text).toBe("pre-context\n\npost-context");
+	await result("edit", { path: "f" }, true);
+	expect(log().filter((r) => r.tag === "post")).toHaveLength(1);
+	expect(log().find((r) => r.tag === "fail")!.payload.hook_event_name).toBe("PostToolUseFailure");
+});
+
+test("session boot and prompt context reach the system prompt sections", async () => {
+	behave({ boot: context("boot"), prompt: context("prompt") });
+	await handlers.session_start!({ reason: "new" }, ctx);
+	expect(Object.values(await prompt("do it")).join("\n")).toBe("boot-context\nprompt-context");
+	await prompt("again");
+	expect(log().filter((r) => r.tag === "boot")).toHaveLength(1);
+	expect(log().find((r) => r.tag === "boot")!.payload.source).toBe("clear");
+	expect(log().find((r) => r.tag === "prompt")!.payload.prompt).toBe("do it");
+});
+
+test("a Stop block continues once per prompt, not twice", async () => {
+	behave({ stop: { out: { decision: "block", reason: "run the tests" } } });
+	await prompt();
+	const first = await settle();
+	expect(first.continue).toBe(true);
+	expect(first.entries).toEqual([{ type: "custom_message", customType: "atlas-stop", content: "run the tests", display: true }]);
+	expect(await settle()).toBeUndefined();
+	expect(log().filter((r) => r.tag === "stop").map((r) => r.payload.stop_hook_active)).toEqual([false, true]);
+	expect(log().find((r) => r.tag === "stop")!.payload.last_assistant_message).toBe("bye");
+	await prompt();
+	expect((await settle()).continue).toBe(true);
+});
+
+test("compaction and shutdown run, and every event carries one session id", async () => {
+	await handlers.session_start!({ reason: "startup" }, ctx);
+	await prompt();
+	await call("bash", { command: "ls" });
+	await result("write", { path: "f" });
+	await settle();
+	await handlers.session_before_compact!({ reason: "manual" }, ctx);
+	await handlers.session_shutdown!({ reason: "quit" }, ctx);
+	expect(tags()).toEqual(["boot", "compact", "end", "post", "pre", "prebash", "prompt", "stop"]);
+	expect([...new Set(log().map((r) => r.payload.session_id))]).toEqual(["sid-1"]);
+	expect([...new Set(log().map((r) => r.payload.transcript_path))]).toEqual(["/s.jsonl"]);
+	expect([...new Set(log().map((r) => r.payload.cwd))]).toEqual([plugins]);
+});
+
+test("a worker shares the lead's session id, carries agent_id and skips lead-only hooks", async () => {
+	await prompt(); // the lead publishes its id to its children
+	process.env.ATLAS_PI_WORKER = "1";
+	rmSync(join(plugins, "log.jsonl"));
+	ctx.sessionManager.getSessionId = () => "child";
+	load();
+	await handlers.session_start!({ reason: "startup" }, ctx);
+	await prompt();
+	await call("read", { path: "a" });
+	await settle();
+	expect(tags()).toEqual(["pre"]);
+	expect([log()[0]!.payload.session_id, log()[0]!.payload.agent_id]).toEqual(["sid-1", "child"]);
+	delete process.env.ATLAS_PI_WORKER;
+	delete process.env.ATLAS_PI_LEAD_SESSION;
+});

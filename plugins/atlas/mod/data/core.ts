@@ -21,7 +21,7 @@ export type Verdict = {
 export type Claim = {
   owner: string;
   role: string;
-  status: "DONE" | "FAILED" | "BLOCKED";
+  status: "DONE" | "PARTIAL" | "FAILED" | "BLOCKED";
   at: number;
   matched: string | null;
 };
@@ -137,7 +137,7 @@ const CLAIMANTS = new Set([
   "test-engineer",
   "docs-curator",
 ]);
-const STATUS_RE = /^STATUS:\s*(DONE|FAILED|BLOCKED)\b/m;
+const STATUS_RE = /^STATUS:\s*(DONE|PARTIAL|FAILED|BLOCKED)\b/m;
 const VERDICTS: readonly VerdictStatus[] = [
   "verified",
   "rejected",

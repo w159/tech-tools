@@ -24,6 +24,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+import atlas_git  # noqa: E402
 import test_completion_gate as tcg  # noqa: E402  (reuse its compliant-run fixture)
 
 DONE = "ATLAS | \U0001f3c1 done | state"
@@ -77,6 +78,7 @@ class CloseoutStopRule(unittest.TestCase):
         self._git("add", "-A")
         self._git("commit", "-q", "-m", f"work on {name}")
         self._git("checkout", "-q", "main")
+        atlas_git.note_created(self.tmp, name)
 
     def _block(self, **extra):
         out = self.say(DONE, **extra)
@@ -92,6 +94,7 @@ class CloseoutStopRule(unittest.TestCase):
 
     def test_done_on_a_session_branch_blocks(self):
         self._git("checkout", "-q", "-b", "atlas/x")
+        atlas_git.note_created(self.tmp, "atlas/x")
         reason = self._block()
         self.assertIn(FINISH, reason)
         self.assertIn("atlas/x", reason)

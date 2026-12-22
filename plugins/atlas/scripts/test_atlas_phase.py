@@ -5,7 +5,7 @@ Written before the product code. Every test fails until scripts/atlas_phase.py e
 contracts/operating-contract.json carries `phasePaths` and `rules.x`.
 
 Assumptions the implementer must meet (spec leaves the signature open):
-  * hook_init(root, sid, class_name=None, effort=None) -> doc; None/None means implement/high.
+  * hook_init(root, sid, class_name=None, effort=None) -> doc; None/None means implement/medium.
   * update(root, sid, fn): fn(doc) mutates the doc in place (its return value is ignored or may be the doc).
   * The recall marker is read from <TMPDIR>/atlas-recall-gate/recall-<sid> (hooks/recall_gate.py:62,136),
     the key from $ATLAS_HOME/phase.key; both are read at call time, so tests set TMPDIR and ATLAS_HOME.
@@ -33,7 +33,7 @@ CONTRACT = json.loads((PLUGIN / "contracts" / "operating-contract.json").read_te
 SCOPE_MATRIX = json.loads((PLUGIN / "contracts" / "scope-matrix.json").read_text())
 SID = "74161b4f-155d-4830-844d-2a66eac9c32b"
 FULL = ["research", "theory", "test", "validate", "implement", "verify", "docs", "done"]
-HOOK_ONLY = ["hook_init", "hook_note_read", "hook_capture_red", "hook_capture_green", "hook_grant", "hook_waive", "hook_note_verified"]
+HOOK_ONLY = ["hook_init", "hook_note_read", "hook_capture_red", "hook_capture_green", "hook_grant", "hook_waive", "hook_note_verified", "hook_note_dispatch"]
 
 
 class Base(unittest.TestCase):
@@ -145,9 +145,9 @@ class LedgerTests(Base):
         self.assertEqual(on_disk["path"], FULL)
         self.assertEqual(doc["sig"], on_disk["sig"])
 
-    def test_no_scope_defaults_to_implement_high(self):
+    def test_no_scope_defaults_to_implement_medium(self):
         doc = self.init()
-        self.assertEqual((doc["class"], doc["effort"]), ("implement", "high"))
+        self.assertEqual((doc["class"], doc["effort"]), ("implement", "medium"))
 
     def test_load_missing_returns_none(self):
         self.assertIsNone(atlas_phase.load(str(self.root), "no-such-session"))
@@ -359,7 +359,7 @@ class LaterTransitionTests(Base):
         self.assertIn("advanced test -> validate", out)
 
     def test_validate_refuses_high_effort_without_owner_grant(self):
-        self.at("validate", extra=self.with_check(red=self.RED))
+        self.at("validate", "implement", "high", extra=self.with_check(red=self.RED))
         rc, out, err = self.cli("advance")
         self.assertEqual(rc, 1, out + err)
         self.assertIn("NOT MET validate", out + err)
@@ -586,9 +586,9 @@ class ReclassTests(Base):
 
     def test_reclass_effort_option(self):
         self.init("audit", "medium")
-        rc, out, err = self.cli("reclass", "--class", "fix", "--effort", "low")
+        rc, out, err = self.cli("reclass", "--class", "fix", "--effort", "high")
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual(self.doc()["effort"], "low")
+        self.assertEqual(self.doc()["effort"], "high")
 
     def test_reclass_unknown_class_refused(self):
         self.init()
@@ -701,6 +701,10 @@ class FailClosedTests(Base):
     DENY = ("DENY (phase gate) - the phase ledger does not verify (edited, emptied or corrupt). "
             "It resets to research on the owner's next message; nothing can be spawned or edited until then.")
 
+    def denied_text(self):
+        return '%s Check it with: python3 "%s" status --session %s.' % (
+            self.DENY, os.path.join(SCRIPTS, "atlas_phase.py"), SID)
+
     def lp(self):
         return Path(atlas_phase.ledger_path(str(self.root), SID))
 
@@ -717,19 +721,19 @@ class FailClosedTests(Base):
         self.init()
         self.lp().write_text("{not json")
         self.assertEqual(self.check(), (None, "tampered"))
-        self.assertEqual(self.spawn(["explorer"]), self.DENY)
+        self.assertEqual(self.spawn(["explorer"]), self.denied_text())
 
     def test_empty_file_is_tampered(self):
         self.init()
         self.lp().write_text("")
         self.assertEqual(self.check(), (None, "tampered"))
-        self.assertEqual(self.spawn(["explorer"]), self.DENY)
+        self.assertEqual(self.spawn(["explorer"]), self.denied_text())
 
     def test_empty_object_is_tampered(self):
         self.init()
         self.lp().write_text("{}")
         self.assertEqual(self.check(), (None, "tampered"))
-        self.assertEqual(self.spawn(["implementer"]), self.DENY)
+        self.assertEqual(self.spawn(["implementer"]), self.denied_text())
 
     def test_stale_signature_is_tampered(self):
         self.init()
@@ -737,7 +741,7 @@ class FailClosedTests(Base):
         d["phase"] = d["display"] = "implement"
         self.lp().write_text(json.dumps(d))
         self.assertEqual(self.check(), (None, "tampered"))
-        self.assertEqual(self.spawn(["implementer"]), self.DENY)
+        self.assertEqual(self.spawn(["implementer"]), self.denied_text())
 
     def test_valid_ledger_is_ok(self):
         self.init()
@@ -816,6 +820,72 @@ class FailClosedTests(Base):
         self.assertEqual(rc, 0, out + err)
         self.assertIn("pending=artifact met: run atlas_phase.py advance --session " + SID, out)
         self.assertIn("fix=atlas_phase.py advance --session " + SID, out)
+
+
+class DefectTests(Base):
+    """18.3.1 ledger defects 2, 6, 8, 10, 11."""
+
+    def test_empty_or_short_key_fails_closed(self):
+        self.init()
+        key = self.home / "phase.key"
+        for data in (b"", b"x" * 31):
+            with self.subTest(n=len(data)):
+                key.write_bytes(data)
+                with self.assertRaises(atlas_phase.PhaseError):
+                    atlas_phase._key()
+                self.assertFalse(atlas_phase.verify_sig(self.doc()))
+                self.assertEqual(atlas_phase.load_checked(str(self.root), SID)[1], "tampered")
+                self.assertFalse(atlas_phase.row_sig_ok({"sig": "x"}))
+
+    def test_tampered_deny_names_the_status_command(self):
+        self.init()
+        Path(atlas_phase.ledger_path(str(self.root), SID)).write_text("{}")
+        text = atlas_phase.check_spawn(str(self.root), SID, ["implementer"])
+        self.assertIn(os.path.join(SCRIPTS, "atlas_phase.py") + '" status --session ' + SID, text)
+
+    def test_verify_not_met_prints_the_absolute_finding_script(self):
+        self.at("verify")
+        miss = atlas_phase._missing(str(self.root), self.doc())
+        self.assertIn(os.path.join(SCRIPTS, "atlas_finding.py"), miss[1])
+
+    def test_reclass_never_lowers_effort(self):
+        self.init("implement", "high")
+        for effort in ("medium", "low"):
+            rc, out, err = self.cli("reclass", "--class", "fix", "--effort", effort)
+            self.assertEqual(rc, 1, out + err)
+        self.assertEqual(self.doc()["effort"], "high")
+
+    def test_unclassified_read_only_session_reaches_done(self):
+        self.at("theory")
+        atlas_phase.hook_note_dispatch(str(self.root), SID, ["explorer"])
+        rc, out, err = self.cli("advance")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.doc()["phase"], "done")
+        self.assertNotIn("implement", self.doc()["path"])
+        # reclassing back to a code path restarts at the first skipped gate, never past `implement`
+        rc, out, err = self.cli("reclass", "--class", "implement")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.doc()["phase"], "theory")
+
+    def test_edit_role_dispatch_or_explicit_class_keeps_the_full_path(self):
+        self.at("theory")
+        atlas_phase.hook_note_dispatch(str(self.root), SID, ["explorer", "implementer"])
+        self.assertEqual(self.cli("advance")[0], 1)
+        os.remove(atlas_phase.ledger_path(str(self.root), SID))
+        os.remove(atlas_phase._seen_path(SID))
+        self.at("theory", "implement", "high")
+        atlas_phase.hook_note_dispatch(str(self.root), SID, ["explorer"])
+        self.assertEqual(self.cli("advance")[0], 1)
+
+    def test_owner_go_ahead_window(self):
+        self.init()
+        root = str(self.root)
+        self.assertFalse(atlas_phase.owner_go_ahead(root, SID))
+        atlas_phase.hook_grant(root, SID, "go_ahead", "", "sha")
+        self.assertTrue(atlas_phase.owner_go_ahead(root, SID))
+        self.mutate(lambda d: d["grants"][-1].update(at=d["grants"][-1]["at"] - 3600))
+        self.assertFalse(atlas_phase.owner_go_ahead(root, SID))
+        self.assertTrue(atlas_phase.owner_go_ahead(root, SID, within_s=7200))
 
 
 if __name__ == "__main__":

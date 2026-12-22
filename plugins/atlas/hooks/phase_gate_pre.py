@@ -13,6 +13,7 @@ Fail-open everywhere: a worker seat, a subagent's own call, the omp harness, no 
 """
 
 import contextlib
+import fnmatch
 import json
 import os
 import re
@@ -29,9 +30,11 @@ _VERIFIER_ROLES = ("verifier", "completeness-critic")
 # Commands that only read a file: naming the ledger is fine for them.
 _READ_ONLY_WORDS = frozenset({"cat", "ls", "jq", "head", "tail", "wc", "stat", "grep", "rg", "less", "file", "echo", "test"})
 _HOOK_ONLY = re.compile(r"atlas_phase\.py.*\bhook_(?:init|note_read|capture_red|capture_green|grant|waive)\b")
-_NAMES_LEDGER = re.compile(r"\.atlas/\.run/phase\b|phase\.key|phase-seen")
+_NAMES_LEDGER = re.compile(r"\.atlas/\.run/phase(?![\w.-])|phase\.key|phase-seen")
 _KEY_OR_MARKER = ("phase.key", "phase-seen")  # names still refused when the session has no ledger
 _WRITE_REDIRECT = re.compile(r"(?<![0-9&<])>>?\s*(?!/dev/null|&)")
+_PATTERN_FIRST = ("grep", "rg")  # their first operand is the search pattern, not a file
+_MENTION_ONLY = ("echo", "ls", "test", "stat")  # never print a file's content
 
 
 def _tool(data):
@@ -52,7 +55,6 @@ def _skip(data):
 
     return (atlas_env.knob_off("ATLAS_PHASE_GATE")
             or dispatch_tripwire_core._is_worker()
-            or "agent_id" in data or "agent_type" in data  # a subagent's own calls are never gated
             or os.environ.get("ATLAS_HARNESS", "").strip().lower() == "omp")
 
 
@@ -86,8 +88,8 @@ def _kills_home(tool, cmd):
     def hit(arg):
         arg = arg.replace("${ATLAS_HOME}", "$ATLAS_HOME")
         if arg == "$ATLAS_HOME" or arg.startswith("$ATLAS_HOME/"):
-            if not home:
-                return True  # unset in this process but set for the shell that runs it: treat as the home
+            if not home:  # unset here but maybe set for the shell that runs it: only the bare home counts
+                return arg.rstrip("/") == "$ATLAS_HOME"
             arg = home + arg[len("$ATLAS_HOME"):]
         arg = os.path.normpath(arg)
         return any(a in guarded or a.startswith(os.path.join(h, "phase-seen") + os.sep)
@@ -103,23 +105,115 @@ def _kills_home(tool, cmd):
     return False
 
 
+def _segments(cmd):
+    """The command split into word lists at shell operators; quoted text stays one word."""
+    out = [[]]
+    for line in cmd.replace("`", " ; ").splitlines():
+        lex = shlex.shlex(line, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        try:
+            words = list(lex)
+        except ValueError:
+            words = [w for w in re.split(r"(\|\||&&|[;|&()<>])|\s+", line) if w]
+        for w in words:
+            if w and set(w) <= set("();&|"):
+                out.append([])
+            else:
+                out[-1].append(w)
+        out.append([])
+    return [s for s in out if s]
+
+
+def _reads_key(words):
+    """True when a read-only command takes the key file as a file to read."""
+    name = os.path.basename(words[0])
+    if name in _MENTION_ONLY:
+        return False
+    operands, skip, explicit = [], False, False
+    for w in words[1:]:
+        if skip:
+            skip = False
+        elif w in ("-e", "-f"):
+            skip, explicit = w == "-e", True
+        elif not w.startswith("-") and w not in ("<", ">", ">>"):
+            operands.append(w)
+    if name in _PATTERN_FIRST and not explicit:
+        operands = operands[1:]
+    return any(os.path.basename(o) == "phase.key" for o in operands)
+
+
+_SEARCH_TOOLS = ("Grep", "ctx_search", "ctx_compose")  # a search rooted at $ATLAS_HOME prints the key
+
+
+def _homes():
+    out = [os.path.expanduser("~/.atlas")]
+    if os.environ.get("ATLAS_HOME"):
+        out.append(os.environ["ATLAS_HOME"])
+    return {os.path.realpath(h) for h in out}
+
+
+def _tool_reads_key(tool, inp):
+    """True when a file tool's path is the key, or a search tool's path is the atlas home."""
+    paths = inp.get("paths")
+    for p in [inp.get("file_path"), inp.get("path"), *(paths if isinstance(paths, list) else [])]:
+        if not isinstance(p, str) or not p:
+            continue
+        real = os.path.realpath(os.path.expanduser(p))
+        if os.path.basename(real) == "phase.key" or (tool in _SEARCH_TOOLS and real in _homes()):
+            return True
+    return False
+
+
+def _globs_key(cmd):
+    """True when a shell word is a glob under the atlas home that matches phase.key (cat ~/.atlas/phase.*)."""
+    home = os.environ.get("ATLAS_HOME") or os.path.expanduser("~/.atlas")
+    for words in _segments(cmd):
+        if os.path.basename(words[0]) in _MENTION_ONLY:
+            continue
+        for w in words[1:]:
+            path = os.path.expanduser(w.replace("${ATLAS_HOME}", home).replace("$ATLAS_HOME", home))
+            if (any(c in path for c in "*?[") and fnmatch.fnmatch("phase.key", os.path.basename(path))
+                    and os.path.realpath(os.path.dirname(path)) in _homes()):
+                return True
+    return False
+
+
+def _shell_tamper(cmd):
+    """The key or ledger named by a command that can change or leak it (a pure read of the ledger is fine)."""
+    if _HOOK_ONLY.search(cmd):
+        return True
+    if not _NAMES_LEDGER.search(cmd):
+        return False
+    segments = _segments(cmd)
+    pipes_to_xargs = any(os.path.basename(s[0]) == "xargs" for s in segments)
+    for words in segments:
+        for i, w in enumerate(words[:-1]):
+            if ">" in w and set(w) <= set("<>&|") and _NAMES_LEDGER.search(words[i + 1]):
+                return True
+        if not any(_NAMES_LEDGER.search(w) for w in words):
+            continue
+        if os.path.basename(words[0]) not in _READ_ONLY_WORDS or pipes_to_xargs or _reads_key(words):
+            return True
+        if any("$(" in w and "phase.key" in w for w in words):
+            return True
+    return False
+
+
 def _tamper(data, sid):
     tool, cmd = _tool(data), str((data.get("tool_input") or {}).get("command") or "")
     dumped = json.dumps(data.get("tool_input") or {})
     hit = False
     if _kills_home(tool, cmd):
         hit = True
-    elif tool in _SHELL_TOOLS + _CODE_TOOLS and "phase.key" in dumped:
-        hit = True  # the signing key is never read from a shell or a code run, even by cat
-    elif tool in _CODE_TOOLS and "phase-seen" in dumped:
-        hit = True  # deleting the seen-marker would turn a lost ledger back into "absent"
+    elif tool in _CODE_TOOLS and ("phase.key" in dumped or "phase-seen" in dumped):
+        hit = True  # a code run naming the key or the seen-marker is never a plain read
         # ponytail: a path built from pieces in python is not seen here; the signature check catches the result
     elif tool in _EDIT_TOOLS:
         hit = bool(_NAMES_LEDGER.search(_edit_path(data).replace("\\", "/")))
-    elif tool in _SHELL_TOOLS and (_NAMES_LEDGER.search(cmd) or _HOOK_ONLY.search(cmd)):
-        hit = bool(_HOOK_ONLY.search(cmd)) or bool(_WRITE_REDIRECT.search(cmd)) or any(
-            seg.split()[:1] and os.path.basename(seg.split()[0]) not in _READ_ONLY_WORDS
-            for seg in re.split(r"\|\||&&|[;|]", cmd) if _NAMES_LEDGER.search(seg))
+    elif tool in _SHELL_TOOLS:
+        hit = _shell_tamper(cmd) or _globs_key(cmd)
+    else:  # read and search tools: the key is secret, the ledger may be read
+        hit = _tool_reads_key(tool, data.get("tool_input") or {})
     if not hit:
         return None
     return _deny("the phase ledger and its key are written only by atlas hooks and scripts/atlas_phase.py. "
@@ -178,7 +272,10 @@ def _seat_gate(data, root, sid, doc):
     if doc is not None and cls == "verify" and doc.get("class") == "verify":
         return None  # the session is itself a verify run
     text = atlas_phase.check_spawn(root, sid, roles)  # also judges a tampered or lost ledger
-    return _deny(text + " The reply header does not move the ledger." + _status_hint(sid)) if text else None
+    if not text:
+        return None
+    hint = "" if "status --session" in text else _status_hint(sid)
+    return _deny(text + " The reply header does not move the ledger." + hint)
 
 
 def _is_dispatch(data):
@@ -210,7 +307,7 @@ def _product_edit(data, root, sid, doc, status):
     if not path or _is_sanctioned_write_path(path) or _is_orchestration_path(path, root):
         return None
     if status == "tampered":
-        return _deny(atlas_phase.DENY_TAMPERED)
+        return _deny(atlas_phase.deny_tampered(sid))
     if status == "lost":  # judged as research until the owner's next message re-creates the ledger
         doc = {"class": "implement", "path": atlas_phase._path_for("implement"), "phase": "research", "session": str(sid),
                "phases": {}, "evidence": {}, "check": None, "grants": [], "waivers": []}
@@ -238,8 +335,16 @@ def _check(data):
         dumped = json.dumps(data.get("tool_input") or {})
         hit = any(n in dumped for n in _KEY_OR_MARKER) or _kills_home(_tool(data), str((data.get("tool_input") or {}).get("command") or ""))
         return _tamper(data, sid) if hit else None
-    return (_tamper(data, sid) or _empty_board(data, root, sid)
-            or _seat_gate(data, root, sid, doc) or _product_edit(data, root, sid, doc, status))
+    if "agent_id" in data or "agent_type" in data:
+        return _tamper(data, sid)  # a subagent is otherwise never gated
+    out = (_tamper(data, sid) or _empty_board(data, root, sid)
+           or _seat_gate(data, root, sid, doc) or _product_edit(data, root, sid, doc, status))
+    roles = _spawn_roles(data)[0] if out is None and status == "ok" else []
+    if roles:
+        import atlas_phase
+
+        atlas_phase.hook_note_dispatch(root, sid, roles)
+    return out
 
 
 def handle(data):

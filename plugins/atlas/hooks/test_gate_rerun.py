@@ -206,6 +206,32 @@ class NormalizeTest(unittest.TestCase):
         self.assertIsNone(gate_rerun.normalize(cast(Any, None), self.root))
 
 
+class SwiftRunnerTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+
+    def test_swift_test_is_allowlisted(self):
+        cmd = f"swift test --package-path {self.root}/Core"
+        self.assertIsNotNone(gate_rerun.normalize(cmd, self.root))
+
+    def test_swift_runs_that_execute_no_tests_are_rejected(self):
+        for cmd in ("swift test list", "swift test --list-tests", "swift test -l",
+                    "swift test --show-codecov-path", "swift build"):
+            self.assertIsNone(gate_rerun.normalize(cmd, self.root), cmd)
+
+    def test_swift_list_and_other_empty_runs_are_rejected_wherever_they_stand(self):
+        for cmd in ("swift test --package-path Core list", "swift test -c release list --skip-build",
+                    "swift test --filter x last", "swift test -Xswiftc -c list", "swift test --version",
+                    "swift test -help", "swift test --show-code-coverage-path", "swift test --show-coverage-path",
+                    "swift test --disable-xctest --disable-swift-testing"):
+            self.assertIsNone(gate_rerun.normalize(cmd, self.root), cmd)
+
+    def test_swift_option_value_named_list_still_runs(self):
+        for cmd in ("swift test --package-path list", "swift test --filter list", "swift test --skip last",
+                    "swift test --filter=list", "swift test --disable-xctest"):
+            self.assertIsNotNone(gate_rerun.normalize(cmd, self.root), cmd)
+
+
 class TranscriptTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -858,6 +884,34 @@ class GateWiringTest(GateOrchestrationTest):
         r = run(self._transcript())
         self.assertNotIn("(m) Delegation mandate", r.stdout, r.stdout)
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, ".atlas", ".run", "gate-proof.json")))
+
+    def test_green_swift_test_from_a_subdirectory_clears_m(self):
+        """Regression: `swift test --package-path <abs>` was not an allowlisted runner, so (m) never cleared."""
+        self._shared_setup(PASSING)
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import atlas_db
+
+        c = atlas_db.connect(self.env["ATLAS_DB"])
+        atlas_db.log_event(c, atlas_db.latest_run_id(c, "sess-chat"), "Write", "main", 1, "src/app.py")
+        c.close()
+        core = os.path.join(self.tmp, "Core")
+        bindir = os.path.join(self.tmp, "fakebin")
+        os.makedirs(core)
+        os.makedirs(bindir)
+        with open(os.path.join(bindir, "swift"), "w") as f:
+            f.write("#!/bin/sh\necho 'Test run with 1 test passed'\n")
+        os.chmod(os.path.join(bindir, "swift"), 0o755)
+        line = json.loads(_bash_line(f"swift test --package-path {core}", result=None))
+        line["cwd"] = core
+        res = json.loads(_bash_line("x").split("\n")[1])
+        res["message"]["content"][0]["tool_use_id"] = line["message"]["content"][0]["id"]
+        transcript = os.path.join(self.tmp, "transcript.jsonl")
+        with open(transcript, "w") as f:
+            f.write(json.dumps(line) + "\n" + json.dumps(res) + "\n")
+        env = dict(self.env, ATLAS_GATE_HEADER="off", ATLAS_GATE_DONE="off",
+                   PATH=bindir + os.pathsep + os.environ["PATH"])
+        r = _run_gate({"session_id": "sess-chat", "cwd": self.tmp, "transcript_path": transcript}, env)
+        self.assertNotIn("(m) Delegation mandate", r.stdout, r.stdout)
 
     def test_red_rerun_keeps_m_in_a_non_orchestrating_session(self):
         self._shared_setup(FAILING)

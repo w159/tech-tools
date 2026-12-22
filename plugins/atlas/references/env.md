@@ -114,6 +114,9 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_WORKER_BUDGET_MIN` | 30 | minutes, 0 disables | Wall-clock budget per worker before warn, grace and salvage (scripts/atlas_mux.py:2269). |
 | `ATLAS_WORKER_FORWARD_ENV` | unset | comma list of env names | Extra environment variables forwarded to workers (scripts/atlas_mux.py:138). |
 | `ATLAS_WORKER_GRACE_S` | 120 | seconds | Grace period after the budget warning before the worker is killed (scripts/atlas_mux.py:1725). |
+| `ATLAS_LEAD_SESSION` | unset | session id | Set on Pi seats to the lead's session id (scripts/atlas_mux.py). |
+| `ATLAS_PI_WORKER` | unset | 1 | Set on Pi seats; stops the atlas Pi extension from registering its agent tool in a worker (scripts/atlas_mux.py). |
+| `ATLAS_TEAM_ID` | unset | team id | Set on Pi seats to the id of the team that started them (scripts/atlas_mux.py). |
 | `ATLAS_WORKER_NAME` | unset | name | Worker's board name; its presence marks a worker process (hooks/worker_inbox.py:61, scripts/atlas_finding.py:112). |
 
 ## Crew workers (set by the crew launcher)

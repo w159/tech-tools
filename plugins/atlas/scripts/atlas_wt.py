@@ -155,6 +155,8 @@ def cmd_add(root: Path, agent: str, base: str | None = None) -> dict:
         git(root, "worktree", "add", str(path), branch)
     else:
         git(root, "worktree", "add", str(path), "-b", branch, base)
+        if atlas_git is not None:
+            atlas_git.note_created(root, branch)  # finish only closes branches in this ledger
     return {"agent": agent, "branch": branch, "worktree": str(path), "created": True}
 
 

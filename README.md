@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 18.3.0, armada 2.7.2, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 18.4.0, armada 2.7.2, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -63,6 +63,12 @@ Restart the session afterwards: hooks resolve at session start. `claude plugin u
 omp plugin install atlas@tech-tools    # first time (tech-tools is already a configured marketplace if you added it)
 omp plugin marketplace update tech-tools   # update: refresh the catalog first
 omp plugin upgrade atlas               # then upgrade (alone it reads the cached catalog)
+```
+
+**Pi** (see [pi/README.md](pi/README.md)):
+
+```bash
+pi install git:github.com/w159/tech-tools      # or a local checkout path
 ```
 
 **Onboard a project once:**

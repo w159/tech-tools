@@ -108,7 +108,7 @@ AUTONAMES_RELPATH = (".atlas", ".run", "autonames")
 _PENDING_REPORT = [False]
 
 
-DEFAULT_REPORT_LINE = "REPORT: STATUS: DONE|FAILED|BLOCKED as the first line, then file:line findings, then one line per file touched, then DELIVERABLE in plain full sentences that a reader who saw none of the work can act on"
+DEFAULT_REPORT_LINE = "REPORT: STATUS: DONE|PARTIAL|FAILED|BLOCKED as the first line, then file:line findings, then one line per file touched, then DELIVERABLE in plain full sentences that a reader who saw none of the work can act on"
 
 
 _NAME_STOPWORDS = {

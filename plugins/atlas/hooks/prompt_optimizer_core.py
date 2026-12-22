@@ -1002,8 +1002,8 @@ def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None 
         role_flag = " --role %s" % (working or team)[0]["role"] if len(team) == 1 else ""
         nxt = (
             'Next: python3 "%s/atlas_mux.py" spawn-team%s '
-            "--class %s --effort %s --task '<task>' (full tmux team; read-only and closing "
-            "roles run in-process)." % (_scripts_dir(), role_flag, task_class, effort)
+            "--class %s --effort %s --task '<task>' (full tmux team; in-process is only for a "
+            "single-slice lookup or a closing role)." % (_scripts_dir(), role_flag, task_class, effort)
         )
         if n <= 1 and effort in ("low", "medium"):
             nxt += " " + _FINISH_LINE

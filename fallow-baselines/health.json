@@ -924,6 +924,44 @@
         "count": 1
       }
     },
+    "pi/agents-defs.ts": {
+      "crap_critical": {
+        "count": 1
+      },
+      "crap_moderate": {
+        "count": 1
+      }
+    },
+    "pi/agents.ts": {
+      "crap_high": {
+        "count": 3
+      },
+      "crap_moderate": {
+        "count": 2
+      }
+    },
+    "pi/connectors.ts": {
+      "crap_critical": {
+        "count": 1
+      },
+      "crap_moderate": {
+        "count": 2
+      }
+    },
+    "pi/hooks.ts": {
+      "complexity_critical": {
+        "count": 1
+      },
+      "crap_critical": {
+        "count": 2
+      },
+      "crap_high": {
+        "count": 3
+      },
+      "crap_moderate": {
+        "count": 2
+      }
+    },
     "plugins/armada/mcp/_env/load.mjs": {
       "crap_critical": {
         "count": 2
@@ -3691,6 +3729,9 @@
     "plugins/atlas/scripts/dashboard_ui/js/model-picker.test.js:untested risk",
     "mcp_servers/ninjaone-mcp/src/domains/devices.ts:complexity",
     "plugins/atlas/omp/index.test.ts:untested risk",
-    "test-mcp-tools.mjs:complexity"
+    "test-mcp-tools.mjs:complexity",
+    "pi/hooks.ts:untested risk",
+    "pi/connectors.ts:untested risk",
+    "pi/agents.ts:untested risk"
   ]
 }

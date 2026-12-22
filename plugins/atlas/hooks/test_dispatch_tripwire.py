@@ -1897,6 +1897,134 @@ class InProcessTest(unittest.TestCase):
             )
 
 
+class OneInProcessDispatchTest(unittest.TestCase):
+    """18.3.1: with tmux the Agent tool carries one in-process atlas dispatch, a read-only one for one slice."""
+
+    def setUp(self):
+        import atlas_hook_guard
+        import dispatch_tripwire_core  # noqa: F401  (import order for the split modules)
+        import tripwire_dispatch_spec as spec
+
+        self.spec = spec
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        (self.root / ".git").mkdir()
+        for p in (
+            patch.object(atlas_hook_guard, "team_gate_routes", return_value=True),
+            patch.object(spec, "find_root", return_value=self.root),
+            patch.dict(os.environ, {"ATLAS_TEAM_GATE": "on", "ATLAS_MUX": "on"}),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _note(self, role, tuid, scope="audit/low"):
+        tin = {"subagent_type": f"atlas:{role}", "prompt": f"GOAL: look.\nSCOPE: {scope}\n"}
+        with patch.object(self.spec, "_PAYLOAD_TUID", [tuid]):
+            return self.spec._team_note(self.root, "s-one", tin, "run-1")
+
+    def test_second_open_read_only_or_closing_dispatch_is_denied(self):
+        self.assertFalse(self._note("explorer", "t1")[0])
+        for role, tuid in (("explorer", "t2"), ("completeness-critic", "t3")):
+            denied, text = self._note(role, tuid)
+            self.assertTrue(denied, role)
+            self.assertIn(f"spawn-team --role {role} --count 2 --task-file ", text)
+        self.spec._close_dispatch({"cwd": str(self.root), "session_id": "s-one", "tool_use_id": "t1", "tool_input": {}})
+        self.assertFalse(self._note("verifier", "t4")[0])
+
+    def test_multi_slice_lookup_is_denied_with_the_count(self):
+        denied, text = self._note("explorer", "t1", "audit/medium")
+        self.assertTrue(denied)
+        self.assertIn("spawn-team --role explorer --count 2 --task-file ", text)
+        self.assertFalse(self._note("completeness-critic", "t2", "audit/medium")[0])
+
+    def test_board_research_items_are_slices(self):
+        import atlas_todo
+
+        board = {"items": [{"content": f"[research] {i}", "status": "pending", "session_id": "s-one"} for i in range(4)]}
+        with patch.object(atlas_todo, "load", return_value=board):
+            denied, text = self._note("explorer", "t1")
+        self.assertTrue(denied)
+        self.assertIn("--count 4", text)
+
+    def test_unarmed_path_checks_read_only_and_closing_roles(self):
+        denied = []
+        for tuid, role in (("t1", "explorer"), ("t2", "completeness-critic")):
+            with patch.object(self.spec, "_PAYLOAD_TUID", [tuid]):
+                self.spec._team_route(lambda *a: denied.append(role), {"subagent_type": f"atlas:{role}"},
+                                      self.root, "s-one", "run-1")
+        self.assertEqual(denied, ["completeness-critic"])
+
+
+class AtlasScriptExemptionTest(unittest.TestCase):
+    def _runs(self, command):
+        import dispatch_tripwire_core as dt
+
+        return dt._runs_atlas_or_tests("Bash", {"command": command})
+
+    def test_atlas_phase_is_exempt_like_atlas_todo(self):
+        import dispatch_tripwire_core as dt
+
+        cmd = "python3 plugins/atlas/scripts/atlas_phase.py advance --session abc"
+        self.assertTrue(self._runs(cmd))
+        self.assertTrue(dt._is_bookkeeping_call("Bash", {"command": cmd}))
+
+    def test_exemption_needs_the_script_to_be_the_command(self):
+        for cmd in ("grep -rn x atlas_todo.py", "echo atlas_phase.py", 'python3 build.py --note "atlas_git.py"'):
+            self.assertFalse(self._runs(cmd), cmd)
+        for cmd in (
+            'cd /r && timeout 60 python3 "$S/atlas_mux.py" wait --team t',
+            "M=/p/atlas_mux.py; python3 $M spawn-team",
+            "T=$(python3 /p/atlas_mux.py spawn-team)",
+        ):
+            self.assertTrue(self._runs(cmd), cmd)
+
+
+class RoutingTextTest(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[1]
+    ROUTING = (
+        "Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is "
+        "for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, "
+        "docs-curator, docs-auditor)."
+    )
+    TOOLS = "Use lean-ctx (ctx_read, ctx_search, ctx_shell, ctx_patch) and context-mode (ctx_execute) over native"
+
+    def _read(self, rel):
+        return (self.ROOT / rel).read_text().replace('"\n        "', "")
+
+    def test_one_routing_sentence_on_every_surface(self):
+        for rel in (
+            "hooks/session_boot_core.py",
+            "output-styles/atlas-orchestrator.md",
+            "skills/atlas-orchestrate/SKILL.md",
+            "skills/atlas-orchestrate/references/the-loop.md",
+            "skills/atlas-orchestrate/references/laws-and-gates.md",
+            "skills/atlas-orchestrate/references/subagent-kit.md",
+            "README.md",
+            "../../CLAUDE.md",
+        ):
+            self.assertIn(self.ROUTING, self._read(rel), rel)
+
+    def test_prose_names_read_only_and_closing_roles_as_the_code_does(self):
+        import completion_gate_core as core
+
+        text = self._read("skills/atlas-orchestrate/references/laws-and-gates.md")
+        self.assertIn("Read-only roles are explorer and db-prober; closing roles are planner, verifier,", text)
+        self.assertEqual(core.READ_ONLY_ROLES, {"explorer", "db-prober"})
+
+    def test_boot_text_names_the_board_step_and_the_tools(self):
+        import session_boot_core as boot
+
+        self.assertIn('atlas_todo.py" set \'<json>\' --session <id> before the first dispatch', boot.team_flow_line())
+        self.assertIn("Use lean-ctx (ctx_read/search/shell/patch) and context-mode (ctx_execute) over native", boot.TOOL_PREFERENCE)
+        self.assertIn(self.TOOLS, self._read("output-styles/atlas-orchestrator.md"))
+
+    def test_injected_boot_text_has_no_em_dash(self):
+        lines = self._read("hooks/session_boot_core.py").splitlines()
+        bad = [l for l in lines if "\u2014" in l and ("atlas install is stale" in l or "lead_pid" in l or "open_lead_channel" in l)]
+        self.assertEqual(bad, [])
+
+
 class StringToolInputTest(unittest.TestCase):
     """L3: a non-dict tool_input is "no input", not an AttributeError fail-open fault."""
 
@@ -2988,7 +3116,7 @@ class ColonyDenyTest(unittest.TestCase):
         for expected in ("explorer-map-band-rows", "explorer-map-band-rows-2"):
             upd = self._updated(self._no_report(description="Map band rows"))
             self.assertEqual(upd["name"], expected)
-            self.assertIn("\nREPORT: STATUS: DONE|FAILED|BLOCKED as the first line", upd["prompt"])
+            self.assertIn("\nREPORT: STATUS: DONE|PARTIAL|FAILED|BLOCKED as the first line", upd["prompt"])
             self.assertNotIn("end with STATUS", upd["prompt"])
 
     def test_missing_report_is_not_injected_when_autoname_off(self):
@@ -5371,7 +5499,8 @@ class TeamGateUnitTest(unittest.TestCase):
         self.assertNotIn("in-process working dispatch", out)
 
     def test_read_only_audit_dispatch_is_allowed_with_tmux(self):
-        self.assertEqual(self._gate(1000.0, agent="atlas:explorer", scope="audit/medium")[0], [])
+        self.assertEqual(self._gate(1000.0, agent="atlas:explorer", scope="audit/low")[0], [])
+        self.assertEqual(self._gate(1100.0, agent="atlas:explorer", scope="audit/medium")[0], ["team"])
         self.assertTrue(self.dt._is_read_only_role("atlas:db-prober"))
         self.assertFalse(self.dt._is_read_only_role("atlas:implementer"))
 
@@ -6527,6 +6656,28 @@ class InlineReadLimitTest(unittest.TestCase):
             self._post(*self.WRITE, n=6)
             self.assertTrue(self._denied(*self.READ))
             self.assertTrue(self._denied(*self.WRITE))
+
+
+class TestRunnerPositionTest(unittest.TestCase):
+    """The test-runner exemption from the inline count needs the runner in command position."""
+
+    def exempt(self, command):
+        import tripwire_shell_policy as policy
+
+        return policy._runs_atlas_or_tests("Bash", {"command": command})
+
+    def test_a_mention_is_counted(self):
+        for cmd in ("cat notes.txt # pytest", "grep -rn pytest src/", "cat pytest.ini", "ls; # ; pytest",
+                    "rg 'bun test' docs"):
+            with self.subTest(cmd=cmd):
+                self.assertFalse(self.exempt(cmd))
+
+    def test_a_run_is_exempt(self):
+        for cmd in ("pytest -q", "cd x && .venv/bin/python -m pytest -q a.py 2>&1 | tail -3", '"$PY" -m pytest',
+                    "$PY -m pytest", "timeout 60 uv run pytest", "FOO=1 npx vitest run", "cd plugins && bun test a.ts",
+                    "npm run test", "poetry run mypy .", "git ls-files | xargs ruff check", "(cd a; go test ./...)"):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(self.exempt(cmd))
 
 
 if __name__ == "__main__":

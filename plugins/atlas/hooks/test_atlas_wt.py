@@ -86,6 +86,13 @@ class WtTests(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertFalse(json.loads(again.stdout)["created"])
 
+    def test_add_records_the_branch_as_atlas_made(self):
+        import atlas_git
+
+        r = make_repo()
+        self.assertEqual(wt(r, "add", "alice").returncode, 0)
+        self.assertTrue(atlas_git.closeout_made(r, "worker/alice"))
+
     def test_merge_refuses_without_verified_finding(self):
         r = make_repo()
         wt(r, "add", "bob")

@@ -489,5 +489,63 @@ class LiveLedgerTamperTests(Base):
         self.assertFalse(got["todo"], "a Read must not pay for importing atlas_todo")
 
 
+class GateDefectTests(Base):
+    """18.3.1 gate defects 3, 4, 5, 9."""
+
+    def setUp(self):
+        super().setUp()
+        self.board()
+        self.ledger("implement")
+        self.key = os.path.join(os.environ["ATLAS_HOME"], "phase.key")
+
+    def test_subagent_cannot_touch_key_or_ledger(self):
+        led = atlas_phase.ledger_path(self.root, SID)
+        for call in (self.bash(f"cat {self.key}"), self.bash(f"echo x > {led}"),
+                     self.payload("Write", {"file_path": led}), self.payload("Write", {"file_path": self.key})):
+            with self.subTest(call=call["tool_input"]):
+                self.assertDenied({**call, "agent_id": "a1"}, "written only by atlas hooks")
+
+    def test_key_file_tools_cannot_read_the_key(self):
+        home = os.environ["ATLAS_HOME"]
+        for call in (self.payload("Read", {"file_path": self.key}), self.payload("Grep", {"pattern": ".", "path": self.key}),
+                     self.payload("Grep", {"pattern": ".", "path": home}),
+                     self.payload("mcp__lean-ctx__ctx_read", {"path": self.key}),
+                     self.payload("mcp__lean-ctx__ctx_read", {"paths": ["a.py", self.key]}),
+                     self.bash(f"cat {home}/phase.*"), self.bash("cat $ATLAS_HOME/phase.k?y")):
+            for extra in ({}, {"agent_id": "a1"}):
+                with self.subTest(call=call["tool_input"], extra=extra):
+                    self.assertDenied({**call, **extra}, "written only by atlas hooks")
+        self.assertAllowed({**self.payload("Read", {"file_path": "src/app.py"}), "agent_id": "a1"})
+
+    def test_naming_the_key_in_a_read_only_command_is_allowed(self):
+        for cmd in ("grep -n phase.key file.py", "rg 'phase.key|phase-seen' plugins", "ls plugins | grep phase.key",
+                    "grep -n -e phase.key file.py > /tmp/out", "echo phase.key"):
+            with self.subTest(cmd=cmd):
+                self.assertAllowed(self.bash(cmd))
+
+    def test_reading_or_writing_the_key_file_stays_denied(self):
+        for cmd in (f"cat < {self.key}", f"grep . {self.key}", "head -c 5 ~/.atlas/phase.key", "cd ~/.atlas && cat phase.key",
+                    f"echo x > {self.key}", f"echo \"$(cat {self.key})\"", f"echo {self.key} | xargs cat",
+                    f"bash -c 'cat {self.key}'"):
+            with self.subTest(cmd=cmd):
+                self.assertDenied(self.bash(cmd), "written only by atlas hooks")
+
+    def test_unset_atlas_home_counts_only_the_bare_variable(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ATLAS_HOME")
+            self.assertFalse(phase_gate_pre._kills_home("Bash", "rm -rf $ATLAS_HOME/cache/x"))
+            self.assertTrue(phase_gate_pre._kills_home("Bash", "rm -rf $ATLAS_HOME"))
+            self.assertTrue(phase_gate_pre._kills_home("Bash", "rm -rf ${ATLAS_HOME}/"))
+
+    def test_off_switch_allows_an_otherwise_denied_call(self):
+        call = self.bash(f"cat {self.key}")
+        self.assertDenied(call, "written only by atlas hooks")
+        self.assertAllowed(call, env={"ATLAS_PHASE_GATE": "off"})
+
+    def test_allowed_spawn_is_noted_in_the_ledger(self):
+        self.assertAllowed(self.payload("Agent", {"subagent_type": "atlas:explorer", "prompt": "x"}))
+        self.assertEqual(atlas_phase.load(self.root, SID)["dispatched"], ["explorer"])
+
+
 if __name__ == "__main__":
     unittest.main()
