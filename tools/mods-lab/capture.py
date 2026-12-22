@@ -67,7 +67,7 @@ def click(sess, row, col):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--plugin-dir", required=True)
+    ap.add_argument("--plugin-dir", action="append", required=True, help="repeat to load several plugins")
     ap.add_argument("--out", required=True)
     ap.add_argument("--cols", type=int, required=True)
     ap.add_argument("--rows", type=int, default=45)
@@ -102,7 +102,8 @@ def main():
     env = (f"env -i PATH={os.environ['PATH']} HOME={home} TERM=xterm-256color COLORTERM=truecolor "
            f"ANTHROPIC_API_KEY={KEY} ANTHROPIC_BASE_URL=http://127.0.0.1:{port} DISABLE_AUTOUPDATER=1 "
            f"ATLAS_ANALYTICS=off DO_NOT_TRACK=1")
-    cmd = f"cd {proj} && {env} claude --plugin-dir {a.plugin_dir} --allowedTools 'Bash(ls:*)'"
+    plugins = " ".join(f"--plugin-dir {d}" for d in a.plugin_dir)
+    cmd = f"cd {proj} && {env} claude {plugins} --allowedTools 'Bash(ls:*)'"
     try:
         time.sleep(0.5)
         tmux("new-session", "-d", "-s", sess, "-x", str(a.cols), "-y", str(a.rows), cmd)
