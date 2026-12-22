@@ -132,3 +132,52 @@ describe('F7 (round 7): a stable band', () => {
     }
   });
 });
+
+// F4: one verdict colour and one name per gate (r6f-150/c-0-health.png: amber `✓ done` on the band and the card, green `✓ done 1/6` in the pane; c-1-gates.txt:9
+// `✗ Last reply header matched` beside `Header contract`; done.txt:40 `■ 1 denied` beside `✗ 1 denied`; work-06.txt:14-15 `ok` over `not read`; c-1-gates.txt:6,13 `err`, `bad group`).
+import { headerGroup, parseGates, gatesError } from '../host/gates';
+
+describe('F4 (round 7): one verdict colour, one name and one fail glyph per gate', () => {
+  const DENIED_HEADER: GateGroup[] = [GATES[0]!, headerGroup({ matched: false, phase: null })];
+  const done = (gates: GateGroup[]): BandModel => ({ ...model(145), gates });
+  test('a finished run with a denial reads `△ done` amber on the band, the columns and the pane`s PHASE head', () => {
+    const b = done(DENIED_HEADER);
+    const bandRow = rows(bandTree(els, b, band))[0]!;
+    expect(bandRow).toMatch(/△ done 1\/\d/);
+    const c = healthColumns(bandHealth(b)!, bandRun(b), { cols: 145, ui, clockMs: NOW });
+    const phaseCell = c[2]!.find((x) => x.t.includes('done'))!;
+    expect(phaseCell.t).toBe('△ done');
+    expect(phaseCell.tone).toBe('warn');
+    forgetPhases();
+    const m: SidebarModel = { snapshot: snap(), gates: DENIED_HEADER, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
+    const tree = sidebarTree(els, m, pane) as unknown as N;
+    const phaseRow = rows(tree).find((l) => l.startsWith(' PHASE'))!;
+    expect(phaseRow).toMatch(/△ done/);
+    expect(phaseRow).not.toContain('✓');
+  });
+  test('the header check has one name on every surface and the band`s fail glyph is the pane`s `✗`', () => {
+    const b = done(DENIED_HEADER);
+    expect(rows(bandTree(els, b, band))[0]!).toContain('✗ 1 denied');
+    expect(rows(bandTree(els, b, band))[0]!).not.toContain('■');
+    forgetPhases();
+    const m: SidebarModel = { snapshot: snap(), gates: DENIED_HEADER, ui: { recipient: null, expanded: null, draft: '', view: 'gates' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
+    const gatesTab = rows(sidebarTree(els, m, pane)).join('\n');
+    expect(gatesTab).toContain('✗ Header contract');
+    expect(gatesTab).not.toContain('Last reply header matched');
+  });
+  test('a gate list with a group the mod does not draw is read, not dropped as `bad group`', () => {
+    const doc = JSON.stringify({ groups: [{ id: 'completion', title: 'Completion gate', lines: [{ id: 'm', label: 'Code changes delegated', ok: true }] }, { id: 'phases', title: 'Phase ledger', lines: [], tamper: false }] });
+    expect(parseGates(doc).map((g) => g.id)).toEqual(['completion']);
+  });
+  test('an unread source: the heads say `not read` (never `ok` over it), and no surface prints `bad group` or `err`', () => {
+    const unread: GateGroup[] = [gatesError('bad group'), headerGroup({ matched: true, phase: 'research' })];
+    const b: BandModel = { ...model(145), gates: unread, snapshot: { ...snap(), phase: 'research' as never }, ranSecs: undefined, entered: undefined } as never;
+    forgetPhases();
+    const m: SidebarModel = { snapshot: b.snapshot, gates: unread, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'idle' }, clock: NOW, read: { failed: { gates: true } } } as never;
+    const status = rows(sidebarTree(els, m, pane)).join('\n');
+    expect(status).toMatch(/GATES +1 not read/);
+    const gatesTab = rows(sidebarTree(els, { ...m, ui: { ...m.ui, view: 'gates' } }, pane)).join('\n');
+    for (const t of [status, gatesTab, rows(bandTree(els, b, band))[0]!]) expect(t).not.toMatch(/bad group|\berr\b|unavailable:/);
+    expect(gatesTab).toContain('Gate list');
+  });
+});

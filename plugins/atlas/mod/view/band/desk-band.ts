@@ -13,7 +13,7 @@ import type { Health } from '../../data/idle-health';
 import { gatesSummary, promptedOf } from '../../data/idle-health';
 import { elapsedClock, stateGlyph, xtermHex, type Ui } from '../../design/atlas-ui';
 import { columnsOf, type Column, type ColumnsRun } from '../hud/columns-frame';
-import { bandLook, deniedOf, gatesClean } from './band-frame';
+import { bandLook, deniedOf, runVerdict } from './band-frame';
 import { eventRate, metricsOf, msText, perMinText } from '../../data/metrics';
 import { fitText } from '../../design/theme';
 
@@ -100,8 +100,9 @@ function figures(m: DeskModel): { t: string; tone: keyof ReturnType<typeof inks>
   const sum = gatesSummary(h);
   const out: { t: string; tone: keyof ReturnType<typeof inks> }[] = [];
   const r = m.run;
-  out.push(r.kind === 'done' ? { t: `${stateGlyph('done', { ascii: false })} done${r.entered !== undefined && r.of ? ` ${r.entered} of ${r.of}` : ''}${r.ended ? ` · ${r.ended}` : ''}`, tone: gatesClean(h) ? 'ok' : 'warn' } : r.kind === 'working' ? { t: r.word || 'working', tone: 'work' } : r.kind === 'blocked' ? { t: 'blocked', tone: 'bad' } : { t: 'idle', tone: 'dim' });
-  out.push(denied > 0 ? { t: `${denied} denied`, tone: 'bad' } : sum.fired === 0 || !promptedOf(r.kind === 'blocked' ? 'working' : r.kind, h) ? { t: `${h.gates.checks.length || h.gates.total} gates armed`, tone: 'dim' } : { t: 'gates ok', tone: 'ok' });
+  out.push(r.kind === 'done' ? ((v) => ({ t: `${v.glyph} done${r.entered !== undefined && r.of ? ` ${r.entered} of ${r.of}` : ''}${r.ended ? ` · ${r.ended}` : ''}`, tone: v.tone }))(runVerdict(h, { ascii: false })) : r.kind === 'working' ? { t: r.word || 'working', tone: 'work' } : r.kind === 'blocked' ? { t: 'blocked', tone: 'bad' } : { t: 'idle', tone: 'dim' });
+  const unread = h.gates.checks.filter((c) => c.unread).length;
+  out.push(denied > 0 ? { t: `${denied} denied`, tone: 'bad' } : unread > 0 ? { t: `${unread} not read`, tone: 'warn' } : sum.fired === 0 || !promptedOf(r.kind === 'blocked' ? 'working' : r.kind, h) ? { t: `${h.gates.checks.length || h.gates.total} gates armed`, tone: 'dim' } : { t: 'gates ok', tone: 'ok' });
   out.push({ t: `events ${perMinText(eventRate(h, m.clockMs).perMin)}`, tone: 'text' });
   out.push({ t: mm.hook ? `hook p50 ${msText(mm.hook.p50)}` : 'hook p50 none yet', tone: 'text' }); // F5/F6 (round 7): the terminal's own name and unit, words before the first sample
   if (mm.ctx) out.push({ t: `context ${mm.ctx.pct}%`, tone: 'text' });

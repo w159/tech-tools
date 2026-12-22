@@ -384,7 +384,7 @@ describe('truths carried over from the old tab tests', () => {
     expect(rows.find((l) => l.includes('ship it'))).toMatch(/^▸ ▲ ship it/);
     expect(rows.join('\n')).toContain('blocked · blocked: needs your approval');
     expect(body(live('route', 80, { run: { kind: 'blocked', secs: 5, startMs: 0, frame: 0 } })).find((l) => l.includes('PHASE'))).toMatch(/PHASE +▲ blocked$/);
-    expect(body(live('route', 80, { run: { kind: 'done', secs: 5, startMs: 0, frame: 0 } })).find((l) => l.includes('PHASE'))).toMatch(/PHASE +✓ done$/);
+    expect(body(live('route', 80, { run: { kind: 'done', secs: 5, startMs: 0, frame: 0 } })).find((l) => l.includes('PHASE'))).toMatch(/PHASE +△ done$/); // F4 (round 7): the fixture's run ended with a denial: the band's own verdict
     expect(body(live('route', 80, { run: { kind: 'working', secs: 5, startMs: 0, frame: 0 } })).find((l) => l.includes('PHASE'))).toMatch(/PHASE +[◐◓◑◒] working$/);
   });
   test('the Claude pane fills its height: header + body + fill is exactly the rows when the body fits', () => {

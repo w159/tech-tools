@@ -55,7 +55,7 @@ describe('idle band shows live health', () => {
   });
   test('a denied gate reads ✗ and the count', () => {
     const bad = [...GATES.slice(0, 3), { id: 'header', title: 'header', lines: [{ id: 'header', label: 'header', ok: false }] }] as any;
-    expect(firstRow(model(150, { gates: bad }))).toContain('■ 1 denied');
+    expect(firstRow(model(150, { gates: bad }))).toContain('✗ 1 denied');
   });
   test('an unknown context says so in words in its fixed slot, never made up (AA2, F5 round 7)', () => {
     const row = firstRow(model(150, { snapshot: idleSnap({ contextPct: 0 }), health: { ...HEALTH, tokens: null } }));

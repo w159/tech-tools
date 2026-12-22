@@ -8,18 +8,19 @@ import { BLANK, countedGates, dot, gatesOf, moving, oneLine, r, type PanelGate, 
 import { clipUi, col, g, head, row, usable, wrapWords } from './tab-kit';
 import { gatesFigure } from './panel-tabs';
 import { deniedKeys } from '../../design/vocab';
+import { gateTitle, unreadWords } from '../../data/gate-words';
 
 type Entry = { label: string; ok: boolean; pending: boolean; line?: PanelGateLine; group: PanelGate; /** R1: a group whose source could not be read: not a denial, never a red card. */ unread?: true };
 const entriesOf = (m: PanelModel): Entry[] =>
   countedGates(gatesOf(m)).flatMap((gr) =>
-    gr.error && !gr.lines.length ? [{ label: gr.title || gr.id, ok: false, pending: false, group: gr, unread: true } as Entry]
+    gr.error && !gr.lines.length ? [{ label: gateTitle(gr), ok: false, pending: false, group: gr, unread: true } as Entry]
       : gr.lines.map((l): Entry => ({ label: l.label || l.id, ok: l.ok, pending: !!l.pending, line: l, group: gr })));
 
 function cardRows(m: PanelModel, e: Entry, ago: string): PanelLine[] {
   const ui = m.ui;
   const U = usable(m);
   const bar = (tone: Tone = 'bad', bold = false): Run => r(`${g(ui, '▌', '|')} `, tone, bold ? { bold: true } : {});
-  const detail = e.line ? oneLine(e.line.detail) : `unavailable: ${oneLine(e.group.error)}`; // a group whose source could not be read says so
+  const detail = e.line ? oneLine(e.line.detail) : unreadWords(e.group.error ?? ''); // a group whose source could not be read says so, in words (F4, round 7)
   const fix = oneLine(e.line?.fix);
   const out: PanelLine[] = [{ runs: [r(' '), ...lrCard(m, [bar('bad', true), r(clipUi(ui, e.label, Math.max(4, U - 2 - ago.length - 4)), 'bad', { bold: true })], ago ? [r(ago, 'dim')] : [])] }];
   if (detail) for (const t of wrapWords(ui, detail, Math.max(8, U - 2), 6)) out.push({ runs: [r(' '), bar(), r(t, 'text')] });
@@ -70,7 +71,9 @@ function gatesHeader(m: PanelModel, es: Entry[], denied: Entry[]): PanelLine[] {
   const rd = m.read;
   const state = rd ? dataStateOf({ has: true, failed: !!rd.failed?.gates, ...(rd.ageSecs !== undefined ? { ageSecs: rd.ageSecs } : {}), ...(rd.refreshSecs !== undefined ? { refreshSecs: rd.refreshSecs } : {}) }) : undefined;
   const readMark = state ? dataCell(state, ui.ascii) : '';
-  return [head(m, 'GATES', right, [r('  this run', 'muted'), ...(readMark ? [r(` ${readMark}`, state!.kind === 'error' ? 'bad' : 'warn')] : [])]), BLANK];
+  // F4 (round 7): a failed read says so in words (`read failed`), never the table cell's `err`
+  const readWord = state?.kind === 'error' ? 'read failed' : readMark;
+  return [head(m, 'GATES', right, [r('  this run', 'muted'), ...(readWord ? [r(` ${readWord}`, state!.kind === 'error' ? 'bad' : 'warn')] : [])]), BLANK];
 }
 
 /** Identical rows (one label, one verdict) are one cell with a `×N` count: `Native Read calls ×4`. */
@@ -119,7 +122,7 @@ function unreadSection(m: PanelModel, es: Entry[]): PanelLine[] {
   const bar = (): Run => r(`${g(ui, '▌', '|')} `, 'warn');
   return [BLANK, head(m, 'NOT READ'), ...es.flatMap((e) => [
     { runs: [r(' '), bar(), r(clipUi(ui, e.label, Math.max(4, U - 2)), 'warn', { bold: true })] },
-    ...wrapWords(ui, `unavailable: ${oneLine(e.group.error)}`, Math.max(8, U - 2), 3).map((t) => ({ runs: [r(' '), bar(), r(t, 'text')] })),
+    ...wrapWords(ui, unreadWords(e.group.error ?? ''), Math.max(8, U - 2), 3).map((t) => ({ runs: [r(' '), bar(), r(t, 'text')] })),
   ])];
 }
 

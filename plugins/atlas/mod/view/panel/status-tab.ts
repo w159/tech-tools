@@ -7,6 +7,7 @@ import { dot, gatesOf, moving, nameOf, oneLine, r, stateMark, tallyOf, type Pane
 import { categoryRun, CATEGORY_TOKEN } from '../../design/category';
 import { railGap, railLabels } from '../../design/rail';
 import { compactStatus, compactStatusRows, upText } from './status-idle';
+import { runVerdict } from '../band/band-frame';
 import { clipUi, col, g, kv, padR, roleRun, row, usable, w } from './tab-kit';
 import { wordOf } from './pane/activity';
 import { workersByTask } from './panel-rows-route';
@@ -31,7 +32,8 @@ function runWord(m: PanelModel): Run[] {
   const blocked = m.run?.kind === 'blocked' || m.phase === 'blocked' || !!tallyOf(gatesOf(m)).stop?.blocked;
   const kind = blocked ? 'blocked' : m.run?.kind ?? (m.phase === 'done' ? 'done' : m.lead?.state === 'running' || m.workers.some((x) => x.state === 'running') ? 'working' : 'idle');
   if (kind === 'blocked') return [{ ...stateRun('blocked', ui), t: `${stateRun('blocked', ui).t} `, bold: true }, r('blocked', 'bad', { bold: true })];
-  if (kind === 'done') return [{ ...stateRun('done', ui), t: `${stateRun('done', ui).t} ` }, r('done', 'ok'), ...(m.entered ? [r(` ${m.phases.filter((p) => m.entered!.includes(p)).length}/${m.phases.length}`, 'muted')] : [])]; // R1/R2: the band's own `done 1/6`
+  // F4 (round 7): the band's own verdict (band-frame runVerdict): a run that ended with a denial reads `△ done` amber here as on the band and the columns
+  if (kind === 'done') { const v = m.health ? runVerdict(m.health, ui) : { glyph: stateRun('done', ui).t, tone: 'ok' as const }; return [{ t: `${v.glyph} `, tone: v.tone }, r('done', v.tone), ...(m.entered ? [r(` ${m.phases.filter((p) => m.entered!.includes(p)).length}/${m.phases.length}`, 'muted')] : [])]; } // R1/R2: the band's own `done 1/6`
   if (kind === 'working') return [{ ...stateMark('running', m, 'phase'), t: `${stateMark('running', m, 'phase').t} ` }, r('working', 'accent')];
   return [r('idle', 'muted')];
 }

@@ -44,7 +44,9 @@ function gatesSection(m: PanelModel, h: Health): PanelLine[] {
   const denied = Math.max(0, h.gates.denied ?? sum.deny);
   const armed = sum.fired === 0 || !promptedOf(m.run?.kind ?? 'idle', h);
   const checks = h.gates.checks;
-  const fig: Run[] = denied > 0 ? [r(`${denied} denied`, 'bad', { bold: true })] : armed ? [r(`${checks.length || sum.fired} armed`, 'text')] : [r('ok', 'ok', { bold: true })];
+  const unread = checks.filter((c) => c.unread).length;
+  // F4 (round 7): the head is the worst of its rows: never `ok` above a row that reads `not read`
+  const fig: Run[] = denied > 0 ? [r(`${denied} denied`, 'bad', { bold: true })] : unread > 0 ? [r(`${unread} not read`, 'warn', { bold: true })] : armed ? [r(`${checks.length || sum.fired} armed`, 'text')] : [r('ok', 'ok', { bold: true })];
   const U = usable(m);
   const rows = checks.map((c): PanelLine => {
     const st = c.unread ? 'queued' : c.pending ? 'queued' : c.ok ? 'done' : 'failed';

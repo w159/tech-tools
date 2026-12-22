@@ -45,7 +45,7 @@ describe('D2: the columns', () => {
   });
   test('done: the phase column says where the run ended and its clock; gates say what was denied', () => {
     const rows = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false, 'header contract')], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW }).map(text);
-    expect(rows[2]).toMatch(/^ done +│ +✗ 1 denied +│ +\d+\/min  [·▁-█]{8} +│ +10 ms +│ +6%/);
+    expect(rows[2]).toMatch(/^ △ done +│ +✗ 1 denied +│ +\d+\/min  [·▁-█]{8} +│ +10 ms +│ +6%/);
     expect(rows[3]).toMatch(/^ research · 0:04 +│ +header contract +│ +peak \d+\/min · last 42s +│ +p95 33 ms +│ +62k of 1M/);
   });
   test('idle: the phase column reads idle over the last run, or the uptime', () => {
@@ -57,11 +57,11 @@ describe('D2: the columns', () => {
     const rows = healthColumns(health(), DONE, { cols: 145, ui, clockMs: NOW });
     const dim = xtermHex(244);
     for (const r of [rows[1]!, rows[3]!]) for (const x of r) if (x.t.trim() && x.t.trim() !== '│') expect(x.fg).toBe(dim);
-    const done = rows[2]!.find((x) => x.t === 'done')!;
+    const done = rows[2]!.find((x) => x.t === '✓ done')!;
     expect(done.tone).toBe('ok');
     expect(done.bold).toBe(true);
     const denied = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false)], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW });
-    expect(denied[2]!.find((x) => x.t === 'done')!.tone).toBe('warn'); // D4: a finished run with a denial reads in the warning tone
+    expect(denied[2]!.find((x) => x.t === '△ done')!.tone).toBe('warn'); // D4, F4 (round 7): a finished run with a denial reads `△` in the warning tone, as on the band and the pane
     expect(rows[2]!.find((x) => x.t === '10 ms')!.tone).toBe('text'); // a healthy latency is not coloured
   });
   test('nothing in the columns is pressable: the band row holds the controls', () => {

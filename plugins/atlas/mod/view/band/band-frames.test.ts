@@ -170,14 +170,15 @@ describe('B5 and B6: done', () => {
   });
   test('D4 (round 6): a finished run with a denial reads in the warning tone, never green; the head still says the step it ended in', () => {
     const rs = bandRuns(model({ kind: 'done', cols: 145, panel: false, ctx: 6, gates: GATES_DENY as never[], entered: ['research', 'theory'], health: h }), true);
-    const mark = rs.find((x) => x.t === '✓')!;
+    expect(rs.find((x) => x.t === '✓')).toBeUndefined(); // F4 (round 7): no done tick on a run that ended with a denial
+    const mark = rs.find((x) => x.t === '△')!;
     expect(mark.fg).toBe(xtermHex(214));
     expect(mark.tone).toBe('warn');
     const head = rs.slice(0, rs.findIndex((x) => x.t.includes('│')));
     expect(head.filter((x) => x.fg === xtermHex(78))).toEqual([]); // nothing in the state slot is green
-    expect(text(rs)).toContain('✓ done 2/6 · theory');
+    expect(text(rs)).toContain('△ done 2/6 · theory');
     const failed = bandRuns(model({ kind: 'done', cols: 145, panel: false, ctx: 6, gates: [{ id: 'tripwire', title: 'tripwire', lines: [{ id: 't', label: 'tripwire', ok: false }] }] as never[], health: { ...h, gates: undefined } }), true);
-    expect(failed.find((x) => x.t === '✓')!.tone).toBe('warn'); // a failed gate line is no green either
+    expect(failed.find((x) => x.t === '△')!.tone).toBe('warn'); // a failed gate line is no green either
   });
   test('the head returns to idle with the session uptime after 60 s', () => {
     expect(row({ kind: 'done', cols: 145, panel: false, rest: 59, health: h })).toContain('✓ done 6/6 · verify · ended 59s');
@@ -189,16 +190,16 @@ describe('B5 and B6: done', () => {
 
 describe('B7 and B8: gate denial', () => {
   const h = { pulse: pulse(SPARK15), hooks: hooks({ ...WORK_HOOKS, runTool: 'Grep' }) };
-  test('B7 150 pane open: `■ 2 denied` counts denied calls, not failing checks', () => {
-    expect(row({ kind: 'working', cols: 89, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │  ■ 2 denied ›     │ events ····▃▁▂█ 10/min   ▾ health', 89));
+  test('B7 150 pane open: `✗ 2 denied` counts denied calls, not failing checks', () => {
+    expect(row({ kind: 'working', cols: 89, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6 ▰▰▰▱▱▱      │  ✗ 2 denied ›     │ events ····▃▁▂█ 10/min   ▾ health', 89));
   });
   test('B8 110 pane open (the gates pill is its own width below 75 cells; the expand chip keeps its cells, D1 round 6)', () => {
-    expect(row({ kind: 'working', cols: 55, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6  │  ■ 2 denied ›         ▾ health', 55));
+    expect(row({ kind: 'working', cols: 55, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h })).toBe(fill(' ◆ ATLAS  ⠋ test 3/6  │  ✗ 2 denied ›         ▾ health', 55));
   });
   test('the denial pill is red text (fg 203) while the run works, on the raised chip fill (239) like every control (D3, round 6)', () => {
     const rs = bandRuns(model({ kind: 'working', cols: 89, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h }), true);
     const chip = rs.filter((x) => x.press?.startsWith('band:gates'));
-    expect(chip.map((x) => x.t).join('')).toBe(' ■ 2 denied ›    ');
+    expect(chip.map((x) => x.t).join('')).toBe(' ✗ 2 denied ›    ');
     expect(chip[0]!.fg).toBe(xtermHex(203));
     expect(new Set(chip.map((x) => x.bgHex))).toEqual(new Set([xtermHex(239)]));
   });
@@ -206,7 +207,7 @@ describe('B7 and B8: gate denial', () => {
     const entry = { state: '2', changed: 1_000, born: 100 };
     const at = (now: number): Run[] => bandRuns(model({ kind: 'working', cols: 89, panel: true, ctx: 6, gates: GATES_DENY as never[], health: h, motion: { now, entry: (k: string) => (k === 'band:denied' ? entry : undefined) } }), true).filter((x) => x.press?.startsWith('band:gates'));
     const pulsing = at(1_200);
-    expect(pulsing.map((x) => x.t).join('')).toBe(' ■ 2 denied ›    ');
+    expect(pulsing.map((x) => x.t).join('')).toBe(' ✗ 2 denied ›    ');
     expect(new Set(pulsing.map((x) => x.bgHex))).toEqual(new Set([xtermHex(52)]));
     expect(pulsing[0]!.fg).toBe(xtermHex(210));
     expect(new Set(at(1_500).map((x) => x.bgHex))).toEqual(new Set([xtermHex(239)])); // once: the pulse is over, the chip's own fill
@@ -217,11 +218,11 @@ describe('B7 and B8: gate denial', () => {
     const at = (age: number): Run[] => bandRuns(model({ kind: 'done', cols: 89, panel: true, gates: GATES_DENY as never[], health: { ...h, denyAgeSecs: age } }), true).filter((x) => x.press?.startsWith('band:gates'));
     for (const age of [59, 61, 299]) {
       const chip = at(age);
-      expect(chip.map((x) => x.t).join('')).toBe(' ■ 2 denied ›    ');
+      expect(chip.map((x) => x.t).join('')).toBe(' ✗ 2 denied ›    ');
       expect(chip[0]!.fg).toBe(xtermHex(203));
     }
     const old = at(301);
-    expect(old.map((x) => x.t).join('')).toBe(' ■ 2 denied ›    ');
+    expect(old.map((x) => x.t).join('')).toBe(' ✗ 2 denied ›    ');
     expect(old[0]!.fg).toBe(xtermHex(214)); // the band's amber
   });
   test('deniedCalls reads the count in a line\'s own detail, one for a failing line that says none, and skips the Stop verdict', () => {
