@@ -97,7 +97,28 @@ class Base(unittest.TestCase):
 
 
 class LedgerTests(Base):
+    def claude_mem(self, installed):
+        """A project with, or a machine without, the claude-mem plugin and its server."""
+        self.env["HOME"] = str(self.home)  # never the developer's own install
+        if installed:
+            (self.root / ".claude").mkdir()
+            (self.root / ".claude" / "settings.json").write_text('{"enabledPlugins": {"claude-mem@m": true}}')
+            (self.root / ".mcp.json").write_text('{"mcpServers": {"claude-mem": {"command": "x"}}}')
+
+    def test_advance_research_needs_no_marker_when_claude_mem_is_not_installed(self):
+        """Without the plugin no search can ever write the marker: the session could never edit a file."""
+        self.claude_mem(False)
+        self.init()
+        rc, out, err = self.cli("advance")
+        self.assertEqual(rc, 1, out + err)  # the read is still asked for
+        self.assertNotIn("claude-mem", out + err)
+        atlas_phase.hook_note_read(str(self.root), SID)
+        rc, out, err = self.cli("advance")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("advanced research -> theory", out)
+
     def test_advance_refuses_theory_without_recall_marker(self):
+        self.claude_mem(True)
         self.init()
         self.report_file()  # a read is present, only the recall marker is missing
         rc, out, err = self.cli("advance")
