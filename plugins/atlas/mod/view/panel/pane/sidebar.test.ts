@@ -73,13 +73,14 @@ describe('sidebar shell', () => {
     expect(chip[0]!.props.color).toBe(kids(tab(t, 'core'))[0]!.props.color); // the accent of every idle chip, never a red badge
   });
 
-  test('the lit tab is a filled chip, the others sub-tone chips with a hover style; pressing a tab sets that view', () => {
+  test('the lit tab is the active chip (H4, round 9: the raised tile in the bright text, underlined), the others accent chips with a hover style; pressing a tab sets that view', () => {
     const t = tree({}, 'channel');
     const head = (v: string) => kids(tab(t, v))[0]!.props;
     const litStyle = activeChipStyle(uiFromEnv()); // the lit chip is the one activeChipStyle (accent fill, bold; inverse with no colour)
     expect(head('channel')).toMatchObject(litStyle);
     expect(head('route').inverse).toBeFalsy();
-    expect(head('route').backgroundColor).not.toBe(litStyle.backgroundColor ?? '\0');
+    expect(head('route').color).not.toBe(litStyle.color ?? '\0');
+    expect(head('route').underline).toBeFalsy();
     expect(head('route').hover).toBeDefined();
     expect(head('route').children).toBe(' status ');
     tab(t, 'route').props.onPress();
@@ -105,13 +106,13 @@ describe('sidebar shell', () => {
     }
   });
 
-  test('critique 18, D14: at 110 columns (38 inner) the strip is one row of chips, the trailing tabs behind `more ›`, no key layer', () => {
+  test('critique 18, D14, H7 (round 9): at 110 columns (38 inner) the strip is one row of chips, every tab whole (the short label, one cell apart), no key layer', () => {
     const t = tree({ columns: 38 }, 'gates');
     const rowsOf = kids(t).filter((n) => n.kind === 'Box' && String(n.props.key ?? '').startsWith('tabs'));
     expect(rowsOf.map((r) => r.props.key)).toEqual(['tabs']); // one strip row, never `tabs:1`
     const visible = rowsOf.flatMap((r) => kids(r).filter((c) => c.kind === 'Button'));
-    expect(visible.map((b) => b.props.label)).toEqual(['health', 'status', 'more ›']); // the order never changes and the lit tab (gates) is not swapped in
-    expect(visible.map((b) => b.props.hotkey)).toEqual([undefined, undefined, undefined]); // the host draws no `k: ` for a Button without a hotkey
+    expect(visible.map((b) => b.props.label)).toEqual(['health', 'status', 'gates', 'chan']); // the order never changes; nothing is cut at the pane's edge
+    expect(visible.map((b) => b.props.hotkey)).toEqual([undefined, undefined, undefined, undefined]); // the host draws no `k: ` for a Button without a hotkey
     visible.find((b) => b.props.label === 'status')!.props.onPress();
     expect(calls).toContain('view:route');
   });

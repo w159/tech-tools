@@ -38,7 +38,7 @@ describe('F/G: one chip idiom and honest gate wording', () => {
   });
   test('ASCII: the chip reads `> ` and the dot `*`', () => {
     const a = { ...ui, ascii: true } as Ui;
-    expect(text(bandRuns(model('idle', 150, false, {}, {}, a), true))).toMatch(/\* gates ok >/);
+    expect(text(bandRuns(model('idle', 150, false, {}, {}, a), true))).toMatch(/\* \d+ gates ok >/);
   });
 });
 
@@ -78,7 +78,7 @@ describe('J: empty tabs own their body', () => {
 describe('K: 110 parity', () => {
   test('the pane open at 110 is the closed row (D1, round 6: with its expand chip): width independent', () => {
     for (const cols of [150, 110, 100]) for (const kind of ['idle', 'working', 'done'] as Kind[]) {
-      expect(row(kind, cols, true).trimEnd()).toMatch(/▾ vitals$/);
+      expect(row(kind, cols, true).trimEnd()).toMatch(/▾ health$/);
       if (cols < 121) expect(row(kind, cols, true).slice(0, 62)).toBe(row(kind, cols, false).slice(0, 62)); // AA2: the same slots at the same columns, with the chip after them
     }
   });
@@ -111,14 +111,15 @@ describe('N: the GATES last column is a real per-gate age', () => {
 describe('the band gates chip and its pill, in the redesigned band', () => {
   const chip = (rs: Run[]): Run[] => rs.filter((x) => x.press?.startsWith('band:gates'));
   const deny = [{ id: 'routing', title: 'routing', lines: [{ id: 'g', label: 'Native Grep calls', ok: false, detail: '2 calls denied' }] }] as never[];
-  test('before any prompt the chip is a grey `○ gates armed ›`, pressable with a hover', () => {
+  test('before any prompt the chip is `✓ 4 gates armed ›` (H6, round 9: the count with the pane\'s own mark), pressable with a hover', () => {
     const rs = chip(bandRuns(model('idle', 150, false, {}, { hooks: { total: 0, byLabel: [], recent: [] } }), true));
-    expect(text(rs)).toBe(' ○ gates armed › '); // D3 (round 6): a raised chip, one cell of padding each side
-    expect(rs.every((x) => x.hover === true && x.fg === rs[0]!.fg)).toBe(true);
+    expect(text(rs)).toBe(' ✓ 4 gates armed › '); // D3 (round 6): a raised chip, one cell of padding each side
+    expect(rs.every((x) => x.hover === true)).toBe(true);
+    expect(rs[1]!.fg).toBe(rs[2]!.fg); // the words and the arrow in the chip's accent; the mark is the pane's green ✓
   });
   test('after a prompt with no denial it is `✓ gates ok ›` with the dot in green and the chip on one fill', () => {
     const rs = chip(bandRuns(model('idle', 150, false), true));
-    expect(text(rs).trim()).toBe('✓ gates ok ›');
+    expect(text(rs).trim()).toBe('✓ 4 gates ok ›');
     expect(rs[0]!.fg).not.toBe(rs[2]!.fg); // the green mark and word, the grey arrow
     expect(new Set(rs.map((x) => x.bgHex)).size).toBe(1);
   });
@@ -133,7 +134,7 @@ describe('the band gates chip and its pill, in the redesigned band', () => {
     expect(old[0]!.fg).not.toBe(fresh);
   });
   test('with the pane open at 110 (band 89) the band keeps the events spark with its figure (F7, round 7)', () => {
-    for (const kind of ['idle', 'working', 'done'] as Kind[]) expect(row(kind, 89, true)).toMatch(/│ events +\d+\/min [·▁-█]{8,}/); // F7 (round 7): at 89 the events keep their figure; hook is shed from the right; G6 (round 8): value then spark
+    for (const kind of ['idle', 'working', 'done'] as Kind[]) expect(row(kind, 89, true)).toMatch(/│ events +\d+\/min [▁-█]{1,12}/); // F7 (round 7): at 89 the events keep their figure; hook is shed from the right; G6 (round 8): value then spark
   });
   test('the idle head is the same at 110 and 150', () => {
     for (const cols of [150, 110, 100, 89]) expect(row('idle', cols, false)).toMatch(/^ ◆ ATLAS  ◌ idle up 0:41/);

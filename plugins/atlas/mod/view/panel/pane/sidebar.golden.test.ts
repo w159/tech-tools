@@ -1,5 +1,5 @@
 // Characterization (NOT design evidence; the design mocks are in contracts/panel-golden.ts): sidebarTree over representative models serializes identically across refactors.
-// Regenerate the fixture only on an intended visual change (see sidebar.golden-cases.ts). Regenerated on purpose for the panel redesign (tabs health / status / gates / channel), and again for round 8 (G3 quiet tab rule, one spinner on the rail).
+// Regenerate the fixture only on an intended visual change (see sidebar.golden-cases.ts). Regenerated on purpose for the panel redesign (tabs health / status / gates / channel), and again for round 8 (G3 quiet tab rule, one spinner on the rail) and round 9 (H4 the lit tab on the raised tile, H3 the one short rail set, H1/H2 the one series).
 import { describe, expect, test } from 'claude-code/testing';
 import { goldenText as rawGoldenText, serializeGolden as rawSerializeGolden } from './sidebar.golden-cases';
 import { GOLDEN } from './sidebar.golden-fixture';

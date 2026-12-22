@@ -49,7 +49,7 @@ describe('1: the checks row never repeats the gates figure', () => {
   for (const cols of [150, 110]) {
     test(`at ${cols}, all green: the band says gates once and draws no checks row`, () => {
       const rows = rowsOf(model(cols));
-      expect(rows[0]).toContain('○ gates armed ›');
+      expect(rows[0]).toContain('✓ 4 gates armed ›');
       expect(rows.join('\n')).not.toMatch(/checks|4\/4 green|completion/);
     });
     test(`at ${cols}, a gate not green brings the checks row back`, () => {
@@ -159,12 +159,12 @@ describe('7: the idle band carries one more live figure, the age of the last eve
 describe('9-10: one clickable idiom: chips for tabs, ▸ for toggles, neither for inputs and labels', () => {
   const side: SidebarHandlers = { selectRecipient() {}, toggle() {}, draftChange() {}, send() {}, copy() {}, focus() {}, expand() {}, setView() {}, toggleTodos() {} };
   const pane = (view: 'route' | 'team'): Node => sidebarTree(els, { snapshot: { ...idleSnap(), now: NOW }, gates: [], ui: { recipient: null, expanded: null, draft: '', view }, columns: 57, rows: 45 }, side) as unknown as Node;
-  test('the lit chip is the accent filled; the other tabs share one raised chip tile (R5, round 5: the band chips\' own idiom)', () => {
+  test('the lit chip is the raised tile in the bright text and underlined (H4, round 9: the violet fill is the pill\'s); the other tabs share the same tile (R5, round 5: the band chips\' own idiom)', () => {
     const chips = all(pane('team')).filter((n) => n.kind === 'Button' && String(n.props.key).startsWith('tab:'));
     expect(chips.length).toBe(4);
     const texts = chips.map((c) => all(c).find((x) => x.kind === 'Text')!.props);
     const litStyle = activeChipStyle(uiFromEnv()); // slice S3: the lit chip is the one activeChipStyle
-    const isLit = (t: Record<string, any>): boolean => t.inverse === litStyle.inverse && t.backgroundColor === litStyle.backgroundColor;
+    const isLit = (t: Record<string, any>): boolean => t.inverse === litStyle.inverse && t.backgroundColor === litStyle.backgroundColor && t.underline === litStyle.underline && t.color === litStyle.color;
     const lit = texts.filter(isLit);
     expect(lit.length).toBe(1);
     const tiles = texts.filter((t) => !isLit(t)).map((t) => t.backgroundColor);

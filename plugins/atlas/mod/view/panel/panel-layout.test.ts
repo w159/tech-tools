@@ -42,11 +42,12 @@ describe('side panel design goldens', () => {
 });
 
 describe('tab strip', () => {
-  test('lists health status gates channel by name; the lit tab is the filled chip, the rule under the strip one quiet line (G3, round 8)', () => {
+  test('lists health status gates channel by name; the lit tab is the active chip, the rule under the strip one quiet line (G3, round 8; H4, round 9)', () => {
     for (const t of tabs) {
       const [strip, rule] = headerRows(panelWorld(t, 120, mocha)).slice(2, 4);
       expect(lineText(strip!).trim().replace(/ +/g, ' ').replace(/ \d/g, '')).toBe('health status gates channel');
-      const lit = strip!.runs.find((x) => x.bold && x.bg === 'accent')!;
+      expect(strip!.runs.some((x) => x.bg === 'accent')).toBe(false); // H4 (round 9): the violet fill is the ATLAS pill's alone
+      const lit = strip!.runs.find((x) => x.bold && !!x.bgHex && x.tone === 'text')!; // the lit chip: the raised tile in the bright text
       expect(lit.t.trim().replace(/ \d+$/, '')).toBe(PANEL_TABS.find((x) => x.id === t)!.label); // G2 (round 8): a count rides inside its chip
       expect(lineText(rule!)).not.toMatch(/━/);
     }
@@ -59,7 +60,8 @@ describe('tab strip', () => {
       const open = tabRows(panelWorld('route', cols, mocha, { expanded: MORE_KEY }));
       expect([closed.length, open.length]).toEqual([1, 1]);
       for (const l of [...closed, ...open]) expect(cells(lineText(l))).toBeLessThanOrEqual(cols);
-      const said = (cols >= 40 ? words(panelWorld('route', cols, mocha, {})) : [...words(panelWorld('route', cols, mocha, {})), ...words(panelWorld('route', cols, mocha, { expanded: MORE_KEY }))]).map((w) => (w === 'chan' ? 'channel' : w));
+      const shut = words(panelWorld('route', cols, mocha, {}));
+      const said = (shut.length >= 4 ? shut : [...shut, ...words(panelWorld('route', cols, mocha, { expanded: MORE_KEY }))]).map((w) => (w === 'chan' ? 'channel' : w)); // H7 (round 9): the chips close up before any folds
       if (cols >= 34) expect(said).toEqual(['health', 'status', 'gates', 'channel']); // names only, in order (the short `chan` where the whole words do not fit with their counts)
     }
   });
