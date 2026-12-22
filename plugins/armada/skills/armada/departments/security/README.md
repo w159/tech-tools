@@ -1,7 +1,7 @@
 # Security & Compliance Plugin
 
 Claude plugin bundling security and compliance skills across Vanta (GRC),
-KnowBe4 (security awareness), and ThreatLocker (zero-trust endpoint).
+KnowBe4 (security awareness).
 
 ## Overview
 
@@ -9,7 +9,6 @@ This plugin gives Claude a cross-vendor security and compliance toolkit:
 
 - Vanta - framework audit readiness and evidence gaps for SOC 2, ISO 27001, HIPAA, etc.
 - KnowBe4 - user risk heatmaps with 90-day trend deltas
-- ThreatLocker - approval-queue triage and audit-log forensics
 
 ## Skills
 
@@ -18,19 +17,15 @@ This plugin gives Claude a cross-vendor security and compliance toolkit:
 - `evidence-gap-hunter` - find missing, expiring, or stale Vanta evidence documents.
 - `risk-heatmap` - build a current user risk heatmap across groups with 90-day trend
   deltas from KnowBe4; useful before QBRs.
-- `approval-queue-triage` - triage pending ThreatLocker approval requests with file-history,
-  computer, and org context, including a recommended approve/deny verdict.
-- `audit-forensics` - forensic walk of ThreatLocker audit logs to investigate a specific
-  file, computer, or time window.
 
 ## Tools used
 
-Skills call the Vanta, KnowBe4, and ThreatLocker MCP servers depending on the workflow.
+Skills call the Vanta and KnowBe4 MCP servers depending on the workflow.
 Run each vendor's `*_status` tool first to confirm credentials before other calls.
 
 ## Configuration
 
-The relevant MCP servers (Vanta, KnowBe4, ThreatLocker) must be installed and connected
+The relevant MCP servers (Vanta and KnowBe4) must be installed and connected
 for the matching skills to work. Each vendor's base URL is optional and defaults to the
 documented endpoint; only set it for a non-default region or shard.
 

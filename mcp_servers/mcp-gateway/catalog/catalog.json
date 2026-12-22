@@ -121,18 +121,6 @@
       "stateful": false
     },
     {
-      "id": "threatlocker",
-      "compatRole": "ThreatLocker",
-      "command": "node",
-      "args": [
-        "${BACKENDS_ROOT}/threatlocker/server.mjs"
-      ],
-      "envPrefixes": [
-        "THREATLOCKER_"
-      ],
-      "stateful": false
-    },
-    {
       "id": "vanta",
       "compatRole": "Vanta",
       "command": "node",

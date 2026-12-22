@@ -51,7 +51,6 @@ stub that answers `POST /oauth2/token` and nothing else.
 | paylocity | PASS | 16 (16) | no prose effect markers, so AGREEMENT is vacuous here |
 | sonicwall | PASS | 41 (41) | 11 `DESTRUCTIVE:` marked, 1 unprefixed mutating (`sonicwall_request`); 29 read; live hardware validation not performed |
 | spanning | PASS | 14 (14) | 1 marked, 1 annotated |
-| threatlocker | PASS | 30 (30) | 1 marked, 1 annotated |
 | vanta | PASS | 28 (28) | no prose effect markers, so AGREEMENT is vacuous here |
 
 A vacuous AGREEMENT row is a known limitation, not a clean bill of health: the check compares
@@ -66,6 +65,6 @@ After the push, run `scripts/sync_installs.sh` (`--dry-run` to preview). It refu
 
 ## Known gaps
 
-- **Paylocity, ThreatLocker, Spanning, NinjaOne, ConnectWise**: no public SDK on GitHub. Docs are authored from upstream Swagger/portal where available + the local MCP source.
-- **Several vendor docs sites** are auth-gated (CIPP, ThreatLocker portal swagger, Paylocity developer portal, KnowBe4 SPA). Where pages 404'd they are noted in each README.
+- **Paylocity, Spanning, NinjaOne, ConnectWise**: no public SDK on GitHub. Docs are authored from upstream Swagger/portal where available + the local MCP source.
+- **Several vendor docs sites** are auth-gated (CIPP, Paylocity developer portal, KnowBe4 SPA). Where pages 404'd they are noted in each README.
 - **CIPP folder is 192 MB** (full CIPP + CIPP-API clones). The CIPP-API repo contains `openapi.json` with 192 endpoints — that's the authoritative API surface.

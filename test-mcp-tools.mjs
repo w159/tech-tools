@@ -157,14 +157,6 @@ const CONNECTORS = {
       needs: ['SPANNING_ADMIN_EMAIL', 'SPANNING_API_TOKEN'],
     },
   },
-  threatlocker: {
-    floor: 30,
-    nocreds: {
-      status: 'threatlocker_status',
-      bare: ['threatlocker_navigate', 'threatlocker_status'],
-      needs: ['THREATLOCKER_API_KEY'],
-    },
-  },
   vanta: {
     floor: 28,
     nocreds: {
@@ -355,7 +347,7 @@ function startAuthStub() {
 // and union the listed surfaces.
 //
 // A `*_navigate` tool either only describes its domains (knowbe4, ninjaone, panos,
-// paylocity, sonicwall, spanning, threatlocker, vanta - all of which list everything up
+// paylocity, sonicwall, spanning, vanta - all of which list everything up
 // front) or actually swaps which tools are listed (a gating navigate tool). Unioning covers
 // both: the describe-only case contributes nothing, the gating case contributes
 // the tools a bare `tools/list` can never show.

@@ -30,7 +30,6 @@ const DESCRIPTIONS: Record<string, string> = {
 	paylocity: "Paylocity payroll and HR records",
 	sonicwall: "SonicWall firewall management",
 	spanning: "Spanning backup and restore for Microsoft 365, Google and Salesforce",
-	threatlocker: "ThreatLocker application control computers, approvals and audit log",
 	vanta: "Vanta compliance controls, tests, documents and vendors",
 	asana: "Asana tasks and projects",
 	clickup: "ClickUp tasks and docs",

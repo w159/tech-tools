@@ -4,7 +4,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { z } from "../../threatlocker-mcp/node_modules/zod/index.js";
+import { z } from "../../vanta-mcp/node_modules/zod/index.js";
 import { toZodShape } from "../zod-shape.ts";
 import {
   createToolRegistrar, registerNavigationTools, registerDomainTools,
