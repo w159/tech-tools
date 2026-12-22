@@ -78,7 +78,7 @@ function hooksSection(m: PanelModel, h: Health): PanelLine[] {
  * event is a short bar), the scale printed on the y axis and the peak with its unit in the head. With earlier sessions on record the head says the window is this session's. */
 export const HISTORY_ROWS = 3;
 /** The tallest HISTORY a tall pane gives it. */
-export const HISTORY_MAX_ROWS = 8;
+export const HISTORY_MAX_ROWS = 7;
 function historySection(m: PanelModel, h: Health, chartRows: number = HISTORY_ROWS): PanelLine[] {
   const ui = m.ui;
   const U = usable(m);
