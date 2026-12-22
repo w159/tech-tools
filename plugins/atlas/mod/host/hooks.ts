@@ -47,6 +47,7 @@ import { resetReads } from '../data/readinfo';
 import { teamTrace } from './team-trace';
 import { bandWindow, shareBudget } from '../view/band/share';
 import { noteShared, othersTook } from './band-share';
+import { deskBand } from './desk-band';
 
 // Declared here, not imported: Claude Code's mod loader only accepts atoms declared in the file that uses them.
 // fallow-ignore-next-line code-duplication -- the loader rejects imported atoms, so each host file must declare its own copy
@@ -344,7 +345,9 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 
 	// The band above the prompt: bordered section (terminal + interactive only).
 	on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-		if (e.surface !== 'terminal' || e.props.hasSurvey || !(await read($, isModOn)) || !(await read($, isInteractive))) return next(e);
+		if (e.props.hasSurvey || !(await read($, isModOn)) || !(await read($, isInteractive))) return next(e);
+		if (e.surface === 'desktop') { const desk = await deskBand($, e.props.isWorking, $.ui.resolve(e)); const below = await next(e); return desk ? $.ui.resolve(e).Box({ flexDirection: 'column', gap: 1, children: [desk, below] }) : below; } // D5 (round 6): the desktop draws the band too (host/desk-band.ts)
+		if (e.surface !== 'terminal') return next(e);
 		wake($, true); // a redraw is an event: the sleeping poll timers come back (no state write here)
 		// X5: the pane opens at rest (dockTick) and again at the first prompt (dockOnPrompt). Drawing is pure: the engine denies a $.state write made while ui.render dispatches (the hook is then skipped and the band never
 		// draws), so the render only notes the wish; dockTick opens the pane. A terminal widened later is checked again until the open is made once; a pane the person closed stays closed.

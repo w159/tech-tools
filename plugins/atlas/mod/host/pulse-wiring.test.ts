@@ -29,7 +29,7 @@ function captureOn() {
 
 type Node = { kind: string; props: Record<string, any> };
 const mk = (kind: string) => (props: Record<string, any>): Node => ({ kind, props });
-const fakeEls = { Box: mk('Box'), Text: mk('Text'), Button: mk('Button'), Input: mk('Input') };
+const fakeEls = { Box: mk('Box'), Text: mk('Text'), Button: mk('Button'), Input: mk('Input'), Svg: mk('Svg') };
 const kidsOf = (n: Node): Node[] => {
   const c = n.props.children;
   return (Array.isArray(c) ? c : c == null ? [] : [c]).filter((x: unknown): x is Node => typeof x === 'object' && x !== null);
@@ -120,6 +120,9 @@ async function boot(files?: Record<string, string>) {
   const props = { working: false };
   const band = async (columns = 150, fullscreen = false, maxRows = 14, rows?: number): Promise<Node> =>
     (await cap.one('ui.render', ['component', 'AbovePrompt'])(s.$, { surface: 'terminal', viewport: { isFullscreen: fullscreen, columns, ...(rows !== undefined ? { rows } : {}) }, props: { hasSurvey: false, bodyColumns: columns, maxRows, isWorking: props.working } }, async () => fakeEls.Box({ children: [] }))) as Node;
+  /** D5: the band as the desktop app asks it. */
+  const desk = async (): Promise<Node> =>
+    (await cap.one('ui.render', ['component', 'AbovePrompt'])(s.$, { surface: 'desktop', props: { hasSurvey: false, bodyColumns: 120, maxRows: 14, isWorking: props.working } }, async () => fakeEls.Box({ children: [] }))) as Node;
   /** The band's settled rows, as the host hands them to AbovePromptList (C1). */
   const list = (rows: { plugin: string; tree: unknown }[]) => cap.one('ui.render', ['component', 'AbovePromptList'])(s.$, { surface: 'terminal', props: { rows, hasSurvey: false, isCollapsed: false, isWorking: props.working, maxRows: 24 } }, noopNext);
   const pane = async (columns = 56): Promise<Node> =>
@@ -128,7 +131,7 @@ async function boot(files?: Record<string, string>) {
   const tool = async (n = 1) => { for (let i = 0; i < n; i++) for (const h of cap.all('tool.call')) await h(s.$, { tool: 'Bash' }, noopNext); };
   /** Let the boot run finish and rest until the band reads idle. */
   const rest = async (): Promise<void> => { await s.advance(20_000, async () => { await band(); }); };
-  return { ...s, cap, props, band, list, pane, measure, tool, rest };
+  return { ...s, cap, props, band, desk, list, pane, measure, tool, rest };
 }
 const press = async (n: Node): Promise<void> => { n.props.onPress(); await settle(); };
 const button = (tree: Node, key: string, text?: string): Node => {
@@ -188,6 +191,48 @@ describe('D1/D2 (round 6): the band row carries the live cells; the expand chip 
     expect(hasColumns(t)).toBe(false);
     expect(t).toMatch(/[▁-█]{8}/);
     b.props.working = false;
+  });
+});
+
+describe('D5 (round 6): the desktop app draws the band', () => {
+  const svgOf = (t: Node): Node | undefined => walk(t).find((n) => n.kind === 'Svg');
+  test('collapsed: the pill, the state and the live figures as plain text (no block glyphs), and a `More` button', async () => {
+    const b = await boot();
+    await b.rest();
+    const t = await b.desk();
+    const text = textOf(t);
+    expect(text).toMatch(/◆ ATLAS/);
+    expect(text).toMatch(/idle · \d+ gates armed · \d+ tools\/min · hooks/);
+    expect(text).not.toMatch(/[▁-█━▰▱]/); // the desktop's proportional font breaks these
+    expect(button(t, 'desk:more')).toBeDefined();
+    expect(svgOf(t)).toBeUndefined();
+    expect(walk(t).some((n) => n.kind === 'Button' && /board/i.test(String(n.props.label ?? '')))).toBe(false); // no Board
+  });
+  test('expanded: view toggles (the active one primary) and `Less`, then the health columns as an Svg with an alt; the toggles switch the view', async () => {
+    const b = await boot();
+    await b.rest();
+    await press(button(await b.desk(), 'desk:more'));
+    const t = await b.desk();
+    const toggles = walk(t).filter((n) => n.kind === 'Button' && String(n.props.key).startsWith('desk:view:'));
+    expect(toggles.map((n) => n.props.label)).toEqual(['status', 'health', 'gates']);
+    expect(toggles.filter((n) => n.props.variant === 'primary').map((n) => n.props.label)).toEqual(['health']);
+    expect(button(t, 'desk:less')).toBeDefined();
+    const svg = svgOf(t)!;
+    expect(svg.props.source).toMatch(/^<svg [^>]*viewBox="0 0 \d+ \d+"/);
+    for (const label of ['phase', 'gates', 'tools / min', 'hooks p50', 'context']) expect(svg.props.source).toContain(`>${label}</text>`); // the terminal's columns, in its order
+    expect(svg.props.alt).toMatch(/^phase idle .*gates .*tools \/ min .*hooks p50 .*context /);
+    await press(button(t, 'desk:view:gates'));
+    const g = await b.desk();
+    expect(walk(g).filter((n) => n.kind === 'Button' && n.props.variant === 'primary').map((n) => n.props.label)).toEqual(['gates']);
+    await press(button(g, 'desk:less'));
+    expect(svgOf(await b.desk())).toBeUndefined();
+  });
+  test('the terminal band is unchanged by a desktop render', async () => {
+    const b = await boot();
+    await b.rest();
+    const before = textOf(await b.band(110));
+    await b.desk();
+    expect(textOf(await b.band(110))).toBe(before);
   });
 });
 
