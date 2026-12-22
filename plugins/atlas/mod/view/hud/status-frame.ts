@@ -505,9 +505,9 @@ export function statusFrame(a: StatusIn): Run[][] {
   const idx = a.phases.indexOf(a.phase);
   const stepper = (): Run[] => {
     if (!a.phases.length) return [];
-    // A: a passed stage `●` (green), the current one `◆` (violet), the rest `○`; done fills every pip. A stage counts as passed only when the run entered it (the panel's memo; with no record the position decides); the figure is passed + current, so it always agrees with the pips.
+    // A: a passed stage `●` (green), the current one `◆` (violet), the rest `○`; done fills the pips the run entered (R2). A stage counts as passed only when the run entered it (the panel's memo; with no record the position decides); the figure is passed + current, so it always agrees with the pips.
     const seen = a.entered && a.entered.length > 0 ? new Set(a.entered) : null;
-    const passed = (p: string, i: number): boolean => kind === 'done' || (i < Math.max(0, idx) && (seen ? seen.has(p) : true));
+    const passed = (p: string, i: number): boolean => (kind === 'done' ? !!seen && seen.has(p) : i < Math.max(0, idx) && (seen ? seen.has(p) : true)); // R2: a finished run fills only the pips it entered
     const isNow = (i: number): boolean => kind !== 'done' && i === idx;
     const cells: Run[] = a.phases.map((p, i): Run => (passed(p, i) ? green(g('●', '*')) : isNow(i) ? violet(g('◆', '#'), 1) : dim(g('○', 'o'))));
     const n = a.phases.filter((p, i) => passed(p, i) || isNow(i)).length;

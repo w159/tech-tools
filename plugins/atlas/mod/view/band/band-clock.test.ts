@@ -29,13 +29,14 @@ const PULSE: Pulse = { events: [0, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 
 const hooks = (over: object = {}) => ({ total: 3, byLabel: [{ label: 'tool.call', n: 3 }], recent: [], lastEventSecs: 12, runTools: 3, runTool: 'Bash', ...over });
 const HEALTH = { upSecs: 9, version: '17.24.0', branch: 'master', tokens: 64_000, window: 1_000_000, hooks: hooks(), pulse: PULSE, open: false };
 const snap = (over: Record<string, unknown> = {}) => busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, contextPct: 6, ...over } as never);
+const ENTERED_ALL = ['research', 'theory', 'test', 'validate', 'implement', 'verify'];
 type Kind = 'idle' | 'working' | 'done';
 const KINDS: Kind[] = ['idle', 'working', 'done'];
 const model = (kind: Kind, columns: number, over: Partial<BandModel> = {}, health: object = {}): BandModel => ({
   snapshot: kind === 'done' ? snap({ phase: 'done' }) : snap(), live: [], gates: GATES, columns, tick: 0, maxRows: 12, ui,
   health: { ...HEALTH, ...health },
   ...(kind === 'working' ? { working: true, workSecs: 3 } : {}),
-  ...(kind === 'done' ? { ranSecs: 5, restSecs: 1 } : {}),
+  ...(kind === 'done' ? { ranSecs: 5, restSecs: 1, entered: ENTERED_ALL } : {}), // a run that entered every step (R2: the head counts the steps entered)
   ...over,
 } as BandModel);
 /** The display column the `▸ health` chip starts at. */

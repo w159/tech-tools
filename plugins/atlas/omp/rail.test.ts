@@ -16,9 +16,10 @@ test("RAIL_DEFAULT is the contract's phases minus validate, blocked and done", (
 	expect(railIds(ids)).toEqual([...RAIL_DEFAULT]);
 });
 
-test("a finished run lights the end of the rail; an off-rail phase keeps the last lit step", () => {
+test("a finished run sits at the end of the rail and counts only the steps it entered; an off-rail phase keeps the last lit step", () => {
 	const done = railOf([...RAIL_DEFAULT], "done");
-	expect([done.index, railNo(done)]).toEqual([5, "5/5"]);
+	expect([done.index, railNo(done)]).toEqual([5, "0/5"]); // R2 (round 5): no record of entered steps claims none (it read 5/5)
+	expect(railNo(railOf([...RAIL_DEFAULT], "done", null, ["research"]))).toBe("1/5");
 	expect(railOf([...RAIL_DEFAULT], "blocked", "test").phase).toBe("test");
 	expect(railOf([...RAIL_DEFAULT], "blocked").phase).toBe("research");
 	expect(contractRail({ phases: ids.map(id => ({ id })) as never })).toEqual([...RAIL_DEFAULT]);

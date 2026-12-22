@@ -11,6 +11,7 @@ import { agentModel, hudAgents, lastOf, ownerStatesOf } from '../../hud/hud';
 import { ownerOutcome } from '../../board/board-model';
 import { failureNotes, firstSeen, isoTs, noteRefusal, refusalNotes } from '../../../data/channels';
 import { readInfoOf } from '../../../data/readinfo';
+import { forgetEntered, recordEntered } from '../../../data/entered';
 import { gateTally } from '../../../data/runstate';
 import { scrub } from './chrome';
 import { isLeadName, isStale, mates } from './sidebar-roster';
@@ -92,19 +93,11 @@ function leadClock(s: LiveSnapshot, workers: readonly PanelWorker[], state: UiSt
   return { secs: Math.max(0, Math.floor((endMs - startMs) / 1000)), startMs, endMs, ...(calls ? { calls } : {}) };
 }
 
-/** Wave 34 (critique 33: every phase green at done, and no phase green after research ran): the rail phases the run was actually in. Each build records the lit rail phase the first time it sees it; a phase nobody lit stays unentered. The record is per channel and starts over when a finished run starts again. */
-const entered = new Map<string, string[]>();
-const lastKind = new Map<string, string>();
-export const forgetPhases = (): void => { entered.clear(); lastKind.clear(); forgetStamps(); };
+/** Wave 34 (critique 33: every phase green at done, and no phase green after research ran): the rail phases the run was actually in. The record (data/entered.ts) is the band's
+ * where the band draws (R2, round 5: one record, so the band's `done 1/6` and this rail agree); a panel with no band records its own. */
+export const forgetPhases = (): void => { forgetEntered(); forgetStamps(); };
 export function enteredOf(channel: string, ids: readonly string[], phase: string, kind: string | undefined): { entered: string[] } {
-  // Round 3 (E9): the stages a run passed stay passed after it ends (done, then idle) until the next prompt starts a run (idle or done, then working). A fresh idle pane has entered nothing, and an idle render never enters a phase.
-  const prev = lastKind.get(channel);
-  if ((prev === 'done' || prev === 'idle') && kind === 'working') entered.delete(channel);
-  if (kind) lastKind.set(channel, kind);
-  const seen = entered.get(channel) ?? [];
-  entered.set(channel, seen);
-  if (kind !== 'idle' && ids.includes(phase) && !seen.includes(phase)) seen.push(phase);
-  return { entered: [...seen] };
+  return { entered: recordEntered(channel, ids, phase, kind) };
 }
 
 const MOOD_STATE: Record<Mood, UiState> = { working: 'running', thinking: 'running', blocked: 'blocked', failed: 'failed', done: 'done', celebrate: 'done', idle: 'waiting' };

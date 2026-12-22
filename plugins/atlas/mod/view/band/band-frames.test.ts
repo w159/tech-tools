@@ -35,14 +35,14 @@ const series = (tail: number[]): number[] => [...new Array<number>(28 - tail.len
 const pulse = (events: number[], cost?: number): Pulse => ({ events: series(events), ctx: [], runs: [], ...(cost !== undefined ? { cost: { usd: cost } } : {}) });
 const hooks = (over: object = {}) => ({ total: 3, byLabel: [], recent: [], ...over });
 
-type Over = { kind: Kind; cols: number; panel: boolean; tick?: number; upSecs?: number; rest?: number; gates?: never[]; health?: object; ctx?: number; phase?: string; motion?: object };
+type Over = { kind: Kind; cols: number; panel: boolean; tick?: number; upSecs?: number; rest?: number; gates?: never[]; health?: object; ctx?: number; phase?: string; motion?: object; entered?: string[] };
 function model(o: Over): BandModel {
   const snap = busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, contextPct: o.ctx ?? 0, phase: (o.phase ?? 'test') as never, now: NOW });
   return {
     snapshot: o.kind === 'done' ? { ...snap, phase: 'done' as never } : snap, live: [], gates: o.gates ?? GATES_OK, columns: o.cols, tick: o.tick ?? 0, maxRows: 12, ui,
     health: { upSecs: o.upSecs ?? 41, hooks: hooks(), ...(o.panel ? { panel: true } : {}), ...o.health },
     ...(o.kind === 'working' ? { working: true, workSecs: 3 } : {}),
-    ...(o.kind === 'done' ? { ranSecs: 5, restSecs: o.rest ?? 12 } : {}),
+    ...(o.kind === 'done' ? { ranSecs: 5, restSecs: o.rest ?? 12, entered: o.entered ?? ['research', 'theory', 'test', 'validate', 'implement', 'verify'] } : {}), // R2: a run that entered every step, unless the case says
     ...(o.motion ? { motion: o.motion } : {}),
   } as BandModel;
 }
@@ -134,6 +134,19 @@ describe('B3 and B4: working', () => {
     const got = row({ kind: 'working', cols: 145, panel: false, health: { ...h, hooks: hooks({ ...WORK_HOOKS, runTool: 'mcp__lean-ctx__ctx_compose_all_things' }) } });
     expect(got.slice(12, 40)).toBe('test 3/6 ▰▰▰▱▱▱ · ctx_compos');
     expect(textWidth(got)).toBe(145);
+  });
+});
+
+describe('R2 (round 5): the done head counts the steps the run entered', () => {
+  test('a run that entered research alone reads `done 1/6` with one lit cell, never `done 6/6` (main-150/done.txt:40)', () => {
+    const got = row({ kind: 'done', cols: 145, panel: false, rest: 12, entered: ['research'] });
+    expect(got).toContain('✓ done 1/6 ▰▱▱▱▱▱');
+    expect(got).not.toContain('6/6');
+  });
+  test('with no record of the steps the head says `done` and no figure', () => {
+    const m = model({ kind: 'done', cols: 145, panel: false, rest: 12 });
+    const { entered: _e, ...bare } = m as BandModel & { entered?: unknown };
+    expect(text(bandRuns(bare as BandModel, true))).toMatch(/✓ done · ended 12s/);
   });
 });
 

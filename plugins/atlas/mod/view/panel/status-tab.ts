@@ -5,6 +5,7 @@ import { cells, DONE_DOUBT, elapsedClock, fitName, nameColW, stateRun, type Mark
 import { roleOf } from '../../design/theme';
 import { dot, gatesOf, moving, nameOf, oneLine, r, stateMark, tallyOf, type PanelLine, type PanelModel, type PanelTodo, type PanelWorker, BLANK, phaseStand } from './panel-shared';
 import { categoryRun, CATEGORY_TOKEN } from '../../design/category';
+import { railGap, railLabels } from '../../design/rail';
 import { clipUi, col, g, kv, padR, roleRun, row, usable, w } from './tab-kit';
 import { wordOf } from './pane/activity';
 import { workersByTask } from './panel-rows-route';
@@ -17,8 +18,9 @@ function stages(m: PanelModel): Stage[] {
   const { seen, litAt, lastEntered } = stand;
   const kind = m.phase === 'done' && m.run?.kind !== 'blocked' ? 'done' : stand.kind; // G4: a done phase is a done run
   const lit = kind === 'done' || kind === 'idle' ? -1 : kind === 'blocked' ? Math.max(litAt, lastEntered, 0) : litAt >= 0 ? litAt : lastEntered; // G4: an unknown phase lights none
-  const entered = (p: string, i: number): boolean => (m.phase === 'done' || (seen ? seen.has(p) : kind === 'idle' ? false : kind === 'done' || (litAt >= 0 && i < litAt)));
-  return m.phases.map((p, i): Stage => (lit === i ? (kind === 'blocked' ? 'blocked' : 'current') : entered(p, i) ? 'done' : seen !== null && kind !== 'idle' && i < Math.max(lastEntered, lit) ? 'skipped' : 'pending'));
+  // R2 (round 5): a finished run lights only the steps it entered (the band's own record, data/entered.ts); the rest read skipped, never done. With no record, a finished run claims none.
+  const entered = (p: string, i: number): boolean => (seen ? seen.has(p) : kind === 'idle' || kind === 'done' ? false : litAt >= 0 && i < litAt);
+  return m.phases.map((p, i): Stage => (lit === i ? (kind === 'blocked' ? 'blocked' : 'current') : entered(p, i) ? 'done' : kind === 'done' || (seen !== null && kind !== 'idle' && i < Math.max(lastEntered, lit)) ? 'skipped' : 'pending'));
 }
 
 /** PHASE: dots joined by rules with the full stage name under each dot (never cut); where the names do not fit one row, `● name` chips wrap. */
@@ -28,7 +30,7 @@ function runWord(m: PanelModel): Run[] {
   const blocked = m.run?.kind === 'blocked' || m.phase === 'blocked' || !!tallyOf(gatesOf(m)).stop?.blocked;
   const kind = blocked ? 'blocked' : m.run?.kind ?? (m.phase === 'done' ? 'done' : m.lead?.state === 'running' || m.workers.some((x) => x.state === 'running') ? 'working' : 'idle');
   if (kind === 'blocked') return [{ ...stateRun('blocked', ui), t: `${stateRun('blocked', ui).t} `, bold: true }, r('blocked', 'bad', { bold: true })];
-  if (kind === 'done') return [{ ...stateRun('done', ui), t: `${stateRun('done', ui).t} ` }, r('done', 'ok')];
+  if (kind === 'done') return [{ ...stateRun('done', ui), t: `${stateRun('done', ui).t} ` }, r('done', 'ok'), ...(m.entered ? [r(` ${m.phases.filter((p) => m.entered!.includes(p)).length}/${m.phases.length}`, 'muted')] : [])]; // R1/R2: the band's own `done 1/6`
   if (kind === 'working') return [{ ...stateMark('running', m, 'phase'), t: `${stateMark('running', m, 'phase').t} ` }, r('working', 'accent')];
   return [r('idle', 'muted')];
 }
@@ -55,14 +57,11 @@ function phaseRows(m: PanelModel): PanelLine[] {
     const names: Run[] = m.phases.map((p, i) => r(i < n - 1 ? padR(p, sw) : p, nameTone(st[i]!).tone, nameTone(st[i]!).bold ? { bold: true } : {}));
     return [title, BLANK, { runs: [r(' '), ...dots] }, { runs: [r(' '), ...names] }];
   }
-  const items: Run[][] = m.phases.map((p, i) => [{ ...glyph(st[i]!), t: `${glyph(st[i]!).t} ` }, r(p, nameTone(st[i]!).tone, nameTone(st[i]!).bold ? { bold: true } : {})]);
-  const rows: Run[][] = [[]];
-  for (const it of items) {
-    const cur = rows[rows.length - 1]!;
-    if (cur.length && w(cur) + 2 + w(it) > U) rows.push([...it]);
-    else cur.push(...(cur.length ? [r('  ')] : []), ...it);
-  }
-  return [title, BLANK, ...rows.map((x) => row(m, x))];
+  // R2 (round 5): otherwise the rail is one row: whole labels where they fit, else the three-letter ones (`res thy tst val imp ver`); never a lone `verify` wrapped onto a second row.
+  const labels = railLabels(m.phases, U - 1);
+  const gap = ' '.repeat(railGap(labels, U - 1));
+  const items: Run[] = m.phases.flatMap((_, i): Run[] => [...(i ? [r(gap)] : []), { ...glyph(st[i]!), t: `${glyph(st[i]!).t} ` }, r(labels[i]!, nameTone(st[i]!).tone, nameTone(st[i]!).bold ? { bold: true } : {})]);
+  return [title, BLANK, row(m, items)];
 }
 
 const secsOf = (m: PanelModel, t: PanelTodo): number | undefined => (t.owner ? m.workers.find((x) => x.name === t.owner)?.secs : undefined);
