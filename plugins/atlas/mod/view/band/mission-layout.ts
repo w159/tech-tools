@@ -54,6 +54,8 @@ export type MissionModel = {
   phase: string;
   /** The contract's todo phases (research .. verify, 6 of them): the band head's `test 3/6` counts these, not the 5-step rail. */
   todoPhases?: readonly string[];
+  /** R2: the steps the run actually entered (data/entered.ts, the band's record): a finished head reads `done 1/6`, never every step. Absent: unknown, the head says `done` with no figure. */
+  entered?: readonly string[];
   /** The phase the lead is in as the snapshot says it (a todo phase, `done` or `blocked`). */
   leadPhase?: string;
   /** The lead's last reply declared the blocked phase. */
@@ -513,7 +515,7 @@ function standardForms(m: MissionModel, ui: Ui): Form[] {
     const kind: 'idle' | 'working' | 'done' = st.kind === 'done' ? 'done' : st.kind === 'idle' ? 'idle' : 'working';
     const steps = m.todoPhases?.length ? m.todoPhases : m.phases;
     const at = steps.indexOf(m.leadPhase ?? m.phase);
-    const frame = bandFrameRuns({ cols: m.cols, ui, cap, kind, clockMs: m.now ?? m.tick * 100, spin: phaseGlyph('working', bandFrame(m), ui.ascii), still: !!m.still, phase: { word: at >= 0 ? steps[at]! : '', n: at + 1, of: steps.length }, ...(m.restSecs !== undefined ? { restSecs: m.restSecs } : {}), ...denyPulse(m), health: m.health });
+    const frame = bandFrameRuns({ cols: m.cols, ui, cap, kind, clockMs: m.now ?? m.tick * 100, spin: phaseGlyph('working', bandFrame(m), ui.ascii), still: !!m.still, phase: { word: at >= 0 ? steps[at]! : '', n: at + 1, of: steps.length, ...(m.entered ? { entered: steps.filter((p) => m.entered!.includes(p)).length } : {}) }, ...(m.restSecs !== undefined ? { restSecs: m.restSecs } : {}), ...denyPulse(m), health: m.health });
     return [{ runs: frame, min: 0 }, { runs: [...cap], min: 0 }];
   }
   // State 38: a blocked band's run clock (`▲ blocked · stop refused 0:37`) goes before the reason, the word `todo` or a count does: only the word forms keep it.

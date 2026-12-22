@@ -45,7 +45,7 @@ describe('the stepper tells which phases the run entered', () => {
   const dots = (m: PanelModel): string => body(m).find((l) => /[●◉○▲–]─/.test(l) || /^ [●◉○▲–] /.test(l))!.replace(/[─ ]+/g, '');
   const entered = (list: string[], over: Partial<PanelModel>) => live('route', 62, { entered: list, ...over });
   test('a finished run greens only the phases it entered', () => {
-    expect(dots(entered(['plan', 'research'], { run: { kind: 'done', secs: 30, startMs: 0, frame: 0 } }))).toBe('●●○○');
+    expect(dots(entered(['plan', 'research'], { run: { kind: 'done', secs: 30, startMs: 0, frame: 0 } }))).toBe('●●––'); // R2: the steps it never entered read skipped, not pending
     expect(dots(entered(['plan', 'research', 'build', 'verify'], { run: { kind: 'done', secs: 30, startMs: 0, frame: 0 } }))).toBe('●●●●');
   });
   test('a blocked run keeps the phases it entered green and lights the blocked one with `▲`', () => {

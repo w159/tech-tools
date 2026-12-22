@@ -1,6 +1,6 @@
 // band-frame.ts: the status ribbon of the redesigned band (SPEC "Band", band.png), as runs. Pure: the model hands it the pill, the state and the health figures.
 //
-// Row grammar: the `◆ ATLAS` pill, one space, the state slot (head: braille spinner, the phase word, `n/m` and the segmented phase bar; idle `◌ idle up 0:41`, done `✓ done 6/6 ▰▰▰▰▰▰`; from W >= 121 a detail
+// Row grammar: the `◆ ATLAS` pill, one space, the state slot (head: braille spinner, the phase word, `n/m` and the segmented phase bar; idle `◌ idle up 0:41`, done `✓ done 1/6 ▰▱▱▱▱▱` (the steps it entered); from W >= 121 a detail
 // slot after it: the newest tool while working, `ended 12s` once done), then slots joined by a thin ` │ `: the gates pill (16 cells, fixed: `■ 2 denied ›`), the tool rate (`tools ▁▂▃▅▇▆▃▂ 17/m`, 20 cells), the hook
 // median (`hook p50 7ms`), the context (`ctx ━━━━━━━ 27%`: a thin bar, `━` filled and faint), then (pane closed) the 10-cell `▸ health` chip, right-anchored. Every figure is fixed width so the dividers never
 // move when digits change. Narrowing order: state slot, gates pill, tool rate, health chip, detail slot, hook, context.
@@ -58,8 +58,8 @@ export type BandFrameIn = {
   spin: string;
   /** Reduced motion: the spinner holds one glyph and one colour. */
   still: boolean;
-  /** The phase word (`test`) and its place `n` of `of`; an empty word reads `working`. */
-  phase: { word: string; n: number; of: number };
+  /** The phase word (`test`) and its place `n` of `of`; an empty word reads `working`. `entered`: how many steps the run entered (R2: a done head reads `done entered/of`; absent, `done` alone). */
+  phase: { word: string; n: number; of: number; entered?: number };
   /** Seconds since the last run ended (the done detail `ended 12s`). */
   restSecs?: number;
   /** Ms since the denied count last rose, while a MotionCtx watches it: the pill pulses for PULSE_MS. */
@@ -138,7 +138,8 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   if (a.kind === 'idle') {
     head.push(on(ascii ? '.' : '◌', k.dim, { tone: 'sub' }), dim(' idle'), ...(h.upSecs !== undefined ? [dim(` up ${elapsedClock(h.upSecs)}`)] : []));
   } else if (a.kind === 'done') {
-    head.push(on(glyph('\u2713', '*'), k.ok, { tone: 'ok' }), txt(' done'), dim(` ${a.phase.of}/${a.phase.of}`), ...bar(a.phase.of, a.phase.of, k.ok));
+    const n = a.phase.entered; // R2: the steps the run entered, never every step (`done 1/6` after research alone)
+    head.push(on(glyph('\u2713', '*'), k.ok, { tone: 'ok' }), txt(' done'), ...(n !== undefined ? [dim(` ${n}/${a.phase.of}`), ...bar(n, a.phase.of, k.ok)] : []));
   } else {
     const spin = ascii ? a.spin : BRAILLE[a.still ? 0 : Math.floor(a.clockMs / SPIN_MS) % BRAILLE.length]!;
     head.push(on(spin, k.work, { tone: 'accent' }), txt(` ${a.phase.word || 'working'}`, { bold: true }), ...(a.phase.word ? [dim(` ${a.phase.n}/${a.phase.of}`), ...bar(a.phase.n, a.phase.of, k.work)] : []));

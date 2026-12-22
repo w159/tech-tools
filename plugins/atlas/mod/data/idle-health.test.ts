@@ -67,7 +67,7 @@ describe('idle band shows live health', () => {
     const rest = kids(bandTree(els, model(150, { ranSecs: 134, restSecs: 40 }), handlers) as unknown as Node).map(textOf).join('\n');
     expect(rest).not.toContain('last run');
     expect(rest).not.toContain('2:14');
-    expect(firstRow(model(150, { snapshot: idleSnap({ phase: 'done' }), ranSecs: 134, restSecs: 4 }))).toContain('✓ done 6/6');
+    expect(firstRow(model(150, { snapshot: idleSnap({ phase: 'done' }), ranSecs: 134, restSecs: 4, entered: ['research', 'theory', 'test', 'validate', 'implement', 'verify'] }))).toContain('✓ done 6/6');
   });
   test('AA2: the band no longer carries a `last Ns` clock: the idle head is the uptime, the hook slot the latency', () => {
     const at = (secs: number) => firstRow(model(150, { health: { ...HEALTH, hooks: { total: 1, byLabel: [], recent: [], lastEventSecs: secs } } }));

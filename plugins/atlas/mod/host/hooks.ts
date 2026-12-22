@@ -2,6 +2,8 @@
 // Split out of mod/register.ts (plan docs/plans/2026-11-18_atlas-mod-reorg-plan.md section 7); no behavior change.
 import { atom, type EngineInterface, type On, type PluginOptions, read, type RenderElement, update } from 'claude-code';
 import { SnapshotBuilder } from '../data/snapshot';
+import { enteredFor, recordEntered } from '../data/entered';
+import { contractSteps } from '../design/rail';
 import { bandBlockedOf, bandHealth, bandKindOf, type BandModel, bandTree, hudPhases, railPhase } from '../view/band/band';
 import { bandKind } from '../view/panel/pane/band-kind';
 import { noteStopVerdict } from '../view/transcript/superseded';
@@ -387,7 +389,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const core = await read($, coreState);
 		const agentsAlive = [...agents, ...namedAgents(hudIn.todos, agents)].some(isAlive);
 		const healthIn = await healthInOf($, clockNow);
-		const buildBand = (hudRowsDrawn: Segment[][], maxRows: number | undefined): BandModel => ({ ...runBandModel({ snapshot, live, gates, core, agentsAlive, isWorking: e.props.isWorking, clockNow, look, health: healthIn }), columns, tick: frame, workersInHud: hudListsAgents(hudRowsDrawn), eased, maxRows, motion: motionCtx });
+		const buildBand = (hudRowsDrawn: Segment[][], maxRows: number | undefined): BandModel => ({ ...runBandModel({ snapshot, live, gates, core, agentsAlive, isWorking: e.props.isWorking, clockNow, look, health: healthIn }), columns, tick: frame, workersInHud: hudListsAgents(hudRowsDrawn), eased, maxRows, motion: motionCtx, ...((x) => (x ? { entered: x } : {}))(enteredFor(snapshot.channel ?? '')) });
 		// A-085: the no-HUD band (`rows` empty) is asked for again and again a render (blocked note, health, composeSlot's kind probes); build it once per maxRows. The band reads the blocked debounce
 		// state (S.blockedAllow, S.heldKind) the two steps below rewrite, so only the asks after `settled` share a model. Callers copy it before changing it.
 		const bare = new Map<number | undefined, BandModel>();
@@ -408,6 +410,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		S.kindHold = kStep.hold;
 		S.heldKind = kStep.shown !== 'idle' ? kStep.shown : null;
 		S.shownKind = kStep.shown;
+		recordEntered(snapshot.channel ?? '', contractSteps(snapshot.contract), snapshot.phase, kStep.shown, 'band'); // R2: the one record of the steps the run entered (the band's `done 1/6`, the panel's rail)
 		settled = true;
 		// State 38: the run card and the band flip on the same render, on the band's final clock.
 		const finalNow = S.runClock.startMs === null && kStep.shown === 'done' ? heldFinal() ?? null : null;
@@ -486,7 +489,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const paneLive = liveWorkers(snapshot, snapshot.now);
 		void teamTrace($, snapshot.root ?? '', 'pane', { workers: paneLive.map((w) => [w.name, w.role, w.state]), squad: snapshot.squad.length, todos: (snapshot.todos ?? []).length });
 		const paneAgents = hudAgents(paneLive, snapshot.squad, queuedMembers(snapshot));
-		const bandB: BandModel = { ...runBandModel({ snapshot, live: paneLive, gates: paneGates, core: paneCore, agentsAlive: [...paneAgents, ...namedAgents(ownTodos(snapshot.todos ?? [], snapshot.sessionId), paneAgents)].some(isAlive), isWorking: hostFlag, clockNow: paneNow, look, health: await healthInOf($, paneNow) }), columns: 120, tick: paneFrame };
+		const bandB: BandModel = { ...runBandModel({ snapshot, live: paneLive, gates: paneGates, core: paneCore, agentsAlive: [...paneAgents, ...namedAgents(ownTodos(snapshot.todos ?? [], snapshot.sessionId), paneAgents)].some(isAlive), isWorking: hostFlag, clockNow: paneNow, look, health: await healthInOf($, paneNow) }), columns: 120, tick: paneFrame, ...((x) => (x ? { entered: x } : {}))(enteredFor(snapshot.channel ?? '')) };
 		const originMs = originOf(snapshot.now, paneNow);
 		const runSecs = heldWork(paneNow);
 		return sidebarTree($.ui.resolve(e), {

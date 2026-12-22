@@ -91,10 +91,12 @@ describe('status', () => {
     const dots = bodyLines(m).filter((l) => /^ [●◉○]/.test(lineText(l))).flatMap((l) => l.runs).filter((x) => /^[●◉○]$/.test(x.t));
     expect(dots.map((x) => [x.t, x.tone])).toEqual([['●', 'cat_phase'], ['◉', 'cat_phase'], ['○', 'dim']]);
   });
-  test('a phase list too wide for one row wraps as `● name` chips, never cut', () => {
+  test('a phase list too wide for one row keeps one row with the three-letter labels, never a wrapped `verify` (R2, round 5)', () => {
     const phases = ['research', 'theory', 'test', 'validate', 'implement', 'verify'];
     const rows = body(live('route', 40, { phases, phase: 'test', entered: ['research', 'theory', 'test'] }));
-    for (const p of phases) expect(rows.join('\n')).toContain(p);
+    const rail = rows.filter((l) => /[●◉○–] (res|thy|tst|val|imp|ver)\b/.test(l));
+    expect(rail.length).toBe(1);
+    for (const p of ['res', 'thy', 'tst', 'val', 'imp', 'ver']) expect(rail[0]).toContain(p);
   });
   test('PLAN: `n of m`, the segmented bar, one row per item with owner and time', () => {
     const rows = body(live('route', 62));
