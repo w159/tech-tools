@@ -61,7 +61,9 @@ function hooksSection(m: PanelModel, h: Health): PanelLine[] {
   const slow = per.filter((x) => x.p50 !== undefined).sort((a, b) => b.p50! - a.p50!)[0];
   const open = m.expanded === HOOKS_KEY;
   const cue = g(ui, open ? '▴' : '▾', open ? '^' : 'v');
-  const summary: Run[] = [r(`${WIRED_HOOKS.length} armed ${dot(ui)} ${calls} ${calls === 1 ? 'call' : 'calls'}`, 'text'), ...(slow ? [r(` ${dot(ui)} slowest p50 ${msText(slow.p50!)}`, 'muted')] : [])];
+  const base = `${WIRED_HOOKS.length} armed ${dot(ui)} ${calls} ${calls === 1 ? 'call' : 'calls'}`;
+  const slowText = slow ? ` ${dot(ui)} slowest p50 ${msText(slow.p50!)}` : '';
+  const summary: Run[] = [r(base, 'text'), ...(slowText && 'HOOKS'.length + 2 + base.length + slowText.length + 4 <= usable(m) - 1 ? [r(slowText, 'muted')] : [])]; // H7 (round 9): a whole phrase or none
   const head: PanelLine = { ...catHead(m, 'HOOKS', 'time', [r('  '), ...summary], [chipRun(cue, ui, HOOKS_KEY)]), press: { kind: 'toggle', key: HOOKS_KEY } };
   if (!open) return [head];
   const lastAge = (label: string): number | undefined => h.hooks?.recent.find((e) => e.label.split(' ')[0] === label)?.ageSecs;
@@ -106,8 +108,13 @@ function historySection(m: PanelModel, h: Health, chartRows: number = HISTORY_RO
   }
   const span = n * s.bucketS;
   const earlier = (h.hist?.runs?.length ?? 0) > 0;
-  const right: Run[] = [r(`${earlier ? 'this session · ' : ''}${windowText(span)}${s.peak > 0 ? ` ${dot(ui)} ${peakText(s)}` : ''}`, 'muted')];
-  const fig: Run[] = h.pulse ? [r(`  ${s.total} event${s.total === 1 ? '' : 's'}`, 'sub')] : [r('  no event record', 'muted')];
+  // H7 (round 9): whole phrases only: the event count goes first where the head is short, then `this session` shortens; the window and the peak with its unit stay
+  const rightText = (who: string): string => `${who ? `${who} ${dot(ui)} ` : ''}${windowText(span)}${s.peak > 0 ? ` ${dot(ui)} ${peakText(s)}` : ''}`;
+  const figText = h.pulse ? `  ${s.total} event${s.total === 1 ? '' : 's'}` : '  no event record';
+  const fitsHead = (fig: string, rt: string): boolean => 'HISTORY'.length + fig.length + 1 + rt.length <= U - 1;
+  const who = earlier ? (fitsHead('', rightText('this session')) ? 'this session' : 'session') : '';
+  const right: Run[] = [r(fitsHead('', rightText(who)) ? rightText(who) : `${who ? `${who} ${dot(ui)} ` : ''}${windowText(span)}`, 'muted')]; // the peak goes before the window
+  const fig: Run[] = fitsHead(figText, rightText(who)) ? [r(figText, h.pulse ? 'sub' : 'muted')] : [];
   const axisL = `-${windowText(span).replace(/^last /, '').replace(/ /g, '')}`;
   return [
     catHead(m, 'HISTORY', 'time', fig, right),

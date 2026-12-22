@@ -50,7 +50,8 @@ describe('the rail fits one row', () => {
     expect(railLabels(six, 44)).toEqual(['res', 'theo', 'test', 'val', 'impl', 'ver']);
     // H3 (round 9): the lit (or stopped) step keeps its whole word where the row allows
     expect(railLabels(six, 52, 0)).toEqual(['research', 'theo', 'test', 'val', 'impl', 'ver']);
-    expect(railLabels(six, 30, 0)).toEqual(['res', 'theo', 'test', 'val', 'impl', 'ver']);
+    expect(railLabels(six, 38, 0)).toEqual(['res', 'theo', 'test', 'val', 'impl', 'ver']); // the short set fits one cell apart
+    expect(railLabels(six, 30, 0)).toEqual(['research', '', '', '', '', '']); // H7 (round 9): narrower, the lit step keeps its word and the others are their marks, never a cut label
     expect(railFits(railLabels(six, 53), 53)).toBe(true);
     expect(railFits(railLabels(six, 44), 44)).toBe(true);
   });
