@@ -187,6 +187,10 @@ class ManifestTest(unittest.TestCase):
         manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
         self.assertEqual(manifest.get("mcpServers"), "./.mcp.json")
         servers = json.loads((PLUGIN / ".mcp.json").read_text())["mcpServers"]
+        # codemode is armada's local Code Mode server, not a vendor connector
+        self.assertIn("codemode", servers)
+        self.assertTrue((PLUGIN / "mcp" / "codemode" / "server.mjs").is_file())
+        servers = {k: v for k, v in servers.items() if k != "codemode"}
         self.assertEqual(
             sorted(servers),
             sorted(

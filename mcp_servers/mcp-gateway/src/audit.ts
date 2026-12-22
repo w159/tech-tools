@@ -2,7 +2,14 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 
 export const AUDIT_SCHEMA = "mcp-gw.audit/1";
 
-export type AuditEventName = "auth_failed" | "token_issued" | "tools_listed" | "tool_call";
+export type AuditEventName =
+  | "auth_failed"
+  | "token_issued"
+  | "tools_listed"
+  | "tool_call"
+  | "codemode_execute"
+  | "codemode_apply"
+  | "codemode_script";
 
 export interface Actor {
   sub: string;
@@ -26,10 +33,17 @@ export interface AuditEvent {
   effect?: string;
   decision?: "allow" | "deny";
   reason?: string;
-  outcome?: "ok" | "tool_error" | "backend_error" | "timeout";
+  outcome?: "ok" | "tool_error" | "backend_error" | "timeout" | "planned" | "error";
   duration_ms?: number;
   args_hmac?: string;
   tool_count?: number;
+  // Code Mode. via marks a tool_call made from inside execute (or apply_writes);
+  // code_hmac is a keyed hash of the code or script name, never the code itself.
+  via?: "codemode" | "codemode_apply";
+  code_hmac?: string;
+  calls?: number;
+  planned?: number;
+  script?: string;
 }
 
 export type AuditInput = Omit<AuditEvent, "schema" | "ts">;

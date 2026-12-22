@@ -27,6 +27,7 @@ session, so your context window holds reports instead of raw output.
 - [Adversarial verification](#adversarial-verification)
 - [Context offload to tmux workers](#context-offload-to-tmux-workers)
 - [Decision models](#decision-models)
+- [Long-term memory (Hindsight)](#long-term-memory-hindsight)
 - [Local models (Ollama)](#local-models-ollama)
 - [Skills](#skills)
 - [Agents](#agents)
@@ -811,6 +812,38 @@ judgment:
 3. Which option wins. `atlas-bakeoff` compares 2 or 3 approaches against named
    criteria, or grades one option Adopt, Trial, Hold or Reject.
 
+## Long-term memory (Hindsight)
+
+Added in 18.6.0. [Hindsight](https://github.com/hindsightai/hindsight) (MIT License,
+Copyright (c) 2025 Vectorize AI, Inc.) is a memory server that runs on your machine.
+Atlas talks to its REST API (`scripts/atlas_hindsight.py`, standard library only); no
+Hindsight code is copied into Atlas.
+
+- **Recall:** `hooks/prompt_optimizer_core.py` asks Hindsight for notes on each prompt
+  and adds up to 4 of them (900 characters) as recalled notes, not instructions.
+- **Save:** `hooks/hindsight_sync.py` runs in the Stop tail (4 s slice) and sends what is
+  new or changed since the last save: project MEMORY.md entries, verified and rejected
+  findings with their evidence, and `docs/lessons/`. Open findings are not sent. Secrets
+  are redacted first. One bank per project (`atlas-<name>-<hash>`).
+- **Safety:** off until you run `enable`; loopback URLs only (a remote server needs
+  `ATLAS_HINDSIGHT_ALLOW_REMOTE=1` and https); a server that does not answer is skipped
+  for 120 s; a reset or reinstalled server gets everything again on the next save.
+
+```bash
+python3 scripts/atlas_hindsight.py setup          # start commands: pip install -U hindsight-all, or Docker
+python3 scripts/atlas_hindsight.py enable         # health check, then writes ~/.atlas/hindsight.json
+python3 scripts/atlas_hindsight.py sync --all     # load this project once
+python3 scripts/atlas_hindsight.py status         # bank, documents, pending
+python3 scripts/atlas_hindsight.py recall "why did the last release fail?"
+python3 scripts/atlas_hindsight.py disable
+```
+
+Knobs: `ATLAS_HINDSIGHT=on|off` (per session), `ATLAS_HINDSIGHT_URL`,
+`ATLAS_HINDSIGHT_BANK`, `ATLAS_HINDSIGHT_API_KEY`, `ATLAS_HINDSIGHT_SYNC_MAX` (records
+per Stop, default 40). Measured in a cloud container with a stand-in embedding model:
+recall adds about 1,000 characters and 130-200 ms per prompt
+([audit](../../docs/audits/2026-12-22_atlas-18.6.0-hindsight.md)).
+
 ## Local models (Ollama)
 
 Crew and tmux team workers can run on a local Ollama model through Ollama's
@@ -1567,7 +1600,7 @@ switches:
 | `ATLAS_CHANNELS`                                               | on                       | Colony channels: dispatch steering and the omp channel widget |
 | `ATLAS_STATUSLINE`                                             | on                       | omp statusline only                                           |
 | `ATLAS_INGEST`, `ATLAS_TODO`, `ATLAS_DOCS_REPAIR`              | on                       | Telemetry ingest, board mirror, docs repair                   |
-| `ATLAS_ANALYTICS`                                              | on                       | Anonymous usage counters (`off` or `DO_NOT_TRACK=1` stops them) |
+| `ATLAS_ANALYTICS`                                              | on                       | Anonymous usage counters (`off` or `DO_NOT_TRACK=1` stops them, in team workers too) |
 | `ATLAS_FALLOW`, `ATLAS_CONNECTOR_WATCH`                        | on                       | Commit gate, connector credential advice                      |
 
 Settings: the decision model and the Ollama worker options can also be set as

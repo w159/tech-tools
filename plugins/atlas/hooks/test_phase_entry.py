@@ -45,6 +45,17 @@ def _break(kind, path):
         os.remove(path)
 
 
+_GATES = mock.patch.dict(os.environ, {"ATLAS_GATES": "always"})
+
+
+def setUpModule():
+    _GATES.start()  # the fixtures live in a temp directory, where no gate arms by design
+
+
+def tearDownModule():
+    _GATES.stop()
+
+
 class EntryBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -106,6 +117,12 @@ class BrokenLedgerTests(EntryBase):
                 for f in (path, atlas_phase._seen_path(SID)):
                     if os.path.exists(f):
                         os.remove(f)
+
+    def test_no_ledger_where_no_gate_arms(self):
+        """A scratch folder or one with no project marker: the owner's prompt leaves nothing behind."""
+        with mock.patch.dict(os.environ, {"ATLAS_GATES": ""}):
+            phase_gate.on_user_prompt({"session_id": "scratch-1", "cwd": self.tmp.name, "prompt": "fix it"}, "fix it")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, ".atlas")))
 
     def test_deleted_without_marker_allows(self):
         path = self.make_ledger()

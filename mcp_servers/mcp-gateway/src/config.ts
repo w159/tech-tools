@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { AUTHORITY_HOSTS, GRAPH_HOSTS, isAllowedCloudHost } from "./cloud-hosts.js";
+import { CODEMODE_SETTINGS, type CodeModeSetting } from "./codemode/index.js";
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -82,6 +83,19 @@ export interface GatewayConfig {
   readonly host: string;
   // Leeway when verifying access token exp/nbf, in seconds.
   readonly tokenClockToleranceSeconds: number;
+  readonly codeMode: CodeModeConfig;
+}
+
+// Code Mode: search + execute in front of the connectors. See src/codemode.
+export interface CodeModeConfig {
+  readonly setting: CodeModeSetting;
+  // Names, emails and phone numbers come back to the model as placeholders.
+  readonly pii: boolean;
+  // Draft and approved scripts live here; unset = saving scripts is off.
+  readonly scriptsDir?: string;
+  // Read-only folders of shipped scripts (a department skill's codemode/).
+  readonly shippedScripts: readonly string[];
+  readonly timeoutMs: number;
 }
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -164,6 +178,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): GatewayConfig {
   const port = intVar(env, "PORT", 8080, errors);
   const tokenClockToleranceSeconds = intVar(env, "TOKEN_CLOCK_TOLERANCE_SECONDS", 5, errors);
   if (tokenClockToleranceSeconds > 300) errors.push("TOKEN_CLOCK_TOLERANCE_SECONDS (not an integer <= 300)");
+  const codeMode = loadCodeMode(env, errors);
 
   if (errors.length > 0) {
     throw new Error(`mcp-gateway: missing/invalid required env vars: ${errors.join(", ")}`);
@@ -186,6 +201,25 @@ export function loadConfig(env: NodeJS.ProcessEnv): GatewayConfig {
     port,
     host: env.HOST || "0.0.0.0",
     tokenClockToleranceSeconds,
+    codeMode,
+  });
+}
+
+export function loadCodeMode(env: NodeJS.ProcessEnv, errors: string[]): CodeModeConfig {
+  const raw = env.CODEMODE || "off";
+  let setting: CodeModeSetting = "off";
+  if ((CODEMODE_SETTINGS as readonly string[]).includes(raw)) setting = raw as CodeModeSetting;
+  else errors.push("CODEMODE (must be off, add or only)");
+  const piiRaw = env.CODEMODE_PII || "on";
+  if (piiRaw !== "on" && piiRaw !== "off") errors.push("CODEMODE_PII (must be on or off)");
+  const timeoutMs = intVar(env, "CODEMODE_TIMEOUT_MS", 60_000, errors, 100);
+  if (timeoutMs > 600_000) errors.push("CODEMODE_TIMEOUT_MS (not an integer <= 600000)");
+  return Object.freeze({
+    setting,
+    pii: piiRaw !== "off",
+    scriptsDir: env.CODEMODE_SCRIPTS_DIR || undefined,
+    shippedScripts: Object.freeze(list(env.CODEMODE_SHIPPED_SCRIPTS)),
+    timeoutMs,
   });
 }
 

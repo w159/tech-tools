@@ -76,13 +76,13 @@ class StopTailTest(unittest.TestCase):
         self.assertNotIn("ingest_done", log)
         self.assertEqual(
             [e[0] for e in log if e != "ingest_done"],
-            ["chronicle_facet", "memory_capture", "nudge"],
+            ["chronicle_facet", "memory_capture", "hindsight_sync", "nudge"],
         )
 
     def test_slice_budget_is_pinned(self):
         self.assertEqual(
             stop_tail.SLICES_S,
-            {"ingest_session": 30, "chronicle_facet": 8, "memory_capture": 8, "nudge": 5},
+            {"ingest_session": 30, "chronicle_facet": 8, "memory_capture": 8, "hindsight_sync": 4, "nudge": 5},
         )
 
     def _run_one(self, name, slices=None):
