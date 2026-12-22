@@ -138,6 +138,7 @@ function historySection(m: PanelModel, h: Health, chartRows: number): PanelLine[
       const i = n - 1 - Math.floor((clock - at) / per);
       if (i >= 0 && i < n) series[i]!++;
       else if (i >= n) series[n - 1]!++;
+      else if (clock - at < (span + 1) * 1000) series[0]!++; // the session's age is whole seconds: its first event (session.start) sits up to a second past the left edge, still since start
     }
   } else series = eventRate(h, clock, n).cells; // the pulse's own 15 s buckets: as far back as they reach
   // the rows the pane gave (at most four), on the series' own scale: the busiest bucket reaches the top, and the head says what that is (`peak 2`)

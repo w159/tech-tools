@@ -69,6 +69,10 @@ describe('R4: idle is never empty', () => {
     const blank = t.slice(4).filter((l) => !l.trim()).length + Math.max(0, 40 - t.length);
     expect(blank / 40).toBeLessThanOrEqual(0.4); // G4 (round 8): the `none yet` hook rows and the repeated session rows are gone (they filled the pane with dead rows); the live HISTORY chart takes up to four of the freed rows
   });
+  test('G7 (round 8): HISTORY counts the session\'s first event, which sits up to a second past the whole-second age (upSecs 10, session.start 10.6 s ago)', () => {
+    const t = status({ pulse: { events: [], ctx: [], runs: [], stamps: [NOW - 10_600, NOW - 4_000], at: NOW } });
+    expect(t.join('\n')).toMatch(/HISTORY +2 events/);
+  });
   test('with history the status tab shows the earlier runs (count, median, the newest results), not only the health tab', () => {
     const body = status({ hist: HIST }).join('\n');
     expect(body).toMatch(/RUNS +3 runs · med 0:03 +prev/);
