@@ -100,7 +100,7 @@ cropped above the status line. The text of each surface is in
 
 **Mission Control band.** The band is the row above the prompt: the `◆ ATLAS` pill,
 then the run state (`research 1/6` with a segmented phase bar and a turning spinner
-while a run is on, `done 6/6` after it, `idle up 1:26` at rest), a gates pill
+while a run is on, `done 1/6` after it, `idle up 1:26` at rest), a gates pill
 (`1 denied` in red, `gates ok` in green) that opens the gates tab, and the tool rate
 (`tools` with a spark and a per-minute figure). Wider terminals add hook latency and
 context use. The run clock starts at your prompt, never steps back, and stops when
@@ -123,7 +123,7 @@ After the workers end the rows read `done` or `failed` and the box titles count
 them. The run card (`done 5/5 · 3 workers`) sits in the transcript above the band,
 and the status tab lists the plan and the team as done.
 
-![The same run finished: run card, band done 6/6, TODO and SUBAGENTS boxes all done, status tab](img/showcase/live-band-done.png)
+![The same run finished: run card, band done, TODO and SUBAGENTS boxes all done, status tab](img/showcase/live-band-done.png)
 
 The side panel has four clickable tabs: `health`, `status`, `gates` and `channel`.
 `gates` carries its denial count and `channel` its unread count as badges. Every
@@ -160,6 +160,9 @@ In paired scoring against btop and htop the mods reach a mean of 5.33 in a fresh
 session and 5.75 with history, against 7.75 for btop; the target of 8 was not met
 ([audit](docs/audits/2026-11-15_atlas-mods-expert-rounds.md)). The scoring used an
 earlier version of the mods.
+Round 5 (branch `mods-round5`, not released) was scored with a new harness against Atlas 18.5.1: 4.30 to
+5.58 in a fresh session and 4.40 to 5.58 with history, btop about 7.9
+([audit](docs/audits/2026-12-22_atlas-mods-round5.md)).
 
 **Parallel teams.** Two or more workers run side by side in one tmux window,
 each pane headed by its role, with tool and peer chips.

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased (branch mods-round5) - 2026-12-22: atlas mods round 5
+
+### Changed
+- Phase rail (atlas mods): a finished run marks only the phases it entered as done; the rest read as skipped (`–`) and the count is entered over total (`done 1/6`). Before, `mod/design/rail.ts` lit every step once the phase was `done`, so the band said `done 6/6` after a run that only researched. The band records the entered steps (`mod/data/entered.ts`) and the panel reads the same record. The rail stays on one row, with 3-letter labels when full ones do not fit.
+- One figure per number (atlas mods): the band, tab badge, gates view and health view show the same denied count; a gate group whose source could not be read shows as not read, not as a denial. SESSION's last run names its todo figure and hides `0/0`; the health tab says `last 3 of 4` when it lists fewer runs than it counts.
+- Live idle (atlas mods): a 1 Hz redraw while idle, so uptime, event ages and the activity spark move; the lead timer runs from the run clock instead of resetting to 0:00.
+- Idle never empty (atlas mods): the status tab leads with HEALTH, GATES, RUNS, HOOKS, SESSION and RECENT, says `idle` once, and with history shows the earlier runs.
+- One control idiom (atlas mods): panel tabs use the band's raised chip; the duplicate `▸ health  health` at 110 is gone; at 110 with the pane open the band keeps `health close`; the board's `o closes the board` key hint is removed.
+- One header tone and charts sized to data (atlas mods): section headers share one grey; fewer than three runs is a one-line list; sparklines start at one column; a series with no data is a dim baseline.
+- Tools: `tools/mods-lab/` captures the mods from a real Claude Code session against a local stand-in API and scores them beside btop and htop.
+
+Measured with four critic models (opus, sonnet, fable, haiku), mean over 10 dimensions: fresh session 4.30 to 5.58 (each critic +0.8 to +1.8), with history 4.40 to 5.58; btop about 7.9. Tests: 5034 run, 0 fail (`bun test mod omp`, truecolor and no colour); `tsc` shows the same 5 errors as main. Details: docs/audits/2026-12-22_atlas-mods-round5.md.
+
 ## 18.5.1 - 2026-12-22
 
 ### Fixed

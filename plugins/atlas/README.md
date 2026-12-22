@@ -1154,7 +1154,7 @@ STATE (phase word, n/m, bar)  |  gates pill  |  tool rate  [ | hook p50 | ctx ]
 ```
 
 The state slot reads a spinner, the phase word, `n/m` and a segmented bar while a
-run is on (`research 1/6`), `done 6/6` after it, and `idle up 1:26` at rest. The gates
+run is on (`research 1/6`), `done 1/6` after it (the steps the run entered; the others read as skipped `–`), and `idle up 1:26` at rest. The gates
 pill reads `■ 1 denied ›` in red or `✓ gates ok ›` in green and opens the gates tab.
 The tool rate is `tools` with a spark and a per-minute figure (`12/m`). Wider
 terminals add the hook median and the context figure. Every figure is fixed width, so
@@ -1163,7 +1163,7 @@ worker counts) is drawn by omp's widget.
 
 ![Three explorers running: the band, the TODO box with two rows shown and the rest folded, the SUBAGENTS box titled 3 running, and the status tab](img/showcase/live-band-running.png)
 
-![The same run finished: run card, band done 6/6, TODO and SUBAGENTS boxes all done, status tab](img/showcase/live-band-done.png)
+![The same run finished: run card, band done, TODO and SUBAGENTS boxes all done, status tab](img/showcase/live-band-done.png)
 
 The state reads one of four words (`runStateOf` in
 `mod/view/band/mission-layout.ts`): `working`, `done`, `blocked` or `idle`.
@@ -1221,6 +1221,8 @@ history.
 The mods were scored against btop and htop by four Claude models in paired runs; Atlas
 reached a mean of 5.33 in a fresh session and 5.75 with history, btop 7.75, so the
 target of 8 was not met ([audit](../../docs/audits/2026-11-15_atlas-mods-expert-rounds.md)).
+Round 5 (branch `mods-round5`) was scored with a new harness against Atlas 18.5.1: 4.30 to 5.58 in a fresh
+session and 4.40 to 5.58 with history, btop about 7.9 ([audit](../../docs/audits/2026-12-22_atlas-mods-round5.md)).
 
 **Clickable controls, no key hints.** Every control is drawn to look clickable:
 tabs are chips on a raised tile with one cell between them, on the band and in the panel (the lit tab is filled), toggles use `▸` closed and `▾` open, and
