@@ -48,14 +48,17 @@ function timeline(m: PanelModel): PanelLine[] {
   const n = h.pulse.stamps ? want : Math.max(1, Math.min(want, lived, h.pulse.events.length)); // without the raw stamps the record holds 15 s buckets only: never more ticks than it has
   const ev = eventRate(h, Math.max(m.now ?? 0, h.pulse.at ?? 0), n);
   const denied = h.denyAgeSecs !== undefined ? n - 1 - Math.floor(h.denyAgeSecs / ev.bucketS) : -1;
+  const lead = want - n; // G7 (round 8): a record of 15 s buckets with fewer ticks than the axis: blank cells first, so the newest tick sits at `now` on the right
   const pre = n - ev.live;
   const ticks: Run[] = ev.cells.map((v, i) => (i === denied ? r(g(ui, '┃', '#'), 'text', { bold: true }) : i < pre ? r(' ') : v > 0 ? r(g(ui, '│', '|'), 'ok') : r(g(ui, '·', '.'), 'dim')));
   const span = h.upSecs !== undefined ? Math.min(n * ev.bucketS, h.upSecs) : n * ev.bucketS;
+  const age = `-${span >= 60 ? `${Math.round(span / 60)}m` : `${Math.max(1, Math.floor(span))}s`}`;
   return [
     BLANK,
     head(m, 'TIMELINE', [], [r(`  events ${dot(ui)} one tick per ${ev.bucketS} s`, 'muted')]),
-    { runs: [r('  '), ...ticks] },
-    row(m, [r(`-${span >= 60 ? `${Math.round(span / 60)}m` : `${Math.max(1, Math.floor(span))}s`}`, 'muted')], [r('now', 'muted')], undefined, 1),
+    { runs: [r('  '), ...(lead > 0 ? [r(' '.repeat(lead))] : []), ...ticks] },
+    // G7 (round 8): a session younger than the axis starts its ticks part way along it (blank cells before), and the age label sits under its first tick, not at the empty left edge
+    row(m, [r(' '.repeat(Math.max(0, Math.min(lead + pre, usable(m) - 6 - [...age].length)))), r(age, 'muted')], [r('now', 'muted')], undefined, 1),
   ];
 }
 

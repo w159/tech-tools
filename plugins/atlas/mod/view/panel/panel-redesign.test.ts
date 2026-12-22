@@ -225,9 +225,21 @@ describe('gates', () => {
   test('the TIMELINE: a tick per bucket that saw checks, the bucket of the last denial marked', () => {
     const rows = body(live('gates', 62, { gates }));
     const at = rows.findIndex((l) => l.includes('TIMELINE'));
-    expect(rows[at + 1]).toMatch(/^ {2}[│·┃]+$/);
+    expect(rows[at + 1]).toMatch(/^ {2,}[│·┃]+$/); // G7 (round 8): fewer 15 s ticks than the axis: blank first, the newest tick at `now`
     expect(rows[at + 1]).toContain('┃');
     expect(rows[at + 2]).toMatch(/-\dm +now$/);
+  });
+  test('G7 (round 8): a session younger than the axis: the ticks end at `now` and the age label sits under the first tick, not at the empty left edge', () => {
+    const base = live('gates', 62, { gates });
+    const young = { ...base, health: { ...base.health!, upSecs: 20 } } as typeof base;
+    const rows = body(young);
+    const at = rows.findIndex((l) => l.includes('TIMELINE'));
+    const first = rows[at + 1]!.search(/[│·┃|.#]/);
+    expect(first).toBeGreaterThan(2); // blank cells before the session started
+    expect(rows[at + 2]!.search(/-\d+s/)).toBeGreaterThan(2); // under the first tick, or as near it as `now` leaves room
+    expect(rows[at + 2]!.search(/-\d+s/)).toBeLessThanOrEqual(first);
+    expect(rows[at + 2]).toMatch(/-20s +now$/);
+    expect(rows[at + 1]!.length).toBeGreaterThan(rows[at + 2]!.length - 4); // the last tick reaches the `now` end of the axis
   });
   test('no gates reported: one honest line', () => {
     expect(body(live('gates', 62, { gates: [] })).join('\n')).toContain('no gates reported yet');
