@@ -36,3 +36,36 @@ main score (4.6), so the gain is larger than the critics' spread. btop still lea
 - RECENT rows and the spark peak shift every second after a run with no new events.
 - The health and gates tabs leave many blank rows; the runs chart draws equal bars with loose labels.
 - Internal words leak: `this run err`, `bad group`, a gate named `Gates`, `classic.Stop`.
+
+## Rounds 6 and 7: Ponytail side by side, calmer panel (same day)
+
+The owner asked to check Atlas against Ponytail's new mods and to make Atlas look as polished as Ponytail's panel.
+Ponytail 5.4.0 (DietrichGebert/ponytail, read as data only) draws its row in `AbovePrompt` on every surface and, in
+the desktop app, its metric columns as an `Svg`.
+
+Conflicts checked with both plugins loaded in the same Claude Code session:
+
+- Found and fixed: in a 24-row terminal at 110 columns, Atlas's idle strip and band took the band's rows and Ponytail's
+  details were cut to `↓ 2 more`. Atlas now yields its optional rows to other plugins' rows; Ponytail shows whole.
+- Not a clash: commands (`atlas-*` against Ponytail's own), state keys (both namespaced), files, the pane (Ponytail opens
+  none), and shared events (every hook on both sides passes `next`). Atlas draws no Board button.
+- Left as is: with Atlas's pane docked at 110 columns, Ponytail's compact row wraps to three rows; that is its own
+  fixed-width layout.
+- Not verified: the desktop app cannot run in the cloud container, so Atlas's new desktop band has unit tests only.
+
+Mock before build (four critics, mean): Ponytail 7.43, Atlas before 4.70, mock 6.13, btop 8.08.
+
+| Build | btop pair, fresh | btop pair, history | Against Ponytail's panel (Ponytail) |
+|---|---|---|---|
+| round 5 | 5.58 | 5.58 | 4.45 (7.15) |
+| round 6 | 5.58 | 5.63 | 5.53 (7.15) |
+| round 7 | 5.83 | 5.43 | 5.95 (7.23) |
+
+The round 5 and round 6 values in the last column come from two separate runs (round 6 run: 4.45 and 5.53; round 7
+run: round 6 at 5.28 and round 7 at 5.95). In the round 7 run every critic scored round 7 above round 6 (+0.6 to +0.8).
+Against btop the score is flat across rounds 5 to 7.
+
+Still named by most critics after round 7: the band and pane name one gate failure three ways and count gates
+differently on two tabs (4 against 12); `△ done 1/6` reads as a contradiction; three control idioms remain (› chips,
+the ▾ chip and pane tabs); idle rows that hold nothing (context 0%, hooks with no calls); at 110 columns the band gaps or
+wraps when the pane docks during a run.

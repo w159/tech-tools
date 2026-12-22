@@ -162,7 +162,8 @@ session and 5.75 with history, against 7.75 for btop; the target of 8 was not me
 earlier version of the mods.
 Round 5 (18.7.0, branch `mods-round5`, not on main) was scored with a new harness against Atlas 18.5.1: 4.30 to
 5.58 in a fresh session and 4.40 to 5.58 with history, btop about 7.9
-([audit](docs/audits/2026-12-22_atlas-mods-round5.md)).
+([audit](docs/audits/2026-12-22_atlas-mods-round5.md)). Rounds 6 and 7 add sharing the band with Ponytail and a
+desktop band; against Ponytail's panel the critics moved Atlas from 4.45 to 5.95 (Ponytail 7.2).
 
 **Parallel teams.** Two or more workers run side by side in one tmux window,
 each pane headed by its role, with tool and peer chips.

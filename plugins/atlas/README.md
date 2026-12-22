@@ -1256,6 +1256,9 @@ reached a mean of 5.33 in a fresh session and 5.75 with history, btop 7.75, so t
 target of 8 was not met ([audit](../../docs/audits/2026-11-15_atlas-mods-expert-rounds.md)).
 Round 5 (18.7.0, branch `mods-round5`) was scored with a new harness against Atlas 18.5.1: 4.30 to 5.58 in a fresh
 session and 4.40 to 5.58 with history, btop about 7.9 ([audit](../../docs/audits/2026-12-22_atlas-mods-round5.md)).
+Rounds 6 and 7 on the same branch let Atlas share the band with Ponytail without cutting its row, draw on the
+desktop app, and calm the band into one row of live figures with expandable columns; against Ponytail's panel the
+critics moved Atlas from 4.45 to 5.95 (Ponytail 7.2).
 
 **Clickable controls, no key hints.** Every control is drawn to look clickable:
 tabs are chips on a raised tile with one cell between them, on the band and in the panel (the lit tab is filled), toggles use `▸` closed and `▾` open, and
