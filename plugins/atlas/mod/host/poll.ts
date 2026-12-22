@@ -472,6 +472,7 @@ export async function runGates($: EngineInterface): Promise<void> {
 	if (root === '') return;
 	S.gatesBusy = true;
 	S.gatesRunAt = await $.clock.now();
+	const startedAt = S.gatesRunAt;
 	S.gatesDirty = false;
 	S.gatesUrgent = false;
 	try {
@@ -480,6 +481,7 @@ export async function runGates($: EngineInterface): Promise<void> {
 			.catch((err: unknown) => ({ exitCode: -1, stdout: '', stderr: String(err) }));
 		const groups = groupsFromRun(out);
 		noteGatesRead(groups, await $.clock.now());
+		if (S.verdictWaitAt !== null && startedAt >= S.verdictWaitAt) S.verdictWaitAt = null; // G1 (round 8): this run read the turn's own gates: the verdict is known, on the same write that carries it
 		await update($, gatesState, () => groups);
 	} finally {
 		S.gatesBusy = false;

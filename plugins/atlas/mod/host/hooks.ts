@@ -228,7 +228,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 	// The one prompt.submit hook (the host refuses a second unmatched one and drops the mod): the pane opens first, before any await.
 	on('prompt.submit', async ($, e, next) => {
 		S.stopSeen = false; // a new prompt (or a background task's notification) starts a new turn
-		S.stopRefused = false;
+		S.stopRefused = false; S.verdictWaitAt = null; // G1 (round 8): a new turn: the last one's verdict is no longer awaited
 		const opening = dockOnPrompt($);
 		wake($, true);
 		void wakeLoops($).catch(() => undefined);
@@ -274,8 +274,8 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		if (!(r && typeof (r as { block?: unknown }).block === 'string') && (await read($, isModOn))) {
 			// An allowed Stop is the turn's end: the band, the HUD and the panel read done on the render this write asks for, and the hook holds its return one frame so that render is on screen before the host's prompt returns
 			// (wave 33: `working 0:57` stayed one frame past the returned prompt). Agents still running keep the band working (agentsRunning); the lead's stale marks do not.
-			S.stopSeen = true;
-			S.hostWorking = false;
+			S.stopSeen = true; S.hostWorking = false;
+			S.gatesUrgent = true; S.verdictWaitAt = (await $.clock.now().catch(() => null)) ?? S.verdictWaitAt; // G1 (round 8): no verdict on any surface until a gate run started after this has read the turn
 			await update($, spinnerTickState, (n) => n + 1);
 			await update($, easeTickState, (n) => n + 1);
 			try { await $.clock.sleep(STOP_SETTLE_MS); } catch { /* a refused wait only skips the settle */ }
@@ -320,7 +320,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 	on('turn.complete', { reason: 'answer' }, async ($, e, next) => {
 		let at: number | undefined;
 		try {
-			if (e.agentId === undefined) { noteHook('turn.complete', (at = await hookStamp($))); S.gatesDirty = true; }
+			if (e.agentId === undefined) { noteHook('turn.complete', (at = await hookStamp($))); S.gatesDirty = S.gatesUrgent = true; if (S.verdictWaitAt === null) S.verdictWaitAt = (await $.clock.now().catch(() => null)) ?? null; }
 			if (!(await read($, isModOn))) return next(e);
 			for (const msg of pendingDrift.splice(0)) $.ui.log(msg, { to: 'debug' });
 			if (e.agentId === undefined) {
@@ -543,7 +543,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		S.shownKind = null;
 		S.runOrigin = null;
 		S.resumedAt = null;
-		S.runClock = newRunClock(); // a new session starts its work clock from nothing
+		S.runClock = newRunClock(); S.verdictWaitAt = null; // a new session starts its work clock from nothing
 		S.armedAt = null;
 		S.hostKnown = false;
 		S.idleFlipped = true;
