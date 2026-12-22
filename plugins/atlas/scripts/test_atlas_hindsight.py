@@ -10,6 +10,7 @@ import _test_isolation  # noqa: F401  (must be first)
 import io
 import json
 import os
+import shutil
 import socket
 import sys
 import tempfile
@@ -92,12 +93,14 @@ def _free_port_url():
 class Base(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="hs-home-")
+        self.addCleanup(shutil.rmtree, self.home, True)
         self.env = mock.patch.dict(os.environ, {"ATLAS_HOME": self.home}, clear=False)
         self.env.start()
         for k in [k for k in os.environ if k.startswith("ATLAS_HINDSIGHT")]:
             os.environ.pop(k)
         self.fake = FakeHindsight()
         self.root = Path(tempfile.mkdtemp(prefix="hs-proj-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
 
     def tearDown(self):
         self.fake.close()
@@ -148,7 +151,9 @@ class GatingTests(Base):
         a = ah.bank_id(str(self.root))
         self.assertEqual(a, ah.bank_id(str(self.root)))
         self.assertRegex(a, r"^atlas-[a-z0-9-]+-[0-9a-f]{8}$")
-        self.assertNotEqual(a, ah.bank_id(tempfile.mkdtemp(prefix="hs-other-")))
+        other = tempfile.mkdtemp(prefix="hs-other-")
+        self.addCleanup(shutil.rmtree, other, True)
+        self.assertNotEqual(a, ah.bank_id(other))
         os.environ["ATLAS_HINDSIGHT_BANK"] = "My Bank/../x"
         self.assertEqual(ah.bank_id(str(self.root)), "my-bank-x")
 
