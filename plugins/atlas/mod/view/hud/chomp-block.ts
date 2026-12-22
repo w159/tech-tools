@@ -57,7 +57,9 @@ const deal = (lane: Lane, t: TodoRow, now: number): void => {
   if (age !== undefined) lane.eaten.push({ label: t.label, age });
 };
 
-const leadShows = (lead: Lane, i: BlockIn): boolean => lead.foods.length > 0 || i.working || !!i.leadNote || lead.eaten.some((e) => e.age < 80);
+/** H5 (round 9): the synthetic lead lane shows only with something of its own to show (a todo, a call it waits on, a todo it just finished): a turn that only works is the band head's
+ * `◐ research 1/6`, so the band never gains a row under it while working and loses it at idle (the band's height is fixed across idle, working and done). */
+const leadShows = (lead: Lane, i: BlockIn): boolean => lead.foods.length > 0 || !!i.leadNote || lead.eaten.some((e) => e.age < 80);
 
 /** The lead's own lane first when it exists; else the synthetic lead lane when it has something to show. */
 const arrange = (own: Lane | undefined, lead: Lane, lanes: readonly Lane[], i: BlockIn): Lane[] =>
