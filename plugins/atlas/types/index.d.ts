@@ -192,6 +192,8 @@ declare module 'claude-code' {
 			lastHeader: { matched: boolean; phase: string | null } | null;
 			core: CoreState | null;
 			headerTally: { ok: number; total: number };
+			/** D5 (round 6): the view the desktop band shows (its toggles write it). */
+			deskView: 'status' | 'health' | 'gates';
 			killed: string[];
 		};
 	}
