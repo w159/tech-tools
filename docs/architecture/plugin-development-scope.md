@@ -120,9 +120,9 @@ the plugins are built on:
 - **Shared plugin libraries:** `plugins/_standards/` and `plugins/_templates/`.
 - **Vendor connectors that armada department agents call:**
   - `mcp_servers/<svc>-mcp/` - the MCP server per vendor (Auvik, CIPP,
-    ConnectWise Manage, KnowBe4, NinjaOne, PAN-OS, Paylocity, SonicWall, Spanning, ThreatLocker, Vanta;
+    ConnectWise Manage, KnowBe4, NinjaOne, PAN-OS, Paylocity, SonicWall, Spanning, Vanta;
     CrowdStrike Falcon is a Python connector under `plugins/armada/mcp/falcon`).
-  - `.mcpb` archives some of those servers pack into (currently threatlocker and panos).
+  - `.mcpb` archives some of those servers pack into (currently panos).
   - `mcp_node/node-<svc>/` - the Node client libraries those servers depend on.
 
 Changes to a vendor connector propagate across every layer for that vendor. That

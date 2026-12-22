@@ -5,7 +5,7 @@ must be installed together; `plugins/armada/` paths below):
 
 | Kind | Path | Connectors |
 | --- | --- | --- |
-| Node ESM bundles | `mcp/<name>/server.mjs` | auvik, cipp, connectwise, spanning, knowbe4, ninjaone, panos, paylocity, threatlocker, vanta, sonicwall |
+| Node ESM bundles | `mcp/<name>/server.mjs` | auvik, cipp, connectwise, spanning, knowbe4, ninjaone, panos, paylocity, vanta, sonicwall |
 | Python (uv project) | `mcp/falcon/` | falcon |
 
 There is **no** department subdirectory layout (`mcp/hr/`, `mcp/security/`, ...) in
@@ -35,7 +35,7 @@ Per-vendor keys: `vendors.md` next to this file.
 ## The twelve connectors
 
 auvik, cipp, connectwise, falcon, spanning, knowbe4, ninjaone, panos,
-paylocity, sonicwall, threatlocker, vanta.
+paylocity, sonicwall, vanta.
 
 Falcon needs `uv` on PATH; the other twelve (including panos and sonicwall) need Node.
 

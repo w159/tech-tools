@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Removed, ThreatLocker connector (the service is deprecated): the MCP server and its bundle, the `node-threatlocker` client, the three `threatlocker_*` userConfig keys, the gateway catalog entry, and the ThreatLocker commands, skills and agents in the security department (including `approval-queue-triage` and `audit-forensics`). Armada now has 11 connectors. The unused default URL stays in `mcp_servers/_shared/base-url.ts` until the next bundle rebuild, because that file is hashed into every bundle.
+
 ## 2.7.2 - 2026-12-16
 
 - Changed, ninjaone connector (roadmap R157, partial): 11 tool descriptions in `mcp_servers/ninjaone-mcp/src/domains/` (alerts, devices, directory, organizations, tickets) now say what the tool returns and when to call it, and a static scan test checks them. Bundle rebuilt from ninjaone-mcp 1.8.4. The other connectors' descriptions are not reviewed yet.

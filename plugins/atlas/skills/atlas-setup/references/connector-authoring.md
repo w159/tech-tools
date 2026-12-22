@@ -27,7 +27,6 @@ plugins/armada/
     panos/server.mjs
     paylocity/server.mjs
     sonicwall/server.mjs
-    threatlocker/server.mjs
     vanta/server.mjs
     falcon/              # vendored Python project (pyproject.toml + falcon_mcp/)
 plugins/atlas/

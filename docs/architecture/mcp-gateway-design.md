@@ -37,8 +37,8 @@ mode"). Key facts, verified live 2026-10-28 (full detail:
 
   | Role | Connectors (read/write unless noted) |
   |---|---|
-  | `it` | auvik, panos, sonicwall, ninjaone, falcon, threatlocker, cipp (read+write+destructive); connectwise, knowbe4, spanning, vanta (read+write) |
-  | `compliance` | vanta, knowbe4, threatlocker, falcon, auvik (read+write) |
+  | `it` | auvik, panos, sonicwall, ninjaone, falcon, cipp (read+write+destructive); connectwise, knowbe4, spanning, vanta (read+write) |
+  | `compliance` | vanta, knowbe4, falcon, auvik (read+write) |
   | `accounting` | connectwise (read+write) |
   | `hr` | paylocity, knowbe4 (read+write) |
   | `planning` | connectwise (read+write); ninjaone, spanning (read) |
@@ -235,7 +235,6 @@ Assign Entra groups (not individuals) to the enterprise application
 | PAN-OS | PanOS.Read | PanOS.Write |
 | Paylocity | Paylocity.Read | Paylocity.Write |
 | Spanning | Spanning.Read | Spanning.Write |
-| ThreatLocker | ThreatLocker.Read | ThreatLocker.Write |
 | Vanta | Vanta.Read | Vanta.Write |
 
 Read exposes only tools the vendor server annotates `readOnlyHint: true`.

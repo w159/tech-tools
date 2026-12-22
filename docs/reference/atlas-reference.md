@@ -652,7 +652,6 @@ In chat, `/atlas:atlas-setup connectors` walks you through setup.
 | Kaseya Spanning | Backup (M365/GWS/Salesforce) | `spanning_admin_email`, `spanning_api_token` | `spanning_status` |
 | CIPP | Microsoft 365 multi-tenant | `cipp_base_url` + API key, or client-id/secret | `cipp_status` |
 | KnowBe4 | Security-awareness data | `knowbe4_api_key` | `knowbe4_status` |
-| ThreatLocker | Zero-trust app control | `threatlocker_api_key` | `threatlocker_status` |
 | Vanta | GRC / compliance | `vanta_client_id`, `vanta_client_secret` | `vanta_status` |
 | Paylocity | HR / payroll | `paylocity_client_id`, `paylocity_client_secret` (+ `paylocity_company_id`) | `paylocity_status` |
 | PAN-OS | Palo Alto firewall / Panorama | `panos_host`, `panos_api_key` (+ username/password for keygen, `panos_target`) | `panos_status` |

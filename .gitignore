@@ -203,7 +203,7 @@ tools/atlas-lab/**/.env.*
 
 # ---- mcp_node - TypeScript SDK client libraries ----
 # Covers: node-auvik, node-ninjaone, node-paylocity,
-#         node-spanning, node-threatlocker, node-vanta
+#         node-spanning, node-vanta
 # Section 5 strips dist/, node_modules/, coverage/, .env* from within.
 !mcp_node/
 !mcp_node/**
@@ -211,7 +211,7 @@ tools/atlas-lab/**/.env.*
 # ---- mcp_servers - MCP server packages ----
 # Covers: auvik-mcp, cipp-mcp, connectwise-manage-mcp,
 #         kaseya-spanning-backup-mcp, knowbe4-mcp, ninjaone-mcp,
-#         paylocity-mcp, threatlocker-mcp, vanta-mcp, _shared/
+#         paylocity-mcp, vanta-mcp, _shared/
 # Section 5 strips dist/, node_modules/, .env*, .archive/, *.zip from within.
 !mcp_servers/
 !mcp_servers/**

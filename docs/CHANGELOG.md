@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased -- ThreatLocker connector removed
+
+### Removed
+- ThreatLocker connector (armada): the service is deprecated. Removed `mcp_servers/threatlocker-mcp`, `mcp_node/node-threatlocker`, the shipped bundle, its userConfig keys, gateway catalog entry, security-department commands, skills and agents, and the atlas references (agent `disallowedTools`, dashboard, docs and test tables). Left in place: changelog and audit history, the gateway runbook's record of the live deployment, atlas test fixtures that use the old tool names as sample data, and the default URL and comments in `mcp_servers/_shared` (hashed into every bundle, so they go with the next rebuild). The live gateway still has the ThreatLocker backend and Key Vault secrets until it is redeployed and they are deleted.
+
 ## atlas 18.5.0, marketplace 6.5.0 - 2026-12-22
 
 ### Added
