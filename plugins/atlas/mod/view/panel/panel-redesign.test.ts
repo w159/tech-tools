@@ -94,10 +94,13 @@ describe('status', () => {
   });
   test('a phase list too wide for one row keeps one row with the short labels, never a wrapped `verify` (R2, round 5; H3, round 9: one short set, a word\'s own head)', () => {
     const phases = ['research', 'theory', 'test', 'validate', 'implement', 'verify'];
-    const rows = body(live('route', 40, { phases, phase: 'test', entered: ['research', 'theory', 'test'] }));
+    const rows = body(live('route', 42, { phases, phase: 'test', entered: ['research', 'theory', 'test'] }));
     const rail = rows.filter((l) => /[●◉○◐◓◑◒–] (res|theo|test|val|impl|ver)\b/.test(l));
     expect(rail.length).toBe(1);
     for (const p of ['res', 'theo', 'test', 'val', 'impl', 'ver']) expect(rail[0]).toContain(p);
+    // H7 (round 9): narrower still, the lit step keeps its word and the rest are their marks: no label is cut at the pane's edge
+    const narrow = body(live('route', 36, { phases, phase: 'test', entered: ['research', 'theory', 'test'] })).find((l) => /[◐◓◑◒] test/.test(l))!;
+    expect(narrow).not.toMatch(/\b(res|theo|val|impl|ver)\b/);
   });
   test('PLAN: `n of m`, the segmented bar, one row per item with owner and time', () => {
     const rows = body(live('route', 62));

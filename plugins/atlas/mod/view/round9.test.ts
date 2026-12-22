@@ -35,10 +35,10 @@ const STAMPS = [40_000, 39_000, 38_500, 38_000, 20_000, 6_000, 3_000].map((k) =>
 const RECENT = [{ label: 'tool.call Bash', ageSecs: 3 }, { label: 'tool.call Bash', ageSecs: 6 }, { label: 'prompt.submit', ageSecs: 20 }, { label: 'tool.call Bash', ageSecs: 38 }];
 const HOOKS = { total: 7, byLabel: [{ label: 'tool.call', n: 5 }, { label: 'prompt.submit', n: 1 }, { label: 'session.start', n: 1 }], recent: RECENT, latency: { n: 7, p50: 9, p95: 41 }, perHook: [{ label: 'tool.call', n: 5, p50: 9 }, { label: 'prompt.submit', n: 1, p50: 4 }, { label: 'session.start', n: 1, p50: 2 }] };
 const model = (columns: number, o: { panel?: boolean; open?: boolean; gates?: GateGroup[] } = {}): BandModel => ({ snapshot: snap(), live: [], gates: o.gates ?? GATES, columns, tick: 0, maxRows: 12, ui, ranSecs: 4, restSecs: 15, entered: ['research'], clockNow: NOW, health: { upSecs: 90, version: '18.7.0', branch: 'HEAD', panel: !!o.panel, button: true, open: !!o.open, hooks: HOOKS, pulse: { events: [], ctx: [], runs: [{ secs: 4, ok: true, at: NOW - 15_000 }], stamps: STAMPS, at: NOW } } } as never);
-const side = (view: SidebarModel['ui']['view'], o: { columns?: number; expanded?: string | null; rows?: number; entered?: string[] } = {}): string[] => {
+const side = (view: SidebarModel['ui']['view'], o: { columns?: number; expanded?: string | null; rows?: number; entered?: string[]; hist?: object } = {}): string[] => {
   forgetPhases();
   const b = model(93, { panel: true });
-  const m: SidebarModel = { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: o.expanded ?? null, draft: '', view }, look: ui, columns: o.columns ?? 55, rows: o.rows ?? 40, health: bandHealth(b)!, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
+  const m: SidebarModel = { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: o.expanded ?? null, draft: '', view }, look: ui, columns: o.columns ?? 55, rows: o.rows ?? 40, health: { ...bandHealth(b)!, ...(o.hist ? { hist: o.hist } : {}) }, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
   return rows(sidebarTree(els, m, pane));
 };
 const bars = (t: string, re: RegExp): string => t.match(re)?.[1] ?? '';
@@ -80,6 +80,17 @@ describe('H2: a steady HISTORY', () => {
     expect(head).toMatch(/peak \d+ \/ 5s/);
     expect(head).toMatch(/last \d+m/);
     expect(shut.find((l) => /^ +\d+│/.test(l))).toMatch(/^ +4│/); // the y scale is printed and never below 4 events a bucket
+    // with earlier sessions on record the head says the window is this session's, in whole phrases at 55 and at 38
+    for (const columns of [55, 38]) {
+      const head2 = side('route', { columns, hist: { runs: [{ secs: 3, ok: true, at: NOW - 600_000 }], minutes: [] } }).find((l) => /^ HISTORY/.test(l))!;
+      expect(head2).toMatch(/session · last \d+m/);
+      expect(head2).not.toContain('…');
+    }
+    // H7 (round 9): at 38 cells (the pane at 110) no head, rail or summary line is cut
+    const narrow = side('route', { columns: 38 });
+    for (const l of narrow.filter((x) => /^ (PHASE|HISTORY|GATES|HOOKS)/.test(x))) expect(l).not.toContain('…');
+    const railRow = narrow[narrow.findIndex((l) => l.startsWith(' PHASE')) + 2]!;
+    for (const w of railRow.split(/\s+/).filter((x) => /^[a-z]+$/.test(x))) expect(['research', 'theory', 'test', 'validate', 'implement', 'verify', 'res', 'theo', 'val', 'impl', 'ver']).toContain(w); // whole words or the one short set, never a cut label
   });
 });
 

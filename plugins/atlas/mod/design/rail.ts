@@ -68,5 +68,9 @@ export const railGap = (labels: readonly string[], width: number): number => (ra
 export const railLabels = (ids: readonly string[], width: number, keep = -1): string[] => {
   if (railFits(ids, width)) return [...ids];
   const kept = ids.map((id, i) => (i === keep ? id : shortOf(id)));
-  return keep >= 0 && railFits(kept, width, 1) ? kept : ids.map(shortOf);
+  if (keep >= 0 && railFits(kept, width, 1)) return kept;
+  const short = ids.map(shortOf);
+  if (railFits(short, width, 1)) return short;
+  // H7 (round 9): too narrow for every label: the lit (or stopped) step keeps its word, the others are their marks alone (`△ research ○ ○ ○ ○ ○`), never a label cut at the edge
+  return ids.map((id, i) => (i === keep ? (railFits(ids.map((x, j) => (j === i ? x : '')), width, 1) ? id : shortOf(id)) : ''));
 };
