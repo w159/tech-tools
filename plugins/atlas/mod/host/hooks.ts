@@ -428,7 +428,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const health = bandHealth(bandIn([], 1)); // wave 42: the idle health, from the band's own inputs
 		const healthLn = health ? healthLine(health, look.ui) : '';
 		// D2 (round 6): the expanded health is the columns under the band row (a rule, then label, value and detail rows), whole or not at all; the narrow idle strip is gone (D1: the band row carries the live cells)
-		const healthCard = health && healthIn.open && (e.props.maxRows === undefined || budget >= 1 + COLUMNS_ROWS) ? healthColumns(health, bandRun(bandIn([], 1)), { cols: columns, ui: look.ui, clockMs: clockNow }).map((row) => row.filter((x) => x.t !== '').map((x) => segmentOf(x, look.ui))) : undefined;
+		const healthCard = health && healthIn.open && (e.props.maxRows === undefined || budget >= 1 + COLUMNS_ROWS) ? healthColumns(health, bandRun(bandIn([], 1)), { cols: columns, ui: look.ui, clockMs: clockNow, ...(e.props.maxRows !== undefined ? { rows: budget - 1 } : {}) }).map((row) => row.filter((x) => x.t !== '').map((x) => segmentOf(x, look.ui))) : undefined;
 		const plan = composeSlot({ budget, hasSlot: e.props.maxRows !== undefined, hudOn, runOn, columns, hudIn, hudView: { ...hudView, ...(healthLn ? { healthLine: healthLn } : {}) }, ...(healthCard ? { healthCard } : {}), running, agentsListed, orchestrated: snapshot.phaseSource === 'header' || hudIn.todos.length > 0 || agents.length > 0, now: snapshot.now, bandIn, held: S.slotHeld, riseAt: slotRiseAt });
 		S.slotHeld = plan.held;
 		// A-029: nothing else repaints a quiet box when its finished rows pass LINGER_MS, so arm one repaint for the earliest end (re-armed by the render that follows it).
