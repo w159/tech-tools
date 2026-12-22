@@ -184,7 +184,7 @@ describe('health', () => {
     const bars = chart.flatMap((l) => l.runs).filter((x) => x.t.includes('▇'));
     expect(new Set(bars.map((x) => x.tone))).toEqual(new Set(['ok', 'bad']));
     expect(rows.find((l) => l.includes('oldest'))).toMatch(/oldest +newest$/);
-    expect(rows.find((l) => l.startsWith(' last'))).toMatch(/last +✓ 3:02 +✗ 38:40 +✓ 8:03$/);
+    expect(rows.find((l) => l.startsWith(' last'))).toMatch(/last +△ 3:02 +✗ 38:40 +✓ 8:03$/);
   });
   test('the old core tab content sits under a CORE heading', () => {
     const rows = body(live('core', 62, { core: panelWorld('core', 62, mocha, { rows: 40 }).core }));

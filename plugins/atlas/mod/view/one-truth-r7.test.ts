@@ -156,6 +156,15 @@ describe('F4 (round 7): one verdict colour, one name and one fail glyph per gate
     expect(phaseRow).toMatch(/△ done/);
     expect(phaseRow).not.toContain('✓');
   });
+  test('the newest run in RUNS wears the same verdict: no green tick beside `1 denied` (r6h-150/done.txt:20 `last ✓ 0:03`)', () => {
+    const b = done(DENIED_HEADER);
+    forgetPhases();
+    const m: SidebarModel = { snapshot: snap(), gates: DENIED_HEADER, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'done', secs: 4 }, clock: NOW } as never;
+    const last = rows(sidebarTree(els, m, pane)).find((l) => /^ last /.test(l))!;
+    expect(last).toMatch(/△ 0:04/);
+    const health = rows(sidebarTree(els, { ...m, ui: { ...m.ui, view: 'core' } }, pane)).find((l) => /^ last /.test(l))!;
+    expect(health).toMatch(/△ 0:04/);
+  });
   test('the header check has one name on every surface and the band`s fail glyph is the pane`s `✗`', () => {
     const b = done(DENIED_HEADER);
     expect(rows(bandTree(els, b, band))[0]!).toContain('✗ 1 denied');

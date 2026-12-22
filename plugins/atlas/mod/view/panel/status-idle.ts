@@ -7,7 +7,7 @@ import { elapsedClock, stateRun, type Run } from '../../design/atlas-ui';
 import { agoText, gatesSummary, promptedOf, recentEvents, upText, type Health } from '../../data/idle-health';
 import { eventRate, metricsOf, msText, perMinText, rateSpark, runFigures, runsOf, windowText } from '../../data/metrics';
 import { WIRED_HOOKS } from '../../host/hook-log';
-import { latencyLevel, ctxLevel } from '../band/band-frame';
+import { latencyLevel, ctxLevel, runMark } from '../band/band-frame';
 import { BLANK, dot, r, type PanelLine, type PanelModel } from './panel-shared';
 import { bar, clipUi, g, kv, padL, padR, row, usable } from './tab-kit';
 import { catHead } from './status-graphics';
@@ -82,7 +82,7 @@ function runsSection(m: PanelModel, h: Health): PanelLine[] {
   const newest = runs.slice(-3).reverse();
   const prev = runs.every((x) => x.prev);
   const fig: Run[] = [r(`  ${runs.length} run${runs.length === 1 ? '' : 's'}`, 'text'), ...(runs.length >= 2 ? [r(` ${dot(ui)} med ${elapsedClock(f.med)}`, 'muted')] : []), ...(failed ? [r(` ${dot(ui)} `, 'muted'), r(`${failed} failed`, 'bad')] : [])];
-  const last: Run[] = newest.flatMap((x, i): Run[] => [r(i ? '   ' : ''), { ...stateRun(x.ok ? 'done' : 'failed', ui), t: `${stateRun(x.ok ? 'done' : 'failed', ui).t} ` }, r(elapsedClock(x.secs), x.ok ? 'text' : 'bad')]);
+  const last: Run[] = newest.flatMap((x, i): Run[] => { const mk = runMark(h, x, i === 0, ui); return [r(i ? '   ' : ''), { t: `${mk.glyph} `, tone: mk.tone }, r(elapsedClock(x.secs), x.ok ? 'text' : 'bad')]; }); // F4 (round 7): the newest run wears the band's verdict
   return [
     catHead(m, 'RUNS', 'time', fig, prev ? [r('prev', 'muted')] : []),
     kv(m, newest.length < runs.length ? `last ${newest.length}` : 'last', last, KEY_W),

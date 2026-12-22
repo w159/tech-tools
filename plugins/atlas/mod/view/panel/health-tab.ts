@@ -4,7 +4,7 @@ import { elapsedClock, stateRun, type Run, type Tone } from '../../design/atlas-
 import { blockSpark } from '../../design/chart';
 import { agoText, gatesFailed, tokenText, type Health } from '../../data/idle-health';
 import { eventRate, msText, P95_MIN_SAMPLES, perMinText, rateSpark, runFigures, runsOf } from '../../data/metrics';
-import { ctxLevel, latencyLevel } from '../band/band-frame';
+import { ctxLevel, latencyLevel, runMark } from '../band/band-frame';
 import { BLANK, dot, r, type PanelLine, type PanelModel } from './panel-shared';
 import { bar, g, head, kv, padL, row, usable } from './tab-kit';
 
@@ -126,10 +126,10 @@ function runsHeader(m: PanelModel, runs: { secs: number; ok: boolean }[]): Panel
 }
 
 /** The "last" row: the three newest runs, newest first; `last 3 of 4` when the header counts more than it lists (R1: the count never disagrees with the list). */
-function lastRunsRow(m: PanelModel, runs: { secs: number; ok: boolean }[]): PanelLine {
+function lastRunsRow(m: PanelModel, h: Health, runs: { secs: number; ok: boolean; prev: boolean }[]): PanelLine {
   const ui = m.ui;
   const lastRuns = runs.slice(-3).reverse();
-  return row(m, [r(runs.length > lastRuns.length ? `last ${lastRuns.length} of ${runs.length}  ` : 'last  ', 'muted'), ...lastRuns.flatMap((x, i): Run[] => [r(i ? '   ' : ''), { ...stateRun(x.ok ? 'done' : 'failed', ui), t: `${stateRun(x.ok ? 'done' : 'failed', ui).t} ` }, r(elapsedClock(x.secs), x.ok ? 'text' : 'sub')])]);
+  return row(m, [r(runs.length > lastRuns.length ? `last ${lastRuns.length} of ${runs.length}  ` : 'last  ', 'muted'), ...lastRuns.flatMap((x, i): Run[] => { const mk = runMark(h, x, i === 0, ui); return [r(i ? '   ' : ''), { t: `${mk.glyph} `, tone: mk.tone }, r(elapsedClock(x.secs), x.ok ? 'text' : 'sub')]; })]); // F4 (round 7): the newest run wears the band's verdict
 }
 
 /** The RUNS section: the summary, the bar chart and the last runs, or the empty line. */
@@ -137,10 +137,10 @@ function runsSection(m: PanelModel, h: Health, room: number, used: number): Pane
   const runs = runsOf(h);
   if (!runs.length) return [head(m, 'RUNS', [], [r(`   idle · ${h.gates.checks.length} gates armed`, 'muted')])];
   // R7 (round 5): a chart sized to its data: under RUNS_CHART_MIN runs one line lists them (it drew nine rows for one run, main-150/c-0-health.txt:14-24); from there the chart is as tall as there are runs, 3 to 7 rows
-  if (runs.length < RUNS_CHART_MIN) return [runsHeader(m, runs), lastRunsRow(m, runs)];
+  if (runs.length < RUNS_CHART_MIN) return [runsHeader(m, runs), lastRunsRow(m, h, runs)];
   const fit = room > 0 ? room - (used + 1) - 8 : 7;
   const chartH = Math.max(3, Math.min(7, runs.length, fit));
-  return [runsHeader(m, runs), BLANK, ...runsChart(m, h, chartH), BLANK, lastRunsRow(m, runs)];
+  return [runsHeader(m, runs), BLANK, ...runsChart(m, h, chartH), BLANK, lastRunsRow(m, h, runs)];
 }
 
 export function healthRows(m: PanelModel, room: number): PanelLine[] {
