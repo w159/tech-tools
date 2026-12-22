@@ -206,8 +206,8 @@ describe('colour', () => {
     expect([hook(50), hook(300), hook(900)]).toEqual(['ok', 'warn', 'bad']);
   });
   test('a degraded session says so: a hot context or a slow hook, in amber', () => {
-    expect(body(live('core', 62, { health: { ...HEALTH, ctxPct: 75 } })).find((l) => l.includes('SESSION'))).toMatch(/degraded$/);
-    expect(body(live('core', 62, { health: { ...HEALTH, hooks: { ...HEALTH.hooks!, latency: { n: 60, p50: 300, p95: 400 } } } })).find((l) => l.includes('SESSION'))).toMatch(/degraded$/);
+    expect(body(live('core', 62, { health: { ...HEALTH, ctxPct: 75 } })).find((l) => l.includes('HEALTH'))).toMatch(/degraded$/);
+    expect(body(live('core', 62, { health: { ...HEALTH, hooks: { ...HEALTH.hooks!, latency: { n: 60, p50: 300, p95: 400 } } } })).find((l) => l.includes('HEALTH'))).toMatch(/degraded$/);
   });
 });
 

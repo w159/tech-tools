@@ -38,7 +38,7 @@ describe('card: a flat ribbon, every row exactly cols wide', () => {
       expect(rows[0]).not.toContain('hide');
     });
   }
-  test('the card title is its own toggle (round W M): `▾ HEALTH` closes it, as does the band\'s `▾ vitals` chip; no other run is pressable', () => {
+  test('the card title is its own toggle (round W M): `▾ HEALTH` closes it, as does the band\'s `▾ health` chip; no other run is pressable', () => {
     const p = card(health(), 100, BUSY).flat().filter((x) => x.press !== undefined);
     expect(new Set(p.map((x) => x.press))).toEqual(new Set(['band:health']));
     expect(p.map((x) => x.t.trim())).toEqual(['▾ HEALTH']);
@@ -125,7 +125,7 @@ describe('the run duration prints once across band, panel and transcript card', 
   const flat = (tree: unknown): string => { const out: string[] = []; const walk = (n: unknown): void => { if (typeof n === 'string') out.push(n); else if (n && typeof n === 'object') for (const k of (n as { children?: unknown[] }).children ?? []) walk(k); }; walk(tree); return out.join(''); };
   const engine = (placed: string[]) => ({ ui: { place: async ({ id }: { id: string }) => { placed.push(id); return { isPlaced: true, requestId: id }; }, invalidate: () => undefined } }) as never;
 
-  test('one finished run of 0:05: the band says it, the status tab says it once under SESSION, the transcript card says its other facts', async () => {
+  test('one finished run of 0:05: the band says it, the health tab says it once under RUNS, the transcript card says its other facts', async () => {
     forgetPlaced();
     try {
       const green = (id: string) => ({ id, title: id, lines: [{ id, label: id, ok: true }] }) as any;
@@ -133,7 +133,7 @@ describe('the run duration prints once across band, panel and transcript card', 
       const bandText = kids(bandTree(els, band, handlers) as unknown as N).map(textOf).join('\n');
       expect(bandText).toContain('done'); expect(bandText).toMatch(/done · 5\/5/); // G1 (round 8): the outcome word, then the coverage; AA2: the pane is open here, so the band has no `ended` detail
       const h = health({ panel: true, last: { secs: 5, done: 1, total: 1, agents: 1, failed: 0, endedAgo: 4, workers: [{ name: 'alpha-explorer', state: 'done', secs: 5 }] } });
-      const world = panelWorld('route', 150, ui, { rows: 40, todos: [], workers: [], gates: [], notes: [], run: { kind: 'done', secs: 5, startMs: NOW }, health: { ...h, pulse: BUSY } } as never);
+      const world = panelWorld('core', 150, ui, { rows: 40, todos: [], workers: [], gates: [], notes: [], run: { kind: 'done', secs: 5, startMs: NOW }, health: { ...h, pulse: BUSY } } as never); // H3 (round 9): the runs are the health tab's RUNS (no section on two tabs)
       const panelText = bodyLines(world).map(lineText).join('\n');
       expect(panelText).toMatch(/last +[✓✗] 0:05/); // R4 (round 5): with no plan and no team the status tab lists the run under RUNS (`last ✗ 0:05 ✓ 0:41`), and SESSION does not repeat it
       const ids: string[] = [];

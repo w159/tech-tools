@@ -25,10 +25,11 @@ describe('the strip: health status gates channel', () => {
     expect(STRIP_TABS.map((t) => t.label)).toEqual(['health', 'status', 'gates', 'channel']);
     expect(lineText(tabRows(live('route'))[0]!).trim().replace(/ +/g, ' ')).toBe('health status gates 1 channel 2'); // the world's one denied gate, two unread notes
   });
-  test('G3 (round 8): the lit tab is a filled accent chip; the rule below the strip is one quiet line, no second accent mark', () => {
+  test('H4 (round 9): the lit tab is the raised chip in the bright text (the violet fill is the ATLAS pill\'s alone); the rule below the strip is one quiet line, no second accent mark', () => {
     for (const tab of ['core', 'route', 'gates', 'channel'] as PanelTab[]) {
       const m = live(tab);
-      const lit = tabRows(m)[0]!.runs.find((x) => x.bg === 'accent');
+      expect(tabRows(m)[0]!.runs.find((x) => x.bg === 'accent')).toBeUndefined();
+      const lit = tabRows(m)[0]!.runs.find((x) => !!x.bgHex && x.tone === 'text');
       expect(lit?.bold).toBe(true);
       const rule = tabRule(m);
       expect(rule.runs.find((x) => x.tone === 'accent')).toBeUndefined();
@@ -91,12 +92,12 @@ describe('status', () => {
     const dots = bodyLines(m).filter((l) => /^ [●◐◓◑◒○]/.test(lineText(l))).flatMap((l) => l.runs).filter((x) => /^[●◐◓◑◒○]$/.test(x.t));
     expect(dots.map((x) => [x.t.replace(/[◐◓◑◒]/, '◐'), x.tone])).toEqual([['●', 'cat_phase'], ['◐', 'cat_phase'], ['○', 'dim']]);
   });
-  test('a phase list too wide for one row keeps one row with the three-letter labels, never a wrapped `verify` (R2, round 5)', () => {
+  test('a phase list too wide for one row keeps one row with the short labels, never a wrapped `verify` (R2, round 5; H3, round 9: one short set, a word\'s own head)', () => {
     const phases = ['research', 'theory', 'test', 'validate', 'implement', 'verify'];
     const rows = body(live('route', 40, { phases, phase: 'test', entered: ['research', 'theory', 'test'] }));
-    const rail = rows.filter((l) => /[●◉○–] (res|thy|tst|val|imp|ver)\b/.test(l));
+    const rail = rows.filter((l) => /[●◉○◐◓◑◒–] (res|theo|test|val|impl|ver)\b/.test(l));
     expect(rail.length).toBe(1);
-    for (const p of ['res', 'thy', 'tst', 'val', 'imp', 'ver']) expect(rail[0]).toContain(p);
+    for (const p of ['res', 'theo', 'test', 'val', 'impl', 'ver']) expect(rail[0]).toContain(p);
   });
   test('PLAN: `n of m`, the segmented bar, one row per item with owner and time', () => {
     const rows = body(live('route', 62));
@@ -155,16 +156,16 @@ describe('status', () => {
 describe('health', () => {
   test('SESSION state and the thin bars with their figures', () => {
     const rows = body(live('core', 62));
-    expect(rows.find((l) => l.includes('SESSION'))).toMatch(/■? ?2 denied$|2 denied/);
+    expect(rows.find((l) => l.includes('HEALTH'))).toMatch(/■? ?2 denied$|2 denied/); // H3 (round 9): the tab's section is HEALTH, the one word of the view
     expect(rows.find((l) => l.startsWith(' context'))).toMatch(/━+─+ +27% +339k \/ 1M$/);
     expect(rows.find((l) => l.includes('hook p50'))).toMatch(/2 ms +p95 9 ms +[▁-█]+$/);
-    expect(rows.find((l) => /^ events/.test(l))).toMatch(/\d+\/min +peak \d+\/min +[·▁-█]{8} *$/);
+    expect(rows.find((l) => /^ events/.test(l))).toMatch(/\d+\/min +(last 60s +[▁-█]{1,12}|quiet · last \S+ ago) *$/); // H1 (round 9): the one series' 60 s and its window, or words when quiet
     expect(rows.find((l) => l.includes('denials'))).toMatch(/^ denials +2 +last 2m ago/);
   });
   test('a healthy session reads `healthy`, a hot context or slow hooks `degraded`', () => {
     const ok = { ...HEALTH, gates: { total: 2, green: 2, checks: [{ id: 'a', ok: true }] }, denyAgeSecs: undefined } as never;
-    expect(body(live('core', 62, { health: ok })).find((l) => l.includes('SESSION'))).toMatch(/✓ healthy$/);
-    expect(body(live('core', 62, { health: { ...(ok as object), ctxPct: 75 } as never })).find((l) => l.includes('SESSION'))).toMatch(/degraded$/);
+    expect(body(live('core', 62, { health: ok })).find((l) => l.includes('HEALTH'))).toMatch(/✓ healthy$/);
+    expect(body(live('core', 62, { health: { ...(ok as object), ctxPct: 75 } as never })).find((l) => l.includes('HEALTH'))).toMatch(/degraded$/);
   });
   test('a figure the mod does not have reads `—`, never an invented number; G4 (round 8): no context meter before a reading', () => {
     const rows = body(live('core', 62, { health: { gates: { total: 0, green: 0, checks: [] } } as never }));
@@ -225,7 +226,7 @@ describe('gates', () => {
   test('the TIMELINE: a tick per bucket that saw checks, the bucket of the last denial marked', () => {
     const rows = body(live('gates', 62, { gates }));
     const at = rows.findIndex((l) => l.includes('TIMELINE'));
-    expect(rows[at + 1]).toMatch(/^ {2,}[│·┃]+$/); // G7 (round 8): fewer 15 s ticks than the axis: blank first, the newest tick at `now`
+    expect(rows[at + 1]).toMatch(/^ {2,}[▁-█┃]+$/); // H1 (round 9): the one series' bars, the newest at `now`
     expect(rows[at + 1]).toContain('┃');
     expect(rows[at + 2]).toMatch(/-\dm +now$/);
   });
@@ -234,7 +235,7 @@ describe('gates', () => {
     const young = { ...base, health: { ...base.health!, upSecs: 20 } } as typeof base;
     const rows = body(young);
     const at = rows.findIndex((l) => l.includes('TIMELINE'));
-    const first = rows[at + 1]!.search(/[│·┃|.#]/);
+    const first = rows[at + 1]!.search(/[▁-█┃]/);
     expect(first).toBeGreaterThan(2); // blank cells before the session started
     expect(rows[at + 2]!.search(/-\d+s/)).toBeGreaterThan(2); // under the first tick, or as near it as `now` leaves room
     expect(rows[at + 2]!.search(/-\d+s/)).toBeLessThanOrEqual(first);

@@ -13,7 +13,7 @@ import { wordOf } from './pane/activity';
 import { workersByTask } from './panel-rows-route';
 import { activityRows, catHead, planSegments, SPRITE_W, teamSprite, timelineRows } from './status-graphics';
 
-type Stage = 'done' | 'current' | 'blocked' | 'pending' | 'skipped';
+type Stage = 'done' | 'current' | 'blocked' | 'pending' | 'skipped' | 'stopped';
 /** Where each phase stands: the stages the run entered are done, the lit one is current (blocked while the run is), the rest pending. */
 function stages(m: PanelModel): Stage[] {
   const stand = phaseStand(m);
@@ -22,7 +22,15 @@ function stages(m: PanelModel): Stage[] {
   const lit = kind === 'done' || kind === 'idle' ? -1 : kind === 'blocked' ? Math.max(litAt, lastEntered, 0) : litAt >= 0 ? litAt : lastEntered; // G4: an unknown phase lights none
   // R2 (round 5): a finished run lights only the steps it entered (the band's own record, data/entered.ts); the rest read skipped, never done. With no record, a finished run claims none.
   const entered = (p: string, i: number): boolean => (seen ? seen.has(p) : kind === 'idle' || kind === 'done' ? false : litAt >= 0 && i < litAt);
-  return m.phases.map((p, i): Stage => (lit === i ? (kind === 'blocked' ? 'blocked' : 'current') : entered(p, i) ? 'done' : kind === 'done' || (seen !== null && kind !== 'idle' && i < Math.max(lastEntered, lit)) ? 'skipped' : 'pending'));
+  const out = m.phases.map((p, i): Stage => (lit === i ? (kind === 'blocked' ? 'blocked' : 'current') : entered(p, i) ? 'done' : kind === 'done' || (seen !== null && kind !== 'idle' && i < Math.max(lastEntered, lit)) ? 'skipped' : 'pending'));
+  // H6 (round 9): a run that stopped (a gate denied before the plan's end) reads amber and hollow at the step it stopped in, never the violet `●` of a step it finished
+  if (kind === 'done' && m.health && m.run?.kind !== 'working') {
+    const inRun = m.entered ? m.phases.filter((p) => m.entered!.includes(p)) : undefined;
+    const o = runOutcome(m.health, { ...(inRun ? { entered: inRun.length, ...(inRun.length ? { ended: inRun.at(-1)! } : {}) } : {}), of: m.phases.length }, m.ui);
+    const at = inRun?.length ? m.phases.indexOf(inRun.at(-1)!) : -1;
+    if (o.word === 'stopped' && at >= 0) out[at] = 'stopped';
+  }
+  return out;
 }
 
 /** PHASE: dots joined by rules with the full stage name under each dot (never cut); where the names do not fit one row, `● name` chips wrap. */
@@ -41,7 +49,7 @@ function runWord(m: PanelModel): Run[] {
     return [{ t: `${o.glyph} `, tone: o.tone }, r(o.word, o.tone), ...(o.coverage ? [r(`${o.word === 'stopped' ? ' ' : ' · '}${o.coverage}`, 'muted')] : []), ...(o.denied > 0 ? [r(` · ${o.denied} denied`, 'muted')] : [])];
   }
   if (kind === 'working') return [{ ...stateMark('running', m, 'phase'), t: `${stateMark('running', m, 'phase').t} ` }, r('working', 'accent')];
-  return [r('idle', 'muted')];
+  return [r('idle', 'muted'), ...(m.health?.upSecs !== undefined ? [r(` ${dot(ui)} up ${upText(m.health.upSecs)}`, 'muted')] : [])]; // R3, H6 (round 9): the uptime ticks here, on the beat clock the band reads
 }
 function phaseRows(m: PanelModel): PanelLine[] {
   const ui = m.ui;
@@ -53,9 +61,10 @@ function phaseRows(m: PanelModel): PanelLine[] {
     if (s === 'done') return categoryRun('phase', g(ui, '●', '*'), { bold: true });
     if (s === 'current') return { ...categoryRun('phase', stateMark('running', m, 'phase').t), bold: true };
     if (s === 'blocked') return { ...stateRun('blocked', ui), bold: true };
+    if (s === 'stopped') return r(g(ui, '△', '!'), 'warn', { bold: true });
     return r(g(ui, '○', 'o'), 'dim');
   };
-  const nameTone = (s: Stage): { tone: Tone; bold?: boolean } => (s === 'current' ? { tone: CATEGORY_TOKEN.phase, bold: true } : s === 'blocked' ? { tone: 'bad', bold: true } : s === 'done' ? { tone: CATEGORY_TOKEN.phase } : { tone: 'dim' });
+  const nameTone = (s: Stage): { tone: Tone; bold?: boolean } => (s === 'current' ? { tone: CATEGORY_TOKEN.phase, bold: true } : s === 'blocked' ? { tone: 'bad', bold: true } : s === 'stopped' ? { tone: 'warn', bold: true } : s === 'done' ? { tone: CATEGORY_TOKEN.phase } : { tone: 'dim' });
   const U = usable(m);
   const n = m.phases.length;
   const lens = m.phases.map((p) => [...p].length);
@@ -68,7 +77,7 @@ function phaseRows(m: PanelModel): PanelLine[] {
     return [title, BLANK, { runs: [r(' '), ...dots] }, { runs: [r(' '), ...names] }];
   }
   // R2 (round 5): otherwise the rail is one row: whole labels where they fit, else the three-letter ones (`res thy tst val imp ver`); never a lone `verify` wrapped onto a second row.
-  const labels = railLabels(m.phases, U - 1);
+  const labels = railLabels(m.phases, U - 1, st.findIndex((x) => x === 'current' || x === 'stopped' || x === 'blocked'));
   const gap = ' '.repeat(railGap(labels, U - 1));
   const items: Run[] = m.phases.flatMap((_, i): Run[] => [...(i ? [r(gap)] : []), { ...glyph(st[i]!), t: `${glyph(st[i]!).t} ` }, r(labels[i]!, nameTone(st[i]!).tone, nameTone(st[i]!).bold ? { bold: true } : {})]);
   return [title, BLANK, row(m, items)];
