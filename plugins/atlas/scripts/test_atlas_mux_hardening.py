@@ -26,7 +26,13 @@ def _alive(pid: int) -> bool:
         os.kill(pid, 0)
     except OSError:
         return False
-    return True
+    # A killed process whose parent is gone stays a zombie until PID 1 reaps it, and some
+    # container init processes never do: a zombie has stopped running, so it counts as dead.
+    try:
+        with open("/proc/%d/stat" % pid, encoding="utf-8") as fh:
+            return fh.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return True
 
 
 class WorkerRun(TmpCase):

@@ -71,6 +71,7 @@ class FakeHindsight:
         self.routes[("PUT", "")] = (200, {"bank_id": "x"})
         self.routes[("POST", "/memories")] = (200, {"success": True, "items_count": 0, "async": True})
         self.routes[("POST", "/memories/recall")] = (200, {"results": []})
+        self.routes[("GET", "/stats")] = (200, {"total_documents": 5, "pending_operations": 0})
 
     def close(self):
         self.server.shutdown()
@@ -265,6 +266,17 @@ class SyncTests(Base):
         self.assertEqual(res["sent"], 1)
         self.assertEqual(self.fake.of("POST", "/memories")[-1][2]["items"][0]["document_id"], "lesson:2026-11-01_one")
         self.assertEqual(len(self.fake.of("PUT", ah.bank_id(str(self.root)))), 1)  # bank made once
+
+    def test_reset_server_gets_everything_again(self):
+        # A reinstalled Hindsight (fresh database) has no bank; the cursor must not hide that.
+        self._project()
+        self.on()
+        self.assertEqual(ah.sync(str(self.root))["sent"], 5)
+        self.fake.routes[("GET", "/stats")] = (404, {"detail": "Bank not found"})
+        self.assertEqual(ah.sync(str(self.root))["sent"], 5)
+        self.assertEqual(len(self.fake.of("PUT", ah.bank_id(str(self.root)))), 2)  # bank made again
+        self.fake.routes[("GET", "/stats")] = (200, {"total_documents": 0, "pending_operations": 3})
+        self.assertEqual(ah.sync(str(self.root))["sent"], 0)  # retains still queued: not a reset
 
     def test_limit_leaves_the_rest_pending(self):
         self._project()
