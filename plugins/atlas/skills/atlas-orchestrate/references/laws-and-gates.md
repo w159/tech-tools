@@ -109,7 +109,7 @@ The header displays the ledger phase and cannot move it. Hooks and `atlas_phase.
 
 | Transition | Exit criterion |
 |---|---|
-| research -> theory | recall marker plus one recorded read or explorer report |
+| research -> theory | recall marker (when claude-mem is installed) plus one recorded read or explorer report |
 | theory -> test | theory record, stage map with checks, named runnable check |
 | test -> validate | captured red run of the named check |
 | validate -> implement | owner `validate: approve`, or `record-validate` against the red failure |

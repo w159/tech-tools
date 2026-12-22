@@ -355,6 +355,13 @@ def _home_marker(sid):
     return os.path.join(_home(), "recall-gate", os.path.basename(_marker(sid)))
 
 
+def _recall_possible(root):
+    """False when no claude-mem is installed: the marker could never exist, so research does not ask for it."""
+    import recall_gate  # lazy: only the research exit asks
+
+    return recall_gate.recall_possible(str(root))
+
+
 def _reports(root):
     return glob.glob(os.path.join(str(root), ".atlas", ".run", "board", "reports", "*.txt"))
 
@@ -415,14 +422,15 @@ def _missing(root, doc):
         return None
     if phase == "research":
         miss = []
-        if not (os.path.exists(_marker(sid)) or os.path.exists(_home_marker(sid))):
+        if not (os.path.exists(_marker(sid)) or os.path.exists(_home_marker(sid))) and _recall_possible(root):
             miss.append("claude-mem recall marker")
         created = doc.get("created_at", 0)
         if not (doc.get("evidence", {}).get("reads", 0) >= 1
                 or any(os.path.getmtime(p) >= created for p in _reports(root))):
             miss.append("one read or an explorer report")
         if miss:
-            return " and ".join(miss), "run one claude-mem search, then read a file or collect an explorer report"
+            search = "run one claude-mem search, then " if "claude-mem recall marker" in miss else ""
+            return " and ".join(miss), search + "read a file or collect an explorer report"
     elif phase == "theory":
         miss = []
         if not art.get("claim") or not art.get("evidence"):

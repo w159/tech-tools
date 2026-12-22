@@ -37,6 +37,8 @@ SCRUBBED_ENV_NAMES = (
     "ATLAS_OPTIMIZE_VERBOSE",
     "ATLAS_MEMORY_CAPTURE",
     "ATLAS_DOCS_REPAIR",
+    # the developer's telemetry opt-out: the analytics tests set their own
+    "DO_NOT_TRACK",
 )
 for _name in [k for k in os.environ if k in SCRUBBED_ENV_NAMES or k.startswith("ATLAS_TEAM")]:
     os.environ.pop(_name, None)
@@ -93,6 +95,8 @@ os.environ["ATLAS_SELFFIX"] = "0"
 # Session boot starts a detached `atlas_git.py clean` in the cwd's repo; a test driving boot from this
 # checkout must never clean the real repo's branches and worktrees.
 os.environ["ATLAS_GIT_AUTOCLEAN"] = "off"
+# Some tests turn counting on and let a hook start the detached sender: never at the shipped endpoint.
+os.environ["ATLAS_ANALYTICS_ENDPOINT"] = "https://127.0.0.1:9/ingest"
 # Same for the detached `atlas_maint.py --project <cwd repo>`: it prunes that repo's .atlas/.run/logs.
 os.environ["ATLAS_MAINT"] = "off"
 os.environ["ATLAS_DASHBOARD_PORT"] = "17969"

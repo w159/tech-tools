@@ -48,6 +48,28 @@ an image layer or a shell history. Error messages name a variable, never its val
 Vendor credentials (`VANTA_*`, `CW_MANAGE_*`, and so on) are passed to the
 matching backend only, by the `envPrefixes` in the catalog. **secret.**
 
+### Code Mode (0.4.0)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CODEMODE` | `off` | `only`: list `search`, `execute`, `apply_writes`, `save_script` (and `approve_script` for users with gateway write) in place of every connector tool. `add`: list both. Direct calls by tool name work in every setting |
+| `CODEMODE_PII` | `on` | Names, emails and phone numbers in execute results come back as per-user placeholders such as `[EMAIL_1]`; a placeholder sent back is swapped for the real value |
+| `CODEMODE_SCRIPTS_DIR` | none | Writable store for saved scripts (`drafts/`, `approved/`). Unset: `save_script` is refused |
+| `CODEMODE_SHIPPED_SCRIPTS` | none | Comma-separated read-only folders of approved scripts, such as `plugins/armada/skills/<skill>/codemode` |
+| `CODEMODE_TIMEOUT_MS` | `60000` | Deadline for one execute run, 100 to 600000 |
+
+How it works: `search` returns TypeScript signatures for the functions the
+caller's roles allow (`detail` = `names`, `signatures` or `full`). `execute`
+runs the caller's JavaScript or TypeScript in a QuickJS WebAssembly sandbox
+with no file system, network, `require` or timers. Each function call leaves
+the sandbox through one bridge that applies `policy.ts` and writes a
+`tool_call` audit line with `via: codemode`. Read calls run; write and
+destructive calls are recorded as a plan and return `{ planned: true }`, and
+`apply_writes` runs the plan once, for the same user and client, within 15
+minutes. Audit lines for Code Mode (`codemode_execute`, `codemode_apply`,
+`codemode_script`) carry a keyed hash of the code, never the code, arguments
+or results. Measurements: `docs/audits/2026-12-16_armada-codemode.md`.
+
 ### Broker mode
 
 | Variable | Default | Meaning |

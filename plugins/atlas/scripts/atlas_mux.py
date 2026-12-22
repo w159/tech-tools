@@ -88,6 +88,11 @@ BOARD_REL = Path(".atlas") / ".run" / "board"
 # Not listed on purpose: variables atlas itself pins per worker or per bridge (ATLAS_WORKER_NAME, ATLAS_PROJECT_ROOT,
 # ATLAS_HARNESS, ATLAS_TOOLKIT_LOAD, ATLAS_NATIVE_POLICY, ATLAS_ENGINE_ARM).
 FORWARDED_ENV = (
+    # the user's telemetry opt-out holds for every process atlas starts, a worker's hooks included
+    "DO_NOT_TRACK",
+    "ATLAS_ANALYTICS",
+    # the phase key lives here: a verifier seat that signs with another home's key never satisfies `verify`
+    "ATLAS_HOME",
     "ATLAS_DB",
     "ATLAS_GATE",
     "ATLAS_MANDATES",
@@ -3386,7 +3391,7 @@ def cmd_spawn_team(args) -> int:
         else:
             note = "tmux not on PATH: fell back to claude-bg"
     forced = os.environ.get("ATLAS_COLONY_TRANSPORT", "").strip().lower()
-    if forced not in ("tmux", "claude-bg"):
+    if forced and forced not in ("tmux", "claude-bg"):
         note = f"unknown ATLAS_COLONY_TRANSPORT {forced!r} (want tmux|claude-bg): using {transport()}"
     if os.environ.get("ATLAS_MUX", "").strip().lower() == "off":
         return _emit({"ok": False, "error": "mux mode is disabled: ATLAS_MUX=off"}, 2)

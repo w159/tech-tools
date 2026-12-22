@@ -201,3 +201,34 @@ describe("loadConfig", () => {
     });
   });
 });
+
+describe("Code Mode config", () => {
+  it("is off by default, with PII placeholders on", () => {
+    const c = loadConfig(entra);
+    expect(c.codeMode).toEqual({ setting: "off", pii: true, shippedScripts: [], timeoutMs: 60_000 });
+  });
+
+  it("reads CODEMODE, CODEMODE_PII, scripts folders and the time limit", () => {
+    const c = loadConfig({
+      ...entra,
+      CODEMODE: "only",
+      CODEMODE_PII: "off",
+      CODEMODE_SCRIPTS_DIR: "/data/scripts",
+      CODEMODE_SHIPPED_SCRIPTS: "/app/skills/a/codemode, /app/skills/b/codemode",
+      CODEMODE_TIMEOUT_MS: "5000",
+    });
+    expect(c.codeMode).toEqual({
+      setting: "only",
+      pii: false,
+      scriptsDir: "/data/scripts",
+      shippedScripts: ["/app/skills/a/codemode", "/app/skills/b/codemode"],
+      timeoutMs: 5000,
+    });
+  });
+
+  it("rejects unknown values", () => {
+    expect(() => loadConfig({ ...entra, CODEMODE: "yes", CODEMODE_PII: "maybe", CODEMODE_TIMEOUT_MS: "9999999" })).toThrow(
+      /CODEMODE \(must be off, add or only\).*CODEMODE_PII \(must be on or off\).*CODEMODE_TIMEOUT_MS/,
+    );
+  });
+});
