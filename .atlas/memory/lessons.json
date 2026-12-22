@@ -72,9 +72,9 @@
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
    "shown": 38,
-   "wins": 5,
+   "wins": 0,
    "losses": 0,
-   "blocks": 15,
+   "blocks": 16,
    "sessions": [
     "e25c798824",
     "2ce285412b",
@@ -85,9 +85,9 @@
     "75460c426e",
     "75c73b9023"
    ],
-   "status": "graduated",
+   "status": "candidate",
    "text": "Pair every implementer dispatch with a green test run or an atlas:verifier dispatch before you stop.",
-   "last_seen": "2026-12-22T02:19:02Z",
+   "last_seen": "2026-12-22T14:59:11Z",
    "repeats": 1
   },
   {
@@ -226,6 +226,23 @@
    "status": "candidate",
    "text": "When code ships, tag todos [implement] and [verify].",
    "last_seen": "2026-12-16T04:56:04Z"
+  },
+  {
+   "id": "3314736c5807",
+   "test": "contract:y",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-22T14:57:36Z",
+   "shown": 0,
+   "wins": 0,
+   "losses": 0,
+   "blocks": 1,
+   "sessions": [
+    "75c73b9023"
+   ],
+   "status": "candidate",
+   "text": "Before a done header, run atlas_git.py finish so no agent-made branch or worktree is left open.",
+   "last_seen": "2026-12-22T14:57:36Z"
   }
  ]
 }

@@ -24,7 +24,7 @@ SCREENSHOT_DENY = [
     "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "AskUserQuestion", "CronCreate", "CronDelete", "CronList",
 ]
 SCREENSHOT_FLAGS = {
-    "disableBundledSkills": True, "disableWorkflows": True, "disableRemoteControl": True,
+    "disableBundledSkills": True, "disableWorkflows": True,
     "disableClaudeAiConnectors": True, "disableArtifact": True,
 }
 
@@ -289,7 +289,7 @@ class BootLineTest(unittest.TestCase):
         raw = Path(p).read_text()
         line = acs.boot_line(p)
         self.assertIn("13 deny", line)
-        self.assertIn("5 flag", line)
+        self.assertIn("4 flag", line)
         self.assertIn("--fix", line)
         self.assertEqual(Path(p).read_text(), raw)
 

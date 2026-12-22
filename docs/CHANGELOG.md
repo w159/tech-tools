@@ -1,5 +1,24 @@
 # Changelog
 
+## atlas 18.7.0, marketplace 6.8.0 - 2026-12-22
+
+### Fixed
+- Frozen sessions (atlas): no atlas hook opens a permission prompt any more. `hooks/git_guard.py` and `scripts/atlas_git.py` deny an unapproved commit, push, PR or merge, and the lead asks in its reply. `hooks/owner_answer.py` accepts only the owner's own answer to that question, or a direct order such as "push it", for 30 minutes. "don't push" cancels it. Any later owner message that is not go words, courtesy or an order for the same action ends the approval, including its signed `allow` approval and a branch grant written from it. Other text beside the yes voids it, a branch named in the question binds it, and `atlas_git.py allow` needs the approval the guard signs, never a transcript it finds itself. `hooks/tripwire_shell_policy.py` counts an awk program that redirects, pipes or calls `system(` as a write, and exempts a plain `gate.sh commit|push|full`, `npm`, `yarn`, `make` or `swift` build or test run, as it does pytest.
+- Finished seats (atlas): `scripts/atlas_mux.py` ends a seat 5 s after its final result, keeps its report and status, and no longer waits for a leftover child process. A seat with background work still listed is left running.
+- Waiting (atlas): `wait` returns every 120 s instead of 570 and lists each running seat's tool and time; a finished pane says who it is waiting for. A budget kill now honors the 120 s grace period.
+- Git policy through wrappers (atlas): `hooks/git_guard.py` applies the same rules to a commit, push, merge or PR run inside `lean-ctx -c`, `ctx_shell` or context-mode shell code. Before, a push to main, even a forced one, passed there.
+- Todo plan (atlas): `scripts/atlas_todo.py` no longer lets a session start without an id take over another live session's open items, which blocked the next spawn.
+- Lost teams (atlas): a team whose tmux session is gone is reported at session start and by `wait`, and a killed `wait` is reported at the lead's next tool call.
+- Worktree limit (atlas): `spawn-team` refuses before it starts any seat when the team would not fit.
+- Go-ahead replies (atlas): a reply that opens with "yes." counts even when later text says "nothing" or "no". An unclassified session created by an older version no longer keeps high effort.
+- Terminal dashboard (atlas): `scripts/atlas_dash_term.py` closes the terminal before waiting for its child, which hung the server thread on macOS and used up a slot.
+
+### Changed
+- Global settings (atlas): `contracts/claude-global-settings.json` no longer sets `disableRemoteControl`, so the settings repair leaves Remote Control to the user. An existing value in `~/.claude/settings.json` is not removed.
+- Lookups (atlas): `ctx_read`, `ctx_search`, `ctx_compose` and read-only shell calls count toward the 12-read limit, not the 6-op limit. `find -delete`, `git checkout`, `git reset` and similar count as writes, also when chained after a test command. A dispatch with no `SCOPE:` line gets its role's class at medium.
+- Prompt text (atlas): one rule each for small tasks, approvals and questions; shorter boot text. The lead waits for the owner only before a push, commit, PR, migration, deletion, install or an unnamed design choice. See `docs/architecture/atlas-opus-5-6.md`.
+- Gate (repo): `scripts/gate.sh full` runs its steps at the same time, and two slow test helpers were fixed. `scripts/mcp_typecheck.sh` prints how many servers it checked and skipped.
+
 ## atlas 18.6.0, marketplace 6.7.0 - 2026-12-22
 
 ### Added

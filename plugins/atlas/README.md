@@ -13,7 +13,7 @@ session, so your context window holds reports instead of raw output.
 | ---------- | -------------------------------------------------------------------------------------------------------------------- |
 | Version    | see `.claude-plugin/plugin.json` (single source)                                                                    |
 | License    | Apache-2.0                                                                                                           |
-| Ships      | 27 skills, 11 agents, 21 hook programs / 29 bindings, 11 JSON contracts                                              |
+| Ships      | 27 skills, 11 agents, 21 hook programs / 28 bindings, 11 JSON contracts                                              |
 | Harnesses  | Claude Code (native), Codex (skills, hooks, and workers), omp (extension package)                                    |
 | Runtime    | Python 3 standard library for hooks and scripts; TypeScript for the mod and the omp extension; tmux for worker teams |
 | Connectors | None. The 12 vendor MCP connectors moved to the `armada` plugin in 16.0.0                                            |
@@ -298,7 +298,7 @@ lists them; edit that file to change what Atlas enforces.
   SendMessage, PushNotification, RemoteTrigger, ReportFindings, ScheduleWakeup,
   AskUserQuestion, CronCreate, CronDelete, CronList.
 - Flags set to `true`: disableBundledSkills, disableWorkflows,
-  disableRemoteControl, disableClaudeAiConnectors, disableArtifact
+  disableClaudeAiConnectors, disableArtifact
   (documented as deprecated in favour of `enableArtifact`).
 
 `python3 scripts/atlas_claude_settings.py check` exits 0 when the settings match,
@@ -474,7 +474,8 @@ for one bounded seat of one working role, and `--role R --count N` for N slices
 of the same role.
 Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor).
 Each time `atlas_mux.py wait`
-returns, the lead sends one line, the status header plus the tally that `wait`
+returns, the lead sends one line, the status header, what each running seat is doing
+(`implementer-2 running pytest, 3m`) and the tally that `wait`
 prints as `progress: k/m seats reported, running: <names>`. A simple task (one working seat or effort `low`, no team launched) is
 the lead's own inline work and is not denied (`ATLAS_INLINE_SIMPLE=off` gates it).
 Without tmux, under omp or with `ATLAS_TEAM_GATE=off` the 2nd in-process
@@ -1063,13 +1064,13 @@ fork, so their judgment starts clean.
 
 ## Hooks
 
-21 hook programs / 29 bindings. `hooks/hooks.json` holds 16 commands on 10 events
+21 hook programs / 28 bindings. `hooks/hooks.json` holds 16 commands on 10 events
 (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop, SubagentStart,
 SubagentStop, SessionEnd, PreCompact); three of them are `event_dispatch.py`, which
 runs the other hooks in-process, and the count of bindings is the 13 other commands
-plus the 16 hooks the dispatcher runs. `hooks/event_dispatch.py` runs the PreToolUse, PostToolUse and PostToolUseFailure hooks in
+plus the 15 hooks the dispatcher runs. `hooks/event_dispatch.py` runs the PreToolUse, PostToolUse and PostToolUseFailure hooks in
 one process per tool event, each with its original matcher and a time slice;
-`hooks/stop_tail.py` does the same for four Stop hooks. Measured on 16.0.0,
+`hooks/stop_tail.py` does the same for five Stop hooks. Measured on 16.0.0,
 median Pre+Post blocking time per Bash call fell from 289 ms to 174 ms
 ([evidence](../../docs/audits/2026-10-27_atlas-16.0.0-evidence.md)).
 

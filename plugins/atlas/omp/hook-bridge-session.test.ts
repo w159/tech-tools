@@ -436,7 +436,9 @@ function armRunstate(root: string, sessionId: string) {
 // leaves the one-time spec advisory unspent. F11: the FIRST scoped spec-shape offense is advisory - it proceeds (no
 // block) with additionalContext.
 async function expectFirstOffenseIsAdvisory(fire: Fire) {
-	expect(String((await fire("task", task(`${SPEC_TOOLS}just fix it`)))?.reason)).toContain("has no `SCOPE: <class>/<effort>` line");
+	// planner: a role with one matrix class gets a default SCOPE line, so only a role without one is denied for it.
+	const planner = { tasks: [{ name: "W", agent: "planner", task: `${SPEC_TOOLS}just fix it` }] };
+	expect(String((await fire("task", planner))?.reason)).toContain("has no `SCOPE: <class>/<effort>` line");
 	const first = await fire("task", task(`${SPEC_TOOLS}${SCOPED}just fix it`));
 	expect(first?.block ?? false).toBe(false);
 	expect(String(first?.additionalContext)).toMatch(/^\[atlas\] ADVISORY - first unbounded-dispatch offense/);
@@ -496,7 +498,7 @@ test("REAL dispatch_tripwire through the bridge: an omp-shaped TOOLS block passe
 		expect(await fire(task(OMP_TOOLS + SPEC))).toBeUndefined();
 		expect(String((await fire(task(`read the files you need\n${SPEC}`)))?.reason)).toContain("missing the code-nav TOOLS block");
 		// SCOPE gate: same deny on omp as on Claude Code; the reason carries the resolver command.
-		const unscoped = String((await fire(task(OMP_TOOLS + SPEC.replace("SCOPE: fix/low\n", ""))))?.reason);
+		const unscoped = String((await fire({ tasks: [{ name: "P", agent: "planner", task: OMP_TOOLS + SPEC.replace("SCOPE: fix/low\n", "") }] }))?.reason);
 		expect(unscoped).toContain("no `SCOPE: <class>/<effort>` line");
 		expect(unscoped).toContain("atlas_resolve.py");
 		expect(String((await fire({ tasks: [{ name: "V", agent: "verifier", task: OMP_TOOLS + SPEC }] }))?.reason)).toContain("resolves to team ['implementer']");
@@ -607,4 +609,12 @@ test("a session older than the installed atlas gets exactly one notice, in the p
 test("no stale notice when the check finds nothing", async () => {
 	const { handlers, ctx } = harness([], {}, { staleNotice: () => undefined });
 	expect(await handlers.before_agent_start({ prompt: "a", systemPrompt: ["base"] }, ctx() as never)).toBeUndefined();
+});
+
+test("a lead's PreToolUse names omp's session file as session_file; a subagent's does not", async () => {
+	const h = harness([hook("PreToolUse", "git_guard.py", "Bash")]);
+	const sessionManager = { getSessionId: () => "s1", getSessionFile: () => "/s/2026_s1.jsonl" };
+	for (const kind of ["main", "sub"]) await h.handlers.tool_call({ toolName: "bash", input: { command: "git push" } }, { cwd: dir, agent: { kind }, sessionManager });
+	expect(h.payloads.map(p => p.payload.session_file)).toEqual(["/s/2026_s1.jsonl", undefined]);
+	expect(h.payloads.map(p => p.payload.transcript_path)).toEqual(["", ""]);
 });

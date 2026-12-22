@@ -54,7 +54,9 @@ SITES: dict[str, int] = {
     "connector_credential_watch.py": 1,
     "crew_worker.py": 1,
     "delegation_prewarn.py": 1,
-    "dispatch_tripwire_core.py": 3,
+    # 4th-5th sites: the finished-unheard team note (NAME_RE-checked team id, this plugin's own atlas_mux path and
+    # the project root) and the default-SCOPE note (role and class from this plugin's fixed tables). No outside text.
+    "dispatch_tripwire_core.py": 5,
     "docs_drift_watch.py": 1,
     "tripwire_dispatch_spec.py": 1,
     "tripwire_payload.py": 4,

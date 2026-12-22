@@ -581,7 +581,7 @@ class Gates:
 
         def bash(s):
             return dict(
-                edit(s, ""), tool_name="Bash", tool_input={"command": "make build"}
+                edit(s, ""), tool_name="Bash", tool_input={"command": "make install"}
             )
 
         p = self.proj

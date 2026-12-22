@@ -501,10 +501,11 @@ def handle_ws(handler, query: dict) -> None:
         sock.sendall(encode_frame(OP_BIN, b"\x1b[?25l"))
         _pump(sock, master)
     finally:
-        if pid > 0:
-            _reap(pid)
+        # master first: macOS holds an exiting child until its tty output is drained or the master is gone
         if master >= 0:
             os.close(master)
+        if pid > 0:
+            _reap(pid)
         if view_id:
             try:
                 _model().cleanup_view(view_id)

@@ -55,6 +55,27 @@ def _unwatched_teams(root, session_id: str) -> list:
         return []
 
 
+def _unheard_note(cwd, session_id: str) -> str:
+    """Teams that finished after their `wait` was killed, said once to the lead. "" on any error."""
+    try:
+        import atlas_paths
+
+        # this runs after most tool calls: no marker, no board or atlas_mux import
+        root = atlas_paths.project_root(cwd or None)
+        if not session_id or not any((Path(root) / ".atlas" / ".run" / "teams").glob("*.waiter*")):
+            return ""
+        import atlas_mux
+        import atlas_todo
+        import worker_inbox
+
+        if worker_inbox.is_worker_env():
+            return ""
+
+        return atlas_mux.unheard_note(str(root), atlas_todo.lead_name(session_id), session_id)
+    except Exception:  # noqa: BLE001 -- a notice must never break the hook
+        return ""
+
+
 def _teams_in_flight(root, session_id: str, now: float | None = None) -> list:
     """Ids of the tmux teams launched by this session that still have a running member.
 

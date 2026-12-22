@@ -144,18 +144,11 @@ class PreToolUseVerdictsPinned(unittest.TestCase):
             self.assertIn(needle, body["additionalContext"])
             self.assertEqual((frc, fout), (0, ""))
 
-    def test_ask_when_main_is_the_only_branch(self):
+    def test_deny_with_the_question_when_main_is_the_only_branch(self):
         (rc, out), _ = self._both("git commit -m x", False)
-        self.assertEqual(
-            json.loads(out),
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "ask",
-                    "permissionDecisionReason": "atlas git policy: this would commit on main (default branch). Approve only if you asked for it.",
-                }
-            },
-        )
+        spec = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(spec["permissionDecision"], "deny")
+        self.assertIn("DECISION NEEDED:", spec["permissionDecisionReason"])
 
     def test_deny_when_another_branch_exists(self):
         (rc, out), _ = self._both("git push origin main", True)

@@ -10,12 +10,16 @@ cd "$(dirname "$0")/.."
 build=0
 [ "${1:-}" = --build-libs ] && build=1
 bad=0
+checked=0
+skipped=0
 for d in mcp_servers/*-mcp; do
   name=$(basename "$d")
   if [ ! -x "$d/node_modules/.bin/tsc" ]; then
     echo "$name: skipped (no node_modules)"
+    skipped=$((skipped + 1))
     continue
   fi
+  checked=$((checked + 1))
   if [ "$build" -eq 1 ]; then
     for lib in $(grep -o '"file:[^"]*"' "$d/package.json" | tr -d '"' | sed 's/^file://'); do
       ld="$d/$lib"
@@ -29,4 +33,5 @@ for d in mcp_servers/*-mcp; do
     bad=1
   }
 done
+echo "mcp typecheck: checked $checked, skipped $skipped of $((checked + skipped)) servers"
 exit "$bad"

@@ -4,8 +4,8 @@
 #   scripts/gate.sh push    the whole fast set (hook, under 30 s)
 #   scripts/gate.sh full    everything: the slow list (scripts/gate-slow.txt) and the live mod gate included;
 #                           run it by hand before a release, no hook calls it
-# commit and push run independent steps concurrently: one line per step with its seconds, a failing step's output,
-# then `total <n>s`. full runs sequentially and stops at the first failing step.
+# Every mode runs independent steps concurrently: one line per step with its seconds, a failing step's output,
+# then `total <n>s`. A step's output prints only when it fails, and one failure does not stop the others.
 # Enable with: git config core.hooksPath .githooks
 set -u
 
@@ -45,7 +45,6 @@ ATLAS=plugins/atlas
 JOBS=8
 START=$SECONDS
 OUT="$(mktemp -d)"
-LOG="$OUT/full.log"
 trap 'rm -rf "$OUT"' EXIT
 
 # the slow list: comments and blank lines dropped
@@ -64,22 +63,7 @@ in_dir() { # in_dir <dir> <cmd...>
   (cd "$d" && "$@")
 }
 
-# ---- sequential runner (full) ----
-step() { # step <name> <function-or-command...>
-  local name="$1" t0 rc
-  shift
-  t0=$SECONDS
-  "$@" > "$LOG" 2>&1
-  rc=$?
-  printf '%-28s %4ss\n' "$name" "$((SECONDS - t0))"
-  if [ "$rc" -ne 0 ]; then
-    cat "$LOG"
-    echo "gate: step '$name' failed (exit $rc)" >&2
-    exit "$rc"
-  fi
-}
-
-# ---- concurrent runner (commit, push) ----
+# ---- concurrent runner ----
 order=()
 bg() { # bg <name> <function-or-command...>: start a step in the background
   local name="$1"
@@ -122,18 +106,18 @@ leftover_pytest() {
 bun_test() { need bun && in_dir "$ATLAS" bun test --timeout 20000 "$@"; }
 # the Pi adapter lives at the repo root, outside the atlas bun runner
 bun_pi() { need bun && bun test --timeout 20000 ./pi; } # ./ because a bare filter matches any path containing "pi"
-node_test() { need node && in_dir telemetry/server node --test; }
+node_test() { need node && in_dir telemetry/server node --test ${NODE_JOBS:+--test-concurrency="$NODE_JOBS"}; }
 
 # Fast Python files (repo-relative, one per line) from stdin -> one pytest process per file, $JOBS at a time,
 # run in the file's own directory like atlas_test.py does. Prints the failures' output.
 py_fast() {
-  local f="$OUT/pyfast" files
-  files=$(grep -vxFf "$OUT/slow")
+  local f files
+  files=$(grep -vxFf "${SLOW:-$OUT/slow}")
   [ -n "$files" ] || {
     echo "no Python test files to run"
     return 0
   }
-  mkdir -p "$f"
+  f=$(mktemp -d "$OUT/pyfast.XXXXXX") || return 1 # concurrent callers must not share a failure list
   printf '%s\n' "$files" | PYABS="$PYABS" F="$f" xargs -P "$JOBS" -n 1 bash -c '
     d=$(dirname "$1"); n=$(basename "$1")
     (cd "$d" && "$PYABS" -m pytest -q -p no:cacheprovider "$n") > "$F/$n.log" 2>&1 || echo "$1" >> "$F/failed"
@@ -156,7 +140,8 @@ py_all_fast() { # every fast Python test file under the two atlas dirs
 # Maintainer tooling that left the shipped plugin (tools/atlas-lab): its tests run from their own directory like the plugin's.
 lab_files() { find tools/atlas-lab -name 'test_*.py' -not -path '*/node_modules/*' | sort; }
 lab_fast() { lab_files | py_fast; }
-lab_full() { : > "$OUT/slow" && lab_files | py_fast; } # full runs the slow list too
+# full runs the slow list too; 4 jobs, not 8, because every other step runs beside it
+lab_full() { lab_files | SLOW=/dev/null JOBS=4 py_fast; }
 
 # bun_fast <dir>...: every bun test file under the dirs (relative to plugins/atlas) that is not on the slow list.
 bun_fast() {
@@ -288,20 +273,20 @@ if [ "$mode" = push ]; then
   finish
 fi
 
-# full: cheapest first, every file, nothing skipped
-step versions versions
-step prompt-lessons prompt_lessons
-step attribution attribution
-step root-pytest root_pytest
-step telemetry-node node_test
-step bun-omp-mod bun_test omp mod
-step bun-pi bun_pi
-step tsc-relative-imports tsc_imports
-step mcp-tsc mcp_tsc
-step bun-scripts bun_test ./scripts
-step leftover-pytest leftover_pytest
-step atlas-py atlas_run
-step lab-py lab_full
-step mod-gate-live mod_gate
-echo "total $((SECONDS - START))s"
-exit 0
+# full: every file, nothing skipped. Test workers: atlas 8, lab 4, node 1, one each for the other five runners (18).
+NODE_JOBS=1
+bg versions versions
+bg prompt-lessons prompt_lessons
+bg attribution attribution
+bg root-pytest root_pytest
+bg telemetry-node node_test
+bg bun-omp-mod bun_test omp mod
+bg bun-pi bun_pi
+bg tsc-relative-imports tsc_imports
+bg mcp-tsc mcp_tsc
+bg bun-scripts bun_test ./scripts
+bg leftover-pytest leftover_pytest
+bg atlas-py atlas_run
+bg lab-py lab_full
+bg mod-gate-live mod_gate
+finish

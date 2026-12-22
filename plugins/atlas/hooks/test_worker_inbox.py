@@ -459,14 +459,20 @@ class IncrementalReadTest(_Root):
 
     def test_second_drain_reads_only_new_bytes(self):
         real_main = atlas_todo.main_channel
-        cache = {}
+        cache, calls = {}, []
+
+        def counted(cwd):
+            calls.append(cwd)
+            return real_main(cwd)
+
         with patch.object(
             atlas_todo,
             "main_channel",
-            lambda cwd=None: cache.setdefault(cwd, real_main(cwd)),
+            lambda cwd=None: cache[cwd] if cwd in cache else cache.setdefault(cwd, counted(cwd)),
         ):
             for i in range(2000):
                 self.note("human", "Beta", f"noise-{i}")
+        self.assertEqual(len(calls), len(cache), "main_channel must run once per cwd")
         self.note("human", "Alpha", "first")
         self.assertIn("first", worker_inbox.drain(self.root, "Alpha"))
         total = sum(

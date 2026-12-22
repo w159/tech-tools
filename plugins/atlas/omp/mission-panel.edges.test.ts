@@ -30,7 +30,7 @@ test("NO_COLOR: the fill tail is plain blanks, with no empty SGR (`ESC[m`) and n
 test("spawnText resolves with the command's stdout and rejects on a nonzero exit", async () => {
 	expect(await spawnText(["sh", "-c", "printf gates-out"])).toBe("gates-out");
 	await expect(spawnText(["sh", "-c", "exit 3"])).rejects.toThrow("gates exit 3");
-});
+}, 30_000); // two real subprocesses: on a loaded machine starting one can pass bun's 5 s
 
 test("bandText returns the band rows as trimmed plain text", () => {
 	const m: PanelModel = {

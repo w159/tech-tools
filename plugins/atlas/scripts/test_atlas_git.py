@@ -4,6 +4,7 @@ Every test runs against throwaway git repos (`git init -b main`) with a local ba
 """
 
 import json
+from datetime import datetime, timezone
 import os
 import shutil
 import subprocess
@@ -440,7 +441,7 @@ class CheckActionTests(Base):
     def test_commit_on_protected_asks_when_it_is_the_only_line_of_work(self):
         repo, _ = make_repo()
         self.assertEqual(
-            g.check_action(repo, "commit", branch="main")["decision"], "ask"
+            g.check_action(repo, "commit", branch="main")["decision"], "deny"
         )
 
     def test_every_ask_and_deny_carries_one_reason_class(self):
@@ -449,10 +450,10 @@ class CheckActionTests(Base):
         pr_off = g.check_action(repo, "pr", policy=dict(pol, prs="off"))
         pr_ask = g.check_action(repo, "pr", policy=dict(pol, prs="ask"))
         self.assertEqual((pr_off["decision"], pr_off["reason_class"]), ("deny", "pr"))
-        self.assertEqual((pr_ask["decision"], pr_ask["reason_class"]), ("ask", "pr"))
+        self.assertEqual((pr_ask["decision"], pr_ask["reason_class"]), ("deny", "pr"))
         ask = g.check_action(repo, "commit", branch="main", policy=dict(pol, on_protected="ask"))
         deny = g.check_action(repo, "push", target="main", policy=dict(pol, on_protected="deny"))
-        self.assertEqual((ask["decision"], ask["reason_class"]), ("ask", "protected"))
+        self.assertEqual((ask["decision"], ask["reason_class"]), ("deny", "protected"))
         self.assertEqual((deny["decision"], deny["reason_class"]), ("deny", "protected"))
         sh(repo, "git", "branch", "feat/x")
         sh(repo, "git", "worktree", "add", "-q", str(repo.parent / "wt1"), "-b", "feat/w")
@@ -486,14 +487,14 @@ class CheckActionTests(Base):
         )
         sh(repo, "git", "switch", "-q", "main")
         self.assertEqual(g.active_other_branches(repo, exclude="main"), [])
-        self.assertEqual(g.check_action(repo, "commit", branch="main")["decision"], "ask")
+        self.assertEqual(g.check_action(repo, "commit", branch="main")["decision"], "deny")
 
     def test_other_modes_and_unprotected_branches(self):
         repo, _ = make_repo()
         sh(repo, "git", "switch", "-q", "-c", "feat/x")
         commit(repo, "x.txt")
         sh(repo, "git", "switch", "-q", "main")
-        for mode, want in (("deny", "deny"), ("ask", "ask"), ("allow", "allow")):
+        for mode, want in (("deny", "deny"), ("ask", "deny"), ("allow", "allow")):
             pol = dict(g.load_policy(repo), on_protected=mode)
             self.assertEqual(
                 g.check_action(repo, "push", target="main", policy=pol)["decision"],
@@ -540,7 +541,7 @@ class CheckActionTests(Base):
 
     def test_pr_policy(self):
         repo, _ = make_repo()
-        self.assertEqual(g.check_action(repo, "pr")["decision"], "ask")
+        self.assertEqual(g.check_action(repo, "pr")["decision"], "deny")
         self.assertEqual(
             g.check_action(repo, "pr", policy=dict(g.load_policy(repo), prs="off"))[
                 "decision"
@@ -586,16 +587,25 @@ class CheckActionTests(Base):
             text=True,
         )
         self.assertEqual(
-            run("check", "commit", "--branch", "main").returncode, g.EXIT_ASK
+            run("check", "commit", "--branch", "main").returncode, g.EXIT_DENY
         )
         self.assertEqual(run("check", "commit", "--branch", "feat/x").returncode, 0)
         self.assertEqual(run("allow", "main").returncode, 1)  # needs --reason
         ask = ["allow", "main", "--reason", "user said so", "--session", "s1"]
         self.assertEqual(run(*ask).returncode, 1)  # needs the owner's go-ahead
-        import atlas_phase
+        log = Path(tempfile.mkdtemp()) / "projects" / "p" / "s1.jsonl"
+        log.parent.mkdir(parents=True)
+        rows = [("assistant", [{"type": "text", "text": "Should I commit on main?"}]), ("user", "yes")]
+        log.write_text("".join(json.dumps({
+            "type": kind, "sessionId": "s1", "timestamp": datetime.now(timezone.utc).isoformat(),
+            "origin": {"kind": "human"}, "message": {"role": kind, "content": content},
+        }) + "\n" for kind, content in rows))
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(log.parents[2]), "ATLAS_WORKER_NAME": ""}):
+            self.assertEqual(run(*ask).returncode, 1)  # a transcript the environment points at is not read
+        sys.path.insert(0, str(HERE.parent / "hooks"))
+        import owner_answer
 
-        atlas_phase.hook_init(str(repo), "s1")
-        atlas_phase.hook_grant(str(repo), "s1", "go_ahead", "", "sha")
+        owner_answer.record_approval("s1", "main")  # what the PreToolUse guard does on the owner's yes
         self.assertEqual(run(*ask).returncode, 0)
         self.assertEqual(run("check", "commit", "--branch", "main").returncode, 0)
         self.assertEqual(run("policy").returncode, 0)

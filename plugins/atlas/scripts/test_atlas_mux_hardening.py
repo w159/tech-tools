@@ -154,7 +154,7 @@ class WaitClock(TmpCase):
         ticks = iter(range(0, 10**6, 1000))  # a clock that jumps 1000 s per read: the loop ends after one pass
         with mock.patch.object(mux.time, "time", lambda: next(ticks)):
             out = self.wait(rec, timeout=None)
-        self.assertEqual(out["timeout_s"], 120)  # budget 1 min + 60 s
+        self.assertEqual(out["timeout_s"], 240)  # budget 1 min + 120 s grace + 60 s
 
     def test_a065_member_budget_starts_at_its_own_launch(self):
         now = time.time()

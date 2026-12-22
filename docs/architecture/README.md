@@ -9,6 +9,7 @@ System design, component maps, and Architecture Decision Records (ADRs).
 - `maps/` - architecture diagrams produced by graphify from this folder
 - `components.md` - component inventory and dependency edges
 - `atlas-fable-5-2-prompting.md` - how atlas prompt text follows the "Prompting Claude Fable 5.2" guide, what is left open, and the rules for future edits
+- `atlas-opus-5-6.md` - what was measured on Claude Opus 5.6, what changed, and the rules that follow
 
 ## ADR template
 

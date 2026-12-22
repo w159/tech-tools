@@ -38,8 +38,17 @@ _PHASES = "research|theory|test|validate|implement|verify|docs"
 _APPROVE = re.compile(r"^\s*validate:\s*approve\b(.*)$", re.I)
 _WAIVE = re.compile(r"^\s*atlas waive (%s):\s*(\S.{9,})$" % _PHASES, re.I)
 # A plain go-ahead in the owner's own words ("yes", "proceed", "please fix it") is a grant.
-_GO_START = re.compile(r"(?:yes|y|ok|okay|go ahead|go|proceed|continue|do it|approved|approve|sounds good|ship it|"
-                       r"implement|fix it|make it so|lgtm)(?![\w'-])", re.I)
+_GO_WORDS = ("(?:yes|y|ok|okay|go ahead|go|proceed|continue|do it|approved|approve|sounds good|ship it|"
+             "implement|fix it|make it so|lgtm)")
+_GO_START = re.compile(_GO_WORDS + r"(?![\w'-])", re.I)
+_GO_ONLY = re.compile(_GO_WORDS + r"(?:[\s,]+(?:please|thanks))?", re.I)
+# A later sentence that opens by taking a bare "yes" back. "don't push" only limits it (see refused_verbs, read by owner_answer.py).
+_TAKEBACK = re.compile(r"(?:^|[.!?;\n])\s*(?:(?:but|actually|no,?)\s+)?(?:(?:don'?t|do not|wait|stop|hold|not yet)\b"
+                       r"(?!\s+(?:commit|push|open|create|merge)\b)"
+                       r"|(?:no|never ?mind|scratch (?:that|this)|cancel(?: (?:that|this|it))?|forget (?:that|it))"
+                       r"(?=\s*(?:[.!?;,\n]|$)))", re.I)
+_REFUSAL = re.compile(r"\b(?:no|not|never|don'?t|do not|without|hold off on)\b([^.!?;:\n]*)", re.I)
+_REFUSABLE = re.compile(r"\b(commit|push|pr\b|pull request)", re.I)
 _GO_INSTRUCTION = re.compile(r"(?:[,.;:!]\s*|\b(?:please|then|and|now|just|so|you (?:can|may|should))\s+)"
                              r"(?:proceed|go ahead|implement|fix)\b", re.I)
 _NEGATION = re.compile(r"\b(?:no|not|never|don'?t|can'?t|cannot|won'?t|stop|wait|hold)\b", re.I)
@@ -441,15 +450,33 @@ def _reset_ledger(root, sid, status):
     atlas_phase.update(root, sid, keep)
     return "[atlas] phase gate: the phase ledger was %s (old sha256 %s); it was reset to research (reset recorded)." % (
         "deleted" if status == "lost" else "edited, emptied or corrupt", old_sha[:12] or "none")
+def _typed(prompt):
+    """The owner's own words: code fences and quoted lines removed, apostrophes straightened."""
+    text = re.sub(r"```.*?(?:```|\Z)", "", prompt, flags=re.S).strip()
+    text = "\n".join(ln.strip() for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith(">"))
+    return text.replace("\u2019", "'")  # phones and editors type a curly apostrophe in don't
+
+
 def is_go_ahead(prompt):
-    """True when the owner's prompt is an instruction to proceed. Only the first line outside code fences and
-    quotes is judged, so a pasted log or quote below it cannot grant; a question or a negation never does."""
-    typed = re.sub(r"```.*?(?:```|\Z)", "", prompt, flags=re.S).strip()
-    first = next((ln.strip() for ln in typed.splitlines() if ln.strip() and not ln.lstrip().startswith(">")), "")
-    first = first.replace("\u2019", "'")  # phones and editors type a curly apostrophe in don't
-    if not first or typed.endswith("?") or first.endswith("?") or _NEGATION.search(first) or _ASKING.search(first):
+    """True when the owner's prompt is an instruction to proceed. A first sentence that is only a go word
+    grants unless a later sentence starts by taking it back. Otherwise only the first line is judged, so a
+    pasted log below it cannot grant, and a question or a negation never does."""
+    typed = _typed(prompt)
+    if not typed or typed.endswith("?"):
+        return False
+    first = typed.splitlines()[0]
+    head = re.split(r"[.!;:]", first, maxsplit=1)[0]
+    if _GO_ONLY.fullmatch(head.strip(" ,")):
+        return not _TAKEBACK.search(typed[len(head):])
+    if first.endswith("?") or _NEGATION.search(first) or _ASKING.search(first):
         return False
     return bool(_GO_START.match(first) or _GO_INSTRUCTION.search(first))
+
+
+def refused_verbs(prompt):
+    """The git actions ("commit", "push", "pr") the owner's words say not to do."""
+    return sorted({"pr" if v.lower() == "pull request" else v.lower()
+                   for clause in _REFUSAL.findall(_typed(prompt)) for v in _REFUSABLE.findall(clause)})
 
 
 def on_user_prompt(data, prompt):
@@ -479,7 +506,9 @@ def on_user_prompt(data, prompt):
             if not atlas_scope.gates_armed(root):  # scratch or no project: no gate arms here, and no .atlas/ is left
                 return None
         notice = _reset_ledger(root, sid, status) if status in ("tampered", "lost") else None
-        atlas_phase.hook_init(root, sid)
+        doc = atlas_phase.hook_init(root, sid)
+        if doc.get("defaulted") and doc.get("effort") == "high":  # an older version's default, not a classification
+            atlas_phase.update(root, sid, lambda d: d.update(effort="medium"))
         first = next((ln for ln in prompt.splitlines() if ln.strip()), "").rstrip()
         if first.lstrip().startswith("/"):
             return notice

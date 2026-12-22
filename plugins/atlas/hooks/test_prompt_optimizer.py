@@ -1569,19 +1569,15 @@ class OptInGateAndDirectiveTest(unittest.TestCase):
         ro.assert_called_once()
         self.assertIn("OPTIMIZED SPEC", out)
 
-    def test_template_directs_ste_and_does_not_apply_it(self):
+    def test_template_carries_no_prose_style_directive(self):
         sent = po.build_optimizer_prompt("build the feature")
         self.assertIn("build the feature", sent)
-        self.assertIn("ASD-STE100", sent)
-        self.assertIn("about 80%", sent)
-        self.assertIn(po.STE_DIRECTIVE, sent)
-        # The optimizer carries the directive; it must not be told to write STE itself.
-        self.assertIn("Do NOT rewrite the request itself into Simplified Technical English", sent)
-        self.assertNotIn("Write your rewrite in", sent)
+        for gone in ("ASD-STE100", "Simplified Technical English", "short sentences", "## Output style"):
+            self.assertNotIn(gone, sent)
 
     def test_main_sends_template_to_model(self):
         ro, _ = self._main("opt: please build the whole feature end to end")
-        self.assertIn(po.STE_DIRECTIVE, ro.call_args[0][0])
+        self.assertEqual(ro.call_args[0][0], po.build_optimizer_prompt("please build the whole feature end to end"))
 
 
 class EndToEndSubprocessTest(unittest.TestCase):
