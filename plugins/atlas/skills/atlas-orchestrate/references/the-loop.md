@@ -46,7 +46,7 @@ Flex the shape to the task; a quick fix may collapse to two waves, a full audit 
 
 The header phase is read from the signed ledger (`.atlas/.run/phase/<sid>.json`); `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_phase.py" status --session <sid>` shows what is missing and the command that supplies it. Each transition needs its artifact; writing a later phase in the header does not advance anything, and Stop rule x blocks a header ahead of the ledger. Full reference: `docs/architecture/phase-gates.md`.
 
-- research -> theory: a claude-mem recall and one recorded read or explorer report.
+- research -> theory: a claude-mem recall (when claude-mem is installed) and one recorded read or explorer report.
 - theory -> test: `record-theory` with `path:line` evidence, `record-stages` with a check per stage, and `name-check` on a runnable test command.
 - test -> validate: a captured red run of that named check (recorded by the hook from the real tool result).
 - validate -> implement: the owner's `validate: approve` (effort high, or a design choice the owner did not name), else `record-validate` against the stored red failure.

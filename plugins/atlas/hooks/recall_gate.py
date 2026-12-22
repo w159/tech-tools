@@ -308,6 +308,15 @@ def _mem_server_mounted(cwd: str):
     return False
 
 
+def recall_possible(cwd: str) -> bool:
+    """True when this session can make a claude-mem call at all: the plugin is enabled and a server is mounted.
+    atlas_phase.py asks, so the research phase never waits for a search that has no tool. Unreadable config: True."""
+    try:
+        return bool(_claude_mem_enabled(cwd) and _mem_server_mounted(cwd))
+    except Exception:
+        return True
+
+
 def _gates_armed(cwd: str) -> bool:
     import atlas_scope
 
