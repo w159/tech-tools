@@ -8,7 +8,7 @@ Stop-thoughts and red flags
 
 | The thought | The reality |
 |---|---|
-| "This is too small to delegate." | Size is an exemption only under the simple-task rule (one working seat or effort `low`, no team launched; `_simple_task`) or `ATLAS_MODE=solo`: then work inline. Otherwise dispatch it. A dispatch costs a fresh context and its tokens, and a small change in a multi-seat run still needs a delegated, verified change for the completion gate. |
+| "This is too small to delegate." | Size is an exemption only under the simple-task rule (`laws-and-gates.md` law 1) or `ATLAS_MODE=solo`: then work inline. Otherwise dispatch it. A dispatch costs a fresh context and its tokens, and a small change in a multi-seat run still needs a delegated, verified change for the completion gate. |
 | "I'll just `find_symbol` / read it real quick to understand." | Discovery is dispatched. Your context is for synthesis, not source. |
 | "It's a one-line fix, not bulk - I'll apply it." | In a multi-seat run every code edit goes to a subagent. "One line" is the classic disguise. Under the simple-task rule you edit it inline. |
 | "Not consequential enough for a second agent." | If it ships, it gets an independent verifier. You don't decide it's exempt. |

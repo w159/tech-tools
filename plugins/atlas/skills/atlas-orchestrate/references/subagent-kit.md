@@ -22,7 +22,7 @@ How to dispatch a subagent so it stays small, focused, and returns only what you
 A subagent costs a fresh context and its tokens, and it knows only what the brief says. Delegate when the work is separable, would fill this context, or needs an independent check. Lead inline: at most one target-code file and a handful of reads for a lookup. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker.
 
 - Worth it: parallel independent slices, work that would fill the lead's context, and a fresh-context check.
-- Not worth it: one lookup, a one-line fix under the simple-task rule (one working seat or effort `low`, no team launched), or a question an open file answers.
+- Not worth it: one lookup, a one-line fix under the simple-task rule (`laws-and-gates.md` law 1), or a question an open file answers.
 
 **How to brief:** the brief is the only context the subagent has, so give the goal, the target paths, what is already ruled out and the exact deliverable.
 
@@ -110,12 +110,11 @@ For how to slice work into stages and when to fan out at all, see `multi-stage-p
 - Read-only roles (explore, verify, db-probe, ui-test) -> `disallowedTools: [Agent, Task, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, Edit, MultiEdit, NotebookEdit]`. Every agent file also adds `Artifact` and the 12 `mcp__plugin_armada_<name>` servers to `disallowedTools` (context cost; see `docs/audits/2026-11-21_atlas-context-footprint-audit.md`).
 - Parallel editors of the same tree -> crew leases on disjoint files, the default. Only when two writers truly collide on the same files: `atlas_wt.py add <name>` per writer (worktree `.atlas/wt/<name>`, branch `worker/<name>`); the brief names that path as the ONLY place the worker edits and demands branch + head sha in the report. Verifier per branch, then `atlas_wt.py merge <name>` one at a time (see `implementation-units.md`). Harness `isolation: "worktree"` remains acceptable where the lead cannot pre-create worktrees. Subagents do not create branches, worktrees or PRs and do not push, because the lead owns the git policy; they commit only when the brief says so, on the branch the brief names (see `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`).
 - Cap long/background jobs with a turn budget. 2+ independent jobs run as one `spawn-team` (see Parallelism & integration).
-- **Subagents do not talk to the user.** They cannot use AskUserQuestion; a subagent that
+- **Subagents do not talk to the user.** A subagent that
   hits a genuinely user-owned decision (destructive action, scope fork, missing
   credential) STOPS and returns a `DECISION NEEDED: <question + options>` line in its
-  report instead of guessing. The orchestrator collects these and asks the user itself
-  via AskUserQuestion - batching related decisions into one round where possible
-  (denied or absent: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn).
+  report instead of guessing. The orchestrator collects these and asks the user itself,
+  batching related decisions: `DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn.
 
 ## Companion agents (this skill's core squad)
 
@@ -178,7 +177,7 @@ Match field names across a wave so results stack. For a verification dispatch, a
 
 ## Parallelism & integration
 
-- **Default flow:** classify, `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b`, then `atlas_mux.py spawn-team --class C --effort E --paths a,b --task "..."` (omp: `atlas_team`), or one bounded seat with `--role <role> --task-file F` (`--role R --count N` for N same-role slices); a full team without `--role` is the default for 2 or more slices or any code change, with a `## member:` heading per independent slice (one seat after another only when the next seat needs the previous seat's result); `atlas_mux.py wait --team T --max-s 570` in the foreground (Bash timeout 600000) until finished, sending one line per return (status header plus seat tally, e.g. `2/5 seats reported, running: implementer-2, verifier`), read each `report:` path, `atlas_mux.py reap --team T`. Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Working roles run in-process only without tmux: one at a time, with `SCOPE: <class>/<effort>` and its role on that team, or the tripwire denies it (`ATLAS_SCOPE_GATE=off` = advisory).
+- **Default flow:** classify, `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b`, then `atlas_mux.py spawn-team --class C --effort E --paths a,b --task "..."` (omp: `atlas_team`), or one bounded seat with `--role <role> --task-file F` (`--role R --count N` for N same-role slices); a full team without `--role` is the default for 2 or more slices or any code change, with a `## member:` heading per independent slice (one seat after another only when the next seat needs the previous seat's result); `atlas_mux.py wait --team T --max-s 120` in the foreground (Bash timeout 180000) until finished, sending one line per return (header, `2/5 seats reported`, each seat plainly: `implementer-2 running pytest, 3m`), read each `report:` path, `atlas_mux.py reap --team T`. Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Working roles run in-process only without tmux: one at a time, with `SCOPE: <class>/<effort>` and its role on that team, or the tripwire denies it (`ATLAS_SCOPE_GATE=off` = advisory).
 - Worktree worker lifecycle: workers commit their own work in their worktree before exit. `atlas_mux.py reap` auto-commits any leftovers, then merges the branch back (clean lead tree) or applies the worker diff on top of the lead tree with --3way (dirty lead tree, snapshot base), and deletes the worktree and branch. A real conflict keeps the worktree and branch and is reported with the files; unmerged work is never force-removed. Session boot also starts a detached `atlas_mux.py reap-stale --root <repo>` (kill switches `ATLAS_GIT_GUARD=off`, `ATLAS_GIT_AUTOCLEAN=off`) that reaps teams whose lead session died.
 - **In flight:** the resolved `max_parallel`. As a team is reaped, read its board, then spawn dependents.
 - **Independent vs related:** only parallelize truly independent jobs. Related failures (one fix may resolve several) go to one agent first.

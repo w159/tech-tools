@@ -13,7 +13,9 @@
  *   PostToolUse      — tool_result; additionalContext / block reason is
  *                      returned as additionalContext; the payload carries
  *                      tool_response (stringified result), is_error and
- *                      transcript_path (subagents only)
+ *                      transcript_path (subagents only). The main session's
+ *                      PreToolUse payload names omp's own session file as
+ *                      session_file, where git_guard reads the owner's words
  *
  * The session-end family (Stop, SessionEnd, SubagentStop, PreCompact) is driven by
  * omp/stop-bridge.ts from the same hooks.json through loadBridgedHooksFor; this
@@ -690,8 +692,10 @@ async function transcriptPathOf(deps: BridgeDeps, ctx: BridgeCtx): Promise<strin
 const GIT_TIMEOUT_DENY = "atlas git policy: the git policy check timed out, so nothing ran. Retry the command.";
 /** True when the command has `git` as a command token (not `.git` or `digit`). */
 const invokesGit = (toolInput: unknown): boolean => {
-	const command = (toolInput as { command?: unknown } | undefined)?.command;
-	return typeof command === "string" && /(^|[\s;&|(`\/])git(\s|$)/.test(command);
+	// `code` and `commands` are what ctx_execute and ctx_batch(_execute) run
+	const { command, code, commands } = (toolInput ?? {}) as { command?: unknown; code?: unknown; commands?: unknown };
+	const texts = [command, code, ...(Array.isArray(commands) ? commands.map(c => (typeof c === "string" ? c : c?.command)) : [])];
+	return texts.some(text => typeof text === "string" && /(^|[\s;&|(`\/'"])git(\s|['"]|$)/.test(text));
 };
 
 export interface BridgeDeps {
@@ -791,6 +795,15 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 			return "";
 		}
 	};
+	// Lead only: a subagent's session file has the lead's task as its "user".
+	const sessionFileOf = (ctx: BridgeCtx) => {
+		try {
+			const file = ctx.agent?.kind === "main" ? ctx.sessionManager?.getSessionFile?.() : undefined;
+			return typeof file === "string" ? file : "";
+		} catch {
+			return "";
+		}
+	};
 	const toolBudgetMs = () => deps.budgetMs ?? TOOL_CALL_BUDGET_MS;
 	const showNotices = (ctx: { hasUI?: boolean; ui?: { notify?: (message: string, type?: "info") => void } }, notices: string[]) => {
 		if (ctx.hasUI === false || typeof ctx.ui?.notify !== "function") return;
@@ -879,7 +892,8 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 			const setup = await toolEventSetup(event, ctx as BridgeCtx);
 			const { tool, cwd, sessionId } = setup;
 			const sessionModel = sessionModelOf(ctx as BridgeCtx);
-			const { runs, deny } = await runPerInput("PreToolUse", setup, () => (sessionModel ? { session_model: sessionModel } : {}), true);
+			const sessionFile = sessionFileOf(ctx as BridgeCtx);
+			const { runs, deny } = await runPerInput("PreToolUse", setup, () => ({ ...(sessionModel ? { session_model: sessionModel } : {}), ...(sessionFile ? { session_file: sessionFile } : {}) }), true);
 			if (deny) return { block: true, reason: deny };
 			notifySink(deps.onToolAllowed, { toolName: tool, input: event.input, cwd, sessionId, tripwireRan: tripwireRan(runs), isError: event.isError === true });
 			const context = join(runs.map(r => r.out));

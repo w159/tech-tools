@@ -12,7 +12,7 @@
                                         one-shot grant to commit/push on a protected branch (the guard
                                         turns this command into a permission prompt the human answers)
     atlas_git.py check <commit|push|branch|worktree|pr> [--branch B] [--target T]
-                                        the guard's verdict for an action, as JSON (exit 0 allow, 3 ask, 4 deny)
+                                        the guard's verdict for an action, as JSON (exit 0 allow, 4 deny)
 
 Why this exists: atlas used to create a branch per ship, a worktree branch per team member per run,
 and a PR on every "yes", with three naming schemes no cleaner understood, and nothing stopped a
@@ -37,7 +37,6 @@ import sys
 import time
 from pathlib import Path
 
-import atlas_harness
 
 DEFAULTS: dict = {
     # caps on what atlas itself creates in one repo
@@ -68,8 +67,6 @@ DEFAULTS: dict = {
     "cleanup_remote": "merged",  # merged (agent-made branches only) | off
     "auto_clean_hours": 6,  # boot runs a background local clean at most this often (0 = never)
     "active_days": 30,  # a branch with a commit this recent counts as "in use"
-    # minutes a protected commit/push stays granted after a person approved it in a prompt (0 = off)
-    "approval_grant_minutes": 30,
 }
 _CHOICES = {
     "on_protected": ("auto", "deny", "ask", "allow"),
@@ -83,7 +80,7 @@ LEDGER_NAME = "git-ledger.json"
 GRANTS_NAME = "git-grants.json"
 CACHE_NAME = "git-cache.json"
 STAMP_NAME = "git-clean-stamp.json"
-EXIT_ASK, EXIT_DENY = 3, 4
+EXIT_DENY = 4
 
 
 class GitError(Exception):
@@ -850,7 +847,13 @@ def _over_cap(root, kind: str, pol: dict) -> tuple:
     return n, cap, (cap > 0 and n >= cap)
 
 
-# Closed set of why a verdict fired (the schema's "reason" enum). Every ask/deny from check_action carries
+ASK_OWNER = (
+    "Atlas never opens a permission prompt. Finish the work that does not depend on this, then put the question "
+    "under `DECISION NEEDED:` in your reply, naming the action (commit, push, PR or merge) and the branch for a "
+    "push, and end the turn; rerun this command after the owner's plain go-ahead."
+)
+
+# Closed set of why a verdict fired (the schema's "reason" enum). Every deny from check_action carries
 # exactly one in "reason_class"; the hook records it as hook.git_guard.<decision>.<class>. "cap" and
 # "other" are part of the enum; no rule here maps to them (other is the hook's fallback).
 REASON_CLASSES = ("protected", "cap", "pr", "branch", "worktree", "force", "unread", "other")
@@ -859,10 +862,14 @@ REASON_CLASSES = ("protected", "cap", "pr", "branch", "worktree", "force", "unre
 def check_action(
     root, action: str, branch: str | None = None, target: str | None = None, policy=None
 ) -> dict:
-    """{"decision": allow|ask|deny, "reason": str[, "reason_class": one of REASON_CLASSES on ask/deny]}.
+    """{"decision": allow|deny, "reason": str[, "reason_class": one of REASON_CLASSES on deny]}.
     action: commit | push | branch | worktree | pr. Rule -> class: pr policy -> pr; branch cap -> branch;
     worktree cap -> worktree; commit/push on a protected branch -> protected."""
-    pol = policy or load_policy(root)
+    v = _check(root, action, branch, target, policy or load_policy(root))
+    return dict(v, verb=action)
+
+
+def _check(root, action: str, branch: str | None, target: str | None, pol) -> dict:
     script = "python3 %s" % os.path.abspath(__file__)
     if action == "pr":
         if pol["prs"] == "allow":
@@ -876,10 +883,11 @@ def check_action(
                 '"prs": "ask" in .atlas/git-policy.json.',
             }
         return {
-            "decision": "ask",
+            "decision": "deny",
             "reason_class": "pr",
-            "reason": "atlas git policy (prs=ask): opening a pull request is the user's call. Approve only if "
-            'you asked for this PR. Set "prs": "allow" or "off" in .atlas/git-policy.json to stop this prompt.',
+            "ask_key": "pr",
+            "approvable": True,  # git_guard lets it through once the owner approved it
+            "reason": "atlas git policy (prs=ask): opening a pull request is the user's call. " + ASK_OWNER,
         }
     if action in ("branch", "worktree"):
         n, cap, over = _over_cap(root, action, pol)
@@ -910,6 +918,8 @@ def check_action(
         return {
             "decision": "allow",
             "reason": "grant until %d: %s" % (grant["until"], grant["reason"]),
+            "granted": True,  # a later "don't push" from the owner still wins (git_guard)
+            "ref": ref,
         }
     mode = pol["on_protected"]
     others = active_other_branches(root, exclude=ref, policy=pol)
@@ -918,21 +928,22 @@ def check_action(
     verb = "commit on" if action == "commit" else "push to"
     if mode == "ask":
         return {
-            "decision": "ask",
+            "decision": "deny",
             "reason_class": "protected",
-            "branch": ref,  # the PostToolUse hook grants this branch once the approved call succeeds
-            "reason": "atlas git policy: this would %s %s (%s). Approve only if you asked for it."
-            % (verb, ref, why),
+            "ask_key": ref,
+            "approvable": True,
+            "reason": "atlas git policy: this would %s %s (%s). %s" % (verb, ref, why, ASK_OWNER),
         }
     in_use = (" Other branches in use: %s." % ", ".join(others[:6])) if others else ""
     return {
         "decision": "deny",
         "reason_class": "protected",
+        "ask_key": ref,  # `allow` still needs the owner's answer to this question
         "reason": "atlas git policy: refusing to %s %s (%s).%s Work on a branch instead: `%s branch <slug>` "
         "(reuses atlas/<slug> if it exists). Only if the user explicitly asked for %s in this conversation: "
-        'ask the owner; any plain go-ahead reply counts. Then `%s allow %s --reason "<their words>"` '
+        'ask the owner (put the question under `DECISION NEEDED:`, naming the action and %s, and end the turn). After their go-ahead run `%s allow %s --reason "<their words>"` '
         "and retry."
-        % (verb, ref, why, in_use, script, ref, script, ref),
+        % (verb, ref, why, in_use, script, ref, ref, script, ref),
     }
 
 
@@ -1259,10 +1270,14 @@ def main(argv=None) -> int:
         if args.cmd == "allow":
             if not args.reason.strip():
                 raise GitError("allow needs --reason quoting the user's request")
-            import atlas_phase
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
+            import owner_answer
 
-            if not atlas_phase.owner_go_ahead(root, args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")):
-                raise GitError("ask the owner; any plain go-ahead reply counts")
+            sid = args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+            if not owner_answer.has_approval(sid, args.branch):
+                raise GitError("no approval for %s in this session: ask the owner, naming the commit or push and "
+                               "the branch, then run this command as a shell tool call so the guard can check "
+                               "their answer and sign it" % args.branch)
             return _emit(
                 {
                     "ok": True,
@@ -1273,9 +1288,7 @@ def main(argv=None) -> int:
         v = check_action(
             root, args.action, branch=branch, target=args.target, policy=pol
         )
-        if v["decision"] == "ask":
-            v["decision"], v["reason"] = atlas_harness.codex_safe_decision("ask", v["reason"])
-        return _emit(v, {"allow": 0, "ask": EXIT_ASK, "deny": EXIT_DENY}[v["decision"]])
+        return _emit(v, {"allow": 0, "deny": EXIT_DENY}[v["decision"]])
     except GitError as exc:
         print("atlas_git: %s" % exc, file=sys.stderr)
         return 1

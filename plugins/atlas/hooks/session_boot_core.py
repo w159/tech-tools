@@ -284,15 +284,28 @@ def read_output_style(settings_path=None):
         return ""
 
 
-def status_contract_lines(active_style=""):
+def _is_codex(payload):
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+        import atlas_harness
+
+        return atlas_harness.detect_harness(payload) == "codex"
+    except Exception:  # unknown host: keep the full boot text
+        return True
+
+
+def status_contract_lines(active_style="", styled=False):
     """The header rule is always emitted (the mod may hide the header; the hook
     cannot know). When settings.json outputStyle replaces the atlas style, the
-    override hedge also restates ledger/done/scope rules."""
+    override hedge also restates ledger/done/scope rules. `styled`: the host injects
+    the output style, so only the glyph table (which the style lacks) is repeated."""
     style = (active_style or "").strip()
     if not style or style == ATLAS_OUTPUT_STYLE:
+        if styled:
+            return [f"Every user-visible reply opens {_header_rule()}."]
         return [
             f"Every user-visible reply opens {_header_rule()}. "
-            "Before the first tool call, say your plan; at each phase change send only the header; each time `wait` returns, send the header plus seats reported; one full reply when done, blocked, or needing a decision. "
+            "Before the first tool call, say your plan; at each phase change send only the header; each time `wait` returns, send header, seats reported, work; one full reply when done, blocked, or needing a decision. "
             "The phase is read from the ledger; `atlas_phase.py status` shows what is missing."
         ]
     return [
@@ -314,7 +327,7 @@ def team_flow_line(harness=""):
     return (
         f'Team flow (in Bash: S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
         f'<class> <effort> ; python3 "$S/atlas_todo.py" set \'<json>\' --session <id> before the first dispatch ; {mux} spawn-team{harness} --class C --effort E --task "..." ; '
-        f"{mux} wait --team T --max-s 570 (foreground); reap --team T."
+        f"{mux} wait --team T --max-s 120 (foreground); reap --team T."
     )
 
 
@@ -922,6 +935,12 @@ def git_hygiene_boot(cwd, now=None):
         sys.path.insert(0, scripts)
     import atlas_git
 
+    stranded = ""
+    with contextlib.suppress(Exception):  # fail-open: a report, never a boot failure
+        if any(f.endswith(".json") for f in os.listdir(os.path.join(root, ".atlas", ".run", "teams"))):
+            import atlas_mux
+
+            stranded = atlas_mux.stranded_note(root)
     pol = atlas_git.load_policy(root)
     stamp_path = os.path.join(root, *atlas_git.RUN_REL, atlas_git.STAMP_NAME)
     stamp = {}
@@ -943,13 +962,14 @@ def git_hygiene_boot(cwd, now=None):
 
         # reap teams whose lead session died (their worktrees/branches hold unmerged work, which the
         # merged-only clean below never touches); atlas_mux merges or keeps-and-reports, never discards
-        subprocess.Popen(
-            [sys.executable, os.path.join(scripts, "atlas_mux.py"), "reap-stale", "--root", root],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        if not stranded:  # a team just reported as stranded is the owner's to reap
+            subprocess.Popen(
+                [sys.executable, os.path.join(scripts, "atlas_mux.py"), "reap-stale", "--root", root],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
         subprocess.Popen(
             [
                 sys.executable,
@@ -972,8 +992,8 @@ def git_hygiene_boot(cwd, now=None):
         if isinstance(n, int) and isinstance(cap, int) and cap > 0 and n >= cap:
             over.append(f"{n}/{cap} {noun}")
     if not over:
-        return None
-    return (
+        return stranded or None
+    return (stranded + "\n" if stranded else "") + (
         f"git hygiene: {' and '.join(over)} at the cap (new ones are refused) - "
         "atlas_git.py status lists them; at done run atlas_git.py finish (merges and removes atlas-made branches and worktrees, no question)."
     )
@@ -1624,16 +1644,26 @@ def main():
         else read_output_style()
     )
     head = ("Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
-            "evidence before any done claim. The lead delegates all work (inline: one target-code file, a few reads). ")
+            "evidence before any done claim. Lead inline: at most one target-code file, to save context. ")
+    # Claude Code (forced output style) and omp (omp/style.ts) already carry routing and progress rules;
+    # Codex, Pi, a foreign outputStyle and omp with ATLAS_STYLE=off get them only here.
+    harness = os.environ.get("ATLAS_HARNESS")
+    if harness == "omp":
+        styled = os.environ.get("ATLAS_STYLE") != "off"
+    else:
+        styled = active_style in ("", None, ATLAS_OUTPUT_STYLE) and not _is_codex(payload) and harness != "pi"
+    routing = (
+        "Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. "
+    )
     lines = [
         head + "Code change: full team without --role, `## member:` per slice (--role R --count N: one role). "
-        "Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. "
+        + ("" if styled else routing) +
         "No tmux: one atlas:<role> at a time. Multi-step: atlas-orchestrate.",
     ]
     if (
         os.environ.get("ATLAS_HARNESS") != "omp"
     ):  # omp/style.ts injects the header rule itself
-        lines.extend(status_contract_lines(active_style))
+        lines.extend(status_contract_lines(active_style, styled))
         if payload.get("source") not in ("resume", "compact", "clear"):
             _mod_ok, _mod_why = mod_surface_status()
             if not _mod_ok:

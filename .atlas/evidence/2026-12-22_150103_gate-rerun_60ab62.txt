@@ -1,0 +1,9 @@
+completion-gate re-run (independent of the model)
+cwd: /Users/jerry/MEGA/Projects/Agentic/tech-tools
+command: .venv/bin/python -m pytest -q plugins/atlas/hooks/test_no_ask.py plugins/atlas/hooks/test_inline_parts.py plugins/atlas/hooks/test_git_guard.py plugins/atlas/scripts/test_atlas_mux_wait.py
+exit: 0
+seconds: 46.2
+--- output tail ---
+.............................................................................................................                                              [100%]
+109 passed, 651 subtests passed in 45.94s
+

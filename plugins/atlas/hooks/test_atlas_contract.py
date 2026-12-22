@@ -1924,20 +1924,90 @@ class DecisionsAreBlockingContract(unittest.TestCase):
     """A decision written as prose scrolls past and is lost. If it gates the
     work, it has to be a blocking prompt."""
 
-    def test_output_style_requires_askuserquestion_for_gating_decisions(self):
+    def test_output_style_blocks_gating_decisions_with_decision_needed(self):
         text = OUTPUT_STYLE.read_text(encoding="utf-8")
         self.assertIn("Decisions block only the dependent work", text)
-        self.assertIn("AskUserQuestion", text)
+        self.assertIn("DECISION NEEDED:", text)
         self.assertIn("depends on the answer", text)
-        # The old rule made prose the default and the tool a preference.
-        self.assertNotIn("Prefer the AskUserQuestion tool\nover prose", text)
 
     def test_orchestrate_routes_a_blocked_subagent_to_a_blocking_ask(self):
         text = OrchestrationContract()._body()
-        self.assertIn("DECISION NEEDED:", text)
-        self.assertIn("AskUserQuestion", text)
         decision_at = text.index("A subagent's `DECISION NEEDED:` is a hard stop")
-        self.assertIn("AskUserQuestion", text[decision_at : decision_at + 800])
+        self.assertIn("end the turn", text[decision_at : decision_at + 800])
+
+    def test_no_prompt_surface_instructs_the_denied_question_tool(self):
+        surfaces = [OUTPUT_STYLE, PLUGIN_ROOT / "references" / "operating-contract.md"]
+        surfaces += sorted((PLUGIN_ROOT / "skills" / "atlas-orchestrate").rglob("*.md"))
+        hits = [p.name for p in surfaces if "AskUserQuestion" in p.read_text(encoding="utf-8")]
+        self.assertEqual(hits, [])
+
+
+class SimpleTaskAndApprovalText(unittest.TestCase):
+    """One simple-task rule, one approval rule, one test-ownership sentence."""
+
+    ORCH = PLUGIN_ROOT / "skills" / "atlas-orchestrate"
+
+    def _read(self, path):
+        return " ".join(path.read_text(encoding="utf-8").split())
+
+    def test_simple_task_is_defined_once_and_matches_the_hook(self):
+        laws = self._read(self.ORCH / "references" / "laws-and-gates.md")
+        self.assertIn("edits touch at most one target-code file", laws)
+        self.assertEqual(laws.count("one working seat or effort `low`"), 1)
+        surfaces = sorted(self.ORCH.rglob("*.md")) + [REPO_ROOT / "CLAUDE.md"]
+        for path in surfaces:
+            text = self._read(path)
+            for gone in ("never licenses", "does not widen", "not widen that limit"):
+                self.assertNotIn(gone, text, path.name)
+            if path.name != "laws-and-gates.md":
+                self.assertNotIn("one working seat or effort `low`", text, path.name)
+
+    def test_approval_is_not_asked_per_wave(self):
+        skill = self._read(self.ORCH / "SKILL.md")
+        self.assertNotIn("names the first wave", skill)
+        self.assertIn("Wait only before a push, commit, PR, migration", skill)
+        self.assertIn("High effort asks once", skill)
+
+    def test_who_runs_tests(self):
+        laws = self._read(self.ORCH / "references" / "laws-and-gates.md")
+        self.assertIn("The implementer runs its slice's tests; the lead runs the final gate once.", laws)
+
+    def test_stale_warnings_are_checked_not_obeyed(self):
+        self.assertIn("is something to check, not a rule", self._read(OUTPUT_STYLE))
+
+
+class BootDoesNotRepeatTheStyle(unittest.TestCase):
+    """Hosts with the output style (Claude Code, omp) get it once; Codex and Pi keep it in boot."""
+
+    def _boot(self, **extra):
+        with tempfile.TemporaryDirectory() as home:
+            env = {
+                "PATH": os.environ.get("PATH", ""), "HOME": home, "ATLAS_HOME": os.path.join(home, "a"),
+                "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), "ATLAS_DASHBOARD": "off",
+                "ATLAS_UPDATE_CHECK": "off", "ATLAS_ANALYTICS": "off", **extra,
+            }
+            out = subprocess.run(
+                [sys.executable, str(HOOKS_DIR / "session_boot.py")],
+                input=json.dumps({"cwd": home, "session_id": "s", "source": "startup"}),
+                capture_output=True, text=True, env=env, cwd=home, timeout=60,
+            ).stdout
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+    def test_claude_boot_leaves_routing_and_progress_to_the_style(self):
+        text = self._boot(CLAUDECODE="1", CLAUDE_CODE_ENTRYPOINT="cli")
+        self.assertNotIn("Routing:", text)
+        self.assertNotIn("Before the first tool call", text)
+        self.assertIn("Every user-visible reply opens", text)  # the glyph table is only here
+        self.assertIn("Team flow", text)
+
+    def test_codex_boot_keeps_both(self):
+        text = self._boot(PLUGIN_ROOT=str(PLUGIN_ROOT))
+        self.assertIn("Routing:", text)
+        self.assertIn("Before the first tool call", text)
+
+    def test_omp_with_the_style_off_keeps_routing(self):
+        self.assertNotIn("Routing:", self._boot(ATLAS_HARNESS="omp"))
+        self.assertIn("Routing:", self._boot(ATLAS_HARNESS="omp", ATLAS_STYLE="off"))
 
 
 class DeniedToolFallbackContract(unittest.TestCase):

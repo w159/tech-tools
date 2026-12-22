@@ -90,7 +90,7 @@ When you do delegate, every subagent gets a 4-part brief:
 
 ## Standing-consent orchestration mode
 
-While the atlas-orchestrate skill is active, fan out when the work has independent parts or needs an independent check. A simple task (one working seat or effort `low`) is done inline. A subagent costs a fresh context and its tokens, and it knows only what the brief says. Delegate when the work is separable, would fill this context, or needs an independent check. Do a single lookup or a one-line answer yourself.
+While the atlas-orchestrate skill is active, fan out when the work has independent parts or needs an independent check. A simple task (`laws-and-gates.md` law 1) is done inline. A subagent costs a fresh context and its tokens, and it knows only what the brief says. Delegate when the work is separable, would fill this context, or needs an independent check. Do a single lookup or a one-line answer yourself.
 
 - The user can say **"mode off"** to revert to per-task confirmation (ask before each fan-out).
 - Saying **"mode on"** - or re-invoking the skill - restores standing consent.
@@ -135,5 +135,5 @@ a `verified` entry written into `.atlas/.run/findings.json` DURING this run pair
 implementer exactly like an `atlas:verifier` dispatch does. Reach for the verifier when
 no test can express the check, and say in one line why.
 
-Work inline when one lookup answers the question and no edit is needed, or when the simple-task rule applies (one working seat or effort `low`, no team launched; `_simple_task` in the hooks; `ATLAS_MODE=solo` is the explicit opt-in). Outside those cases a one-line change is still an `atlas:implementer` dispatch. The point of delegation is keeping the
+Work inline when one lookup answers the question and no edit is needed, or when the simple-task rule (`laws-and-gates.md` law 1) applies (`ATLAS_MODE=solo` is the explicit opt-in). Outside those cases a one-line change is still an `atlas:implementer` dispatch. The point of delegation is keeping the
 orchestrator's context clean, and that argument is strongest on changes where the reading-and-editing noise dwarfs the diff.

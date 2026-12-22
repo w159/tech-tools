@@ -229,7 +229,7 @@ class MainInProcessTest(unittest.TestCase):
             self.assertIn(f'S="{want}/scripts"', ctx)
             self.assertIn('python3 "$S/atlas_resolve.py" <class> <effort>', ctx)
             self.assertIn('python3 "$S/atlas_mux.py" spawn-team', ctx)
-            self.assertIn('python3 "$S/atlas_mux.py" wait --team T --max-s 570', ctx)
+            self.assertIn('python3 "$S/atlas_mux.py" wait --team T --max-s 120', ctx)
             self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", ctx)
 
     def test_pi_boot_names_pi_tools_not_claude_dispatch(self):

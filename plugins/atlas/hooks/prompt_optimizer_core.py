@@ -185,29 +185,17 @@ def should_optimize(prompt: str) -> tuple[bool, str]:
     return True, body
 
 
-# Directive the optimizer must carry into its spec. It is an instruction FOR the executing
-# agent; the optimizer itself does not write in STE.
-STE_DIRECTIVE = (
-    "Write your replies, docs and reports in ASD-STE100 Simplified Technical English, "
-    "applied about 80%: short sentences, "
-    "one idea per sentence, active voice, approved common words, consistent terms. "
-    "Keep technical names, code and quoted text unchanged. Relax a rule when it costs clarity."
-)
-
 OPTIMIZER_TEMPLATE = (
     "Rewrite the request below into a structured task spec. Keep the user's intent and "
-    "wording style. Do NOT rewrite the request itself into Simplified Technical English. "
+    "wording style. "
     "If the request is trivial (a greeting or acknowledgement), output exactly: SKIP\n\n"
-    "End the spec with a section titled `## Output style` that contains exactly this "
-    "directive for the agent that will execute the spec, copied word for word:\n"
-    "{directive}\n\n"
     "----- REQUEST -----\n{prompt}\n----- END REQUEST -----"
 )
 
 
 def build_optimizer_prompt(body: str) -> str:
-    """Wrap the user's prompt in the optimizer instructions, including the STE directive."""
-    return OPTIMIZER_TEMPLATE.format(directive=STE_DIRECTIVE, prompt=body)
+    """Wrap the user's prompt in the optimizer instructions."""
+    return OPTIMIZER_TEMPLATE.format(prompt=body)
 
 
 def override_command(prompt: str) -> list[str] | None:

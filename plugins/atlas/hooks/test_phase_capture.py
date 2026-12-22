@@ -631,6 +631,25 @@ class GoAheadTests(Base):
             with self.subTest(prompt=prompt):
                 self.assertEqual(self.say(prompt)["grants"], [])
 
+    OWNER_PROMPT = ("yes. you also need to fix the tmux/teams subagents as well. sessions constantly freeze and become "
+                    "stuck. when i view them, there's nothing happening at all and they even indicate they're done but "
+                    "they sit with no activity for long periods of time; one sat doing nothing for almost 20 mintues "
+                    "before it picked back up and continued tasks. check logs, transcripts, and identify root cause. "
+                    "this is the fourth or fifth time i've asked for you to implement a fix for this.")
+
+    def test_a_leading_go_word_survives_later_negatives(self):
+        for prompt in (self.OWNER_PROMPT, "yes. don't push", "approved. nothing else is needed",
+                       "go ahead. do not commit"):
+            with self.subTest(prompt=prompt):
+                self.assertTrue(phase_gate.is_go_ahead(prompt))
+
+    def test_a_later_sentence_takes_the_go_word_back(self):
+        for prompt in ("yes, but wait", "ok. what happens next?", "no. yes later", "yes. wait", "yes. don't do it",
+                       "ok. but don't start", "yes.\nStop.", "go ahead. not yet", "yes. hold off",
+                       "yes. actually no", "yes. scratch that", "yes. cancel", "ok. no.", "yes. never mind"):
+            with self.subTest(prompt=prompt):
+                self.assertFalse(phase_gate.is_go_ahead(prompt))
+
     def test_subagent_prompt_is_never_a_go_ahead(self):
         self.assertEqual(self.say("proceed", agent_id="a1")["grants"], [])
 

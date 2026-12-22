@@ -7,7 +7,9 @@ What it decides, per tool call:
                                                                             a force push there: deny
   Bash `git checkout -b|switch -c|branch <new>|worktree add`              -> max_branches / max_worktrees
   Bash `gh pr create|new`, `hub pull-request`, `gh api POST .../pulls`    -> prs policy
-  Bash `atlas_git.py allow <branch>`                                      -> ask (the human confirms the grant)
+  Bash `atlas_git.py allow <branch>`                                      -> deny until the owner approved it
+  The same commands through `lean-ctx -c`, ctx_shell, ctx_execute, ctx_batch(_execute), ctx_call -> as in Bash
+  (python/javascript code: only a literal argv or command string passed to a process call)
   MCP `*create_pull_request*`, Write `xd://github` {op: pr_create}        -> prs policy
   MCP `push_files|create_or_update_file|delete_file` on a protected branch -> on_protected policy
   Agent/Task with isolation "worktree"                                    -> max_worktrees
@@ -17,13 +19,15 @@ Commands are matched statically (bash_advisor._git_invocations): wrappers, sh -c
 built at run time (substitution output, `eval "$x"`, a script written then run), other interpreters,
 shell functions and aliases. Only real git pre-commit/pre-push hooks close those.
 
-Decisions are Claude Code permissionDecision values: deny (Claude reads the reason), ask (the human
-gets a permission prompt), or nothing. Fail-open: any error lets the call through, like every atlas
-hook. ATLAS_GIT_GUARD=off disables it.
+The decision is deny (Claude reads the reason) or nothing, never "ask": a permission prompt holds the run
+open. An owner-only action is denied with the question to put, and passes once the session transcript
+shows the owner approved that action (owner_answer.py). Fail-open: any error lets the call through, like
+every atlas hook. ATLAS_GIT_GUARD=off disables it.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -36,7 +40,6 @@ import atlas_env  # noqa: E402
 
 atlas_env.apply_store_env()
 import atlas_hook_guard  # noqa: E402
-import atlas_harness  # noqa: E402
 
 _REASON_CLASSES = frozenset(
     ("protected", "cap", "pr", "branch", "worktree", "force", "unread", "other")
@@ -117,16 +120,39 @@ def _record(decision: str, v: dict) -> None:
 
 
 def _strongest(verdicts: list) -> dict | None:
-    rank = {"deny": 3, "ask": 2}
-    best = None
-    for v in verdicts:
-        if (
-            v
-            and v.get("decision") in rank
-            and (best is None or rank[v["decision"]] > rank[best["decision"]])
-        ):
-            best = v
-    return best
+    return next((v for v in verdicts if v and v.get("decision") == "deny"), None)
+
+
+def _owner(v: dict, payload: dict) -> dict:
+    """Apply the owner's words from the session transcript to one verdict (hooks/owner_answer.py): an
+    asked-and-answered or ordered action passes, a refused one does not."""
+    key = v.get("ask_key")
+    if not key and not v.get("granted"):
+        return v
+    import owner_answer
+    from atlas_git import ASK_OWNER
+
+    words = owner_answer.load(payload)
+    verb = v.get("verb") or "allow"
+    if v.get("granted"):
+        # a grant never outlives a "don't", and a yes that named only a commit does not push through it
+        if words and (words.refused(verb) or words.ended(verb)
+                      or (verb == "push" and not words.approved(verb, v["ref"]))):
+            return _decision("deny", "atlas git policy: the user did not approve this %s. %s" % (verb, ASK_OWNER),
+                             "protected")
+        return v
+    if words is None:
+        return dict(v, reason=v["reason"] + " No owner approval can be read here (a seat, or no session "
+                    "transcript), so the owner runs it by hand.")
+    if v.get("approvable") and words.approved(verb, key):
+        if v.get("allow_cli"):
+            try:
+                owner_answer.record_approval(str(payload.get("session_id")), key,
+                                             payload.get("transcript_path") or payload.get("session_file"))
+            except Exception as exc:  # noqa: BLE001 -- no signed approval means the CLI refuses: say why
+                return _decision("deny", "atlas git policy: the approval could not be signed (%s)." % exc, "protected")
+        return {"decision": "allow", "reason": ""}
+    return v
 
 
 def _resolve_cwd(base: str, chdir: str | None) -> str:
@@ -237,7 +263,8 @@ def _bash_verdicts(command: str, cwd: str, g) -> list:
             if any(a in _NO_COMMIT_FLAGS for a in args[1:]):
                 continue
             br = g.current_branch(here)
-            out.append(g.check_action(root, "commit", branch=br, policy=pol))
+            v = g.check_action(root, "commit", branch=br, policy=pol)
+            out.append(dict(v, verb="merge") if sub == "merge" else v)
         elif sub == "push":
             cur = g.current_branch(here)
             up = None
@@ -327,18 +354,37 @@ def _bash_verdicts(command: str, cwd: str, g) -> list:
                 out.append(g.check_action(root, "pr", policy=g.load_policy(root)))
             except g.GitError:
                 out.append(g.check_action(cwd, "pr", policy=g.load_policy(None)))
+    return out + _allow_verdicts(command, g)
+
+
+def _allow_verdicts(command: str, g) -> list:
+    """`atlas_git.py allow <branch>` is the owner's call, from any shell tool."""
+    import bash_advisor as ba
+
+    out = []
+    for body in ba._lean_ctx_bodies(command):
+        out += _allow_verdicts(body, g)
     for tokens in ba._command_segments(command):
         tokens = ba._strip_wrappers(tokens)
         idx = next((j for j, t in enumerate(tokens[:3]) if _ATLAS_GIT.search(t)), None)
-        if idx is not None and tokens[idx + 1 : idx + 2] == ["allow"]:
-            branch = next((t for t in tokens[idx + 2 :] if not t.startswith("-")), "?")
+        if idx is None:
+            continue
+        rest = tokens[idx + 1 :]
+        if rest[:1] == ["--root"]:
+            rest = rest[2:]
+        if rest[:1] == ["allow"]:
+            branch = next((t for t in rest[1:] if not t.startswith("-")), "?")
             out.append(
-                _decision(
-                    "ask",
-                    "Atlas asks for a time-boxed exception to commit/push directly on the protected branch "
-                    "%r. Approve only if you asked for that in this conversation."
-                    % branch,
-                    "protected",
+                dict(
+                    _decision(
+                        "deny",
+                        "atlas git policy: a time-boxed exception to commit/push directly on the protected "
+                        "branch %r is the user's call. %s" % (branch, g.ASK_OWNER),
+                        "protected",
+                    ),
+                    ask_key=branch,
+                    approvable=True,
+                    allow_cli=True,
                 )
             )
     return out
@@ -371,48 +417,204 @@ def _relevant(tool: str, ti: dict) -> bool:
     return bool(_PR_TOOL.search(tool) or _API_WRITE_TOOL.search(tool))
 
 
+_FILE_WRITERS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "ctx_patch")
+_RUNNERS = ("Bash", "ctx_shell", "ctx_execute", "ctx_execute_file", "ctx_batch_execute", "ctx_batch")
+
+
+def _commands(ti: dict) -> list:
+    """(shell?, text) of every command or code string a run tool carries."""
+    out = [(True, ti["command"])] if isinstance(ti.get("command"), str) else []
+    if isinstance(ti.get("code"), str):
+        out.append((ti.get("language") in ("shell", "bash", "sh"), ti["code"]))
+    for item in ti.get("commands") or []:
+        text = item.get("command") if isinstance(item, dict) else item
+        if isinstance(text, str):
+            out.append((True, text))
+    return out
+
+
+_PY_CALLS = frozenset(("system", "popen", "run", "Popen", "call", "check_call", "check_output", "getoutput",
+                       "getstatusoutput"))
+# strings and comments are consumed whole, so a call that is only mentioned inside one is not matched
+_JS_STRING = r"""'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`"""
+_JS_TOKEN = lre(r"(?s)//[^\n]*|/\*.*?\*/|(?<![\w$])(?:execSync|execFileSync|spawnSync|execFile|spawn|exec)\s*\(\s*"
+                r"(?P<cmd>" + _JS_STRING + r")(?:\s*,\s*\[(?P<args>(?:\s*(?:" + _JS_STRING + r")\s*,?)*))?|" + _JS_STRING)
+
+
+def _python_literals(code: str):
+    """The literal command strings and argv lists a python snippet hands to subprocess or os."""
+    import ast
+    import shlex
+
+    if "subprocess" not in code and not re.search(r"\bos\b", code):
+        return
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        return
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = getattr(node.func, "attr", getattr(node.func, "id", None))
+        arg = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "args"), None)
+        if name not in _PY_CALLS:
+            continue
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            yield arg.value
+        elif isinstance(arg, (ast.List, ast.Tuple)):
+            # a computed element becomes `?`, so `["git", "commit", "-m", msg]` is still a commit
+            yield shlex.join([e.value if isinstance(e, ast.Constant) and isinstance(e.value, str) else "?"
+                              for e in arg.elts])
+
+
+def _javascript_literals(code: str):
+    """The same for javascript/typescript child_process calls."""
+    import shlex
+
+    if "child_process" not in code:
+        return
+    for m in _JS_TOKEN.finditer(code):
+        if m.group("cmd"):
+            cmd = m.group("cmd")[1:-1]
+            args = [a[1:-1] for a in re.findall(_JS_STRING, m.group("args") or "")]
+            yield " ".join([cmd, shlex.join(args)]) if args else cmd
+
+
+def _wrapped_commands(ti: dict):
+    """(command line, is shell text) a run tool would execute."""
+    if not isinstance(ti.get("code"), str):
+        yield from ((text, True) for _, text in _commands(ti))
+        return
+    language = str(ti.get("language") or "shell").lower()
+    if language in ("shell", "sh", "bash", "zsh"):
+        yield ti["code"], True
+    elif language == "python":
+        yield from ((c, False) for c in _python_literals(ti["code"]))
+    elif language in ("javascript", "typescript"):
+        yield from ((c, False) for c in _javascript_literals(ti["code"]))
+
+
+_WRAPPER_TOOL = lre(r"(?:(?:^|_)ctx_(?:shell|execute|execute_file|batch_execute|batch)|lean[-_]?ctx__shell)$")
+
+
+def _wrapper_verdicts(payload: dict, ti: dict, g) -> list:
+    """Each command a wrapper tool carries gets the verdict the same command gets in Bash."""
+    import bash_advisor as ba
+
+    cwd = str(payload.get("cwd") or os.getcwd())
+    if isinstance(ti.get("cwd"), str):
+        cwd = _resolve_cwd(cwd, ti["cwd"])
+    out = []
+    for text, shell in _wrapped_commands(ti):
+        inner = dict(payload, tool_name="Bash", cwd=cwd, tool_input={"command": ba._drop_data_heredocs(text)})
+        out += _verdicts(inner, g)
+        if shell and "atlas_git.py" in text:  # on the whole text: refused before heredocs were dropped, still is
+            if g is None:
+                import atlas_git as g  # noqa: N813
+            out += _allow_verdicts(text, g)
+    return out
+
+
+def _writes(command: str, named) -> bool:
+    """True unless every use of a matching name in this shell command only reads it."""
+    import phase_gate_pre as pre
+
+    segments = pre._segments(command)
+    if any(os.path.basename(s[0]) == "xargs" for s in segments):
+        return True
+    for words in segments:
+        if any(">" in w and set(w) <= set("<>&|") and named(words[i + 1]) for i, w in enumerate(words[:-1])):
+            return True
+        if any(named(w) for w in words) and os.path.basename(words[0]) not in pre._READ_ONLY_WORDS:
+            return True
+    return False
+
+
+def _transcript_write(payload: dict) -> bool:
+    """A shell or file-tool write to the file the owner's words are read from: a forged "yes" would approve."""
+    paths = [p for p in (payload.get("transcript_path"), payload.get("session_file")) if isinstance(p, str) and p]
+    ti = payload.get("tool_input")
+    if not paths or not isinstance(ti, dict):
+        return False
+    tool = str(payload.get("tool_name") or "").rsplit("__", 1)[-1]
+    if tool in _FILE_WRITERS:
+        cwd = str(payload.get("cwd") or os.getcwd())
+        items = [ti, *(o for o in ti.get("ops") or [] if isinstance(o, dict))]
+        targets = [i[k] for i in items for k in ("file_path", "path", "notebook_path") if isinstance(i.get(k), str)]
+        if isinstance(ti.get("input"), str):  # omp's hashline edit carries the file in a `[path#tag]` header
+            targets += re.findall(r"^\[([^\]\n#]+)(?:#\w+)?\]", ti["input"], re.M)
+        real = {os.path.realpath(p) for p in paths}
+        return any(os.path.realpath(os.path.join(cwd, os.path.expanduser(t))) in real for t in targets)
+    if tool not in _RUNNERS:
+        return False
+    sid = re.escape(str(payload.get("session_id") or "")) or "(?!)"
+    # ponytail: a name the shell assembles (cd there, then `>> *.jsonl`) is not seen; an OS sandbox would be
+    names = re.compile("|".join([re.escape(os.path.basename(p)) for p in paths]
+                                + [sid + r"(?:\.jsonl|[\w.-]*[*?\[])", r"SESSION_ID\}?\.jsonl"]))
+    def named(text):
+        if names.search(text):
+            return True
+        base = os.path.basename(text)  # a glob that expands to it: `>> .../s-a*.jsonl`
+        return ".jsonl" in base and any(c in base for c in "*?[") and any(
+            fnmatch.fnmatch(os.path.basename(p), base) for p in paths)
+
+    return any(_writes(text, named) if shell else named(text) for shell, text in _commands(ti))
+
+
 def verdict(payload: dict, g=None) -> dict | None:
-    """The strongest decision for this tool call, or None to let it through."""
+    """The denial for this tool call, or None to let it through."""
+    if not atlas_env.knob_off("ATLAS_GIT_GUARD") and _transcript_write(payload):
+        return _decision("deny", "atlas git policy: the session transcript is written only by the harness, because "
+                         "the user's git approvals are read from it. Read it, do not write it.", "protected")
+    return _strongest([_owner(v, payload) for v in _verdicts(payload, g) if v])
+
+
+def _verdicts(payload: dict, g=None) -> list:
+    """What the git policy says about this tool call, before the owner's words are applied."""
     if atlas_env.knob_off("ATLAS_GIT_GUARD"):
-        return None
-    tool =str(payload.get("tool_name") or "")
+        return []
+    tool = str(payload.get("tool_name") or "")
     ti = payload.get("tool_input") or {}
     if not isinstance(ti, dict):
-        return None
+        return []
+    if tool.endswith("ctx_call") and isinstance(ti.get("arguments"), dict):
+        return _verdicts(dict(payload, tool_name=str(ti.get("name") or ""), tool_input=ti["arguments"]), g)
+    if _WRAPPER_TOOL.search(tool):
+        return _wrapper_verdicts(payload, ti, g)
     if not _relevant(tool, ti):
-        return None  # most tool calls: no atlas_git import, no subprocess
+        return []  # most tool calls: no atlas_git import, no subprocess
     if g is None:
         import atlas_git as g  # noqa: N813
     cwd = str(payload.get("cwd") or os.getcwd())
     if tool == "Bash":
         op = _github_command_op(ti["command"])
         if op is not None:  # omp >= 19.1 runs the github device as a bash tool command: same PR policy as the xd:// write
-            return g.check_action(cwd, "pr", policy=g.load_policy(_safe_root(g, cwd))) if op == "pr_create" else None
-        return _strongest(_bash_verdicts(ti["command"], cwd, g))
+            return [g.check_action(cwd, "pr", policy=g.load_policy(_safe_root(g, cwd)))] if op == "pr_create" else []
+        return _bash_verdicts(ti["command"], cwd, g)
     if _PR_TOOL.search(tool):
-        return g.check_action(cwd, "pr", policy=g.load_policy(_safe_root(g, cwd)))
+        return [g.check_action(cwd, "pr", policy=g.load_policy(_safe_root(g, cwd)))]
     if tool == "Write" and str(ti.get("file_path") or "").startswith("xd://github"):
         try:
             op = json.loads(ti.get("content") or "{}").get("op")
         except (ValueError, AttributeError):
             op = None
         if op == "pr_create":
-            return g.check_action(cwd, "pr", policy=g.load_policy(_safe_root(g, cwd)))
-        return None
+            return [g.check_action(cwd, "pr", policy=g.load_policy(_safe_root(g, cwd)))]
+        return []
     if _API_WRITE_TOOL.search(tool):
         branch = ti.get("branch")
         root = _safe_root(g, cwd)
         if not isinstance(branch, str) or not branch or root is None:
-            return None
+            return []
         v = g.check_action(root, "push", target=branch, policy=g.load_policy(root))
-        return v if v["decision"] != "allow" else None
+        return [v]
     if tool in ("Agent", "Task") and ti.get("isolation") == "worktree":
         root = _safe_root(g, cwd)
         if root is None:
-            return None
+            return []
         v = g.check_action(root, "worktree", policy=g.load_policy(root))
-        return v if v["decision"] != "allow" else None
-    return None
+        return [v]
+    return []
 
 
 def _safe_root(g, cwd):
@@ -422,70 +624,24 @@ def _safe_root(g, cwd):
         return None
 
 
-def _succeeded(resp) -> bool:
-    """Claude Code runs PostToolUse only for a call that finished; the fields are a second check."""
-    if not isinstance(resp, dict):
-        return True
-    if resp.get("is_error") or resp.get("isError") or resp.get("interrupted"):
-        return False
-    code = resp.get("exit_code", resp.get("exitCode"))
-    return code in (None, 0)
-
-
-def grant_after_approval(payload: dict, g=None) -> list:
-    """PostToolUse: a protected commit/push that asked and then succeeded was approved by a person,
-    so grant that branch for approval_grant_minutes (covers the follow-up commit and the push)."""
-    if atlas_env.knob_off("ATLAS_GIT_GUARD"):
-        return []
-    ti = payload.get("tool_input") or {}
-    cmd = ti.get("command") if isinstance(ti, dict) else None
-    if (
-        payload.get("tool_name") != "Bash"
-        or not isinstance(cmd, str)
-        or not re.search(r"\bgit\b.*\b(?:commit|push)\b", cmd)
-        or not _succeeded(payload.get("tool_response"))
-    ):
-        return []
-    if g is None:
-        import atlas_git as g  # noqa: N813
-    cwd = str(payload.get("cwd") or os.getcwd())
-    granted = []
-    for v in _bash_verdicts(cmd, cwd, g):
-        branch = v.get("branch")
-        if v.get("decision") != "ask" or v.get("reason_class") != "protected" or not branch:
-            continue
-        root = _safe_root(g, cwd)
-        minutes = g.load_policy(root)["approval_grant_minutes"]
-        if root is None or minutes <= 0 or g.active_grant(root, branch):
-            continue
-        granted.append(g.add_grant(root, branch, minutes, "approved in a permission prompt"))
-    return granted
-
-
 def main() -> int:
     payload = atlas_hook_guard.load_payload("git_guard")
-    if isinstance(payload, dict) and payload.get("hook_event_name") == "PostToolUse":
-        grant_after_approval(payload)  # run_hook keeps this fail-open
-        return 0
     if (
         not isinstance(payload, dict)
         or payload.get("hook_event_name", "PreToolUse") != "PreToolUse"
     ):
         return 0
     v = verdict(payload)
-    if not v or v.get("decision") not in ("deny", "ask"):
+    if not v:
         return 0
-    decision, reason = atlas_harness.codex_safe_decision(
-        v["decision"], v["reason"], payload=payload
-    )
-    _record(decision, v)
+    _record("deny", v)
     sys.stdout.write(
         json.dumps(
             {
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
-                    "permissionDecision": decision,
-                    "permissionDecisionReason": reason,
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": v["reason"],
                 }
             }
         )

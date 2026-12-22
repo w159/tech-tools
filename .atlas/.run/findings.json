@@ -20254,6 +20254,20 @@
     "session": "60ab62d8-515f-45f5-897d-1fcba02e180b"
   },
   {
+    "id": "gate-rerun-60ab62-1797951663",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q plugins/atlas/hooks/test_no_ask.py plugins/atlas/hooks/test_inline_parts.py plugins/atlas/hooks/test_git_guard.py plugins/atlas/scripts/test_atlas_mux_wait.py`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-22_150103_gate-rerun_60ab62.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-22T15:01:03+00:00",
+    "verified_by": "completion-gate",
+    "session": "60ab62d8-515f-45f5-897d-1fcba02e180b"
+  },
+  {
     "id": "teee397-red-capture",
     "surface": "backend",
     "category": "correctness",
@@ -20461,6 +20475,253 @@
     "verified_by": "lead",
     "stamped_by": "lead",
     "sig": "4045c7f37f521b338b62ec5a3784116b57f04cbc6819812cdb952fa93f1c25e1"
+  },
+  {
+    "id": "opus56-seats",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Seats end about 5s after a final result; background-task seats are not cut; team wait/reap clean",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_mux.py _seat_lines/_end_seat; /tmp/vfo/scripts/seats.py /tmp/vfo/scripts/team.py; holdchild 5.3s alive 6.3s error 6.3s exit 1, bg 20.3s uncut, team 20.4s, 0 leftovers. Edge: tasks cleared after result with no new turn is not ended until process exit; BLOCKED result keeps exit 0 with STATUS: BLOCKED in report"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vfo/scripts/seats.py; python3 /tmp/vfo/scripts/team.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T13:58:49+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "6acfa74b24e7c32c71bdc4aa845f98d0159f7e67fae09ecc73c94787dcf35f00"
+  },
+  {
+    "id": "opus56-owner-answer",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "FAIL: owner approval passes retractions and a forged transcript; listed cases hold and no ask output",
+    "evidence": [
+      "hooks/owner_answer.py Words.approved/session_file, hooks/phase_gate.py:458; answers 'yes. actually no', 'yes, skip the push', 'yes, but push later' approve push to main; yes to commit-to-feature question allows commit on main; CLAUDE_CONFIG_DIR forged transcript via ctx_shell gets allow main (HEAD refused); /tmp/vfo/scripts/{run_own,adv,fake}.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vfo/scripts/run_own.py; python3 /tmp/vfo/scripts/adv.py; python3 /tmp/vfo/scripts/fake.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T13:58:49+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "208ac8ec87ecfede62712a1f080cf4fc259ef039979ae72c1cc22542c322497b"
+  },
+  {
+    "id": "opus56-go-ahead",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Four required go-ahead examples behave as claimed; retractions after yes. now count as go-ahead (see opus56-owner-answer)",
+    "evidence": [
+      "hooks/phase_gate.py:458-471; /tmp/vfo/scripts/go.py: long reply True, three others False; also True now, False at HEAD: 'yes. actually no', 'yes. never mind', 'yes. not now', 'yes. please do not proceed'"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vfo/scripts/go.py plugins/atlas",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T13:58:49+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "bbae9f969ea8eae8e8755163a41fbcfc2328f7adf7be7cf0f38917e12307ccfa"
+  },
+  {
+    "id": "opus56-inline-ops",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "FAIL: some disguised writes are uncounted; all also at HEAD, no regression",
+    "evidence": [
+      "hooks/tripwire_shell_policy.py:126-127 and _runs_atlas_or_tests; sort -ro / --outp= and pytest-chained dd, ln, install, stash pop, curl -o, python shutil.copy are UNCOUNTED; /tmp/vfo/scripts/inl.py, 64+7 commands"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vfo/scripts/inl.py plugins/atlas with a JSON name-to-command map on stdin",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T13:58:49+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "c02cf94c4dbbf9335b13db487abd80c4abb17d68e50013ac82358637355a9268"
+  },
+  {
+    "id": "opus56-owner-answer",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "FAIL: a later-message retraction (please don't, abort, nope, I changed my mind, leave it uncommitted) leaves the earlier yes live; commit and push to main succeed",
+    "evidence": [
+      "plugins/atlas/hooks/owner_answer.py Words.hear (only _STOP/_TAKEBACK/refused_verbs clear a yes); /tmp/vfr3.1j2P/scripts/{e2e,new}.py: after 'yes' then 'please don't', allow+commit+push rc 0 to scratch bare remote; earlier bypasses now refused, yes path works end to end"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vfr3.1j2P/scripts/e2e.py; python3 /tmp/vfr3.1j2P/scripts/new.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T14:37:51+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "f1876b870d181de2fe8019c994b1128439e02beee96fff635cddd32043ead690"
+  },
+  {
+    "id": "opus56-inline-ops",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "FAIL: test/atlas-chained awk file write is uncounted; plain gate.sh, npm run build, make, swift build alone are counted (both same as HEAD)",
+    "evidence": [
+      "plugins/atlas/hooks/tripwire_shell_policy.py _part_approved/_runs_atlas_or_tests; 'pytest -q && awk BEGIN{print 1 > \"a.py\"}' never denied; scripts/gate.sh denied at 7th; 124 of 125 write variants denied at 7th"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vfr3.1j2P/scripts/awk.py; python3 /tmp/vfr3.1j2P/scripts/e2einl.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T14:37:51+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "b5b65d7f277081958f667f01e455127aabd6f22590f0e4d57e576e99c950c5f6"
+  },
+  {
+    "id": "opus56-git-wrappers",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "FAIL (narrow): executed git/gh commands get the Bash verdict in every wrapper, but heredoc data naming push/commit/pr is denied in plain Bash and passed by wrappers (Bash denial same as HEAD)",
+    "evidence": [
+      "plugins/atlas/hooks/git_guard.py:507 drops data heredocs only for wrappers; /tmp/vfr3.1j2P/scripts/{wrap,wrap2,hd,hd2}.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vfr3.1j2P/scripts/wrap.py; python3 /tmp/vfr3.1j2P/scripts/hd.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-22T14:37:51+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "b839298f90e23e06084268ad2e14790dcdf30fb16c748a9795da5da950ed7ab7"
+  },
+  {
+    "id": "opus56-todo-reap",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "PASS: lead's open todo items survive atlas_mux.py reap and later boots in a scratch root",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_todo.py CarryOverLiveSessionTests (95 tests OK); plugins/atlas/scripts/atlas_todo.py:797 _live_lead_tags; scratch-root reap rc 0, lead items unchanged after reap, carry_over('') and another session boot; HEAD moves them on the later boot"
+    ],
+    "doc_refs": [],
+    "reproduction": "python3 /tmp/vfr3.1j2P/scripts/reap.py /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T14:37:55+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "b63d15b024efbade63c7b8f9524cd96a7c65b400bc2acf9ea98910461df13cd7"
+  },
+  {
+    "id": "opus56-owner-answer",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Git approval: yes path works end to end; 14 same-message and 18 later retractions refused",
+    "evidence": [
+      "plugins/atlas/hooks/test_no_ask.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_no_ask.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T14:55:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "e33ac8d87051cf7640d0a955647c65bc7ba851f356efbadd4639191a05ec9d16"
+  },
+  {
+    "id": "opus56-inline-ops",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Chained writes after tests count, awk included; plain gate and build runs exempt",
+    "evidence": [
+      "plugins/atlas/hooks/test_inline_parts.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_inline_parts.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T14:55:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "e63f10692842f52c31d9f6e88614bf224d82df7cefe400e645073b4669070816"
+  },
+  {
+    "id": "opus56-git-wrappers",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Wrapped commit, push, merge and PR commands get the Bash verdict; plain Bash still refuses heredoc data naming a push, as before",
+    "evidence": [
+      "plugins/atlas/hooks/test_git_guard.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_git_guard.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T15:00:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "8d10efb71d83aed1b5733731ed3af46b7fc179b4c87608a1501606de95e543dc"
+  },
+  {
+    "id": "opus56-visible-wait",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "wait returns every 120 s and lists running seats",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_mux_wait.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/scripts/test_atlas_mux_wait.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T15:00:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "41f2c1f2e4ef024e6e4af4b10834a9aaf98680a97998c9ef756c4f17869a59f6"
+  },
+  {
+    "id": "opus56-full-gate",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Prompt text, parallel gate and lab probe slices pass the full gate",
+    "evidence": [
+      ".atlas/evidence/2026-12-22_gate-full-opus56.txt"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full </dev/null",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T15:00:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "10c73336a236e6cfc7d1c6a3f355bd4b40677d4058ed4ffbf53fc127dc469af2"
   },
   {
     "id": "CM-core",
