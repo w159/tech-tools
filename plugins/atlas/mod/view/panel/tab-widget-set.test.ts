@@ -246,6 +246,6 @@ describe('X5: the band at the pane-open width keeps state, gates chip and the sp
     expect(row).toContain('◌ idle');
     expect(row).toContain('gates');
     expect(row.trimEnd()).toMatch(/▾ health$/); // D1 (round 6): the one expand chip keeps its ten cells at every width
-    if (cols >= 62) expect(row).toMatch(/[▁-█]{8}/); // AA2: the 8-cell spark fits beside the chip from 62 cells
+    expect(row).not.toMatch(/[▁-█]{8}(?! +\d+\/min)/); // F2 (round 7): the spark never stands without its figure; at these widths the events slot is shed whole
   });
 });

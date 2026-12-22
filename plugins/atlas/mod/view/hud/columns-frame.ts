@@ -1,19 +1,18 @@
 // columns-frame.ts: D2 (round 6), the expanded health under the band row. It replaces the narrow idle strip and the health card's packed sections with one
 // calm layout every surface shares (the desktop draws the same columns as an Svg, view/band/desk-band.ts):
 //    ───────────────────────────────────────────────────────────────────────────────────────────────
-//    phase              │  gates              │  tools / min        │  hooks p50          │  context
-//    done               │  ✗ 1 denied         │  6  ▁▂▅█▃▁          │  10 ms              │  6%
-//    research · 0:04    │  header contract    │  peak 3 · last min  │  p95 33 ms          │  62k of 1M
+//    phase              │  gates              │  events                 │  hooks p50          │  context
+//    done               │  ✗ 1 denied         │  6/min  ▁▂▅█▃▁▁▁        │  10 ms              │  6%
+//    research · 0:04    │  Header contract    │  peak 6/min · last 2m   │  p95 33 ms          │  62k of 1M
 // A thin rule, then equal columns of label (dim), value (bold, coloured only for a state: ok, warn, fail, working) and detail (dim). Four columns under
 // COLS_FIVE cells, five from it; a `│` divider with two spaces each side; every cell is cut inside its own column. Nothing in it is pressable: the band
 // row above holds the controls. Pure.
 import { elapsedClock, stateGlyph, type Run, type Ui } from '../../design/atlas-ui';
-import { blockSpark } from '../../design/chart';
 import { gatesSummary, promptedOf, tokenText, upText, type Health } from '../../data/idle-health';
-import { metricsOf, P95_MIN_SAMPLES } from '../../data/metrics';
+import { eventRate, metricsOf, msText, P95_MIN_SAMPLES, perMinText, rateSpark, windowText } from '../../data/metrics';
 import { WIRED_HOOKS } from '../../host/hook-log';
 import { fitText, textWidth } from '../../design/theme';
-import { bandLook, ctxLevel, deniedOf, gatesClean, latencyLevel, toolRate } from '../band/band-frame';
+import { bandLook, ctxLevel, deniedOf, gatesClean, latencyLevel } from '../band/band-frame';
 
 /** Rows the columns take under the band row: the rule, the labels, the values, the details. */
 export const COLUMNS_ROWS = 4;
@@ -21,8 +20,6 @@ export const COLUMNS_ROWS = 4;
 export const COLS_FIVE = 130;
 /** Cells between two columns: two spaces, the divider, two spaces. */
 const DIVIDER = '  │  ';
-/** The tools column's spark: the newest cells of the band's window. */
-const SPARK = 6;
 
 /** The run the band row reads: its state word, the step it is on (or ended in) and its clock. */
 export type ColumnsRun = {
@@ -69,21 +66,21 @@ export function columnsOf(h: Health, run: ColumnsRun, o: { cols: number; clockMs
       : armed
         ? { key: 'gates', label: 'gates', value: [{ t: `${checks} armed`, tone: 'text' }], detail: 'no prompt yet' }
         : { key: 'gates', label: 'gates', value: [{ t: `${stateGlyph('done', ui)} ${checks} ok`, tone: 'ok' }], detail: '0 denied' };
-  // ---- tools / min ----
-  const rate = toolRate(h, o.clockMs);
-  const tools: Column = { key: 'tools', label: 'tools / min', value: [{ t: `${rate.perMin > 99 ? '99+' : rate.perMin}`, tone: 'text' }, { t: `  ${blockSpark(rate.events.slice(-SPARK), SPARK, { ascii: !!o.ascii, min: m.scale })}`, tone: 'work' }], detail: `peak ${rate.peak} · last min` };
+  // ---- events (F2, round 7: the one series, data/metrics eventRate) ----
+  const rate = eventRate(h, o.clockMs);
+  const tools: Column = { key: 'events', label: 'events', value: [{ t: perMinText(rate.perMin), tone: 'text' }, { t: `  ${rateSpark(rate, { ascii: !!o.ascii })}`, tone: 'work' }], detail: `peak ${perMinText(rate.peak)} · ${windowText(rate.windowSecs)}` };
   // ---- hooks p50 ----
   const lat = m.hook;
   const latTone = (ms: number): Column['value'][number]['tone'] => { const lv = latencyLevel(ms); return lv === 'ok' ? 'text' : lv; };
   const hooks: Column = lat
-    ? { key: 'hooks', label: 'hooks p50', value: [{ t: `${lat.p50} ms`, tone: latTone(lat.p50) }], detail: lat.n >= P95_MIN_SAMPLES ? `p95 ${lat.p95} ms` : `${WIRED_HOOKS.length} hooks armed` }
-    : { key: 'hooks', label: 'hooks p50', value: [{ t: '—', tone: 'text' }], detail: `${WIRED_HOOKS.length} hooks armed` };
+    ? { key: 'hooks', label: 'hook p50', value: [{ t: msText(lat.p50), tone: latTone(lat.p50) }], detail: lat.n >= P95_MIN_SAMPLES ? `p95 ${msText(lat.p95)}` : `${WIRED_HOOKS.length} hooks armed` }
+    : { key: 'hooks', label: 'hook p50', value: [{ t: 'none yet', tone: 'text' }], detail: `${WIRED_HOOKS.length} hooks armed` }; // F5 (round 7): words before the first datum, never a bare dash
   // ---- context ----
   const window = h.pulse?.window ?? h.window;
   const ctxTone = (pct: number): Column['value'][number]['tone'] => { const lv = ctxLevel(pct); return lv === 'ok' ? 'text' : lv; };
   const ctx: Column = m.ctx
     ? { key: 'context', label: 'context', value: [{ t: `${m.ctx.pct}%`, tone: m.ctx.prev ? 'text' : ctxTone(m.ctx.pct) }], detail: [h.tokens !== undefined ? `${tokenText(h.tokens)}${window !== undefined ? ` of ${tokenText(window)}` : ''}` : undefined, m.ctx.prev ? 'prev session' : undefined].filter(Boolean).join(' · ') || 'measured' }
-    : { key: 'context', label: 'context', value: [{ t: '—', tone: 'text' }], detail: 'not measured yet' };
+    : { key: 'context', label: 'context', value: [{ t: 'none yet', tone: 'text' }], detail: 'after the first reply' };
   return o.cols >= COLS_FIVE ? [phase, gates, tools, hooks, ctx] : [phase, gates, tools, hooks];
 }
 

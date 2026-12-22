@@ -143,31 +143,33 @@ const button = (tree: Node, key: string, text?: string): Node => {
 const HIST = `${RUN}/history.json`;
 
 describe('D1/D2 (round 6): the band row carries the live cells; the expand chip opens the health columns under it', () => {
-  const hasColumns = (t: string): boolean => /phase +│ +gates +│ +tools \/ min +│ +hooks p50/.test(t);
+  const hasColumns = (t: string): boolean => /phase +│ +gates +│ +events +│ +hook p50/.test(t);
   test('at 110 columns, idle, the band row itself says gates, the tool spark and rate, hook and ctx, then the one expand chip; no strip above it', async () => {
     const b = await boot();
     await b.rest();
     const t = textOf(await b.band(110));
     expect(t).not.toContain('▸ details'); // the narrow strip is gone
-    expect(t).toMatch(/◆ ATLAS +◌ idle .*gates armed › .*│ (tools )?[▁-█]{8} +\d+\/m │ hook +[\d—]+(ms)? +│ ctx +[\d—]+%? +▾ health/);
+    expect(t).toMatch(/◆ ATLAS +◌ idle .*gates armed › .*│ (events )?[·▁-█]{8} +\d+\/min +│ hook(  none yet| p50 +\d+ ms) +▾ health/); // F5/F7 (round 7): ctx is shed first at 110, hook says none yet before its first sample
   });
 
-  test('the expand chip opens the columns under the band (the row then drops its figures and holds the navigation chips); `▴ health` collapses them', async () => {
+  test('the expand chip opens the columns under the band (F7, round 7: the row keeps its cells, only the chip turns `▴`); `▴ health` collapses them', async () => {
     const b = await boot();
     await b.rest();
     await press(button(await b.band(110), 'band:health', 'health'));
     const open = textOf(await b.band(110));
     expect(hasColumns(open)).toBe(true);
     expect(open.indexOf('ATLAS')).toBeLessThan(open.indexOf('phase')); // the columns sit under the band row
-    expect(open).toMatch(/status › +gates › +channel › +▴ health/);
-    expect(open.slice(0, open.indexOf('phase'))).not.toMatch(/tools|hook|ctx/); // the row no longer repeats the figures
+    expect(open).toMatch(/▴ health/);
+    expect(open).not.toMatch(/status ›|channel ›/); // no navigation chips come and go
+    const before = textOf(await b.band(110));
+    expect(before.slice(0, before.indexOf('▴'))).toMatch(/events [·▁-█]{8} +\d+\/min/); // the row keeps its figures
     await press(button(await b.band(110), 'band:health', 'health'));
     const closed = textOf(await b.band(110));
     expect(hasColumns(closed)).toBe(false);
     expect(closed).toContain('▾ health');
   });
 
-  test('the columns open beside a placed pane too, and a navigation chip opens the pane on its view', async () => {
+  test('the columns open beside a placed pane too, and the gates chip opens the pane on its view', async () => {
     const b = await boot();
     await b.rest();
     b.panes.push({ id: 'atlas', isPlaced: true, isShown: true });
@@ -175,7 +177,7 @@ describe('D1/D2 (round 6): the band row carries the live cells; the expand chip 
     await press(button(await b.band(150), 'band:health', 'health'));
     const open = await b.band(150);
     expect(hasColumns(textOf(open))).toBe(true);
-    await press(button(open, 'band:view:gates'));
+    await press(button(open, 'band:gates#0'));
     expect(b.rec.opens.length).toBeGreaterThan(0);
     b.panes.length = 0;
   });
@@ -189,7 +191,7 @@ describe('D1/D2 (round 6): the band row carries the live cells; the expand chip 
     await b.advance(400, async () => { await b.band(110); });
     const t = textOf(await b.band(110));
     expect(hasColumns(t)).toBe(false);
-    expect(t).toMatch(/[▁-█]{8}/);
+    expect(t).toMatch(/[·▁-█]{8} +\d+\/min/);
     b.props.working = false;
   });
 });
@@ -202,7 +204,7 @@ describe('D5 (round 6): the desktop app draws the band', () => {
     const t = await b.desk();
     const text = textOf(t);
     expect(text).toMatch(/◆ ATLAS/);
-    expect(text).toMatch(/idle · \d+ gates armed · \d+ tools\/min · hooks/);
+    expect(text).toMatch(/idle · \d+ gates armed · events \d+\/min · hook p50/);
     expect(text).not.toMatch(/[▁-█━▰▱]/); // the desktop's proportional font breaks these
     expect(button(t, 'desk:more')).toBeDefined();
     expect(svgOf(t)).toBeUndefined();
@@ -219,8 +221,8 @@ describe('D5 (round 6): the desktop app draws the band', () => {
     expect(button(t, 'desk:less')).toBeDefined();
     const svg = svgOf(t)!;
     expect(svg.props.source).toMatch(/^<svg [^>]*viewBox="0 0 \d+ \d+"/);
-    for (const label of ['phase', 'gates', 'tools / min', 'hooks p50', 'context']) expect(svg.props.source).toContain(`>${label}</text>`); // the terminal's columns, in its order
-    expect(svg.props.alt).toMatch(/^phase idle .*gates .*tools \/ min .*hooks p50 .*context /);
+    for (const label of ['phase', 'gates', 'events', 'hook p50', 'context']) expect(svg.props.source).toContain(`>${label}</text>`); // the terminal's columns, in its order
+    expect(svg.props.alt).toMatch(/^phase idle .*gates .*events .*hook p50 .*context /);
     await press(button(t, 'desk:view:gates'));
     const g = await b.desk();
     expect(walk(g).filter((n) => n.kind === 'Button' && n.props.variant === 'primary').map((n) => n.props.label)).toEqual(['gates']);
@@ -266,7 +268,7 @@ describe('C1 (round 6): another plugin shares the band', () => {
     const t = textOf(shared);
     expect(t).toContain('ATLAS'); // the band row stays
     expect(t).not.toMatch(/phase +│ +gates/);
-    expect(t).toMatch(/[▁-█]{8} +\d+\/m │ hook/); // with no columns under it the row keeps its own figures
+    expect(t).toMatch(/[·▁-█]{8} +\d+\/min +│ hook/); // with no columns under it the row keeps its own figures
     expect(treeRows(shared)).toBeGreaterThanOrEqual(1);
     expect(treeRows(shared) + treeRows(other)).toBeLessThanOrEqual(WINDOW_24);
     await b.list([{ plugin: 'atlas', tree: shared }]); // the other plugin went: the columns come back

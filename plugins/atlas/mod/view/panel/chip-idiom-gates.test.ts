@@ -132,8 +132,8 @@ describe('the band gates chip and its pill, in the redesigned band', () => {
     expect(text(old)).toContain('■ 2 denied ›');
     expect(old[0]!.fg).not.toBe(fresh);
   });
-  test('with the pane open at 110 (band 89) the band keeps the tool spark and the hook cell (D1, round 6: the narrow forms)', () => {
-    for (const kind of ['idle', 'working', 'done'] as Kind[]) expect(row(kind, 89, true)).toMatch(/│ [▁-█]{8} │ hook /);
+  test('with the pane open at 110 (band 89) the band keeps the events spark with its figure (F7, round 7)', () => {
+    for (const kind of ['idle', 'working', 'done'] as Kind[]) expect(row(kind, 89, true)).toMatch(/│ events [·▁-█]{8} +\d+\/min /); // F7 (round 7): at 89 the events keep their figure; hook is shed from the right
   });
   test('the idle head is the same at 110 and 150', () => {
     for (const cols of [150, 110, 100, 89]) expect(row('idle', cols, false)).toMatch(/^ ◆ ATLAS  ◌ idle up 0:41/);

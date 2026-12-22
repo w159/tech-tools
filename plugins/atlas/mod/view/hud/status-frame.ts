@@ -12,7 +12,7 @@ import { elapsedClock, type Run, type Ui } from '../../design/atlas-ui';
 import { bandLook, ctxLevel, latencyLevel } from '../band/band-frame';
 import { WIRED_HOOKS } from '../../host/hook-log';
 import { agoText, gatesSummary, promptedOf, severityOf, teamOf, tokenText, type Health } from '../../data/idle-health';
-import { bucketLabel, chartSeries, CHART_AXIS_MIN, chartMinutes, metricsOf, P95_MIN_SAMPLES, PANEL_CHART_COLS, ROUND_BUCKETS, roundBucket, runFigures, runsOf, STATUS_BUCKETS, type ChartData } from '../../data/metrics';
+import { bucketLabel, chartSeries, CHART_AXIS_MIN, chartMinutes, metricsOf, msText, P95_MIN_SAMPLES, PANEL_CHART_COLS, ROUND_BUCKETS, roundBucket, runFigures, runsOf, STATUS_BUCKETS, type ChartData } from '../../data/metrics';
 import { ctxDelta, ctxRunway } from '../../data/pulse';
 import { blockSpark } from '../../design/chart';
 import { fitText, textWidth } from '../../design/theme';
@@ -433,7 +433,7 @@ export function statusHooksRows(kit: Kit, h: Health, rows = WIRED_HOOKS.length, 
   const narrow = kit.u < 44;
   const wl = narrow ? 5 : 6;
   const pad = (t: string, n: number): string => t.padStart(n);
-  const ms = (v: number | undefined, quiet = false): Run => (v === undefined ? dim(pad(none, wl)) : quiet ? dim(pad(`${v}ms`, wl)) : { ok: green, warn: amber, bad: red }[latencyLevel(v)](pad(`${v}ms`, wl)));
+  const ms = (v: number | undefined, quiet = false): Run => (v === undefined ? dim(pad(none, wl)) : quiet ? dim(pad(msText(v), wl)) : { ok: green, warn: amber, bad: red }[latencyLevel(v)](pad(msText(v), wl)));
   // AA4: the p95 column exists only once some hook has the samples for it
   const withP95 = table.some((e) => (e.samples ?? e.n) >= P95_MIN_SAMPLES);
   const nameW = 15;
@@ -442,7 +442,7 @@ export function statusHooksRows(kit: Kit, h: Health, rows = WIRED_HOOKS.length, 
   const roomL = kit.u - INDENT - rightW - 1; // what the name column has left of the figures
   const head = table.some((e) => e.p50 !== undefined) && roomL >= 20 ? 'hook · last 64 calls' : 'hook';
   const lat = metricsOf(h).hook;
-  const meta = lat ? `p50 ${lat.p50}ms · amber>100ms red>500ms` : 'amber>100ms red>500ms';
+  const meta = lat ? `p50 ${msText(lat.p50)} · amber>100 ms red>500 ms` : 'amber>100 ms red>500 ms';
   const out: Run[][] = [ribbon('HOOKS', metaText(meta)), row([dim(head)], [dim(pad('n', 4)), dim(pad('p50', wl)), ...(withP95 ? [dim(pad('p95', wl))] : []), dim(pad('last', 5))])];
   for (const e of table.slice(0, Math.max(0, rows))) {
     const fired = e.n > 0;

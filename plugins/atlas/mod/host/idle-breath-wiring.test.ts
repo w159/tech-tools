@@ -132,11 +132,11 @@ describe('wire-expert: the pulse', () => {
     await b.advance(600); // the poll rebuilds the snapshot with the new usage
     const band = textOf(await b.band());
     expect(band).toMatch(/ctx [━─=]+ +6%/);
-    expect(band).toMatch(/[▁-█]{8}/); // the events spark (eighth blocks, round 3 E10)
+    expect(band).toMatch(/events [·▁-█]{8} +\d+\/min/); // the events spark (eighth blocks, round 3 E10) with its figure (F2, round 7)
     await press(button(await b.band(), 'band:health'));
     const card = textOf(await b.band());
     expect(card).toContain('64k of 1M');
-    expect(card).toMatch(/tools \/ min[\s\S]*peak \d+ · last min/); // D2 (round 6): the tools column's detail
+    expect(card).toMatch(/events[\s\S]*peak \d+\/min · last \d+s/); // F2 (round 7): the events column says its peak and its window
   });
   test('(g) a new session resets the pulse and the hook log', async () => {
     const b = await boot();
@@ -149,7 +149,7 @@ describe('wire-expert: the pulse', () => {
     await press(button(await b.band(), 'band:health'));
     const card = textOf(await b.band());
     expect(card).not.toContain('64k of 1M');
-    expect(card).toContain('not measured yet'); // the context column starts over with the new session
+    expect(card).toContain('after the first reply'); // the context column starts over with the new session
   });
 });
 

@@ -95,12 +95,12 @@ describe('E10: the state slot (v1 frame spec: a fixed 17-cell head, the same in 
 });
 
 describe('E10: the band spark is eighth blocks', () => {
-  for (const k of KINDS) test(`${k} at 150: an 8-cell block spark with a \`▁\` baseline, the peak \`peak N / Ns\`, no braille`, () => {
+  for (const k of KINDS) test(`${k} at 150: an 8-cell block spark with its per-minute figure, no braille`, () => {
     const row = first(model(k, 150));
-    expect(row).not.toMatch(/tools [⠀-⣿]/);
-    expect(row).toMatch(/tools [▁▂▃▄▅▆▇█]{8} +\d+\/m/);
+    expect(row).not.toMatch(/events [⠀-⣿]/);
+    expect(row).toMatch(/events [·▁▂▃▄▅▆▇█]{8} +\d+\/min/);
     const rs = afterCap(bandRuns(model(k, 150), true));
-    expect(rs.some((x) => /^▁+$/.test(x.t))).toBe(true);
+    expect(rs.some((x) => /^[·▁]+$/.test(x.t))).toBe(true); // F2 (round 7): cells before the session are dim dots, a measured zero the dim `▁`
   });
 });
 
@@ -112,16 +112,16 @@ describe('E10: a narrow band (110 columns with the side pane open) keeps the hea
       expect(row).toMatch(/◌ idle|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] |✓ done/);
       expect(row).toMatch(/[✓○] gates (ok|armed)/);
       expect(row).not.toContain('session started');
-      expect(cols >= 63 ? /[▁▂▃▄▅▆▇█]{8}/.test(row) : true).toBe(true);
+      expect(cols >= 70 ? /[·▁▂▃▄▅▆▇█]{8} +\d+\/min/.test(row) : !/[▁-█]{2,}/.test(row) || /\d+\/min/.test(row)).toBe(true); // F2 (round 7): the spark goes with its figure, never bare
     });
   }
   test('the extras give way before the spark and the head go', () => {
     const at = (c: number) => first(model('working', c));
-    expect(at(125)).toMatch(/ctx [━]+ +6%/);
+    expect(at(125)).toMatch(/ctx [━─]* +6%/);
     expect(at(96)).not.toMatch(/ctx/);
-    expect(at(96)).toMatch(/│ [▁-█]{8} +\d+\/m/); // D1 (round 6): the tool rate keeps its spark and figure without its label
+    expect(at(96)).toMatch(/[·▁-█]{8} +\d+\/min/); // the events keep their spark and figure
     expect(at(86)).toMatch(/implement 5\/6/);
-    expect(at(86)).toMatch(/│ [▁-█]{8} │ hook/); // the bare 8-cell spark keeps the hook cell beside it
+    expect(at(86)).toMatch(/[·▁-█]{8} +\d+\/min/); // F2 (round 7): the figure always rides with the spark
   });
 });
 

@@ -39,8 +39,8 @@ describe('idle band shows live health', () => {
       const row = firstRow(model(cols));
       expect(row).toContain(' ◆ ATLAS  ◌ idle up 12:04');
       expect(row).toContain('○ gates armed ›');
-      if (cols >= 150) expect(row).toMatch(/ctx [━]+ +18%/); // the ctx thin bar and its figure; a narrower band drops it first, before the hook figure
-      else expect(row).toMatch(/hook +—/); // D1 (round 6): the narrow forms keep hook and ctx in the band at 110
+      if (cols >= 150) expect(row).toMatch(/ctx [━─]+ +18%/); // the ctx thin bar and its figure; a narrower band drops it first, before the hook figure
+      else expect(row).toMatch(/hook +none yet/); // F5 (round 7): words before the first sample, never a bare dash
       expect(row).toContain('▾ health');
       expect(row).not.toContain('todo -');
       expect(row).not.toContain('no agents');
@@ -49,7 +49,7 @@ describe('idle band shows live health', () => {
   }
   test('at 150 the context (no tokens, round 2) shows; the uptime is the card\'s, never the band\'s (round 2 D9: fixed slots, no `up`)', () => {
     const row = firstRow(model(150));
-    expect(row).toMatch(/ctx [━]+ +18%/);
+    expect(row).toMatch(/ctx [━─]+ +18%/);
     expect(row).not.toContain('tok');
     expect(row).toContain('up 12:04'); // v1 frame spec: the idle head carries the uptime
   });
@@ -57,10 +57,10 @@ describe('idle band shows live health', () => {
     const bad = [...GATES.slice(0, 3), { id: 'header', title: 'header', lines: [{ id: 'header', label: 'header', ok: false }] }] as any;
     expect(firstRow(model(150, { gates: bad }))).toContain('■ 1 denied');
   });
-  test('an unknown context is a dim dash in its fixed slot, never made up (AA2)', () => {
+  test('an unknown context says so in words in its fixed slot, never made up (AA2, F5 round 7)', () => {
     const row = firstRow(model(150, { snapshot: idleSnap({ contextPct: 0 }), health: { ...HEALTH, tokens: null } }));
-    expect(row).toMatch(/ctx [━]+ +—/);
-    expect(row).not.toMatch(/ctx [━]+ +\d/);
+    expect(row).toMatch(/ctx +none yet/);
+    expect(row).not.toMatch(/ctx [━─]* +\d/);
     expect(row).not.toContain('tok');
   });
   test('a run that ended this session adds no `last run` line (slice S2: the run seconds are the state word\'s alone, `done 2:14`)', () => {
@@ -114,7 +114,7 @@ describe('the working band keeps its facts and adds the health segments', () => 
       const row = working(cols, true);
       expect(row).toMatch(/^ ◆ ATLAS {2}[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 /); // the ribbon spinner is braille
       expect(row).toContain('✓ gates ok ›');
-      if (cols >= 150) expect(row).toMatch(/ctx [━]+ +12%/);
+      if (cols >= 150) expect(row).toMatch(/ctx [━─]+ +12%/);
       expect(row).toContain('▾ health');
       expect(textWidth(row)).toBeLessThanOrEqual(cols);
       expect(working(cols, false)).not.toContain('health');
@@ -124,7 +124,7 @@ describe('the working band keeps its facts and adds the health segments', () => 
     expect(working(150, true).trimEnd()).toBe(WORKING_150);
   });
 });
-const WORKING_150 = ' ◆ ATLAS  ⠋ implement 5/6 ▰▰▰▰▰▱            │  ✓ gates ok ›     │ tools ▁▁▁▁▁▁▁▁  —/m │ hook p50   —   │ ctx ━━━━━━━  12%                    ▾ health'; // AA2: every slot is there before its first datum, dim
+const WORKING_150 = ' ◆ ATLAS  ⠋ implement 5/6 ▰▰▰▰▰▱            │  ✓ gates ok ›     │ events  none yet        │ hook  none yet  │ ctx ━──────  12%               ▾ health'; // AA2, F5: every slot is there before its first datum, in words
 
 describe('the expanded health card (HUD)', () => {
   const h = { gates: { total: 4, green: 4, checks: ['completion', 'tripwire', 'routing', 'header'].map((id) => ({ id, ok: true, lines: 1, pass: 1 })) }, ctxPct: 18, tokens: 42_000, upSecs: 724, branch: 'main', version: '17.21.1', open: true };
