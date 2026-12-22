@@ -47,7 +47,7 @@ describe('D2: the head', () => {
   for (const cols of [150, 110]) {
     test(`(a) working at ${cols}: the phase word with n/6 in the head, the newest tool after it where the detail slot exists, no clock`, () => {
       const row = first(model('working', cols));
-      expect(row).toMatch(cols >= 121 ? /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 [▰▱]+ · Bash +│/ : /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 [▰▱]+ +│/); // AA2: the tool closes up after the head, only where the 28-cell state slot exists
+      expect(row).toMatch(cols >= 121 ? /[◐◓◑◒] implement 5\/6 [▰▱]+ · Bash +│/ : /[◐◓◑◒] implement 5\/6 [▰▱]+ +│/); // AA2: the tool closes up after the head, only where the 28-cell state slot exists
       expect(row).not.toMatch(/\d:\d\d/);
     });
     test(`(a) working at ${cols}: no known tool leaves the detail blank, a tool name is clipped inside the slot`, () => {
@@ -56,7 +56,7 @@ describe('D2: the head', () => {
     });
     test(`(b) done at ${cols}: \`✓ done 6/6 · verify\` (D4, round 6: the step it ended in) and \`ended 1s\`, no run clock`, () => {
       const row = first(model('done', cols));
-      expect(row).toMatch(cols >= 121 ? /✓ done 6\/6 · verify · ended 1s +│/ : /✓ done 6\/6 · verify +│/);
+      expect(row).toMatch(cols >= 121 ? /✓ done · 6\/6 · ended 1s +│/ : /✓ done · 6\/6 +│/); // G1 (round 8): the outcome and the coverage
       expect(row).not.toMatch(/\d:\d\d/);
     });
     test(`the run clock appears nowhere on the band at ${cols} (the idle head's uptime is the one \`m:ss\`)`, () => {
@@ -79,7 +79,7 @@ describe('D2: the head', () => {
 describe('D9: fixed slots', () => {
   for (const cols of [150, 110]) {
     test(`(d) the chip sits at the same column in idle, working and done at ${cols}, flush to the last cell`, () => {
-      const cs = KINDS.map((k) => { const row = first(model(k, cols)); expect(row).toContain('▾ health'); return chipCol(row); });
+      const cs = KINDS.map((k) => { const row = first(model(k, cols)); expect(row).toContain('▾ vitals'); return chipCol(row); });
       expect(new Set(cs).size).toBe(1);
       for (const k of KINDS) expect(textWidth(first(model(k, cols)).trimEnd())).toBeGreaterThanOrEqual(cols - 1);
     });
@@ -108,35 +108,33 @@ describe('D9: fixed slots', () => {
   });
 });
 
-describe('D10 (AA2): narrowing: slots take their narrow forms, then are shed whole from the end; the spark is 8 cells at every width, the head stays', () => {
+describe('D10 (AA2), G5 (round 8): narrowing: one field order shed whole from the right; a kept events cell has its figure and 8 or more spark cells; the head stays', () => {
   const WIDTHS = Array.from({ length: 111 }, (_, i) => 150 - i); // 150 down to 40, every width
   const feats = (cols: number, k: Kind) => {
     const row = first(model(k, cols));
     const spark = (row.match(SPARK)?.[0] ?? '').length;
-    return { row, ctx: /ctx(?: [━─]+)? +(\d+%|none yet)/.test(row), hook: /hook(?: p50)? +(\d+ ms|none yet)/.test(row), rate: /[·▁-█]{8} +\d+\/min/.test(row), spark, chip: row.includes('▾ health'), head: /◌ idle|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] |✓ done/.test(row) };
+    return { row, ctx: /ctx(?: [━─]+)? +(\d+%|none yet)/.test(row), hook: /hook(?: p50)? +(\d+ ms|none yet)/.test(row), rate: /\d+\/min [·▁-█]{8,}/.test(row), spark, chip: row.includes('▾ vitals'), head: /◌ idle|[◐◓◑◒] |✓ done/.test(row) };
   };
   for (const k of KINDS) test(`(g) ${k}: ctx goes first, then hook, then the peak figure; the head stays and no row is wider than its band`, () => {
     const f = WIDTHS.map((c) => feats(c, k));
-    expect(f[0]).toMatchObject({ ctx: true, hook: true, rate: true, spark: 8 });
+    expect(f[0]).toMatchObject({ ctx: true, hook: true, rate: true });
     for (const [i, x] of f.entries()) {
       expect(textWidth(x.row)).toBeLessThanOrEqual(WIDTHS[i]!);
       expect(x.head).toBe(true);
-      if (x.spark > 0) expect(x.spark).toBe(8);
       if (x.ctx) expect(x.hook).toBe(true); // ctx never outlives hook
-      if (x.hook) expect(x.spark).toBe(8);
+      if (x.hook) expect(x.spark).toBeGreaterThanOrEqual(8); // the events keep their usual form while a cell after them stays
     }
     const at = (c: number) => f[WIDTHS.indexOf(c)]!;
-    // D1 (round 6), F7 (round 7): ctx takes its narrow form, the events drop their label, then cells are shed from the right (ctx first); the figure always rides with the spark; the expand chip is always there
-    expect(at(118)).toMatchObject({ ctx: true, hook: true, rate: true, spark: 8, chip: true });
-    expect(at(110)).toMatchObject({ ctx: false, hook: true, rate: true, spark: 8, chip: true });
-    expect(at(100)).toMatchObject({ ctx: false, hook: true, rate: true, spark: 8, chip: true });
+    // G5 (round 8): cells are shed from the right (ctx first, then hook); the figure always rides with the spark; the expand chip is always there
+    expect(at(118)).toMatchObject({ ctx: true, hook: true, rate: true, chip: true });
+    expect(at(100)).toMatchObject({ ctx: false, hook: true, rate: true, chip: true });
     expect(at(86).chip).toBe(true);
     expect(at(62)).toMatchObject({ hook: false, chip: true });
   });
   test('the state head never depends on width: same kind at every width', () => {
     for (const c of WIDTHS) {
       expect(feats(c, 'idle').row).toMatch(/◌ idle/);
-      expect(feats(c, 'working').row).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] /);
+      expect(feats(c, 'working').row).toMatch(/[◐◓◑◒] /);
       expect(feats(c, 'done').row).toMatch(/✓ done/);
     }
   });

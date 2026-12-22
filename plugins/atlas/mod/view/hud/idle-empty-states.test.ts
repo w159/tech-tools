@@ -47,9 +47,9 @@ describe('1: the work state with no agent draws the health rows at every pane wi
 });
 
 describe('2: the idle band at 110 says more than one line of figures when no panel is up', () => {
-  test('K: the pane opens by asking (the first prompt) from 110 columns, and at no width at rest', () => {
-    expect(shouldDockAsked({ isFullscreen: true, columns: 110 })).toBe(true);
-    expect(shouldDockAsked({ isFullscreen: true, columns: 109 })).toBe(false);
+  test('K, G5 (round 8): the first prompt opens the pane only from 144 columns, never at 110', () => {
+    expect(shouldDockAsked({ isFullscreen: true, columns: 144 })).toBe(true);
+    expect(shouldDockAsked({ isFullscreen: true, columns: 110 })).toBe(false);
   });
   for (const cols of [110, 150]) {
     test(`at ${cols} with no panel: one row, no tab chips under it (round 2 D9), no last run, event count or age line`, () => {
@@ -61,7 +61,7 @@ describe('2: the idle band at 110 says more than one line of figures when no pan
   }
   test('with the panel up the band reads as it does closed (the uptime is the card\'s and the panel\'s)', () => {
     const rows = rowsOf(model(150, { panel: true }));
-    expect(rows[0]!.trimEnd()).toMatch(/▾ health$/); // D1 (round 6): the one expand chip, pane on screen or not
+    expect(rows[0]!.trimEnd()).toMatch(/▾ vitals$/); // D1 (round 6): the one expand chip, pane on screen or not
     expect(rows[0]).toMatch(/ctx [━─]+ +18%/);
     expect(rows[0]).toContain('gates armed'); // round W G: not prompted yet, so the chip says armed
     expect(rows.join('\n')).not.toMatch(/last run|\d+ events?\b/);
@@ -146,10 +146,10 @@ describe('8: the card has no second badge; the band row ends on one edge and one
 });
 
 describe('9: one accent, for what answers a click', () => {
-  test('the health button is the accent (the band has no tab chips any more, round 2 D9)', () => {
+  test('the vitals button is the accent (the band has no tab chips any more, round 2 D9; named `vitals` since G3, round 8)', () => {
     const t = bandTree(els, model(150), handlers) as unknown as Node;
-    const btn = leaves(t).find((n) => String(n.props.children).includes('health'))!;
-    expect(btn.props.color).toBe('#d7afff');
+    const btn = leaves(t).find((n) => String(n.props.children).includes('vitals'))!;
+    expect(btn.props.color).toBe('#af87ff'); // round 8: the palette accent (the lead violet), not the lighter chip shade
     expect(leaves(t).some((n) => String(n.props.children).includes('team'))).toBe(false);
   });
 });

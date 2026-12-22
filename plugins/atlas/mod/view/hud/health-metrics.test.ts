@@ -77,12 +77,16 @@ describe('AA2: the band is slots of one width each', () => {
       expect(c).toEqual(a);
     });
   }
-  test('the spark is 8 cells at every width where it shows, whatever the data', () => {
-    for (const cols of [145, 120, 110, 100, 89, 70, 55]) for (const kind of ['idle', 'working', 'done'] as Kind[]) {
-      const row = bandAt(kind, cols, cols < 100);
-      const run = row.match(/[·▁-█]{2,}/)?.[0];
-      if (run) expect([...run], `${kind}@${cols}`).toHaveLength(8);
+  test('G5/G7 (round 8): the spark fills its slot (8 cells or more, the same in idle, working and done), never padded with dots', () => {
+    for (const cols of [145, 120, 110, 100, 89, 70, 55]) {
+      const lens = (['idle', 'working', 'done'] as Kind[]).map((kind) => {
+        const run = bandAt(kind, cols, cols < 100).match(/[·▁-█]{2,}/)?.[0];
+        if (run) { expect(run, `${kind}@${cols}`).not.toContain('·'); expect([...run].length, `${kind}@${cols}`).toBeGreaterThanOrEqual(8); }
+        return run ? [...run].length : 0;
+      });
+      expect(new Set(lens).size, `@${cols}`).toBe(1);
     }
+    expect([...(bandAt('idle', 145, false).match(/[▁-█]{2,}/)?.[0] ?? '')].length).toBeGreaterThan(8); // the spare cells go to the series, not to a gap
     expect(bandAt('idle', 145, false, { pulse: undefined })).toMatch(/events +none yet/); // F5 (round 7): no pulse, no invented spark
   });
   test('D1 (round 6), F7 (round 7): narrower, ctx takes its narrow form first; then cells are shed from the right, ctx, then hook', () => {
@@ -234,7 +238,7 @@ describe('AA1 (redesigned health tab): the band and the health tab read the same
     const hh = health({ pulse: { events, ctx: [], runs: [], stamps: undefined } as never });
     const snap = busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, contextPct: 6, now: NOW });
     const band = text(bandRuns({ snapshot: snap, live: [], gates: [], columns: 145, tick: 0, maxRows: 12, ui, health: { ...hh, button: true } } as BandModel, true));
-    expect(band).toMatch(/events \S+ +8\/min/);
+    expect(band).toMatch(/events +8\/min [▁-█]+/); // G6 (round 8): value then spark, as on every card
     expect(panelRows(world('core', 62, hh)).join('\n')).toMatch(/events +8\/min +peak \d+\/min/);
   });
 });

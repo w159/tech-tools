@@ -38,7 +38,7 @@ describe('card: a flat ribbon, every row exactly cols wide', () => {
       expect(rows[0]).not.toContain('hide');
     });
   }
-  test('the card title is its own toggle (round W M): `▾ HEALTH` closes it, as does the band\'s `▾ health` chip; no other run is pressable', () => {
+  test('the card title is its own toggle (round W M): `▾ HEALTH` closes it, as does the band\'s `▾ vitals` chip; no other run is pressable', () => {
     const p = card(health(), 100, BUSY).flat().filter((x) => x.press !== undefined);
     expect(new Set(p.map((x) => x.press))).toEqual(new Set(['band:health']));
     expect(p.map((x) => x.t.trim())).toEqual(['▾ HEALTH']);
@@ -131,7 +131,7 @@ describe('the run duration prints once across band, panel and transcript card', 
       const green = (id: string) => ({ id, title: id, lines: [{ id, label: id, ok: true }] }) as any;
       const band: BandModel = { snapshot: doneSnap(NOW), live: [], gates: ['completion', 'tripwire', 'routing', 'header'].map(green), columns: 150, tick: 0, maxRows: 12, ui, ranSecs: 5, restSecs: 1, entered: ['research', 'theory', 'test', 'implement', 'verify'], health: { upSecs: 30, version: '17.24.0', branch: 'master', panel: true, open: false } } as never;
       const bandText = kids(bandTree(els, band, handlers) as unknown as N).map(textOf).join('\n');
-      expect(bandText).toContain('done'); expect(bandText).toMatch(/done 5\/5/); // AA2: the pane is open here, so the band has no `ended` detail
+      expect(bandText).toContain('done'); expect(bandText).toMatch(/done · 5\/5/); // G1 (round 8): the outcome word, then the coverage; AA2: the pane is open here, so the band has no `ended` detail
       const h = health({ panel: true, last: { secs: 5, done: 1, total: 1, agents: 1, failed: 0, endedAgo: 4, workers: [{ name: 'alpha-explorer', state: 'done', secs: 5 }] } });
       const world = panelWorld('route', 150, ui, { rows: 40, todos: [], workers: [], gates: [], notes: [], run: { kind: 'done', secs: 5, startMs: NOW }, health: { ...h, pulse: BUSY } } as never);
       const panelText = bodyLines(world).map(lineText).join('\n');

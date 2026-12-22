@@ -99,7 +99,7 @@ describe('step 4: the panel stepper is the band\'s last frame', () => {
     for (const frame of [0, 3, 5, 9]) {
       const c = cardOf(NOW, { run: { kind: 'working', secs: 25, frame } });
       expect(c.head, String(frame)).toBe(`PHASE ${leadSpinnerGlyph(frame)} working`); // the run word is the head's; the clock is the band's alone
-      expect([c.marks, c.names], String(frame)).toEqual(['● ◉ ○ ○', 'plan research build verify']);
+      expect([c.marks, c.names], String(frame)).toEqual([`● ${leadSpinnerGlyph(frame)} ○ ○`, 'plan research build verify']); // G7 (round 8): the current step turns the one spinner
     }
   });
   test('a frame noted by the band is not read: the run alone decides', () => {
