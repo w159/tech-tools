@@ -5,7 +5,7 @@
 // the uptime tick (R3), so a frame a second later is never the same frame. Pure.
 import { elapsedClock, stateRun, type Run } from '../../design/atlas-ui';
 import { blockSpark } from '../../design/chart';
-import { agoText, gatesSummary, promptedOf, recentEvents, type Health } from '../../data/idle-health';
+import { agoText, gatesSummary, promptedOf, recentEvents, upText, type Health } from '../../data/idle-health';
 import { callBuckets } from '../../data/live';
 import { metricsOf, runFigures, runsOf } from '../../data/metrics';
 import { WIRED_HOOKS } from '../../host/hook-log';
@@ -20,13 +20,7 @@ const KEY_W = 10;
 const SPARK_CELLS = 16;
 const SPARK_BUCKET_MS = 15_000;
 
-/** `41s` under a minute, `4m 12s` under an hour, then `1h 04m`: the uptime ticks every second it is drawn (R3). */
-export const upText = (secs: number): string => {
-  const s = Math.max(0, Math.floor(secs));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
-};
+export { upText };
 
 /** True when the tab has nothing of a run to list: no plan rows and no team. */
 export const compactStatus = (m: PanelModel): boolean => !!m.health && m.todos.length === 0 && m.workers.length === 0;

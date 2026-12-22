@@ -7,7 +7,7 @@
 import { elapsedClock, type Run, type Ui } from '../../design/atlas-ui';
 import { blockSpark } from '../../design/chart';
 import { CARD_KEY } from './card-frame';
-import { agoText, fitFields, gatesSummary, promptedOf, type Health, type HealthField } from '../../data/idle-health';
+import { agoText, fitFields, gatesSummary, promptedOf, upText, type Health, type HealthField } from '../../data/idle-health';
 import { metricsOf, runFigures, runsOf } from '../../data/metrics';
 import { frameKit, latencyLevel } from './status-frame';
 import { textWidth } from '../../design/theme';
@@ -51,12 +51,14 @@ export function healthStripRows(h: Health, o: { cols: number; ui: Ui }): Run[][]
   const last = m.run;
   const heart = on(g('◌', '.'), k.dim, { tone: 'sub' });
   const state = field([heart, dim(' idle')], 9);
-  const lastRun = field(last ? [dim(`${last.prev ? 'prev' : 'last'} run `), txt(last.text), dim(' '), last.ok ? green('ok') : red('failed')] : [dim(h.upSecs === undefined ? 'ready' : `up ${agoText(h.upSecs)}`)], 8);
+  const lastRun = field(last ? [dim(`${last.prev ? 'prev' : 'last'} run `), txt(last.text), dim(' '), last.ok ? green('ok') : red('failed')] : [dim(h.upSecs === undefined ? 'ready' : `up ${upText(h.upSecs)}`)], 8);
+  // R3 (round 5): the uptime rides beside a run too (it read `◌ idle · prev run 0:03 ok · 3 runs`, the same text every second); it is the first field to give way
+  const upField = field(last && h.upSecs !== undefined ? [dim(`up ${upText(h.upSecs)}`)] : [], 2);
   const count = runs.length;
   const figs = field(count ? [txt(`${count}`), dim(` ${count === 1 ? 'run' : 'runs'}`), ...(count >= 2 ? [dim(' · med '), txt(elapsedClock(runFigures(runs.map((x) => x.secs)).med))] : []), ...(runs.some((x) => !x.ok) ? [dim(' · '), red(`${runs.filter((x) => !x.ok).length} failed`)] : [])] : [], 5);
   const chipText = ` ${ascii ? '>' : '▸'} details `;
   const chip: Run = { t: chipText, tone: 'accent', fg: k.chipFg, bgHex: k.chipBg, bold: true, press: CARD_KEY, hover: true };
-  const row1 = line([state, lastRun, figs], cols >= 40 ? [chip] : []);
+  const row1 = line([state, ...(upField.runs.length ? [upField] : []), lastRun, figs], cols >= 40 ? [chip] : []);
 
   // ---- row 2: gates, hooks, context, the events spark ----
   const sum = gatesSummary(h);
