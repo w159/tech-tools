@@ -72,7 +72,7 @@ describe('AA2: the band is slots of one width each', () => {
   for (const [cols, panel] of [[145, false], [100, false], [89, true], [55, true]] as const) {
     test(`at ${cols} (${panel ? 'pane open' : 'pane closed'}) the separators sit at the same columns in idle, working and done`, () => {
       const [a, b, c] = (['idle', 'working', 'done'] as Kind[]).map((k) => seps(bandAt(k, cols, panel)));
-      expect(a!.length).toBeGreaterThanOrEqual(2);
+      expect(a!.length).toBeGreaterThanOrEqual(cols > 60 ? 2 : 1); // D1 (round 6): at 55 the expand chip takes the spark's cells
       expect(b).toEqual(a);
       expect(c).toEqual(a);
     });
@@ -85,12 +85,12 @@ describe('AA2: the band is slots of one width each', () => {
     }
     expect([...bandAt('idle', 145, false, { pulse: undefined }).match(/[▁-█]+/)![0]]).toHaveLength(8); // no pulse: the same 8 dim cells
   });
-  test('below 110 columns ctx is shed first, then hook', () => {
-    expect(bandAt('working', 109, false)).not.toContain('ctx');
-    expect(bandAt('working', 109, false)).toContain('hook p50');
-    expect(bandAt('working', 100, false)).not.toContain('ctx');
-    expect(bandAt('working', 89, true)).toContain('hook p50');
-    expect(bandAt('working', 70, false)).not.toContain('hook p50');
+  test('D1 (round 6): narrower, ctx and hook take their narrow forms first; then ctx is shed, then hook', () => {
+    expect(bandAt('working', 109, false)).toMatch(/ctx +6%/);
+    expect(bandAt('working', 109, false)).toMatch(/hook +7ms/);
+    expect(bandAt('working', 89, true)).not.toContain('ctx');
+    expect(bandAt('working', 89, true)).toMatch(/hook +7ms/);
+    expect(bandAt('working', 70, false)).not.toContain('hook');
     for (const cols of [145, 109, 89, 70, 55, 44]) expect(textWidth(bandAt('working', cols, cols < 100))).toBeLessThanOrEqual(cols);
   });
   test('the card caps its tables at 48 cells and every section rule spans exactly its column', () => {

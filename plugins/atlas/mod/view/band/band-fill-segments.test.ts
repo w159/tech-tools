@@ -49,14 +49,15 @@ const afterCap = (runs: Run[]): Run[] => { let seen = false; return runs.filter(
 
 describe('E8/E10: static segments on the band fill, two chips (v1 frame spec)', () => {
   for (const cols of [150, 110, 93]) for (const k of KINDS) {
-    test(`${k} at ${cols}: every run after the wordmark sits on the band fill except the health chip`, () => {
+    test(`${k} at ${cols}: every run after the wordmark sits on the band fill except the chips (D3, round 6: every control is the one raised chip)`, () => {
       const rs = afterCap(bandRuns(model(k, cols), true));
-      const fills = new Set(rs.filter((x) => !String(x.press).startsWith('band:health') && x.t.trim() !== '').map((x) => x.bgHex));
+      const fills = new Set(rs.filter((x) => !x.press && x.t.trim() !== '').map((x) => x.bgHex));
       expect([...fills]).toEqual([BAND_FILL]);
       const chips = rs.filter((x) => x.press);
       expect(new Set(chips.map((x) => String(x.press).split('#')[0]))).toEqual(new Set(['band:gates', 'band:health']));
-      for (const c of chips) if (String(c.press).startsWith('band:health')) expect(c.bgHex).not.toBe(BAND_FILL); // the gates pill is text on the band fill; the health chip is the one raised chip
-      expect(chips.map((x) => x.t).join('')).toContain(' ▸ health ');
+      expect(new Set(chips.map((x) => x.bgHex)).size).toBe(1); // one raised fill for every chip
+      for (const c of chips) expect(c.bgHex).not.toBe(BAND_FILL);
+      expect(chips.map((x) => x.t).join('')).toContain(' ▾ health ');
     });
     test(`${k} at ${cols}: the static segments are divided by \`│\` and no raised plan tile is drawn`, () => {
       const rs = bandRuns(model(k, cols), true);
@@ -118,9 +119,9 @@ describe('E10: a narrow band (110 columns with the side pane open) keeps the hea
     const at = (c: number) => first(model('working', c));
     expect(at(125)).toMatch(/ctx [━]+ +6%/);
     expect(at(96)).not.toMatch(/ctx/);
-    expect(at(96)).toMatch(/tools [▁-█]{8} +\d+\/m/);
+    expect(at(96)).toMatch(/│ [▁-█]{8} +\d+\/m/); // D1 (round 6): the tool rate keeps its spark and figure without its label
     expect(at(86)).toMatch(/implement 5\/6/);
-    expect(at(86)).toMatch(/tools [▁-█]{8} +\d+\/m/);
+    expect(at(86)).toMatch(/│ [▁-█]{8} │ hook/); // the bare 8-cell spark keeps the hook cell beside it
   });
 });
 

@@ -40,8 +40,8 @@ describe('idle band shows live health', () => {
       expect(row).toContain(' ◆ ATLAS  ◌ idle up 12:04');
       expect(row).toContain('○ gates armed ›');
       if (cols >= 150) expect(row).toMatch(/ctx [━]+ +18%/); // the ctx thin bar and its figure; a narrower band drops it first, before the hook figure
-      else expect(row).toContain('hook p50');
-      expect(row).toContain('▸ health');
+      else expect(row).toMatch(/hook +—/); // D1 (round 6): the narrow forms keep hook and ctx in the band at 110
+      expect(row).toContain('▾ health');
       expect(row).not.toContain('todo -');
       expect(row).not.toContain('no agents');
       expect(textWidth(row)).toBeLessThanOrEqual(cols);
@@ -82,9 +82,9 @@ describe('the health button', () => {
     if (!x) throw new Error('no health button');
     return x;
   };
-  test('closed it reads ▸ health, open ▾ health (the selected chip): the toggle flips the chevron', () => {
-    expect(textOf(btn(model(150)))).toBe(' ▸ health '); // round 3 (E8): a chip, one cell of padding each side
-    expect(textOf(btn(model(150, { health: { ...HEALTH, open: true } })))).toBe(' ▾ health ');
+  test('collapsed it reads ▾ health, expanded ▴ health (the selected chip): the toggle flips the chevron (D3, round 6)', () => {
+    expect(textOf(btn(model(150)))).toBe(' ▾ health '); // round 3 (E8): a chip, one cell of padding each side
+    expect(textOf(btn(model(150, { health: { ...HEALTH, open: true } })))).toBe(' ▴ health ');
   });
   test('it is distinguishable: accent text, a chevron, a hover style', () => {
     const b = btn(model(150));
@@ -115,7 +115,7 @@ describe('the working band keeps its facts and adds the health segments', () => 
       expect(row).toMatch(/^ ◆ ATLAS {2}[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] implement 5\/6 /); // the ribbon spinner is braille
       expect(row).toContain('✓ gates ok ›');
       if (cols >= 150) expect(row).toMatch(/ctx [━]+ +12%/);
-      expect(row).toContain('▸ health');
+      expect(row).toContain('▾ health');
       expect(textWidth(row)).toBeLessThanOrEqual(cols);
       expect(working(cols, false)).not.toContain('health');
     });
@@ -124,7 +124,7 @@ describe('the working band keeps its facts and adds the health segments', () => 
     expect(working(150, true).trimEnd()).toBe(WORKING_150);
   });
 });
-const WORKING_150 = ' ◆ ATLAS  ⠋ implement 5/6 ▰▰▰▰▰▱            │ ✓ gates ok ›    │ tools ▁▁▁▁▁▁▁▁  —/m │ hook p50   —   │ ctx ━━━━━━━  12%                      ▸ health'; // AA2: every slot is there before its first datum, dim
+const WORKING_150 = ' ◆ ATLAS  ⠋ implement 5/6 ▰▰▰▰▰▱            │  ✓ gates ok ›     │ tools ▁▁▁▁▁▁▁▁  —/m │ hook p50   —   │ ctx ━━━━━━━  12%                    ▾ health'; // AA2: every slot is there before its first datum, dim
 
 describe('the expanded health card (HUD)', () => {
   const h = { gates: { total: 4, green: 4, checks: ['completion', 'tripwire', 'routing', 'header'].map((id) => ({ id, ok: true, lines: 1, pass: 1 })) }, ctxPct: 18, tokens: 42_000, upSecs: 724, branch: 'main', version: '17.21.1', open: true };

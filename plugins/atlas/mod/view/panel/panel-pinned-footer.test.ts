@@ -173,61 +173,44 @@ const button = (tree: Node, key: string, text?: string): Node => {
 };
 const press = async (n: Node): Promise<void> => { n.props.onPress(); await settle(); };
 
-describe('D1: card and panel never show at once', () => {
-  test('a card open when the panel opens is closed, and stays closed after the panel closes; the panel up, the band chip opens no card', async () => {
+describe('D1/D2 (round 6): the health columns open under the band, with or without the panel', () => {
+  const COLUMNS = /phase +│ +gates +│ +tools \/ min/;
+  const boot = async () => {
     const h = bootHarness();
     resetCore();
     await register(h.onFn, {});
     await h.one('session.start')(h.$, { cwd: ROOT, surface: 'terminal', isInteractive: true }, noopNext);
     await settle();
     await h.advance(20_000, async () => { await band(h); }); // the boot run rests until the band reads idle
+    return h;
+  };
+  test('the expand chip opens the columns; a navigation chip opens the panel on its view and the columns stay; the chip still toggles them with the panel up', async () => {
+    const h = await boot();
     await press(button(await band(h), 'band:health', 'health'));
-    expect(textOf(await band(h))).toContain('HEALTH'); // the card, panel closed
-    await press(button(await band(h), 'band:open')); // the band's `open` chip
+    expect(textOf(await band(h))).toMatch(COLUMNS);
+    await press(button(await band(h), 'band:view:route')); // the expanded row's `status ›` chip
     await settle();
     expect(h.rec.opens).toContain('atlas');
-    expect(textOf(await band(h))).not.toContain('HEALTH'); // the panel opened: the card is gone
-    expect(all(await band(h)).some((n) => n.kind === 'Button' && n.props.key === 'band:health')).toBe(false); // v1 frame spec: with the panel up the band draws no health chip, so no card can open
-    expect(all(await band(h)).some((n) => n.kind === 'Button' && String(n.props.key).startsWith('band:gates'))).toBe(true); // the gates chip stays and opens the panel on its gates tab
-    expect(textOf(await band(h))).not.toContain('HEALTH');
+    expect(textOf(await band(h))).toMatch(COLUMNS); // the columns are the band's own: the panel opening does not close them
+    await press(button(await band(h), 'band:health', 'health'));
+    expect(textOf(await band(h))).not.toMatch(COLUMNS);
+    expect(all(await band(h)).some((n) => n.kind === 'Button' && String(n.props.key).startsWith('band:gates'))).toBe(true); // collapsed, the gates chip opens the panel on its gates tab
     await h.one('ui.close')(h.$, { id: 'atlas', origin: { kind: 'person' } }, noopNext);
     await settle();
-    expect(textOf(await band(h))).not.toContain('HEALTH'); // the card does not come back by itself
+    expect(textOf(await band(h))).not.toMatch(COLUMNS); // they do not come back by themselves
     await press(button(await band(h), 'band:health', 'health'));
-    expect(textOf(await band(h))).toContain('HEALTH'); // panel closed: the chip opens the card again
+    expect(textOf(await band(h))).toMatch(COLUMNS);
   });
-  test('round W M: the card title chip toggles too: it reads `▾ HEALTH` while open and a click closes the card; the band keeps a `▾ health` chip that closes it', async () => {
-    const h = bootHarness();
-    resetCore();
-    await register(h.onFn, {});
-    await h.one('session.start')(h.$, { cwd: ROOT, surface: 'terminal', isInteractive: true }, noopNext);
-    await settle();
-    await h.advance(20_000, async () => { await band(h); });
+  test('the band chip reads `▾ health` collapsed and `▴ health` (selected) expanded; it collapses what it opened', async () => {
+    const h = await boot();
+    expect(textOf(button(await band(h), 'band:health', 'health'))).toContain('▾ health');
     await press(button(await band(h), 'band:health', 'health'));
     const open = await band(h);
-    const title = all(open).find((n) => n.kind === 'Button' && String(n.props.key).startsWith('band:health') && textOf(n).includes('HEALTH'));
-    expect(title).toBeDefined();
-    expect(textOf(open)).toContain('▾ HEALTH');
-    expect(textOf(button(open, 'band:health', 'health'))).toContain('▾ health'); // the band chip stays, selected
-    await press(title!);
-    expect(textOf(await band(h))).not.toContain('HEALTH'); // the title click closed it
-    await press(button(await band(h), 'band:health', 'health'));
-    expect(textOf(await band(h))).toContain('▾ HEALTH'); // and the band chip opens it again
-    await press(button(await band(h), 'band:health', 'health'));
-    expect(textOf(await band(h))).not.toContain('HEALTH');
-  });
-  test('the card collapses from the band chip that opened it (key band:health), selected while open', async () => {
-    const h = bootHarness();
-    resetCore();
-    await register(h.onFn, {});
-    await h.one('session.start')(h.$, { cwd: ROOT, surface: 'terminal', isInteractive: true }, noopNext);
-    await settle();
-    await h.advance(20_000, async () => { await band(h); }); // the boot run rests until the band reads idle
-    await press(button(await band(h), 'band:health', 'health'));
-    const open = await band(h);
-    expect(textOf(open)).toContain('HEALTH');
+    expect(textOf(open)).toMatch(COLUMNS);
+    expect(textOf(button(open, 'band:health', 'health'))).toContain('▴ health');
     expect(textOf(open)).not.toContain('hide');
     await press(button(open, 'band:health', 'health'));
-    expect(textOf(await band(h))).not.toContain('HEALTH');
+    expect(textOf(await band(h))).not.toMatch(COLUMNS);
   });
 });
+

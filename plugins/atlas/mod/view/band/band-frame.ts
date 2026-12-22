@@ -26,16 +26,24 @@ export const DETAIL_FROM = 129;
 export const SPARK_W = 8;
 const TOOLS_W = 6 + SPARK_W + 5;
 export const HOOK_W = 14;
+/** D1 (round 6): the narrow forms a band keeps every cell in: `hook  10ms`, `ctx   6%`. */
+const HOOK_NARROW_W = 10;
+const CTX_NARROW_W = 8;
 const CTX_BAR_W = 7;
 export const CTX_W = 4 + CTX_BAR_W + 1 + 4;
 /** Kept for the panel's own layout (peak text); the ribbon no longer draws a peak slot. */
 export const PEAK_W = 12;
 /** The gates pill and the health chip, in cells, padding included. */
-export const GATES_CHIP_W = 15;
+export const GATES_CHIP_W = 17;
 export const HEALTH_CHIP_W = 10;
 /** Press keys: the gates pill opens the pane on its gates tab, the health chip toggles the card. A `#n` suffix keeps the pieces of one chip apart; hover scopes read what is before it. */
 export const BAND_GATES_KEY = 'band:gates';
 export const BAND_HEALTH_KEY = 'band:health';
+/** D1 (round 6): the expanded band's navigation chips open the pane on a view (`band:view:<view>`); `band:close` closes the pane. */
+export const BAND_VIEW_KEY = 'band:view:';
+export const BAND_CLOSE_KEY = 'band:close';
+/** The expanded band's navigation chips, in the pane's tab order (the health view is the columns under the band itself). */
+export const BAND_NAV: readonly { view: 'route' | 'gates' | 'channel'; label: string }[] = [{ view: 'route', label: 'status' }, { view: 'gates', label: 'gates' }, { view: 'channel', label: 'channel' }];
 /** A denial reads red for this long after it was raised (and for as long as the run works). */
 export const DENY_RED_SECS = 300;
 /** The braille phase spinner of the ribbon, ten frames of SPIN_MS. */
@@ -59,13 +67,24 @@ export type BandFrameIn = {
   /** Reduced motion: the spinner holds one glyph and one colour. */
   still: boolean;
   /** The phase word (`test`) and its place `n` of `of`; an empty word reads `working`. `entered`: how many steps the run entered (R2: a done head reads `done entered/of`; absent, `done` alone). */
-  phase: { word: string; n: number; of: number; entered?: number };
+  phase: { word: string; n: number; of: number; entered?: number; /** D4 (round 6): the last step the run entered: a done head says where it ended (`✓ done 1/6 · research`). */ ended?: string };
   /** Seconds since the last run ended (the done detail `ended 12s`). */
   restSecs?: number;
   /** Ms since the denied count last rose, while a MotionCtx watches it: the pill pulses for PULSE_MS. */
   denyPulseMs?: number;
   health: Health;
 };
+
+/** The tool rate the band and the health columns read (one window, one figure): eight cells of RATE_BUCKET_MS ending at `clockMs`, from the raw event stamps; a pulse that kept only
+ * its 15 s buckets gives the newest eight of them. `perMin` the calls in the last minute, `peak` the busiest cell. */
+export function toolRate(h: Health, clockMs: number): { events: number[]; perMin: number; peak: number } {
+  const m = metricsOf(h);
+  const stamps = h.pulse?.stamps;
+  const nowMs = Math.max(clockMs, h.pulse?.at ?? 0);
+  const events = stamps ? callBuckets(stamps, nowMs, SPARK_W, RATE_BUCKET_MS) : m.activity.vals.slice(-SPARK_W);
+  const perMin = stamps ? events.reduce((n, x) => n + x, 0) : m.activity.vals.slice(-Math.max(1, Math.round(60 / m.activity.bucketSecs))).reduce((n, x) => n + x, 0);
+  return { events, perMin, peak: Math.max(0, ...events) };
+}
 
 /** The context figure's colour (Y2d): green below 70 %, amber from 70 %, red from 90 %. */
 export const ctxLevel = (pct: number): 'ok' | 'warn' | 'bad' => (pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : 'ok');
@@ -116,7 +135,8 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   const tail = glyph('›', '>');
   // R5 (round 5): below NARROW_BELOW (the pane open at 110) the pill is its own width, not the fixed 15 cells, so the tab chips keep room beside it
   const pillW = cols >= NARROW_BELOW ? GATES_CHIP_W : 0;
-  const body = (text: string, fg: string, dot: { t: string; fg: string }, o: { bg?: string; tailFg?: string } = {}): Run[] => chip([{ t: `${dot.t} `, fg: dot.fg }, { t: text, fg }, { t: ` ${tail}`.padEnd(pillW - 2 - cellsOf(text)), fg: o.tailFg ?? k.dim, bold: false }], BAND_GATES_KEY, o.bg);
+  // D3 (round 6): the gates pill is a raised chip like every other control (one cell of padding each side, `›` navigates to the gates view)
+  const body = (text: string, fg: string, dot: { t: string; fg: string }, o: { bg?: string; tailFg?: string } = {}): Run[] => chip([{ t: ` ${dot.t} `, fg: dot.fg }, { t: text, fg }, { t: ` ${tail} `.padEnd(Math.max(0, pillW - 3 - cellsOf(text))), fg: o.tailFg ?? k.dim, bold: false }], BAND_GATES_KEY, o.bg ?? k.chipBg);
   let gates: Run[];
   if (denied > 0) {
     const fresh = a.kind === 'working' || h.denyAgeSecs === undefined || h.denyAgeSecs < DENY_RED_SECS;
@@ -174,18 +194,18 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   const out: Run[] = [...lead];
   let w = used0;
   const gatesW = widthOf(gates);
+  // D1/D2 (round 6): expanded, the columns under the band carry the figures, so the row says them no more: the state, the denial alert (a chip to the gates view), the
+  // navigation chips (`status ›`, `gates ›`, `channel ›`, `close` while the pane is on screen), then the collapse chip at the right edge.
+  if (h.button === true && h.open === true) return expandedRow(a, out, w, denied > 0 ? gates : [], { chip, k, pad, ascii });
   if (w + joinW + gatesW <= cols) { out.push(...join(), ...gates); w += joinW + gatesW; }
 
   // ---- the figures: tool rate, hook p50, ctx (all from metricsOf) ----
   const m = metricsOf(h);
-  const healthChip = h.button === true && h.panel !== true;
+  const healthChip = h.button === true; // D1 (round 6): one expand chip at every width, pane on screen or not
   const limit = cols - (healthChip ? HEALTH_CHIP_W : 0); // the pane-closed health chip keeps its own cells at the right edge
   const slots: { w: number; runs: () => Run[]; alts?: { w: number; runs: () => Run[] }[] }[] = [];
   // The window slides with the clock: eight cells of RATE_BUCKET_MS ending now, from the raw event stamps; a pulse that kept only its 15 s buckets draws the newest eight of them.
-  const stamps = h.pulse?.stamps;
-  const nowMs = Math.max(a.clockMs, h.pulse?.at ?? 0);
-  const events = stamps ? callBuckets(stamps, nowMs, SPARK_W, RATE_BUCKET_MS) : m.activity.vals.slice(-SPARK_W);
-  const perMin = stamps ? events.reduce((n, x) => n + x, 0) : m.activity.vals.slice(-Math.max(1, Math.round(60 / m.activity.bucketSecs))).reduce((n, x) => n + x, 0);
+  const { events, perMin } = toolRate(h, a.clockMs);
   const sparkRuns = (): Run[] => {
     const cells = [...blockSpark(events, SPARK_W, { ascii, min: m.scale })];
     const first = cells.length - events.length;
@@ -203,7 +223,11 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   const rate = (): Run => txt(perMin > 99 ? '99+/m' : `${perMin > 0 || m.activity.total > 0 ? perMin : '—'}/m`.padStart(5));
   // The tool rate gives way in steps before it goes: the label first (`▄▁▁█▁▁▂▁ 17/m`), then the figure (the bare spark), so a narrow band keeps its eight-cell spark.
   slots.push({ w: TOOLS_W, runs: () => [dim('tools '), ...sparkRuns(), rate()], alts: [{ w: SPARK_W + 5, runs: () => [...sparkRuns(), rate()] }, { w: SPARK_W, runs: () => sparkRuns() }] });
-  slots.push({ w: HOOK_W, runs: () => (m.hook ? [dim('hook p50 '), txt(`${String(m.hook.p50).padStart(3)}ms`, inkOf(latencyLevel(m.hook.p50)))] : [dim(`hook p50 ${'—'.padStart(3)}${'  '}`.slice(0, HOOK_W))]) });
+  slots.push({
+    w: HOOK_W,
+    runs: () => (m.hook ? [dim('hook p50 '), txt(`${String(m.hook.p50).padStart(3)}ms`, inkOf(latencyLevel(m.hook.p50)))] : [dim(`hook p50 ${'—'.padStart(3)}${'  '}`.slice(0, HOOK_W))]),
+    alts: [{ w: HOOK_NARROW_W, runs: () => (m.hook ? [dim('hook '), txt(`${String(m.hook.p50).padStart(3)}ms`, inkOf(latencyLevel(m.hook.p50)))] : [dim(`hook ${'—'.padStart(3)}  `)]) }],
+  });
   slots.push({
     w: CTX_W,
     runs: () => {
@@ -212,20 +236,18 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
       const ink = m.ctx.prev ? { fg: k.dim, tone: 'sub' as const } : inkOf(ctxLevel(m.ctx.pct));
       return [dim('ctx '), on((ascii ? '=' : '━').repeat(lit), ink.fg!, { tone: ink.tone }), on((ascii ? '-' : '━').repeat(CTX_BAR_W - lit), k.rule, { tone: 'dim' }), m.ctx.prev ? dim(` ${String(m.ctx.pct).padStart(3)}%`) : txt(` ${String(m.ctx.pct).padStart(3)}%`, inkOf(ctxLevel(m.ctx.pct)))];
     },
+    alts: [{ w: CTX_NARROW_W, runs: () => (m.ctx ? [dim('ctx '), m.ctx.prev ? dim(`${String(m.ctx.pct).padStart(3)}%`) : txt(`${String(m.ctx.pct).padStart(3)}%`, inkOf(ctxLevel(m.ctx.pct)))] : [dim(`ctx ${'—'.padStart(3)} `)]) }],
   });
-  // a slot joins the row only when it and every slot before it fit (ctx goes first, then hook, then the tool rate)
-  let blocked = false;
-  for (const sl of slots) {
-    if (blocked) break;
-    const form = [{ w: sl.w, runs: sl.runs }, ...(sl.alts ?? [])].find((f) => w + joinW + f.w <= limit);
-    if (!form) { blocked = true; break; }
-    out.push(...join(), ...form.runs());
-    w += joinW + form.w;
-  }
+  // D1 (round 6): every live cell stays while any form of it fits. The first plan whose cells all fit wins: full forms, then the narrower forms (ctx, hook, then the tool rate's),
+  // and only then are cells shed whole from the end (ctx goes first, then hook, then the tool rate).
+  const forms = slots.map((sl) => [{ w: sl.w, runs: sl.runs }, ...(sl.alts ?? [])]);
+  const PLANS: readonly (readonly number[])[] = [[0, 0, 0], [0, 0, 1], [0, 1, 1], [1, 1, 1], [2, 1, 1], [0, 0], [0, 1], [1, 1], [2, 1], [0], [1], [2], []];
+  const plan = PLANS.find((p) => w + p.reduce((n, f, i) => n + joinW + forms[i]![f]!.w, 0) <= limit) ?? [];
+  plan.forEach((f, i) => { const form = forms[i]![f]!; out.push(...join(), ...form.runs()); w += joinW + form.w; });
 
   // ---- the health chip, right-anchored ----
   if (healthChip && w + HEALTH_CHIP_W <= cols) {
-    out.push(...pad(cols - w - HEALTH_CHIP_W), ...chip([{ t: ` ${h.open ? (ascii ? 'v' : '▾') : ascii ? '>' : '▸'} health `, fg: h.open ? k.litFg : k.chipFg, ...(h.open ? { bold: true } : {}) }], BAND_HEALTH_KEY, h.open ? k.litBg : k.chipBg));
+    out.push(...pad(cols - w - HEALTH_CHIP_W), ...chip([{ t: ` ${ascii ? 'v' : '▾'} health `, fg: k.chipFg }], BAND_HEALTH_KEY, k.chipBg));
     return out;
   }
   out.push(...pad(cols - w));
@@ -233,3 +255,36 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
 }
 
 const cellsOf = (s: string): number => textWidth(s);
+
+type FrameKit = { chip: (pieces: { t: string; fg: string; bold?: boolean }[], key: string, bg?: string) => Run[]; k: ReturnType<typeof bandLook>; pad: (n: number) => Run[]; ascii: boolean };
+
+/** The expanded band row: `lead` (pill and state, `w` cells), the denial alert when there is one, the navigation chips that fit (shed from the end), the collapse chip right-anchored. */
+function expandedRow(a: BandFrameIn, lead: Run[], w: number, alert: Run[], f: FrameKit): Run[] {
+  const { cols, health: h } = a;
+  const { chip, k, pad, ascii } = f;
+  const tail = ascii ? '>' : '›';
+  const collapse = chip([{ t: ` ${ascii ? '^' : '▴'} health `, fg: k.litFg }], BAND_HEALTH_KEY, k.litBg);
+  const collapseW = collapse.reduce((n, x) => n + textWidth(x.t), 0);
+  const out = [...lead];
+  let used = w;
+  const room = (): number => cols - collapseW - 1;
+  if (alert.length) {
+    const aw = alert.reduce((n, x) => n + textWidth(x.t), 0);
+    if (used + 2 + aw <= room()) { out.push(...pad(2), ...alert); used += 2 + aw; }
+  }
+  const nav: Run[][] = BAND_NAV.filter((n) => !(alert.length && n.view === 'gates')).map((n) => chip([{ t: ` ${n.label} ${tail} `, fg: k.chipFg }], `${BAND_VIEW_KEY}${n.view}`, k.chipBg));
+  if (h.panel === true) nav.push(chip([{ t: ' close ', fg: k.chipFg }], BAND_CLOSE_KEY, k.chipBg));
+  const kept: Run[][] = [];
+  let navW = 0;
+  for (const c of nav) {
+    const cw = c.reduce((n, x) => n + textWidth(x.t), 0) + 1;
+    if (used + 1 + navW + cw > room()) break;
+    kept.push(c);
+    navW += cw;
+  }
+  const gap = Math.max(1, cols - used - navW - collapseW);
+  out.push(...pad(gap));
+  for (const c of kept) out.push(...c, ...pad(1));
+  out.push(...collapse);
+  return out;
+}

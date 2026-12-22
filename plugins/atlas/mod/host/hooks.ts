@@ -4,16 +4,15 @@ import { atom, type EngineInterface, type On, type PluginOptions, read, type Ren
 import { SnapshotBuilder } from '../data/snapshot';
 import { enteredFor, recordEntered } from '../data/entered';
 import { contractSteps } from '../design/rail';
-import { bandBlockedOf, bandHealth, bandKindOf, type BandModel, bandTree, hudPhases, railPhase } from '../view/band/band';
+import { bandBlockedOf, bandHealth, bandKindOf, type BandModel, bandRun, bandTree, hudPhases, railPhase } from '../view/band/band';
 import { bandKind } from '../view/panel/pane/band-kind';
 import { noteStopVerdict } from '../view/transcript/superseded';
 import { composeSlot } from '../view/band/slot';
-import { healthCardRows } from '../view/hud/hud-surface';
+import { COLUMNS_ROWS, healthColumns } from '../view/hud/columns-frame';
 import { CARD_MORE_KEY } from '../view/hud/status-frame';
 import { healthLine } from '../data/idle-health';
 import { hookDone, hookStamp, noteHook, resetHookLog } from './hook-log';
 import { noteBilling, noteMeasure, resetPulse } from '../data/pulse';
-import { healthStripRows, STRIP_ROWS, stripWanted } from '../view/hud/strip-frame';
 import { loadHistory } from '../data/history';
 import { easedNow, type GaugeMoves, newRunClock, stepKind } from '../view/band/band-motion';
 import { hudAgents, hudLingerEnd, hudListsAgents, hudRows, isAlive, isRunning, namedAgents, resetFirstDone, segmentOf } from '../view/hud/hud';
@@ -386,7 +385,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		if (report) noteBilling(report.billing); // a fresh report decides; a stale one keeps the last (a login's billing does not change mid-session)
 		const slotRows = e.props.maxRows ?? 0;
 		const ownBudget = e.props.maxRows === undefined ? 0 : effectiveRows(slotRows, e.viewport, report?.rows ?? null, runningCount); // no slot reported: nothing to cap
-		// C1 (round 6): the band is shared. Other plugins' rows (heard at AbovePromptList) show whole: Atlas's optional rows (strip, health columns, HUD) give way first, its band row stays.
+		// C1 (round 6): the band is shared. Other plugins' rows (heard at AbovePromptList) show whole: Atlas's optional rows (the health columns, the HUD) give way first, its band row stays.
 		const budget = e.props.maxRows === undefined ? 0 : shareBudget(ownBudget, othersTook(), bandWindow(slotRows, e.viewport));
 		await read($, easeTickState); // a glide bumps it each frame: the band redraws with the value `easedNow` gives for this instant
 		const glide = await read($, gaugeState);
@@ -425,10 +424,9 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const runOn = e.props.isWorking === true || S.runClock.startMs !== null; // the run lasts until its clock closes: the host turn ending a beat before it (a Stop retry, f0129 of stoprun-150-46d4825c-1) must not drop the hold
 		const health = bandHealth(bandIn([], 1)); // wave 42: the idle health, from the band's own inputs
 		const healthLn = health ? healthLine(health, look.ui) : '';
-		const healthCard = health && healthIn.open ? healthCardRows(health, { cols: columns, ui: look.ui, ...(e.props.maxRows !== undefined && budget > 1 ? { maxRows: budget - 1 } : {}) }).map((row) => row.filter((x) => x.t !== '').map((x) => segmentOf(x, look.ui))) : undefined;
-		// Y1d: below the pane's rest width an idle session gets the two-row health strip above the band (never beside the open pane or the open card); it takes its rows off the budget first
-		const stripOn = health !== undefined && e.props.maxRows !== undefined && budget >= STRIP_ROWS + 2 && stripWanted({ cols: columns, kind: S.shownKind, panel: healthIn.panel === true, open: healthIn.open === true });
-		const plan = composeSlot({ budget: stripOn ? budget - STRIP_ROWS : budget, hasSlot: e.props.maxRows !== undefined, hudOn, runOn, columns, hudIn, hudView: { ...hudView, ...(healthLn ? { healthLine: healthLn } : {}) }, ...(healthCard ? { healthCard } : {}), running, agentsListed, orchestrated: snapshot.phaseSource === 'header' || hudIn.todos.length > 0 || agents.length > 0, now: snapshot.now, bandIn, held: S.slotHeld, riseAt: slotRiseAt });
+		// D2 (round 6): the expanded health is the columns under the band row (a rule, then label, value and detail rows), whole or not at all; the narrow idle strip is gone (D1: the band row carries the live cells)
+		const healthCard = health && healthIn.open && (e.props.maxRows === undefined || budget >= 1 + COLUMNS_ROWS) ? healthColumns(health, bandRun(bandIn([], 1)), { cols: columns, ui: look.ui, clockMs: clockNow }).map((row) => row.filter((x) => x.t !== '').map((x) => segmentOf(x, look.ui))) : undefined;
+		const plan = composeSlot({ budget, hasSlot: e.props.maxRows !== undefined, hudOn, runOn, columns, hudIn, hudView: { ...hudView, ...(healthLn ? { healthLine: healthLn } : {}) }, ...(healthCard ? { healthCard } : {}), running, agentsListed, orchestrated: snapshot.phaseSource === 'header' || hudIn.todos.length > 0 || agents.length > 0, now: snapshot.now, bandIn, held: S.slotHeld, riseAt: slotRiseAt });
 		S.slotHeld = plan.held;
 		// A-029: nothing else repaints a quiet box when its finished rows pass LINGER_MS, so arm one repaint for the earliest end (re-armed by the render that follows it).
 		const lingerEnd = hudOn ? hudLingerEnd(hudIn, { now: snapshot.now, clock: clockNow, agentsView }) : undefined;
@@ -462,8 +460,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const blankRow = (): RenderElement => rowOf(els, [segmentOf({ t: ' '.repeat(columns), tone: 'text' }, look.ui)], columns);
 		const gapRow = Array.from({ length: plan.gap }, blankRow);
 		const pad = plan.pad > 0 ? [els.Box({ height: plan.pad, flexShrink: 0, children: [] })] : []; // rows the HUD does not use: empty and unfilled, under the block (never a 234 slab)
-		const strip = stripOn && health ? healthStripRows(health, { cols: columns, ui: look.ui }).map((row) => rowOf(els, row.filter((x) => x.t !== '').map((x) => segmentOf(x, look.ui)), columns, hudPress)) : [];
-		return atlasSlot(els, { strip, band, gapRow, hud: hud.map((r) => rowOf(els, r, columns, hudPress)), pad, lead: plan.lead, below: await next(e) });
+		return atlasSlot(els, { band, gapRow, hud: hud.map((r) => rowOf(els, r, columns, hudPress)), pad, lead: plan.lead, below: await next(e) });
 		} finally {
 			release();
 		}

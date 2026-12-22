@@ -50,7 +50,7 @@ function stubEngine() {
   const clock = { now: START + bootNo++ * 7_200_000 }; // each boot a new session two hours on: the run clock lives in the module
   const timers: Timer[] = [];
   const panes: { id: string; isPlaced: boolean; isShown: boolean }[] = [];
-  const rec = { closes: [] as { id: string }[], tickWrites: 0, toasts: [] as string[] };
+  const rec = { closes: [] as { id: string }[], opens: [] as unknown[], tickWrites: 0, toasts: [] as string[] };
   const state = memState();
   const rawSet = state.set.bind(state);
   (state as { set: unknown }).set = async (ref: { key: string }, ...rest: unknown[]) => {
@@ -84,7 +84,7 @@ function stubEngine() {
     ui: {
       panes: () => panes,
       log: () => {}, invalidate: () => {}, status: () => {}, resolve: () => fakeEls,
-      open: async () => ({ isPlaced: true as const }),
+      open: async (o: unknown) => { rec.opens.push(o); return { isPlaced: true as const }; },
       close: async (a: { id: string }) => { rec.closes.push(a); },
       toast: (t: string) => { rec.toasts.push(t); },
     },
@@ -138,49 +138,56 @@ const button = (tree: Node, key: string, text?: string): Node => {
 };
 
 const HIST = `${RUN}/history.json`;
-const hasStrip = (t: string): boolean => /◌ idle · /.test(t) && t.includes('▸ details');
 
-describe('y1-live: the narrow idle strip (Y1d)', () => {
-  test('at 110 columns, idle, with the pane undrawn, the strip stands two rows above the band', async () => {
+describe('D1/D2 (round 6): the band row carries the live cells; the expand chip opens the health columns under it', () => {
+  const hasColumns = (t: string): boolean => /phase +│ +gates +│ +tools \/ min +│ +hooks p50/.test(t);
+  test('at 110 columns, idle, the band row itself says gates, the tool spark and rate, hook and ctx, then the one expand chip; no strip above it', async () => {
     const b = await boot();
     await b.rest();
-    const tree = await b.band(110);
-    const t = textOf(tree);
-    expect(hasStrip(t)).toBe(true);
-    expect(t.indexOf('▸ details')).toBeLessThan(t.indexOf('ATLAS')); // above the band
-    expect(t).toMatch(/gates [^·]+ · hooks/);
+    const t = textOf(await b.band(110));
+    expect(t).not.toContain('▸ details'); // the narrow strip is gone
+    expect(t).toMatch(/◆ ATLAS +◌ idle .*gates armed › .*│ (tools )?[▁-█]{8} +\d+\/m │ hook +[\d—]+(ms)? +│ ctx +[\d—]+%? +▾ health/);
   });
 
-  test('absent at 150 columns, with a placed pane, while working and with the card open', async () => {
+  test('the expand chip opens the columns under the band (the row then drops its figures and holds the navigation chips); `▴ health` collapses them', async () => {
     const b = await boot();
     await b.rest();
-    expect(hasStrip(textOf(await b.band(150)))).toBe(false);
-    await b.band(110, true); // a fullscreen terminal asks the engine for the pane at rest (the engine then places it or keeps it undrawn)
-    await b.advance(3000, async () => { await b.band(110); });
-    expect(hasStrip(textOf(await b.band(110)))).toBe(true); // opened but undrawn: the strip still stands in for it
-    b.panes.push({ id: 'atlas', isPlaced: true, isShown: true });
-    await b.advance(3000, async () => { await b.band(110); });
-    expect(hasStrip(textOf(await b.band(110)))).toBe(false); // the pane is drawn: it says all of it
-    b.panes.length = 0;
-    await b.advance(3000, async () => { await b.band(110); });
-    expect(hasStrip(textOf(await b.band(110)))).toBe(true);
-    b.props.working = true;
-    expect(hasStrip(textOf(await b.band(110)))).toBe(false);
-    b.props.working = false;
-  });
-
-  test('a press anywhere on the strip opens the health card, which takes the strip away; the card chip closes it and the strip returns', async () => {
-    const b = await boot();
-    await b.rest();
-    const tree = await b.band(110);
-    const strips = walk(tree).filter((n) => n.kind === 'Button' && n.props.key === 'band:health' && /idle|gates/.test(textOf(n)));
-    expect(strips.length).toBeGreaterThanOrEqual(2); // one clickable row each
-    await press(strips[0]!);
-    const open = textOf(await b.band(110));
-    expect(open).toContain('HEALTH');
-    expect(hasStrip(open)).toBe(false);
     await press(button(await b.band(110), 'band:health', 'health'));
-    expect(hasStrip(textOf(await b.band(110)))).toBe(true);
+    const open = textOf(await b.band(110));
+    expect(hasColumns(open)).toBe(true);
+    expect(open.indexOf('ATLAS')).toBeLessThan(open.indexOf('phase')); // the columns sit under the band row
+    expect(open).toMatch(/status › +gates › +channel › +▴ health/);
+    expect(open.slice(0, open.indexOf('phase'))).not.toMatch(/tools|hook|ctx/); // the row no longer repeats the figures
+    await press(button(await b.band(110), 'band:health', 'health'));
+    const closed = textOf(await b.band(110));
+    expect(hasColumns(closed)).toBe(false);
+    expect(closed).toContain('▾ health');
+  });
+
+  test('the columns open beside a placed pane too, and a navigation chip opens the pane on its view', async () => {
+    const b = await boot();
+    await b.rest();
+    b.panes.push({ id: 'atlas', isPlaced: true, isShown: true });
+    await b.advance(3000, async () => { await b.band(150); });
+    await press(button(await b.band(150), 'band:health', 'health'));
+    const open = await b.band(150);
+    expect(hasColumns(textOf(open))).toBe(true);
+    await press(button(open, 'band:view:gates'));
+    expect(b.rec.opens.length).toBeGreaterThan(0);
+    b.panes.length = 0;
+  });
+
+  test('while working the HUD keeps the slot: the band row keeps its figures and draws no columns', async () => {
+    const b = await boot();
+    await b.rest();
+    await press(button(await b.band(110), 'band:health', 'health'));
+    b.props.working = true;
+    await b.cap.one('prompt.submit')(b.$, { text: 'go', origin: { kind: 'user' } }, noopNext);
+    await b.advance(400, async () => { await b.band(110); });
+    const t = textOf(await b.band(110));
+    expect(hasColumns(t)).toBe(false);
+    expect(t).toMatch(/[▁-█]{8}/);
+    b.props.working = false;
   });
 });
 
@@ -201,23 +208,25 @@ describe('C1 (round 6): another plugin shares the band', () => {
     expect(treeRows(settledTree)).toBe(5);
   });
 
-  test('at 110 columns in 24 rows the idle strip yields: Atlas keeps its band row and the other row shows whole', async () => {
+  test('at 110 columns in 24 rows the open health columns yield: Atlas keeps its band row and the other row shows whole', async () => {
     const b = await boot();
     await b.rest();
+    await press(button(await b.band(110, false, 24, 24), 'band:health', 'health'));
     const alone = await b.band(110, false, 24, 24);
-    expect(hasStrip(textOf(alone))).toBe(true); // alone, Atlas draws its idle strip above the band
+    expect(textOf(alone)).toMatch(/phase +│ +gates/); // alone, Atlas draws its health columns under the band
     expect(treeRows(alone) + treeRows(other)).toBeGreaterThan(WINDOW_24); // and the stack is cut: Ponytail's figures fall under `n more`
     await b.list([{ plugin: 'atlas', tree: alone }, { plugin: 'ponytail', tree: other }]);
     await b.advance(100); // the one repaint the list asks for
     const shared = await b.band(110, false, 24, 24);
     const t = textOf(shared);
     expect(t).toContain('ATLAS'); // the band row stays
-    expect(hasStrip(t)).toBe(false);
+    expect(t).not.toMatch(/phase +│ +gates/);
+    expect(t).toMatch(/[▁-█]{8} +\d+\/m │ hook/); // with no columns under it the row keeps its own figures
     expect(treeRows(shared)).toBeGreaterThanOrEqual(1);
     expect(treeRows(shared) + treeRows(other)).toBeLessThanOrEqual(WINDOW_24);
-    await b.list([{ plugin: 'atlas', tree: shared }]); // the other plugin went: the strip comes back
+    await b.list([{ plugin: 'atlas', tree: shared }]); // the other plugin went: the columns come back
     await b.advance(100);
-    expect(hasStrip(textOf(await b.band(110, false, 24, 24)))).toBe(true);
+    expect(textOf(await b.band(110, false, 24, 24))).toMatch(/phase +│ +gates/);
   });
 });
 
@@ -241,18 +250,15 @@ describe('y1-live: the history file (Y1a)', () => {
     // the next session starts from that file
     const c = await boot({ [HIST]: text! });
     await c.rest();
-    const idle = textOf(await c.band(110));
-    expect(idle).toMatch(/prev run \d+:\d\d (ok|failed)/);
-    await press(button(await c.band(110), 'band:health', 'details'));
-    const card = textOf(await c.band(110, false, 40)); // Y2a: a card keeps whole sections only: a taller slot holds RUNS
-    expect(card).toMatch(/── RUNS ─+ .*prev/);
+    await press(button(await c.band(110), 'band:health', 'health'));
+    const cols = textOf(await c.band(110));
+    expect(cols).toMatch(/prev run [✓✗] \d+:\d\d/); // D2 (round 6): the phase column says the earlier session's last run
   });
 
-  test('a corrupt history file reads as an empty history: the strip says idle, not a placeholder', async () => {
+  test('a corrupt history file reads as an empty history: the band says idle, not a placeholder', async () => {
     const corrupt = await boot({ [HIST]: '{"runs": [' });
     await corrupt.rest();
     const t = textOf(await corrupt.band(110));
-    expect(hasStrip(t)).toBe(true);
     expect(t).toContain('◌ idle');
     expect(t).not.toContain('no runs yet');
   });

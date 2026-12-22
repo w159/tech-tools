@@ -75,22 +75,28 @@ describe('R4: idle is never empty', () => {
 
 describe('R5: one control idiom', () => {
   const handlers = (paneOpen: boolean): BandHandlers => ({ openView() {}, toggleTodos() {}, toggleHealth() {}, paneOpen, closePane() {} });
-  test('110, pane not on screen: the tab chips open it, with no `▸ health` card chip beside them and no `close`', () => {
+  // D1 (round 6) replaces the tab chips of R5: collapsed, the band row ends in its one expand chip; expanded, it says its state and holds the navigation chips and the collapse chip.
+  test('D1: collapsed at 110 the row is the live cells and one expand chip: no tab chips, no `close`', () => {
     const tree = bandTree(els, bandModel({ columns: 110 }, { panel: false }), handlers(true)) as unknown as N;
     const row = rows(tree)[0]!;
-    expect(row).not.toMatch(/▸ health +health/);
-    expect(row).not.toContain('▸ health');
-    const keys = all(tree).filter((n) => n.kind === 'Button').map((n) => String(n.props.key));
-    expect(keys).toContain('band:core');
-    expect(keys).not.toContain('band:close');
+    expect(row.trimEnd()).toMatch(/▾ health$/);
+    const keys = [...new Set(all(tree).filter((n) => n.kind === 'Button').map((n) => String(n.props.key).split('#')[0]))];
+    expect(keys).toEqual(['band:gates', 'band:health']);
     expect(textWidth(row)).toBeLessThanOrEqual(110);
   });
-  test('110, pane open (a 61-column band): the band keeps a prefix of the tab chips and `close`, never only `close`', () => {
-    const tree = bandTree(els, bandModel({ columns: 61, entered: ['research'], snapshot: { ...snap(), phase: 'done' as never } }, { panel: true }), handlers(true)) as unknown as N;
-    const keys = all(tree).filter((n) => n.kind === 'Button').map((n) => String(n.props.key));
-    expect(keys).toContain('band:core');
-    expect(keys).toContain('band:close');
-    expect(rows(tree)[0]).toMatch(/gates ok ›/); // the gates pill stays beside them
+  test('D1: expanded, the row drops the figures the columns carry and holds `status ›`, `gates ›`, `channel ›`, `close` while the pane is on screen, then `▴ health`', () => {
+    const views: string[] = [];
+    let closed = 0;
+    const on: BandHandlers = { openView: (v) => views.push(v), toggleTodos() {}, toggleHealth() {}, paneOpen: true, closePane: () => { closed++; } };
+    const tree = bandTree(els, bandModel({ columns: 88 }, { panel: true, open: true }), on) as unknown as N;
+    const row = rows(tree)[0]!;
+    expect(row).not.toMatch(/tools|hook|ctx|│/);
+    expect(row.trimEnd()).toMatch(/status › +gates › +channel › +close +▴ health$/);
+    const buttons = all(tree).filter((n) => n.kind === 'Button');
+    for (const b of buttons) if (String(b.props.key).startsWith('band:view:') || b.props.key === 'band:close') (b.props.onPress as () => void)();
+    expect(views).toEqual(['route', 'gates', 'channel']);
+    expect(closed).toBe(1);
+    expect(textWidth(row)).toBeLessThanOrEqual(88);
   });
   test('the panel tabs are the band\'s chips: an idle tab sits on the raised tile, the lit one is filled', () => {
     forgetPhases();

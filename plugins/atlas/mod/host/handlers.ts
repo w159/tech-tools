@@ -57,9 +57,9 @@ export async function readStatuslineRows($: EngineInterface, root: string | null
 /** The AbovePrompt tree, in the one order the slot draws it: the band (with its worker rows) FIRST, then the breathing blank, then the HUD box, then whatever the next hook draws.
  * When the host clips a tree taller than the slot it keeps the top rows and prints `n more` for the rest (index.d.ts, AbovePrompt `maxRows` and `scroll.bodyRows`; inline,
  * `maxRows` is the terminal's height, so the mod cannot know how many rows will survive): a clip then eats the HUD's last rows and never the band (critique 23, live-150-1 f0053, f0055). */
-export function atlasSlot(els: ClientElements, parts: { /** Y1d: the narrow idle health strip, the rows directly above the band. */ strip?: readonly RenderElement[]; band: RenderElement; gapRow: readonly RenderElement[]; hud: readonly RenderElement[]; pad?: readonly RenderElement[]; lead?: number; below: RenderElement }): RenderElement {
+export function atlasSlot(els: ClientElements, parts: { band: RenderElement; gapRow: readonly RenderElement[]; hud: readonly RenderElement[]; pad?: readonly RenderElement[]; lead?: number; below: RenderElement }): RenderElement {
 	const lower = [...parts.hud, ...(parts.pad ?? [])]; // `pad`: blank rows under the HUD that keep the slot one height through a run
-	return els.Box({ flexDirection: 'column', flexShrink: 0, children: [...(parts.lead ? [els.Box({ height: parts.lead, flexShrink: 0, children: [] })] : []), ...(parts.strip ?? []), parts.band, ...parts.gapRow, ...(lower.length > 0 ? [els.Box({ flexDirection: 'column', flexShrink: 0, children: lower })] : []), parts.below] });
+	return els.Box({ flexDirection: 'column', flexShrink: 0, children: [...(parts.lead ? [els.Box({ height: parts.lead, flexShrink: 0, children: [] })] : []), parts.band, ...parts.gapRow, ...(lower.length > 0 ? [els.Box({ flexDirection: 'column', flexShrink: 0, children: lower })] : []), parts.below] });
 }
 
 export { fitHudToBand, hudGapRows, hudSlotCap, slotHold } from '../view/band/slot';
@@ -180,10 +180,9 @@ export async function openBoard($: EngineInterface): Promise<void> {
 /** Wave 42: the idle health's raw inputs: uptime on the clock, the version and branch read at boot, the tokens the host measured, whether the card is open. */
 export async function healthInOf($: EngineInterface, clockNow: number): Promise<HealthIn> {
 	const usage = await read($, usageState);
-	// Y1d: the pane counts as up only while the engine has it placed: below 144 columns an unasked pane is open but waits undrawn, and the band, the card and the narrow strip then stand in for it
+	// Y1d: the pane counts as up only while the engine has it placed: below 144 columns an unasked pane is open but waits undrawn, and the band and its health columns then stand in for it
 	const listed = await (async () => $.ui.panes())().catch(() => undefined);
 	const panelUp = (await read($, paneOpenedState)) && (listed === undefined || listed.some((p) => p.id === PANE_ID && p.isPlaced));
-	if (panelUp) S.healthOpenNow = false; // round 2 (D1): card and panel never show at once; a card open when the panel opens is closed (and stays closed when the panel closes)
 	noteDenied(deniedCalls(await gateGroups($)), clockNow); // N3: the gates chip reads red until DENY_RED_SECS after the denied count last rose
 	const denyAge = denyAgeSecs(clockNow);
 	const hist = historyView(clockNow); // Y1a: what earlier sessions recorded, drawn as `prev`

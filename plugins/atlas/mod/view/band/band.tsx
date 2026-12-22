@@ -25,7 +25,8 @@ import { chipText, STRIP_TABS } from '../panel/panel-layout';
 import { fitText, textWidth } from '../../design/theme';
 import { chipStyle, hoverStyle } from '../../input/clickable';
 import type { Health, HealthIn } from '../../data/idle-health';
-import { BAND_GATES_KEY } from './band-frame';
+import { BAND_CLOSE_KEY, BAND_GATES_KEY, BAND_VIEW_KEY } from './band-frame';
+import type { ColumnsRun } from '../hud/columns-frame';
 
 export { planRows } from './mission-layout';
 
@@ -245,7 +246,7 @@ export function bandRows(m: MissionModel): string[] {
  * (band-frame.ts keys); a chip of several pieces keys each `<key>#<n>` and the hover scope is the key before the `#`, so the whole chip lights together. */
 function pressRow(els: ClientElements, l: Line, cols: number, on: BandHandlers, ui: Ui, tail: { chips: RenderElement[]; width: number } = { chips: [], width: 0 }): RenderElement {
   const ss = segs(l, ui);
-  const press = (key: string): (() => void) => (key.startsWith(BAND_GATES_KEY) ? () => on.openView('gates') : () => on.toggleHealth?.());
+  const press = (key: string): (() => void) => (key.startsWith(BAND_GATES_KEY) ? () => on.openView('gates') : key.startsWith(BAND_VIEW_KEY) ? () => on.openView(key.slice(BAND_VIEW_KEY.length).split('#')[0] as SidebarView) : key === BAND_CLOSE_KEY ? () => on.closePane?.() : () => on.toggleHealth?.());
   const room0 = Math.max(1, cols - tail.width); // the control chips keep their cells: the left runs are fitted first, so the row never wraps
   let left = room0;
   const children = l.runs.flatMap((x, i): RenderElement[] => {
@@ -386,7 +387,8 @@ const isBandHead = (l: Line): boolean => !l.board && !l.keys;
 function withControls(els: ClientElements, plan: NonNullable<ReturnType<typeof bandPlan>>, on?: BandHandlers): { tail: ReturnType<typeof controlChips> | undefined; lines: Line[] } {
   const { cols, ui, m, keysW } = plan;
   const shown = m.health ? m.health.panel === true : undefined; // with health the band knows whether the pane is on screen; without it (fixtures, omp) it is taken as shown
-  const tail = on?.paneOpen !== undefined ? controlChips(els, cols, on, ui, !(cols >= 80 && plan.lines.some((l) => l.keys)), { keepLeft: KEEP_LEFT, ...(shown !== undefined ? { shown } : {}) }) : undefined;
+  // D1 (round 6): with health the row draws its own controls (the one expand chip collapsed; the navigation chips and the collapse chip expanded): no tail of tab chips
+  const tail = on?.paneOpen !== undefined && !m.health ? controlChips(els, cols, on, ui, !(cols >= 80 && plan.lines.some((l) => l.keys)), { keepLeft: KEEP_LEFT, ...(shown !== undefined ? { shown } : {}) }) : undefined;
   // R5: the tab chips already open the pane on health: the frame's own `▸ health` card chip beside them read `▸ health  health` (main-110/idle-0.txt:40). The strip's `▸ details` toggles the card.
   const mm = tail && tail.tabs > 0 && m.health ? { ...m, health: { ...m.health, button: false } } : m;
   const head = tail ? missionLines({ ...mm, cols: cols - tail.width, keysWidth: keysW }).find(isBandHead) : undefined;
@@ -433,6 +435,17 @@ export function bandBlockedOf(b: BandModel): { reason: string; secs?: number } |
   if (st.kind !== 'blocked') return null;
   const secs = m.ranSecs ?? m.lastRun?.secs ?? m.turnSecs;
   return { reason: st.reason.long, ...(secs !== undefined ? { secs } : {}) };
+}
+
+/** D2 (round 6): the run the band row reads, for the health columns under it: the state word, the step (or the step a finished run ended in) and the run's clock. */
+export function bandRun(b: BandModel): ColumnsRun {
+  const m = missionModel({ ...b, maxRows: b.maxRows ?? 12, ui: b.ui ?? lookUi() });
+  const kind = runStateOf(m).kind;
+  const steps = m.todoPhases?.length ? m.todoPhases : m.phases;
+  const at = steps.indexOf(m.leadPhase ?? m.phase);
+  const inRun = m.entered ? steps.filter((p) => m.entered!.includes(p)) : [];
+  const secs = kind === 'working' ? m.turnSecs ?? m.elapsedSecs : m.ranSecs ?? m.lastRun?.secs;
+  return { kind: kind === 'idle' || kind === 'done' || kind === 'blocked' ? kind : 'working', ...(at >= 0 ? { word: steps[at]!, n: at + 1 } : {}), of: steps.length, ...(m.entered ? { entered: inRun.length } : {}), ...(inRun.length ? { ended: inRun[inRun.length - 1]! } : {}), ...(secs !== undefined ? { secs } : {}) };
 }
 
 /** Wave 42: the idle health the band, the HUD card and the side panel share (band.tsx builds it from the band's own inputs); undefined when the caller passed none. */
