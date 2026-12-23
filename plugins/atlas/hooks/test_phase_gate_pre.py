@@ -309,6 +309,19 @@ class EmptyBoardTests(Base):
         self.board()
         self.assertAllowed(self.mux("spawn-team --role explorer --class audit --effort low --task x"))
 
+    def test_root_that_cannot_hold_a_board_is_not_asked_for_one(self):
+        # ~/Downloads (and $HOME, bare temp roots) refuse board writes (atlas_todo._state_root_ok), so `atlas_todo.py set`
+        # there is a silent no-op: asking for a board would deny every dispatch forever (pi session 01a2a243).
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        downloads = os.path.join(home, "Downloads")
+        os.mkdir(downloads)
+        with mock.patch.dict(os.environ, {"HOME": home}):
+            atlas_phase.hook_init(downloads, SID, "audit", "low")
+            agent = self.payload("Agent", {"subagent_type": "atlas:explorer", "name": "e", "prompt": "SCOPE: audit/low"})
+            agent["cwd"] = downloads
+            self.assertAllowed(agent, env={"HOME": home})
+
 
 class SkipTests(Base):
     """Every skip condition of spec section 4 allows a call that would otherwise be denied."""
