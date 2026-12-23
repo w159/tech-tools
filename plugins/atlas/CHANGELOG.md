@@ -1,5 +1,25 @@
 # Changelog
 
+## 18.11.0 - 2026-12-23: Atlas works fully in Pi
+
+### Added
+- Agents and tmux seats on Pi survive a crash (atlas): `atlas_agent` and every Pi seat run under Pi Durable (`@earendil-works/pi-durable` 1.11.0) and continue in their saved session after a kill; `atlas_mux.py resume --team` and `atlas_agent` / `atlas_team` `resume` continue work whose lead or tmux server died too.
+- Long sessions on Pi (atlas): [billion-context](https://github.com/ranxianglei/billion-context) 0.1.219 (MIT, by ranxianglei, on [acp-kernel](https://github.com/ranxianglei/acp-kernel)) joins a lead, agent or seat at 50,000 tokens; shorter sessions never load it. `ATLAS_BILLION_CONTEXT=auto|on|off`, `ATLAS_BILLION_CONTEXT_AT`.
+- `todo_write` on Pi (atlas), mirrored to the board the gates read, and the output style in Pi's system prompt.
+- Footer on Pi (atlas): the phase and the 5-hour and 7-day limits of an Anthropic subscription.
+- `tools/atlas-lab/scripts/atlas_pi_rig.py`: 30 scenarios in a real Pi with a scripted model, and `atlas_pi_context_sweep.py`, cost by job length.
+
+### Fixed
+- Phase gates on Pi (atlas): a failing test run now counts as red, so product edits unlock; the hooks read a transcript in Claude's format (`pi/transcript.ts`), so the Stop gate, done-claim and worker report checks see what they need.
+- Agents on Pi (atlas): model tiers resolve on the lead's own provider; before, `haiku` could pick a provider without a key.
+- Git policy on Pi (atlas): only a message Pi reports as typed counts as the owner's yes; an extension's message counted before.
+- Failed dispatches (atlas, all harnesses): `PostToolUseFailure` closes the dispatch slot, so one failed agent no longer blocks the next.
+- Rejected connector keys (atlas, all harnesses): a connector result marked as an error now reaches `connector_credential_watch.py`; before, only results marked as successes did.
+- Recall and lean-ctx routing on Pi (atlas) go by Pi's own MCP config, not `~/.claude/settings.json`.
+- Skill files read on Pi (atlas, armada, programmer) show real plugin paths.
+
+Measured in a real Pi with a scripted model: 126 of 126 checks, against 61 of 121 on 18.8.0. No commercial model was run. Details: `docs/audits/2026-12-23_pi-parity.md`.
+
 ## 18.10.0 - 2026-12-23
 
 ### Added

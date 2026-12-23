@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9.0 - 2026-12-23
+
+- Added, `/armada-config` on Pi: lists the connectors and what each still needs, asks for the values in a dialog (dots for secrets), saves them in `~/.config/atlas/atlas.env` at mode 600 and reconnects in the same session. Also replaces a rejected key, signs out, sets Code Mode and adds the organization's gateway.
+- Fixed, Code Mode on Pi: the `codemode` server started when Auvik had a key. It now follows `ARMADA_CODEMODE`, and `only` leaves the per-connector servers out.
+- Changed, Asana, ClickUp, Fireflies and the PDF server on Pi start once turned on in `/armada-config`, or when Pi holds a sign-in for them. They used to start in every session, and one that was unreachable held up the first tool search for 60 seconds.
+- Proof: all 11 agents and all 13 local servers ran in a real Pi with a scripted model and a stand-in vendor (`docs/audits/2026-12-23_pi-parity.md`). No real vendor account was used.
+
 ## 2.8.0 - 2026-12-22
 
 - Added, Code Mode (local): new `codemode` MCP entry (`mcp/codemode/server.mjs`, built from `mcp_servers/mcp-gateway/src/local.ts`). With `ARMADA_CODEMODE=only` in `~/.config/atlas/atlas.env` the agent sees five tools (`search`, `execute`, `apply_writes`, `save_script`, `approve_script`) in place of every connector's tool list: `search` returns a typed TypeScript SDK for the configured connectors and `execute` runs a script against it in a QuickJS WebAssembly sandbox with no file system, network or timers. Write and destructive calls come back as a plan that runs only through `apply_writes`; names, emails and phone numbers come back as placeholders (`ARMADA_CODEMODE_PII=off` turns that off). `add` lists both sets; `off` (default) starts no connector and lists only `codemode_status`, which says what is configured and how to turn Code Mode on. Only connectors with credentials set are started; `ARMADA_CODEMODE_CONNECTORS` narrows the list. Measured on the 12 connectors: 5 tools and 3,696 bytes of tool definitions in place of 398 tools and 478,307 bytes (`docs/audits/2026-12-16_armada-codemode.md`).

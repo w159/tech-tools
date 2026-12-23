@@ -2440,7 +2440,7 @@ class DocsTellTheTruthContract(unittest.TestCase):
 
     def _code_text(self) -> str:
         chunks = []
-        for base in (PLUGIN_ROOT, REPO_ROOT / "telemetry", REPO_ROOT / "scripts"):
+        for base in (PLUGIN_ROOT, REPO_ROOT / "telemetry", REPO_ROOT / "scripts", REPO_ROOT / "pi"):
             if not base.is_dir():
                 continue
             for dirpath, dirnames, filenames in os.walk(base):
