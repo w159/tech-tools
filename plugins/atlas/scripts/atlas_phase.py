@@ -19,7 +19,9 @@ import hmac
 import json
 import os
 import re
+import signal
 import sys
+import threading
 import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -420,12 +422,40 @@ def _red_text(red):
     return text if text.strip() else str((red or {}).get("tail") or "")  # unittest and other non-pytest output parse to no failures
 
 
+class _TooSlow(Exception):
+    """A search was cut short."""
+
+
+def _search(regex, text, seconds=0.25):
+    """re.search that gives up after `seconds` and counts as no match. The lead writes this regex and a gate hook
+    runs it: one that backtracks for longer than the hook's own slice would make the hook expire, and an expired
+    hook allows the call."""
+    if not hasattr(signal, "SIGALRM") or threading.current_thread() is not threading.main_thread():
+        return re.search(regex, text)
+
+    def stop(*_):
+        raise _TooSlow
+
+    start = time.monotonic()
+    old = signal.signal(signal.SIGALRM, stop)
+    left = signal.setitimer(signal.ITIMER_REAL, seconds)[0]  # the slice event_dispatch.py had running
+    try:
+        return re.search(regex, text)
+    except _TooSlow:
+        return None
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
+        if left:
+            signal.setitimer(signal.ITIMER_REAL, max(left - (time.monotonic() - start), 0.001))
+
+
 def _reason_hits(red, regex):
     """True when the reason regex matches the captured red failure. A bad or empty-matching regex raises."""
     try:
         if re.search(regex, ""):
             raise PhaseError("the regex matches the empty string; name the failure")
-        return bool(red) and re.search(regex, _red_text(red)) is not None
+        return bool(red) and _search(regex, _red_text(red)) is not None
     except re.error as e:
         raise PhaseError(f"bad regex: {e}")
 
@@ -527,9 +557,10 @@ def _pending(root, doc):
 
 def outstanding(root, doc, need):
     """[(missing, command)] from the current phase up to `need`, so one refusal can name the whole way there.
-    record-plan carries the validate reason, so a missing reason is not listed beside a missing plan."""
-    out, plan = [], False
-    for p in doc["path"][phase_index(doc, doc["phase"]):phase_index(doc, need)]:
+    record-plan carries the validate reason, so a missing reason is not listed beside a missing plan. A `need`
+    that is not on the path (an `implement` header in an audit) lists the current phase alone."""
+    out, plan, now = [], False, phase_index(doc, doc["phase"])
+    for p in doc["path"][now:phase_index(doc, need) if need in doc["path"] else now + 1]:
         miss = _missing(root, {**doc, "phase": p}, to_edit=True)
         if miss and not (plan and miss[0].startswith("a validate reason")):
             out.append(miss)
@@ -559,7 +590,8 @@ def mirror_plan(root, sid):
         return False
     import atlas_todo
 
-    text = {"test": f"red run of {cmd}", "implement": art["claim"], "verify": f"independent check of {cmd}"}
+    # one line each: the board strips a row's text, and the rows are found again by it
+    text = {"test": f"red run of {cmd}", "implement": " ".join(art["claim"].split()), "verify": f"independent check of {cmd}"}
     now = phase_index(doc, doc["phase"])
     todos = [{"content": f"[{p}] {t}", "status": "completed" if doc["phases"].get(p, {}).get("met") else
               "in_progress" if phase_index(doc, p) <= now else "pending"} for p, t in text.items() if p in doc["path"]]

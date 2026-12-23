@@ -224,6 +224,23 @@ class ChecksStillHold(Session):
         reason = self.pre("Agent", {"subagent_type": "atlas:implementer", "prompt": "SCOPE: fix/high\nGOAL: x"})
         self.assertIn("ask the owner", reason)
 
+    def test_a_regex_that_backtracks_forever_is_no_match_and_not_a_timeout(self):
+        """A hook that outlives its slice allows the call, so the lead's regex must not be able to stall it."""
+        self.read()
+        self.plan(regex="(a+)+$")
+        self.bash(CHECK, "Exit code 1\nE   " + "a" * 60 + "!\n1 failed in 0.01s", err=True)
+        start = time.monotonic()
+        self.assertIn("does not match the captured red failure", self.edit())
+        self.assertLess(time.monotonic() - start, 4)  # the PreToolUse slice is 8 s
+
+    def test_a_claim_with_stray_whitespace_does_not_crash_the_gate_open(self):
+        self.read()
+        self.cli("record-plan", "--claim", " cause \n", "--evidence", "calc.py:2", "--check", CHECK, "--reason-regex", REASON)
+        self.assertIn("a red run of the named check", self.verifier())
+        with mock.patch.object(atlas_todo, "mirror", side_effect=OSError):
+            atlas_todo.save(self.root, atlas_todo.empty_board(self.root))
+            self.assertIn("no board plan", self.verifier())
+
     def test_no_green_run(self):
         self.read()
         self.red()
