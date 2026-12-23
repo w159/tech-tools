@@ -131,6 +131,17 @@ CREATE TABLE IF NOT EXISTS ingest_files (
   cursor_bytes INTEGER NOT NULL DEFAULT 0, size INTEGER,
   row_keys TEXT, updated_at REAL, PRIMARY KEY(session_id, path));
 
+-- LLM judge results, one per (session, scorer, instrument). human_label is the
+-- calibration answer and survives a re-score (atlas_run_eval.py).
+CREATE TABLE IF NOT EXISTS run_scores (
+  id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, scorer TEXT NOT NULL,
+  ts REAL, session_ended_at REAL, status TEXT, label TEXT, score REAL,
+  passed INTEGER, reason TEXT, root_cause_json TEXT, metrics_json TEXT,
+  judge_model TEXT, rubric_version TEXT, plugin_version TEXT, cost_usd REAL,
+  error TEXT, human_label TEXT, human_at REAL,
+  UNIQUE(session_id, scorer, judge_model, rubric_version));
+CREATE INDEX IF NOT EXISTS ix_run_scores_ended ON run_scores(session_ended_at);
+
 -- Per-turn judgments (no writer since model scoring was removed). One row per
 -- (session, assistant message, judgment); kind is noul|score|choice|metric.
 CREATE TABLE IF NOT EXISTS turn_scores (
@@ -163,7 +174,7 @@ def db_path():
 # Bump when init() gains DDL or a migration. A DB whose PRAGMA user_version is
 # at least this skips all of it, so the per-tool-call hook pays one pragma read
 # instead of ~30 CREATE IF NOT EXISTS statements and a dozen failing ALTERs.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Length of an improvement's before and after measurement windows (days).
 IMPROVEMENT_WINDOW_DAYS = 14

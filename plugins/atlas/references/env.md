@@ -284,6 +284,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_CREW_LEARN` | on | off, 0, false, no | Crew-run lessons are learned and fed back (scripts/atlas_lessons.py:65). |
 | `ATLAS_DB_RETENTION_DAYS` | unset | days | Telemetry row retention; unset keeps rows (scripts/atlas_db.py:365). |
 | `ATLAS_MAINT` | on | off disables | Session-start maintenance pass (hooks/session_boot_core.py:1133). |
+| `ATLAS_RUN_EVAL` | on | off, 0, false, no | Off stops scheduled run scoring, which is itself off until `atlas_run_eval.py schedule on` (scripts/atlas_run_eval.py `_switched_off`). |
 | `ATLAS_QUALITY` | on | off, 0, false, no | Per-project quality measurements in .atlas/memory/quality.json (scripts/atlas_quality.py:78). |
 | `ATLAS_PHASE_GATE` | on | off, 0, false, no | Phase gates: ledger capture, PreToolUse denies, mux spawn check, Stop rule x (hooks/phase_gate.py:53, hooks/completion_gate_core.py:875). Read at hook start, so set it before the session starts. |
 | `ATLAS_RUN_RETENTION_DAYS` | 14 | days, or off-like value | Age after which run scratch under .atlas/.run is pruned (scripts/atlas_maint.py:56). |

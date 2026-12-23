@@ -1135,6 +1135,20 @@ def purge_tmp_projects(conn, apply=False):
     return len(ids)
 
 
+def _run_eval_gap(conn):
+    """(coverage rows, lines) when the run-eval miner has no open finding, so that its silence
+    is not read as a good result. None when it has one."""
+    if any((r["fingerprint"] or "").startswith("run_eval_root_cause:")
+           for r in atlas_db.list_findings(conn, status="open")):
+        return None
+    try:
+        import atlas_run_eval  # lazy: it needs the judge's rubrics
+
+        return atlas_run_eval.coverage(conn), atlas_run_eval.coverage_lines(conn)
+    except Exception as exc:  # noqa: BLE001
+        return [], [f"run evals: coverage unavailable, not a clean result: {exc}"]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="atlas plugin health check")
     ap.add_argument("--fix", action="store_true", help="repair what CHECK finds")
@@ -1301,8 +1315,14 @@ def main(argv=None):
         atlas_db.init(conn)
         counts = mine(conn, self_manifest()[0])
         spike = gate_block_spike(conn)
+        gap = _run_eval_gap(conn)
         conn.close()
-        print(json.dumps(counts, indent=2) if args.json else counts)
+        if args.json:
+            print(json.dumps({**counts, "run_eval_coverage": gap[0]} if gap else counts, indent=2))
+        else:
+            print(counts)
+            if gap:
+                print("\n".join(gap[1]))
         # stderr under --json keeps stdout a single parseable document
         print(
             "gate_block spike: " + json.dumps(spike),
@@ -1314,15 +1334,20 @@ def main(argv=None):
         conn = atlas_db.connect()
         atlas_db.init(conn)
         rows = atlas_db.list_findings(conn, status=args.status)
+        gap = _run_eval_gap(conn)
         conn.close()
         if args.json:
             print(json.dumps(rows, indent=2))
+            if gap:  # stdout stays the findings list
+                print(json.dumps({"run_eval_coverage": gap[0], "summary": gap[1]}), file=sys.stderr)
         else:
             for r in rows:
                 print(
                     f"[{r['id']}] {r['status']:10} {r['severity']:4} "
                     f"{r['dimension']:24} {r['title']}"
                 )
+            if gap:
+                print("\n".join(gap[1]))
         return 0
 
     if args.set_status:

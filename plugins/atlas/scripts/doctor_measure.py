@@ -6,12 +6,13 @@ name tests patch there) are read through `ad` at call time so patches keep worki
 
 import json
 import re
+import sqlite3
 import time
 
 import atlas_db
 import doctor_miners
 from doctor_entry import ad
-from doctor_miners import RECENT_WINDOW_DAYS, WINDOWED_MINERS, mine_colony_adherence, mine_doctor_hook_stale_verdicts, mine_facet_uningested_hardcoded_zero, mine_gate_block_silences_capture, mine_gate_block_spike, mine_inline_dispatch_ratio, mine_low_cache_hit, mine_low_verifier_coverage, mine_memory_capture_silent_drop, mine_recurring_friction, mine_tool_error_rate
+from doctor_miners import RECENT_WINDOW_DAYS, WINDOWED_MINERS, mine_colony_adherence, mine_doctor_hook_stale_verdicts, mine_facet_uningested_hardcoded_zero, mine_gate_block_silences_capture, mine_gate_block_spike, mine_inline_dispatch_ratio, mine_low_cache_hit, mine_low_verifier_coverage, mine_memory_capture_silent_drop, mine_recurring_friction, mine_run_eval_root_cause, mine_tool_error_rate
 
 
 MINERS = {
@@ -26,6 +27,7 @@ MINERS = {
     "recurring_friction": mine_recurring_friction,
     "gate_block_spike": mine_gate_block_spike,
     "colony_adherence": mine_colony_adherence,
+    "run_eval_root_cause": mine_run_eval_root_cause,
 }
 
 
@@ -222,7 +224,8 @@ RAW_UNIT = "raw"
 SUPERSEDED = "superseded"
 
 
-METRIC_UNITS = {"recurring_friction": "per100_sessions"}
+RUN_EVAL_MINER = "run_eval_root_cause"
+METRIC_UNITS = {"recurring_friction": "per100_sessions", RUN_EVAL_MINER: "per100_scored"}
 
 
 _UNIT_RE = re.compile(r"\bunit=(\w+)")
@@ -230,9 +233,38 @@ _UNIT_RE = re.compile(r"\bunit=(\w+)")
 
 
 
-def metric_unit(fingerprint):
-    """Unit of the metric behind a finding fingerprint '<miner>:<key>'."""
-    return METRIC_UNITS.get((fingerprint or "").split(":", 1)[0], RAW_UNIT)
+def metric_unit(fingerprint, conn=None, window=None):
+    """Unit of the metric behind a finding fingerprint '<miner>:<key>'. A judged
+    metric's unit also names its instrument (rubric version and judge model), so a
+    change of either is superseded like any other unit change."""
+    miner, _, key = (fingerprint or "").partition(":")
+    unit = METRIC_UNITS.get(miner, RAW_UNIT)
+    if miner != RUN_EVAL_MINER:
+        return unit
+    rows = _judged_rows(conn, key.split(":")[0], window)
+    if not rows:
+        return unit
+    return f"{unit}_{rows[0]['rubric_version']}_{re.sub(r'\W', '_', rows[0]['judge_model'] or '')}"
+
+
+def _judged_rows(conn, scorer, window=None):
+    """Rows of the instrument the run-eval miner reads in `window` (default: its
+    sliding one). Callers without a connection get a read-only one."""
+    import atlas_run_eval  # lazy: only judged metrics need the rubrics
+
+    if scorer not in atlas_run_eval.atlas_judge.load_scorers():
+        return []
+    start, end = window or (time.time() - RECENT_WINDOW_DAYS * 86400, 4e12)
+    if conn is not None:
+        return atlas_run_eval.current_rows(conn, scorer, start, end)
+    try:
+        own = atlas_run_eval._open(False)
+    except (sqlite3.Error, OSError):
+        return []  # no database yet: there is no instrument to name
+    try:
+        return atlas_run_eval.current_rows(own, scorer, start, end)
+    finally:
+        own.close()
 
 
 
@@ -265,6 +297,7 @@ METRIC_WINDOW_DAYS = {
     "tool_error_rate_high": atlas_db.IMPROVEMENT_WINDOW_DAYS,
     "gate_block_silences_capture": RECENT_WINDOW_DAYS,
     "colony_adherence": RECENT_WINDOW_DAYS,
+    "run_eval_root_cause": RECENT_WINDOW_DAYS,
     "gate_block_spike": 1,  # the value is the last-24h count
 }
 
@@ -277,19 +310,19 @@ def _metric_window(finding, now):
 
 
 
-def supersede_unit_mismatch(conn, imp, finding, value):
+def supersede_unit_mismatch(conn, imp, finding, value, window=None):
     """If `imp`'s baseline unit differs from the miner's current unit, never
     compare: retire a still-pending row as 'superseded' and record a fresh
     baseline (`value`, in the current unit) linked to the same finding. Rows
     already carrying a real verdict keep it (it was valid in its own unit).
     Returns the new improvement id, or None when units already agree."""
-    unit = metric_unit(finding.get("fingerprint"))
+    unit = metric_unit(finding.get("fingerprint"), conn, window)
     if baseline_unit(imp.get("note")) == unit:
         return None
     pending = imp.get("remeasured_at") is None
     if pending:
         atlas_db.set_improvement_remeasure(conn, imp["id"], None, SUPERSEDED)
-    window = _metric_window(finding, time.time())
+    window = window or _metric_window(finding, time.time())
     fixed = window and _finding_miner(finding) in WINDOWED_MINERS
     return atlas_db.record_improvement(
         conn,
@@ -328,7 +361,7 @@ def _supersede_stale_units(conn, root=None):
         finding = atlas_db.get_finding(conn, imp["finding_id"])
         if finding is None:
             continue
-        if baseline_unit(imp.get("note")) == metric_unit(finding.get("fingerprint")):
+        if baseline_unit(imp.get("note")) == metric_unit(finding.get("fingerprint"), conn):
             continue
         state, value = ad._measure(conn, finding, root=root)
         if state != "measured":
@@ -341,7 +374,7 @@ def _supersede_stale_units(conn, root=None):
             dict(
                 row,
                 old_unit=baseline_unit(imp.get("note")),
-                new_unit=metric_unit(finding.get("fingerprint")),
+                new_unit=metric_unit(finding.get("fingerprint"), conn),
                 rebaselined_as=new_id,
                 rebaselined_value=value,
             )
@@ -392,7 +425,7 @@ def record_baseline(
         return None, "not_reproducible"
     imp_id = atlas_db.record_improvement(
         conn, run_id, finding["dimension"], str(value), str(target),
-        with_unit(note, metric_unit(finding.get("fingerprint"))),
+        with_unit(note, metric_unit(finding.get("fingerprint"), conn, fixed)),
         finding_id=finding_id, metric=metric, baseline_value=value,
         target_value=target, measure_after_runs=after, ts=now,
         baseline_window_start=window[0] if window else None,
@@ -439,6 +472,23 @@ def _remeasure_pending(conn, root, now):
     return updated
 
 
+def _remeasure_judged(conn, imp, finding, root, window, sliding):
+    """Checks that come before a judged metric may be compared. None: compare.
+    False: stay pending. A row: the instrument changed, so it is superseded."""
+    fingerprint = finding.get("fingerprint") or ""
+    rows = _judged_rows(conn, fingerprint.split(":")[1], window)
+    # too few scored sessions cannot show a fall to zero; more may be scored later
+    if len({r["session_id"] for r in rows if r["status"] == "scored"}) < doctor_miners.RUN_EVAL_MIN_SCORED:
+        return False
+    if baseline_unit(imp.get("note")) == metric_unit(fingerprint, conn, window):
+        return None
+    state, value = ad._measure(conn, finding, root=root, window=sliding)
+    if state != "measured":
+        return False
+    supersede_unit_mismatch(conn, imp, finding, value, sliding)
+    return dict(imp, remeasured_value=None, verdict=SUPERSEDED, verdict_reason=None)
+
+
 def remeasure_one(conn, imp, finding, root=None, now=None):
     """Measure one improvement row against `finding` and store the verdict, its
     window and reason. The CLI and the dashboard both judge through here.
@@ -471,6 +521,10 @@ def remeasure_one(conn, imp, finding, root=None, now=None):
             return None  # not due yet
         if _finding_miner(finding) in WINDOWED_MINERS:
             window = sliding
+    if _finding_miner(finding) == RUN_EVAL_MINER:
+        superseded = _remeasure_judged(conn, imp, finding, root, window, sliding)
+        if superseded is not None:
+            return superseded or None
     state, value = ad._measure(conn, finding, root=root, window=window)
     if state == "unknown":
         return None  # leave pending rather than guess
