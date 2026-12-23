@@ -139,6 +139,11 @@
         "script": "dispatch_tripwire.py",
         "matcher": "Agent|Task",
         "timeout": 10
+      },
+      {
+        "script": "connector_credential_watch.py",
+        "matcher": "mcp__.*",
+        "timeout": 10
       }
     ]
   }

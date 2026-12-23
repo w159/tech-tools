@@ -234,6 +234,52 @@ class Rig:
         time.sleep(0.5)  # async hooks append their rows
         return rc
 
+    def talk(self, model: Model, *turns: tuple[str, list[str]], timeout: int = 120) -> list[dict]:
+        """One interactive session over Pi's RPC mode: each turn is a prompt or a /command, with the answers its dialogs
+        get in order. Returns every event Pi sent."""
+        self.models(model)
+        argv = [self.pi, "--mode", "rpc", "--model", f"rig/{MODEL}", "--session-id", self.sid]
+        events: list[dict] = []
+        with open(os.path.join(self.root, "rpc.err"), "w", encoding="utf-8") as err:
+            p = subprocess.Popen(argv, cwd=self.proj, env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True)
+        answers: list[str] = []
+
+        def send(**message) -> None:
+            p.stdin.write(json.dumps(message) + "\n")
+            p.stdin.flush()
+
+        def listen() -> None:
+            for line in p.stdout:
+                if not line.startswith("{"):
+                    continue
+                event = json.loads(line)
+                if event.get("type") == "extension_ui_request" and event["method"] in ("select", "input", "confirm"):
+                    answer = answers.pop(0) if answers else None
+                    if event["method"] == "select" and answer:  # an answer is the start of the option it means
+                        answer = next((o for o in event["options"] if o.startswith(answer)), None)
+                    send(type="extension_ui_response", id=event["id"], **({"cancelled": True} if answer is None else {"value": answer}))
+                events.append(event)
+
+        threading.Thread(target=listen, daemon=True).start()
+        try:
+            for n, (prompt, replies) in enumerate(turns):
+                answers[:] = replies
+                settled = sum(e.get("type") == "agent_settled" for e in events)
+                send(id=f"t{n}", type="prompt", message=prompt)
+                end = time.time() + timeout
+                while time.time() < end and p.poll() is None:
+                    # a /command has its response once its handler, reload included, has returned; a prompt settles later
+                    if any(e.get("type") == "response" and e.get("id") == f"t{n}" for e in events) and (
+                        prompt.startswith("/") or sum(e.get("type") == "agent_settled" for e in events) > settled
+                    ):
+                        break
+                    time.sleep(0.1)
+        finally:
+            p.kill()
+            p.wait()
+        time.sleep(0.5)
+        return events
+
     def pids(self, name: str, marker: str = "") -> list[int]:
         """The live worker processes: `worker.pid` is the durable runner, `pi.pid` the Pi it started. `marker` picks the
         runs whose brief holds it."""
@@ -707,6 +753,153 @@ def context_seat(rig, rows):
     check(rows, "the seat folds its context and finishes", state["folds"] and state["reads"] == 41, state)
     check(rows, "the seat's requests stay small", sizes and max(sizes) < 105_000, f"largest request {max(sizes or [0])}")
     check(rows, "the lead gets the seat's report", "1/1" in (model.results() + ["", "", ""])[2], model.results()[-1:])
+
+
+class Vendor(http.server.ThreadingHTTPServer):
+    """A stand-in for a vendor's API on 127.0.0.1 that accepts one key and answers 401 to every other."""
+
+    def __init__(self, key: str):
+        super().__init__(("127.0.0.1", 0), _VendorHandler)
+        self.key, self.calls = key, []
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+
+class _VendorHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == f"Bearer {self.server.key}"
+        self.server.calls.append((self.path, ok))
+        data = json.dumps({"name": "Contoso", "subscription_level": "Diamond"} if ok else {"message": "Unauthorized"}).encode()
+        self.send_response(200 if ok else 401)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def save_credentials(rig: Rig, **values: str) -> str:
+    path = os.path.join(rig.home, ".config", "atlas", "atlas.env")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# mine\n" + "".join(f"{k}={v}\n" for k, v in values.items()))
+    return path
+
+
+ACCOUNT = [call("tool_search", query="knowbe4 account"), call("mcp__knowbe4__knowbe4_account_get")]
+
+
+@scenario("Armada sign-in: a rejected key is named, /armada-config replaces it, and the connector works again in the same session",
+          env={"ATLAS_GATES": "off", "ATLAS_PI_CONNECTORS": ""})
+def armada_sign_in(rig, rows):
+    old, new = "old-key-1111", "new-key-2222"
+    vendor = Vendor(new)
+    path = save_credentials(rig, KNOWBE4_API_KEY=old, KNOWBE4_BASE_URL=vendor.url)
+    model = Model({"": [*ACCOUNT, text("the key was rejected"), ACCOUNT[1], text("done")]})
+    events = rig.talk(model, ("get the account", []), ("/armada-config knowbe4", ["Change its sign-in", new, "", ""]), ("again", []))
+    seen = model.results() + [""] * 3
+    sent = json.dumps([r["body"] for r in model.requests])
+    saved = open(path, encoding="utf-8").read()
+    notes = [e.get("message", "") for e in events if e.get("method") == "notify"]
+    check(rows, "the vendor's 401 reaches the model", "401" in seen[1], seen[1])
+    check(rows, "Atlas names the stale credential and the command that replaces it", "STALE CREDENTIAL" in sent and "/armada-config knowbe4" in sent, seen[1])
+    check(rows, "the command saves the new key and keeps the rest of the file", f"KNOWBE4_API_KEY={new}" in saved and old not in saved and "# mine" in saved and vendor.url in saved, notes)
+    check(rows, "only the owner can read the file", os.stat(path).st_mode & 0o777 == 0o600, oct(os.stat(path).st_mode))
+    check(rows, "the same call works after it, with no restart", "Contoso" in seen[2] and vendor.calls[-1][1], seen[2])
+    check(rows, "neither key was ever sent to the model", new not in sent and old not in sent)
+
+
+@scenario("Armada first sign-in, Code Mode and the organization's gateway, set up from inside Pi",
+          env={"ATLAS_GATES": "off", "ATLAS_PI_CONNECTORS": ""})
+def armada_setup(rig, rows):
+    vendor = Vendor("first-key-3333")
+    model = Model({"": [*ACCOUNT, text("done"), text("done"), text("done")]})
+    events = rig.talk(
+        model,
+        ("/armada-config", ["knowbe4", "first-key-3333", "", vendor.url]),
+        ("get the account", []),
+        ("/armada-config gateway", ["http://plain.example/mcp"]),
+        ("/armada-config gateway", ["https://gateway.example.test/mcp"]),
+        ("/armada-config codemode", ["only"]),
+        ("say done", []),
+    )
+    seen = model.results() + [""] * 2
+    asked = [e.get("title", "") for e in events if e.get("method") == "input"]
+    menu = next((e["options"] for e in events if e.get("method") == "select"), [])
+    config = json.loads(open(os.path.join(rig.agent, "mcp.json"), encoding="utf-8").read() or "{}")
+    listed = re.search(r"<mcp_servers.*?</mcp_servers>", model.requests[-1]["body"]["messages"][0]["content"] if model.requests else "", re.S)
+    check(rows, "the menu shows what each connector still needs", any(o.startswith("knowbe4 - needs") for o in menu) and any(o.startswith("vanta") for o in menu), menu)
+    check(rows, "it asks for each value in armada's own words", len(asked) >= 3 and "KnowBe4" in asked[0], asked[:3])
+    check(rows, "the connector works in the same session", "Contoso" in seen[1], seen[1])
+    check(rows, "a gateway address without https is refused", any("starts with https" in e.get("message", "") for e in events))
+    check(rows, "the gateway lands in Pi's own MCP config", config.get("mcpServers", {}).get("company-gateway", {}).get("url") == "https://gateway.example.test/mcp", config)
+    check(rows, "with Code Mode on `only`, one server stands in for the connectors", listed and "codemode" in listed[0] and "knowbe4" not in listed[0].replace("Code", ""), listed and listed[0])
+
+
+@scenario("Armada Code Mode: a script reaches a configured connector through the one server",
+          env={"ATLAS_GATES": "off", "ATLAS_PI_CONNECTORS": ""})
+def armada_codemode(rig, rows):
+    vendor = Vendor("key-4444")
+    save_credentials(rig, KNOWBE4_API_KEY="key-4444", KNOWBE4_BASE_URL=vendor.url, ARMADA_CODEMODE="only")
+    model = Model({"": [
+        call("tool_search", query="codemode search execute"),
+        call("mcp__codemode__search", query="knowbe4 account"),
+        call("mcp__codemode__execute", code="return await knowbe4.accountGet({})"),
+        text("done"),
+    ]})
+    rig.run("get the account", model)
+    r = model.results() + [""] * 3
+    check(rows, "its search finds the connector's tool", "account" in r[1], r[1])
+    check(rows, "its script calls the vendor and returns the answer", "Diamond" in r[2] and vendor.calls and vendor.calls[-1][1], r[2])
+
+
+@scenario("Armada connectors: every one starts in Pi and lists its tools", env={"ATLAS_GATES": "off", "ATLAS_PI_CONNECTORS": "all"})
+def armada_connectors(rig, rows):
+    names = sorted(json.load(open(os.path.join(parity.REPO_ROOT, "plugins", "armada", ".mcp.json"), encoding="utf-8"))["mcpServers"])
+    ask = (
+        f"const out = {{}}; await Promise.all({json.dumps(names)}.map(async n => {{ const d = await describeNamespace('mcp__' + n).catch(() => null);"
+        " out[n] = d?.tools?.length ?? 0 })); return out"
+    )
+    # falcon runs under uv, which keeps its Python and packages in the real HOME; the throwaway one has neither.
+    uv = {"UV_CACHE_DIR": "cache", "UV_PYTHON_INSTALL_DIR": "python"}
+    for name, what in uv.items():
+        rig.env[name] = subprocess.run(["uv", what, "dir"], capture_output=True, text=True).stdout.strip()
+    model = Model({"": [call("codemode", code=ask), text("done")]})
+    rig.run("list the connectors", model, "--tools", "+codemode")
+    found = re.search(r"\{[^{}]*\}", (model.results() or [""])[0])
+    counts = json.loads(found[0]) if found else {}
+    check(rows, f"all {len(names)} connectors list tools", counts and all(counts.get(n) for n in names), counts)
+
+
+ARMADA_AGENTS = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(parity.REPO_ROOT, "plugins", "armada", "agents", "*.md")))
+
+
+@scenario("Armada agents: every department agent runs, and one uses its connector", env={"ATLAS_PHASE_GATE": "off", "ATLAS_PI_CONNECTORS": ""})
+def armada_agents(rig, rows):
+    vendor = Vendor("key-5555")
+    save_credentials(rig, KNOWBE4_API_KEY="key-5555", KNOWBE4_BASE_URL=vendor.url)
+    task = {n: f"say what {n} covers." for n in ARMADA_AGENTS}
+    skill = "${CLAUDE_PLUGIN_ROOT}/skills/armada/departments/security/skills/knowbe4-api-patterns/SKILL.md"
+    replies = {t: [text(REPORT.format(f"{n} answered"))] for n, t in task.items()}
+    replies[task["armada-security"]] = [call("read", path=skill.replace("${CLAUDE_PLUGIN_ROOT}", os.path.join(parity.REPO_ROOT, "plugins", "armada"))), *ACCOUNT, text(REPORT.format("armada-security answered"))]
+    model = Model({**replies, "": [
+        call("read", path=ORCHESTRATE),
+        call("todo_write", todos=[{"content": "[research] ask the departments", "status": "in_progress"}]),
+        *[call("atlas_agent", agent=f"armada:{n}", name=n, task=brief("audit/low", t, "one line on app.py:1")) for n, t in task.items()],
+        text("**ATLAS** | ⛔ blocked | asked"),
+    ]})
+    rig.run("ask every department of this company", model, timeout=280)
+    r = model.results()[2:]
+    missing = [n for n in ARMADA_AGENTS if not any(f"{n} answered" in x for x in r)]
+    check(rows, f"all {len(ARMADA_AGENTS)} department agents run and report", not missing, f"{missing} {r[:2]}")
+    check(rows, "each works from its own department's prompt", all(f"# {n} " in model.system(t) for n, t in task.items()))
+    s = model.results(task["armada-security"]) + [""] * 3
+    check(rows, "the security agent opens a department skill and reads the vendor", "knowbe4" in s[0].lower() and "Contoso" in s[2], s[2])
 
 
 def main(argv: list[str] | None = None) -> int:

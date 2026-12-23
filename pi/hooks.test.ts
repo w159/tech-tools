@@ -48,7 +48,8 @@ const load = () => {
 };
 
 beforeEach(() => {
-	plugins = mkdtempSync(join(tmpdir(), "pi-hooks-"));
+	plugins = join(mkdtempSync(join(tmpdir(), "pi-hooks-")), "plugins");
+	mkdirSync(plugins);
 	const hooks = {
 		SessionStart: [group("*", cmd("boot"))],
 		UserPromptSubmit: [group("*", cmd("prompt"))],
@@ -74,7 +75,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	delete process.env.ATLAS_HOME;
-	rmSync(plugins, { recursive: true, force: true });
+	rmSync(dirname(plugins), { recursive: true, force: true });
 });
 
 const call = (toolName: string, input: object, id = "c1") => handlers.tool_call!({ toolName, toolCallId: id, input }, ctx);
@@ -343,4 +344,14 @@ test("the transcript the hooks open is Claude-shaped and grows with the session"
 	ctx.sessionManager.getSessionFile = () => undefined;
 	await handlers.session_shutdown!({ reason: "quit" }, ctx);
 	expect(existsSync(path)).toBe(false);
+});
+
+test("a skill file reads with real paths, unless the project is the plugin source itself", async () => {
+	const text = "run ${CLAUDE_PLUGIN_ROOT}/x and ${CLAUDE_SKILL_DIR}/y";
+	const read = (cwd: string) =>
+		handlers.tool_result!({ toolName: "read", toolCallId: "c1", input: { path: join(plugins, "atlas/skills/plan/SKILL.md") }, content: [{ type: "text", text }], isError: false }, { ...ctx, cwd });
+	const elsewhere = mkdtempSync(join(tmpdir(), "pi-elsewhere-"));
+	expect((await read(elsewhere)).content[0].text).toBe(`run ${join(plugins, "atlas")}/x and ${join(plugins, "atlas/skills/plan")}/y`);
+	expect((await read(plugins))?.content[0].text ?? text).toBe(text);
+	rmSync(elsewhere, { recursive: true });
 });

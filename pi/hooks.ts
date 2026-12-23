@@ -5,7 +5,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { unfinishedRuns } from "./agents.ts";
-import { claudeCall, claudeError, claudePrompt, NAMES, PLUGINS, readJson, skillRead } from "./claude-shape.ts";
+import { claudeCall, claudeError, claudePrompt, filledIn, NAMES, PLUGINS, readJson, skillRead } from "./claude-shape.ts";
 import { pruneTranscripts, Transcript } from "./transcript.ts";
 
 interface Hook {
@@ -84,7 +84,7 @@ function run({ root, command, timeout = 60 }: Hook, payload: Record<string, unkn
 					ask: decided === "ask" ? why : undefined,
 					block,
 					context: specific.additionalContext,
-					message: out.systemMessage,
+					message: out.systemMessage?.replaceAll("/atlas:", "/skill:"), // how Pi names a skill
 					updated: specific.updatedInput,
 				});
 			} catch {
@@ -194,7 +194,11 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		if (skill) outputs.push(...(await fire("PostToolUse", ctx, { tool_name: "Skill", tool_input: { skill }, tool_response: "", tool_use_id: `${event.toolCallId}-skill` }, "Skill")));
 		const context = [...(pending.get(event.toolCallId) ?? []), ...asked.splice(0), ...contexts(outputs), ...outputs.flatMap((o) => o.block ?? [])];
 		pending.delete(event.toolCallId);
-		if (context.length) return { content: [...event.content, { type: "text" as const, text: context.join("\n\n") }] };
+		let content = event.content;
+		const real = event.toolName === "read" && !event.isError && filledIn(response, String((event.input as { path?: unknown }).path ?? ""), ctx.cwd, plugins);
+		if (real) content = [{ type: "text", text: real }];
+		if (context.length) content = [...content, { type: "text" as const, text: context.join("\n\n") }];
+		if (content !== event.content) return { content };
 	});
 
 	// A tool result may never come (the message arrived during the last reply): the turn boundary is the next way in.

@@ -37,7 +37,9 @@ For each connector a department needs:
    - Which `userConfig` keys to set (from the table above)
    - Where to get each credential (vendor portal path)
    - That optional base-url keys can stay blank to use the vendor default
-   - To set keys via `/plugin config` on the armada plugin
+   - To set keys via `/plugin config` on the armada plugin (in Pi:
+     `/armada-config <connector>`, which also reconnects and replaces a
+     rejected key later)
 3. **Verify.** After the user sets the keys, recheck and confirm the connector
    is enabled.
 4. **Record.** Update the org config's `connectors.provisioned` list.

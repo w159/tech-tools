@@ -31,7 +31,7 @@ The skill asks the admin one question at a time, shows a dry run, and changes no
 
 Twelve connectors put about 400 tools and 478 KB of tool definitions in front of the agent. Code Mode replaces them with five: `search` returns a typed TypeScript SDK for the connectors, `execute` runs a short script against it in a QuickJS sandbox (no file system, network or timers) and returns only what the script returns. Write and destructive calls come back as a plan that runs only through `apply_writes`. Names, emails and phone numbers come back as placeholders. `save_script` and `approve_script` keep vetted scripts.
 
-- Local (no Azure): add `ARMADA_CODEMODE=only` to `~/.config/atlas/atlas.env` and restart Claude Code. The `codemode` server starts only the connectors whose credentials are set. `add` keeps the normal connector tools as well; `off` is the default; `codemode_status` is always listed and says which connectors have credentials. Optional: `ARMADA_CODEMODE_CONNECTORS` (comma list), `ARMADA_CODEMODE_PII=off`, `ARMADA_CODEMODE_TIMEOUT_MS`, `ARMADA_CODEMODE_SCRIPTS_DIR`, `ARMADA_CODEMODE_AUDIT_FILE`. With `only`, turn off the duplicate per-connector servers in `/mcp` if you want the saving in full.
+- Local (no Azure): add `ARMADA_CODEMODE=only` to `~/.config/atlas/atlas.env` and restart Claude Code. The `codemode` server starts only the connectors whose credentials are set. `add` keeps the normal connector tools as well; `off` is the default; `codemode_status` is always listed and says which connectors have credentials. Optional: `ARMADA_CODEMODE_CONNECTORS` (comma list), `ARMADA_CODEMODE_PII=off`, `ARMADA_CODEMODE_TIMEOUT_MS`, `ARMADA_CODEMODE_SCRIPTS_DIR`, `ARMADA_CODEMODE_AUDIT_FILE`. With `only`, turn off the duplicate per-connector servers in `/mcp` if you want the saving in full. In Pi, `/armada-config codemode` sets it and `only` leaves those servers out by itself.
 - Enterprise: set `CODEMODE=only` on the gateway. Each SDK call is checked by the role policy and audited.
 
 Measurements: `docs/audits/2026-12-16_armada-codemode.md`.
@@ -71,9 +71,17 @@ Armada owns the 12 vendor connectors (`plugins/armada/.mcp.json`, servers under
 `/plugin config` on armada. The connector loaders also fall back to values
 saved under the atlas plugin, and `~/.config/atlas/atlas.env` still works.
 Install atlas and armada together. MCP tools are named
-`mcp__plugin_armada_<vendor>__*`. The per-vendor key list is in
+`mcp__plugin_armada_<vendor>__*` (in Pi `mcp__<vendor>__*`). The per-vendor key list is in
 `skills/armada/references/connector-provisioning.md`. Armada never accepts a
 credential typed into chat and never writes one into `.atlas/`.
+
+In Pi, `/armada-config` lists every connector and what it still needs. Pick one
+to sign in, replace a rejected key or sign out: values are typed into a dialog
+that shows dots for secrets, saved in `~/.config/atlas/atlas.env` (readable by
+you only), and the connector restarts in the same session. Asana, ClickUp,
+Fireflies and the PDF server stay off until you turn them on there; the first
+three then sign in through `/mcp`. `/armada-config gateway <url>/mcp` adds your
+organization's gateway.
 
 ## Connector network behavior
 
