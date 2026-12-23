@@ -8,6 +8,8 @@ import { healthColumns } from './hud/columns-frame';
 import { busySnap, NOW } from '../live_fixture';
 import { PALETTES, uiFromEnv, type Run } from '../design/atlas-ui';
 import { forgetPhases } from './panel/pane/sidebar-model';
+import { recordEntered } from '../data/entered';
+import { contractSteps } from '../design/rail';
 import { distinctEvents, HOOKS_KEY } from './panel/status-idle';
 import { stripLayout } from './panel/panel-tabs';
 import { BEAT_FRESH_MS, shownClock } from '../host/handlers';
@@ -56,7 +58,13 @@ describe('H1: one events series', () => {
     expect(bars(health, /last 60s +([▁-█]+)/)).toBe(fromBand);
     // HISTORY's bottom row, at the same width, carries the same shape: a bucket is lit there exactly where the band's is above the baseline
     const histBottom = status[status.findIndex((l) => l.includes('HISTORY')) + 1 + status.slice(status.findIndex((l) => l.includes('HISTORY')) + 1).findIndex((l) => /┤/.test(l))]!;
-    const tail = [...histBottom.trimEnd()].slice(-12);
+    // J2 (round 10): HISTORY draws each bucket `cw` columns wide (the span fills the row): read one column per bucket (cw: the gcd of the runs of one glyph)
+    const after = [...histBottom.slice(histBottom.indexOf('┤') + 1).trimEnd()];
+    const runs: number[] = [];
+    after.forEach((c, i) => { if (i && c === after[i - 1]) runs[runs.length - 1]!++; else runs.push(1); });
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    const cw = runs.reduce(gcd);
+    const tail = after.filter((_, i) => i % cw === 0).slice(-12);
     expect(tail.map((c) => c !== '▁')).toEqual([...fromBand].map((c) => c !== '▁'));
     for (const t of [card, health]) expect(t).toContain('last 60s');
   });
@@ -98,7 +106,7 @@ describe('H3: one name per view', () => {
   test('the band chip, the pane tab and the section say `health`; the HEALTH section is on the health tab only', () => {
     expect(rows(bandTree(els, model(145), band))[0]!).toMatch(/▾ health/);
     expect(side('core').join('\n')).toMatch(/^ HEALTH/m);
-    expect(side('route').join('\n')).not.toMatch(/^ (HEALTH|RUNS)\b/m);
+    expect(side('route').join('\n')).not.toMatch(/^ HEALTH\b/m); // J2 (round 10): RUNS, the cross-run trend, is back on the status tab beside HISTORY
     expect(side('route').join('\n')).not.toContain('vitals');
   });
 });
@@ -119,11 +127,12 @@ describe('H4: violet is the pill\'s alone', () => {
 describe('H6: an honest stopped phase, one clock', () => {
   test('the step a run stopped in is the amber hollow mark with its whole name, never the violet `●`', () => {
     forgetPhases();
+    recordEntered('r9', contractSteps(snap().contract), 'research', 'working'); // J4 (round 10): the rail shows whole names, so the record of the step the run entered is wired here
     const b = model(93, { panel: true });
     const tree = sidebarTree(els, { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: bandHealth(b)!, run: { kind: 'done', secs: 4 }, clock: NOW, entered: ['research'] } as never, pane) as unknown as N;
     const r = rows(tree);
     const rail = r[r.findIndex((l) => l.startsWith(' PHASE')) + 2]!;
-    if (rail.includes('research')) expect(rail).toMatch(/△ research/);
+    expect(rail).toMatch(/△ research/);
     expect(rail).not.toContain('●');
   });
   test('the band and the pane read their uptime at the last beat\'s clock while it is fresh', () => {
@@ -145,7 +154,7 @@ describe('H7: the 110 fit', () => {
   });
   test('the gates head drops whole phrases at 38, never `4 gate…`', () => {
     const t = side('gates', { columns: 38 }).join('\n');
-    expect(t).toMatch(/GATES +2 gates/);
+    expect(t).toMatch(/GATES +(read failed +)?((2 gates · )?2 checks · )?1 denied/); // J1 (round 10): THE gates fact, its leading phrases dropped whole (a failed read says so first)
     expect(t).not.toMatch(/gate…|gates…|den…/); // the TIMELINE legend too drops whole phrases
   });
   test('one blank cell at least before the band\'s chip', () => {
@@ -157,7 +166,8 @@ describe('H8: no dead rows', () => {
   test('HOOKS is one summary line that opens on a press; RECENT lists distinct events with counts', () => {
     const shut = side('route');
     const head = shut.find((l) => /^ HOOKS/.test(l))!;
-    expect(head).toMatch(/6 armed · 7 calls · slowest p50 9 ms/);
+    expect(head).toMatch(/6 armed · 7 calls · p95 \d+ ms/); // J1 (round 10): THE hook figure: the calls and the statistic the band and the card name
+    expect(head).toMatch(/▾ calls $/); // J3 (round 10): the toggle is a chip with a word, like every control
     expect(shut.filter((l) => /session\.start|prompt\.submit/.test(l))).toEqual([]);
     expect(side('route', { expanded: HOOKS_KEY }).some((l) => /tool call +5/.test(l))).toBe(true);
     expect(distinctEvents(RECENT, 5).map((e) => `${e.text} ${e.n}`)).toEqual(['tool call Bash 3', 'prompt sent 1']);
