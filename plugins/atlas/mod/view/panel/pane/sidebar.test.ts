@@ -69,7 +69,7 @@ describe('sidebar shell', () => {
     const chip = kids(tab(t, 'gates'));
     expect(chip).toHaveLength(1);
     expect(chip[0]!.props.children).toBe(' gates 1 '); // the open fixture's one denial
-    expect(chip[0]!.props.bold).toBe(true);
+    expect(chip[0]!.props.bold).toBeUndefined(); // J3 (round 10): only the lit tab is bold
     expect(chip[0]!.props.color).toBe(kids(tab(t, 'core'))[0]!.props.color); // the accent of every idle chip, never a red badge
   });
 
@@ -111,7 +111,7 @@ describe('sidebar shell', () => {
     const rowsOf = kids(t).filter((n) => n.kind === 'Box' && String(n.props.key ?? '').startsWith('tabs'));
     expect(rowsOf.map((r) => r.props.key)).toEqual(['tabs']); // one strip row, never `tabs:1`
     const visible = rowsOf.flatMap((r) => kids(r).filter((c) => c.kind === 'Button'));
-    expect(visible.map((b) => b.props.label)).toEqual(['health', 'status', 'gates', 'chan']); // the order never changes; nothing is cut at the pane's edge
+    expect(visible.map((b) => b.props.label)).toEqual(['health', 'status', 'gates', 'chat']); // the order never changes; nothing is cut at the pane's edge
     expect(visible.map((b) => b.props.hotkey)).toEqual([undefined, undefined, undefined, undefined]); // the host draws no `k: ` for a Button without a hotkey
     visible.find((b) => b.props.label === 'status')!.props.onPress();
     expect(calls).toContain('view:route');

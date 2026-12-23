@@ -9,14 +9,14 @@ const mono: Ui = { theme: 'mocha', ascii: false, color: 'none' };
 
 describe('chip idiom', () => {
   for (const ui of [mocha, latte]) {
-    test(`${ui.theme}: H4 (round 9): the active chip is the same raised tile in the bright text, bold and underlined; the violet fill is the ATLAS pill's alone`, () => {
+    test(`${ui.theme}: J3 (round 10): the active chip is the most salient of the row: a tile a step brighter than the idle chips', the brightest text, bold and underlined; the violet fill is the ATLAS pill's alone`, () => {
       const on = activeChipStyle(ui);
       const off = chipStyle(ui);
       expect(on.backgroundColor).not.toBe(PALETTES[ui.theme].accent);
-      expect(on.backgroundColor).toBe(off.backgroundColor);
+      expect(on.backgroundColor).not.toBe(off.backgroundColor);
       expect(on.bold).toBe(true);
       expect(on.underline).toBe(true);
-      expect(on.color).toBe(PALETTES[ui.theme].text);
+      expect(on.color).toBe(ui.theme === 'latte' ? PALETTES.latte.text : '#ffffff');
     });
     test(`${ui.theme}: the hover fill differs from the active fill and the inactive tile, and underlines`, () => {
       const h = hoverStyle(ui, 'band:health');

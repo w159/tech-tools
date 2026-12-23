@@ -18,8 +18,9 @@ export function hoverStyle(ui: Pick<Ui, 'color'> & { theme?: Ui['theme'] }, key:
 /** The lit chip (the active tab): the accent fill with the dark ink, bold; the one look every surface gives the selected chip. With no colour it is inverse. */
 export function activeChipStyle(ui: Pick<Ui, 'color' | 'theme'>): { backgroundColor?: string; color?: string; inverse?: true; underline?: true; bold: true } {
   if (ui.color === 'none') return { inverse: true, bold: true };
-  // H4 (round 9): the violet fill is the ATLAS pill's alone: the active chip is the same raised tile as every chip, its words in the bright text and underlined
-  return { backgroundColor: xtermHex(ui.theme === 'latte' ? 253 : 239), color: hexIn(PALETTES[ui.theme].text, ui), underline: true, bold: true };
+  // H4 (round 9): the violet fill is the ATLAS pill's alone. J3 (round 10): the active chip is the most salient of the row: a tile one step brighter than every other chip's, its words
+  // the brightest text (white on the dark theme), bold and underlined, where the idle chips are the accent words, not bold, on the plain tile
+  return { backgroundColor: xtermHex(ui.theme === 'latte' ? 250 : 240), color: ui.theme === 'latte' ? hexIn(PALETTES.latte.text, ui) : xtermHex(231), underline: true, bold: true };
 }
 
 /** The fill under an idle tab chip (Y2c: 239 on the 234 panel, five 256-colour steps up, the same tile as the band's and the frames' chips): a raised tile off the panel, so a chip reads as a button and not as coloured text (the lit chip is filled with the accent, inverse). With no colour the chip is underlined instead. */
