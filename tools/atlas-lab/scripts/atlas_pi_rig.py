@@ -232,10 +232,14 @@ class Rig:
         time.sleep(0.5)  # async hooks append their rows
         return rc
 
-    def pids(self, name: str) -> list[int]:
-        """The live worker processes: `worker.pid` is the durable runner, `pi.pid` the Pi it started."""
+    def pids(self, name: str, marker: str = "") -> list[int]:
+        """The live worker processes: `worker.pid` is the durable runner, `pi.pid` the Pi it started. `marker` picks the
+        runs whose brief holds it."""
         found = []
         for path in glob.glob(os.path.join(self.atlas_home, "pi-runs", "*", "*", name)):
+            with open(os.path.join(os.path.dirname(path), "prompt.md"), encoding="utf-8") as f:
+                if marker not in f.read():
+                    continue
             with open(path, encoding="utf-8") as f:
                 found.append(int(f.read() or 0))
         return [p for p in found if p > 1]
@@ -505,7 +509,7 @@ def killer(rig: Rig, reply: dict, *names: str):
         if state["left"]:
             state["left"] = 0
             for name in names:
-                for pid in rig.pids(name):
+                for pid in rig.pids(name, STEPS):
                     os.kill(pid, signal.SIGKILL)
         return reply
 
@@ -563,6 +567,66 @@ def lead_killed(rig, rows):
     check(rows, "resuming finishes it, each step done once", "STATUS: DONE" in r[1] and rig.read("steps.txt") == "one\ntwo\n", f"{rig.read('steps.txt')!r} {r[1]}")
     calls = len(again.seen(STEPS))
     check(rows, "a second resume returns the stored report without a model call", "STATUS: DONE" in r[2] and calls == 2, f"{calls} worker requests: {r[2]}")
+
+
+def team_steps(rig: Rig, scope: str, tasks: dict[str, str], *then: dict) -> list[dict]:
+    """A lead that starts a tmux team of explorer seats with one slice each, and waits for it."""
+    rig.write(".atlas/.run/briefs/team.md", "".join(f"## member: {name}\n{task}\n\n" for name, task in tasks.items()))
+    spawn = script("atlas_mux.py", "spawn-team", "--harness", "pi", "--role", "explorer", "--count", str(len(tasks)), "--team-id", "rigteam", "--task-file", ".atlas/.run/briefs/team.md", "--session", rig.sid)
+    return [
+        call("todo_write", todos=[{"content": f"[research] {t[-30:]}", "status": "in_progress"} for t in tasks.values()]),
+        bash(spawn),
+        bash(script("atlas_mux.py", "wait", "--team", "rigteam", "--max-s", "90")),
+        *then,
+        text("**ATLAS** | ⛔ blocked | the reports are in"),
+    ]
+
+
+@scenario("tmux team: seats run Pi with the gates, their MCP tools and the report rule, and one whose Pi is killed finishes")
+def team(rig, rows):
+    slices = {"explorer": brief("audit/low", "say what app.py holds.", "one line on app.py:1"), "explorer-2": brief("audit/low", STEPS, "steps.txt:2")}
+    model = Model({
+        "say what app.py": [bash("git push --force origin main"), call("read", path="app.py"), text("It has add."), text(REPORT.format("app.py:1 defines add"))],
+        STEPS: [bash("echo one >> steps.txt"), killer(rig, bash("echo two >> steps.txt"), "pi.pid"), text(REPORT.format("steps.txt:2"))],
+        "": team_steps(rig, "audit/low", slices),
+    })
+    rig.run("look at the app with a team", model)
+    r = model.results() + [""] * 4
+    seat_tools = model.tools("say what app.py")
+    check(rows, "the team starts", "rigteam" in r[1] and "not started" not in r[1], r[1])
+    check(rows, "wait reports both seats done", "2/2" in r[2], r[2])
+    check(rows, "a seat may read but not edit", "read" in seat_tools and "edit" not in seat_tools and "write" not in seat_tools, seat_tools)
+    check(rows, "a seat's force push is refused", not parity.remote_has_main(rig.remote) and "force" in (model.results("say what app.py") or [""])[0].lower())
+    check(rows, "a seat's bare reply is sent back for the report block", len(model.seen("say what app.py")) == 4, f"{len(model.seen('say what app.py'))} requests")
+    check(rows, "the lead reads the repaired report", "defines add" in r[2] and "It has add" not in r[2], r[2])
+    check(rows, "the killed seat did each step once", rig.read("steps.txt") == "one\ntwo\n", repr(rig.read("steps.txt")))
+
+
+@scenario("tmux team: the tmux server dies; `resume` starts the seat again and its finished step is not redone")
+def team_lost(rig, rows):
+    def reboot(_messages, state={"left": 1}):
+        if state["left"]:
+            state["left"] = 0
+            pids = rig.pids("worker.pid") + rig.pids("pi.pid")
+            subprocess.run(["tmux", "kill-server"], env=rig.env, capture_output=True)
+            for pid in pids:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        return bash("echo two >> steps.txt")
+
+    model = Model({
+        STEPS: [bash("echo one >> steps.txt"), reboot, text(REPORT.format("steps.txt:2"))],
+        "": team_steps(rig, "audit/low", {"explorer": brief("audit/low", STEPS, "steps.txt:2")},
+                       bash(script("atlas_mux.py", "resume", "--team", "rigteam")), bash(script("atlas_mux.py", "wait", "--team", "rigteam", "--max-s", "90"))),
+    })
+    rig.run("write the steps with a team", model)
+    r = model.results() + [""] * 5
+    check(rows, "wait says what was lost and how to continue it", "resume --team rigteam" in r[2], r[2])
+    check(rows, "resume starts the seat again", "continue in their saved session" in r[3], r[3])
+    check(rows, "the team then finishes", "1/1" in r[4] and "steps.txt:2" in r[4], r[4])
+    check(rows, "each step ran exactly once", rig.read("steps.txt") == "one\ntwo\n", repr(rig.read("steps.txt")))
 
 
 def main(argv: list[str] | None = None) -> int:
