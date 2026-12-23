@@ -7,12 +7,12 @@
 // A thin rule, then columns of label (dim), value (bold, coloured only for a state: ok, warn, fail, working) and detail (dim). Four columns under
 // COLS_FIVE cells, five from it; a `│` divider with two spaces each side. F1 (round 7): each column is as wide as its content, and where one row would cut a
 // value the columns go two rows of two (columnsLayout); nothing is cut. Nothing in it is pressable: the band row above holds the controls. Pure.
-import { elapsedClock, ELL, stateGlyph, type Run, type Ui } from '../../design/atlas-ui';
-import { gatesSummary, promptedOf, tokenText, upText, type Health } from '../../data/idle-health';
-import { eventSeries, metricsOf, msText, P95_MIN_SAMPLES, peakText, quietText, seriesSpark, SPARK_CELLS, SPARK_WINDOW } from '../../data/metrics';
+import { ARMED_ASCII, ARMED_GLYPH, elapsedClock, ELL, stateGlyph, type Run, type Ui } from '../../design/atlas-ui';
+import { gatesFact, tokenText, type Health } from '../../data/idle-health';
+import { eventSeries, HOOK_WINDOW, hookCallsText, hookStatText, metricsOf, peakText, quietText, seriesSpark, SPARK_CELLS, SPARK_WINDOW } from '../../data/metrics';
 import { WIRED_HOOKS } from '../../host/hook-log';
 import { fitText, textWidth } from '../../design/theme';
-import { BAND_VIEW_KEY, bandLook, CHECKING_GLYPH, ctxLevel, deniedOf, latencyLevel, runMark, runOutcome } from '../band/band-frame';
+import { BAND_VIEW_KEY, bandLook, CHECKING_GLYPH, ctxLevel, latencyLevel, runMark, runOutcome } from '../band/band-frame';
 
 /** Rows the columns take under the band row in one row of columns: the rule, the labels, the values, the details (F1, round 7: two rows of two take 7). */
 export const COLUMNS_ROWS = 4;
@@ -39,7 +39,7 @@ export type ColumnsRun = {
 
 /** One column: its label, its value runs and its detail. H8 (round 9): the card says what the band row does not (the window, the peak, the p95, the steps); `short` is the detail's narrower
  * form, taken where the whole one does not fit the column (never a word cut). `view`: the pane view a press on the column's label opens (H4: the label is a chip). */
-export type Column = { key: string; label: string; value: { t: string; tone: 'text' | 'ok' | 'warn' | 'bad' | 'work' | 'dim' }[]; detail: string; short?: string; view?: 'route' | 'gates' | 'core' };
+export type Column = { key: string; label: string; value: { t: string; tone: 'text' | 'ok' | 'warn' | 'bad' | 'work' | 'dim' }[]; detail: string; short?: string; view?: 'route' | 'gates' | 'core'; /** J1 (round 10): a detail whose last phrase is the point (the gates' outcome): a narrow column drops its leading phrases. */ keepEnd?: true; /** J5 (round 10): the value's narrower form, taken where the columns would otherwise drop a cell (`✗ 1 denied` for `✗ Header contract`). */ shortValue?: string };
 
 export { gatesClean } from '../band/band-frame';
 
@@ -59,26 +59,22 @@ export function columnsOf(h: Health, run: ColumnsRun, o: { cols: number; clockMs
       : run.kind === 'blocked'
         ? { key: 'phase', label: 'run', value: [{ t: clock ? `held at ${clock}` : 'held', tone: 'bad' }], detail: run.word ?? 'stop refused', view: 'route' }
         : { key: 'phase', label: 'run', value: [{ t: m.run ? `${runMark(h, m.run, true, ui).glyph} ${m.run.text}` : 'no run yet', tone: 'text' }], detail: m.run ? (m.run.prev ? 'last run, earlier session' : 'last run') : 'waiting for a prompt', short: m.run ? 'last run' : 'waiting', view: 'route' };
-  // ---- gates (H8: the band says the count; the card names the gate and what it said) ----
-  const denied = deniedOf(h);
-  const sum = gatesSummary(h);
+  // ---- gates (J1, round 10: THE gates fact, data/idle-health gatesFact: the value says the gates (or the failing one), the detail the checks and the outcome, so the two lines read
+  // `4 gates · 12 checks · armed` as the pane's GATES head does; an armed gate wears the neutral armed mark, never the green ✓ of a check that passed) ----
+  const fact = gatesFact(h, run.kind);
   const failing = h.gates.checks.find((c) => !c.ok && !c.pending && !c.unread);
-  const armed = sum.fired === 0 || !promptedOf(run.kind === 'blocked' ? 'working' : run.kind, h);
-  const nGates = h.gates.checks.length || h.gates.total;
-  const nChecks = h.gates.checks.reduce((n, c) => n + (c.lines ?? 0), 0);
-  const gatesWord = `${nGates} ${nGates === 1 ? 'gate' : 'gates'}`;
-  const checksWord = nChecks > 0 ? `${nChecks} ${nChecks === 1 ? 'check' : 'checks'}` : gatesWord;
-  const gates: Column = run.kind === 'done' && h.checking
-    ? { key: 'gates', label: 'gates', value: [{ t: `${o_ascii(ui) ? '.' : CHECKING_GLYPH} checking`, tone: 'text' }], detail: gatesWord, view: 'gates' }
-    : denied > 0
-    ? { key: 'gates', label: 'gates', value: [{ t: failing?.title ?? failing?.id ?? `${denied} denied`, tone: 'text' }], detail: failing?.note ?? `${denied} of ${checksWord}`, short: `${denied} of ${nChecks || nGates}`, view: 'gates' }
+  const factDetail = [fact.nChecks > 0 ? fact.checks : '', fact.outcome].filter(Boolean).join(' · ');
+  const gates: Column = fact.state === 'checking'
+    ? { key: 'gates', label: 'gates', value: [{ t: `${o_ascii(ui) ? '.' : CHECKING_GLYPH} checking`, tone: 'text' }], detail: fact.gates, view: 'gates' }
+    : fact.state === 'denied'
+    ? { key: 'gates', label: 'gates', value: [{ t: `${stateGlyph('failed', ui)} ${failing?.title ?? failing?.id ?? fact.outcome}`, tone: 'text' }], detail: factDetail, short: fact.outcome, view: 'gates', keepEnd: true, shortValue: `${stateGlyph('failed', ui)} ${fact.outcome}` }
     : failing
       ? { key: 'gates', label: 'gates', value: [{ t: failing.title ?? failing.id, tone: 'warn' }], detail: failing.note ?? 'denied', short: 'denied', view: 'gates' }
-      : h.gates.checks.some((c) => c.unread)
+      : fact.state === 'unread'
         ? { key: 'gates', label: 'gates', value: [{ t: h.gates.checks.find((c) => c.unread)?.title ?? 'gate list', tone: 'warn' }], detail: 'source not read', view: 'gates' } // F4 (round 7): the worst row
-      : armed
-        ? { key: 'gates', label: 'gates', value: [{ t: `${gatesWord} · ${checksWord}`, tone: 'text' }], detail: 'no prompt yet', short: 'armed', view: 'gates' }
-        : { key: 'gates', label: 'gates', value: [{ t: `${checksWord} passed`, tone: 'text' }], detail: gatesWord, view: 'gates' };
+      : fact.state === 'armed'
+        ? { key: 'gates', label: 'gates', value: [{ t: `${o_ascii(ui) ? ARMED_ASCII : ARMED_GLYPH} ${fact.gates}`, tone: 'dim' }], detail: factDetail, short: fact.outcome, view: 'gates', keepEnd: true }
+        : { key: 'gates', label: 'gates', value: [{ t: `${stateGlyph('done', ui)} ${fact.gates}`, tone: 'ok' }], detail: factDetail, short: fact.outcome, view: 'gates', keepEnd: true };
   // ---- events (H1, round 9: the one series; the band says the rate, the card the window and the peak) ----
   const s = eventSeries(h, o.clockMs);
   const n = Math.max(1, Math.min(SPARK_CELLS, o.sparkN ?? SPARK_CELLS));
@@ -87,14 +83,14 @@ export function columnsOf(h: Health, run: ColumnsRun, o: { cols: number; clockMs
     : s.quiet
       ? { key: 'events', label: 'events', value: [{ t: quietText(s), tone: 'dim' }], detail: s.lastAgeSecs !== undefined ? quietText(s, true).replace(/^quiet · /, '') : SPARK_WINDOW, view: 'route' }
       : { key: 'events', label: 'events', value: [{ t: seriesSpark(s, n, { ascii: !!o.ascii, trim: true }).text, tone: 'work' }], detail: `${SPARK_WINDOW} · ${peakText(s)}`, short: SPARK_WINDOW, view: 'route' };
-  // ---- hooks (H8: the band says the p50; the card the p95 and how many calls it is over) ----
-  const lat = m.hook;
+  // ---- hooks (J1, round 10: THE hook figure, data/metrics hookFigureOf: the statistic the band and the pane name, the calls they count, the one window) ----
+  const hf = m.hooks;
   const latTone = (ms: number): Column['value'][number]['tone'] => { const lv = latencyLevel(ms); return lv === 'ok' ? 'text' : lv; };
-  const hooks: Column = lat
-    ? lat.n >= P95_MIN_SAMPLES
-      ? { key: 'hooks', label: 'hooks', value: [{ t: `p95 ${msText(lat.p95)}`, tone: latTone(lat.p95) }], detail: `over ${lat.n} calls`, view: 'route' }
-      : { key: 'hooks', label: 'hooks', value: [{ t: `${lat.n} ${lat.n === 1 ? 'call' : 'calls'}`, tone: 'text' }], detail: `p95 from ${P95_MIN_SAMPLES}`, view: 'route' }
-    : { key: 'hooks', label: 'hooks', value: [{ t: `${WIRED_HOOKS.length} armed`, tone: 'text' }], detail: 'no call yet', view: 'route' }; // F5 (round 7): words before the first datum, never a bare dash
+  const hooks: Column = hf.stat && hf.ms !== undefined
+    ? { key: 'hooks', label: 'hooks', value: [{ t: hookStatText(hf), tone: latTone(hf.ms) }], detail: `${hookCallsText(hf)} · ${HOOK_WINDOW}`, short: hookCallsText(hf), view: 'route' }
+    : hf.calls > 0
+      ? { key: 'hooks', label: 'hooks', value: [{ t: hookCallsText(hf), tone: 'text' }], detail: `${WIRED_HOOKS.length} armed · ${HOOK_WINDOW}`, short: `${WIRED_HOOKS.length} armed`, view: 'route' }
+      : { key: 'hooks', label: 'hooks', value: [{ t: `${WIRED_HOOKS.length} armed`, tone: 'text' }], detail: 'no call yet', view: 'route' }; // F5 (round 7): words before the first datum, never a bare dash
   // ---- context (G4, round 8: a column only once the context has a reading) ----
   const window = h.pulse?.window ?? h.window;
   const ctxTone = (pct: number): Column['value'][number]['tone'] => { const lv = ctxLevel(pct); return lv === 'ok' ? 'text' : lv; };
@@ -196,7 +192,8 @@ export function healthColumns(h: Health, run: ColumnsRun, o: { cols: number; ui:
   };
   const value = (c: Column): Run[] => c.value.map((v) => on(v.t, ink[v.tone].fg, { tone: ink[v.tone].tone, bold: v.tone !== 'work' && v.tone !== 'dim' }));
   // H4 (round 9): the label is the chip recipe (the raised tile, the accent words, `›` navigates), so a cell that opens a view looks like the band's own chips
-  const label = (c: Column): Run[] => (c.view ? [on(` ${labelText(c, ascii)} `, k.chipFg, { tone: 'accent', bgHex: k.chipBg, bold: true, press: `${BAND_VIEW_KEY}${c.view}`, hover: true })] : [dim(c.label)]);
+  // J3 (round 10): the label is quieter than the value under it: the raised tile still says it is pressable, its words the label grey, not bold; the value is the bold bright text
+  const label = (c: Column): Run[] => (c.view ? [on(` ${labelText(c, ascii)} `, k.labelFg, { tone: 'sub', bgHex: k.chipBg, press: `${BAND_VIEW_KEY}${c.view}`, hover: true })] : [dim(c.label)]);
   // H7 (round 9): a detail that does not fit its column is cut at a word with `…` (never mid-word), or its short form where no word fits
   const phraseFit = (t: string, cw: number): string | undefined => {
     const parts = t.split(' · '); // whole phrases go first (`ended at research · 1 of 6 steps` keeps `ended at research`)
@@ -209,7 +206,8 @@ export function healthColumns(h: Health, run: ColumnsRun, o: { cols: number; ui:
     for (let k = words.length - 1; k >= 2; k--) { const x = `${words.slice(0, k).join(' ')}${ascii ? '...' : ELL}`; if (textWidth(x) <= cw) return x; }
     return undefined;
   };
-  const detail = (c: Column, cw: number): Run[] => [dim(textWidth(c.detail) <= cw ? c.detail : phraseFit(c.detail, cw) ?? (c.short && textWidth(c.short) <= cw ? c.short : wordFit(c.detail, cw) ?? c.short ?? c.detail))];
+  const endFit = (t: string, cw: number): string | undefined => { const parts = t.split(' · '); for (let k = 1; k < parts.length; k++) { const x = parts.slice(k).join(' · '); if (textWidth(x) <= cw) return x; } return undefined; };
+  const detail = (c: Column, cw: number): Run[] => [dim(textWidth(c.detail) <= cw ? c.detail : (c.keepEnd ? endFit(c.detail, cw) : phraseFit(c.detail, cw)) ?? (c.short && textWidth(c.short) <= cw ? c.short : wordFit(c.detail, cw) ?? c.short ?? c.detail))];
   // the rule runs to the band's right edge (the chip's last cell)
   const rule: Run[] = [on(' ', k.text), on((ascii ? '-' : '─').repeat(Math.max(0, cols - 1)), k.rule, { tone: 'dim' })];
   const grid = run.grid && (run.grid.width === undefined || run.grid.width === cols) ? run.grid : undefined;
@@ -223,8 +221,17 @@ export function healthColumns(h: Health, run: ColumnsRun, o: { cols: number; ui:
     const sparkN = Math.max(4, Math.min(SPARK_CELLS, evEnd - evStart - 1));
     let trial = columnsOf(h, run, { cols, clockMs: o.clockMs, ascii, sparkN });
     g = gridLayout(trial, cols, grid);
-    while (!g && trial.length > 2) { trial = trial.slice(0, -1); g = gridLayout(trial, cols, grid); }
-    if (g) list = trial;
+    // J5 (round 10): every cell stays: where the band's grid cannot hold them all, the columns go two rows of two (columnsLayout) before any is dropped; only a slot too short for that drops
+    const two = !g ? columnsLayout(trial, cols, { divW: textWidth(div), ...(o.rows !== undefined ? { rows: o.rows } : {}) }) : null;
+    // J5: else one row of every cell, each value in its narrower form where it has one
+    const narrowed = trial.map((c): Column => (c.shortValue ? { ...c, value: [{ t: c.shortValue, tone: c.value[0]?.tone ?? 'text' }], detail: c.short ?? c.detail } : c));
+    const one = !g && !(two && !two.cut && two.perRow < trial.length) ? columnsLayout(narrowed, cols, { divW: textWidth(div), rows: COLUMNS_ROWS }) : null;
+    if (two && !two.cut && two.perRow < trial.length) list = trial;
+    else if (one && !one.cut && one.perRow === narrowed.length) list = narrowed;
+    else {
+      while (!g && trial.length > 2) { trial = trial.slice(0, -1); g = gridLayout(trial, cols, grid); }
+      if (g) list = trial;
+    }
   }
   if (g) {
     const line = (pick: (c: Column, cw: number) => Run[]): Run[] => {
