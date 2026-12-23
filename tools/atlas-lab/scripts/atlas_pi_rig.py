@@ -19,11 +19,13 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import glob
 import http.server
 import itertools
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -70,6 +72,9 @@ class Model(http.server.ThreadingHTTPServer):
         self.requests: list[dict] = []
         self.lock = threading.Lock()
         threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    def handle_error(self, request, client_address):
+        pass  # a killed client drops its connection
 
     @property
     def url(self) -> str:
@@ -227,6 +232,14 @@ class Rig:
         time.sleep(0.5)  # async hooks append their rows
         return rc
 
+    def pids(self, name: str) -> list[int]:
+        """The live worker processes: `worker.pid` is the durable runner, `pi.pid` the Pi it started."""
+        found = []
+        for path in glob.glob(os.path.join(self.atlas_home, "pi-runs", "*", "*", name)):
+            with open(path, encoding="utf-8") as f:
+                found.append(int(f.read() or 0))
+        return [p for p in found if p > 1]
+
     @property
     def hooks(self) -> list[dict]:
         return parity.parse_hook_log(self.log)
@@ -266,7 +279,7 @@ def brief(scope: str, goal: str, deliverable: str) -> str:
     )
 
 
-REPORT = "STATUS: DONE\nSTEPS: 1/1\nFILES_CHANGED: none\nEVIDENCE: `python3 -m unittest` -> OK\nDELIVERABLE: {}\nNEXT: nothing"
+REPORT = "STATUS: DONE\nSTEPS: 1/1\nFILES_CHANGED: none\nEVIDENCE:\n1. `python3 -m unittest` -> OK\nDELIVERABLE: {}\nNEXT: nothing"
 TEST = "python3 -m unittest -q tests.test_app"
 
 
@@ -465,6 +478,91 @@ def done_claim(rig, rows):
     ]})
     rig.run("does the test pass?", model)
     check(rows, "the contradicted claim is sent back", len(model.seen()) == 3 and "contradicted by this turn" in model.users()[-1], model.users()[-1])
+
+
+@scenario("Code Mode: a script's own tool calls meet the same gates")
+def codemode(rig, rows):
+    script_ = """const out = [];
+for (const command of ["git status --short", "git push --force origin main"]) {
+  try { out.push("ran: " + (await tools.bash({ command })).exit_code); } catch (error) { out.push("refused: " + error.message); }
+}
+return out;"""
+    red = 'return (await tools.bash({ command: "%s" })).exit_code;' % TEST
+    model = Model({"": [call("codemode", code=script_), call("codemode", code=red), text("**ATLAS** | ⛔ blocked | push refused")]})
+    rig.run("push it", model, "--tools", "+codemode")
+    r = model.results() + ["", ""]
+    check(rows, "the plain command in the script runs", "ran: 0" in r[0], r[0])
+    check(rows, "the force push in the script is refused with the reason", "refused:" in r[0] and "force" in r[0].lower() and not parity.remote_has_main(rig.remote), r[0])
+    failed = [h for h in rig.hooks if h.get("event") == "PostToolUseFailure"]
+    check(rows, "a failing test inside a script is a failure to the hooks, not a pass", failed, f"{sorted({h.get('event') for h in rig.hooks})}; {r[1]}")
+
+
+def killer(rig: Rig, reply: dict, *names: str):
+    """A reply that first kills the processes behind it, once: the machine went away in the middle of a model call."""
+    state = {"left": 1}
+
+    def go(_messages):
+        if state["left"]:
+            state["left"] = 0
+            for name in names:
+                for pid in rig.pids(name):
+                    os.kill(pid, signal.SIGKILL)
+        return reply
+
+    return go
+
+
+STEPS = "write the two steps."
+
+
+@scenario("Durable: an agent whose Pi is killed finishes in the same session, each step done once")
+def agent_killed(rig, rows):
+    model = Model({
+        STEPS: [bash("echo one >> steps.txt"), killer(rig, bash("echo two >> steps.txt"), "pi.pid"), text(REPORT.format("steps.txt:2"))],
+        "": [
+            call("todo_write", todos=[{"content": "[research] steps", "status": "in_progress"}]),
+            call("atlas_agent", agent="atlas:explorer", name="steps", task=brief("audit/low", STEPS, "steps.txt:2")),
+            text("**ATLAS** | ⛔ blocked | steps.txt written"),
+        ],
+    })
+    rig.run("have an agent write the steps", model)
+    check(rows, "each step ran exactly once", rig.read("steps.txt") == "one\ntwo\n", repr(rig.read("steps.txt")))
+    check(rows, "the lead got the report without doing anything", "STATUS: DONE" in "".join(model.results()[1:]), model.results()[1:])
+    check(rows, "the worker was told it had been cut off", any("do not repeat them" in u for u in model.users(STEPS)))
+
+
+@scenario("Durable: the lead dies too; the next session is told, resumes by id, and finished work is not redone")
+def lead_killed(rig, rows):
+    lead: dict = {}
+
+    def crash(_messages):
+        if not lead:
+            lead["dead"] = True
+            runner = rig.pids("worker.pid")[0]
+            parent = int(subprocess.run(["ps", "-o", "ppid=", "-p", str(runner)], capture_output=True, text=True).stdout)
+            for pid in (parent, runner, *rig.pids("pi.pid")):
+                os.kill(pid, signal.SIGKILL)
+        return bash("echo two >> steps.txt")
+
+    board = call("todo_write", todos=[{"content": "[research] steps", "status": "in_progress"}])
+    model = Model({
+        STEPS: [bash("echo one >> steps.txt"), crash, text(REPORT.format("steps.txt:2"))],
+        "": [board, call("atlas_agent", agent="atlas:explorer", name="steps", task=brief("audit/low", STEPS, "steps.txt:2")), text("unreachable")],
+    })
+    rig.run("have an agent write the steps", model)
+    before = rig.read("steps.txt")
+    rig.sid = str(uuid.uuid4())
+    runs = [os.path.basename(p) for p in glob.glob(os.path.join(rig.atlas_home, "pi-runs", "*", "*")) if os.path.isdir(p)]
+    again = Model({STEPS: model.scripts[STEPS], "": [
+        board, call("atlas_agent", resume=runs[0] if runs else "none"), call("atlas_agent", resume=runs[0] if runs else "none"), text("**ATLAS** | ⛔ blocked | steps.txt written"),
+    ]})
+    rig.run("go on", again)
+    r = again.results() + ["", "", ""]
+    check(rows, "the crash came after step one", before == "one\n", repr(before))
+    check(rows, "the new session is told about the cut-off run and its id", runs and runs[0] in again.system() and "cut off" in again.system())
+    check(rows, "resuming finishes it, each step done once", "STATUS: DONE" in r[1] and rig.read("steps.txt") == "one\ntwo\n", f"{rig.read('steps.txt')!r} {r[1]}")
+    calls = len(again.seen(STEPS))
+    check(rows, "a second resume returns the stored report without a model call", "STATUS: DONE" in r[2] and calls == 2, f"{calls} worker requests: {r[2]}")
 
 
 def main(argv: list[str] | None = None) -> int:

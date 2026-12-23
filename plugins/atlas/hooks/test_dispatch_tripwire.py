@@ -1932,6 +1932,15 @@ class OneInProcessDispatchTest(unittest.TestCase):
         self.spec._close_dispatch({"cwd": str(self.root), "session_id": "s-one", "tool_use_id": "t1", "tool_input": {}})
         self.assertFalse(self._note("verifier", "t4")[0])
 
+    def test_a_failed_dispatch_gives_its_slot_back(self):
+        import dispatch_tripwire_core as core
+
+        self.assertFalse(self._note("explorer", "t1")[0])
+        failed = {"hook_event_name": "PostToolUseFailure", "tool_name": "Agent", "tool_input": {}, "tool_use_id": "t1", "error": "killed", "cwd": str(self.root), "session_id": "s-one"}
+        with patch("sys.stdin", io.StringIO(json.dumps(failed))):
+            core.main()
+        self.assertFalse(self._note("explorer", "t2")[0])
+
     def test_multi_slice_lookup_is_denied_with_the_count(self):
         denied, text = self._note("explorer", "t1", "audit/medium")
         self.assertTrue(denied)

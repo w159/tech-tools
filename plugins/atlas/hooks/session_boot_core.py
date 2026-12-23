@@ -254,7 +254,7 @@ def mod_surface_status(env=None):
     if env.get("ATLAS_HARNESS") == "omp":
         return True, "omp renders its own style"
     if env.get("ATLAS_HARNESS") == "pi":
-        return True, "Pi has no atlas mod"
+        return True, "Pi draws the mods from pi/ui.ts"
     if str(env.get("CLAUDE_CODE_REMOTE", "")).lower() in ("1", "true"):
         return False, "cloud session (CLAUDE_CODE_REMOTE=true), no interactive TUI"
     ep = str(env.get("CLAUDE_CODE_ENTRYPOINT", "")).strip()
@@ -342,7 +342,7 @@ def plugin_enabled(name, root=None):
         return False
 
 
-def recall_mandate():
+def recall_mandate(root=None):
     """claude-mem recall line from the shared contract (contracts/mandates.json); None if unreadable."""
     try:
         path = os.path.join(
@@ -353,7 +353,9 @@ def recall_mandate():
         )
         with open(path) as fh:
             template = json.load(fh)["recall"]
-        return template.replace("{route}", "mcp__plugin_claude-mem_mcp-search__search")
+        import recall_gate
+
+        return template.replace("{route}", recall_gate.recall_route(root))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -1645,13 +1647,13 @@ def main():
     )
     head = ("Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
             "evidence before any done claim. Lead inline: at most one target-code file, to save context. ")
-    # Claude Code (forced output style) and omp (omp/style.ts) already carry routing and progress rules;
-    # Codex, Pi, a foreign outputStyle and omp with ATLAS_STYLE=off get them only here.
+    # Claude Code (forced output style), omp (omp/style.ts) and Pi (pi/style.ts) already carry routing and progress
+    # rules; Codex, a foreign outputStyle and omp or Pi with ATLAS_STYLE=off get them only here.
     harness = os.environ.get("ATLAS_HARNESS")
-    if harness == "omp":
+    if harness in ("omp", "pi"):
         styled = os.environ.get("ATLAS_STYLE") != "off"
     else:
-        styled = active_style in ("", None, ATLAS_OUTPUT_STYLE) and not _is_codex(payload) and harness != "pi"
+        styled = active_style in ("", None, ATLAS_OUTPUT_STYLE) and not _is_codex(payload)
     routing = (
         "Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. "
     )
@@ -1703,7 +1705,7 @@ def main():
     # claude-mem recall mandate: armed only when the claude-mem plugin (its MCP
     # search server) is enabled; a bare CLI/module cannot be called as a tool.
     recall = (
-        recall_mandate()
+        recall_mandate(boot_root)
         if mem_plugin and not atlas_env.knob_off("ATLAS_MANDATES")
         else None
     )

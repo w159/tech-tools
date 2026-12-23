@@ -95,6 +95,8 @@ _ADVISORY_FALLBACK = (
 def _claude_mem_enabled(cwd: str | None) -> bool:
     import tool_routing
 
+    if os.environ.get("ATLAS_HARNESS") == "pi":  # Pi has no plugin list: its configured server is the install
+        return _has_mem_server(tool_routing.pi_servers(cwd))
     return tool_routing.plugin_enabled("claude-mem", cwd)
 
 
@@ -108,6 +110,16 @@ def _contract() -> dict | None:
     ):
         return None
     return data
+
+
+def recall_route(cwd: str | None) -> str:
+    """The claude-mem search tool as this harness names it. Pi: mcp__<server>__search for the server in its mcp.json."""
+    if os.environ.get("ATLAS_HARNESS") == "pi":
+        import tool_routing
+
+        server = next((s for s in tool_routing.pi_servers(cwd) if _MEM_NAME.search(s)), "claude_mem")
+        return f"mcp__{re.sub(r'[^A-Za-z0-9_]', '_', server)}__search"
+    return CC_ROUTE
 
 
 def _is_recall(tool_name: str, tool_input) -> bool:
@@ -263,7 +275,9 @@ def _mem_server_mounted(cwd: str):
     the callable tool set, so the gate denies that case once and then lets the session through).
 
     Sources: project .mcp.json (cwd up to home), ~/.claude.json (global and projects[cwd]),
-    a claude-mem plugin's .mcp.json under ~/.claude/plugins, and the settings files."""
+    a claude-mem plugin's .mcp.json under ~/.claude/plugins, and the settings files. Pi reads only its own mcp.json."""
+    if os.environ.get("ATLAS_HARNESS") == "pi":
+        return _claude_mem_enabled(cwd)
     home = os.path.expanduser("~")
     cwd = os.path.abspath(cwd)
     # Project .mcp.json, cwd up to (and including) home, or root when cwd is outside home.
@@ -399,7 +413,7 @@ def _decide(data: dict) -> str | None:
             text = contract.get("recallAdvisory")
             if not isinstance(text, str):
                 text = _ADVISORY_FALLBACK
-            _NOTE[0] = text.replace("{route}", CC_ROUTE).replace(
+            _NOTE[0] = text.replace("{route}", recall_route(cwd)).replace(
                 "{example}", contract["recallGateExample"]
             )
             return None
@@ -417,7 +431,7 @@ def _decide(data: dict) -> str | None:
         if mounted != "plugin":
             return (
                 contract["recallGate"]
-                .replace("{route}", CC_ROUTE)
+                .replace("{route}", recall_route(cwd))
                 .replace("{example}", contract["recallGateExample"])
             )
         first = _denied_marker(session)
@@ -428,7 +442,7 @@ def _decide(data: dict) -> str | None:
             return None
         return (
             contract["recallGate"]
-            .replace("{route}", CC_ROUTE)
+            .replace("{route}", recall_route(cwd))
             .replace("{example}", contract["recallGateExample"])
         )
     except Exception as exc:

@@ -445,7 +445,11 @@ def _lean_ctx_loadable_keys(base) -> list:
     a server some .mcp.json defines; a name with no definition, or one in a disabled list, can never load,
     so it is not a key. The hook sees only these files: a server a plugin provides or an --mcp-config file
     adds is invisible here (so it counts as not loadable, which fails toward allowing native tools).
-    Raises on unreadable config: the callers decide how to fail."""
+    Raises on unreadable config: the callers decide how to fail. Pi reads its own mcp.json files, nothing of Claude's."""
+    if os.environ.get("ATLAS_HARNESS") == "pi":
+        import tool_routing
+
+        return _lean_hits(tool_routing.pi_servers(str(base)))
     home = Path.home()
     defined: list = []
     disabled: set = set()
@@ -478,7 +482,11 @@ def _lean_ctx_loadable(base) -> bool:
 
 
 def _plugin_enabled(fragment):
-    """True when ~/.claude/settings.json enabledPlugins has a truthy entry whose key contains `fragment`."""
+    """True when ~/.claude/settings.json enabledPlugins has a truthy entry whose key contains `fragment` (Pi: its own config)."""
+    if os.environ.get("ATLAS_HARNESS") == "pi":
+        import tool_routing
+
+        return tool_routing.plugin_enabled(fragment, _PAYLOAD_CWD[0] or os.getcwd())
     with contextlib.suppress(Exception):
         data = _read_json(Path.home() / ".claude" / "settings.json") or {}
         plugins = data.get("enabledPlugins")
@@ -1137,6 +1145,9 @@ def main():
     _PAYLOAD_TUID[0] = payload.get("tool_use_id") if isinstance(payload, dict) else None
     if payload.get("hook_event_name") == "SubagentStart":
         _reserve_name(payload)
+        return
+    if payload.get("hook_event_name") == "PostToolUseFailure":
+        _close_dispatch(payload)  # a dispatch that failed is not running: do not hold the next one for HOLD_SECS
         return
     if (
         payload.get("hook_event_name", "PostToolUse") == "PostToolUse"

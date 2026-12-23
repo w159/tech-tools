@@ -94,7 +94,8 @@ BINDINGS = {
         ("phase_gate", "Bash|mcp__.*|Read|Grep|Glob", 8),
     ),
     # A failing Bash call fires this event, never PostToolUse: the red capture of the phase gate.
-    "PostToolUseFailure": (("phase_gate", "Bash|mcp__.*", 8),),
+    # A failed dispatch (cut off, refused by the harness) also fires only this one: it gives its slot back.
+    "PostToolUseFailure": (("phase_gate", "Bash|mcp__.*", 8), ("dispatch_tripwire", "Agent|Task", 8)),
 }
 
 # Whole-process budget per event; hooks.json gives the dispatcher a little more.

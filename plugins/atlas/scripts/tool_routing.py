@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 # One batched ToolSearch paste for dispatch specs / agent first actions.
@@ -49,6 +50,38 @@ def _omp_plugin_state(name: str) -> bool | None:
     return bool(entry.get("enabled")) if isinstance(entry, dict) else None
 
 
+def pi_servers(root: str | None = None) -> dict:
+    """MCP servers Pi reads: <agent dir>/mcp.json, then the project's .pi/mcp.json (pi docs/mcp.md: a project
+    entry replaces the user's, or only flips fields of it). Servers with `enabled: false` are left out."""
+    servers: dict = {}
+    for path in [_pi_agent_dir() / "mcp.json"] + ([Path(root) / ".pi" / "mcp.json"] if root else []):
+        try:
+            found = json.loads(path.read_text()).get("mcpServers") or {}
+            for name, entry in found.items():
+                servers[name] = {**servers.get(name, {}), **entry}
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return {name: entry for name, entry in servers.items() if entry.get("enabled") is not False}
+
+
+def _pi_agent_dir() -> Path:
+    return Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent").expanduser()
+
+
+def _pi_has(name: str, root: str | None = None) -> bool:
+    """True when Pi loads something called `name`: an MCP server, or a package in settings.json
+    (`npm:@scope/name@1`, `git:github.com/owner/name@ref`, a path)."""
+    names = set(pi_servers(root))
+    for path in [_pi_agent_dir() / "settings.json"] + ([Path(root) / ".pi" / "settings.json"] if root else []):
+        try:
+            for package in json.loads(path.read_text()).get("packages") or []:
+                source = package["source"] if isinstance(package, dict) else package
+                names.add(re.sub(r"(\.git)?(@.*)?$", "", source.rstrip("/").split("/")[-1].split(":")[-1]))
+        except (OSError, ValueError, AttributeError, TypeError, KeyError):
+            continue
+    return name.replace("_", "-") in {n.replace("_", "-") for n in names}
+
+
 def plugin_enabled(name: str, root: str | None = None) -> bool:
     """True when a plugin named `name` is enabled for this session.
 
@@ -57,8 +90,11 @@ def plugin_enabled(name: str, root: str | None = None) -> bool:
     specific file naming the plugin wins, as in Claude Code's settings precedence.
     Under omp (ATLAS_HARNESS=omp, set by the hook bridge) a plugin the omp lock names
     (installed with omp, not Claude Code) decides instead: omp does not read the Claude
-    settings for its own installs. Any read/parse error counts as "not enabled" so callers stay silent.
+    settings for its own installs. Pi loads nothing from Claude Code, so there only Pi's own config counts.
+    Any read/parse error counts as "not enabled" so callers stay silent.
     """
+    if os.environ.get("ATLAS_HARNESS") == "pi":
+        return _pi_has(name, root)
     files = [Path.home() / ".claude" / "settings.json"]
     if root:
         files += [
@@ -173,7 +209,9 @@ def mcp_configured(name: str, root: str | None = None) -> bool:
     """True when an MCP server (or plugin) called `name` is configured for this project.
 
     Looks at ~/.claude.json (user and per-project `mcpServers`), the project's
-    .mcp.json, then enabled plugins; any read error counts as absent."""
+    .mcp.json, then enabled plugins; any read error counts as absent. Under Pi: Pi's own config."""
+    if os.environ.get("ATLAS_HARNESS") == "pi":
+        return _pi_has(name, root)
     sources = [Path.home() / ".claude.json"]
     if root:
         sources.append(Path(root) / ".mcp.json")
