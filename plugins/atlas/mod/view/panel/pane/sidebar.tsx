@@ -43,7 +43,8 @@ function stripEls(els: ClientElements, m: SidebarModel, on: SidebarHandlers, ui:
     const key = `tab:${tab.id}`;
     // R5 (round 5): one control idiom: an idle tab is the band's raised chip (the accent on the raised tile, bold), the lit one the filled accent chip; it read as bare grey text
     const tile = chipStyle(ui);
-    const text = els.Text(s.lit ? { ...activeChipStyle(ui), hover: hoverStyle(ui, key), children: s.text } : { color: accent, bold: true, backgroundColor: tile.backgroundColor ?? bg, ...(tile.underline ? { underline: true } : {}), hover: hoverStyle(ui, key), children: s.text });
+    // J3 (round 10): the lit tab is the most salient (activeChipStyle: the brighter tile, white, bold, underlined); an idle tab is the accent words on the plain tile, not bold
+    const text = els.Text(s.lit ? { ...activeChipStyle(ui), hover: hoverStyle(ui, key), children: s.text } : { color: accent, backgroundColor: tile.backgroundColor ?? bg, ...(tile.underline ? { underline: true } : {}), hover: hoverStyle(ui, key), children: s.text });
     // G2, G3 (round 8): the count is inside the chip (stripSegs puts it in the chip's text), in the chip's own ink: one chip, one press, no red badge beside it
     return els.Button({ key, plain: true, children: [text], label: tab.label, onPress: pressOf(tab.id) });
   };

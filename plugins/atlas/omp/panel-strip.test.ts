@@ -33,7 +33,7 @@ const ccRows = (tab: PanelTab, cols: number): string[] => {
 const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
 
 describe('change 9: one tab strip on both hosts', () => {
-  const WORDS = new Set([...LABELS, 'chan', 'more', '›', '‹', 'back']);
+  const WORDS = new Set([...LABELS, 'chat', 'more', '›', '‹', 'back']);
   // A strip row is only tab words and their counts (digits): `health status gates 1 channel 2`.
   const stripOf = (rows: readonly string[]): string[] => rows.filter((l) => { const tk = l.trim().split(/\s+/); return tk.length > 0 && tk[0] !== '' && tk.every((w) => WORDS.has(w) || /^\d+$/.test(w)); });
   test('the strip tabs are health status gates channel, no keys', () => {
@@ -50,7 +50,7 @@ describe('change 9: one tab strip on both hosts', () => {
       expect(om).toEqual(cc);
       expect(cc).toHaveLength(1); // one strip row at every width; the trailing tabs fold into `more ›` rather than wrap
       expect(cc[0]!).toMatch(/^ {2}\S/); // the lead cell and the chip's pad
-      const said = cc.join(' ').trim().split(/\s+/).filter((w) => !/^\d+$/.test(w) && w !== 'more' && w !== '›').map((w) => (w === 'chan' ? 'channel' : w));
+      const said = cc.join(' ').trim().split(/\s+/).filter((w) => !/^\d+$/.test(w) && w !== 'more' && w !== '›').map((w) => (w === 'chat' ? 'channel' : w));
       expect(said).toEqual(LABELS.filter((w) => said.includes(w))); // names whole, in order; never a swapped tab
       if (cols >= 40) expect(said).toHaveLength(4); // all four on one row from 40 cells (with both counts)
       if (cols >= 40 && L.stripLayout(cols, tab).rows[0]!.some((t) => t.id === tab)) expect(said).toContain(LABELS[TABS.indexOf(tab)]!); // the lit tab keeps its word while it is not folded

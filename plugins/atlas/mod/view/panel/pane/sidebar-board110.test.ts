@@ -29,7 +29,7 @@ describe('the board view in a narrow pane draws the one-row chip strip (critique
     test(`pane ${columns}: the strip is one row of chips, the ◆ ATLAS pill names the pane, no chip is lit over the board, no row is wider than the pane`, () => {
       const r = rows('board', columns).join('\n').split('\n');
       expect(r[0]).toContain('◆ ATLAS');
-      expect(r[2]!.trim().replace(/ +/g, ' ')).toMatch(/^health status( more ›| gates( \d+)?( chan(nel)?( \d+)?| more ›)?)?$/); // D14: the trailing tabs fold behind `more ›`; the order never changes, no swap
+      expect(r[2]!.trim().replace(/ +/g, ' ')).toMatch(/^health status( more ›| gates( \d+)?( (chat|channel)( \d+)?| more ›)?)?$/); // D14: the trailing tabs fold behind `more ›`; the order never changes, no swap
       expect(r[3]!.includes('━')).toBe(false); // the board is no tab: no accent segment under any chip
       expect(r[4]!.includes('━')).toBe(false); // the strip is not wrapped: the row under the rule is the body
       for (const l of r.slice(0, 4)) expect([...l].length).toBeLessThanOrEqual(columns);

@@ -4,7 +4,7 @@
 import { workerTally } from '../../data/tally';
 import { chipRun } from '../../input/clickable';
 import { deniedCalls, gateCounts, gatesTotal } from '../../design/vocab';
-import { cells, inkFor, UI_STATES, type Run, type Tone, type Ui, type UiState } from '../../design/atlas-ui';
+import { cells, inkFor, UI_STATES, xtermHex, type Run, type Tone, type Ui, type UiState } from '../../design/atlas-ui';
 import { wordOf } from './pane/activity';
 import { type PanelTab, type PanelWorker, dot, type PanelModel, countedGates, gatesOf, groupOk, groupPending, groupFailing, type PanelLine, line, fitRuns, r, BLANK } from './panel-shared';
 
@@ -32,7 +32,8 @@ export const moreWord = (_open: boolean, ui: Pick<Ui, 'ascii'>): string => (ui.a
 /** The second tab set's chip: it swaps the first set back in place. */
 export const backWord = (ui: Pick<Ui, 'ascii'>): string => (ui.ascii ? '< back' : '‹ back');
 /** The one short label, drawn when the whole words do not fit one row: the order and the set of tabs never change with the width. */
-export const SHORT_LABEL: Readonly<Record<string, string>> = { channel: 'chan' };
+/** J3 (round 10): a short label is a whole word of at most 6 cells (never a word's cut head that reads as clipped, `chan`): the channel tab is the team's chat. */
+export const SHORT_LABEL: Readonly<Record<string, string>> = { channel: 'chat' };
 /** The badge text of a tab (` 2`, with its leading space), or none. */
 const badgeText = (b: string | undefined): string => (b ? ` ${b}` : '');
 const stripTabs = (short = false, badges: Readonly<Record<string, string>> = {}): StripTab[] =>
@@ -135,7 +136,8 @@ export function tabRows(m: PanelModel): PanelLine[] {
   const runs = segs.flatMap((s): Run[] => {
     // G3 (round 8): a tab is THE chip (the band's recipe: the raised tile, the accent label), the lit one filled with the accent; its count sits inside it (`gates 1`), never beside it
     // H4 (round 9): every tab is THE chip (the raised tile); the lit one keeps the tile and turns its words the bright text: the violet fill is the ATLAS pill's alone
-    if (s.kind === 'chip') return [((c) => ({ t: s.text, tone: s.lit ? ('text' as const) : badgeTone(s.tab?.id ?? ''), bold: true, ...(c.bgHex ? { bgHex: c.bgHex } : {}) }))(chipRun(s.text.trim(), m.ui, 'tab'))];
+    // J3 (round 10): the lit tab the most salient: the brighter tile, the bright text, bold and underlined; an idle tab the accent words on the plain tile, not bold
+    if (s.kind === 'chip') return [((c) => (s.lit ? { t: s.text, tone: 'text' as const, bold: true, ...(m.ui.color === 'none' ? {} : { bgHex: xtermHex(m.ui.theme === 'latte' ? 250 : 240) }) } : { t: s.text, tone: badgeTone(s.tab?.id ?? ''), ...(c.bgHex ? { bgHex: c.bgHex } : {}) }))(chipRun(s.text.trim(), m.ui, 'tab'))];
     if (s.kind === 'more' || s.kind === 'back') return [{ ...chipRun(s.kind === 'more' ? moreWord(false, m.ui) : backWord(m.ui), m.ui, MORE_KEY), ...(s.lit ? { tone: 'text' as const } : {}) }];
     return [r(s.text)];
   });
