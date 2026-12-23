@@ -1,5 +1,6 @@
 // host/atoms.ts: atoms, shared constants and `$` adapters, and the one mutable state object S.
 // Split out of mod/register.ts (plan docs/plans/2026-11-18_atlas-mod-reorg-plan.md section 7); no behavior change.
+import type { HealthIn } from '../data/idle-health';
 import type { EngineInterface } from 'claude-code';
 import { SnapshotBuilder } from '../data/snapshot';
 import type { AtlasSnapshot, FsLike, SquadAgent } from '../contract';
@@ -116,6 +117,9 @@ export const S: {
 	kindHold: KindHold;
 	heldKind: KindHold['kind'];
 	shownKind: KindHold['kind'];
+	/** J6 (round 10): the one state of a frame: what the band's last render read (its health inputs, its shown state word, its spinner frame) at its clock; the pane draws THIS while it is
+	 * fresh (handlers BEAT_FRESH_MS), so the band and the pane never say two states (`research` beside `checking`) or turn two spinner frames in one frame. */
+	frameShared: { at: number; frame: number; health: HealthIn; kind: KindHold['kind'] } | null;
 } = {
 	/** The frame the last beat published: the band and the pane renders both read THIS value, so they never turn adjacent frames (critique 26: `⠸`/`⠼`, `◑`/`◓`). */
 	beatFrame: 0,
@@ -194,6 +198,7 @@ export const S: {
 	heldKind: null,
 	/** The word the band drew on its last render (state 38 hold applied). While it reads `working` the frame loop keeps beating: a working glyph that is on screen must advance every frame, whatever holds the word (truth 41: stoprun-110-2 f0096-f0097 drew `⠹ working` twice for 1.81 s). */
 	shownKind: null,
+	frameShared: null,
 };
 
 // ---- $-carrying top-level functions ----------------------------------------
