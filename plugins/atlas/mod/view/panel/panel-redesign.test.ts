@@ -56,7 +56,7 @@ describe('the strip: health status gates channel', () => {
     }
     expect(stripLayout(40, 'route').rows[0]!.map((t) => t.label)).toEqual(['health', 'status', 'gates', 'channel']);
     expect(stripLayout(37, 'route').more).toBe(false);
-    expect(stripLayout(37, 'route').rows[0]!.map((t) => t.label)).toEqual(['health', 'status', 'gates', 'chan']); // the short label where the whole words do not fit
+    expect(stripLayout(37, 'route').rows[0]!.map((t) => t.label)).toEqual(['health', 'status', 'gates', 'chat']); // J3 (round 10): the short label, a whole word, where the whole words do not fit
     expect(stripLayout(30, 'route').more).toBe(true);
   });
   test('the header: the ATLAS pill, project · branch dim, the version flush right; four rows above the body', () => {
@@ -92,15 +92,17 @@ describe('status', () => {
     const dots = bodyLines(m).filter((l) => /^ [●◐◓◑◒○]/.test(lineText(l))).flatMap((l) => l.runs).filter((x) => /^[●◐◓◑◒○]$/.test(x.t));
     expect(dots.map((x) => [x.t.replace(/[◐◓◑◒]/, '◐'), x.tone])).toEqual([['●', 'cat_phase'], ['◐', 'cat_phase'], ['○', 'dim']]);
   });
-  test('a phase list too wide for one row keeps one row with the short labels, never a wrapped `verify` (R2, round 5; H3, round 9: one short set, a word\'s own head)', () => {
+  test('J4 (round 10): a phase list too wide for one row of names is fixed slots of whole names, two rows of three, that never move between idle, working and done', () => {
     const phases = ['research', 'theory', 'test', 'validate', 'implement', 'verify'];
-    const rows = body(live('route', 42, { phases, phase: 'test', entered: ['research', 'theory', 'test'] }));
-    const rail = rows.filter((l) => /[●◉○◐◓◑◒–] (res|theo|test|val|impl|ver)\b/.test(l));
-    expect(rail.length).toBe(1);
-    for (const p of ['res', 'theo', 'test', 'val', 'impl', 'ver']) expect(rail[0]).toContain(p);
-    // H7 (round 9): narrower still, the lit step keeps its word and the rest are their marks: no label is cut at the pane's edge
-    const narrow = body(live('route', 36, { phases, phase: 'test', entered: ['research', 'theory', 'test'] })).find((l) => /[◐◓◑◒] test/.test(l))!;
-    expect(narrow).not.toMatch(/\b(res|theo|val|impl|ver)\b/);
+    const railOf = (o: object): string[] => body(live('route', 42, { phases, ...o })).filter((l) => /^ [●◉○◐◓◑◒△–] (research|validate)\b/.test(l));
+    const states = [railOf({ phase: 'research', entered: [] }), railOf({ phase: 'test', entered: ['research', 'theory', 'test'] }), railOf({ phase: 'implement', entered: ['research', 'theory', 'test', 'validate', 'implement'] })];
+    for (const rail of states) {
+      expect(rail).toHaveLength(2);
+      for (const p of phases) expect(rail.join('\n')).toContain(p); // every step its whole name, never `theo`, `val`, `ver`
+      expect(rail.join('\n')).not.toMatch(/\b(res|theo|val|impl|ver)\b/);
+    }
+    const at = (rail: string[], p: string): number => { const row = rail.find((l) => l.includes(p))!; return [...row.slice(0, row.indexOf(p))].length; };
+    for (const p of phases) expect(new Set(states.map((r) => at(r, p))).size).toBe(1); // one slot per step: the lit step never shifts the rest
   });
   test('PLAN: `n of m`, the segmented bar, one row per item with owner and time', () => {
     const rows = body(live('route', 62));
@@ -204,7 +206,7 @@ describe('gates', () => {
   ];
   test('the header counts what passed and what was denied; the grid lists every gate with its mark', () => {
     const rows = body(live('gates', 62, { gates }));
-    expect(rows[0]).toMatch(/GATES +2 gates · 4 checks +3 passed · 1 denied$/); // G2 (round 8): what the numbers count, in words
+    expect(rows[0]).toMatch(/GATES +2 gates · 4 checks · 1 denied$/); // G2 (round 8): what the numbers count, in words
     const grid = rows.slice(2, 6).join(' ');
     for (const g of ['team', 'name', 'scope', 'recall']) expect(grid).toContain(g);
     expect(rows[2]).toMatch(/^ {2}✗ tripwire +1 denied$/); // each gate, its checks under it, a gate with a denial first

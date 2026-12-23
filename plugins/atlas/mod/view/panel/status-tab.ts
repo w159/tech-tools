@@ -76,10 +76,26 @@ function phaseRows(m: PanelModel): PanelLine[] {
     const names: Run[] = m.phases.map((p, i) => r(i < n - 1 ? padR(p, sw) : p, nameTone(st[i]!).tone, nameTone(st[i]!).bold ? { bold: true } : {}));
     return [title, BLANK, { runs: [r(' '), ...dots] }, { runs: [r(' '), ...names] }];
   }
-  // R2 (round 5): otherwise the rail is one row: whole labels where they fit, else the three-letter ones (`res thy tst val imp ver`); never a lone `verify` wrapped onto a second row.
-  const labels = railLabels(m.phases, U - 1, st.findIndex((x) => x === 'current' || x === 'stopped' || x === 'blocked'));
-  const gap = ' '.repeat(railGap(labels, U - 1));
-  const items: Run[] = m.phases.flatMap((_, i): Run[] => [...(i ? [r(gap)] : []), { ...glyph(st[i]!), t: `${glyph(st[i]!).t} ` }, r(labels[i]!, nameTone(st[i]!).tone, nameTone(st[i]!).bold ? { bold: true } : {})]);
+  // J4 (round 10): otherwise the rail is fixed slots, one per step, that never change width between idle, working and done (r9 relabelled `res` to `research` when the run started and
+  // the row shifted): every step its full name in a slot as wide as the longest name, as many slots a row as fit (three a row at 150 and 110: two rows), and only where even three do
+  // not fit, one row of the short forms, each padded to the longest short form. The lit step is told by its mark and its tone, never by a longer label.
+  const slotW = 2 + Math.max(...lens);
+  const gapW = Math.floor((U - 1 + 2) / (slotW + 2)) >= Math.ceil(n / 2) ? 2 : 1;
+  const fit = Math.max(1, Math.min(n, Math.floor((U - 1 + gapW) / (slotW + gapW))));
+  const per = Math.ceil(n / Math.ceil(n / fit)); // balanced rows: 3 and 3, never 4 and 2
+  const item = (i: number, label: string, w: number): Run[] => [{ ...glyph(st[i]!), t: `${glyph(st[i]!).t} ` }, r(padR(label, w - 2), nameTone(st[i]!).tone, nameTone(st[i]!).bold ? { bold: true } : {})];
+  if (per >= Math.ceil(n / 2)) {
+    const rows: PanelLine[] = [];
+    for (let at = 0; at < n; at += per) {
+      const idx = m.phases.slice(at, at + per).map((_, j) => at + j);
+      rows.push(row(m, idx.flatMap((i, j): Run[] => [...(j ? [r(' '.repeat(gapW))] : []), ...item(i, m.phases[i]!, j === idx.length - 1 && at + per >= n ? 2 + lens[i]! : slotW)])));
+    }
+    return [title, BLANK, ...rows];
+  }
+  const labels = railLabels(m.phases, U - 1);
+  const shortW = 2 + Math.max(...labels.map((l) => [...l].length));
+  const gap = ' '.repeat(railGap(labels.map((l) => l.padEnd(shortW - 2)), U - 1));
+  const items: Run[] = m.phases.flatMap((_, i): Run[] => [...(i ? [r(gap)] : []), ...item(i, labels[i]!, i === n - 1 ? 2 + [...labels[i]!].length : shortW)]);
   return [title, BLANK, row(m, items)];
 }
 
