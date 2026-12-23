@@ -41,7 +41,7 @@ import { gitBranch, resetPollIdle, noteNotified, probeTmux, rebuild, runGates } 
 import { resetWatch, stopWatch, wake, watch } from './rest';
 import { buildCore, coreTick, gateGroups, leadMessages, resetCore } from './core-tick';
 import { parseMsgArgs } from '../input/msg';
-import { atlasSlot, bandHandlers, effectiveRows, healthInOf, noteArgv, publishHudState, readStatuslineRows, sidebarHandlers } from './handlers';
+import { atlasSlot, bandHandlers, effectiveRows, healthInOf, noteArgv, noteBandState, publishHudState, readStatuslineRows, sharedFrame, sidebarHandlers } from './handlers';
 import { armFrameLoop, armIdleHeart, armTick, easeTick, ensureFrameLoop, heldFinal, heldWork, hostTurnRunning, isWorkingNow, leadWait, motionTick, originOf, runBandModel, STOP_SETTLE_MS, syncHistory, verdictFast, wakeLoops } from './frame';
 import { resetReads } from '../data/readinfo';
 import { teamTrace } from './team-trace';
@@ -416,7 +416,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const kStep = stepKind(S.kindHold, bandKindOf(bandIn([], 1)), clockNow);
 		S.kindHold = kStep.hold;
 		S.heldKind = kStep.shown !== 'idle' ? kStep.shown : null;
-		S.shownKind = kStep.shown;
+		S.shownKind = kStep.shown; noteBandState($, { at: clockNow, frame, health: healthIn, kind: kStep.shown }); // J6 (round 10): the pane draws this frame's state, not a reading of its own
 		recordEntered(snapshot.channel ?? '', contractSteps(snapshot.contract), snapshot.phase, kStep.shown, 'band'); // R2: the one record of the steps the run entered (the band's `done 1/6`, the panel's rail)
 		settled = true;
 		// State 38: the run card and the band flip on the same render, on the band's final clock.
@@ -483,7 +483,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const paneMotion = S.motion?.ctx();
 		const paneTick = Math.max(await read($, spinnerTickState), S.beatFrame);
 		const releasePane = holdSpinFrame(paneTick); // the same frame index as the band's render
-		const paneFrame = sharedSpinFrame() ?? paneTick; // a render already drawing keeps its frame: the pane turns that one
+		const shared = sharedFrame(await $.clock.now()), paneFrame = Math.max(sharedSpinFrame() ?? paneTick, shared?.frame ?? 0); // J6 (round 10): the band's frame state while fresh, and the newer of its beat and the pane's, so both turn one glyph
 		try {
 		if (e.requestId === BOARD_ID) {
 			return boardTree($.ui.resolve(e), withOwnerStates(ownTodos(snapshot.todos ?? [], snapshot.sessionId), workerStates(snapshot, liveWorkers(snapshot, snapshot.now))), {
@@ -497,7 +497,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 		const paneLive = liveWorkers(snapshot, snapshot.now);
 		void teamTrace($, snapshot.root ?? '', 'pane', { workers: paneLive.map((w) => [w.name, w.role, w.state]), squad: snapshot.squad.length, todos: (snapshot.todos ?? []).length });
 		const paneAgents = hudAgents(paneLive, snapshot.squad, queuedMembers(snapshot));
-		const bandB: BandModel = { ...runBandModel({ snapshot, live: paneLive, gates: paneGates, core: paneCore, agentsAlive: [...paneAgents, ...namedAgents(ownTodos(snapshot.todos ?? [], snapshot.sessionId), paneAgents)].some(isAlive), isWorking: hostFlag, clockNow: paneNow, look, health: await healthInOf($, paneNow) }), columns: 120, tick: paneFrame, ...((x) => (x ? { entered: x } : {}))(enteredFor(snapshot.channel ?? '')) };
+		const bandB: BandModel = { ...runBandModel({ snapshot, live: paneLive, gates: paneGates, core: paneCore, agentsAlive: [...paneAgents, ...namedAgents(ownTodos(snapshot.todos ?? [], snapshot.sessionId), paneAgents)].some(isAlive), isWorking: hostFlag, clockNow: paneNow, look, health: shared?.health ?? (await healthInOf($, paneNow)) }), columns: 120, tick: paneFrame, ...((x) => (x ? { entered: x } : {}))(enteredFor(snapshot.channel ?? '')) };
 		const originMs = originOf(snapshot.now, paneNow);
 		const runSecs = heldWork(paneNow);
 		return sidebarTree($.ui.resolve(e), {
@@ -507,7 +507,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
 			gates: paneGates,
 			core: paneCore,
 			...(bandHealth(bandB) ? { health: bandHealth(bandB) } : {}),
-			run: { kind: bandKind(bandB), frame: paneFrame, ...(runSecs !== undefined ? { secs: runSecs } : {}), ...(originMs !== undefined ? { startMs: originMs } : {}) },
+			run: { kind: shared?.kind ?? bandKind(bandB), frame: paneFrame, ...(runSecs !== undefined ? { secs: runSecs } : {}), ...(originMs !== undefined ? { startMs: originMs } : {}) },
 			ui: { recipient: await read($, recipientState), expanded: await read($, expandedState), draft: await read($, draftState), view: await read($, viewState), flips: flipsOf(await read($, flipState)) },
 			columns: e.props.bodyColumns,
 			rows: e.props.scroll.bodyRows,

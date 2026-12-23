@@ -187,6 +187,26 @@ export const verdictPending = (clockNow: number): boolean => S.verdictWaitAt !==
 export const BEAT_FRESH_MS = 1500;
 export const shownClock = (clockNow: number): number => (S.beatClockMs !== null && clockNow >= S.beatClockMs && clockNow - S.beatClockMs < BEAT_FRESH_MS ? S.beatClockMs : clockNow);
 
+const paneRedrawState = atom({ plugin: 'atlas', key: 'easeTick' } as const, 0); // the pane's render reads it: a bump redraws the pane
+let paneRedraw: { at: number } | null = null;
+/** J6 (round 10): note the state the band just drew; when its word or its spinner beat moved, ask one redraw on the next tick (a render may not write state), so the pane, which may have
+ * drawn before the band this beat, draws the same state and frame right after it. A redraw that draws the same state asks nothing more. */
+export function noteBandState($: EngineInterface, next: NonNullable<typeof S.frameShared>): void {
+	const prev = S.frameShared;
+	S.frameShared = next;
+	if (!prev || (prev.kind === next.kind && (next.kind !== 'working' || prev.frame === next.frame)) || (paneRedraw && Math.abs(next.at - paneRedraw.at) < BEAT_FRESH_MS)) return; // one ask at a time; an ask that never fired goes stale
+	const ask = { at: next.at };
+	paneRedraw = ask;
+	const timer = $.clock.every(1, () => { timer.cancel(); if (paneRedraw === ask) paneRedraw = null; void update($, paneRedrawState, (n) => n + 1).catch(() => undefined); });
+}
+
+/** J6 (round 10): the band's last frame state (S.frameShared) while it is fresh at `clockNow`: the pane draws it, so the two never say two states in one frame. */
+export const sharedFrame = (clockNow: number): (Omit<NonNullable<typeof S.frameShared>, 'kind'> & { kind: 'working' | 'idle' | 'done' | 'blocked' | null }) | null => {
+	const f = S.frameShared;
+	if (!f || clockNow < f.at || clockNow - f.at >= BEAT_FRESH_MS) return null;
+	return { ...f, kind: f.kind === 'working' || f.kind === 'idle' || f.kind === 'done' || f.kind === 'blocked' ? f.kind : null };
+};
+
 export async function healthInOf($: EngineInterface, renderNow: number): Promise<HealthIn> {
 	const shownNow = shownClock(renderNow);
 	const usage = await read($, usageState);
