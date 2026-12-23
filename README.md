@@ -100,10 +100,10 @@ cropped above the status line. The text of each surface is in
 
 **Mission Control band.** The band is the row above the prompt: the `◆ ATLAS` pill,
 then the run state (`research 1/6` with a segmented phase bar and a turning spinner
-while a run is on, `done 1/6` after it, `idle up 1:26` at rest), a gates pill
-(`1 denied` in red, `gates ok` in green) that opens the gates tab, and the tool rate
-(`tools` with a spark and a per-minute figure). Wider terminals add hook latency and
-context use. The run clock starts at your prompt, never steps back, and stops when
+while a run is on, `stopped at research` or `done` after it, `idle up 1:26` at rest), a gates pill
+(`✗ 1 denied` in red, `◇ 4 gates armed` before a run) that opens the gates tab, the event rate
+(`events` with a per-minute figure and a spark), and a `▾ health` chip that opens label, value and
+detail columns under the band. Wider terminals add hook latency. The run clock starts at your prompt, never steps back, and stops when
 Claude Code reports its turn idle; a closed run has one total, so the band, run
 card, side panel and board print the same figure. A run that ends with a failed
 worker or a refused stop reads `blocked`, not `idle`, until a new run starts.
@@ -162,8 +162,9 @@ session and 5.75 with history, against 7.75 for btop; the target of 8 was not me
 earlier version of the mods.
 Round 5 (18.7.0, branch `mods-round5`, not on main) was scored with a new harness against Atlas 18.5.1: 4.30 to
 5.58 in a fresh session and 4.40 to 5.58 with history, btop about 7.9
-([audit](docs/audits/2026-12-22_atlas-mods-round5.md)). Rounds 6 and 7 add sharing the band with Ponytail and a
-desktop band; against Ponytail's panel the critics moved Atlas from 4.45 to 5.95 (Ponytail 7.2).
+([audit](docs/audits/2026-12-22_atlas-mods-round5.md)). Rounds 6 to 10 add sharing the band with Ponytail, a
+desktop band and one number per fact: 5.90 fresh and 6.20 with history; against Ponytail's panel 6.23 (round 5: 4.45),
+Ponytail 7.35.
 
 **Parallel teams.** Two or more workers run side by side in one tmux window,
 each pane headed by its role, with tool and peer chips.
