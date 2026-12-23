@@ -96,8 +96,8 @@ function historySection(m: PanelModel, h: Health, chartRows: number = HISTORY_RO
   const yW = Math.max(2, String(top).length + 1); // `3┤`
   const room = Math.max(12, U - 1 - yW);
   // J2: the buckets the span holds (the session's age, at most HISTORY_SPAN_S, never more than the room), each drawn `cw` columns wide
-  const ageS = h.upSecs !== undefined ? h.upSecs + 1 : HISTORY_SPAN_S;
-  const nB = Math.max(1, Math.min(room, s.live, Math.ceil(Math.min(HISTORY_SPAN_S, ageS) / s.bucketS)));
+  // s.live already holds every bucket the session touched (its first can start up to a bucket before the age says), so the span never drops the session's first event
+  const nB = Math.max(1, Math.min(room, s.live, Math.ceil(HISTORY_SPAN_S / s.bucketS)));
   const cw = Math.max(1, Math.min(HISTORY_CELL_MAX, Math.floor(room / nB))); // a young session's few buckets are bars, never slabs a third of the chart wide
   const n = nB * cw;
   const lead = room - n;

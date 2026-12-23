@@ -108,12 +108,24 @@ describe('J2: HISTORY that fits the data; RUNS back', () => {
   test('the x axis spans the session\'s age (at most 4 minutes) and the data fills the row; the y axis tops at the labelled peak; the chart is three rows', () => {
     const status = side('route');
     const at = status.findIndex((l) => /^ HISTORY/.test(l));
-    expect(status[at]).toMatch(/last 1m 35s · peak 4 \/ 5s/); // a 90 s session: its span, never a fixed 4m
+    expect(status[at]).toMatch(/last 1m 40s · peak 4 \/ 5s/); // a 90 s session: the 5 s buckets it touched (20, its first starting before the age says), never a fixed 4m
     expect(status[at + 1]).toMatch(/^ +4│/); // the axis top is the peak the head says
     expect(status[at + 3]).toMatch(/0┤/);
-    expect(status[at + 4]).toMatch(/-1m35s +now/);
+    expect(status[at + 4]).toMatch(/-1m40s +now/);
     const chart = status[at + 3]!.slice(status[at + 3]!.indexOf('┤') + 1).trimEnd();
     expect([...chart].length).toBeGreaterThanOrEqual(36); // the span fills most of the row (r9 drew 44 of 48 columns blank)
+  });
+  test('a young session draws its first event: the span holds every bucket the session touched (r10 capture: `1 event · peak 1` over a flat baseline)', () => {
+    forgetPhases();
+    const b = model(93, { panel: true });
+    // a 15 s session whose bucket grid is not aligned to its start: the session spans five 5 s buckets, the age only four
+    const at = Math.floor(NOW / 5000) * 5000 + 1000;
+    const health = { ...bandHealth(b)!, upSecs: 15, pulse: { at, stamps: [at - 15_500] } };
+    const m: SidebarModel = { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health, run: { kind: 'idle' }, clock: at } as never;
+    const status = rows(sidebarTree(els, m, pane));
+    const head = status.findIndex((l) => /^ HISTORY/.test(l));
+    expect(status[head]).toMatch(/1 event .*peak 1 \/ 5s/);
+    expect(status.slice(head + 1, head + 4).join('\n')).toContain('█'); // the one event is a full bar under `peak 1`
   });
   test('RUNS lists the runs on record with their median and the newest three, and says the window; with earlier sessions it says so', () => {
     const now = side('route');
