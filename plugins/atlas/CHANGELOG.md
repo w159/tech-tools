@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased - 2026-12-23: run scoring
+## 18.12.0 - 2026-12-23: run scoring
 
 ### Added
 - Run scoring: `scripts/atlas_run_eval.py` grades finished runs on five scorers when a person runs `score`, with a root cause on each failing score (2 matching judge votes, otherwise `unknown`). `atlas-doctor` opens `run_eval_root_cause` findings from them, and says when too little was scored to judge. Regular scoring is opt-in (`schedule on`); without it no judge call starts on its own.
+
+### Removed
+- ThreatLocker references (agent `disallowedTools`, dashboard, setup references): armada 3.0.0 removes that connector.
+
+### Fixed
+- Dispatch where the board cannot be stored (atlas): no board is demanded in `~/Downloads`, `$HOME` or a bare temp folder. Before, every dispatch there was refused and the demand could not be met.
+- ATLAS header on Pi (atlas): the header line is painted in its phase tone, as in Claude Code. `ATLAS_HEADER=off` turns it off.
+- Full gate inside an agent session (repo): `scripts/gate.sh` unsets the harness session variables, and two host-dependent tests are isolated. The phase-gates roadmap item is closed.
 
 ## 18.11.0 - 2026-12-23: Atlas works fully in Pi
 

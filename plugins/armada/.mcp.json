@@ -130,21 +130,6 @@
         "CFG_PAYLOCITY_SANDBOX": "${user_config.paylocity_sandbox}"
       }
     },
-    "threatlocker": {
-      "command": "node",
-      "args": [
-        "--import",
-        "${CLAUDE_PLUGIN_ROOT}/mcp/_env/load.mjs",
-        "${CLAUDE_PLUGIN_ROOT}/mcp/threatlocker/server.mjs"
-      ],
-      "env": {
-        "MCP_TRANSPORT": "stdio",
-        "ATLAS_ENV_FILE": "${CLAUDE_PLUGIN_ROOT}/.env",
-        "CFG_THREATLOCKER_API_KEY": "${user_config.threatlocker_api_key}",
-        "CFG_THREATLOCKER_ORGANIZATION_ID": "${user_config.threatlocker_organization_id}",
-        "CFG_THREATLOCKER_BASE_URL": "${user_config.threatlocker_base_url}"
-      }
-    },
     "vanta": {
       "command": "node",
       "args": [
@@ -239,9 +224,6 @@
         "CFG_PAYLOCITY_COMPANY_ID": "${user_config.paylocity_company_id}",
         "CFG_PAYLOCITY_BASE_URL": "${user_config.paylocity_base_url}",
         "CFG_PAYLOCITY_SANDBOX": "${user_config.paylocity_sandbox}",
-        "CFG_THREATLOCKER_API_KEY": "${user_config.threatlocker_api_key}",
-        "CFG_THREATLOCKER_ORGANIZATION_ID": "${user_config.threatlocker_organization_id}",
-        "CFG_THREATLOCKER_BASE_URL": "${user_config.threatlocker_base_url}",
         "CFG_VANTA_CLIENT_ID": "${user_config.vanta_client_id}",
         "CFG_VANTA_CLIENT_SECRET": "${user_config.vanta_client_secret}",
         "CFG_VANTA_BASE_URL": "${user_config.vanta_base_url}",

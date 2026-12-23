@@ -10,6 +10,5 @@
   "paylocity": { "compatRole": "Paylocity" },
   "sonicwall": { "compatRole": "SonicWall" },
   "spanning": { "compatRole": "Spanning" },
-  "threatlocker": { "compatRole": "ThreatLocker" },
   "vanta": { "compatRole": "Vanta" }
 }

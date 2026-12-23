@@ -84,7 +84,7 @@ test("Code Mode is its own switch: `only` replaces the connectors' servers, `add
 
 test("/armada-config knows every connector, its fields and which are secret", () => {
 	const fields = connectorFields({ KNOWBE4_API_KEY: "x" }, home);
-	expect(Object.keys(fields).length).toBe(18);
+	expect(Object.keys(fields).length).toBe(17);
 	expect(fields.codemode).toBeUndefined();
 	expect(fields.asana).toEqual([]);
 	expect(fields.knowbe4!.map((f) => [f.variable, f.sensitive, f.set])).toEqual([["KNOWBE4_API_KEY", true, true], ["KNOWBE4_REGION", false, false], ["KNOWBE4_BASE_URL", false, false]]);

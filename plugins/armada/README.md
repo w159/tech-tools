@@ -29,7 +29,7 @@ The skill asks the admin one question at a time, shows a dry run, and changes no
 
 ## Code Mode
 
-Twelve connectors put about 400 tools and 478 KB of tool definitions in front of the agent. Code Mode replaces them with five: `search` returns a typed TypeScript SDK for the connectors, `execute` runs a short script against it in a QuickJS sandbox (no file system, network or timers) and returns only what the script returns. Write and destructive calls come back as a plan that runs only through `apply_writes`. Names, emails and phone numbers come back as placeholders. `save_script` and `approve_script` keep vetted scripts.
+The connectors put hundreds of tools in front of the agent (about 400 tools and 478 KB of tool definitions, measured with 12 connectors). Code Mode replaces them with five: `search` returns a typed TypeScript SDK for the connectors, `execute` runs a short script against it in a QuickJS sandbox (no file system, network or timers) and returns only what the script returns. Write and destructive calls come back as a plan that runs only through `apply_writes`. Names, emails and phone numbers come back as placeholders. `save_script` and `approve_script` keep vetted scripts.
 
 - Local (no Azure): add `ARMADA_CODEMODE=only` to `~/.config/atlas/atlas.env` and restart Claude Code. The `codemode` server starts only the connectors whose credentials are set. `add` keeps the normal connector tools as well; `off` is the default; `codemode_status` is always listed and says which connectors have credentials. Optional: `ARMADA_CODEMODE_CONNECTORS` (comma list), `ARMADA_CODEMODE_PII=off`, `ARMADA_CODEMODE_TIMEOUT_MS`, `ARMADA_CODEMODE_SCRIPTS_DIR`, `ARMADA_CODEMODE_AUDIT_FILE`. With `only`, turn off the duplicate per-connector servers in `/mcp` if you want the saving in full. In Pi, `/armada-config codemode` sets it and `only` leaves those servers out by itself.
 - Enterprise: set `CODEMODE=only` on the gateway. Each SDK call is checked by the role policy and audited.
@@ -41,7 +41,7 @@ Measurements: `docs/audits/2026-12-16_armada-codemode.md`.
 | Department | Covers | Agent | Connectors |
 |---|---|---|---|
 | it-operations | MSP IT ops: RMM, PSA, networking, backup | `armada-it-ops` | NinjaOne, ConnectWise, Auvik, Spanning |
-| security | GRC, SIEM, EDR, awareness training | `armada-security` | Vanta, KnowBe4, ThreatLocker |
+| security | GRC, SIEM, EDR, awareness training | `armada-security` | Vanta, KnowBe4 |
 | microsoft-365 | M365 administration and identity | `armada-m365` | CIPP |
 | hr | HR and payroll operations | `armada-hr` | Paylocity |
 | finance | Finance and revenue ops | `armada-finance` | PandaDoc, Pax8 |
@@ -66,7 +66,7 @@ or describe the task and let `references/role-routing.md` pick the agent.
 
 ## Credentials
 
-Armada owns the 12 vendor connectors (`plugins/armada/.mcp.json`, servers under
+Armada owns the 11 vendor connectors (`plugins/armada/.mcp.json`, servers under
 `plugins/armada/mcp/`) and their `userConfig` keys. Set credentials through
 `/plugin config` on armada. The connector loaders also fall back to values
 saved under the atlas plugin, and `~/.config/atlas/atlas.env` still works.

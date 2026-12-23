@@ -417,7 +417,7 @@ Unreleased, test-verified in source (see `docs/CHANGELOG.md` Unreleased). The re
 - [done 2026-12-16; python3.14 -m pytest test_atlas_db_wave_ledger.py test_atlas_db.py -q -p no:cacheprovider -> 146 passed] Per-wave cost/token ledger + rollup (persona P2).
 - `atlas-release` changelog assembly from merged PRs (P6).
 - [done 2026-12-16; python3.14 -m pytest test_sweep_duplicates.py test_sweep_state.py -q -> passed (202 across 4 files)] Sweep historical-duplicate detection + contributor reply kit (P6).
-- Signed audit-pack export + read-only connector profile across 12 connectors (P4). Not done 2026-12-16 (skipped): spans 12 servers plus a signing design; no server has node_modules (npm install not authorized) and rebuild_armada_bundles.mjs needs Node 22 (host has 24), so no TS test or bundle can run.
+- Signed audit-pack export + read-only connector profile across 11 connectors (P4). Not done 2026-12-16 (skipped): spans 11 servers plus a signing design; no server has node_modules (npm install not authorized) and rebuild_armada_bundles.mjs needs Node 22 (host has 24), so no TS test or bundle can run.
 - Telemetry gaps 1-7 of findings.json mapping (friction_events, verifications, error_clusters, skill_usage, insights report, pattern_miner) (obs #26593). Partial 2026-12-16: file in use: atlas_db.py has uncommitted edits from another worker; gaps 1-4 already landed earlier (friction_rank, error_clusters, verifier_coverage), insights report and pattern_miner remain (test: none run).
 - Headless per-stage orchestration loop for `context_limit_exceeded`. Partial 2026-12-16: loop (atlas_stage_loop.py) now documented in the orchestrate tuning reference with a pointer test (failed first); remaining: live claude -p run untested, no auto-invoke from the orchestrate loop (test: python3.14 -m pytest test_atlas_tuning.py test_atlas_stage_loop.py -q -p no:cacheprovider -> 8 passed).
 - Worktree isolation: worktree live-dispatch gate exercise.
@@ -495,7 +495,7 @@ Done 2026-10-09 (source tree, see `plugins/atlas/CHANGELOG.md`): omp Command Cen
 
 `atlas_dashboard.py` writes connector credentials to settings.json `pluginConfigs`
 and the repo `plugins/atlas/.env`. Sensitive userConfig fields (`sensitive: true`
-in `plugin.json`, e.g. `threatlocker_api_key`) are read by Claude Code from secure
+in `plugin.json`, e.g. `vanta_client_secret`) are read by Claude Code from secure
 storage (macOS Keychain item `Claude Code-credentials`, `pluginSecrets`), and the
 installed plugin cache ships no `.env`, so neither write is seen by a running
 connector. Evidence and the ThreatLocker case are in `docs/CHANGELOG.md`
@@ -541,14 +541,14 @@ this session:
    `https://github.com/w159/tech-tools.git`; no `.gitmodules`, no nested `.git`. npm git URLs
    have no subdirectory form, so a git+ URL today would install the whole monorepo, not one
    server.
-2. 5 of 9 (as counted at approval; re-count with `grep -l 'file:../../mcp_node' mcp_servers/*/package.json` before restating) depend on local `file:../../mcp_node/node-*` paths and cannot install standalone:
-   kaseya-spanning-backup-mcp, ninjaone-mcp, paylocity-mcp, threatlocker-mcp, vanta-mcp.
-3. `dist/` is gitignored for all 9, and only 2 of 9 (cipp, threatlocker; re-count with `grep -L prepare mcp_servers/*/package.json`) have a
-   `prepare` script. npm runs `prepare` (not `build`) on git installs, so the other 7 would
+2. 6 of 10 (counted 2026-12-23; re-count with `grep -l 'file:../../mcp_node' mcp_servers/*/package.json` before restating) depend on local `file:../../mcp_node/node-*` paths and cannot install standalone:
+   kaseya-spanning-backup-mcp, ninjaone-mcp, panos-mcp, paylocity-mcp, sonicwall-mcp, vanta-mcp.
+3. `dist/` is gitignored for all 10, and only 1 of 10 (cipp; re-count with `grep -L prepare mcp_servers/*/package.json`) have a
+   `prepare` script. npm runs `prepare` (not `build`) on git installs, so the other 9 would
    install as empty packages.
-4. None of the 9 are published to npm. All names are unscoped (auvik-mcp,
+4. None of the servers were published to npm (checked at approval). All names are unscoped (auvik-mcp,
    cipp-mcp, connectwise-manage-mcp, kaseya-spanning-backup-mcp, knowbe4-mcp, ninjaone-mcp,
-   paylocity-mcp, threatlocker-mcp, vanta-mcp).
+   paylocity-mcp, vanta-mcp).
 
 What would unblock it, in order:
 - Publish the `mcp_node/node-*` client libraries to npm.

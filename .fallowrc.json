@@ -129,22 +129,6 @@
       ]
     },
     {
-      "file": "mcp_servers/threatlocker-mcp/src/domains/*.ts",
-      "exports": [
-        "computersHandler",
-        "computerGroupsHandler",
-        "approvalRequestsHandler",
-        "auditLogHandler",
-        "organizationsHandler",
-        "policiesHandler",
-        "applicationsHandler",
-        "configManagerHandler",
-        "dacHandler",
-        "systemAuditHandler",
-        "tagsHandler"
-      ]
-    },
-    {
       "file": "mcp_servers/vanta-mcp/src/domains/*.ts",
       "exports": [
         "frameworksHandler",

@@ -185,7 +185,7 @@ Dashboard-side checks:
 
 Dated test logs (per-connector tool counts, harness runs, the unexpanded-placeholder case) are kept in [docs/archive/connector-config-observed-2026.md](../../../docs/archive/connector-config-observed-2026.md). They are historical records, not the current contract. The current floors are in `connector-tool-disclosure.md`.
 
-Current state of the wiring: all 12 connectors declared in `plugins/armada/.mcp.json` (auvik, cipp, connectwise, falcon, knowbe4, ninjaone, panos, paylocity, sonicwall, spanning, threatlocker, vanta) expose a `*_status` tool (`cw_status` for connectwise). Falcon boots inert without credentials, with 4 diagnostic tools including `falcon_status`, and registers its full catalog only after auth succeeds. ConnectWise discloses tools progressively. Run `python3 plugins/atlas/scripts/atlas_dashboard.py ensure` from this repo so the dashboard's health `script` points at source, not an install or cache copy.
+Current state of the wiring: all 11 connectors declared in `plugins/armada/.mcp.json` (auvik, cipp, connectwise, falcon, knowbe4, ninjaone, panos, paylocity, sonicwall, spanning, vanta) expose a `*_status` tool (`cw_status` for connectwise). Falcon boots inert without credentials, with 4 diagnostic tools including `falcon_status`, and registers its full catalog only after auth succeeds. ConnectWise discloses tools progressively. Run `python3 plugins/atlas/scripts/atlas_dashboard.py ensure` from this repo so the dashboard's health `script` points at source, not an install or cache copy.
 
 ## Troubleshooting
 

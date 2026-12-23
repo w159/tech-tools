@@ -65,12 +65,6 @@
       "bundle_sha256": "055851702f5abd2af350a78626d71c7a4908461023cc41b4aebe26b10f8e6d4a",
       "bytes": 776146
     },
-    "threatlocker": {
-      "package": "mcp_servers/threatlocker-mcp",
-      "source_sha256": "3d8ae91fae5e7638f21481a53d6c47255fcd2ada4e4c7a39a59ffc49fcdf6fb3",
-      "bundle_sha256": "8db091619085d4fb2d4f899b54e7b4f4ad3190961b3bc5ae31a2e5921cf5b6ec",
-      "bytes": 811411
-    },
     "vanta": {
       "package": "mcp_servers/vanta-mcp",
       "source_sha256": "1c6cb431faae09ce728c7ff17eca1db8a9898788822ce3743e496d3da326478d",

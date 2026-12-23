@@ -17,7 +17,6 @@ loaders fall back to values saved under the atlas plugin, and
 | Kaseya Spanning | it-operations | spanning_admin_email, spanning_api_token | admin_email + api_token |
 | Vanta | security | vanta_client_id, vanta_client_secret | client_id + client_secret |
 | KnowBe4 | security | knowbe4_api_key | api_key |
-| ThreatLocker | security | threatlocker_api_key | api_key |
 | CIPP | microsoft-365 | cipp_mcp_url, cipp_client_id | mcp_url (client id has a working default) |
 | CrowdStrike Falcon | security | falcon_client_id, falcon_client_secret, falcon_base_url, falcon_member_cid | client_id + client_secret |
 | Paylocity | hr | paylocity_client_id, paylocity_client_secret, paylocity_company_id | client_id + client_secret + company_id |
