@@ -127,6 +127,18 @@ describe('J2: HISTORY that fits the data; RUNS back', () => {
     expect(status[head]).toMatch(/1 event .*peak 1 \/ 5s/);
     expect(status.slice(head + 1, head + 4).join('\n')).toContain('█'); // the one event is a full bar under `peak 1`
   });
+  test('RUNS does not say it waits for a prompt while the first run works (r10 critics: `waiting for the first prompt` beside a working PHASE)', () => {
+    forgetPhases();
+    const b = model(93, { panel: true });
+    const base = { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: (() => { const h = bandHealth(b)!; return { ...h, hist: { runs: [], minutes: [] }, ...(h.pulse ? { pulse: { ...h.pulse, runs: [] } } : {}) }; })(), clock: NOW };
+    const working = rows(sidebarTree(els, { ...base, run: { kind: 'working' } } as never, pane));
+    const idle = rows(sidebarTree(els, { ...base, run: { kind: 'idle' } } as never, pane));
+    const at = (st: string[]) => st.findIndex((l) => /^ RUNS/.test(l));
+    expect(working[at(working)]).toMatch(/RUNS +none yet/);
+    expect(working[at(working) + 1]).toMatch(/first run is in progress/);
+    expect(idle[at(idle) + 1]).toMatch(/waiting for the first prompt/);
+    expect(working.join('\n')).not.toMatch(/waiting for the first prompt/);
+  });
   test('RUNS lists the runs on record with their median and the newest three, and says the window; with earlier sessions it says so', () => {
     const now = side('route');
     expect(lineOf(now, /^ RUNS/)).toMatch(/RUNS +1 run +this session$/);

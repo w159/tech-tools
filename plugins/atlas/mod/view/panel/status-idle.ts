@@ -141,8 +141,8 @@ function historySection(m: PanelModel, h: Health, chartRows: number = HISTORY_RO
 function runsSection(m: PanelModel, h: Health): PanelLine[] {
   const ui = m.ui;
   const runs = runsOf(h);
-  // a fixed slot: before the first run it says so, so the sections under it never move when the first run ends
-  if (!runs.length) return [catHead(m, 'RUNS', 'time', [r('  none yet', 'muted')], []), row(m, [r('waiting for the first prompt', 'muted')])];
+  // a fixed slot, so the sections under it never move when the first run ends: before the first run it says so (and, while the first run works, says that instead of waiting for a prompt already sent)
+  if (!runs.length) return [catHead(m, 'RUNS', 'time', [r('  none yet', 'muted')], []), row(m, [r(m.run?.kind === 'working' ? 'the first run is in progress' : 'waiting for the first prompt', 'muted')])];
   const f = runFigures(runs.map((x) => x.secs));
   const failed = runs.filter((x) => !x.ok).length;
   const prev = runs.filter((x) => x.prev).length;
