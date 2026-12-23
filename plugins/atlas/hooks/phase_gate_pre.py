@@ -304,6 +304,10 @@ def _empty_board(data, root, sid):
         return None
     import atlas_todo  # 17 ms: only a dispatch pays for it
 
+    # HOME, ~/Downloads and bare temp roots refuse board writes (atlas_todo._state_root_ok): `set` there is a
+    # silent no-op, so asking for a board would deny every dispatch with no way to comply.
+    if not atlas_todo._state_root_ok(atlas_todo._resolve_base(root)):
+        return None
     if atlas_todo.counts(atlas_todo.load(root), sid)["needed"]:
         return None
     import atlas_phase

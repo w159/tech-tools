@@ -1,5 +1,6 @@
 // The atlas mods on Pi: the omp modules, handed Pi's API. Everything draws in the TUI only;
 // print, JSON and RPC modes (and worker processes) stay silent.
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registerChannelView } from "../plugins/atlas/omp/channel-view.ts";
 import { registerAtlasCoreCommand } from "../plugins/atlas/omp/core-command.ts";
@@ -8,6 +9,7 @@ import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
 import { registerTeamTool, type TypeBuilder } from "../plugins/atlas/omp/team-tool.ts";
 import { registerTodoFallback } from "../plugins/atlas/omp/todo-fallback.ts";
 import { registerAtlasTuiCommand } from "../plugins/atlas/omp/tui-command.ts";
+import { registerHeader } from "./header.ts";
 import { registerStatusline } from "./statusline.ts";
 
 /** Pi pads a widget line by one cell each side and keeps at most 10 lines. */
@@ -63,6 +65,7 @@ export function registerUi(pi: ExtensionAPI) {
 	const asLead = view(lead);
 
 	if (!knobOff("ATLAS_STATUSLINE")) mod("status line", () => registerStatusline(tuiOnly));
+	mod("header", () => registerHeader(pi, fileURLToPath(new URL("..", import.meta.url))));
 	mod("todo widget", () => {
 		// Pi has no native todo tool, so the board widget is the only todo list: show it from the session start.
 		const early = {
