@@ -179,6 +179,7 @@ describe('J5: the fit at 110 with the pane open', () => {
     const b = model(65, { panel: true, open: true });
     const card = healthColumns(bandHealth(b)!, bandRun(b), { cols: 65, ui, clockMs: NOW, rows: 4 }).map(runText).join('\n');
     for (const l of ['run ›', 'gates ›', 'events ›', 'hooks ›']) expect(card).toContain(l);
+    expect(card.match(/1 denied/g) ?? []).toHaveLength(1); // the outcome once: the value says it, the detail the checks
     const tall = healthColumns(bandHealth(b)!, bandRun(b), { cols: 65, ui, clockMs: NOW, rows: 9 }).map(runText).join('\n');
     for (const l of ['run ›', 'gates ›', 'events ›', 'hooks ›']) expect(tall).toContain(l);
   });
