@@ -234,7 +234,20 @@ def _new_branch(args: list) -> str | None:
     return None
 
 
-def _bash_verdicts(command: str, cwd: str, g) -> list:
+def _note_branch(root, name: str, payload: dict, g) -> None:
+    """Record a branch made with plain git, so close-out knows whose it is. Atlas makes its own through its
+    scripts, so this one is the owner's when they typed its name, atlas's under the worker/ prefix, and else
+    an open question that close-out asks before it touches the branch."""
+    if g._ref_exists(root, g._full(name)):
+        return  # not a new branch: the command fails or resets one that already has an owner
+    import owner_answer
+
+    words = owner_answer.load(payload)
+    whose = "user" if words and words.named(name) else "atlas" if name.startswith("worker/") else g.UNSAID
+    g.note_created(root, name, whose, session=str(payload.get("session_id") or ""))
+
+
+def _bash_verdicts(command: str, cwd: str, g, payload: dict) -> list:
     import bash_advisor as ba
 
     out = []
@@ -323,7 +336,7 @@ def _bash_verdicts(command: str, cwd: str, g) -> list:
                 v = g.check_action(root, "branch", policy=pol)
                 if v["decision"] == "allow":
                     try:
-                        g.note_created(root, name)
+                        _note_branch(root, name, payload, g)
                     except OSError:
                         pass
                 out.append(v)
@@ -590,7 +603,7 @@ def _verdicts(payload: dict, g=None) -> list:
         op = _github_command_op(ti["command"])
         if op is not None:  # omp >= 19.1 runs the github device as a bash tool command: same PR policy as the xd:// write
             return [g.check_action(cwd, "pr", policy=g.load_policy(_safe_root(g, cwd)))] if op == "pr_create" else []
-        return _bash_verdicts(ti["command"], cwd, g)
+        return _bash_verdicts(ti["command"], cwd, g, payload)
     if _PR_TOOL.search(tool):
         return [g.check_action(cwd, "pr", policy=g.load_policy(_safe_root(g, cwd)))]
     if tool == "Write" and str(ti.get("file_path") or "").startswith("xd://github"):

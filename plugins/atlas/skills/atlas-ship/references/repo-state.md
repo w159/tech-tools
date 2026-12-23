@@ -26,8 +26,8 @@ Everything here is a snapshot before any action - a hint, not ground truth. Re-v
 
 ## Branch resolution
 
-- **Detached HEAD** - put the work on a branch before continuing with `atlas_git.py branch <slug>` (slug from the change content; it reuses the branch for the same work, else creates `atlas/<slug>` within the cap), re-read `git branch --show-current`, and use that result for the rest of the run. Do not ask whether to branch.
-- **On ANY protected branch with work** (`atlas_git.py protected`; uncommitted, unpushed, or no upstream) - `atlas_git.py branch <slug>`, which reuses an existing branch for the same work; never a new branch per ship. Pushing a protected branch is not supported without the user's explicit ask and `atlas_git.py allow`. Do not ask whether to branch.
+- **Detached HEAD** - put the work on a branch before continuing with `atlas_git.py branch <slug> --for atlas` (`--for user` when the user asked for a branch or a PR; slug from the change content; it reuses the branch for the same work, else creates `atlas/<slug>` within the cap), re-read `git branch --show-current`, and use that result for the rest of the run. Do not ask whether to branch.
+- **On ANY protected branch with work** (`atlas_git.py protected`; uncommitted, unpushed, or no upstream) - `atlas_git.py branch <slug> --for atlas` (`--for user` as above), which reuses an existing branch for the same work; never a new branch per ship. Pushing a protected branch is not supported without the user's explicit ask and `atlas_git.py allow`. Do not ask whether to branch.
 - **On a protected branch with no work** - report that there is nothing to ship and stop.
 - **Feature branch** - use as is.
 - **Unborn repo** (no commits at all) - report and stop; there is no tree to verify or commit.

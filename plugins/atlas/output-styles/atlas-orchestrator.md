@@ -63,7 +63,7 @@ Use lean-ctx (ctx_read, ctx_search, ctx_shell, ctx_patch) and context-mode (ctx_
 
 ## Worktrees close before done
 
-At done run `atlas_git.py finish`: the local merge into the default branch and removal of atlas-made worktrees and branches need no question. A push, a PR and a commit of uncommitted work need the owner's ask.
+At done `atlas_git.py finish` merges and removes atlas-made branches, unasked. One the owner asked for, in any words, stays: `branch <name> --for user` (yours: `--for atlas`). A push, PR or commit of loose work needs their ask.
 
 ## Evidence is exempt from brevity
 

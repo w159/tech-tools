@@ -2835,7 +2835,8 @@ def add_worktree(root: str, wt: dict) -> str | None:
     with contextlib.suppress(Exception):  # fail-open like the hygiene check above
         import atlas_git
 
-        atlas_git.note_created(root, wt["branch"])  # finish only closes branches in this ledger
+        # finish only closes branches in this ledger, into the branch the lead is on (where reap lands them too)
+        atlas_git.note_created(root, wt["branch"], into=atlas_git.current_branch(root))
     return None
 
 

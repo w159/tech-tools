@@ -38,7 +38,7 @@ One table, sorted by severity: kind, id, package or rule, severity, fix (target 
 ## Step 3 - One working branch
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_git.py" branch security-$(date +%F)
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_git.py" branch security-$(date +%F) --for atlas   # --for user when they asked for a branch or a PR
 ```
 
 It reuses the branch if it exists and honours the branch cap. Never create a branch per alert, never commit on the default branch (the atlas_git guard enforces it; do not work around it with `allow`). Done when `git branch --show-current` prints the working branch.
