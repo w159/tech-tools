@@ -1,6 +1,6 @@
 # Changelog
 
-## 18.8.0 - 2026-12-23: mods rounds 5 to 10 (branch mods-round5, not on main)
+## 18.8.0 - 2026-12-23: mods rounds 5 to 10
 
 ### Changed
 - Phase rail (atlas mods): a finished run marks only the phases it entered as done; the rest read as skipped (`–`) and the count is entered over total (`done 1/6`). Before, `mod/design/rail.ts` lit every step once the phase was `done`, so the band said `done 6/6` after a run that only researched. The band records the entered steps (`mod/data/entered.ts`) and the panel reads the same record. The rail stays on one row, with 3-letter labels when full ones do not fit.

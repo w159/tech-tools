@@ -69,11 +69,16 @@ release. Enable the hooks with `git config core.hooksPath .githooks`.
 | `root-pytest` | `python -m pytest -q -p no:cacheprovider scripts plugins/armada/tests plugins/programmer/tests` |
 | `telemetry-node` | in `telemetry/server`: `node --test` |
 | `bun-omp-mod` | in `plugins/atlas`: `bun test omp mod` |
-| `tsc-relative-imports` | in `plugins/atlas`: `tsc --noEmit -p tsconfig.json`, failing when a relative import (`./` or `../`) does not resolve |
+| `tsc-relative-imports` | `tsc --noEmit -p scripts/typecheck/tsconfig.json`, failing on any type error or unresolved import (see Typecheck) |
+| `mcp-tsc` | `scripts/mcp_typecheck.sh`: `tsc --noEmit` in every `mcp_servers/*-mcp` that has `node_modules` |
 | `bun-colony-scripts` | in `plugins/atlas`: `bun test ./colony ./scripts` |
 | `leftover-pytest` | root `python -m pytest -q -p no:cacheprovider` with `--ignore` for the trees the other pytest steps cover |
 | `atlas-py` | `python3 plugins/atlas/scripts/atlas_test.py run` |
 | `mod-gate-live` | `python3 plugins/atlas/scripts/atlas_mod_gate.py --live --require-live` |
+
+A step that cannot do its work on a machine reads `NOT RUN` with the reason, and the last line lists it as not checked.
+`mod-gate-live` does this where Claude Code has mods turned off (cloud sessions, for example) and still fails the gate;
+`mcp-tsc` does it when a connector has no `node_modules` and only warns.
 
 `push` runs the Python files (`atlas-py-fast`, one pytest process
 per file, 8 at a time) and the bun files (`bun-omp`, `bun-mod`, `bun-scripts-colony`) that are not on the slow list.
@@ -84,12 +89,23 @@ per file, 8 at a time) and the bun files (`bun-omp`, `bun-mod`, `bun-scripts-col
 cd plugins/atlas && bun run typecheck   # tsc --noEmit -p tsconfig.json
 ```
 
-`tsconfig.json` and `mod/tsconfig.json` extend `.claude-plugin/types/tsconfig.json`, which the Claude Code host
-generates locally and `.gitignore` excludes. Without it tsc reports TS5083 and host-type errors: on 2026-11-18, two
-identical runs gave 890 `error TS` lines, 369 of them TS2307 (all on the bare specifiers `claude-code` and
-`claude-code/testing`) and 0 TS2307 on a relative specifier. The total is not a stable ratchet, so CI gates only on
-the relative-specifier TS2307 count, which catches a broken file move. A full clean typecheck needs the host types
-generated locally; the shared snapshot types in `contract.ts` and `types/index.d.ts` are kept in sync by hand.
+`tsconfig.json` and `mod/tsconfig.json` extend `.claude-plugin/types/tsconfig.json`, which Claude Code writes only from
+an interactive `claude --plugin-dir` session and `.gitignore` excludes. Without it tsc also loses its compiler options,
+so `bun run typecheck` on a fresh clone reports thousands of errors that are not in the code (5,205 at 18.8.0) and the
+number grows with every new file.
+
+The gate therefore does not use it. Its step runs, from the repo root:
+
+```sh
+bunx --package typescript@5 tsc --noEmit -p scripts/typecheck/tsconfig.json   # 0 errors expected
+```
+
+That config has its own compiler options and a stand-in for the `claude-code` types (`scripts/typecheck/host/`), so the
+result is the same on every machine and any error fails the gate. The stand-in is written by hand from the calls the mod
+makes. It checks method names, state slots and everything between the mod's own files; event fields and drawn elements
+stay `any`, so only the host's own types and `claude plugin test` can check those. When the mod starts to use another
+`$` method, look the name up in Claude Code's types and add it to `scripts/typecheck/host/claude-code.d.ts`. The shared
+snapshot types in `contract.ts` and `types/index.d.ts` are kept in sync by hand.
 
 Host facts: `claude plugin test [dir]` requires a plugin directory whose
 `hooks/hooks.json` names a module (`claude plugin test mod` fails with "no

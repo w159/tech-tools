@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "jsx": "react",
+    "types": [],
+    "paths": {
+      "claude-code": ["./host/claude-code.d.ts"],
+      "claude-code/testing": ["./host/testing.d.ts"]
+    }
+  },
+  "include": ["./host", "../../plugins/atlas/hooks", "../../plugins/atlas/types", "../../plugins/atlas/mod"]
+}
