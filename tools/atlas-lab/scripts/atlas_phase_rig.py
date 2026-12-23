@@ -240,6 +240,9 @@ class Side:
         for f in self.root.rglob("test_*.py"):
             os.utime(f, (old, old))
         keep = {k: os.environ[k] for k in ("PATH", "LANG", "SSL_CERT_FILE") if k in os.environ}
+        # The scenarios run `python3 -m pytest`: put this interpreter's directory first, so a system python3
+        # without pytest (Homebrew 3.15) does not turn every named check into "No module named pytest".
+        keep["PATH"] = os.pathsep.join([os.path.dirname(os.path.abspath(sys.executable)), keep.get("PATH", os.defpath)])
         # Only the phase gate is on trial unless the scenario is `armed`: the routing and delegation rules stay out of the way.
         self.env = {**keep, "HOME": str(self.home), "TMPDIR": str(self.tmp), "ATLAS_HOME": str(self.home / ".atlas"),
                     "ATLAS_GATES": "always", "ATLAS_TELEMETRY": "off", "DO_NOT_TRACK": "1", "TERM": "dumb", "PYTHONDONTWRITEBYTECODE": "1",

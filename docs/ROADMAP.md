@@ -6,15 +6,10 @@ Newest activity on top. Items move from Backlog -> In Progress -> Done.
 
 ## Done
 
+- [done 2026-12-23] Atlas phase gates (added 2026-12-21): phase ledger, capture, PreToolUse gate, Stop rule x, status surfaces, docs, integration and the full gate (`scripts/gate.sh full` exit 0), per `docs/plans/2026-12-21-phase-gates.md`. Evidence: `docs/CHANGELOG.md`, Unreleased 2026-12-23. Reference: `docs/architecture/phase-gates.md`. omp coverage done 2026-12-23 (released in 18.10.0; limits: `docs/architecture/phase-gates.md`, On omp).
 - [done 2026-11-16] atlas 17.28.0: simple task inline with no denial (`ATLAS_INLINE_SIMPLE`), every in-process working dispatch routed to a tmux team, role colour on every worker row, completion lines pending until a refused Stop, run-scoped tripwire and routing rows, stale board rows archived, decision model and Ollama plugin settings (`atlas_settings.py`).
 
 ## In Progress
-
-### Atlas phase gates (added 2026-12-21)
-
-- [ ] Phase ledger, capture, PreToolUse gate, Stop rule x, status surfaces and docs landed per `docs/plans/2026-12-21-phase-gates.md`; integration and the full gate (`scripts/gate.sh full`) remain, then move this item to the CHANGELOG with evidence. Reference: `docs/architecture/phase-gates.md`.
-
-- [x] omp harness coverage of the phase gate (2026-12-23): `contracts/hook-bridge.json` lists `phase_gate.py` as bridged, and an omp session is held to the same phases. omp still has no failed-tool event; its `tool_result` carries `isError` and the exit code, and `omp/phase-bridge.ts` turns that into PostToolUseFailure. Released in 18.10.0, with the 18.9.0 behavior (the ledger moves itself, `record-plan`, owner choices). What omp cannot cover: `docs/architecture/phase-gates.md`, On omp.
 
 ### Dashboard redesign (withdrawn 2026-10-22)
 

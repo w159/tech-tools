@@ -8,6 +8,7 @@ import { busySnap, NOW } from '../live_fixture';
 import { uiFromEnv } from '../design/atlas-ui';
 import { forgetPhases } from './panel/pane/sidebar-model';
 import { forgetEntered, recordEntered } from '../data/entered';
+import { resetReads } from '../data/readinfo';
 
 const ui = { ...uiFromEnv({}), color: 'truecolor' as const };
 type N = { kind: string; props: Record<string, unknown> };
@@ -31,6 +32,7 @@ const PULSE = { events: Array(20).fill(0).map((_, i) => (i === 18 ? 6 : 0)), ctx
 const bandModel = (): BandModel => ({ snapshot: snap(), live: [], gates: GATES, columns: 93, tick: 0, maxRows: 12, ui, ranSecs: 3, restSecs: 5, entered: ['research'], health: { upSecs: 40, version: '18.5.1', branch: 'HEAD', panel: true, hist: HIST, pulse: PULSE } } as never);
 const side = (view: SidebarModel['ui']['view']): string[] => {
   forgetPhases();
+  resetReads(); // a poll test earlier in the same bun process can leave a failed gates read behind (`GATES read failed`)
   const h = bandHealth(bandModel())!;
   const m: SidebarModel = { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: null, draft: '', view }, look: ui, columns: 55, rows: 40, health: h, run: { kind: 'done', secs: 3 } };
   return rows(sidebarTree(els, m, pane));

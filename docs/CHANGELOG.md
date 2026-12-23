@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - 2026-12-23
+
+### Done
+- Phase gates (atlas), roadmap item closed: the phase ledger, red and green capture, the PreToolUse gate, Stop rule x, the status surfaces and the docs (`docs/plans/2026-12-21-phase-gates.md`, `docs/architecture/phase-gates.md`) pass the full gate. Evidence, 2026-12-23, run from a Pi lead session: `bash scripts/gate.sh full` exit 0 (atlas-py 158 s, lab-py, bun-omp-mod, bun-pi, mod-gate-live all pass; `mcp-tsc` NOT RUN, warn-only, no `npm ci` in the servers); `pytest plugins/atlas/hooks/test_phase_*.py plugins/atlas/scripts/test_atlas_phase.py` 320 passed; the accepted baseline 109 passed. This session's own work went through the ledger: plan, red run of the named check, validate, then the edit.
+
+### Fixed
+- Full gate (`scripts/gate.sh full`) gives the same result inside an agent session as in a clean shell: it unsets the harness session variables (`ATLAS_*` except `ATLAS_TEST_*`, `PI_*`, `OMP_*`, `CODEX_*`, `CLAUDE_CODE_*` except auth, `CLAUDECODE`, and billion-context's `BILLION_*`, `BILI_*`, `ACP_*`). From a Pi lead, 7 tests failed before (`test_atlas_team.py` x2, `test_telemetry_wiring.py`, `test_atlas_analytics.py`, `test_atlas_mux.py` x2, `pi/context.test.ts`).
+- Phase rig (`tools/atlas-lab/scripts/atlas_phase_rig.py`, maintainer only): the sandbox puts the running interpreter first on PATH, so its `python3 -m pytest` checks no longer read "No module named pytest" where the system `python3` (Homebrew 3.15) has no pytest; 12 expectations failed before.
+- Host-dependent tests: `hooks/test_atlas_gates.py` drops lean-ctx from PATH for its no-lean-ctx case, and `mod/view/one-truth-r5.test.ts` resets the gates read state a poll test can leave behind in the same bun process (`GATES read failed`).
+
 ## atlas 18.11.0, armada 2.9.0, marketplace 6.12.0 - 2026-12-23: Atlas and Armada work fully in Pi
 
 ### Added
