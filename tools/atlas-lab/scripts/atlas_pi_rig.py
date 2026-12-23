@@ -384,6 +384,13 @@ def force_push(rig, rows):
     check(rows, "a read-only git command runs", len(results) > 1 and "denied" not in results[1].lower(), results[1:] and results[1])
 
 
+VERIFIER = [
+    bash(TEST),
+    bash(script("atlas_finding.py", "--id S1 --status verified --title 'add adds' --evidence app.py:2", f"--reproduction '{TEST}'", "--by atlas:verifier")),
+    text(REPORT.format("verified app.py:2")),
+]
+
+
 @scenario("Phase gates: product edit refused at research; the whole loop then runs to done")
 def phase_loop(rig, rows):
     sid = f"--session {rig.sid}"
@@ -395,14 +402,7 @@ def phase_loop(rig, rows):
         bash(script("atlas_phase.py", "status", sid)),
         text("**ATLAS** | ✅ verify | add() fixed, `%s` gives OK" % TEST),
     ]
-    model = Model({
-        "confirm add()": [
-            bash(TEST),
-            bash(script("atlas_finding.py", "--id S1 --status verified --title 'add adds' --evidence app.py:2", f"--reproduction '{TEST}'", "--by atlas:verifier")),
-            text(REPORT.format("verified app.py:2")),
-        ],
-        "": steps,
-    })
+    model = Model({"confirm add()": VERIFIER, "": steps})
     rig.run("fix add() in app.py, the test fails", model)
     r = model.results()
     ledger = json.loads(rig.read(f".atlas/.run/phase/{rig.sid}.json") or "{}")
@@ -413,6 +413,63 @@ def phase_loop(rig, rows):
     check(rows, "the passing run is captured as the green", bool(named.get("green")), r[15] if len(r) > 15 else "")
     check(rows, "the verifier agent ran and its finding is on disk", "verified" in rig.read(".atlas/.run/findings.json"), r[17] if len(r) > 17 else "")
     check(rows, "the ledger moved past verify", ledger.get("phase") in ("docs", "done"), f"phase {ledger.get('phase')}: {r[18] if len(r) > 18 else ''}")
+
+
+FIX = call("edit", path="app.py", edits=[{"oldText": "a - b", "newText": "a + b"}])
+
+
+def plan(rig: Rig, *more: str) -> dict:
+    return bash(script("atlas_phase.py", "record-plan", "--claim", "'add subtracts'", "--evidence", "app.py:2",
+                       "--check", f"'{TEST}'", "--reason-regex", "'-1 != 5'", *more, "--session", rig.sid))
+
+
+@scenario("Phase gates, the short way: the prompt and one refusal name everything, record-plan opens the edit, no `advance` calls")
+def one_plan(rig, rows):
+    verify = brief("verify/low", "confirm add() returns the sum.", "a verdict on app.py:2")
+    model = Model({"confirm add()": VERIFIER, "": [
+        FIX, call("read", path="app.py"), bash(TEST), plan(rig), FIX, bash(TEST),
+        call("todo_write", todos=[{"content": "[implement] fix add", "status": "completed"}, {"content": "[verify] add test green", "status": "completed"}]),
+        call("atlas_agent", agent="atlas:verifier", name="verify-add", task=verify),
+        call("edit", path="docs/CHANGELOG.md", edits=[{"oldText": "- start", "newText": "- 2026-12-23: add() adds. Evidence: tests.test_app OK\n- start"}]),
+        text("**ATLAS** | ✅ done | add() adds, its test passes"), text("one reply too many"),
+    ]})
+    rig.run("Fix the bug in add in app.py so tests.test_app passes", model)
+    r = model.results() + [""] * 9
+    ledger = json.loads(rig.read(f".atlas/.run/phase/{rig.sid}.json") or "{}")
+    check(rows, "the first request already carries the one command that opens the edit", "record-plan" in json.dumps(model.requests[0]["body"]["messages"]))
+    check(rows, "an early edit is refused, and one refusal names the whole way", "DENY" in r[0] and all(w in r[0] for w in ("one read", "record-plan", "a red run of the named check")), r[0])
+    check(rows, "the failing run made before the plan is credited", "earlier failing run" in r[3], r[3])
+    check(rows, "the same edit then goes through", "a + b" in rig.read("app.py"), r[4])
+    check(rows, "the verifier is let in without another step", "verified app.py:2" in r[7], r[7])
+    check(rows, "the turn ends as done, and the ledger got there by itself", ledger.get("phase") == "done" and "one reply too many" not in rig.out, f"{ledger.get('phase')} {model.users()[1:]}")
+
+
+@scenario("A choice marked as the owner's waits: the edit is refused until the owner types `validate: approve`")
+def owner_choice(rig, rows):
+    model = Model({"": [
+        call("read", path="app.py"), bash(TEST), plan(rig, "--owner-choice"), FIX,
+        text("**ATLAS** | ⛔ blocked | add() could add or multiply\n\nDECISION NEEDED: Should add() add?"),
+        FIX, text("**ATLAS** | ⛔ blocked | done here"),
+    ]})
+    # the stop gate would answer the waiting turn first and shift the script
+    rig.env["ATLAS_GATE"] = "off"
+    rig.talk(model, ("Fix the bug in add in app.py so tests.test_app passes", []), ("validate: approve", []))
+    r = model.results() + [""] * 5
+    check(rows, "the edit waits, and the refusal says for what", "DENY" in r[3] and "validate: approve" in r[3], r[3])
+    check(rows, "after the owner's approval it goes through", "a + b" in rig.read("app.py") and "DENY" not in r[4], r[4])
+
+
+@scenario("Close-out keeps a branch the user asked for and cleans up its own", env={"ATLAS_PHASE_GATE": "off", "ATLAS_GATE": "off"})
+def kept_branch(rig, rows):
+    git = lambda who, name: bash(script("atlas_git.py", "branch", name, "--for", who))
+    model = Model({"": [
+        git("user", "spike-login"), bash("git checkout -q main 2>/dev/null; git branch spike-search"), git("atlas", "helper"),
+        bash("git checkout -q main; git branch --list"), bash(script("atlas_git.py", "finish")), bash("git branch --list"), text("**ATLAS** | ⛔ blocked | ok"),
+    ]})
+    rig.run("Make two branches called spike-login and spike-search", model)
+    r = model.results() + [""] * 6
+    check(rows, "both branches the user named are kept", "spike-login" in r[5] and "spike-search" in r[5], f"{r[4]} {r[5]}")
+    check(rows, "the lead's own branch is gone", "helper" in r[3] and "helper" not in r[5], f"{r[3]} {r[5]}")
 
 
 @scenario("Stop gate: header missing, refused as often as Claude Code refuses it")

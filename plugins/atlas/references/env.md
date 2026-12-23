@@ -130,6 +130,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ARMADA_PI_SERVERS` | unset | comma list of asana, clickup, fireflies, pdf | Keyless servers turned on in Pi; written by `/armada-config` (pi/connectors.ts). |
 | `ATLAS_BILLION_CONTEXT` | auto | auto, on, off | Pi only: when billion-context joins a session. auto joins at 50,000 tokens or 40% of a small window (pi/context.ts). |
 | `ATLAS_BILLION_CONTEXT_AT` | 50000 | tokens | Pi only: the size at which auto joins (pi/context.ts). |
+| `ATLAS_PI_NAME` | unset | worker name | The name an `atlas_agent` worker has on the board, so its report closes its own row (pi/agents.ts, pi/hooks.ts). |
 | `ATLAS_PI_WORKER` | unset | 1 | Set on Pi seats; stops the atlas Pi extension from registering its agent tool in a worker (scripts/atlas_mux.py). |
 | `ATLAS_TEAM_ID` | unset | team id | Set on Pi seats to the id of the team that started them (scripts/atlas_mux.py). |
 | `ATLAS_WORKER_NAME` | unset | name | Worker's board name; its presence marks a worker process (hooks/worker_inbox.py:61, scripts/atlas_finding.py:112). |

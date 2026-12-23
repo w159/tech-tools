@@ -7,7 +7,7 @@
 - Long sessions on Pi (atlas): [billion-context](https://github.com/ranxianglei/billion-context) 0.1.219 (MIT, by ranxianglei, on [acp-kernel](https://github.com/ranxianglei/acp-kernel)) joins a lead, agent or seat at 50,000 tokens; shorter sessions never load it. `ATLAS_BILLION_CONTEXT=auto|on|off`, `ATLAS_BILLION_CONTEXT_AT`.
 - `todo_write` on Pi (atlas), mirrored to the board the gates read, and the output style in Pi's system prompt.
 - Footer on Pi (atlas): the phase and the 5-hour and 7-day limits of an Anthropic subscription.
-- `tools/atlas-lab/scripts/atlas_pi_rig.py`: 30 scenarios in a real Pi with a scripted model, and `atlas_pi_context_sweep.py`, cost by job length.
+- `tools/atlas-lab/scripts/atlas_pi_rig.py`: 33 scenarios in a real Pi with a scripted model, and `atlas_pi_context_sweep.py`, cost by job length.
 
 ### Fixed
 - Phase gates on Pi (atlas): a failing test run now counts as red, so product edits unlock; the hooks read a transcript in Claude's format (`pi/transcript.ts`), so the Stop gate, done-claim and worker report checks see what they need.
@@ -18,7 +18,7 @@
 - Recall and lean-ctx routing on Pi (atlas) go by Pi's own MCP config, not `~/.claude/settings.json`.
 - Skill files read on Pi (atlas, armada, programmer) show real plugin paths.
 
-Measured in a real Pi with a scripted model: 126 of 126 checks, against 61 of 121 on 18.8.0. No commercial model was run. Details: `docs/audits/2026-12-23_pi-parity.md`.
+Measured in a real Pi with a scripted model: 139 of 139 checks, against 69 of 134 on 18.10.0. No commercial model was run. Details: `docs/audits/2026-12-23_pi-parity.md`.
 
 ### Armada
 
