@@ -309,8 +309,9 @@ def _empty_board(data, root, sid):
         return None
     import atlas_phase
 
-    if atlas_phase.mirror_plan(root, sid):  # the plan is already in the ledger: show it, do not ask for it twice
-        return None
+    with contextlib.suppress(Exception):  # a failed copy asks for the board as before; it must not open the gate
+        if atlas_phase.mirror_plan(root, sid):  # the plan is already in the ledger: show it, do not ask for it twice
+            return None
     script = _script("atlas_todo.py")
     example = json.dumps([{"content": "[research] <what>", "status": "in_progress"}])
     return _deny("this dispatch has no board plan: the board has no items for this session, so the band shows 0/0. "

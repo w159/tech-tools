@@ -38,6 +38,7 @@ EMITTERS: dict[str, str] = {
     "tripwire_dispatch_spec.py": "A",  # split from dispatch_tripwire_core.py: fixed advisories (_advisory)
     "tripwire_payload.py": "A",  # split from dispatch_tripwire_core.py: nudge emit and context merge, no outside text
     "event_dispatch.py": "A",  # pass-through concatenation: every child hook fences its own B text
+    "phase_gate.py": "A",  # fixed text plus the names of missing artifacts from atlas_phase._missing, no command text
     "prompt_optimizer_core.py": "A",  # rewrite of the user's own prompt, authoritative by design
     "recall_gate.py": "A",  # fixed text
     "session_boot_core.py": "B",  # recalled memory and the resume block (prompts from past sessions)
@@ -58,6 +59,7 @@ SITES: dict[str, int] = {
     # the project root) and the default-SCOPE note (role and class from this plugin's fixed tables). No outside text.
     "dispatch_tripwire_core.py": 5,
     "docs_drift_watch.py": 1,
+    "phase_gate.py": 1,
     "tripwire_dispatch_spec.py": 1,
     "tripwire_payload.py": 4,
     "event_dispatch.py": 4,

@@ -411,9 +411,10 @@ def _post(data, event):
         if (now.get("check") or {}).get("red") and not (doc.get("check") or {}).get("red"):
             # the call's own output was printed before this credit and still asks for a red run
             now = catch_up(data, root, sid, "implement") or now
+            miss = [m for m, _ in atlas_phase.outstanding(root, now, "implement")]  # atlas's own words, no command text
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
                   "[atlas] phase gate: your earlier failing run of the check is credited; do not run it again. "
-                  + atlas_phase._status_line(root, now)}}))
+                  + ("Still missing before the first edit: " + "; ".join(miss) if miss else "The first edit is open.")}}))
 
 
 def _pre(data):

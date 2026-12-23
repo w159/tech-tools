@@ -117,6 +117,14 @@ class StopRuleX(unittest.TestCase):
         self.assertIn(CMD, reason)  # the command that supplies it
         self.assertIn("Correct the header to `test`", reason)
 
+    def test_a_header_phase_that_is_not_on_the_class_path_blocks(self):
+        import atlas_phase
+
+        atlas_phase.hook_init(self.tmp, self.SID_A, "audit", "low")  # path: research, done
+        reason = self._reason(self.say(IMPLEMENT))
+        self.assertIn("(x)", reason)
+        self.assertIn("ledger is at `research`", reason)
+
     def test_the_command_that_supplies_it_is_not_cut(self):
         """At verify the fix is a script path longer than 80 characters: a cut path cannot be run."""
         self._ledger("verify")

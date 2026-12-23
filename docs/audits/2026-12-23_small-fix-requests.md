@@ -63,9 +63,10 @@ Two defects found on the way, both in 18.8.0:
 
 ## Proof that the checks hold
 
-- 2,000 random sessions (reads, plans, good and bad reasons, real, masked and unrelated test runs, edits, spawns, forged, lead-written and verifier findings, owner replies, waivers, tampering, stops) went through the real hook functions of 18.8.0 and of this change. In 18.8.0 the driver ran `advance` before every gated action, as a diligent lead would. Of 25,279 decisions 25,269 were the same. The other 10, in 3 sessions, are refusals where 18.8.0 allowed: a high-effort dispatch came before the plan was validated, and the ledger now waits for the owner there. No decision went the other way.
+- 2,000 random sessions (reads, plans, good and bad reasons, real, masked and unrelated test runs, edits, spawns, forged, lead-written and verifier findings, owner replies, waivers, tampering, stops) went through the real hook functions of 18.8.0 and of this change. In 18.8.0 the driver ran `advance` before every gated action, as a diligent lead would. Every fourth session had a random class and effort. No decision went from refused to allowed, out of 25,258. In 3 sessions 9 decisions went from allowed to refused: a high-effort dispatch came before the plan was validated, and the ledger now waits for the owner there. In 3 more, 8 refusals only name another reason.
 - The comparison notices a weakened gate. Six deliberate weakenings (skip the verifier, the reason match, the red run, the green run, the owner at high effort, the empty-board rule) each changed the outcome of 1 to 83 of 150 sessions.
 - Live in Claude Code, each violation was refused: an edit with no plan, a reason that does not match, no green run, no verifier, a verified finding written by the lead, no CHANGELOG entry.
+- A review of the first version found three ways it could have let something through, now closed and tested: a reason regex that backtracks forever would have outlasted the hook, and an expired hook allows the call (the search now stops after 0.25 s and counts as no match); a claim with stray whitespace crashed the board copy; a header phase that is not on the class's path skipped rule x.
 - `hooks/test_phase_settle.py` pins all of this, and that a planned small fix needs one bookkeeping call and meets no refusal.
 
 ## The verifier is what is left
