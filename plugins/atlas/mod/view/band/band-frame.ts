@@ -6,17 +6,18 @@
 // move when digits change. Narrowing order: state slot, gates pill, events, health chip, detail slot, hook, context.
 // Colour: text on the panel (no band fill), faint rules, green only on the done head and a healthy figure, amber for ctx >= 70 % and hook p50 >= 100 ms, red for the denial mark. Motion (a MotionCtx-free
 // render is the resting one): the spinner turns, the events window moves one 15 s bucket at a time, a new denial pulses its pill once.
-import { contrast, elapsedClock, PALETTES, STATE_ASCII, STATE_GLYPHS, WARN_ASCII, WARN_HOLLOW, xtermHex, type Run, type Ui } from '../../design/atlas-ui';
+import { ARMED_ASCII, ARMED_GLYPH, contrast, elapsedClock, PALETTES, STATE_ASCII, STATE_GLYPHS, WARN_ASCII, WARN_HOLLOW, xtermHex, type Run, type Ui } from '../../design/atlas-ui';
 import { idleRamp } from './band-motion';
 import { agoText, gatesSummary, promptedOf, type Health } from '../../data/idle-health';
-import { eventSeries, metricsOf, msText, perMinText, quietText, seriesSpark, SPARK_CELLS } from '../../data/metrics';
+import { eventSeries, hookCallsText, metricsOf, msText, perMinText, quietText, seriesSpark, SPARK_CELLS } from '../../data/metrics';
+import { WIRED_HOOKS } from '../../host/hook-log';
 import { fitText, textWidth } from '../../design/theme';
 
 /** Cells of the state head (`⠋ implement 5/6 ▰▰▰▰▰▱`); the detail slot adds a gap and DETAIL_W after it. */
 const HEAD_W = 22;
 const DETAIL_W = 10;
 /** The head's width below NARROW_BELOW cells of band (the pane open at 110 columns). */
-const HEAD_NARROW = 11;
+const HEAD_NARROW = 12;
 const NARROW_BELOW = 75;
 /** The detail rides the state slot from this band width, while the pane is closed (the pane's NOW row says it otherwise). */
 export const DETAIL_FROM = 129;
@@ -31,7 +32,9 @@ const SPARK_MIN = 2;
 const SPARK_STD = 4;
 /** F5 (round 7): a slot is one width whether it has data or not; before its first datum it says so in words (`hook  none yet`), never a bare `—`. */
 const NONE_YET = 'none yet';
-export const HOOK_W = 'hook p50 '.length + '999 ms'.length;
+/** J1 (round 10): the hook cell, `hook p95  56 ms`: THE figure (data/metrics hookFigureOf), the statistic named as the card and the pane name it; before this session's first timed call
+ * it says the calls (`hook  1 call`), never `none yet` once a hook has run. */
+export const HOOK_W = 'hook p95 '.length + '999 ms'.length;
 const CTX_BAR_W = 7;
 export const CTX_W = 4 + CTX_BAR_W + 1 + 4;
 /** The context's narrow form: `ctx  27%`. G4 (round 8): no ctx slot before the context has a reading. */
@@ -124,8 +127,8 @@ export function deniedOf(h: Health): number {
 }
 
 export const bandLook = (ui: Ui) => ui.theme === 'latte'
-  ? { fill: PALETTES.latte.base, text: PALETTES.latte.text, dim: xtermHex(241), rule: xtermHex(250), chipBg: xtermHex(253), chipFg: PALETTES.latte.accent, litBg: PALETTES.latte.accent, litFg: PALETTES.latte.ink, alertBg: xtermHex(224), alertFg: xtermHex(124), ok: PALETTES.latte.ok, warn: PALETTES.latte.warn, bad: PALETTES.latte.bad, work: xtermHex(54), ramp: [xtermHex(97), xtermHex(98), xtermHex(54)] as const }
-  : { fill: xtermHex(235), text: xtermHex(252), dim: xtermHex(244), rule: xtermHex(238), chipBg: xtermHex(239), chipFg: PALETTES.mocha.accent, litBg: PALETTES.mocha.accent, litFg: PALETTES.mocha.ink, alertBg: xtermHex(52), alertFg: xtermHex(210), ok: ui.color === '256' ? PALETTES.mocha.ok : xtermHex(78), warn: xtermHex(214), bad: xtermHex(203), work: xtermHex(183), ramp: [xtermHex(97), xtermHex(141), xtermHex(183)] as const };
+  ? { fill: PALETTES.latte.base, text: PALETTES.latte.text, dim: xtermHex(241), rule: xtermHex(250), chipBg: xtermHex(253), chipFg: PALETTES.latte.accent, litBg: PALETTES.latte.accent, litFg: PALETTES.latte.ink, alertBg: xtermHex(224), alertFg: xtermHex(124), labelFg: xtermHex(239), ok: PALETTES.latte.ok, warn: PALETTES.latte.warn, bad: PALETTES.latte.bad, work: xtermHex(54), ramp: [xtermHex(97), xtermHex(98), xtermHex(54)] as const }
+  : { fill: xtermHex(235), text: xtermHex(252), dim: xtermHex(244), rule: xtermHex(238), chipBg: xtermHex(239), chipFg: PALETTES.mocha.accent, litBg: PALETTES.mocha.accent, litFg: PALETTES.mocha.ink, alertBg: xtermHex(52), alertFg: xtermHex(210), labelFg: xtermHex(249), ok: ui.color === '256' ? PALETTES.mocha.ok : xtermHex(78), warn: xtermHex(214), bad: xtermHex(203), work: xtermHex(183), ramp: [xtermHex(97), xtermHex(141), xtermHex(183)] as const };
 
 /** The frame's text pieces: `fg` the colour, `dim`/`text` shorthand; every piece sits on the panel unless it is a chip. */
 export function bandFrameRuns(a: BandFrameIn): Run[] {
@@ -183,7 +186,11 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
     // H6 (round 9): armed or passing, the chip says the count with the pane's own mark (`✓ 4 gates armed`, `✓ 4 gates ok`), never a hollow `○` that reads as pending
     const nG = h.gates.checks.length || h.gates.total;
     const armed = g.fired === 0 || !promptedOf(a.kind, h);
-    gates = body(`${nG > 0 ? `${nG} ` : ''}${nG === 1 ? 'gate' : 'gates'} ${armed ? 'armed' : 'ok'}`, k.chipFg, { t: glyph('\u2713', '*'), fg: k.ok });
+    // J1 (round 10): armed gates have run no check: the neutral armed mark, dim; the green ✓ only once the checks that ran passed
+    // J5 (round 10): below NARROW_BELOW the chip drops the state word its mark already says (`◇ 4 gates`, `✓ 4 gates`) so the events keep their label beside it
+    const narrow = cols < NARROW_BELOW;
+    const words = `${nG > 0 ? `${nG} ` : ''}${nG === 1 ? 'gate' : 'gates'}${narrow ? '' : armed ? ' armed' : ' ok'}`; // narrow: the mark says armed or ok, the label stays
+    gates = body(words, k.chipFg, armed ? { t: glyph(ARMED_GLYPH, ARMED_ASCII), fg: k.dim } : { t: glyph('\u2713', '*'), fg: k.ok });
   }
   const joinW = 3;
 
@@ -201,7 +208,9 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
     // G1 (round 8): the outcome and the coverage as two facts (`✓ done · 6/6`, `△ stopped at research`, `◌ checking`), never `done 1/6`; the tail goes whole when the slot is short
     const o = runOutcome(h, { ...(a.phase.entered !== undefined ? { entered: a.phase.entered } : {}), of: a.phase.of, ...(a.phase.ended ? { ended: a.phase.ended } : {}) }, ui);
     const mark = on(o.glyph, o.tone === 'ok' ? k.ok : o.tone === 'warn' ? k.warn : k.text, { tone: o.tone });
-    head.push(mark, txt(` ${o.word}`), ...(o.coverage ? [dim(`${o.word === 'stopped' ? ' ' : ' · '}${o.coverage}`)] : []));
+    // J5 (round 10): a narrow slot keeps the phase, not the word: `△ research` (the amber △ is the stop, the pane's PHASE head says `stopped at research`)
+    if (stateW < HEAD_W && o.word === 'stopped' && a.phase.ended) head.push(mark, txt(` ${a.phase.ended}`));
+    else head.push(mark, txt(` ${o.word}`), ...(o.coverage ? [dim(`${o.word === 'stopped' ? ' ' : ' · '}${o.coverage}`)] : []));
   } else {
     // G7 (round 8): the one spinner (the circle quarters every surface turns, on the shared frame), never a second braille set
     const spin = a.spin;
@@ -252,7 +261,12 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
   const rateNat = textWidth(perMinText(rate.perMin));
   /** The figure: right-aligned in RATE_W cells with the cell before the spark (`  6/min `, `99+/min`); `tight`: its own width only, the narrowest form. */
   const rateText = (tight: boolean): string => (tight ? perMinText(rate.perMin) : fitText(perMinText(rate.perMin).padStart(RATE_W - 1).padEnd(RATE_W), RATE_W));
-  const hookRuns = (): Run[] => (m.hook ? [dim('hook p50 '), txt(fitText(msText(m.hook.p50).padStart(6), 6), inkOf(latencyLevel(m.hook.p50)))] : [dim('hook  '), dim(NONE_YET), ...pad(HOOK_W - 6 - NONE_YET.length)]);
+  const hookRuns = (): Run[] => {
+    const f = m.hooks;
+    if (f.stat && f.ms !== undefined) return [dim(`hook ${f.stat} `), txt(fitText(msText(f.ms).padStart(6), 6), inkOf(latencyLevel(f.ms)))];
+    const said = f.calls > 0 ? hookCallsText(f) : `${WIRED_HOOKS.length} armed`;
+    return [dim('hook  '), f.calls > 0 ? txt(said) : dim(said), ...pad(HOOK_W - 6 - textWidth(said))];
+  };
   const ctxRuns = (full: boolean): Run[] => {
     const c = m.ctx!;
     if (!full) return [dim('ctx '), c.prev ? dim(`${String(c.pct).padStart(4)}%`) : txt(`${String(c.pct).padStart(4)}%`, inkOf(ctxLevel(c.pct)))];
@@ -276,10 +290,13 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
     // the events cell alone, narrowed: the figure and the newest cells that fit, else the bare figure
     kept.push('events');
     room -= joinW;
+    if (cols < NARROW_BELOW && room >= LABEL_W + rateNat) { label = true; room -= LABEL_W; } // J5 (round 10): in the narrow band (the pane open at 110) the label goes before the spark: a value shortens, a label stays
     if (room >= RATE_W + SPARK_MIN) { sparkN = Math.min(SPARK_STD, room - RATE_W); room -= RATE_W + sparkN; } else { tight = true; room -= rateNat; }
   }
   // grow, in field order: the events label, the spark up to its one 60 s window (SPARK_W cells), then the ctx bar; the cells left after that are plain spacing before the chip
-  if (sparkN && room >= LABEL_W) { label = true; room -= LABEL_W; }
+  if (sparkN && !label && room >= LABEL_W) { label = true; room -= LABEL_W; }
+  else if (sparkN && !label && cols < NARROW_BELOW && sparkN + room - LABEL_W >= SPARK_MIN) { sparkN = sparkN + room - LABEL_W; room = 0; label = true; } // J5: in the narrow band the spark gives cells to the label
+  else if (sparkN && !label && cols < NARROW_BELOW && sparkN + room + RATE_W - rateNat >= LABEL_W) { room += sparkN + RATE_W - rateNat - LABEL_W; sparkN = 0; tight = true; label = true; } // J5: no room for both: the label and the bare figure
   if (sparkN && room > 0) { const more = Math.min(SPARK_W - sparkN, room); sparkN += more; room -= more; }
   if (kept.includes('ctx') && room >= CTX_W - CTX_NARROW_W) { ctxFull = true; room -= CTX_W - CTX_NARROW_W; }
   const sparkRuns = (): Run[] => {
@@ -301,7 +318,7 @@ export function bandFrameRuns(a: BandFrameIn): Run[] {
     let runs: Run[];
     if (id === 'events') {
       // F5: with no event record at all (no pulse) the slot says so in words, never an invented `0/min` or a bare dash. G6 (round 8): value, then spark, on every surface.
-      runs = h.pulse ? [...(label ? [dim('events ')] : []), txt(rateText(tight)), ...(sparkN ? sparkRuns() : [])] : [dim('events '), dim(NONE_YET), txt(' ')];
+      runs = h.pulse ? [...(label ? [dim('events ')] : []), txt(rateText(tight || (label && !sparkN))), ...(sparkN ? sparkRuns() : [])] : [dim('events '), dim(NONE_YET), txt(' ')];
     } else runs = id === 'hook' ? hookRuns() : ctxRuns(ctxFull);
     out.push(...runs);
     w += widthOf(runs);
