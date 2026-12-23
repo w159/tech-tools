@@ -1639,6 +1639,7 @@ def main() -> int:
         import phase_gate
 
         phase_note = phase_gate.on_user_prompt(data, prompt)
+        phase_note = " ".join(x for x in (phase_note, phase_gate.plan_hint(data, nudge)) if x)
     except Exception as exc:  # noqa: BLE001
         atlas_hook_guard.fault("phase_gate", exc)
 

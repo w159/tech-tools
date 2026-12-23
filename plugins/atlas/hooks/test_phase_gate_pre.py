@@ -238,15 +238,18 @@ class NoImplementPathTests(Base):
                     self.assertDenied(self.mux("spawn-team --role implementer --class implement --task x"),
                                       "reclass --class implement")
 
-    def test_met_but_not_advanced_deny_names_the_advance_command(self):
+    def test_a_met_phase_is_passed_and_the_deny_names_only_what_is_missing(self):
         self.ledger("research")
         # research exit met for real: recall marker plus one read, but never advanced
         marker = atlas_phase._marker(SID)
         os.makedirs(os.path.dirname(marker), exist_ok=True)
         open(marker, "w").close()
         atlas_phase.update(self.root, SID, lambda d: d["evidence"].update(reads=1) or d)
-        reason = self.assertDenied(self.edit("src/app.py"), "artifact met")
-        self.assertIn(f"atlas_phase.py advance --session {SID}", reason)
+        reason = self.assertDenied(self.edit("src/app.py"), "at `theory`")
+        self.assertNotIn("atlas_phase.py advance", reason)
+        self.assertNotIn("recall marker", reason)
+        for part in (f"record-plan --session {SID}", "a red run of the named check", "owner approval"):  # effort high
+            self.assertIn(part, reason)
 
 
 class TamperTests(Base):

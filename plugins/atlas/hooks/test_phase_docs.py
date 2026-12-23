@@ -15,7 +15,7 @@ REPO = PLUGIN.parent.parent
 DOC = REPO / "docs" / "architecture" / "phase-gates.md"
 REFS = PLUGIN / "skills" / "atlas-orchestrate" / "references"
 
-CLI_VERBS = ["status", "advance", "record-theory", "record-stages", "name-check", "record-validate", "reclass"]
+CLI_VERBS = ["status", "record-plan", "advance", "record-theory", "record-stages", "name-check", "record-validate", "reclass"]
 HOOK_ONLY = ["hook_init", "hook_note_read", "hook_capture_red", "hook_capture_green", "hook_grant", "hook_waive"]
 PHASES = ["research", "theory", "test", "validate", "implement", "verify", "docs", "done"]
 PATH_NAMES = ["full", "read", "verify", "docs"]

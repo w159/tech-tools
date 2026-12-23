@@ -270,6 +270,10 @@ def _seat_gate(data, root, sid, doc):
 
     if doc is not None and cls == "verify" and doc.get("class") == "verify":
         return None  # the session is itself a verify run
+    if doc is not None:
+        import phase_gate
+
+        phase_gate.catch_up(data, root, sid, atlas_phase.need_of(roles))
     text = atlas_phase.check_spawn(root, sid, roles)  # also judges a tampered or lost ledger
     if not text:
         return None
@@ -303,6 +307,10 @@ def _empty_board(data, root, sid):
 
     if atlas_todo.counts(atlas_todo.load(root), sid)["needed"]:
         return None
+    import atlas_phase
+
+    if atlas_phase.mirror_plan(root, sid):  # the plan is already in the ledger: show it, do not ask for it twice
+        return None
     script = _script("atlas_todo.py")
     example = json.dumps([{"content": "[research] <what>", "status": "in_progress"}])
     return _deny("this dispatch has no board plan: the board has no items for this session, so the band shows 0/0. "
@@ -330,10 +338,16 @@ def _product_edit(data, root, sid, doc, status):
                      "if the work edits code; docs/ and .atlas/ edits stay allowed." + _status_hint(sid))
     if atlas_phase.phase_index(doc, cur) >= atlas_phase.phase_index(doc, "implement"):
         return None
-    # _pending names "artifact met: run atlas_phase.py advance --session <sid>" when the exit is already met
-    miss = atlas_phase._pending(root, doc)
-    return _deny(f"editing product code ({path}) needs ledger phase `implement`; at `{cur}`. Missing: {miss[0]}. "
-                 f"Dispatch the work to a seat once the phase opens: {miss[1]}, then `atlas_phase.py advance`." + _status_hint(sid))
+    if status == "ok":
+        import phase_gate
+
+        doc = phase_gate.catch_up(data, root, sid, "implement") or doc
+        cur = doc["phase"]
+        if atlas_phase.phase_index(doc, cur) >= atlas_phase.phase_index(doc, "implement"):
+            return None
+    return _deny(f"editing product code ({path}) needs ledger phase `implement`; at `{cur}`. "
+                 f"{atlas_phase.supply_text(atlas_phase.outstanding(root, doc, 'implement'))} "
+                 "Then send the edit again (or the seat spawn)." + _status_hint(sid))
 
 
 def _check(data):

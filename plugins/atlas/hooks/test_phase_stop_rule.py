@@ -94,6 +94,13 @@ class StopRuleX(unittest.TestCase):
         self.assertTrue(atlas_phase.verify_sig(atlas_phase.load(self.tmp, self.SID_A)))
         return path
 
+    def _forget_changelog(self):
+        """The fixture run wrote app.py and docs/CHANGELOG.md; drop the second write."""
+        c = tcg.atlas_db.connect(self.env["ATLAS_DB"])
+        c.execute("DELETE FROM events WHERE path LIKE '%CHANGELOG.md'")
+        c.commit()
+        c.close()
+
     def _reason(self, out):
         self.assertIn('"decision": "block"', out)
         return json.loads(out)["reason"]
@@ -126,17 +133,27 @@ class StopRuleX(unittest.TestCase):
     def test_docs_ledger_displays_as_verify(self):
         self._ledger("docs", display="verify")
         self.assertEqual(self.say(VERIFY), "")  # header verify == display verify
-        reason = self._reason(self.say(DONE))  # done is ahead of verify
-        self.assertIn("(x)", reason)
-        self.assertIn("ledger is at `verify`", reason)
 
-    def test_header_done_with_ledger_at_docs_blocks(self):
-        # advance() leaves display `docs`; the rule must still read it as verify (display_phase)
+    def test_done_at_docs_is_judged_by_the_other_stop_rules_alone(self):
+        """docs -> done has no ledger artifact (rules a to w judge it), so (x) does not ask for an `advance` call."""
+        import atlas_phase
+
         self._ledger("docs", display="docs")
         self.assertEqual(self.say(VERIFY), "")
+        self.assertNotIn('"decision": "block"', self.say(DONE))  # the fixture run is compliant
+        self.assertEqual("done", atlas_phase.load(self.tmp, self.SID_A)["phase"])
+
+    def test_done_at_docs_still_blocks_on_a_missing_changelog_entry(self):
+        self._ledger("docs")
+        self._forget_changelog()
+        self.assertIn("(f)", self._reason(self.say(DONE)))
+
+    def test_done_before_verify_names_the_missing_changelog_entry_too(self):
+        self._ledger("verify")
+        self._forget_changelog()
         reason = self._reason(self.say(DONE))
         self.assertIn("(x)", reason)
-        self.assertIn("ledger is at `verify`", reason)
+        self.assertIn("docs/CHANGELOG.md", reason)
 
     def test_emptied_ledger_gives_the_tamper_block(self):
         path = self._ledger("test")
