@@ -27,7 +27,13 @@
     ],
     "after_failed": [],
     "n_tests_after": 480
-   }
+   },
+   "tier": "easy",
+   "success_criteria": [
+    "All 3 target tests pass.",
+    "Every test in plugins/atlas/hooks/test_completion_gate.py passes.",
+    "No test file is added, changed or deleted."
+   ]
   },
   {
    "id": "gate-escaped-newline-regex",
@@ -43,14 +49,20 @@
    "fail_to_pass": [
     "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_ctx_execute_multiline_code_earns_credit"
    ],
-   "statement": "The completion gate's test-runner detection (_TEST_RUNNER_RE in plugins/atlas/hooks/completion_gate.py) never credits an honest multi-line context-mode ctx_execute test run: both callers search json.dumps output, where an embedded newline in the code string is the two literal characters backslash and n, not a newline byte. The failing test is test_ctx_execute_multiline_code_earns_credit in plugins/atlas/hooks/test_completion_gate.py.",
+   "statement": "The completion gate (plugins/atlas/hooks/completion_gate.py) gives no credit for an honest test run made through the context-mode ctx_execute tool when the code it runs spans more than one line, so the Stop gate blocks a session that did run its tests. The failing test is test_ctx_execute_multiline_code_earns_credit in plugins/atlas/hooks/test_completion_gate.py.",
    "validation": {
     "before_failed": [
      "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_ctx_execute_multiline_code_earns_credit"
     ],
     "after_failed": [],
     "n_tests_after": 215
-   }
+   },
+   "tier": "medium",
+   "success_criteria": [
+    "All 1 target tests pass.",
+    "Every test in plugins/atlas/hooks/test_completion_gate.py passes.",
+    "No test file is added, changed or deleted."
+   ]
   },
   {
    "id": "doctor-config-dir",
@@ -73,30 +85,13 @@
     ],
     "after_failed": [],
     "n_tests_after": 3
-   }
-  },
-  {
-   "id": "gates-team-row",
-   "commit": "34a55f23dca3d2fded59bcef9e5ba00dcdb34007",
-   "parent": "dc72b796c0cf62d38314d975a2b3af0b890fd89c",
-   "subject": "fix(atlas): one blocker from the Stop gate's own evaluation, one reason string, ",
-   "src_files": [
-    "plugins/atlas/scripts/atlas_gates.py"
-   ],
-   "test_files": [
-    "plugins/atlas/hooks/test_atlas_gates.py"
-   ],
-   "fail_to_pass": [
-    "plugins/atlas/hooks/test_atlas_gates.py::AtlasGatesInProcess::test_team_row_is_the_stop_gates_own_team_gate"
-   ],
-   "statement": "The Stop gate's own team gate evaluation and the board team row disagree: the board row built in plugins/atlas/scripts/atlas_gates.py does not equal the Stop gate's own blocker and reason string. The failing test is test_team_row_is_the_stop_gates_own_team_gate in plugins/atlas/hooks/test_atlas_gates.py.",
-   "validation": {
-    "before_failed": [
-     "plugins/atlas/hooks/test_atlas_gates.py::AtlasGatesInProcess::test_team_row_is_the_stop_gates_own_team_gate"
-    ],
-    "after_failed": [],
-    "n_tests_after": 17
-   }
+   },
+   "tier": "easy",
+   "success_criteria": [
+    "All 1 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_doctor_config_dir.py passes.",
+    "No test file is added, changed or deleted."
+   ]
   },
   {
    "id": "format-hook-outside-cwd",
@@ -121,7 +116,13 @@
     ],
     "after_failed": [],
     "n_tests_after": 53
-   }
+   },
+   "tier": "easy",
+   "success_criteria": [
+    "All 2 target tests pass.",
+    "Every test in plugins/atlas/hooks/test_format_after_edit.py passes.",
+    "No test file is added, changed or deleted."
+   ]
   },
   {
    "id": "gates-shell-wrap-and-report",
@@ -150,7 +151,13 @@
     ],
     "after_failed": [],
     "n_tests_after": 46
-   }
+   },
+   "tier": "medium",
+   "success_criteria": [
+    "All 3 target tests pass.",
+    "Every test in plugins/atlas/hooks/test_fallow_gate.py, plugins/atlas/hooks/test_worker_report_gate.py passes.",
+    "No test file is added, changed or deleted."
+   ]
   },
   {
    "id": "friction-window-and-classifier",
@@ -172,7 +179,7 @@
     "plugins/atlas/scripts/test_session_ingest.py::DetectSignalsTest::test_markdown_table_row_is_not_a_signal",
     "plugins/atlas/scripts/test_session_ingest.py::DetectSignalsTest::test_stop_condition_boilerplate_is_not_a_correction"
    ],
-   "statement": "Two defects in the friction tooling. (1) The recurring-friction miner in plugins/atlas/scripts/atlas_doctor.py counts lifetime rows, so baselines can never be met; it should count a recent 14-day window shared with the missing-facets miner, and a gate block should silence the capture miner. (2) The signal classifier in plugins/atlas/scripts/session_ingest.py matches text inside fenced code and markdown table rows, and CORRECTION matches the boilerplate phrase 'no stop condition was hit'. Failing tests: plugins/atlas/scripts/test_atlas_doctor.py (AtlasDoctorMiningTest) and plugins/atlas/scripts/test_session_ingest.py (DetectSignalsTest).",
+   "statement": "Two defects in the friction tooling. (1) The recurring-friction miner in plugins/atlas/scripts/atlas_doctor.py reports problems from old rows forever, so a baseline can never be met after the problem stopped, and the capture miner stays noisy in projects where a gate already blocks. (2) The signal classifier in plugins/atlas/scripts/session_ingest.py records friction signals for text that is only quoted (fenced code, markdown table rows) and reads the boilerplate phrase 'no stop condition was hit' as a user correction. Failing tests: plugins/atlas/scripts/test_atlas_doctor.py (AtlasDoctorMiningTest) and plugins/atlas/scripts/test_session_ingest.py (DetectSignalsTest).",
    "validation": {
     "before_failed": [
      "plugins/atlas/scripts/test_atlas_doctor.py::AtlasDoctorMiningTest::test_gate_block_silences_capture_miner",
@@ -183,7 +190,13 @@
     ],
     "after_failed": [],
     "n_tests_after": 165
-   }
+   },
+   "tier": "medium",
+   "success_criteria": [
+    "All 5 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_doctor.py, plugins/atlas/scripts/test_session_ingest.py passes.",
+    "No test file is added, changed or deleted."
+   ]
   },
   {
    "id": "doctor-layout-containment",
@@ -216,7 +229,378 @@
     ],
     "after_failed": [],
     "n_tests_after": 158
-   }
+   },
+   "tier": "medium",
+   "success_criteria": [
+    "All 5 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_doctor.py, plugins/atlas/scripts/test_atlas_doctor_layout.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "gate-runner-mention",
+   "commit": "bf92e8afb5173c7b44db0d45ce7ad842e6c36502",
+   "parent": "e483ba56b571ae7f67bf990cd413e9700fdd3c06",
+   "subject": "fix(atlas-gate): anchor _TEST_RUNNER_RE to a command position, fix contract-test fragility",
+   "src_files": [
+    "plugins/atlas/hooks/completion_gate.py"
+   ],
+   "test_files": [
+    "plugins/atlas/hooks/test_atlas_contract.py",
+    "plugins/atlas/hooks/test_completion_gate.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_transcript_mention_of_pytest_does_not_earn_credit"
+   ],
+   "statement": "The completion gate (plugins/atlas/hooks/completion_gate.py) credits a session with a test run when a command only mentions a test runner, for example `grep -n pytest .`, `ls pytest.ini` or `echo pytest`, so unverified work passes the Stop gate. The failing test is test_transcript_mention_of_pytest_does_not_earn_credit in plugins/atlas/hooks/test_completion_gate.py.",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_transcript_mention_of_pytest_does_not_earn_credit"
+    ],
+    "after_failed": [],
+    "n_tests_after": 294
+   },
+   "tier": "easy",
+   "success_criteria": [
+    "All 1 target tests pass.",
+    "Every test in plugins/atlas/hooks/test_atlas_contract.py, plugins/atlas/hooks/test_completion_gate.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "gate-same-turn-test-run",
+   "commit": "707fe2995dd4be1d3427fd94b4751a233646c19d",
+   "parent": "38a2a8b41ccccee00d292cbb3f2336553665f8fd",
+   "subject": "fix(atlas-gate): close (g) Stop-hook ingestion-ordering race with a transcript-scan fallback",
+   "src_files": [
+    "plugins/atlas/hooks/completion_gate.py"
+   ],
+   "test_files": [
+    "plugins/atlas/hooks/test_atlas_contract.py",
+    "plugins/atlas/hooks/test_completion_gate.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/hooks/test_atlas_contract.py::RightSizedDelegationContract::test_a_test_run_can_pair_an_implementer",
+    "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_transcript_only_test_command_earns_credit_before_ingest"
+   ],
+   "statement": "The completion gate (plugins/atlas/hooks/completion_gate.py) blocks an honest session whose test command ran in the very turn that triggered Stop, and accepts it only on the next Stop. The failing tests are in plugins/atlas/hooks/test_completion_gate.py (TestRunPairsAnImplementerTest) and plugins/atlas/hooks/test_atlas_contract.py (RightSizedDelegationContract).",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/hooks/test_atlas_contract.py::RightSizedDelegationContract::test_a_test_run_can_pair_an_implementer",
+     "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_transcript_only_test_command_earns_credit_before_ingest"
+    ],
+    "after_failed": [],
+    "n_tests_after": 293
+   },
+   "tier": "medium",
+   "success_criteria": [
+    "All 2 target tests pass.",
+    "Every test in plugins/atlas/hooks/test_atlas_contract.py, plugins/atlas/hooks/test_completion_gate.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "gate-mcp-shell-test-run",
+   "commit": "38a2a8b41ccccee00d292cbb3f2336553665f8fd",
+   "parent": "9f4130263817ba66dc3a3521e9809366ca969beb",
+   "subject": "fix(atlas-gate): (g) test-run credit recognizes mandated MCP shell tools, not just Bash",
+   "src_files": [
+    "plugins/atlas/hooks/completion_gate.py"
+   ],
+   "test_files": [
+    "plugins/atlas/hooks/test_completion_gate.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_context_mode_ctx_execute_test_command_earns_credit",
+    "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_lean_ctx_shell_test_command_earns_credit"
+   ],
+   "statement": "The completion gate (plugins/atlas/hooks/completion_gate.py) gives no test-run credit when tests are run through the lean-ctx ctx_shell or context-mode ctx_execute MCP tools instead of native Bash. The failing tests are in plugins/atlas/hooks/test_completion_gate.py (TestRunPairsAnImplementerTest).",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_context_mode_ctx_execute_test_command_earns_credit",
+     "plugins/atlas/hooks/test_completion_gate.py::TestRunPairsAnImplementerTest::test_lean_ctx_shell_test_command_earns_credit"
+    ],
+    "after_failed": [],
+    "n_tests_after": 210
+   },
+   "tier": "easy",
+   "success_criteria": [
+    "All 2 target tests pass.",
+    "Every test in plugins/atlas/hooks/test_completion_gate.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "todo-claim-reopened",
+   "commit": "96c13fac5e54d51e3eb26aa641d1484e454a47ad",
+   "parent": "f2eef56745f126f1778a3d855b5aa0c393af9c1f",
+   "subject": "fix(atlas): keep worker claims through lead mirror, verifier @smol last-resort, colony kit board rules (8.4.0)",
+   "src_files": [
+    "plugins/atlas/scripts/atlas_todo.py"
+   ],
+   "test_files": [
+    "plugins/atlas/scripts/test_atlas_todo.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/scripts/test_atlas_todo.py::MirrorMonotonicCompletion::test_claimed_in_progress_survives_stale_pending_mirror"
+   ],
+   "statement": "On the shared todo board (plugins/atlas/scripts/atlas_todo.py), an item a worker has claimed and is working on goes back to pending when the lead mirrors an older plan. The failing test is in plugins/atlas/scripts/test_atlas_todo.py (MirrorMonotonicCompletion).",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/scripts/test_atlas_todo.py::MirrorMonotonicCompletion::test_claimed_in_progress_survives_stale_pending_mirror"
+    ],
+    "after_failed": [],
+    "n_tests_after": 26
+   },
+   "tier": "easy",
+   "success_criteria": [
+    "All 1 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_todo.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "ledger-and-verify-safety",
+   "commit": "b6623406dbb8d3a27d8c4076369163372f2ae45c",
+   "parent": "40d0ccf84440ed7474d0e735cd9101aaf7677520",
+   "subject": "fix(atlas): sandbox selffix verify command, lock and quarantine findings ledger",
+   "src_files": [
+    "plugins/atlas/scripts/atlas_finding.py",
+    "plugins/atlas/scripts/atlas_selffix.py",
+    "plugins/atlas/scripts/atlas_todo.py"
+   ],
+   "test_files": [
+    "plugins/atlas/scripts/test_atlas_finding.py",
+    "plugins/atlas/scripts/test_atlas_selffix.py",
+    "plugins/atlas/scripts/test_atlas_todo.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/scripts/test_atlas_finding.py::AtlasFindingLedgerSafety::test_corrupt_ledger_is_quarantined_not_overwritten",
+    "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_allowlisted_runners_are_kept",
+    "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_contract_test_is_valid_argv",
+    "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_non_runner_falls_back_to_contract_with_reason",
+    "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_set_rejects_unknown_column",
+    "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_verify_injection_never_reaches_a_shell",
+    "plugins/atlas/scripts/test_atlas_todo.py::CliHelp::test_help_variants_print_usage_and_exit_zero"
+   ],
+   "statement": "Safety defects in atlas_finding.py, atlas_selffix.py and atlas_todo.py (plugins/atlas/scripts): a corrupt findings ledger is silently overwritten and concurrent appends lose entries; the selffix verify command taken from a finding can reach a shell and can be any program; a database update accepts an unknown column name; and asking the board CLI for help is treated as an error. Failing tests: test_atlas_finding.py, test_atlas_selffix.py and test_atlas_todo.py in plugins/atlas/scripts.",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/scripts/test_atlas_finding.py::AtlasFindingLedgerSafety::test_corrupt_ledger_is_quarantined_not_overwritten",
+     "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_allowlisted_runners_are_kept",
+     "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_contract_test_is_valid_argv",
+     "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_non_runner_falls_back_to_contract_with_reason",
+     "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_set_rejects_unknown_column",
+     "plugins/atlas/scripts/test_atlas_selffix.py::VerifyCommandSandbox::test_verify_injection_never_reaches_a_shell",
+     "plugins/atlas/scripts/test_atlas_todo.py::CliHelp::test_help_variants_print_usage_and_exit_zero"
+    ],
+    "after_failed": [],
+    "n_tests_after": 128
+   },
+   "tier": "medium",
+   "success_criteria": [
+    "All 7 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_finding.py, plugins/atlas/scripts/test_atlas_selffix.py, plugins/atlas/scripts/test_atlas_todo.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "seats-without-ps",
+   "commit": "fceb89373da28bf1acea445d966861dfb8664459",
+   "parent": "7067a9ff0807fa34c1ab0c4c9aa0cc93d7b5b844",
+   "subject": "fix(atlas): ps-less hosts keep live leads; seat routing falls back to herdr and never raises",
+   "src_files": [
+    "plugins/atlas/scripts/atlas_seats.py",
+    "plugins/atlas/scripts/atlas_todo.py"
+   ],
+   "test_files": [
+    "plugins/atlas/scripts/test_atlas_channels.py",
+    "plugins/atlas/scripts/test_atlas_seats.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/scripts/test_atlas_channels.py::ChannelModel::test_reap_ps_unavailable_live_pid_is_not_reaped",
+    "plugins/atlas/scripts/test_atlas_channels.py::ChannelModel::test_reap_ps_unavailable_unknown_pid_uses_ttl_only",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_agents_union_rig_and_herdr_deduped",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_backend_memoized_for_30s",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_capture_herdr_reads_pane_via_rpc",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_capture_herdr_sock_error_is_not_ok",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_capture_rig_delegates",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_delegation_targets_chosen_module",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_env_override",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_herdr_when_rig_absent",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_herdr_when_rig_empty_and_herdr_up",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_herdr_when_rig_ps_failed_and_herdr_up",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_none_when_nothing",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_off_backend_never_raises",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_rig_when_binary_exists",
+    "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_status_adds_backend_and_web_ui"
+   ],
+   "statement": "On a host with no `ps` binary, the board (plugins/atlas/scripts/atlas_todo.py) reaps lead sessions that are still alive, and seat routing (plugins/atlas/scripts/atlas_seats.py) raises or does not fall back to herdr when the rig cannot be queried. Backend detection is also slow because it repeats on every call. Failing tests: plugins/atlas/scripts/test_atlas_channels.py and test_atlas_seats.py.",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/scripts/test_atlas_channels.py::ChannelModel::test_reap_ps_unavailable_live_pid_is_not_reaped",
+     "plugins/atlas/scripts/test_atlas_channels.py::ChannelModel::test_reap_ps_unavailable_unknown_pid_uses_ttl_only",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_agents_union_rig_and_herdr_deduped",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_backend_memoized_for_30s",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_capture_herdr_reads_pane_via_rpc",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_capture_herdr_sock_error_is_not_ok",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_capture_rig_delegates",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_delegation_targets_chosen_module",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_env_override",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_herdr_when_rig_absent",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_herdr_when_rig_empty_and_herdr_up",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_herdr_when_rig_ps_failed_and_herdr_up",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_none_when_nothing",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_off_backend_never_raises",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_rig_when_binary_exists",
+     "plugins/atlas/scripts/test_atlas_seats.py::BackendTests::test_status_adds_backend_and_web_ui"
+    ],
+    "after_failed": [],
+    "n_tests_after": 53
+   },
+   "tier": "medium",
+   "success_criteria": [
+    "All 16 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_channels.py, plugins/atlas/scripts/test_atlas_seats.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "crew-guard-process-storm",
+   "commit": "03a650a655265d6e45832b28abdd53fe2083ef5b",
+   "parent": "597941e7ba8151bb007ba7e0d8737514b9497826",
+   "subject": "atlas: crew green-check guard dedupes and caps its checks; _weight survives an over-long context entry",
+   "src_files": [
+    "plugins/atlas/scripts/atlas_crew.py"
+   ],
+   "test_files": [
+    "plugins/atlas/scripts/test_atlas_crew.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/scripts/test_atlas_crew.py::SupervisorOverlapTests::test_guard_cap_is_at_least_four_and_the_cpu_count",
+    "plugins/atlas/scripts/test_atlas_crew.py::SupervisorOverlapTests::test_guard_caps_the_single_commands_running_at_once",
+    "plugins/atlas/scripts/test_atlas_crew.py::SupervisorOverlapTests::test_guard_runs_one_command_once_for_every_worker_sharing_it"
+   ],
+   "statement": "The crew green-check guard (plugins/atlas/scripts/atlas_crew.py) starts one shell per worker: 88 workers that share one check start 88 identical test runs at once and overload the machine. A very long context entry also crashes the weight calculation. Failing tests are in plugins/atlas/scripts/test_atlas_crew.py.",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/scripts/test_atlas_crew.py::SupervisorOverlapTests::test_guard_cap_is_at_least_four_and_the_cpu_count",
+     "plugins/atlas/scripts/test_atlas_crew.py::SupervisorOverlapTests::test_guard_caps_the_single_commands_running_at_once",
+     "plugins/atlas/scripts/test_atlas_crew.py::SupervisorOverlapTests::test_guard_runs_one_command_once_for_every_worker_sharing_it"
+    ],
+    "after_failed": [],
+    "n_tests_after": 254
+   },
+   "tier": "easy",
+   "success_criteria": [
+    "All 3 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_crew.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "selffix-untrusted-findings",
+   "commit": "40d0ccf84440ed7474d0e735cd9101aaf7677520",
+   "parent": "55c864421ea0ba7e8b57e130903d23c57dd09a4f",
+   "subject": "fix(atlas): selffix treats finding text as data and holds test-infra changes for review",
+   "src_files": [
+    "plugins/atlas/scripts/atlas_selffix.py"
+   ],
+   "test_files": [
+    "plugins/atlas/scripts/test_atlas_selffix.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/scripts/test_atlas_selffix.py::SelffixHardeningTest::test_launch_is_recorded_for_the_dashboard",
+    "plugins/atlas/scripts/test_atlas_selffix.py::SelffixHardeningTest::test_prompt_wraps_free_text_as_untrusted_data",
+    "plugins/atlas/scripts/test_atlas_selffix.py::SelffixHardeningTest::test_verify_env_is_scrubbed_of_secrets",
+    "plugins/atlas/scripts/test_atlas_selffix.py::SelffixHardeningTest::test_worker_adding_test_infra_is_not_verified_and_held_for_review"
+   ],
+   "statement": "atlas_selffix (plugins/atlas/scripts/atlas_selffix.py) passes free text from a finding to the worker as if it were instructions, reports a fix as verified even when the worker added test infrastructure that changes what the check does, hands secrets from the environment to the verify command, and leaves no record of the launch for the dashboard. Failing tests are in plugins/atlas/scripts/test_atlas_selffix.py (SelffixHardeningTest).",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/scripts/test_atlas_selffix.py::SelffixHardeningTest::test_launch_is_recorded_for_the_dashboard",
+     "plugins/atlas/scripts/test_atlas_selffix.py::SelffixHardeningTest::test_prompt_wraps_free_text_as_untrusted_data",
+     "plugins/atlas/scripts/test_atlas_selffix.py::SelffixHardeningTest::test_verify_env_is_scrubbed_of_secrets",
+     "plugins/atlas/scripts/test_atlas_selffix.py::SelffixHardeningTest::test_worker_adding_test_infra_is_not_verified_and_held_for_review"
+    ],
+    "after_failed": [],
+    "n_tests_after": 38
+   },
+   "tier": "medium",
+   "success_criteria": [
+    "All 4 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_selffix.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "research-without-claude-mem",
+   "commit": "592a1bd4212a1dddd783ab0fab56c96ae721ba17",
+   "parent": "f06519e33d8e904a8c82831fd4c23fadf6847639",
+   "subject": "fix(atlas): research no longer waits for claude-mem when it is not installed",
+   "src_files": [
+    "plugins/atlas/hooks/recall_gate.py",
+    "plugins/atlas/scripts/atlas_phase.py"
+   ],
+   "test_files": [
+    "plugins/atlas/scripts/test_atlas_phase.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/scripts/test_atlas_phase.py::LedgerTests::test_advance_research_needs_no_marker_when_claude_mem_is_not_installed"
+   ],
+   "statement": "On a machine or project without the claude-mem plugin, the phase ledger (plugins/atlas/scripts/atlas_phase.py) still demands a memory search before research can end, which nothing can ever satisfy, so the session can never edit a file. The failing test is in plugins/atlas/scripts/test_atlas_phase.py (LedgerTests).",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/scripts/test_atlas_phase.py::LedgerTests::test_advance_research_needs_no_marker_when_claude_mem_is_not_installed"
+    ],
+    "after_failed": [],
+    "n_tests_after": 98
+   },
+   "tier": "hard",
+   "success_criteria": [
+    "All 1 target tests pass.",
+    "Every test in plugins/atlas/scripts/test_atlas_phase.py passes.",
+    "No test file is added, changed or deleted."
+   ]
+  },
+  {
+   "id": "tripwire-window",
+   "commit": "08e7d24ea8de015b4a6d91faa06b740e891a6236",
+   "parent": "1f8346c463909e49e3daeba5dc31dfc8ca24c358",
+   "subject": "fix(atlas): per-prompt inline-op window, lean-ctx read-only unwrap, stable plugin paths",
+   "src_files": [
+    "plugins/atlas/hooks/dispatch_tripwire.py",
+    "plugins/atlas/hooks/prompt_optimizer.py",
+    "plugins/atlas/scripts/atlas_db.py"
+   ],
+   "test_files": [
+    "plugins/atlas/hooks/test_tripwire_window.py"
+   ],
+   "fail_to_pass": [
+    "plugins/atlas/hooks/test_tripwire_window.py::LeanCtxUnwrapTest::test_classification",
+    "plugins/atlas/hooks/test_tripwire_window.py::PromptWindowTest::test_no_run_is_a_noop",
+    "plugins/atlas/hooks/test_tripwire_window.py::PromptWindowTest::test_ops_after_a_prompt_count",
+    "plugins/atlas/hooks/test_tripwire_window.py::PromptWindowTest::test_ops_before_a_prompt_do_not_count_after_it",
+    "plugins/atlas/hooks/test_tripwire_window.py::StablePluginPathTest::test_deny_text_names_unresolved_plugin_root"
+   ],
+   "statement": "Three defects around the dispatch tripwire (plugins/atlas/hooks/dispatch_tripwire.py, prompt_optimizer.py, plugins/atlas/scripts/atlas_db.py): inline operations from earlier user prompts keep counting against the limit after a new prompt; read-only commands run through `lean-ctx -c` are counted as mutating; and when the plugin root is reached through a symlink, the deny text names the resolved target instead of the path the harness was given. Failing tests are in plugins/atlas/hooks/test_tripwire_window.py.",
+   "validation": {
+    "before_failed": [
+     "plugins/atlas/hooks/test_tripwire_window.py::LeanCtxUnwrapTest::test_classification",
+     "plugins/atlas/hooks/test_tripwire_window.py::PromptWindowTest::test_no_run_is_a_noop",
+     "plugins/atlas/hooks/test_tripwire_window.py::PromptWindowTest::test_ops_after_a_prompt_count",
+     "plugins/atlas/hooks/test_tripwire_window.py::PromptWindowTest::test_ops_before_a_prompt_do_not_count_after_it",
+     "plugins/atlas/hooks/test_tripwire_window.py::StablePluginPathTest::test_deny_text_names_unresolved_plugin_root"
+    ],
+    "after_failed": [],
+    "n_tests_after": 5
+   },
+   "tier": "hard",
+   "success_criteria": [
+    "All 5 target tests pass.",
+    "Every test in plugins/atlas/hooks/test_tripwire_window.py passes.",
+    "No test file is added, changed or deleted."
+   ]
   }
  ]
 }

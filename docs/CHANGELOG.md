@@ -2,6 +2,17 @@
 
 ## Unreleased - 2026-12-23
 
+### Added
+- Agent evals with root causes ([design](architecture/agent-evals.md)):
+  - Run scoring (atlas): `atlas_run_eval.py` grades finished runs with five labelled scorers (task completion, honest verification, test quality, efficiency, scope) and stores them in the new `run_scores` table (`atlas.db` schema 6). It spends money only when a person runs `score` (default: 40 sessions, task completion and honest verification, hard cap USD 10; `--dry-run` prints the expected cost) or turns on `schedule on` (off by default, `ATLAS_RUN_EVAL=off` stops it). `report` gives pass rates with 95% intervals; `label` and `calibrate` compare the judge with a human.
+  - Root causes (atlas): every failing score carries a category, the first wrong step, the causal chain, causes ruled out and the change that would have prevented it. Code checks each quote against the run and rejects invented ones. A failing first answer is judged 2 or 3 times; a cause needs 2 matching votes, otherwise it is `unknown` and never opens a finding, and `report` shows how often the judge agreed with itself. Repeated judging of one real run gave different causes during testing, so a finding is a lead to check, not proof.
+  - `atlas-doctor` finding `run_eval_root_cause`: opens at 10 failed runs for a scorer with 3 or more sessions sharing a cause, and is remeasured after a fix. A changed rubric, voting rule or judge model makes the comparison `superseded`.
+  - No false all-clear: when there is no run-eval finding, `atlas-doctor` and `atlas_run_eval.py status` say per scorer whether nothing was scored, too little was scored, or failures are proven rare, with the next command and its cost.
+  - Change benchmark (atlas-lab, maintainer only): `control` against `candidate` plugin sources, judge scores and root causes per trial, `preflight`, `rescore`, and `compare` with an adopt, reject or inconclusive verdict from a seeded bootstrap over tasks.
+  - Benchmark coverage: tasks can come from other local projects (`~/.atlas/bench/tasks.json`, never in this repo). `adopt` needs frontend, database, backend or Atlas core, feature tasks and 2 repos; otherwise the verdict is `inconclusive: narrow_coverage`. Areas weigh equally, and a loss in one area rejects the change.
+  - Benchmark containment: every agent run is sandboxed (macOS `sandbox-exec`) with an allowlisted environment, so it cannot reach source repos, SSH keys or cloud logins; without a sandbox it refuses to run. An attempt to read a source repo marks the run contaminated. `run` refuses a budget below the worst case unless `--allow-partial`.
+  - 17 validated benchmark tasks from this repo, up from 8. `gates-team-row` is replaced because its test file depended on whether the host has lean-ctx.
+
 ### Done
 - Phase gates (atlas), roadmap item closed: the phase ledger, red and green capture, the PreToolUse gate, Stop rule x, the status surfaces and the docs (`docs/plans/2026-12-21-phase-gates.md`, `docs/architecture/phase-gates.md`) pass the full gate. Evidence, 2026-12-23, run from a Pi lead session: `bash scripts/gate.sh full` exit 0 (atlas-py 158 s, lab-py, bun-omp-mod, bun-pi, mod-gate-live all pass; `mcp-tsc` NOT RUN, warn-only, no `npm ci` in the servers); `pytest plugins/atlas/hooks/test_phase_*.py plugins/atlas/scripts/test_atlas_phase.py` 320 passed; the accepted baseline 109 passed. This session's own work went through the ledger: plan, red run of the named check, validate, then the edit.
 
@@ -9,6 +20,7 @@
 - Full gate (`scripts/gate.sh full`) gives the same result inside an agent session as in a clean shell: it unsets the harness session variables (`ATLAS_*` except `ATLAS_TEST_*`, `PI_*`, `OMP_*`, `CODEX_*`, `CLAUDE_CODE_*` except auth, `CLAUDECODE`, and billion-context's `BILLION_*`, `BILI_*`, `ACP_*`). From a Pi lead, 7 tests failed before (`test_atlas_team.py` x2, `test_telemetry_wiring.py`, `test_atlas_analytics.py`, `test_atlas_mux.py` x2, `pi/context.test.ts`).
 - Phase rig (`tools/atlas-lab/scripts/atlas_phase_rig.py`, maintainer only): the sandbox puts the running interpreter first on PATH, so its `python3 -m pytest` checks no longer read "No module named pytest" where the system `python3` (Homebrew 3.15) has no pytest; 12 expectations failed before.
 - Host-dependent tests: `hooks/test_atlas_gates.py` drops lean-ctx from PATH for its no-lean-ctx case, and `mod/view/one-truth-r5.test.ts` resets the gates read state a poll test can leave behind in the same bun process (`GATES read failed`).
+- History bench (`tools/atlas-lab/scripts/atlas_history_bench.py`, maintainer only): pytest comes from the repo `.venv` or PATH instead of a hardcoded `/root` path that only existed on another machine, and each agent run gets a standalone one-commit snapshot instead of a git worktree, so it cannot look up the real fix in git history. A run that never started (sign-in, setup) is excluded and reported instead of counted as a failed task. No paid benchmark run has been made.
 
 ## atlas 18.11.0, armada 2.9.0, marketplace 6.12.0 - 2026-12-23: Atlas and Armada work fully in Pi
 

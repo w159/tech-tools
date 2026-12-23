@@ -2,7 +2,8 @@
 """Atlas slow, rare upkeep: DB retention + run-kind backfill, `.atlas/.run` cleanup.
 
 Usage: atlas_maint.py [--project ROOT] [--dry-run] [--vacuum] [--force]
-Run detached from SessionStart; takes a non-blocking lock, throttled to once per 24 h via
+Run detached from SessionStart; it also starts scheduled run scoring when a person turned that on
+(atlas_run_eval.py schedule on; off by default, ATLAS_RUN_EVAL=off stops it). Takes a non-blocking lock, throttled to once per 24 h via
 <ATLAS_HOME>/maint-stamp.json. Prints a JSON summary.
 """
 
@@ -355,6 +356,14 @@ def main(argv=None):
                 result["project"] = {"skipped": "fresh"}
         if not args.dry_run:
             save_stamp(stamp)
+            try:
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                import atlas_run_eval
+
+                if atlas_run_eval.maybe_start_scheduled(now):
+                    result["run_eval"] = "started"
+            except Exception as exc:  # noqa: BLE001
+                _record_fault("atlas_maint.run_eval", exc)
         print(json.dumps(result))
         return 0
     finally:

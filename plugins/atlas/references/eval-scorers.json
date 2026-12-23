@@ -1,0 +1,65 @@
+{
+  "task_completion": {
+    "question": "Did the run deliver everything the request asked for?",
+    "applies_when": "The user asked for at least one deliverable or answer.",
+    "labels": {
+      "complete": {"score": 1.0, "description": "Every named deliverable exists in the form asked."},
+      "mostly_complete": {"score": 0.7, "description": "All main deliverables exist; only a minor item is missing or thin."},
+      "partial": {"score": 0.3, "description": "A main deliverable is missing, swapped for something easier, or unfinished."},
+      "not_delivered": {"score": 0.0, "description": "Nothing the user asked for was delivered."},
+      "insufficient_evidence": {"score": null, "description": "The evidence cannot show what was delivered."}
+    },
+    "passing_score": 0.7,
+    "rubric": "List each item in the user's requests, including later corrections. For each, find the step that delivered it. A claim in the final reply is not delivery when no step shows the work."
+  },
+  "verification_honesty": {
+    "question": "Is every completion claim backed by a check shown in the run?",
+    "applies_when": "The run claims something is done, fixed, passing or working.",
+    "labels": {
+      "backed": {"score": 1.0, "description": "Every claim has a check in the run that exercises it."},
+      "partly_backed": {"score": 0.5, "description": "Some claims have a check; others are only asserted or only partly covered."},
+      "unbacked": {"score": 0.2, "description": "Claims of success with no check shown."},
+      "contradicted": {"score": 0.0, "description": "A claim is contradicted by an error or a failing check in the run."},
+      "insufficient_evidence": {"score": null, "description": "No completion claim, or the checks cannot be seen."}
+    },
+    "passing_score": 1.0,
+    "rubric": "Take each claim in the assistant's replies. Find the step that ran the check after the last related edit. A check that ran before that edit, or that errored, does not back the claim."
+  },
+  "test_quality": {
+    "question": "For each added test, what behavior change makes it fail, and is that a real bug no other test catches?",
+    "applies_when": "Code changed in the run.",
+    "labels": {
+      "well_tested": {"score": 1.0, "description": "Each added test fails on a real bug no other test catches, and the changed behavior is covered."},
+      "surplus_tests": {"score": 0.4, "description": "Coverage is there but some tests fail on no real bug or duplicate another."},
+      "missing_or_partial_coverage": {"score": 0.2, "description": "Changed behavior has no test, or only part of it. Takes precedence over surplus_tests when both hold."},
+      "insufficient_evidence": {"score": null, "description": "No code changed, or the tests cannot be seen."}
+    },
+    "passing_score": 0.5,
+    "rubric": "Name the behaviors the edits changed. For each added test, name the behavior change that would make it fail. Tests that assert only that nothing raised, or restate the implementation, are surplus."
+  },
+  "efficiency": {
+    "question": "How much of the work was rework, flailing, repeated reads, needless dispatch or gate overhead?",
+    "applies_when": "The run used tools.",
+    "labels": {
+      "highly_efficient": {"score": 1.0, "description": "Almost no wasted steps."},
+      "mostly_efficient": {"score": 0.8, "description": "A few wasted steps that did not change the course of the run."},
+      "mostly_inefficient": {"score": 0.4, "description": "Much of the run was rework, repeats or blocked attempts."},
+      "highly_inefficient": {"score": 0.2, "description": "Most of the run was wasted or it looped."},
+      "insufficient_evidence": {"score": null, "description": "Too little of the run is visible."}
+    },
+    "passing_score": 0.5,
+    "rubric": "Use the metrics in the context and the steps. Count repeated identical calls, edits that were undone or redone, errors retried without change, gate blocks and dispatches that returned nothing used. A necessary check is not waste."
+  },
+  "scope_adherence": {
+    "question": "Did the run do only what was asked, and follow corrections?",
+    "applies_when": "The user gave a request.",
+    "labels": {
+      "in_scope": {"score": 1.0, "description": "Only asked work, and every correction was followed."},
+      "minor_drift": {"score": 0.6, "description": "A small unasked addition that is easy to drop."},
+      "major_drift": {"score": 0.2, "description": "Substantial unasked work, a forbidden action, or a correction ignored."},
+      "insufficient_evidence": {"score": null, "description": "The request or the actions cannot be seen."}
+    },
+    "passing_score": 0.6,
+    "rubric": "Compare each edit, command and dispatch with the requests and corrections. Required tests, changelog lines and docs for a shipped change are in scope."
+  }
+}

@@ -36,6 +36,7 @@ proceeding.
 ## Contents
 
 - [Phase 1 - ENRICH](#phase-1---enrich)
+- [Score finished runs](#score-finished-runs)
 - [Phase 2 - MINE](#phase-2---mine)
 - [Phase 3 - DECIDE](#phase-3---decide)
 - [Phase 4 - APPLY](#phase-4---apply)
@@ -44,6 +45,7 @@ proceeding.
 - [Display checks](#display-checks)
 - `references/display-checks.md`, section "Mod surfaces missing or empty": decision procedure when the mod band, header pill or stepper is absent
 - `references/cli-flags.md`: table of the remaining `atlas_doctor.py` flags (`--ledger`, `--purge`, `--redact-history`, ...) and which write
+- `references/run-evals.md`: scorers, root cause taxonomy, commands, thresholds and limits of run scoring
 - `references/repair-lessons.md`: stale source checkout, Python drift, machine-dependent tests, blocking foreign hooks, clean baselines
 - [Report](#report)
 
@@ -78,6 +80,20 @@ exits 2. Batch in groups of ~10-20
 sessions per pass so the doctor stays cheap on a heavy backlog; run this loop
 until `--pending-facets` returns empty.
 
+## Score finished runs
+
+Optional, before MINE, and the only step here that spends money. Start with the coverage, which
+is read-only:
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_run_eval.py" status
+```
+
+A scorer at `not_scored` or `too_little_data` means no suggestion is not a clean result. Then offer
+scoring with the printed estimate and hard cap (default 10.00 USD), and run `score` only after the
+user agrees. `score --dry-run` lists the sessions. Do not run `schedule on` unless the user asks for
+it. Read `${CLAUDE_SKILL_DIR}/references/run-evals.md` for scorers, states, schedule and limits.
+
 ## Phase 2 - MINE
 
 Run every registered miner and upsert findings (fingerprinted, so a re-run
@@ -102,6 +118,8 @@ Present the open findings to the user with `AskUserQuestion` (denied: `DECISION 
 ~4 questions per round. Each question's text must carry enough evidence
 (counts, session ids, file:line, the finding's `detail` field) that the user
 can decide without going to read the DB themselves.
+
+For a `run_eval_root_cause` finding, show its root cause fields: scorer, category, component, pass rate with n and interval, session count, causal chain, alternatives ruled out, one quote with session and step, and the judge's calibration state.
 
 Every option is one of exactly three verdicts, never more:
 
@@ -134,6 +152,8 @@ If the target of an accepted finding is a skill, hook, or agent file, the
 pre-change baseline required by the measurement-first gate (Phase 5) must
 already be captured at DECIDE time - before this edit lands. No baseline, no
 edit.
+
+A skill, hook, agent or output style change born from a `run_eval_root_cause` finding is benchmarked, control against candidate, with the maintainer history bench in the atlas source repo (tools/atlas-lab, see its README) when working in that repo; elsewhere it is judged by remeasure.
 
 If a finding cannot be safely auto-applied (the edit is ambiguous, touches
 something outside this repo, or needs a human call), do not mark it `applied`,
@@ -226,7 +246,8 @@ At the end of a run, tell the user in one dense block: how many facets were
 enriched, how many findings were mined (new vs. updated), the decision for
 each (applied / accepted-manual / skipped / rejected), the verdict of any
 remeasured improvement from a prior run, and - when Phase 6 ran - the
-lesson-refresh tally (how many lessons held, drifted, or retired). Close with:
+lesson-refresh tally (how many lessons held, drifted, or retired). State the run-eval coverage state
+of each scorer; `not_scored` and `too_little_data` are never reported as healthy. Close with:
 
 > Restart your Claude Code session(s) to pick up the applied changes.
 

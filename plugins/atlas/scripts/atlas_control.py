@@ -291,6 +291,13 @@ _k(
     default="on",
 )
 _k(
+    "ATLAS_RUN_EVAL",
+    _GR,
+    "Scheduled run scoring",
+    "Off stops scheduled run scoring. Scoring is scheduled only after `atlas_run_eval.py schedule on`.",
+    default="on",
+)
+_k(
     "ATLAS_OPTIMIZE",
     _PO,
     "Optimizer mode",
@@ -512,6 +519,7 @@ _EFFECT = {
     "ATLAS_TRIPWIRE_THRESHOLD": "The tripwire acts after this many inline operations in an armed run.",
     "ATLAS_ENGINE_ARM": "Prompts are, or are not, classified to arm orchestration before the first edit.",
     "ATLAS_FALLOW": "git commit and push run, or skip, the fallow audit gate.",
+    "ATLAS_RUN_EVAL": "A schedule a person turned on may, or may not, spend money scoring finished runs.",
     "ATLAS_OPTIMIZE": "Sets when prompts go through the optimizer model.",
     "ATLAS_OPTIMIZE_TRIGGER": "Sets which prompt prefixes request optimization in trigger mode.",
     "ATLAS_OPTIMIZER_MODEL": "The optimizer rewrites prompts with this Ollama model.",

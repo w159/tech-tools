@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased - 2026-12-23: run scoring
+
+### Added
+- Run scoring: `scripts/atlas_run_eval.py` grades finished runs on five scorers when a person runs `score`, with a root cause on each failing score (2 matching judge votes, otherwise `unknown`). `atlas-doctor` opens `run_eval_root_cause` findings from them, and says when too little was scored to judge. Regular scoring is opt-in (`schedule on`); without it no judge call starts on its own.
+
 ## 18.11.0 - 2026-12-23: Atlas works fully in Pi
 
 ### Added
