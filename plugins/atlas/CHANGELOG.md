@@ -1,5 +1,16 @@
 # Changelog
 
+## 18.8.1 - 2026-12-23
+
+### Fixed
+- Close-out (atlas): `atlas_git.py finish` no longer merges or deletes a branch the user asked for. The creation ledger records whose each branch is: `atlas_git.py branch <name> --for user` (kept, under the name given) or `--for atlas` (merged and deleted). A branch made with plain git is the user's when they typed its name; otherwise `finish` and the Stop gate ask (`atlas_git.py mark <branch> --for user`, or `--for atlas`) and leave it alone until answered. Kept branches are listed under `kept`.
+- Close-out (atlas): Atlas branches for work on a kept branch merge into that branch, not into the default branch. A user's branch opened under `.atlas/wt/` loses only its worktree.
+- Clean (atlas): the background clean keeps a branch with no commits yet when the user asked for it or made it by hand (names with an agent prefix excepted), and `clean --remote` never deletes a requested branch.
+- Push check (repo): `scripts/gate.sh` gives the same answer on a fresh clone. The type check has its own config and a stand-in for the Claude Code host types in `scripts/typecheck`; the error count went from 5,205 against a ceiling of 4,977 to 0 against a ceiling of 0. A step that cannot do its work on a machine says `NOT RUN` instead of passing: `mcp-tsc` without `node_modules` warns, and `mod-gate-live` where mods are turned off still fails the check.
+
+### Known
+- Close-out (atlas): when the user did not type the branch's name, the lead says whose the branch is. If it wrongly answers `--for atlas`, the branch is still merged and deleted.
+
 ## 18.8.0 - 2026-12-23: mods rounds 5 to 10
 
 ### Changed
