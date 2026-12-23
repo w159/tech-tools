@@ -44,7 +44,7 @@ const put = (path: string, text: string) => {
 };
 const load = () => {
 	handlers = {};
-	registerHooks({ on: (e: string, h: any) => (handlers[e] = h) } as any, plugins);
+	registerHooks({ on: (e: string, h: any) => (handlers[e] = h), appendEntry: (customType: string, data: any) => branch?.push({ type: "custom", customType, data, id: `c${branch.length}` }) } as any, plugins);
 };
 
 beforeEach(() => {
@@ -344,6 +344,23 @@ test("the transcript the hooks open is Claude-shaped and grows with the session"
 	ctx.sessionManager.getSessionFile = () => undefined;
 	await handlers.session_shutdown!({ reason: "quit" }, ctx);
 	expect(existsSync(path)).toBe(false);
+});
+
+test("only what the owner typed counts as the owner's word, and a message typed mid-run is not an answer", async () => {
+	const user = (id: string, content: string) => branch.push({ type: "message", id, parentId: null, timestamp: "2026-12-23T00:00:00.000Z", message: { role: "user", content } });
+	await handlers.input!({ text: "fix it", source: "interactive" }, ctx);
+	user("u1", "fix it");
+	await handlers.input!({ text: "yes", source: "extension" }, ctx);
+	user("u2", "yes");
+	await handlers.input!({ text: "don't push", source: "interactive", streamingBehavior: "steer" }, ctx);
+	user("u3", "don't push");
+	await handlers.input!({ text: "/skill:plan it", source: "interactive" }, ctx);
+	user("u4", "<skill>the whole plan skill</skill> it");
+	await call("read", { path: "a" });
+	const records = readFileSync(log().at(-1)!.payload.transcript_path, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+	expect(records.map((r) => [r.uuid, r.type, (r.origin ?? r.attachment?.origin)?.kind])).toEqual([
+		["u1", "user", "human"], ["u2", "user", undefined], ["u3", "user", undefined], ["u3", "attachment", "human"], ["u4", "user", "human"],
+	]);
 });
 
 test("a skill file reads with real paths, unless the project is the plugin source itself", async () => {

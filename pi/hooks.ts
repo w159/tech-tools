@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { unfinishedRuns } from "./agents.ts";
 import { claudeCall, claudeError, claudePrompt, filledIn, NAMES, PLUGINS, readJson, skillRead } from "./claude-shape.ts";
-import { pruneTranscripts, Transcript } from "./transcript.ts";
+import { pruneTranscripts, Transcript, TYPED, type Typed } from "./transcript.ts";
 
 interface Hook {
 	root: string;
@@ -119,7 +119,8 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		// ledger and the channel's member list all go by it, as they do for a Claude subagent.
 		const agent: { agent_id?: string; agent_type?: string } = worker ? { agent_id: own, agent_type: process.env.ATLAS_PI_AGENT } : {};
 		const transcript_path = transcript.sync(ctx.sessionManager.getBranch(), { session: session_id, cwd: ctx.cwd, agent: agent.agent_id });
-		return { session_id, ...agent, transcript_path };
+		// The git guard refuses writes to both files: the owner's approvals are read from the first, made from the second.
+		return { session_id, ...agent, transcript_path, session_file: ctx.sessionManager.getSessionFile() };
 	}
 
 	async function fire(event: string, ctx: ExtensionContext, extra: Record<string, unknown> = {}, subject = "") {
@@ -158,6 +159,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 	pi.on("input", async (event, ctx) => {
 		if (worker || event.source === "extension") return;
 		if (!event.streamingBehavior) asked = [];
+		pi.appendEntry<Typed>(TYPED, { text: event.text, queued: Boolean(event.streamingBehavior) });
 		asked.push(...contexts(await fire("UserPromptSubmit", ctx, { prompt: claudePrompt(event.text, plugins) })));
 	});
 

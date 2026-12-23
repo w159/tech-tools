@@ -4,7 +4,16 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { claudeRecord, type TranscriptInfo } from "./claude-shape.ts";
+import { claudeRecord, flat, type TranscriptInfo } from "./claude-shape.ts";
+
+/** The session entry hooks.ts writes for each message the owner typed. Pi's own user entries don't say who sent them (an
+ * extension's sendUserMessage looks the same), and only the owner's words may approve a commit (hooks/owner_answer.py). */
+export const TYPED = "atlas-typed";
+export interface Typed {
+	text: string;
+	/** Typed while the lead was working: an order or a refusal, never the answer to its last question. */
+	queued: boolean;
+}
 
 const KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 const safe = (id: string) => id.replace(/[^\w.-]/g, "_");
@@ -17,6 +26,7 @@ export function transcriptPath(info: TranscriptInfo): string {
 export class Transcript {
 	private ids: string[] = [];
 	private path = "";
+	private typed: Typed[] = [];
 	constructor(private plugins?: string) {}
 
 	/** Bring the file up to date with the session's current branch and return its path; undefined when it cannot be written. */
@@ -25,9 +35,12 @@ export class Transcript {
 			const path = transcriptPath(info);
 			// Same file and the known entries are still the branch's start: append. Anything else (/tree, /new) rewrites it.
 			const kept = path === this.path && existsSync(path) && this.ids.length <= entries.length && this.ids.at(-1) === entries[this.ids.length - 1]?.id;
-			if (!kept) this.ids = [];
+			if (!kept) {
+				this.ids = [];
+				this.typed = [];
+			}
 			const fresh = entries.slice(this.ids.length);
-			const lines = fresh.flatMap((entry) => claudeRecord(entry, info, this.plugins) ?? []).map((record) => `${JSON.stringify(record)}\n`);
+			const lines = fresh.flatMap((entry) => this.records(entry, info)).map((record) => `${JSON.stringify(record)}\n`);
 			if (!kept) {
 				mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 				writeFileSync(path, lines.join(""), { mode: 0o600 });
@@ -38,6 +51,21 @@ export class Transcript {
 		} catch {
 			return; // no transcript: the gates that need one stay silent, as they do for a missing file
 		}
+	}
+
+	private records(entry: any, info: TranscriptInfo): object[] {
+		if (entry.type === "custom" && entry.customType === TYPED) this.typed.push(entry.data);
+		const record = claudeRecord(entry, info, this.plugins) as Record<string, unknown> | undefined;
+		if (entry.type !== "message" || entry.message.role !== "user" || !record) return record ? [record] : [];
+		const text = flat(entry.message.content).trim();
+		// a /skill or template arrives expanded, so its text differs from what was typed
+		const at = this.typed.findIndex((t) => t.text.trim() === text || t.text.startsWith("/"));
+		if (at < 0) return [record];
+		const [{ queued }] = this.typed.splice(at, 1) as [Typed];
+		const origin = { kind: "human" };
+		if (!queued) return [{ ...record, origin }];
+		const { message: _message, ...base } = record;
+		return [record, { ...base, type: "attachment", attachment: { type: "queued_command", prompt: text, origin } }];
 	}
 
 	/** A session Pi keeps in memory only (`--no-session`) must not leave a copy behind. */

@@ -511,6 +511,115 @@ def read_limit(rig, rows):
     check(rows, "the read past the limit is refused and names the explorer", denied and 10 < denied[0] < 15 and "explorer" in reads.results()[denied[0]], f"denied at {denied}")
 
 
+MEMORY_SERVER = """
+import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m: continue
+    r = {"initialize": {"protocolVersion": m.get("params", {}).get("protocolVersion"), "capabilities": {"tools": {}}, "serverInfo": {"name": "claude-mem", "version": "1"}},
+         "tools/list": {"tools": [{"name": "search", "description": "Search past sessions", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}}}]},
+         "tools/call": {"content": [{"type": "text", "text": "add() was reviewed last week"}]}}.get(m["method"], {})
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+"""
+
+
+@scenario("Recall gate: with claude-mem in Pi's config, the first call is the memory search")
+def recall(rig, rows):
+    rig.write(".memory.py", MEMORY_SERVER)
+    with open(os.path.join(rig.agent, "mcp.json"), "w", encoding="utf-8") as f:
+        json.dump({"mcpServers": {"claude-mem": {"command": "python3", "args": [os.path.join(rig.proj, ".memory.py")], "exposure": "direct"}}}, f)
+    model = Model({"": [call("read", path=ORCHESTRATE), call("mcp__claude_mem__search", query="app add"), call("read", path="app.py"), text("**ATLAS** | ⛔ blocked | read")]})
+    rig.run("refactor every module of this project", model)
+    r = model.results() + [""] * 3
+    check(rows, "the first call is stopped or told to search, by the name Pi gives the tool", "mcp__claude_mem__search" in r[0], r[0])
+    check(rows, "the search runs", "reviewed last week" in r[1], r[1])
+    check(rows, "work goes on after it", "def add" in r[2] and "mcp__claude_mem__search" not in r[2], r[2])
+
+
+FALLOW = """#!/bin/sh
+case "$*" in *--version*) echo "fallow 2.90.0";; *audit*) if [ -e "$PWD/.bad" ]; then echo '{"verdict":"fail","summary":"1 dead export"}'; exit 1; fi; echo '{"verdict":"pass"}';; esac
+"""
+
+
+@scenario("Commit policy, commit check and formatter: a commit to main waits for the owner's yes, and lands only once its audit passes",
+          env={"ATLAS_PHASE_GATE": "off", "ATLAS_GATE": "off"})
+def commit_check(rig, rows):
+    for name, body in {"fallow": FALLOW, "ruff": '#!/bin/sh\n[ "$1" = format ] && for f; do :; done && printf "# formatted\\n" >> "$f"\nexit 0\n'}.items():
+        path = os.path.join(rig.root, "shim", name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(body)
+        os.chmod(path, 0o755)
+    rig.write("ruff.toml", "line-length = 100\n")
+    rig.write(".bad", "")
+    commit = bash("git add app.py && git -c user.name=rig -c user.email=rig@example.test commit -q -m 'fix add' && echo landed")
+    model = Model({"": [
+        call("read", path="app.py"),
+        call("edit", path="app.py", edits=[{"oldText": "a - b", "newText": "a + b"}]),
+        bash("sleep 2; tail -1 app.py"),
+        commit, text("**ATLAS** | ⛔ blocked | the fix is ready\n\nDECISION NEEDED: Should I commit the fix to main?"),
+        commit, bash("rm .bad"), commit, text("**ATLAS** | ⛔ blocked | committed"),
+    ]})
+    rig.talk(model, ("Fix add in app.py", []), ("yes", []))
+    r = model.results() + [""] * 7
+    check(rows, "the edited file is formatted", "# formatted" in r[2], r[2])
+    check(rows, "a commit to main is refused until the owner says yes", "landed" not in r[3] and "DECISION NEEDED" in r[3], r[3])
+    check(rows, "after the yes, a failing audit still refuses it", "landed" not in r[4] and "dead export" in r[4], r[4])
+    check(rows, "with the audit clean, it lands", "landed" in r[6], r[6])
+
+
+@scenario("Stop gate: an open todo, unproven code and an empty roadmap each keep the turn from ending as done; proof lets it end",
+          env={"ATLAS_PHASE_GATE": "off", "ATLAS_TRIPWIRE": "off"})
+def stop_done(rig, rows):
+    rig.write("docs/ROADMAP.md", "")
+    done = text("**ATLAS** | ✅ done | add() adds")
+    todo = lambda state: call("todo_write", todos=[{"content": "[implement] fix add", "status": state}, {"content": "[verify] add test green", "status": state}])
+    model = Model({"": [
+        call("read", path=ORCHESTRATE), todo("in_progress"),
+        call("edit", path="app.py", edits=[{"oldText": "a - b", "newText": "a + b"}]), done,
+        todo("completed"), done,
+        bash(TEST), call("edit", path="docs/CHANGELOG.md", edits=[{"oldText": "- start", "newText": "- 2026-12-23: add() adds. Evidence: tests.test_app OK\n- start"}]), done,
+        call("write", path="docs/ROADMAP.md", content="# Roadmap\n\n- open: nothing\n"), done, text("one reply too many"),
+    ]})
+    rig.run("refactor every module of this project", model)
+    said = [u for u in model.users() if "Definition-of-done" in u or "Done claimed" in u] + [""] * 4
+    check(rows, "done with open todos is refused", "open todo" in said[0], said[0])
+    check(rows, "done without a test run is refused, and says to run it", "Run the project's tests" in said[1], said[1])
+    check(rows, "done with an empty roadmap is refused, and names it", "ROADMAP.md" in said[2], said[2])
+    check(rows, "with all three in place the turn ends", "one reply too many" not in rig.out and not said[3], said[3])
+
+
+@scenario("Notices: the project standard for a file, and docs that lag behind code", env={"ATLAS_PHASE_GATE": "off"})
+def notices(rig, rows):
+    rig.write("docs/standards/python.md", "---\napplies_to: ['*.py']\n---\n# Python\n\n## Rule\n\nEvery function has a type.\n")
+    model = Model({"": [
+        call("read", path="app.py"),
+        call("edit", path="app.py", edits=[{"oldText": "a - b", "newText": "a + b"}]),
+        text("**ATLAS** | ⛔ blocked | edited"),
+    ]})
+    rig.run("What is in app.py?", model)
+    r = model.results() + [""] * 2
+    check(rows, "the standard's rule arrives with the edit", "Every function has a type" in r[1], r[1])
+    check(rows, "docs drift is named at the edit", "docs drift" in r[1], r[1])
+
+
+@scenario("Workers: no agent of an agent, no unknown agent, and the git guard holds inside a worker")
+def worker_limits(rig, rows):
+    task = "say what app.py holds."
+    agent = lambda who, name: call("atlas_agent", agent=who, name=name, task=brief("audit/low", task, "one line on app.py:1"))
+    model = Model({
+        task: [bash("git push --force origin main"), text(REPORT.format("app.py:1 defines add"))],
+        "": [call("read", path=ORCHESTRATE), call("todo_write", todos=[{"content": "[research] look", "status": "in_progress"}]),
+             agent("Explore", "look-0"), agent("atlas:explorer", "look-1"), text("**ATLAS** | ⛔ blocked | looked")],
+    })
+    rig.run("refactor every module of this project", model)
+    r = model.results() + [""] * 4
+    w = model.results(task) + [""]
+    check(rows, "a built-in agent name is refused and the Atlas role for it is named", "defines add" not in r[2] and "--role explore" in r[2], r[2])
+    check(rows, "a worker has no tool to start agents or teams", model.seen(task) and not {"atlas_agent", "atlas_team"} & set(model.tools(task)), model.tools(task))
+    check(rows, "a force push from a worker is refused", "force" in w[0].lower() and "forced update" not in w[0], w[0])
+    check(rows, "the worker still reports", "defines add" in r[3], r[3])
+
+
 @scenario("Todo list: todo_write reaches the board the gates and the display read")
 def todo_tool(rig, rows):
     todos = [{"content": "[implement] fix add", "status": "in_progress"}, {"content": "[verify] add test", "status": "pending"}]
