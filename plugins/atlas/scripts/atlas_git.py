@@ -6,8 +6,13 @@
     atlas_git.py status                 branches + worktrees inventory, caps, what clean would do
     atlas_git.py clean [--remote] [--dry-run]
                                         remove merged branches / idle clean worktrees (never unmerged work)
-    atlas_git.py branch <slug> [--base B]
-                                        reuse or create ONE working branch (atlas/<slug>), honouring the cap
+    atlas_git.py branch <slug> --for user|atlas [--base B]
+                                        reuse or create ONE working branch, honouring the cap. `user`: the
+                                        user asked for it, so it gets exactly the name given and close-out
+                                        keeps it; `atlas`: atlas/<slug>, close-out merges and deletes it
+    atlas_git.py mark <branch> --for user|atlas
+                                        say whose a branch is that a session made with plain git
+    atlas_git.py finish [--dry-run]     close-out: merge home and remove what atlas made for itself
     atlas_git.py allow <branch> [--minutes N] [--reason TEXT]
                                         one-shot grant to commit/push on a protected branch (the guard
                                         turns this command into a permission prompt the human answers)
@@ -31,6 +36,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -418,27 +424,73 @@ def _ledger_path(root) -> Path:
     return _run_dir(root) / LEDGER_NAME
 
 
-def note_created(root, branch: str) -> None:
-    data = _read_json(_ledger_path(root))
-    names = data.get("branches") or {}
-    names[branch] = int(time.time())
+WHOSE = ("user", "atlas")
+UNSAID = "?"  # made in a session, and nobody said whose it is: close-out asks and never touches it
+
+
+def _ledger(root, gone: bool = False) -> dict:
+    """{branch: {at, for, into, session}}. `for` is user, atlas or UNSAID; `into` is the branch the work goes home to.
+    Rows of branches atlas has since deleted carry `gone` and are left out unless asked for: whoever makes that
+    name again starts fresh.
+    Up to 18.8.0 an entry was a bare timestamp and also covered branches the user had asked for, so there only
+    the prefixes atlas gives its own branches still count as atlas's."""
+    out = {}
+    for name, row in (_read_json(_ledger_path(root)).get("branches") or {}).items():
+        if not isinstance(row, dict):
+            row = {"at": row, "for": "atlas" if name.startswith(("atlas/", "worker/")) else "user"}
+        if gone or not row.get("gone"):
+            out[name] = row
+    return out
+
+
+def _note_gone(root, branch: str) -> None:
+    names = _ledger(root, gone=True)
+    if branch in names:
+        names[branch] = dict(names[branch], gone=True)
+        _write_json(_ledger_path(root), {"branches": names})
+
+
+def note_created(root, branch: str, whose: str = "atlas", into: str | None = None, session: str = "") -> None:
+    names = _ledger(root, gone=True)
+    old = _ledger(root).get(branch) or {}
+    names[branch] = {
+        "at": int(time.time()),
+        "for": whose,
+        "into": into or old.get("into"),
+        "session": session or old.get("session") or "",
+    }
     if len(names) > 500:  # keep it bounded: newest 500
-        names = dict(sorted(names.items(), key=lambda kv: kv[1])[-500:])
+        names = dict(sorted(names.items(), key=lambda kv: kv[1].get("at") or 0)[-500:])
     _write_json(_ledger_path(root), {"branches": names})
 
 
 def agent_made(root, branch: str, policy=None) -> bool:
+    row = _ledger(root, gone=True).get(branch)  # its copy on the remote may outlive it
+    if row:
+        return row.get("for") == "atlas"
     pol = policy or load_policy(root)
-    if any(branch.startswith(p) for p in pol["agent_prefixes"]):
-        return True
-    return branch in (_read_json(_ledger_path(root)).get("branches") or {})
+    return any(branch.startswith(p) for p in pol["agent_prefixes"])
 
 
 def closeout_made(root, branch: str) -> bool:
-    """Narrower than agent_made(): close-out merges and deletes, so it only owns
-    branches in the creation ledger (note_created). A name prefix proves nothing: the user may have
-    made atlas/x, worker/x or claude/x by hand."""
-    return branch in (_read_json(_ledger_path(root)).get("branches") or {})
+    """Narrower than agent_made(): close-out merges and deletes, so it only owns branches the ledger says atlas
+    made for its own work. A name prefix proves nothing: the user may have made atlas/x, worker/x or claude/x."""
+    return (_ledger(root).get(branch) or {}).get("for") == "atlas"
+
+
+def unsaid(root, session: str) -> list:
+    """Branches this session made that nobody has said whose they are. Other sessions' are theirs to answer for."""
+    return [
+        b
+        for b, row in _ledger(root).items()
+        if session and row.get("for") == UNSAID and row.get("session") == session and _ref_exists(root, _full(b))
+    ]
+
+
+def _untouched(root, branch: str) -> bool:
+    """True while the branch still points where it was created (its reflog holds no second entry)."""
+    p = git(root, "rev-list", "--walk-reflogs", "--count", _full(branch), "--", check=False)
+    return p.returncode != 0 or p.stdout.strip() in ("", "0", "1")
 
 
 def _full(branch: str) -> str:
@@ -533,6 +585,7 @@ def inventory(root, policy=None) -> dict:
     now = time.time()
     branches = []
     prot = protected_branches(root, pol)  # once per inventory, not per branch
+    ledger = _ledger(root)
     refs = git(
         root,
         "for-each-ref",
@@ -547,6 +600,8 @@ def inventory(root, policy=None) -> dict:
             "branch": name,
             "protected": why,
             "agent_made": agent_made(root, name, pol),
+            # a branch made for the user and not used yet looks merged, because it has no commits of its own
+            "waiting": (ledger.get(name) or {}).get("for") in ("user", UNSAID) and _untouched(root, name),
             "checked_out": name in checked_out,
             "age_days": round((now - (int(stamp) if stamp.isdigit() else 0)) / 86400, 1),
         }
@@ -626,7 +681,7 @@ def plan_clean(inv: dict, policy: dict) -> dict:
     freed = {w["branch"] for w in remove_wt if w.get("branch")}
     remove_br, report_br = [], []
     for b in inv["branches"]:
-        if b["protected"] or b["branch"] == inv["current"]:
+        if b["protected"] or b["branch"] == inv["current"] or b.get("waiting"):
             continue
         if b["checked_out"] and b["branch"] not in freed:
             continue
@@ -714,6 +769,8 @@ def clean(root, policy=None, remote: bool = False, dry_run: bool = False) -> dic
                 and is_merged(root, b["branch"], inv["default_branch"])
             ):
                 p = git(root, "branch", "-D", b["branch"], check=False)
+            if p.returncode == 0:
+                _note_gone(root, b["branch"])
             (done["branches_deleted"] if p.returncode == 0 else done["errors"]).append(
                 b["branch"]
                 if p.returncode == 0
@@ -794,32 +851,65 @@ def slugify(text: str) -> str:
 
 
 def ensure_branch(
-    root, slug: str, base: str | None = None, policy=None, switch: bool = True
+    root, slug: str, base: str | None = None, policy=None, switch: bool = True, whose: str | None = None, session: str = ""
 ) -> dict:
-    """Reuse atlas/<slug> if it exists, else create it from base, after a clean if at the cap."""
+    """Reuse the branch for this work if it exists, else create it from base, after a clean if at the cap.
+    whose="user" takes the name as given; otherwise it is atlas/<slug>. Reuse only answers an open question:
+    it never turns a branch the user asked for, or made by hand, into one close-out may delete."""
     pol = policy or load_policy(root)
-    name = (
-        slug
-        if slug.startswith(tuple(pol["agent_prefixes"]))
-        else "atlas/" + slugify(slug)
-    )
+    if whose == "user":
+        name = slug
+        if git(root, "check-ref-format", "--branch", name, check=False).returncode != 0:
+            raise GitError("not a valid branch name: %s" % name)
+    else:
+        name = (
+            slug
+            if slug.startswith(tuple(pol["agent_prefixes"])) or slug in _ledger(root)
+            else "atlas/" + slugify(slug)
+        )
     if is_protected(root, name, pol):
         raise GitError("refusing: %s is a protected branch name" % name)
     created = False
-    if not _ref_exists(root, "refs/heads/" + name):
+    if not _ref_exists(root, _full(name)):
         verdict = check_action(root, "branch", policy=pol)
         if verdict["decision"] == "deny":
             raise GitError(verdict["reason"])
         start = base or default_branch(root) or "HEAD"
         git(root, "branch", name, start)
-        note_created(root, name)
+        note_created(root, name, whose or UNSAID, start if _ref_exists(root, _full(start)) else None, session)
         created = True
         _analytics("git.branch.created")
     else:
+        if whose == "user" or (whose and (_ledger(root).get(name) or {}).get("for") == UNSAID):
+            note_created(root, name, whose)
         _analytics("git.branch.reused")
     if switch and current_branch(root) != name:
         git(root, "switch", name)
-    return {"branch": name, "created": created, "switched": switch}
+    out = {"branch": name, "created": created, "switched": switch}
+    if (_ledger(root).get(name) or {}).get("for") == UNSAID:
+        out["next"] = say_whose(name)
+    return out
+
+
+def say_whose(branch: str) -> str:
+    """The one question close-out cannot answer from git: did the user ask for this branch?"""
+    cmd = "python3 %s mark %s --for" % (shlex.quote(os.path.abspath(__file__)), shlex.quote(branch))
+    return (
+        "say whose it is. The user asked, in any words, for a branch or a PR, or for this work to stay apart from the "
+        "default branch: `%s user` (it stays as it is). You made it for your own work and nobody asked: `%s atlas` "
+        "(close-out merges and deletes it). In doubt: user." % (cmd, cmd)
+    )
+
+
+def mark(root, branch: str, whose: str, policy=None) -> dict:
+    if not _ref_exists(root, _full(branch)):
+        raise GitError("no local branch %s" % branch)
+    if is_protected(root, branch, policy):
+        raise GitError("refusing: %s is a protected branch" % branch)
+    if whose == "atlas" and branch not in _ledger(root):
+        raise GitError("%s was not made in an atlas session, so it is the user's" % branch)
+    note_created(root, branch, whose)
+    return {"branch": branch, "for": whose}
 
 
 # ---------------------------------------------------------------------------
@@ -939,8 +1029,8 @@ def _check(root, action: str, branch: str | None, target: str | None, pol) -> di
         "decision": "deny",
         "reason_class": "protected",
         "ask_key": ref,  # `allow` still needs the owner's answer to this question
-        "reason": "atlas git policy: refusing to %s %s (%s).%s Work on a branch instead: `%s branch <slug>` "
-        "(reuses atlas/<slug> if it exists). Only if the user explicitly asked for %s in this conversation: "
+        "reason": "atlas git policy: refusing to %s %s (%s).%s Work on a branch instead: `%s branch <slug> --for atlas` "
+        "(reuses atlas/<slug> if it exists; `branch <name> --for user` when the user asked for a branch or a PR). Only if the user explicitly asked for %s in this conversation: "
         'ask the owner (put the question under `DECISION NEEDED:`, naming the action and %s, and end the turn). After their go-ahead run `%s allow %s --reason "<their words>"` '
         "and retry."
         % (verb, ref, why, in_use, script, ref, ref, script, ref),
@@ -962,12 +1052,16 @@ def _wt_dirty(path: str) -> bool:
 def leftovers(root, policy=None) -> list:
     """Every agent-made branch or worktree still open. Empty list means the repo is clean.
 
-    Agent-made = closeout_made() (creation ledger) plus any linked worktree under <root>/.atlas/wt.
-    The default branch and worktrees atlas did not make never appear."""
+    Agent-made = closeout_made() (creation ledger) plus any linked worktree under <root>/.atlas/wt. Such a
+    worktree can hold a branch atlas did not make for itself: then `branch` is None and `keeps` names it, so
+    only the worktree goes. The default branch and worktrees atlas did not make never appear. `home` is the
+    branch the work goes back to (_home)."""
     root = Path(root)
     pol = policy or load_policy(root)
     base = default_branch(root)
     here = current_branch(root)
+
+    ledger = _ledger(root)
 
     def merged(ref, base=base) -> bool:
         return bool(base and ref) and is_merged(root, ref, base)
@@ -979,17 +1073,24 @@ def leftovers(root, policy=None) -> list:
         if not (os.path.realpath(path) + os.sep).startswith(wt_root):
             continue
         br = w.get("branch")
+        whose = (ledger.get(br) or {}).get("for") if br else None
+        keeps = br if br and whose != "atlas" and (whose or not br.startswith(("atlas/", "worker/"))) else None
+        home = _home(root, br, base, ledger) if br and not keeps else base
         if _wt_dirty(path):
             state, why = "dirty", "worktree has uncommitted, untracked or ignored files"
-        elif merged(_full(br) if br else w.get("head")):
+        elif keeps:
+            state, why = "open", "the worktree is still open; its branch %s stays" % br
+        elif merged(_full(br) if br else w.get("head"), home):
             state, why = "merged", "work is merged but the worktree is still open"
         else:
-            state, why = "unmerged", "worktree holds commits not in %s" % base
+            state, why = "unmerged", "worktree holds commits not in %s" % home
         rows.append(
             {
                 "kind": "worktree",
                 "name": br or os.path.basename(path),
-                "branch": br,
+                "branch": None if keeps else br,
+                "keeps": keeps,
+                "home": home,
                 "path": path,
                 "state": state,
                 "reason": why,
@@ -1002,21 +1103,53 @@ def leftovers(root, policy=None) -> list:
     for name in filter(None, refs.stdout.split("\n")):
         if name == base or name in seen or not closeout_made(root, name):
             continue
-        done = merged(_full(name))
+        home = _home(root, name, base, ledger)
+        done = merged(_full(name), home)
         rows.append(
             {
                 "kind": "session-branch" if name == here else "branch",
                 "name": name,
                 "branch": name,
+                "home": home,
                 "state": "merged" if done else "unmerged",
                 "reason": (
                     "branch is merged but still exists"
                     if done
-                    else "branch holds commits not in %s" % base
+                    else "branch holds commits not in %s" % home
                 ),
             }
         )
     return rows
+
+
+def _home(root, branch: str, base: str | None, ledger: dict) -> str | None:
+    """The branch atlas's own `branch` is merged into: the default branch, unless the work belongs to a branch
+    close-out keeps. That is the case when it was started from one, or carries commits of one that the default
+    branch lacks; merging it into the default branch would land the kept branch there too."""
+    seen, into = {branch}, (ledger.get(branch) or {}).get("into")
+    while into and into not in seen and (ledger.get(into) or {}).get("for") == "atlas":
+        seen.add(into)
+        into = (ledger.get(into) or {}).get("into")
+    if into in seen or not into or not _ref_exists(root, _full(into)):
+        into = None
+    if not base or (into and into != base):
+        return into or base
+    near = None
+    prefixes = tuple(DEFAULTS["agent_prefixes"])
+    for other in git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", check=False).stdout.split("\n"):
+        whose = (ledger.get(other) or {}).get("for")
+        if not other or other in seen or other == base or whose == "atlas":
+            continue
+        # a hand-made branch says nothing about work atlas is known to have cut from the default branch
+        if not whose and (into or other.startswith(prefixes)):
+            continue
+        fork = git(root, "merge-base", _full(other), _full(branch), check=False).stdout.strip()
+        if not fork or git(root, "merge-base", "--is-ancestor", fork, _full(base), check=False).returncode == 0:
+            continue
+        gap = git(root, "rev-list", "--count", "%s..%s" % (fork, _full(branch)), check=False).stdout.strip()
+        if gap.isdigit() and (near is None or int(gap) < near[0]):
+            near = (int(gap), other)
+    return near[1] if near else base
 
 
 def _behind_notes(root, base: str) -> list:
@@ -1062,48 +1195,101 @@ def _refusals(root, base, here) -> list:
     return out
 
 
-def finish(root, dry_run: bool = False) -> dict:
-    """Bring every leftover home, locally: merge into the default branch, then remove worktree and
-    branch. Never pushes, fetches, rebases or resets. A refusal changes nothing; a conflict is aborted
-    and leaves that branch and worktree as they were. A branch is only deleted after is_merged() proves
-    it is in the default branch, a worktree only removed without force and only when it holds no work."""
+def finish(root, dry_run: bool = False, session: str = "") -> dict:
+    """Bring every leftover home, locally: merge it into its home branch (_home; the default branch unless the
+    work belongs to a branch the user keeps), then remove worktree and branch. A branch atlas did not make for
+    itself is never merged, never deleted. Never pushes, fetches, rebases or resets. A refusal changes nothing;
+    a conflict is aborted and leaves that branch and worktree as they were. A branch is only deleted after
+    is_merged() proves it is in its home, a worktree only removed without force and only when it holds no work."""
     root = Path(root)
     pol = load_policy(root)
     base = default_branch(root)
     here = current_branch(root)
-    out = {"ok": False, "default": base, "merged": [], "removed": [], "blocked": [], "note": []}
+    out = {"ok": False, "default": base, "merged": [], "removed": [], "kept": [], "blocked": [], "note": []}
     out["blocked"] = _refusals(root, base, here)
     if out["blocked"]:
         return out
     assert base  # _refusals blocks when there is no default branch
-    blocked = out["blocked"]
     out["note"] = _behind_notes(root, base)
     if not dry_run:
         git(root, "worktree", "prune", check=False)
     rows = leftovers(root, pol)
+    asked = unsaid(root, session)
+    # the session branch's home goes last: merging it moves the lead tree there
+    mine = next((r["home"] for r in rows if r["kind"] == "session-branch"), None)
+    for home in sorted(dict.fromkeys(r["home"] for r in rows if r["branch"]), key=lambda h: h == mine):
+        _finish_into(root, home, [r for r in rows if r["branch"] and r["home"] == home], pol, dry_run, out)
+
+    def block(name, reason, fix):
+        out["blocked"].append({"name": name, "reason": reason, "fix": fix})
+
+    for r in rows:  # worktrees with no branch to merge or delete
+        if r["branch"]:
+            continue
+        if r["state"] in ("merged", "open"):
+            if not dry_run:
+                p = git(root, "worktree", "remove", r["path"], check=False)
+                if p.returncode != 0:
+                    block(r["name"], "worktree remove refused: %s" % p.stderr.strip()[-200:], "inspect %s" % r["path"])
+                    continue
+            out["removed"].append("worktree " + r["path"])
+        elif r["keeps"]:
+            block(r["name"], "worktree %s: %s" % (r["path"], r["reason"]),
+                  "commit, move or discard them yourself, then rerun")
+        else:
+            block(r["name"], "detached worktree %s: %s" % (r["path"], r["reason"]),
+                  "commit its work to a branch, then rerun")
+    for b in asked:
+        block(b, "nobody said whose branch this is, so it was left alone", say_whose(b))
+    ledger = _ledger(root)
+    kept = [b for b, row in ledger.items() if row.get("for") != "atlas" and b not in asked]
+    kept += [r["keeps"] for r in rows if r.get("keeps") and r["keeps"] not in ledger]
+    out["kept"] = sorted(b for b in kept if _ref_exists(root, _full(b)))
+    out["note"] += ["%s is kept: another session made it and nobody said whose it is" % b
+                    for b in out["kept"] if (ledger.get(b) or {}).get("for") == UNSAID]
+    if dry_run:
+        out["ok"] = not out["blocked"]
+    else:
+        git(root, "worktree", "prune", check=False)
+        out["ok"] = not asked and not leftovers(root, pol)
+    return out
+
+
+def _finish_into(root, base: str, rows: list, pol: dict, dry_run: bool, out: dict) -> None:
+    """finish() for the rows whose home is `base`; adds to out's merged, removed, blocked and note."""
+    here = current_branch(root)
+    blocked = out["blocked"]
     # workers first, the session branch last, so it carries everything home
-    order = [r for r in rows if r["branch"] and r["kind"] != "session-branch"]
+    order = [r for r in rows if r["kind"] != "session-branch"]
     order += [r for r in rows if r["kind"] == "session-branch"]
     session = next((r["branch"] for r in rows if r["kind"] == "session-branch"), None)
     elsewhere = next((w["path"] for w in worktrees(root) if w.get("branch") == base), None)
+    default = base == out["default"]
+    title = "the default branch" if default else "branch %s" % base
 
     def block(name, reason, fix):
         blocked.append({"name": name, "reason": reason, "fix": fix})
 
+    pending = [r["branch"] for r in order if not is_merged(root, _full(r["branch"]), _full(base))]
+    why = None if default else is_protected(root, base, pol)
+    if why and pending:
+        for b in pending:
+            block(b, "it was started from %s, which is protected (%s)" % (base, why),
+                  "ask the owner whether to merge it into %s" % base)
+        return
     # where the merges happen
     merge_dir, lead_after = root, here
     if here != base:
         if elsewhere:
             merge_dir = Path(elsewhere)
         elif session:
-            lead_after = base  # the lead tree moves to the default branch and stays there
+            lead_after = base  # the lead tree moves to the home branch and stays there
         else:
             merge_dir = None
-            block(here, "the default branch is not checked out and the lead tree is on %s" % here,
-                  "git checkout %s, then rerun" % base)
-    pending = [r["branch"] for r in order if not is_merged(root, _full(r["branch"]), base)]
+            block(here, "%s is not checked out and the lead tree is on %s" % (title, here),
+                  "git checkout %s, then rerun" % shlex.quote(base))
     if merge_dir and merge_dir != root and _wt_dirty_tracked(merge_dir):
-        block(base, "the default branch worktree %s has uncommitted changes" % merge_dir,
+        block(base, "the worktree %s that has %s checked out has uncommitted changes" % (merge_dir, title),
               "commit or clean it, then rerun")
         merge_dir = None
     if merge_dir:
@@ -1113,9 +1299,9 @@ def finish(root, dry_run: bool = False) -> dict:
                   "move or delete them (they are not tracked), then rerun")
             merge_dir = None
     if merge_dir is None:
-        pending = []
-    elif dry_run:
-        out["merged"] = list(pending)
+        return
+    if dry_run:
+        out["merged"] += pending
     else:
         if lead_after == base and here != base:
             git(root, "checkout", "-q", base)
@@ -1123,6 +1309,8 @@ def finish(root, dry_run: bool = False) -> dict:
             p = git(merge_dir, "merge", "--no-edit", _full(b), check=False)
             if p.returncode == 0:
                 out["merged"].append(b)
+                if not default:
+                    out["note"].append("%s was merged into %s, not into %s" % (b, base, out["default"]))
                 continue
             files = git(merge_dir, "diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
             git(merge_dir, "merge", "--abort", check=False)
@@ -1131,9 +1319,9 @@ def finish(root, dry_run: bool = False) -> dict:
     # remove what is now merged
     for r in order:
         b, path = r["branch"], r.get("path")
-        if merge_dir is None or any(x["name"] == b for x in blocked):
+        if any(x["name"] == b for x in blocked):
             continue
-        if not dry_run and not is_merged(root, _full(b), base):
+        if not dry_run and not is_merged(root, _full(b), _full(base)):
             continue
         if path and os.path.isdir(path):
             if _wt_dirty(path):
@@ -1152,32 +1340,14 @@ def finish(root, dry_run: bool = False) -> dict:
                   % (b, base, elsewhere, base),
                   "switch %s off %s or remove it, then rerun finish" % (elsewhere, base))
             continue
-        # -D is safe here: is_merged() just proved the branch is in base (-d would judge against HEAD)
+        # -D is safe here: is_merged() just proved the branch is in its home (-d would judge against HEAD)
         if not dry_run:
             p = git(root, "branch", "-D", "--", b, check=False)
             if p.returncode != 0:
                 block(b, "branch delete refused: %s" % p.stderr.strip()[-200:], "inspect %s, then rerun" % b)
                 continue
+            _note_gone(root, b)
         out["removed"].append("branch " + b)
-    for r in rows:  # detached worktrees have no branch to delete
-        if r["branch"] or merge_dir is None:
-            continue
-        if r["state"] == "merged":
-            if not dry_run:
-                p = git(root, "worktree", "remove", r["path"], check=False)
-                if p.returncode != 0:
-                    block(r["name"], "worktree remove refused: %s" % p.stderr.strip()[-200:], "inspect %s" % r["path"])
-                    continue
-            out["removed"].append("worktree " + r["path"])
-        else:
-            block(r["name"], "detached worktree %s: %s" % (r["path"], r["reason"]),
-                  "commit its work to a branch, then rerun")
-    if dry_run:
-        out["ok"] = not blocked
-    else:
-        git(root, "worktree", "prune", check=False)
-        out["ok"] = not leftovers(root, pol)
-    return out
 
 
 def _untracked_clash(cwd, switch_to: list, branches: list) -> list:
@@ -1198,6 +1368,12 @@ def _wt_dirty_tracked(path) -> bool:
 
 # ---------------------------------------------------------------------------
 # CLI
+
+
+def _session() -> str:
+    """The session running this command, by the names the harnesses export (as in atlas_mux.SESSION_ENV)."""
+    names = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "ATLAS_SESSION_ID", "PI_SESSION_ID")
+    return next((os.environ[n] for n in names if os.environ.get(n)), "")
 
 
 def _emit(obj, code: int = 0) -> int:
@@ -1233,6 +1409,10 @@ def main(argv=None) -> int:
     b.add_argument("slug")
     b.add_argument("--base")
     b.add_argument("--no-switch", action="store_true")
+    b.add_argument("--for", dest="whose", choices=WHOSE, help="who asked for it: decides what close-out does with it")
+    m = sub.add_parser("mark")
+    m.add_argument("branch")
+    m.add_argument("--for", dest="whose", choices=WHOSE, required=True)
     a = sub.add_parser("allow")
     a.add_argument("branch")
     a.add_argument("--minutes", type=int, default=30)
@@ -1259,14 +1439,22 @@ def main(argv=None) -> int:
             out = clean(root, pol, remote=args.remote, dry_run=args.dry_run)
             return _emit(out, 0 if out.get("ok") else 1)
         if args.cmd == "finish":
-            out = finish(root, dry_run=args.dry_run)
+            out = finish(root, dry_run=args.dry_run, session=_session())
             return _emit(out, 0 if out["ok"] else 1)
         if args.cmd == "branch":
             return _emit(
                 ensure_branch(
-                    root, args.slug, args.base, pol, switch=not args.no_switch
+                    root,
+                    args.slug,
+                    args.base,
+                    pol,
+                    switch=not args.no_switch,
+                    whose=args.whose,
+                    session=_session(),
                 )
             )
+        if args.cmd == "mark":
+            return _emit(mark(root, args.branch, args.whose, pol))
         if args.cmd == "allow":
             if not args.reason.strip():
                 raise GitError("allow needs --reason quoting the user's request")

@@ -60,6 +60,7 @@ plugins/atlas/scripts/test_atlas_doctor.py
 plugins/atlas/scripts/test_atlas_doctor_hardening.py
 plugins/atlas/scripts/test_atlas_doctor_layout.py
 plugins/atlas/scripts/test_atlas_git.py
+plugins/atlas/scripts/test_atlas_git_whose_branch.py
 plugins/atlas/scripts/test_atlas_irc_speculate.py
 plugins/atlas/scripts/test_atlas_mod_gate.py
 plugins/atlas/scripts/test_atlas_mutate.py

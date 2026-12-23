@@ -158,8 +158,10 @@ class Words:
         self._yes = {}  # verb -> (when, asking text or None, branches it is bound to)
         self._no = set()
         self._ended = set()  # verbs a later message took the approval from: a grant does not outlive it
+        self._heard = []
 
     def hear(self, prompt: str, reply: str, when: float) -> None:
+        self._heard.append(prompt)
         verbs, refs = _ordered(prompt)
         if _STOP.match(_typed(prompt)) or _TAKEBACK.search(_typed(prompt)):
             dropped = set(self._yes)
@@ -185,6 +187,12 @@ class Words:
         for verb in refused_verbs(prompt):
             self._yes.pop(verb, None)
             self._no.add(verb)
+
+    def named(self, branch: str) -> bool:
+        """True when the owner typed this branch name. A plain word ("login") counts only beside "branch"."""
+        name = re.compile(r"(?<![\w./-])%s(?![\w/-]|\.\w)" % re.escape(branch), re.I)
+        plain = branch.isalpha()
+        return any(name.search(text) and (not plain or re.search(r"\bbranch", text, re.I)) for text in self._heard)
 
     def refused(self, verb: str) -> bool:
         return verb in self._no

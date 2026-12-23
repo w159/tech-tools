@@ -544,7 +544,8 @@ def _safe_name(text: str, limit: int = 80) -> str:
 
 def _closeout_reason(data: dict, root: Path, session: str = "") -> str:
     """(y) Close-out: the reply header says `done` while agent-made branches or worktrees are
-    still open (atlas_git.leftovers). Returns the block text, or "" for any other header, a
+    still open (atlas_git.leftovers), or while nobody has said whether a branch this session made
+    was the owner's ask (atlas_git.unsaid). Returns the block text, or "" for any other header, a
     worker seat, a sidechain, a root that is not a git repo, no leftovers, ATLAS_WT_GATE=off
     or any error (fail open). Same loop cap as (q)."""
     try:
@@ -561,8 +562,14 @@ def _closeout_reason(data: dict, root: Path, session: str = "") -> str:
         import atlas_git  # the one place that knows what "agent-made" means
 
         rows = atlas_git.leftovers(root)
+        asked = atlas_git.unsaid(root, session)
+        question = ""
+        if asked:
+            name = asked[0] if _safe_name(asked[0]) == asked[0] else "<branch>"
+            more = f" (then the same for {', '.join(_safe_name(b) for b in asked[1:5])})" if len(asked) > 1 else ""
+            question = f"  (y) Branch {_safe_name(asked[0])}: {atlas_git.say_whose(name)}{more}"
         if not rows:
-            return ""
+            return question
         shown = "; ".join(
             f"{_safe_name(r.get('name', ''))} ({r.get('kind', '?')}, {r.get('state', '?')})"
             for r in rows[:5]
@@ -576,7 +583,9 @@ def _closeout_reason(data: dict, root: Path, session: str = "") -> str:
             capture_output=True, text=True, timeout=20,
         ).stdout.strip()
         head = f"  (y) Agent-made branches or worktrees are still open: {shown}{more}.\n"
-        text = head + f"  -> {fix}  (merges them into the default branch locally and removes them)."
+        text = (question + "\n" if question else "") + head + (
+            f"  -> {fix}  (merges them home locally and removes them; a branch the user asked for stays as it is)."
+        )
         if dirty:
             return text + (
                 "\n  `finish` will refuse while tracked files have uncommitted changes, and only the "
