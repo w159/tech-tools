@@ -24,6 +24,7 @@ import http.server
 import itertools
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -628,6 +629,84 @@ def team_lost(rig, rows):
     check(rows, "resume starts the seat again", "continue in their saved session" in r[3], r[3])
     check(rows, "the team then finishes", "1/1" in r[4] and "steps.txt:2" in r[4], r[4])
     check(rows, "each step ran exactly once", rig.read("steps.txt") == "one\ntwo\n", repr(rig.read("steps.txt")))
+
+
+def long_job(rig: Rig, steps: int, last: dict):
+    """A job of `steps` file reads of about 2,800 tokens each, by a model that folds its context whenever billion-context
+    asks. Returns the reply function and its counters."""
+    for i in range(steps):
+        rig.write(f"src/m{i}.txt", "".join(f"line {i}.{j} {'lorem ipsum dolor sit ' * 4}\n" for j in range(110)))
+    state = {"reads": 0, "folds": 0}
+
+    def reply(messages):
+        ranges = re.search(r"Compressible ranges[^\n]*\n((?:  m\d+.*\n?)+)", _flat(messages[-1]["content"]))
+        if ranges:
+            state["folds"] += 1
+            note = "TASK AS OF THIS BLOCK: read the files one by one. " + "Finding recorded with its path src/m0.txt:12 and its value. " * 20
+            return call("compress", content="\n".join(f"{x} files\n{note}" for x in re.findall(r"m\d+\D+?m\d+", ranges[1])))
+        state["reads"] += 1
+        return call("read", path=f"src/m{state['reads'] - 1}.txt") if state["reads"] <= steps else last
+
+    return reply, state
+
+
+FOLD_TOOLS = {"compress", "decompress", "search_context"}
+
+
+@scenario("billion-context: a short session never carries it", env={"ATLAS_GATES": "off"})
+def context_short(rig, rows):
+    reply, _ = long_job(rig, 4, text("done"))
+    model = Model({"": [reply]}, window=200_000)
+    rig.run("read them all", model)
+    check(rows, "no request carries its tools or rules", not FOLD_TOOLS & {t for r in model.requests for t, _ in parity.tool_specs(r["body"])}, model.tools())
+
+
+@scenario("billion-context: a long session gets it once it is big, folds, and stays small", env={"ATLAS_GATES": "off"})
+def context_long(rig, rows):
+    reply, state = long_job(rig, 50, text("done"))
+    model = Model({"": [reply]}, window=200_000)
+    rig.run("read them all", model)
+    sizes = [r["tokens"] for r in model.requests]
+    first = next((i for i, r in enumerate(model.requests) if "compress" in dict(parity.tool_specs(r["body"]))), None)
+    check(rows, "it joins at about 50,000 tokens", first and 40_000 < sizes[first] < 65_000, f"joined at request {first}, {sizes[first or 0]} tokens")
+    check(rows, "the session folds and every read still happens", state["folds"] and state["reads"] == 51, state)
+    check(rows, "the request size stays far below what was read", max(sizes) < 105_000 and 50 * 2_800 > 130_000, f"largest request {max(sizes)}")
+
+
+@scenario("Durable and billion-context: an agent killed after it folded resumes folded, and reads nothing twice", env={"ATLAS_GATES": "off"})
+def context_resume(rig, rows):
+    task = "read every file under src."
+    reply, state = long_job(rig, 45, text(REPORT.format("src/m0.txt:1 holds filler")))
+    crash = {"at": 0}
+
+    def reply_or_die(messages):
+        if state["folds"] and state["reads"] == 40 and not crash["at"]:
+            crash["at"] = len(model.requests)
+            for pid in rig.pids("pi.pid"):
+                os.kill(pid, signal.SIGKILL)
+            return text("lost")
+        return reply(messages)
+
+    model = Model({task: [reply_or_die], "": [call("atlas_agent", agent="atlas:explorer", name="reader", task=brief("audit/low", task, "one line")), text("**ATLAS** | ⛔ blocked | read")]}, window=200_000)
+    rig.run("have an agent read them", model)
+    sizes = [r["tokens"] for r in model.seen(task)]
+    at = crash["at"] and len([r for r in model.requests[: crash["at"]] if r["script"] == task])
+    after = sizes[at + 1] if at and len(sizes) > at + 1 else 0
+    check(rows, "the agent finished after the kill", "STATUS: DONE" in "".join(model.results()), model.results())
+    check(rows, "its first request after the kill is still folded", after and after < 1.2 * sizes[at], f"{sizes[at] if at else 0} tokens before, {after} after")
+    check(rows, "every file was read once", state["reads"] == 46, state)
+
+
+@scenario("billion-context: a long job in a tmux seat folds its context too")
+def context_seat(rig, rows):
+    task = "read every file under src."
+    reply, state = long_job(rig, 40, text(REPORT.format("src/m0.txt:1 holds filler")))
+    model = Model({task: [reply], "": team_steps(rig, "audit/low", {"explorer": brief("audit/low", task, "one line on src/m0.txt:1")})}, window=200_000)
+    rig.run("read the files with a team", model)
+    sizes = [r["tokens"] for r in model.seen(task)]
+    check(rows, "the seat folds its context and finishes", state["folds"] and state["reads"] == 41, state)
+    check(rows, "the seat's requests stay small", sizes and max(sizes) < 105_000, f"largest request {max(sizes or [0])}")
+    check(rows, "the lead gets the seat's report", "1/1" in (model.results() + ["", "", ""])[2], model.results()[-1:])
 
 
 def main(argv: list[str] | None = None) -> int:
