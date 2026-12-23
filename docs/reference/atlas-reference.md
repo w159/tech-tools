@@ -470,7 +470,7 @@ edit code; fresh agents start without the leader's assumptions. Source:
 
 ## Hooks
 
-Wired in `plugins/atlas/hooks/hooks.json`: 21 hook programs / 28 bindings.
+Wired in `plugins/atlas/hooks/hooks.json`: 21 hook programs / 30 bindings.
 The file holds 16 commands; three are `event_dispatch.py`, which runs 15 hook bindings
 in-process, so the bindings are the 13 other commands plus those 15. They fire
 on 10 lifecycle events (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse,
@@ -491,13 +491,13 @@ stdlib Python. Most fail open on internal errors; `dispatch_tripwire.py`,
 | `edit_read_nudge.py` | PreToolUse (Edit) + PostToolUse (Read, ctx_read) | Nudges when an edit targets a file read only through `ctx_read`. | n/a |
 | `standards_nudge.py` | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, ctx_patch) | Injects the `## Rule` section of a `docs/standards/*.md` whose `applies_to:` glob matches the edited file, once per session per agent; never denies. | n/a (no `docs/standards/`: no-op) |
 | `fallow_gate.py` | PreToolUse (Bash) | On `git commit`/`git push`, runs `fallow audit`; denies on `verdict: fail`. Fail-open when the CLI is absent. | `ATLAS_FALLOW=off` |
-| `dispatch_tripwire.py` | PreToolUse + PostToolUse + SubagentStart | Denies covered in [the operating contract](#the-operating-contract); mirrors dispatch state. | `ATLAS_TRIPWIRE_HARD=off`, `ATLAS_TRIPWIRE=off` |
+| `dispatch_tripwire.py` | PreToolUse + PostToolUse + PostToolUseFailure + SubagentStart | Denies covered in [the operating contract](#the-operating-contract); mirrors dispatch state. | `ATLAS_TRIPWIRE_HARD=off`, `ATLAS_TRIPWIRE=off` |
 | `todo_capture.py` | PostToolUse (TodoWrite, TaskCreate, TaskUpdate, Agent, Task, Bash) | Mirrors every plan into `<project>/.atlas/.run/todos.json`. | `ATLAS_TODO=off` |
 | `phase_gate.py` | UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure | Signed phase ledger: owner grants and waivers, red and green capture, below-phase denies (`phase_gate_pre.py`). | `ATLAS_PHASE_GATE=off` |
 | `format_after_edit.py` | PostToolUse (Edit/Write) | Auto-formats the edited file (ruff format then black for Python; prettier for JS/TS/JSON/CSS; gofmt; rustfmt). | n/a |
 | `docs_drift_watch.py` | PostToolUse (Edit/Write) | Inline docs-drift warning. | `ATLAS_GATE=off` |
 | `delegation_prewarn.py` | PostToolUse (Edit/Write) | Once per session, warns that an inline code edit will trip gate condition (m). | `ATLAS_GATE=off` |
-| `connector_credential_watch.py` | PostToolUse (connector tools) | On the first 401/403 from a known connector, says to restart the server instead of sweeping endpoints. | `ATLAS_CONNECTOR_WATCH=off` |
+| `connector_credential_watch.py` | PostToolUse, PostToolUseFailure (connector tools) | On the first 401/403 from a known connector, says to restart the server instead of sweeping endpoints. | `ATLAS_CONNECTOR_WATCH=off` |
 | `completion_gate.py` | Stop | Definition-of-done gate, conditions (a)-(s), (v), (w), (x) and (y) (a `done` header while `atlas_git.leftovers` is not empty; fix: `atlas_git.py finish`) (a tmux team of this session still running with no live `atlas_mux wait`). | `ATLAS_GATE=off` (plus `ATLAS_GATE_HEADER`, `ATLAS_GATE_PHASES`, `ATLAS_GATE_COLONY`, `ATLAS_WT_GATE` and `ATLAS_TEAM_GATE` for single conditions) |
 | `stop_tail.py` | Stop | Runs `ingest_session.py`, `chronicle_facet.py`, `memory_capture.py` and `nudge.py` in one interpreter. | n/a (each hosted hook keeps its own switch) |
 | `ingest_session.py` | SubagentStop, SessionEnd, PreCompact (and Stop via `stop_tail.py`) | Mirrors the transcript into the observability DB. | `ATLAS_INGEST=off` |
@@ -581,7 +581,7 @@ retires a user correction. It writes only `.atlas/memory/trials.json`, its lock 
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 92 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 93 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -991,8 +991,8 @@ tech-tools/
 |  |  |- package.json        # omp.extensions entry
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
-|  |  |- hooks/              # 21 hook programs / 28 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 92 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- hooks/              # 21 hook programs / 30 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
+|  |  |- scripts/            # 93 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator

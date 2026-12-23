@@ -60,6 +60,33 @@ Sources read 2026-10-01: [output-styles](https://code.claude.com/docs/en/output-
   `model: inherit` takes the lead's model. atlas pins concrete families instead
   (see tiers row).
 
+## Pi
+
+Added 2026-12-23 (Atlas 18.11.0, Pi 1.11.0). Pi runs the hooks of `hooks/hooks.json` as they are, through `pi/hooks.ts`,
+so a row below that names a Python hook holds on Pi too unless this table says otherwise. Every row marked "rig" was run
+in a real Pi by `tools/atlas-lab/scripts/atlas_pi_rig.py`; results in
+[the audit](../audits/2026-12-23_pi-parity.md).
+
+| Rule | On Pi | Proof |
+|---|---|---|
+| Output style, status header | `pi/style.ts` puts `output-styles/atlas-orchestrator.md` in the system prompt, with Pi's tool names | rig `boot`, `stop-header` |
+| Session boot, prompt optimizer | `pi/hooks.ts` | rig `boot` |
+| Phase gates | same hooks; the transcript they read is written in Claude's format by `pi/transcript.ts` | rig `phase-loop` |
+| Dispatch spec, named and nested dispatch, built-in agent deny | same hooks on `atlas_agent`; a worker has no `atlas_agent` or `atlas_team` | rig `dispatch`, `worker-limits` |
+| Inline, read and routing limits | same hooks | rig `inline-limit`, `read-limit`, `team-route` |
+| Stop gate (a) to (r), done claim | same hooks; a refusal continues the run through `agent_before_settle` | rig `stop-done`, `stop-header`, `done-claim`, `phase-loop` |
+| Worker report gate | SubagentStop of a child Pi or a tmux seat | rig `worker-report`, `team` |
+| Git policy | same hook; only messages Pi reports as typed count as the owner's | rig `force-push`, `commit-check` |
+| Recall gate | the claude-mem server in Pi's MCP config, `mcp__<server>__search` | rig `recall` |
+| Fallow gate, format after edit, standards, docs drift | same hooks | rig `commit-check`, `notices` |
+| Connector credential watch | same hook, also on a failed call; names `/armada-config` | rig `armada-sign-in` |
+| Todo mirror | `todo_write` (`pi/style.ts`) | rig `todo-tool` |
+| Scripted tool calls (Pi's Code Mode) | each inner call meets the same gates | rig `codemode` |
+| Model tier routing, worker output budget, shell route | `pi/models.ts`, `pi/routing.ts` | `pi/agents.test.ts`, `pi/hooks.test.ts` |
+| Resume after a crash | Pi only: `pi/durable-worker.mjs`, `atlas_mux.py resume` | rig `agent-killed`, `lead-killed`, `team`, `team-lost` |
+| Long sessions | Pi only: billion-context (`pi/context.ts`) | rig `context-*` |
+| Advisor gate | not possible: Pi has no advisor | |
+
 ## Parity matrix
 
 | Rule | Source of truth | Claude Code enforcement | omp enforcement | Test(s) | Status |

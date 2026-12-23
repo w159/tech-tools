@@ -124,6 +124,12 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_WORKER_FORWARD_ENV` | unset | comma list of env names | Extra environment variables forwarded to workers (scripts/atlas_mux.py:138). |
 | `ATLAS_WORKER_GRACE_S` | 120 | seconds | Grace period after the budget warning before the worker is killed (scripts/atlas_mux.py:1725). |
 | `ATLAS_LEAD_SESSION` | unset | session id | The lead's session id on Pi workers: set by the lead's Pi extension, `atlas_agent` and tmux seats (scripts/atlas_mux.py); read by pi/hooks.ts. |
+| `ATLAS_PI_AGENT` | unset | agent name | Which agent a Pi worker is, set by `atlas_agent` and tmux seats (scripts/atlas_mux.py); the report gate reads it through pi/hooks.ts. |
+| `ATLAS_PI_AGENT_TIMEOUT_S` | 900 | seconds | How long one `atlas_agent` run may take (pi/agents.ts). |
+| `ATLAS_PI_CONNECTORS` | unset | all, none, or a comma list | Which Armada connectors start in Pi, instead of the ones with credentials (pi/connectors.ts). Set to none for Pi seats whose role withholds Armada. |
+| `ARMADA_PI_SERVERS` | unset | comma list of asana, clickup, fireflies, pdf | Keyless servers turned on in Pi; written by `/armada-config` (pi/connectors.ts). |
+| `ATLAS_BILLION_CONTEXT` | auto | auto, on, off | Pi only: when billion-context joins a session. auto joins at 50,000 tokens or 40% of a small window (pi/context.ts). |
+| `ATLAS_BILLION_CONTEXT_AT` | 50000 | tokens | Pi only: the size at which auto joins (pi/context.ts). |
 | `ATLAS_PI_WORKER` | unset | 1 | Set on Pi seats; stops the atlas Pi extension from registering its agent tool in a worker (scripts/atlas_mux.py). |
 | `ATLAS_TEAM_ID` | unset | team id | Set on Pi seats to the id of the team that started them (scripts/atlas_mux.py). |
 | `ATLAS_WORKER_NAME` | unset | name | Worker's board name; its presence marks a worker process (hooks/worker_inbox.py:61, scripts/atlas_finding.py:112). |

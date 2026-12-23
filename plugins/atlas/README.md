@@ -13,7 +13,7 @@ session, so your context window holds reports instead of raw output.
 | ---------- | -------------------------------------------------------------------------------------------------------------------- |
 | Version    | see `.claude-plugin/plugin.json` (single source)                                                                    |
 | License    | Apache-2.0                                                                                                           |
-| Ships      | 27 skills, 11 agents, 21 hook programs / 28 bindings, 11 JSON contracts                                              |
+| Ships      | 27 skills, 11 agents, 21 hook programs / 30 bindings, 11 JSON contracts                                              |
 | Harnesses  | Claude Code (native), Codex (skills, hooks, and workers), omp (extension package)                                    |
 | Runtime    | Python 3 standard library for hooks and scripts; TypeScript for the mod and the omp extension; tmux for worker teams |
 | Connectors | None. The 12 vendor MCP connectors moved to the `armada` plugin in 16.0.0                                            |
@@ -33,7 +33,7 @@ session, so your context window holds reports instead of raw output.
 - [Agents](#agents)
 - [Hooks](#hooks)
 - [Command Center, statusline and in-terminal mod](#command-center-statusline-and-in-terminal-mod)
-- [omp and codex](#omp-and-codex)
+- [Pi, omp and codex](#pi-omp-and-codex)
 - [Self-improvement and telemetry](#self-improvement-and-telemetry)
 - [Telemetry](#telemetry)
 - [Security and data handling](#security-and-data-handling)
@@ -1076,7 +1076,7 @@ fork, so their judgment starts clean.
 
 ## Hooks
 
-21 hook programs / 28 bindings. `hooks/hooks.json` holds 16 commands on 10 events
+21 hook programs / 30 bindings. `hooks/hooks.json` holds 16 commands on 10 events
 (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop, SubagentStart,
 SubagentStop, SessionEnd, PreCompact); three of them are `event_dispatch.py`, which
 runs the other hooks in-process, and the count of bindings is the 13 other commands
@@ -1103,13 +1103,13 @@ fail-open when the CLI is absent).
 | `git_guard.py`                  | PreToolUse (Bash, Write, Agent, Task, mcp__*)                      | Keeps commits and pushes off protected branches (the default branch, `production`, `release/*`, GitHub-protected) while other branches are in use, caps local branches and linked worktrees, records whose each new branch is so close-out keeps the ones the user asked for (`atlas_git.py branch <name> --for user`), and turns every pull-request creation into a permission prompt. Policy: `.atlas/git-policy.json`, `scripts/atlas_git.py policy` (`ATLAS_GIT_GUARD=off`)                                                                                         |
 | `edit_read_nudge.py`            | PreToolUse, PostToolUse                                            | Nudges when an edit targets a file read only through `ctx_read`                                                                                                                                                                                                                                                                                                                                                                              |
 | `standards_nudge.py`            | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, ctx_patch)       | When the edited file matches a `docs/standards/*.md` `applies_to` glob, injects that standard's Rule section once per session per agent; never denies, no-op without `docs/standards/` |
-| `dispatch_tripwire.py`          | PreToolUse, PostToolUse, SubagentStart                             | Routes native Grep and Glob to lean-ctx where it is configured; counts inline work and denies past the threshold in orchestration runs (shell calls that only run `atlas_todo.py`, `atlas_finding.py` or `atlas_resolve.py` do not count); names an unnamed `atlas:*` dispatch (denies it instead with `ATLAS_AUTONAME=off`); denies model-overriding `atlas:*` dispatches, dispatches missing the GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS spec or bundling more than one GOAL, and any nested subagent dispatch; routes every in-process working-role dispatch, the first one included, to a tmux team when tmux is on PATH (`dispatch_denied:team`: a `ROUTE` text with a ready `atlas_mux.py spawn-team ... --task-file` command; closing roles exempt); does not deny a simple task (one working seat or effort `low`) done inline (`ATLAS_INLINE_SIMPLE`) |
+| `dispatch_tripwire.py`          | PreToolUse, PostToolUse, PostToolUseFailure, SubagentStart                         | Routes native Grep and Glob to lean-ctx where it is configured; counts inline work and denies past the threshold in orchestration runs (shell calls that only run `atlas_todo.py`, `atlas_finding.py` or `atlas_resolve.py` do not count); names an unnamed `atlas:*` dispatch (denies it instead with `ATLAS_AUTONAME=off`); denies model-overriding `atlas:*` dispatches, dispatches missing the GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS spec or bundling more than one GOAL, and any nested subagent dispatch; routes every in-process working-role dispatch, the first one included, to a tmux team when tmux is on PATH (`dispatch_denied:team`: a `ROUTE` text with a ready `atlas_mux.py spawn-team ... --task-file` command; closing roles exempt); does not deny a simple task (one working seat or effort `low`) done inline (`ATLAS_INLINE_SIMPLE`) |
 | `fallow_gate.py`                | PreToolUse (Bash)                                                  | Runs `fallow audit` on `git commit` and `git push` and denies on `verdict: fail` or a CLI below the minimum version (`ATLAS_FALLOW=off`)                                                                                                                                                                                                                                                                                                     |
 | `todo_capture.py`               | PostToolUse                                                        | Mirrors TodoWrite plans to the durable board (`ATLAS_TODO=off`)                                                                                                                                                                                                                                                                                                                                                                              |
 | `phase_gate.py`                 | UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure      | Phase ledger gate: creates the ledger, records the owner's `validate: approve` and `atlas waive` lines, captures red and green runs of the named check, moves the ledger through phases whose artifact exists, and denies below-phase seat spawns and product edits via `phase_gate_pre.py`, on Claude Code and omp (`ATLAS_PHASE_GATE=off`). See `docs/architecture/phase-gates.md`. |
 | `docs_drift_watch.py`           | PostToolUse                                                        | Warns as soon as code ships without a `docs/CHANGELOG.md` entry (debounced per session)                                                                                                                                                                                                                                                                                                                                                      |
 | `delegation_prewarn.py`         | PostToolUse                                                        | Once per session, warns that an inline code edit will trip gate condition (m)                                                                                                                                                                                                                                                                                                                                                                |
-| `connector_credential_watch.py` | PostToolUse                                                        | On the first 401 or 403 from an armada connector, says to restart the server instead of retrying (`ATLAS_CONNECTOR_WATCH=off`)                                                                                                                                                                                                                                                                                                               |
+| `connector_credential_watch.py` | PostToolUse, PostToolUseFailure                                                    | On the first 401 or 403 from an armada connector, says to restart the server instead of retrying (`ATLAS_CONNECTOR_WATCH=off`)                                                                                                                                                                                                                                                                                                               |
 | `format_after_edit.py`          | PostToolUse (Edit, Write)                                          | Runs the repo's formatter                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `crew_worker.py`                | PreToolUse, PostToolUse, Stop (crew worker settings, not `hooks.json`) | In crew workers only, delivers IRC context, enforces file leases and the check/report gate; guarded by `ATLAS_CREW_WORKER` elsewhere |
 | `completion_gate.py`            | Stop                                                               | Blocks a premature "done" (conditions (a)-(s) and (v) above)                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -1471,7 +1471,15 @@ items are open, and refuses to stop while any is open, at most 3 times per promp
 (`MAX_STOP_BLOCKS`, `omp/advisor.ts`). With no `docs/` ancestor, no session id or
 `ATLAS_ADVISOR_GATE=off` it does nothing.
 
-## omp and codex
+## Pi, omp and codex
+
+Pi. `pi install git:github.com/w159/tech-tools` loads Atlas, Armada and Programmer. The gates run from the same
+`hooks/hooks.json` and Python scripts as on Claude Code; agents run through the `atlas_agent` tool and teams through
+`atlas_team` or `scripts/atlas_mux.py --harness pi`. An agent or seat whose process dies continues in its own session, and
+`atlas_mux.py resume --team <id>` starts a whole lost team again. Sessions past 50,000 tokens get
+[billion-context](https://github.com/ranxianglei/billion-context) (MIT, by ranxianglei, built on
+[acp-kernel](https://github.com/ranxianglei/acp-kernel)); `ATLAS_BILLION_CONTEXT=off` leaves it out. See
+[pi/README.md](../../pi/README.md) and the [results](../../docs/audits/2026-12-23_pi-parity.md).
 
 omp. Load the extension package by directory:
 

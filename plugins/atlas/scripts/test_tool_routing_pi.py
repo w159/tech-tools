@@ -10,6 +10,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "hooks")]
 
+import _test_isolation  # noqa: E402,F401  (redirects ~/.atlas to a tempdir)
 import dispatch_tripwire_core  # noqa: E402
 import recall_gate  # noqa: E402
 import tool_routing  # noqa: E402
