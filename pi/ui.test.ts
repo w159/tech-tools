@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { registerUi } from "./ui";
@@ -172,4 +172,24 @@ test("nothing Pi loads needs Bun or omp at runtime", () => {
 	for (const file of seen) bad.push(...problems(file, seen));
 	expect([...seen].some((f) => f.endsWith("omp/channel-view.ts"))).toBe(true);
 	expect(bad).toEqual([]);
+});
+
+test("the status entry shows the gate phase and, on a subscription, the used limits", async () => {
+	mkdirSync(join(work, ".atlas/.run/phase"), { recursive: true });
+	writeFileSync(join(work, ".atlas/.run/phase/s1.json"), JSON.stringify({ phase: "theory" }));
+	const h = host();
+	registerUi(h.pi);
+	const { ctx, calls } = context("tui");
+	const last = () => String(calls.findLast((c) => c[0] === "status")?.[2]);
+	await h.emit("before_agent_start", ctx);
+	await h.emit("after_provider_response", ctx, { headers: { "anthropic-ratelimit-unified-5h-utilization": "0.42", "anthropic-ratelimit-unified-7d-utilization": "0.071" } });
+	await h.emit("tool_result", ctx);
+	expect(last()).toMatch(/^theory \| run 0:00, 1 tools \| 5h 42% 7d 7%/);
+	await h.emit("after_provider_response", ctx, { headers: {} }); // a reply without the headers keeps the last reading
+	await h.emit("tool_result", ctx);
+	expect(last()).toContain("5h 42%");
+	await h.emit("model_select", ctx);
+	await h.emit("tool_result", ctx);
+	expect(last()).not.toContain("5h");
+	await h.emit("session_shutdown", ctx);
 });

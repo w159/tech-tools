@@ -2,6 +2,7 @@
 // matchers and the gates that re-read the transcript were written for that shape; everything Pi-specific stays here.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { resumedBrief } from "./runs.ts";
 
 export const PLUGINS = join(import.meta.dirname, "..", "plugins");
 export const NAMES = ["atlas", "armada", "programmer"];
@@ -25,6 +26,10 @@ const CLAUDE_NAMES: Record<string, string> = {
 	ls: "LS",
 	atlas_agent: "Agent",
 	todo_write: "TodoWrite",
+	// The ways to reach a deferred MCP tool. What a codemode script calls gets its own tool_call event (docs/extensions.md,
+	// "Calling Other Tools"), so the gates judge those calls and the wrapper counts as Claude's ToolSearch.
+	tool_search: "ToolSearch",
+	codemode: "ToolSearch",
 };
 
 /** A Pi tool call as the Claude Code call that hook matchers and scripts were written for. */
@@ -40,10 +45,11 @@ export function claudeCall(toolName: string, input: Record<string, unknown>, cwd
 		else Object.assign(tool_input, edits[0]);
 	}
 	if (toolName === "atlas_agent") {
-		const agent = String(input.agent ?? "");
+		const { agent: named, task } = resumedBrief(cwd, input.resume) ?? input;
+		const agent = String(named ?? "");
 		const bare = agent.slice(agent.indexOf(":") + 1);
 		const plugin = NAMES.find((p) => existsSync(join(plugins, p, "agents", `${bare}.md`))) ?? "atlas";
-		Object.assign(tool_input, { subagent_type: agent.includes(":") ? agent : `${plugin}:${bare}`, prompt: input.task, description: input.name || bare });
+		Object.assign(tool_input, { subagent_type: agent.includes(":") ? agent : `${plugin}:${bare}`, prompt: task, description: input.name || bare });
 	}
 	// Pi names MCP tools mcp__<server>__<tool> (docs/mcp.md); skills and matchers use Claude's plugin form.
 	const mcp = /^mcp__(.+?)__(.+)$/.exec(toolName);

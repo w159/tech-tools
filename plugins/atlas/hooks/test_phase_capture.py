@@ -584,7 +584,7 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(h["timeout"], 45)
 
     def test_bindings_carry_phase_gate(self):
-        self.assertEqual(ed.BINDINGS["PostToolUseFailure"], (("phase_gate", "Bash|mcp__.*", 8),))
+        self.assertIn(("phase_gate", "Bash|mcp__.*", 8), ed.BINDINGS["PostToolUseFailure"])
         self.assertEqual(ed.BUDGET_S["PostToolUseFailure"], 40.0)
         pre = [b for b in ed.BINDINGS["PreToolUse"]]
         names = [b[0] for b in pre]
@@ -600,7 +600,7 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(doc["prefilter"], {"phase_gate.py": ed._PREFILTER["phase_gate"].pattern})
 
     def test_dispatcher_outer_matcher_covers_failure_event(self):
-        self.assertEqual(ed.outer_matcher("PostToolUseFailure"), "Bash|mcp__.*")
+        self.assertTrue(ed.outer_matcher("PostToolUseFailure").startswith("Bash|mcp__.*"))
 
 
 class GoAheadTests(Base):

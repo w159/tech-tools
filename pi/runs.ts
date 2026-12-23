@@ -55,6 +55,12 @@ export function findRuns(cwd: string): Run[] {
 	return runs.sort((a, b) => b.started - a.started);
 }
 
+/** The agent and brief a `resume` stands for: the dispatch gates judge the work, not the id. */
+export function resumedBrief(cwd: string, id: unknown): { agent: string; task: string } | undefined {
+	const run = typeof id === "string" ? findRuns(cwd).find((r) => r.id === id) : undefined;
+	return run && { agent: run.agent, task: readFileSync(join(run.dir, "prompt.md"), "utf8").replace(/^Task: /, "") };
+}
+
 let node: string | undefined;
 /** Node runs the durable worker (node:sqlite). Pi itself may be a Bun-compiled binary, so look on PATH too. */
 export function nodeBin(): string | undefined {

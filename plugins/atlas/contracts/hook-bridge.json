@@ -134,6 +134,11 @@
         "script": "phase_gate.py",
         "matcher": "Bash|mcp__.*",
         "timeout": 10
+      },
+      {
+        "script": "dispatch_tripwire.py",
+        "matcher": "Agent|Task",
+        "timeout": 10
       }
     ]
   }
