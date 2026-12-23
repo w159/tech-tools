@@ -254,26 +254,33 @@ def main() -> int:
         tool = str(payload.get("tool_name", ""))
         if not tool.startswith("mcp__") or _is_content_server(tool):
             return 0
-        if not looks_like_auth_failure(error_text(payload.get("tool_response"))):
+        event = payload.get("hook_event_name") or "PostToolUse"
+        # PostToolUseFailure carries the message itself in `error`
+        failure = str(payload.get("error") or "") if event == "PostToolUseFailure" else error_text(payload.get("tool_response"))
+        if not looks_like_auth_failure(failure):
             return 0
         server = _server_of(tool)
         if _already_warned(str(payload.get("session_id", "")), server):
             return 0
+        restart = (
+            f"`/armada-config {server}` saves a new one and reconnects"
+            if os.environ.get("ATLAS_HARNESS") == "pi"
+            else "the MCP server needs a restart (/mcp, or restart Claude Code)"
+        )
         msg = (
             "[atlas] STALE CREDENTIAL: %s returned an auth failure on %s. A running "
             "MCP server caches its credentials at startup, so a rotated secret does "
             "not reach it and EVERY other endpoint on this server will fail the same "
             "way. Do NOT retry other endpoints. Tell the user which credential is "
-            "stale and that the MCP server needs a restart (/mcp, or restart Claude "
-            "Code), or fall back to a direct API call with a key they supply. Retrying "
-            "this connector is what turns a 30-second fix into a lost session."
-            % (server, tool)
+            "stale and that %s, or fall back to a direct API call with a key they supply. "
+            "Retrying this connector is what turns a 30-second fix into a lost session."
+            % (server, tool, restart)
         )
         print(
             json.dumps(
                 {
                     "hookSpecificOutput": {
-                        "hookEventName": "PostToolUse",
+                        "hookEventName": event,
                         "additionalContext": msg,
                     }
                 }

@@ -94,8 +94,10 @@ BINDINGS = {
         ("phase_gate", "Bash|mcp__.*|Read|Grep|Glob", 8),
     ),
     # A failing Bash call fires this event, never PostToolUse: the red capture of the phase gate.
+    # An MCP result marked as an error is a failure too, and that is how a connector reports a rejected credential.
     # A failed dispatch (cut off, refused by the harness) also fires only this one: it gives its slot back.
-    "PostToolUseFailure": (("phase_gate", "Bash|mcp__.*", 8), ("dispatch_tripwire", "Agent|Task", 8)),
+    "PostToolUseFailure": (("phase_gate", "Bash|mcp__.*", 8), ("dispatch_tripwire", "Agent|Task", 8),
+                           ("connector_credential_watch", "mcp__.*", 8)),
 }
 
 # Whole-process budget per event; hooks.json gives the dispatcher a little more.

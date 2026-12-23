@@ -33,6 +33,8 @@ claude mcp add --transport http company-gateway <base>/mcp
 
 Then run `/mcp` inside Claude Code and sign in.
 
+Pi: the user runs `/armada-config gateway <base>/mcp`, then opens `/mcp`, picks `company-gateway` and signs in. It needs an `https://` address.
+
 ## 4. Check the connection
 
 Ask the user to connect, then follow `audit.md` for the last hour. Expected events: `token_issued`, then `tools_listed`. An `auth_failed` event means the sign-in was rejected; its `reason` field says why.

@@ -1,11 +1,15 @@
 // Armada's vendor MCP servers, registered from plugins/armada/.mcp.json plus the department .mcp.json files.
-// Only connectors with credentials are started. ATLAS_PI_CONNECTORS overrides: "all", "none" or "ninjaone,vanta".
+// Only connectors with credentials are started: Pi connects every server it is given at the start of each session, and
+// tool_search waits for all of them, so one that cannot connect would hold up the others. The ones that need no key here
+// (asana, clickup, fireflies: sign in through /mcp; pdf: an npx download) start once /armada-config turned them on or
+// Pi holds a sign-in for them. ATLAS_PI_CONNECTORS overrides: "all", "none" or "ninjaone,vanta".
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 const ARMADA = join(import.meta.dirname, "..", "plugins", "armada");
+const CODE_MODE = "codemode";
 const USER_CONFIG = /^\$\{user_config\.([^}]+)\}$/;
 
 interface Server {
@@ -38,6 +42,7 @@ const DESCRIPTIONS: Record<string, string> = {
 	pax8: "Pax8 cloud marketplace subscriptions and billing",
 	pandadoc: "PandaDoc documents and templates",
 	pdf: "Read and fill PDF documents",
+	codemode: "All configured vendor connectors as one typed SDK: search it, then run a short script against it",
 };
 type Values = Record<string, unknown>;
 
@@ -50,6 +55,59 @@ function read(path: string): string {
 	} catch {
 		return "";
 	}
+}
+
+export const envFile = (env: NodeJS.ProcessEnv = process.env, home = homedir()) => env.ATLAS_ENV_FILE || join(home, ".config", "atlas", "atlas.env");
+
+/** NAME=value lines of the per-user credential file. The servers read the same file themselves (mcp/_env/load.mjs). */
+const fileValues = (env: NodeJS.ProcessEnv, home: string) =>
+	new Map(
+		read(envFile(env, home))
+			.split("\n")
+			.flatMap((line) => {
+				const match = /^\s*([A-Z0-9_]+)\s*=\s*["']?([^"'\s][^"'\r]*)/.exec(line);
+				return match ? [[match[1]!, match[2]!.trim()] as const] : [];
+			}),
+	);
+
+/** The variable a server reads for one of its env entries: CFG_X stands for X, and CIPP has its own name. */
+const variableOf = (key: string) => (key === "ARMADA_CIPP_URL_CONFIG" ? "CIPP_MCP_URL" : key.replace(/^CFG_/, ""));
+
+/** The keyless servers the owner turned on, saved as ARMADA_PI_SERVERS=asana,pdf. */
+export const switchedOn = (env: NodeJS.ProcessEnv = process.env, home = homedir()) =>
+	(env.ARMADA_PI_SERVERS || fileValues(env, home).get("ARMADA_PI_SERVERS") || "").split(",").filter(Boolean);
+
+export interface Field {
+	variable: string;
+	title: string;
+	description: string;
+	sensitive: boolean;
+	set: boolean;
+}
+
+/** What each connector asks for, in the words of armada's own `userConfig`. Servers that need no key have none. */
+export function connectorFields(env: NodeJS.ProcessEnv = process.env, home = homedir()): Record<string, Field[]> {
+	const options: Record<string, { title?: string; description?: string; sensitive?: boolean }> = JSON.parse(read(join(ARMADA, ".claude-plugin", "plugin.json")) || "{}").userConfig ?? {};
+	const values = fileValues(env, home);
+	const saved = savedOptions(home);
+	const field = (variable: string, option: string): Field => ({
+		variable,
+		title: options[option]?.title ?? option.replaceAll("_", " "),
+		description: options[option]?.description ?? "",
+		sensitive: options[option]?.sensitive ?? /key|token|secret|password/.test(option),
+		set: Boolean(env[variable] || values.has(variable) || saved[option]),
+	});
+	const armada = mcpServers(join(ARMADA, ".mcp.json"));
+	const own = armada
+		.filter(([name]) => name !== CODE_MODE)
+		.map(([name, server]) => [name, Object.entries(server.env ?? {}).flatMap(([key, value]) => {
+			const option = USER_CONFIG.exec(value)?.[1];
+			return option && !key.endsWith("CLIENT_ID_CONFIG") ? [field(variableOf(key), option)] : []; // CIPP's client id has a working default
+		})] as const);
+	const others = departmentServers(new Set(armada.map(([name]) => name))).map(
+		([name, server]) => [name, [...JSON.stringify(server).matchAll(/\$\{user_config\.([^}]+)\}/g)].map(([, option]) => field(option!.toUpperCase(), option!))] as const,
+	);
+	return Object.fromEntries([...own, ...others]);
 }
 
 /** Options saved by Claude Code, which armada's env loader also falls back to. */
@@ -86,16 +144,13 @@ function departmentServers(taken: Set<string>): [string, Server][] {
 
 export function connectorConfigs(env: NodeJS.ProcessEnv = process.env, home = homedir()) {
 	const servers = mcpServers(join(ARMADA, ".mcp.json"));
-	const fileValues = new Map(
-		read(env.ATLAS_ENV_FILE || join(home, ".config", "atlas", "atlas.env"))
-			.split("\n")
-			.flatMap((line) => {
-				const match = /^\s*([A-Z0-9_]+)\s*=\s*["']?([^"'\s][^"'\r]*)/.exec(line);
-				return match ? [[match[1]!, match[2]!.trim()] as const] : [];
-			}),
-	);
+	const values = fileValues(env, home);
 	const saved = savedOptions(home);
 	const only = env.ATLAS_PI_CONNECTORS?.trim();
+	const turnedOn = switchedOn(env, home);
+	const signIns = read(join(env.PI_CODING_AGENT_DIR || join(home, ".pi", "agent"), "mcp-auth.json"));
+	// Code Mode (armada 2.8.0): one server stands for all the others, which with `only` need not start here at all.
+	const codeMode = (env.ARMADA_CODEMODE || values.get("ARMADA_CODEMODE") || "off").trim().toLowerCase();
 	const root = (value: string) => value.replaceAll("${CLAUDE_PLUGIN_ROOT}", ARMADA);
 
 	const wanted = (name: string, configured: boolean) => (only ? only === "all" || only.split(",").includes(name) : configured);
@@ -105,8 +160,9 @@ export function connectorConfigs(env: NodeJS.ProcessEnv = process.env, home = ho
 		// The first user_config entry of each server is the one it cannot work without.
 		const [key, placeholder] = Object.entries(server.env ?? {}).find(([, v]) => USER_CONFIG.test(v)) ?? [];
 		const option = placeholder ? USER_CONFIG.exec(placeholder)![1] : "";
-		const variable = key === "ARMADA_CIPP_URL_CONFIG" ? "CIPP_MCP_URL" : (key ?? "").replace(/^CFG_/, "");
-		const configured = Boolean(env[variable] || fileValues.has(variable) || saved[option]);
+		const variable = variableOf(key ?? "");
+		const credentials = Boolean(env[variable] || values.has(variable) || saved[option!]);
+		const configured = name === CODE_MODE ? codeMode === "only" || codeMode === "add" : credentials && codeMode !== "only";
 		if (!wanted(name, configured)) return [];
 
 		const serverEnv = Object.fromEntries(
@@ -125,11 +181,12 @@ export function connectorConfigs(env: NodeJS.ProcessEnv = process.env, home = ho
 	// Department servers name their secrets as ${user_config.x} inside args or headers, which only Claude expands.
 	// Args stay as they are: Pi passes them through, so an escape would reach the server.
 	const departments = departmentServers(new Set(servers.map(([name]) => name))).flatMap(([name, server]) => {
-		let configured = true;
+		const keyless = !JSON.stringify(server).includes("${user_config.");
+		let configured = !keyless || turnedOn.includes(name) || Boolean(server.url && signIns.includes(server.url));
 		const fill = (value: string) =>
 			root(value).replace(/\$\{user_config\.([^}]+)\}/g, (_match, option: string) => {
 				const variable = option.toUpperCase();
-				const secret = String(env[variable] || fileValues.get(variable) || saved[option] || "");
+				const secret = String(env[variable] || values.get(variable) || saved[option] || "");
 				if (!secret) configured = false;
 				return secret;
 			});

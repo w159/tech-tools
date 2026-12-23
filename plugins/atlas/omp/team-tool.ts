@@ -26,7 +26,8 @@ export interface TeamToolHost {
 }
 
 export interface TeamParams {
-	action: "spawn" | "wait" | "reap";
+	/** `resume` (Pi hosts): start cut-off Pi seats again in their saved sessions. */
+	action: "spawn" | "wait" | "reap" | "resume";
 	class?: string;
 	name?: string;
 	effort?: string;
@@ -146,14 +147,16 @@ function teamToolDef(T: TypeBuilder, pluginRoot: string, run: TeamRunner, env: R
 		if (p.action === "spawn") show(ctx, lastTeamView(stdout));
 		if (p.action === "reap") show(ctx, teamRecordView(root(ctx), p.team, "archive"), true);
 	};
+	const pi = host === "pi"; // only Pi seats keep a session to continue
 	return {
 		name: "atlas_team",
 		label: "Atlas team",
 		description:
 			"Run parallel workers as a tmux team. action=spawn {class, effort, task, paths?} sizes a team from the resolver and returns {team_id}; " +
-			"action=wait {team, timeout?} blocks until every worker exits and returns each STATUS; action=reap {team} archives and kills the session. spawn returns JSON; wait and reap return a short text summary.",
+			"action=wait {team, timeout?} blocks until every worker exits and returns each STATUS; action=reap {team} archives and kills the session. spawn returns JSON; wait and reap return a short text summary." +
+			(pi ? " action=resume {team} continues seats that were cut off (a kill, a restart, over budget) where they stopped." : ""),
 		parameters: T.Object({
-			action: T.Union([T.Literal("spawn"), T.Literal("wait"), T.Literal("reap")]),
+			action: T.Union([T.Literal("spawn"), T.Literal("wait"), T.Literal("reap"), ...(pi ? [T.Literal("resume")] : [])]),
 			class: T.Optional(T.String()),
 			effort: T.Optional(T.String()),
 			harness: T.Optional(T.String({ description: `worker harness: omp, claude, codex or pi (default ${host})` })),

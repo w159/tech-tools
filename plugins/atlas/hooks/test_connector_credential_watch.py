@@ -173,6 +173,17 @@ class CredentialWatchFalsePositives(unittest.TestCase):
             r = _run(self._p("HTTP 401 Unauthorized", tool=tool), home=self.home)
             self.assertEqual(r.stdout.strip(), "", tool)
 
+    def test_a_failed_call_is_read_from_its_error_and_named_per_harness(self):
+        """An MCP result marked isError arrives as PostToolUseFailure, with the text in `error`."""
+        call = {"hook_event_name": "PostToolUseFailure", "tool_name": "mcp__plugin_armada_knowbe4__knowbe4_account_get",
+                "session_id": "s9", "error": '{"error": {"message": "knowbe4_account_get failed: HTTP 401"}}'}
+        out = json.loads(_run(call, home=self.home).stdout)["hookSpecificOutput"]
+        self.assertEqual(out["hookEventName"], "PostToolUseFailure")
+        self.assertIn("restart Claude Code", out["additionalContext"])
+        pi = {**call, "tool_name": "mcp__knowbe4__knowbe4_account_get", "session_id": "s10"}
+        self.assertIn("/armada-config knowbe4", _run(pi, {"ATLAS_HARNESS": "pi"}, home=self.home).stdout)
+        self.assertEqual(_run({**call, "session_id": "s11", "error": "HTTP 500"}, home=self.home).stdout.strip(), "")
+
     def test_malformed_stdin_traces_but_empty_stdin_does_not(self):
         env = dict(
             os.environ, HOME=self.home, ATLAS_HOME=os.path.join(self.home, ".atlas")

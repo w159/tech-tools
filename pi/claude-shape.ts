@@ -1,7 +1,7 @@
 // Pi's tool calls, results and session entries in the shape Claude Code gives its hooks. The hook scripts, their
 // matchers and the gates that re-read the transcript were written for that shape; everything Pi-specific stays here.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { resumedBrief } from "./runs.ts";
 
 export const PLUGINS = join(import.meta.dirname, "..", "plugins");
@@ -79,6 +79,17 @@ export function skillRead(toolName: string, input: Record<string, unknown>, cwd:
 		const [, name] = path.startsWith(join(plugins, plugin, "skills")) ? (/([^\\/]+)[\\/]SKILL\.md$/.exec(path) ?? []) : [];
 		if (name) return `${plugin}:${name}`;
 	}
+}
+
+/** A plugin file's text with the variables Claude Code fills in replaced by paths, or undefined when there are none.
+ * Someone working on the plugins themselves (cwd inside this checkout) sees the file as it is, or edits would miss. */
+export function filledIn(text: string, path: string, cwd: string, plugins = PLUGINS): string | undefined {
+	const file = resolve(cwd, path);
+	const plugin = NAMES.find((name) => file.startsWith(join(plugins, name) + sep));
+	if (!plugin || !text.includes("${CLAUDE_") || (resolve(cwd) + sep).startsWith(dirname(plugins) + sep)) return;
+	const skill = /^.*[\\/]skills[\\/][^\\/]+/.exec(file)?.[0];
+	const out = text.replaceAll("${CLAUDE_PLUGIN_ROOT}", join(plugins, plugin));
+	return skill ? out.replaceAll("${CLAUDE_SKILL_DIR}", skill) : out;
 }
 
 const flat = (content: unknown): string =>

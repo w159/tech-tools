@@ -38,7 +38,8 @@ connector servers (`plugins/armada/.mcp.json`) and their `userConfig` keys in
 defaults are in
 `${CLAUDE_PLUGIN_ROOT}/skills/armada/references/connector-provisioning.md`.
 
-Collect them through `/plugin config` on the armada plugin. The connector
+Collect them through `/plugin config` on the armada plugin (in Pi:
+`/armada-config <vendor>`, which the user runs). The connector
 loaders also fall back to values already saved under the atlas plugin, and
 `~/.config/atlas/atlas.env` still works. Atlas and armada must be installed
 together for connectors.
@@ -53,7 +54,8 @@ If a user pastes a secret, tell them to rotate it.
 2. Read the required keys for that vendor from
    `references/connector-provisioning.md`. Do not invent key names.
 3. Report the exact steps: which keys, set via `/plugin config` on armada, then
-   restart the session so the MCP server picks them up.
+   restart the session so the MCP server picks them up. In Pi the user runs
+   `/armada-config <vendor>`, which reconnects by itself.
 4. Once the tools are live, verify with the vendor's cheapest authenticated
    call (each connector exposes a `*_status` or `*_ping` tool). One call, not a
    sweep. A 400 or 401 means the server has stale credentials and needs a

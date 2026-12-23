@@ -2,6 +2,7 @@
 // Claude Code, Codex and omp never read it.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerAgents } from "./agents.ts";
+import { registerConnect } from "./connect.ts";
 import { registerConnectors } from "./connectors.ts";
 import { registerContext } from "./context.ts";
 import { registerHooks } from "./hooks.ts";
@@ -12,13 +13,16 @@ import { registerStyle } from "./style.ts";
 // The skills are written for Claude Code: this is what their variables and tool names mean here.
 const CLAUDE_NOTE = [
 	"atlas, armada and programmer skills are written with Claude Code names. In a skill file:",
+	"- `read` shows real paths. In a skill opened with /skill:name you may still see:",
 	"- ${CLAUDE_PLUGIN_ROOT} (not set in your shell) is the plugin folder, two levels above the skill's directory (<plugin>/skills/<name>/SKILL.md). Substitute the path.",
 	"- ${CLAUDE_SKILL_DIR} is the folder holding that SKILL.md. Substitute the path.",
+	"- A slash command such as /atlas:atlas-setup or /armada:armada-connect is /skill:atlas-setup or /skill:armada-connect.",
 	"- $ARGUMENTS is the text the user gave after the skill name.",
 	"- Fenced blocks marked ```! are not run automatically: run or read what they name yourself.",
 	"Claude tool name -> Pi: Read -> read; Bash -> bash; Edit -> edit; Write -> write; Grep -> grep (or rg in bash); Glob -> find;",
 	"Agent or Task -> atlas_agent; AskUserQuestion -> ask in your reply and end the turn; TodoWrite -> todo_write;",
-	"ToolSearch -> tool_search when it is active, else call the tool directly; mcp__plugin_armada_<server>__<tool> -> mcp__<server>__<tool>.",
+	"ToolSearch -> tool_search when it is active, or a codemode script's api(), else call the tool directly; mcp__plugin_armada_<server>__<tool> -> mcp__<server>__<tool>.",
+	"`/plugin config` on armada -> `/armada-config <connector>`, which the user runs; /mcp signs in to remote servers here too; `claude mcp add --transport http <name> <url>` -> `pi mcp add <name> --url <url>`.",
 ].join("\n");
 
 export default async function (pi: ExtensionAPI) {
@@ -26,6 +30,7 @@ export default async function (pi: ExtensionAPI) {
 		event.systemPromptOptions.sections.tech_tools = CLAUDE_NOTE;
 	});
 	registerConnectors(pi);
+	registerConnect(pi);
 	registerModels(pi);
 	registerStyle(pi);
 	registerHooks(pi);

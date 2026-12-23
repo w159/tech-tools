@@ -62,6 +62,7 @@ FORMER = (
     ("PostToolUse", "Bash|mcp__.*|Read|Grep|Glob", "phase_gate"),
     ("PostToolUseFailure", "Bash|mcp__.*", "phase_gate"),
     ("PostToolUseFailure", "Agent|Task", "dispatch_tripwire"),
+    ("PostToolUseFailure", "mcp__.*", "connector_credential_watch"),
 )
 STANDALONE = {"fallow_gate", "format_after_edit"}  # keep their own hooks.json process
 
