@@ -392,7 +392,10 @@ def render_event(event: dict, width: int | None = None) -> list:
 
 
 def result_text(event: dict) -> str:
-    """Final report: claude's `result`, or the last assistant message's text on omp's `agent_end`."""
+    """Final report: claude's `result`, or the last assistant message's text on omp's and pi's `agent_end`,
+    or the stored report a pi seat that had already finished hands over again (`atlas_run_end`)."""
+    if event.get("type") == "atlas_run_end":
+        return "\n".join(str(event[k]) for k in ("report", "error") if event.get(k))
     if event.get("type") != "agent_end":
         return str(event.get("result") or "")
     for msg in reversed(event.get("messages") or []):

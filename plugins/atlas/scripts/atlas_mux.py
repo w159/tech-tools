@@ -69,6 +69,7 @@ from pathlib import Path
 
 import atlas_panefeed
 import atlas_paths
+import atlas_pi_seat
 import atlas_provider
 import atlas_resolve
 import atlas_todo
@@ -441,8 +442,7 @@ def _brief_wait(out: dict) -> str:
         lines.append(f"over budget, pane closed: {', '.join(out['over_budget'])}")
     running = [m["name"] for m in rows if m["exit"] is None and not m["dead_without_report"] and not m.get("never_launched")]
     lines.append(_progress_line(done, len(rows), running))
-    if out.get("stranded"):
-        lines.append(out["stranded"])
+    lines += [out[k] for k in ("stranded", "resumable") if out.get(k)]
     return "\n".join(lines)
 
 
@@ -887,16 +887,15 @@ def _codex_body(body: str) -> str:
     )
 
 
-_PI_READ_TOOLS = ("read", "grep", "find", "ls", "bash")
+def _pi_blocked(role: str) -> str:
+    return _frontmatter(_agents_dir("claude", None) / f"{role}.md")[0].get("disallowedTools", "")
 
 
 def _pi_tools(role: str, tools_profile: str | None) -> str:
-    """`--tools` of a pi seat. Plain names replace pi's whole default selection, and MCP tools are kept
-    (pi 1.11.0 docs/cli.md, "Tools"). A spawn without a profile follows the role's own `disallowedTools`."""
+    """`--tools` of a pi seat. A spawn without a profile follows the role's own `disallowedTools`."""
     if tools_profile is None:
-        blocked = _frontmatter(_agents_dir("claude", None) / f"{role}.md")[0].get("disallowedTools", "")
-        tools_profile = "read" if re.search(r"\bWrite\b", blocked) else "edit"
-    return ",".join(_PI_READ_TOOLS + (("edit", "write") if tools_profile in ("edit", "exec") else ()))
+        tools_profile = "read" if re.search(r"\bWrite\b", _pi_blocked(role)) else "edit"
+    return atlas_pi_seat.tools(tools_profile)
 
 
 def _pi_body(body: str) -> str:
@@ -906,10 +905,12 @@ def _pi_body(body: str) -> str:
     return out.replace("ToolSearch", "tool discovery").replace("TodoWrite", "a todo list")
 
 
-def pi_seat_env(team_id: str) -> dict:
+def pi_seat_env(team_id: str, role: str) -> dict:
     """Env of a pi seat beyond the common pins. ATLAS_PI_WORKER stops the atlas pi extension from registering
-    its dispatch tool in the seat (pi/agents.ts)."""
+    its dispatch tool in the seat (pi/agents.ts); ATLAS_PI_AGENT is the seat's agent_type in every hook payload."""
     return {
+        "ATLAS_PI_AGENT": f"atlas:{role}",
+        **({"ATLAS_PI_CONNECTORS": "none"} if "mcp__plugin_armada_" in _pi_blocked(role) else {}),
         "ATLAS_HARNESS": "pi",
         "ATLAS_TEAM_ID": team_id,
         "ATLAS_PI_WORKER": "1",
@@ -1039,7 +1040,8 @@ def harness_argv(
         # pi 1.11.0 docs/cli.md: -p prints the final text and exits (the report hand-back), --thinking takes the
         # claude effort names, `--` ends option parsing. The fixed first line also keeps a task that starts with
         # `@` from being read as a file argument.
-        argv = ["pi", "-p", "--no-session", "--tools", _pi_tools(role, tools_profile)]
+        # run-worker adds the saved session (atlas_pi_seat.durable_argv).
+        argv = ["pi", "-p", "--tools", _pi_tools(role, tools_profile), "--exclude-tools", atlas_pi_seat.excluded(_pi_blocked(role))]
         if model:
             argv += ["--model", model]
         if level:
@@ -1696,6 +1698,8 @@ def _spawn_registered(args, root: str, chan) -> int:
         worker += ["--agents-dir", args.agents_dir]
     if getattr(args, "tools_profile", None):
         worker += ["--tools-profile", args.tools_profile]
+    if getattr(args, "resume", False):
+        worker += ["--resume"]
     if model:
         worker += ["--model", model]
     if level:
@@ -1815,7 +1819,9 @@ def cmd_run_worker(args) -> int:
         )
     env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name)
     if args.harness == "pi":
-        env.update(pi_seat_env(args.run))
+        env.update(pi_seat_env(args.run, args.agent))
+        if not override:
+            argv = atlas_pi_seat.durable_argv(argv, atlas_pi_seat.run_dir(args.cwd or root, args.run, args.name), getattr(args, "resume", False))
     channel = (os.environ.get("ATLAS_CHANNEL") or "").strip()
     lead = (os.environ.get("ATLAS_LEAD_NAME") or "").strip()
     if not channel:
@@ -1947,7 +1953,9 @@ def cmd_run_worker(args) -> int:
             log.write(raw if raw.endswith("\n") else raw + "\n")
             log.flush()
             text = raw.rstrip("\n")
-            lines += _feed_line(text, feed)
+            fresh = _feed_line(text, feed)
+            # pi ends a run once per try: a reply the Stop gate sent back, then the repaired one. The last is the report.
+            lines = fresh if fresh and args.harness == "pi" and text.startswith("{") else lines + fresh
             evidence += _evidence_line(text)
             if local and atlas_provider.stream_failed(raw, fail):
                 _kill_group(proc)  # the CLI retries a dead endpoint up to 300 times and never exits
@@ -2099,6 +2107,8 @@ def _evidence_line(text: str) -> list[str]:
     if event is None:
         return [text] if text.strip() else []
     item = event.get("item")
+    if event.get("type") == "atlas_run_end":  # pi/durable-worker.mjs: how the seat's run ended
+        return [t for t in str(event.get("error") or "").splitlines() if t.strip()]
     if event.get("type") in ("result", "agent_end") or (isinstance(item, dict) and item.get("type") == "agent_message"):
         return []
     return _omp_error_lines(event)
@@ -2134,7 +2144,9 @@ def _feed_line(text: str, feed=None) -> list[str]:
         feed.text(text)
         return [text] if text.strip() else []
     feed.event(event)
-    if event.get("type") not in ("result", "agent_end"):
+    if event.get("type") == "atlas_run_end" and not event.get("replayed"):
+        return [t for t in str(event.get("error") or "").splitlines() if t.strip()]  # agent_end showed the report
+    if event.get("type") not in ("result", "agent_end", "atlas_run_end"):
         return _omp_error_lines(event)
     body = atlas_panefeed.result_text(event)
     feed.report(body)
@@ -3355,10 +3367,10 @@ def _save_team(path: Path, rec: dict) -> None:
     os.replace(tmp, path)
 
 
-def _launch_member(rec: dict, member: dict, root: str, harness: str, path: Path, chan: str, lead: str) -> dict:
+def _launch_member(rec: dict, member: dict, root: str, harness: str, path: Path, chan: str, lead: str, resume: bool = False) -> dict:
     """Worktree, brief and window of one team member. The one launch path of spawn-team and `wait`."""
     try:
-        return _open_member(rec, member, root, harness, path, chan, lead)
+        return _open_member(rec, member, root, harness, path, chan, lead, resume)
     finally:
         _mark_opened(rec, member["name"], root)  # opened or failed: no longer a pane still to come
 
@@ -3374,7 +3386,7 @@ def _mark_opened(rec: dict, name: str, root: str) -> None:
             _save_team(_team_dir(root) / f"{rec['team_id']}.json", cur)
 
 
-def _open_member(rec: dict, member: dict, root: str, harness: str, path: Path, chan: str, lead: str) -> dict:
+def _open_member(rec: dict, member: dict, root: str, harness: str, path: Path, chan: str, lead: str, resume: bool = False) -> dict:
     wt = rec["worktrees"].get(member["name"])
     if wt and (err := add_worktree(rec.get("workdir") or root, wt)):
         return {"ok": False, "name": member["name"], "error": f"worktree: {err}"}
@@ -3399,6 +3411,7 @@ def _open_member(rec: dict, member: dict, root: str, harness: str, path: Path, c
         # ATLAS_PROJECT_ROOT stays the state root (shared board); the seat works in its worktree or the lead's directory
         cwd=wt["path"] if wt else rec.get("workdir") or root,
         team=rec,
+        resume=resume,
     )
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -3741,6 +3754,11 @@ def unheard_note(root: str, lead: str, session: str | None = None) -> str:
 
 def _stranded_line(root: str, rec: dict, names: list) -> str:
     team_id = rec["team_id"]
+    if rec.get("harness") == "pi":
+        return (
+            f"atlas team {team_id}: its tmux session is gone and {', '.join(names)} never reported. Their finished steps "
+            f"are saved. Continue them: {_cli_cmd(root, 'resume', team_id)}"
+        )
     prompts = ", ".join(str(_team_dir(root) / f"{team_id}-{n}.prompt") for n in names)
     return (
         f"atlas team {team_id}: its tmux session is gone and {', '.join(names)} never reported. Reap (keeps unmerged "
@@ -3758,6 +3776,62 @@ def stranded_note(root: str) -> str:
         and _gone(_tmux("has-session", "-t", f"={_session(rec['team_id'])}"))
     ]
     return "\n".join(said[:3])
+
+
+def _pi_cut_off(root: str, rec: dict) -> list:
+    """Launched members of a pi team that did not hand in a report: no exit note and no live pane, or an exit that
+    failed (a budget kill, a crash). Their saved run can continue."""
+    if rec.get("harness") != "pi":
+        return []
+    skip = set(rec.get("held_members") or []) | set(rec.get("failed_members") or {})
+    alive = {p["name"] for p in _team_panes(_session(rec["team_id"])) if not p["dead"]}
+    notes = atlas_todo.notes(root, since=rec.get("created"))
+    out = []
+    for name in (m["name"] for m in rec["members"] if m["name"] not in skip):
+        mine = [r for r in notes if str(r.get("owner")) == name]
+        ended = EXIT_NOTE_RE.search(str(mine[-1].get("text") or "")) if mine else None
+        if (int(ended.group(1)) != 0) if ended else name not in alive:
+            out.append(name)
+    return out
+
+
+def cmd_resume(args) -> int:
+    """Start the cut-off seats of a pi team again, each in its saved session. `wait` then works as before."""
+    root, rec = _find_team(args)
+    if rec is None:
+        return _emit({"ok": False, "error": f"no team record for {args.team}"}, 1)
+    if rec.get("harness") != "pi":
+        return _emit({"ok": False, "error": f"only pi seats keep a session to continue; team {args.team} runs on {rec.get('harness')}: reap it and spawn again"}, 2)
+    names, session = _pi_cut_off(root, rec), _session(rec["team_id"])
+    path = _team_dir(root) / f"{rec['team_id']}.json"
+    os.environ["ATLAS_CHANNEL"], os.environ["ATLAS_LEAD_NAME"] = rec["channel"], rec["lead"]
+    os.environ["ATLAS_COLONY_TRANSPORT"] = rec["transport"]
+    results = []
+    for member in (m for m in rec["members"] if m["name"] in names):
+        name = member["name"]
+        panes = _tmux("list-panes", "-s", "-t", session, "-F", "#{@atlas_worker}\t#{pane_id}")
+        # the new pane first when it is the session's last one: tmux ends a session with its last pane
+        old = [r.partition("\t")[2] for r in panes.stdout.splitlines() if r.partition("\t")[0] == name] if panes.returncode == 0 else []
+        for pane_id in old:
+            _tmux("set-option", "-p", "-t", pane_id, "@atlas_worker", "")
+        # its last note is an exit or nothing: `wait` must see it as running again
+        atlas_todo.note(root, name, "resumed: continuing in the saved session", to=rec["lead"], channel=rec["channel"], kind="start")
+        rec.setdefault("launched", {})[name] = time.time()  # its own budget clock starts again
+        _save_team(path, rec)
+        results.append({"name": name, **_launch_member(rec, member, root, "pi", path, rec["channel"], rec["lead"], resume=True)})
+        for pane_id in old:
+            _tmux("kill-pane", "-t", pane_id)
+        if old:
+            _relayout_team(session)
+    ok = all(r.get("ok") for r in results)
+    return _emit(
+        {"ok": ok, "team_id": rec["team_id"], "resumed": results},
+        0 if ok else 1,
+        _brief_for(args, lambda o: "\n".join(
+            [f"team {o['team_id']}: " + (f"{len(results)} seat(s) continue in their saved session" if results else "no seat was cut off")]
+            + [f"  {r['name']}: " + ("running" if r.get("ok") else f"not started: {r.get('error')}") for r in results]
+            + ([f"next: {_cli_cmd(root, 'wait', o['team_id'])}"] if results else []))),
+    )
 
 
 def cmd_wait(args) -> int:
@@ -3968,6 +4042,8 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
             else (round(time.time() - started, 1) if started is not None else None),
             **({"killed_on_timeout": True} if killed_on_timeout else {}),
             **({"stranded": stranded} if stranded else {}),
+            **({"resumable": f"cut off with their finished steps saved: {', '.join(cut)}. Continue them: {_cli_cmd(root, 'resume', rec['team_id'])}"}
+               if (cut := [] if stranded else _pi_cut_off(root, rec)) else {}),
             **({"over_budget": sorted(over_budget)} if over_budget else {}),
             **({"timed_out": True, "timeout_s": timeout} if timed_out else {}),
             **({"held_not_launched": sorted(waiting)} if timed_out and waiting else {}),
@@ -4286,6 +4362,8 @@ def _parser() -> argparse.ArgumentParser:
             help="project root (default ATLAS_PROJECT_ROOT or cwd)",
         )
         sp.add_argument("--cwd", help="harness working directory (default: --root)")
+        if internal:
+            sp.add_argument("--resume", action="store_true", help="pi: continue the seat's saved session")
 
     # no --permission-mode default: the spawn transport decides (claude-bg: dontAsk so an
     # unattended worker auto-denies instead of hanging; pane workers: acceptEdits in cmd_spawn)
@@ -4351,6 +4429,10 @@ def _parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="kill the team's panes when the timeout expires (or set ATLAS_WAIT_KILL=1)",
             )
+    rt = sub.add_parser("resume", help="pi teams: start the seats that were cut off again, each in its saved session")
+    rt.add_argument("--team", required=True)
+    rt.add_argument("--root")
+    rt.add_argument("--json", action="store_true", help=json_help)
     pa = sub.add_parser("pick-attempt", help="best-of-N: choose the winner from an attempts JSON file")
     pa.add_argument("--attempts-file", required=True, help="[{name, tests_pass, verified, diff_lines}]")
     rs = sub.add_parser("reap-stale", help="reap teams whose tmux session is gone")
@@ -4375,6 +4457,7 @@ def main(argv=None) -> int:
             "spawn": cmd_spawn,
             "run-worker": cmd_run_worker,
             "spawn-team": cmd_spawn_team,
+            "resume": cmd_resume,
             "wait": cmd_wait,
             "reap": cmd_reap,
             "reap-stale": cmd_reap_stale,
