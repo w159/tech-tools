@@ -92,7 +92,7 @@ export function filledIn(text: string, path: string, cwd: string, plugins = PLUG
 	return skill ? out.replaceAll("${CLAUDE_SKILL_DIR}", skill) : out;
 }
 
-const flat = (content: unknown): string =>
+export const flat = (content: unknown): string =>
 	typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
 
 export interface TranscriptInfo {
