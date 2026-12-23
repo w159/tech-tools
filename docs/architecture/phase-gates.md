@@ -111,7 +111,36 @@ An unattended run at effort high stays denied at validate. That is by design.
 - Stop: rule x, "header ahead of ledger", defined in `contracts/operating-contract.json` as the Stop-only rule named "header ahead of ledger". `hooks/completion_gate_core.py` `_settle_phase` first moves the ledger up to the header's phase where the artifacts allow. The rule then blocks when the header phase is later than the ledger display phase, or the signature does not verify; a refused `done` also names a missing CHANGELOG entry. `docs` has no ledger artifact, so a `done` header there goes straight to rules a through w. It runs for an orchestrating session and also for a non-orchestrating, non-worker session that has a ledger; a session with no ledger prints nothing and is never blocked (`hooks/completion_gate_core.py` `_phase_ahead_reason`, called from `_main`).
 - Stop: rule x also covers the idle turn (`hooks/completion_gate_core.py` `_idle_turn_reason`). It blocks a ledger session whose header is not `done` or `blocked` when the reply has no `DECISION NEEDED:` line and no dispatch or background job is running. It blocks once per turn, exempts workers and sidechains, and `ATLAS_PHASE_GATE=off` disables it.
 
-Every gate fails open on its own crash (a fault row via `atlas_hook_guard.fault`, then allow). A subagent is held to the key and ledger tamper rules only (`hooks/phase_gate_pre.py` `_check`). A gate also allows when the session is a worker, when `ATLAS_HARNESS=omp`, or when no ledger and no seen-marker exist (except a call naming `phase.key` or `phase-seen`, see the ledger section).
+Every gate fails open on its own crash (a fault row via `atlas_hook_guard.fault`, then allow). A subagent is held to the key and ledger tamper rules only (`hooks/phase_gate_pre.py` `_check`). A gate also allows when the session is a worker or when no ledger and no seen-marker exist (except a call naming `phase.key` or `phase-seen`, see the ledger section).
+
+## On omp
+
+An omp session is held to the same ledger, phases and denies. No phase decision is made in TypeScript: `omp/hook-bridge.ts` runs the same `hooks/phase_gate.py`, and `omp/phase-bridge.ts` gives it Claude Code's payload shape (facts below read from omp 19.8.11 source and seen in a live session).
+
+| What the gate needs | Claude Code | omp |
+|---|---|---|
+| A failed test run | `PostToolUseFailure`, `error` opens with `Exit code N` | no such event: a `tool_result` with `isError`; the exit code is in `details.exitCode`. Sent on as `PostToolUseFailure` (`failureFields`) |
+| A long test run | one result | after 60 s omp answers "backgrounded" and the outcome comes in a later `tool_execution_update` frame. The run is judged on that frame (`backgroundRuns`), and the next tool call waits for it |
+| The owner's own words | UserPromptSubmit | `message_start` of a message the owner wrote (`ownerPrompt`). `before_agent_start` also fires for prompts omp writes itself, and one of those ("Continue the ... loop now.") reads as a go-ahead, so it is never used for approvals |
+| A test that failed before it was named | the transcript | omp's session file, through `scripts/omp_transcript.py` (`hooks/phase_gate.py` `_transcript`) |
+| Who is calling | `agent_id`, `agent_type` | the subagent's name, and the lead's session id read from the lead's session file (`callerFields`) |
+| A dispatch refused before other hooks count it | hook order in `event_dispatch.py` | the phase gate answers a `task` call first; every other call runs all hooks at once |
+| The directory of a run | the `cd` in the command | also bash's `cwd` and `env` arguments (`_shell_commands`) |
+| A claude-mem recall at research | asked for when claude-mem is installed | not asked for when no claude-mem tool is callable in the session (`hook_note_no_recall`, noted at the first tool call) |
+| The plan call named up front | the prompt hook, once the ledger exists | the same hook, which on omp runs before the first message creates the ledger (`_omp_first_prompt`) |
+| The ledger moving by itself at Stop | `settle`, with the transcript for an early red run | the same, with omp's session file in the Stop payload (`omp/stop-bridge.ts`) |
+
+Rule x at Stop runs through `omp/stop-bridge.ts`. omp holds `session_stop` back while a background job or subagent runs, so rule x never sees "nothing is running" too early.
+
+`tools/atlas-lab/scripts/atlas_phase_rig.py` runs one list of tool calls through a real `omp -p` session (local stand-in model, no account) and through the Claude Code hooks, and fails on any row that differs. Results: `docs/audits/2026-12-23_atlas-phase-gates-omp.md`.
+
+Not covered on omp:
+
+- An edit made by omp's `lsp` rename is not seen as an edit. A shell redirect is not either, as on Claude Code.
+- `omp --no-session` writes no session file, so a failing run made before `name-check` is not credited there. Run the test again after naming it.
+- A failing run that omp moved to the background before `name-check` is not credited from the session file either, because the file holds only the "backgrounded" answer.
+- A message another omp extension sends with `sendUserMessage` is attributed to the owner by omp, so its text can count as a go-ahead.
+- The board mirror of omp's `todo` runs beside the session. With no plan recorded, a `task` call in the same model message as the first `todo` can be refused for an empty board; sending it again passes.
 
 ## Off switch
 
@@ -143,7 +172,7 @@ Gate code must not be edited by the loop that the gate constrains. `scripts/atla
 - Hooks in a running session come from the installed plugin copy, so none of this applies until a release and a reinstall.
 - Writing product code through a shell redirect or `ctx_execute` is not an Edit and is not denied here; Stop rules m and g cover it.
 - Lockout causes: a misclassified audit, a session id change after `/clear`, a crash mid-write, no tmux, a red run that was not captured. Mitigations: fail open on crash, every deny names its command, `reclass`, and the owner waiver.
-- The omp harness is not covered (`contracts/hook-bridge.json` lists `phase_gate` as not bridged).
+- On omp the gate has a few blind spots of its own: see [On omp](#on-omp).
 - Report-to-session attribution for the research artifact is approximate: a report filename carries no session id.
 - The `agent_type` field on a subagent hook payload is confirmed by the Claude Code hooks reference and by rows in `.atlas/.run/stamp-identity.jsonl`. `agent_id` is confirmed by the reference only; no logged row carried it before `record_stamp_identity` began writing it (research: `.atlas/.run/board/reports/explorer-459a-1797856981700421000.txt`).
 - Team ids made by `atlas_mux.py spawn-team` in the same second no longer repeat: the nonce is `time.time_ns()`.

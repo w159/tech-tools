@@ -247,7 +247,7 @@ test("transcript_path reaches PreToolUse hooks; main sessions without a provider
 test("loadBridgedHooks stays turn-only; the session-end family loads through its own list", () => {
 	const turn = loadBridgedHooks();
 	expect(turn.length).toBeGreaterThan(0);
-	expect(turn.every(h => ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"].includes(h.event))).toBe(true);
+	expect(turn.every(h => ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure"].includes(h.event))).toBe(true);
 	const scripts = (hooks: BridgedHook[]) => hooks.map(h => scriptOf(h.command));
 	const stop = loadBridgedHooksFor(["Stop"], "bridgedSessionEnd");
 	expect(scripts(stop)).toEqual(["completion_gate.py", "stop_tail.py"]);

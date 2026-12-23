@@ -1,5 +1,15 @@
 # Changelog
 
+## atlas 18.10.0, marketplace 6.11.0 - 2026-12-23
+
+### Added
+- Phase gates on omp (atlas): an omp session is held to the same signed phases as a Claude Code session. `omp/hook-bridge.ts` runs the same `hooks/phase_gate.py`, and `omp/phase-bridge.ts` gives it Claude Code's payload shape: a failed `tool_result` as PostToolUseFailure, a backgrounded run when it ends, approvals only from messages the owner wrote. The 18.9.0 behavior holds there too: the ledger moves itself, one refusal names the whole way, an owner's choice waits. Before, omp was not gated. 85 steps compared, no difference; a small fix takes 13 model requests in omp. Limits: `docs/architecture/phase-gates.md`, On omp. Evidence: docs/audits/2026-12-23_atlas-phase-gates-omp.md.
+- Comparison (repo): `tools/atlas-lab/scripts/atlas_phase_rig.py` runs the same tool calls through a real omp session and through the Claude Code hooks and fails on any difference.
+
+### Fixed
+- Early red run (atlas): a refused `record-plan` call no longer makes the gate forget the failing run made before it. The named check inside `--check` was read as a possible later run, so the lead was told to run the test again. Both tools.
+- Verifier note (atlas): on omp the lead is no longer told to record the verdict itself while the verifier is still starting.
+
 ## atlas 18.9.0, marketplace 6.10.0 - 2026-12-23
 
 ### Changed

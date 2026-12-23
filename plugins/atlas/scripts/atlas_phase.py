@@ -31,7 +31,7 @@ for _p in (_HERE, os.path.join(_HERE, "..", "hooks")):
 
 CONTRACT_PATH = os.path.join(_HERE, "..", "contracts", "operating-contract.json")
 HOOK_ONLY = ("hook_init", "hook_note_read", "hook_capture_red", "hook_capture_green", "hook_note_uncredited", "hook_raise_high", "hook_grant", "hook_waive", "hook_note_verified",
-             "hook_note_dispatch")
+             "hook_note_dispatch", "hook_note_no_recall")
 HOOK_ONLY_MSG = "hook-only: recorded from the real tool result or the owner's own message"
 
 
@@ -357,6 +357,17 @@ def _home_marker(sid):
     return os.path.join(_home(), "recall-gate", os.path.basename(_marker(sid)))
 
 
+def _no_recall_path(sid):
+    return os.path.join(_home(), "recall-gate", "norecall-" + re.sub(r"[^A-Za-z0-9_.-]", "_", str(sid)))
+
+
+def hook_note_no_recall(sid):
+    """The harness listed this session's callable tools and none is a claude-mem search (omp)."""
+    path = _no_recall_path(sid)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "a").close()
+
+
 def _recall_possible(root):
     """False when no claude-mem is installed: the marker could never exist, so research does not ask for it."""
     import recall_gate  # lazy: only the research exit asks
@@ -479,7 +490,7 @@ def _missing(root, doc, to_edit=False):
         return None
     if phase == "research":
         miss = []
-        if not (os.path.exists(_marker(sid)) or os.path.exists(_home_marker(sid))) and _recall_possible(root):
+        if not any(map(os.path.exists, (_marker(sid), _home_marker(sid), _no_recall_path(sid)))) and _recall_possible(root):
             miss.append("claude-mem recall marker")
         created = doc.get("created_at", 0)
         if not (doc.get("evidence", {}).get("reads", 0) >= 1

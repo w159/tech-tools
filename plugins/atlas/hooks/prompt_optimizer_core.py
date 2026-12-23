@@ -1634,11 +1634,13 @@ def main() -> int:
             conn.close()
     # Phase gate: ledger creation and the owner's own approve/waive line. After the harness-event
     # return above, so a hand-back or board note never grants. Fail-open: it must not block a prompt.
+    # omp fires this event for its own prompts too, so omp/hook-bridge.ts sends the owner's message to phase_gate.py itself.
     phase_note = None
     try:
         import phase_gate
 
-        phase_note = phase_gate.on_user_prompt(data, prompt)
+        if os.environ.get("ATLAS_HARNESS") != "omp":
+            phase_note = phase_gate.on_user_prompt(data, prompt)
         phase_note = " ".join(x for x in (phase_note, phase_gate.plan_hint(data, nudge)) if x)
     except Exception as exc:  # noqa: BLE001
         atlas_hook_guard.fault("phase_gate", exc)

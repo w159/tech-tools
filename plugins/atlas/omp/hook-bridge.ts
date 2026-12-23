@@ -16,6 +16,9 @@
  *                      transcript_path (subagents only). The main session's
  *                      PreToolUse payload names omp's own session file as
  *                      session_file, where git_guard reads the owner's words
+ *   PostToolUseFailure — tool_result with isError; only phase_gate.py is bound
+ *                      to it, and phase_gate.py alone gets Claude Code's exact
+ *                      shape for every event (omp/phase-bridge.ts)
  *
  * The session-end family (Stop, SessionEnd, SubagentStop, PreCompact) is driven by
  * omp/stop-bridge.ts from the same hooks.json through loadBridgedHooksFor; this
@@ -39,6 +42,7 @@ import { pluginRoot, staleSessionNotice } from "./plugin-path";
 import { openLeadChannel } from "./channels";
 import { recordFault, taskItems } from "./fault-log";
 import type { WidgetUi } from "./channel-view";
+import { type CallOutcome, OWNER_PROMPT_COMMAND, PHASE_SCRIPT, backgroundRuns, callFields, callerFields, contentText, failureFields, ownerPrompt } from "./phase-bridge";
 import { runCapture } from "./proc";
 
 // Still reachable from here for run-state, stop-bridge, worker-report and tests; defined in fault-log (breaks the channels cycle).
@@ -63,6 +67,8 @@ export const HANDLER_BUDGET_MS = 25_000;
 export const TOOL_CALL_BUDGET_MS = 20_000;
 /** A runner that ignores its timeoutMs is abandoned this long after the slot ends. */
 const HOOK_KILL_GRACE_MS = 250;
+/** phase_gate.py on the owner's message (about 60 ms); a tool call waits at most this long for it. */
+const OWNER_PROMPT_TIMEOUT_MS = 5_000;
 export const SESSION_MARKER = "<!-- atlas-session-start -->";
 
 export type ClaudeEvent =
@@ -70,17 +76,20 @@ export type ClaudeEvent =
 	| "UserPromptSubmit"
 	| "PreToolUse"
 	| "PostToolUse"
+	| "PostToolUseFailure"
 	| "Stop"
 	| "SessionEnd"
 	| "SubagentStop"
 	| "PreCompact";
 /** Events driven per turn / tool call by registerHookBridge. */
-const TURN_EVENTS: readonly ClaudeEvent[] = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"];
+const TURN_EVENTS: readonly ClaudeEvent[] = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure"];
 /** Events driven at session end by omp/stop-bridge.ts. */
 export const SESSION_END_EVENTS: readonly ClaudeEvent[] = ["Stop", "SessionEnd", "SubagentStop", "PreCompact"];
 export interface BridgedHook {
 	event: ClaudeEvent;
 	matcher: RegExp | undefined;
+	/** Tested against the payload's JSON: the hook is not started when it does not match (contract `prefilter`). */
+	prefilter?: RegExp;
 	command: string;
 	timeoutMs: number;
 }
@@ -158,6 +167,7 @@ export function loadBridgedHooksFor(
 		if (!Array.isArray(list)) return [];
 		const allowed = new Set(list.filter((s: unknown): s is string => typeof s === "string"));
 		const dispatchTable = ((contract as Record<string, unknown>).dispatch ?? {}) as Record<string, Array<{ script: string; matcher: string; timeout: number }>>;
+		const prefilters = ((contract as Record<string, unknown>).prefilter ?? {}) as Record<string, string>;
 		const root = readJson(hooksPath);
 		if (!root || typeof root !== "object" || !("hooks" in root) || !root.hooks || typeof root.hooks !== "object") return [];
 		const out: BridgedHook[] = [];
@@ -183,7 +193,8 @@ export function loadBridgedHooksFor(
 						for (const inner of dispatchTable[event] ?? []) {
 							if (!allowed.has(inner.script)) continue;
 							const m = inner.matcher && inner.matcher !== "*" ? new RegExp(`^(?:${inner.matcher})$`) : undefined;
-							out.push({ event: event as ClaudeEvent, matcher: m, command: `python3 -S "\${CLAUDE_PLUGIN_ROOT}/hooks/${inner.script}"`, timeoutMs: inner.timeout * 1000 });
+							const prefilter = prefilters[inner.script] ? new RegExp(prefilters[inner.script]) : undefined;
+							out.push({ event: event as ClaudeEvent, matcher: m, ...(prefilter ? { prefilter } : {}), command: `python3 -S "\${CLAUDE_PLUGIN_ROOT}/hooks/${inner.script}"`, timeoutMs: inner.timeout * 1000 });
 						}
 						continue;
 					}
@@ -623,6 +634,12 @@ async function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T | und
 	}
 }
 
+/** Which hooks one pass runs, and the fields only phase_gate.py gets on top of the payload. */
+interface RunOptions {
+	scripts?: (script: string) => boolean;
+	phase?: Record<string, unknown>;
+}
+
 /** One executed hook: its script name and parsed output. */
 interface HookRun {
 	script: string;
@@ -717,6 +734,8 @@ export interface BridgeDeps {
 	channelRun?(argv: string[], cwd: string): string | undefined;
 	/** Stale-session check seam (tests inject); default plugin-path.ts staleSessionNotice. */
 	staleNotice?(): string | undefined;
+	/** False when no claude-mem search is callable now, so the research phase must not ask for one. Undefined: unknown. */
+	recallRoute?(): boolean | undefined;
 	/** Called once the SessionStart lead channel is open (the live channel view subscribes). */
 	onChannelOpen?(ui: WidgetUi, info: { channel: string; members: string[]; cwd: string; sessionId?: string }): void;
 }
@@ -734,6 +753,8 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 		sessionContext = undefined;
 		channelOpened = false;
 		noticesShown = false;
+		background.clear();
+		ownerNote = "";
 		hookList.clear();
 	};
 	pi.on("session_start", (_event, ctx) => {
@@ -763,9 +784,16 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 	 * A hook that outlives its slot is abandoned even if the runner ignores its timeout, and every skip or abandon
 	 * leaves a hook-faults.jsonl row: fail open, never silently.
 	 */
-	const runAllRuns = async (event: ClaudeEvent, toolNames: string[] | undefined, payload: Record<string, unknown>, deadline: number = now() + HANDLER_BUDGET_MS): Promise<HookRun[]> => {
+	const runAllRuns = async (event: ClaudeEvent, toolNames: string[] | undefined, payload: Record<string, unknown>, deadline: number = now() + HANDLER_BUDGET_MS, options: RunOptions = {}): Promise<HookRun[]> => {
 		const matchNames = toolNames && matcherNames(toolNames);
-		const selected = all().filter(h => h.event === event && (!h.matcher || !matchNames || matchNames.some(n => h.matcher?.test(n))));
+		const payloadFor = (hook: BridgedHook) => (options.phase && scriptOf(hook.command) === PHASE_SCRIPT ? { ...payload, ...options.phase } : payload);
+		const selected = all().filter(
+			h =>
+				h.event === event &&
+				(!h.matcher || !matchNames || matchNames.some(n => h.matcher?.test(n))) &&
+				(options.scripts?.(scriptOf(h.command)) ?? true) &&
+				(!h.prefilter || h.prefilter.test(JSON.stringify(payloadFor(h)))),
+		);
 		const cwd = typeof payload.cwd === "string" ? payload.cwd : undefined;
 		const runOne = async (hook: BridgedHook): Promise<HookRun | undefined> => {
 			const script = scriptOf(hook.command);
@@ -777,7 +805,7 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 			}
 			const timeoutMs = Math.min(hookTimeoutMs(hook.timeoutMs, deps.env ?? process.env), remaining);
 			const started = now();
-			const stdout = await withDeadline(run(hook.command, payload, timeoutMs), timeoutMs + HOOK_KILL_GRACE_MS);
+			const stdout = await withDeadline(run(hook.command, payloadFor(hook), timeoutMs), timeoutMs + HOOK_KILL_GRACE_MS);
 			if (stdout === undefined || now() - started >= timeoutMs) recordFault(script || hook.command, `${event} hook hit its ${timeoutMs} ms slot`, "BridgeTimeout", cwd);
 			else return { script, out: parseHookOutput(stdout) };
 			return gitUnchecked() ?? { script, out: parseHookOutput(stdout ?? "") };
@@ -867,9 +895,11 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 		setup: Awaited<ReturnType<typeof toolEventSetup>>,
 		payloadOf: (toolInput: Record<string, unknown>) => Record<string, unknown>,
 		stopOnDeny: boolean,
+		options: RunOptions = {},
 	): Promise<{ runs: HookRun[]; deny?: string }> => {
 		const runs: HookRun[] = [];
 		for (const toolInput of setup.inputs) {
+			const phase = { ...options.phase, ...callFields(setup.tool, setup.names[0], toolInput) };
 			const batch = await runAllRuns(hookEvent, setup.names, {
 				hook_event_name: hookEvent,
 				session_id: setup.sessionId,
@@ -878,7 +908,7 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 				tool_input: toolInput,
 				transcript_path: setup.transcriptPath,
 				...payloadOf(toolInput),
-			}, setup.deadline);
+			}, setup.deadline, { scripts: options.scripts, phase });
 			const deny = stopOnDeny ? batch.find(r => r.out.deny)?.out.deny : undefined;
 			if (deny) return { runs, deny };
 			runs.push(...batch);
@@ -886,17 +916,65 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 		return { runs };
 	};
 
+	const isPhase = (script: string) => script === PHASE_SCRIPT;
+	const notPhase = (script: string) => script !== PHASE_SCRIPT;
+	/** The fields of a call that only phase_gate.py reads: who calls, which call, and omp's session file (its transcript). */
+	const phaseCall = (event: { toolCallId?: unknown }, ctx: BridgeCtx, sessionFile: string): Record<string, unknown> => ({
+		...(typeof event.toolCallId === "string" ? { tool_use_id: event.toolCallId } : {}),
+		...(sessionFile ? { session_file: sessionFile } : {}),
+		...callerFields(ctx.agent, ctx.agent?.kind === "sub" ? String(ctx.sessionManager?.getSessionFile?.() ?? "") : ""),
+	});
+	/** One ended call for phase_gate.py: PostToolUse with the plain output, or PostToolUseFailure with `Exit code N`. */
+	const phaseResult = (setup: Awaited<ReturnType<typeof toolEventSetup>>, call: CallOutcome, common: Record<string, unknown>) =>
+		call.isError
+			? runPerInput("PostToolUseFailure", setup, () => ({}), false, { scripts: isPhase, phase: { ...common, ...failureFields(call.details, call.content) } })
+			: runPerInput("PostToolUse", setup, () => ({}), false, { scripts: isPhase, phase: { ...common, tool_response: contentText(call.content) } });
+
+	/** Ledger writes started outside a tool event (the owner's message, a background run that ended). Every tool event waits for them. */
+	let ledgerWork: Promise<unknown> = Promise.resolve();
+	let ownerNote = "";
+	const afterLedgerWork = (work: () => Promise<unknown>) => {
+		ledgerWork = ledgerWork.then(work).catch(error => recordFault("hook-bridge", String(error), "BridgeError", undefined));
+	};
+	const background = backgroundRuns();
+	pi.on("message_start", (event, ctx) => {
+		if (off() || ctx?.agent?.kind !== "main") return;
+		const prompt = ownerPrompt(event.message);
+		if (!prompt?.trim()) return;
+		const payload = { hook_event_name: "UserPromptSubmit", session_id: sessionIdOf(ctx), cwd: ctx.cwd, prompt };
+		afterLedgerWork(async () => {
+			const out = parseHookOutput((await withDeadline(run(OWNER_PROMPT_COMMAND, payload, OWNER_PROMPT_TIMEOUT_MS), OWNER_PROMPT_TIMEOUT_MS + HOOK_KILL_GRACE_MS)) ?? "");
+			if (out.context) ownerNote = out.context;
+		});
+	});
+	pi.on("tool_execution_update", (event, ctx) => {
+		if (off()) return;
+		const ended = background.update(event.toolCallId, event.partialResult);
+		if (!ended) return;
+		const bridgeCtx = ctx as BridgeCtx;
+		afterLedgerWork(async () => phaseResult(await toolEventSetup(ended, bridgeCtx), ended, phaseCall(ended, bridgeCtx, sessionFileOf(bridgeCtx))));
+	});
+
 	pi.on("tool_call", async (event, ctx) => {
 		try {
 			if (off()) return undefined;
 			const setup = await toolEventSetup(event, ctx as BridgeCtx);
+			await withDeadline(ledgerWork, OWNER_PROMPT_TIMEOUT_MS);
 			const { tool, cwd, sessionId } = setup;
 			const sessionModel = sessionModelOf(ctx as BridgeCtx);
 			const sessionFile = sessionFileOf(ctx as BridgeCtx);
-			const { runs, deny } = await runPerInput("PreToolUse", setup, () => ({ ...(sessionModel ? { session_model: sessionModel } : {}), ...(sessionFile ? { session_file: sessionFile } : {}) }), true);
+			const phase = { ...phaseCall(event, ctx as BridgeCtx, sessionFile), ...(deps.recallRoute?.() === false ? { recall_route: false } : {}) };
+			const pre = (scripts?: (script: string) => boolean) =>
+				runPerInput("PreToolUse", setup, () => ({ ...(sessionModel ? { session_model: sessionModel } : {}), ...(sessionFile ? { session_file: sessionFile } : {}) }), true, { scripts, phase });
+			// A refused dispatch must not take a burst slot in dispatch_tripwire.py, so the phase gate answers first, as in
+			// event_dispatch.py. Every other call runs all hooks at once.
+			const first = setup.names.includes("Task") ? await pre(isPhase) : undefined;
+			const { runs, deny } = first?.deny ? first : await pre(first && notPhase);
 			if (deny) return { block: true, reason: deny };
 			notifySink(deps.onToolAllowed, { toolName: tool, input: event.input, cwd, sessionId, tripwireRan: tripwireRan(runs), isError: event.isError === true });
-			const context = join(runs.map(r => r.out));
+			const note = ctx.agent?.kind === "main" ? ownerNote : "";
+			if (note) ownerNote = "";
+			const context = [note, join(runs.map(r => r.out))].filter(Boolean).join("\n\n");
 			return context ? { additionalContext: context } : undefined;
 		} catch (error) {
 			recordFault("hook-bridge", String(error), "BridgeError", undefined);
@@ -912,7 +990,13 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 			const toolResponse = toolResponseText(event.content);
 			// omp subagents carry no env: their agent id lets worker_inbox.py resolve the channel member
 			const agentId = ctx.agent?.kind === "sub" ? (ctx.agent as { id?: string }).id : undefined;
-			const { runs } = await runPerInput("PostToolUse", setup, () => ({ tool_response: toolResponse, is_error: event.isError === true, ...(agentId ? { agent_name: agentId } : {}) }), false);
+			const ended = background.result({ toolName: tool, toolCallId: String(event.toolCallId ?? ""), input: event.input, content: event.content, details: event.details, isError: event.isError === true });
+			const [{ runs }, phase] = await Promise.all([
+				runPerInput("PostToolUse", setup, () => ({ tool_response: toolResponse, is_error: event.isError === true, ...(agentId ? { agent_name: agentId } : {}) }), false, { scripts: notPhase }),
+				ended && phaseResult(setup, ended, phaseCall(event, ctx as BridgeCtx, sessionFileOf(ctx as BridgeCtx))),
+				withDeadline(ledgerWork, OWNER_PROMPT_TIMEOUT_MS),
+			]);
+			if (phase) runs.push(...phase.runs);
 			// The run-state sink counts successful results only; errors reach the hooks, not the sink.
 			if (event.isError !== true) notifySink(deps.onToolResult, { toolName: tool, input: event.input, cwd, sessionId, tripwireRan: tripwireRan(runs), isError: false });
 			const context = join(runs.map(r => r.out));
