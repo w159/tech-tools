@@ -4856,7 +4856,7 @@ class ScopeGateTest(unittest.TestCase):
         ) or out.get("additionalContext") or ""
 
     def test_a_missing_scope_denied_with_resolver_command(self):
-        decision, reason = self._decision(self._dispatch("atlas:explorer"))
+        decision, reason = self._decision(self._dispatch("atlas:planner"))
         self.assertEqual(decision, "deny")
         self.assertIn("SCOPE: <class>/<effort>", reason)
         self.assertIn("atlas_resolve.py", reason)
@@ -5037,7 +5037,7 @@ class ScopeGateTest(unittest.TestCase):
 
     def test_d_kill_switch_restores_advisory(self):
         env = dict(self.env, ATLAS_SCOPE_GATE="off")
-        decision, note = self._decision(self._dispatch("atlas:explorer", env=env))
+        decision, note = self._decision(self._dispatch("atlas:planner", env=env))
         self.assertIsNone(decision)
         self.assertIn("ADVISORY", note)
         self.assertIn("atlas_resolve.py", note)
@@ -5058,7 +5058,7 @@ class ScopeGateTest(unittest.TestCase):
         atlas_db.finalize_run(conn, atlas_db.current_run_id(conn, "sess-1"))
         self.assertIsNone(atlas_db.current_run_id(conn, "sess-1"))
         conn.close()
-        decision, reason = self._decision(self._dispatch("atlas:explorer"))
+        decision, reason = self._decision(self._dispatch("atlas:planner"))
         self.assertEqual(decision, "deny")
         self.assertIn("SCOPE: <class>/<effort>", reason)
 
@@ -5072,7 +5072,7 @@ class ScopeGateTest(unittest.TestCase):
             "hook_event_name": "PreToolUse",
             "tool_name": "Agent",
             "tool_input": {
-                "subagent_type": "atlas:explorer",
+                "subagent_type": "atlas:planner",
                 "name": COLONY_NAME,
                 "prompt": TOOLS_BLOCK + "GOAL: map the auth path.\n",
             },
@@ -5080,7 +5080,7 @@ class ScopeGateTest(unittest.TestCase):
         decision, reason = self._decision(run_hook(payload, self.env))
         self.assertEqual(decision, "deny")
         self.assertIn("SCOPE: <class>/<effort>", reason)
-        payload["tool_input"]["prompt"] += "SCOPE: audit/low\n"
+        payload["tool_input"]["prompt"] += "SCOPE: implement/high\n"
         decision, note = self._decision(run_hook(payload, self.env))
         self.assertIsNone(decision)
         self.assertIn("ADVISORY", note)
@@ -5123,7 +5123,7 @@ class ScopeGateTest(unittest.TestCase):
         self.assertEqual(self._raw("atlas:verifier", prompt)[0], "deny")
 
     def test_k_toolkit_scope_spec_problems_arrive_in_one_deny(self):
-        decision, reason = self._raw("atlas:explorer", "GOAL: map it.\n")
+        decision, reason = self._raw("atlas:planner", "GOAL: map it.\n")
         self.assertEqual(decision, "deny")
         for needle in ("TOOLS block", "SCOPE: <class>/<effort>", "unbounded: missing"):
             self.assertIn(needle, reason)
@@ -6224,7 +6224,7 @@ class DispatchDenyCounterTest(unittest.TestCase):
             "model_override": (dict(impl, model="opus"), {}, {}),
             "effort_override": (dict(impl, effort="xhigh"), {}, {}),
             "toolkit": (dict(impl, prompt=SPEC_BLOCK), {}, {}),
-            "scope": (dict(impl, prompt=TOOLS_BLOCK + SPEC_BLOCK.replace("SCOPE: fix/medium\n", "")), {}, {}),
+            "scope": (dict(impl, subagent_type="atlas:planner", prompt=TOOLS_BLOCK + SPEC_BLOCK.replace("SCOPE: fix/medium\n", "")), {}, {}),
             "spec": (dict(impl, prompt=spec_gap), {}, {}),
             "multi_goal": (dict(impl, prompt=self.GOOD + "GOAL: and a second.\n"), {}, {}),
             "steps": (dict(impl, subagent_type="atlas:runner", prompt=runner_prompt), {}, {}),
@@ -6250,7 +6250,7 @@ class DispatchDenyCounterTest(unittest.TestCase):
 
     def test_a_deny_with_several_problems_counts_every_distinct_code_once(self):
         # no TOOLS block (toolkit), no SCOPE line (scope), no OUT OF SCOPE etc. (spec): one deny, three codes
-        bare = {"subagent_type": "atlas:implementer", "name": "impl-x", "prompt": "GOAL: do it.\n"}
+        bare = {"subagent_type": "atlas:planner", "name": "impl-x", "prompt": "GOAL: do it.\n"}
         keys, denied = self._drive(bare, session="s-multi")
         self.assertTrue(denied)
         self.assertEqual(
@@ -6366,11 +6366,8 @@ class McpInlineOpsTest(unittest.TestCase):
         (CM + "ctx_execute", {"language": "shell", "code": "wc -l big.log"}),
         (CM + "ctx_batch_execute", {"commands": [{"label": "a", "command": "cat big.log"}]}),
         (CM + "ctx_execute_file", {"language": "python", "code": "print(1)", "file": "big.log"}),
-        (LC + "ctx_shell", {"command": "cat big.log"}),
-        (LC + "ctx_read", {"path": "plugins/atlas/hooks/x.py"}),
-        (LC + "ctx_search", {"pattern": "def main"}),
-        (LC + "ctx_compose", {"task": "orient"}),
-        ("mcp__other__ctx_read", {"path": "x.py"}),  # any server prefix counts
+        (LC + "ctx_shell", {"command": "python3 build.py"}),
+        ("mcp__other__ctx_execute", {"language": "shell", "code": "make"}),  # any server prefix counts
     )
     EXEMPT = (
         (LC + "ctx_shell", {"command": "python3 plugins/atlas/scripts/atlas_todo.py list"}),
@@ -6397,7 +6394,7 @@ class McpInlineOpsTest(unittest.TestCase):
     def test_the_seventh_counted_mcp_op_is_denied_with_the_spawn_route(self):
         self._fill(self.COUNTED, 6)
         self.assertEqual(self._count(), 6)
-        pre = self._call("PreToolUse", self.LC + "ctx_read", {"path": "a.py"})
+        pre = self._call("PreToolUse", self.CM + "ctx_execute", {"language": "shell", "code": "wc -l a.py"})
         self.assertTrue(self._is_deny(pre), pre.stdout)
         self.assertIn("6 inline ops since your last dispatch", pre.stdout)
         # the fix is spawn-team under tmux, an atlas:* dispatch without it (_inline_route)

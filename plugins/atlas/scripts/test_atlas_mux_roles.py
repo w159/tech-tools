@@ -141,7 +141,7 @@ class Wait(unittest.TestCase):
     def test_max_s_on_a_running_team_prints_summary_and_progress_and_touches_nothing(self):
         code, out, err, record, tmux = self.wait("--max-s", "0.2", env={"ATLAS_WAIT_KILL": "1"})
         self.assertEqual(
-            (0, "team kw: still running after 0.2s (1/2 reported)\nprogress: 1/2 seats reported, running: b\n", ""),
+            (0, "team kw: still running after 0.2s (1/2 reported)\n  b 0s, no activity recorded\nprogress: 1/2 seats reported, running: b\n", ""),
             (code, out, err))
         record.assert_not_called()
         tmux.assert_not_called()

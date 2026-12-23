@@ -101,7 +101,7 @@ class WorkerExemptionTest(unittest.TestCase):
     def test_worker_many_inline_ops_not_denied_lead_is(self):
         self._flag()
         self._seed_inline_ops(8)
-        bash = {"command": "make build"}
+        bash = {"command": "make install"}
         lead = self._hook("PreToolUse", "Bash", bash, self.env)
         self.assertIn("inline ops since your last dispatch", lead.stdout)
         worker = self._hook(

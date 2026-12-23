@@ -391,6 +391,22 @@ class InProcessDashboard(unittest.TestCase):
             os.environ.pop("ATLAS_TERM_TUI_CMD", None)
         self.assertTrue(wait_for(lambda: T._slots._value == T.MAX_SESSIONS))
 
+    def test_tui_slot_is_released_when_child_output_is_never_read(self):
+        # macOS: a pty child cannot finish exiting while its output is undrained, so the master closes before the reap
+        os.environ["ATLAS_TERM_TUI_CMD"] = "sh -c 'echo ready; exec sleep 30'"
+        c = WsClient(self.port, self.ws_path(kind="tui", cols=100, rows=30))
+        try:
+            c.read_until(b"ready")
+            # input and close in one packet: the server returns before it reads the tty echo
+            c.sock.sendall(
+                T.encode_frame(T.OP_BIN, b"unread\r", os.urandom(4))
+                + T.encode_frame(T.OP_CLOSE, struct.pack(">H", 1000), os.urandom(4))
+            )
+        finally:
+            c.close()
+            os.environ.pop("ATLAS_TERM_TUI_CMD", None)
+        self.assertTrue(wait_for(lambda: T._slots._value == T.MAX_SESSIONS))
+
     def test_tui_child_sees_requested_size_at_first_paint_and_no_rep_term(self):
         os.environ["ATLAS_TERM_TUI_CMD"] = (
             "sh -c 'echo size-$(stty size)-$TERM-${LINES:-x}; exec cat'"

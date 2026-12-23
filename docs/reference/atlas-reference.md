@@ -470,11 +470,11 @@ edit code; fresh agents start without the leader's assumptions. Source:
 
 ## Hooks
 
-Wired in `plugins/atlas/hooks/hooks.json`: 21 hook programs / 29 bindings.
-The file holds 15 commands; two are `event_dispatch.py`, which runs 11 hooks
-in-process, so the bindings are the 13 other commands plus those 11. They fire
-on 9 lifecycle events (SessionStart, UserPromptSubmit,
-PreToolUse, PostToolUse, Stop, SubagentStart, SubagentStop, SessionEnd, PreCompact). All are
+Wired in `plugins/atlas/hooks/hooks.json`: 21 hook programs / 28 bindings.
+The file holds 16 commands; three are `event_dispatch.py`, which runs 15 hook bindings
+in-process, so the bindings are the 13 other commands plus those 15. They fire
+on 10 lifecycle events (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse,
+PostToolUseFailure, Stop, SubagentStart, SubagentStop, SessionEnd, PreCompact). All are
 stdlib Python. Most fail open on internal errors; `dispatch_tripwire.py`,
 `recall_gate.py`, `completion_gate.py`, `worker_report_gate.py` and
 `fallow_gate.py` deny or block on purpose.
@@ -487,7 +487,7 @@ stdlib Python. Most fail open on internal errors; `dispatch_tripwire.py`,
 | `event_dispatch.py` | PreToolUse, PostToolUse | One process per tool event: runs recall_gate, bash_advisor, git_guard, edit_read_nudge and dispatch_tripwire (Pre), and todo_capture, docs_drift_watch, delegation_prewarn, edit_read_nudge, dispatch_tripwire and the connector watch (Post) in-process, each under its own time slice; a failing hook never stops the next. `fallow_gate.py` and `format_after_edit.py` stay separate. | n/a (each hosted hook keeps its own switch) |
 | `recall_gate.py` | PreToolUse (all) | claude-mem recall gate (see message above). | `ATLAS_MANDATES=off` |
 | `bash_advisor.py` | PreToolUse (Bash) | Warns on catastrophic commands; one ponytail-before-commit nudge per session. Advisory only. | n/a |
-| `git_guard.py` | PreToolUse (Bash, Write, Agent, Task, mcp__*); PostToolUse (Bash) | Keeps commits and pushes off protected branches while other branches are in use, caps local branches and linked worktrees, and turns every pull-request creation into a permission prompt. After a person approves a protected commit or push and it succeeds, the PostToolUse path grants that branch for `approval_grant_minutes` (default 30, 0 = off). Policy: `.atlas/git-policy.json`. | `ATLAS_GIT_GUARD=off` |
+| `git_guard.py` | PreToolUse (Bash, Write, Agent, Task, mcp__*) | Keeps commits and pushes off protected branches while other branches are in use, and caps local branches and linked worktrees. A commit, push, merge or PR that needs the owner is denied (never a permission prompt) and passes once the session transcript shows the owner answered the lead's question about it, or told it to, within 30 minutes (`hooks/owner_answer.py`). Seats, and sessions that give no transcript, stay denied. Policy: `.atlas/git-policy.json`. | `ATLAS_GIT_GUARD=off` |
 | `edit_read_nudge.py` | PreToolUse (Edit) + PostToolUse (Read, ctx_read) | Nudges when an edit targets a file read only through `ctx_read`. | n/a |
 | `standards_nudge.py` | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, ctx_patch) | Injects the `## Rule` section of a `docs/standards/*.md` whose `applies_to:` glob matches the edited file, once per session per agent; never denies. | n/a (no `docs/standards/`: no-op) |
 | `fallow_gate.py` | PreToolUse (Bash) | On `git commit`/`git push`, runs `fallow audit`; denies on `verdict: fail`. Fail-open when the CLI is absent. | `ATLAS_FALLOW=off` |
@@ -991,7 +991,7 @@ tech-tools/
 |  |  |- package.json        # omp.extensions entry
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
-|  |  |- hooks/              # 21 hook programs / 29 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
+|  |  |- hooks/              # 21 hook programs / 28 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
 |  |  |- scripts/            # 92 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/

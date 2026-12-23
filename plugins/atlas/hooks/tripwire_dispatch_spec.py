@@ -131,6 +131,7 @@ _ROLE_CLASS = {
     "verifier": "verify",
     "explorer": "audit",
     "docs-curator": "docs",
+    "docs-auditor": "docs",
     "ui-runtime-tester": "ui-test",
     "db-prober": "db",
     "test-engineer": "test",
@@ -141,6 +142,21 @@ def _scope_suggestion(agent):
     """Paste-ready SCOPE line whose team holds `agent`'s role; "" when the role is not a matrix role."""
     cls = _ROLE_CLASS.get(agent.split(":", 1)[-1])
     return f"\nFor {agent} use: SCOPE: {cls}/medium" if cls else ""
+
+
+def _default_scope(tinput):
+    """(tinput, note): a dispatch with no SCOPE line, to a role with one matrix class, gets it at medium.
+    Any line starting `SCOPE:` is left for _scope_problem to judge."""
+    agent = _norm_agent(tinput.get("subagent_type"))
+    cls = _ROLE_CLASS.get(agent.removeprefix("atlas:")) if agent.startswith("atlas:") else None
+    prompt = str(tinput.get("prompt") or "")
+    if not cls or any(line.startswith("SCOPE:") for line in prompt.splitlines()):
+        return tinput, ""
+    scope = f"SCOPE: {cls}/medium"
+    return (
+        {**tinput, "prompt": f"{scope}\n{prompt}"},
+        f"[atlas] no SCOPE line in this dispatch to {agent}: used {scope}.",
+    )
 
 
 def _scope_problem(tinput):

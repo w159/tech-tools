@@ -169,13 +169,12 @@ def test_skills_b() -> None:
 def test_hooks_boot() -> None:
     _check(
         "plugins/atlas/hooks/session_boot_core.py",
-        has=("The lead delegates all work",),
-        lacks=("Route execution to atlas:<role> subagents",),
+        has=("Lead inline: at most one target-code file",),
+        lacks=("Route execution to atlas:<role> subagents", "delegates all work"),
     )
     _check(
         "plugins/atlas/hooks/prompt_optimizer_core.py",
-        has=("ASD-STE100",),
-        lacks=("20 words max", "one instruction per sentence", "at most 3 lines"),
+        lacks=("ASD-STE100", "STE_DIRECTIVE", "20 words max", "one instruction per sentence", "at most 3 lines"),
     )
     _check(
         "plugins/atlas/hooks/completion_gate_core.py",

@@ -408,36 +408,46 @@ class FinishSafetyTests(Base):
 
 
 class AllowGateTests(Base):
-    """`allow` needs the owner's go-ahead once atlas_phase can tell."""
+    """`allow` needs the approval the PreToolUse guard signs once it read the owner's go-ahead."""
 
-    def allow(self, repo, phase, *extra):
-        with mock.patch.dict(sys.modules, {"atlas_phase": phase}), \
-                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ, {"ATLAS_WORKER_NAME": ""})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def approve(self, sid):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
+        import owner_answer
+
+        owner_answer.record_approval(sid, "main")
+
+    def allow(self, repo, *extra):
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
             code = g.main(["--root", str(repo), "allow", "main", "--reason", "user said so", *extra])
         return code, err.getvalue()
 
     def test_allow_refuses_without_a_go_ahead(self):
         repo, _ = local_repo()
-        code, err = self.allow(repo, types.SimpleNamespace(owner_go_ahead=lambda root, sid: False))
+        code, err = self.allow(repo, "--session", "nobody")
         self.assertEqual(1, code)
-        self.assertIn("ask the owner; any plain go-ahead reply counts", err)
+        self.assertIn("ask the owner", err)
         self.assertIsNone(g.active_grant(repo, "main"))
 
     def test_allow_grants_for_the_session_the_owner_approved(self):
         repo, _ = local_repo()
-        seen = []
-        fake = types.SimpleNamespace(owner_go_ahead=lambda root, sid: seen.append(sid) or True)
+        self.approve("env-sid")
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "env-sid"}):
-            self.assertEqual(0, self.allow(repo, fake)[0])
-            self.assertEqual(0, self.allow(repo, fake, "--session", "arg-sid")[0])
-        self.assertEqual(["env-sid", "arg-sid"], seen)
+            self.assertEqual(1, self.allow(repo, "--session", "arg-sid")[0])
+            self.assertEqual(0, self.allow(repo)[0])
         self.assertIsNotNone(g.active_grant(repo, "main"))
 
     def test_protected_deny_text_says_how_to_get_the_grant(self):
         repo, _ = local_repo()
         pol = dict(g.load_policy(repo), on_protected="deny")
         v = g.check_action(repo, "commit", branch="main", policy=pol)
-        self.assertIn("ask the owner; any plain go-ahead reply counts", v["reason"])
+        self.assertIn("ask the owner", v["reason"])
+        self.assertIn("allow main", v["reason"])
 
 
 if __name__ == "__main__":

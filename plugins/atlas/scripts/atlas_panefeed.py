@@ -260,6 +260,20 @@ def tool_color(name: str):
     return GREEN
 
 
+def program_of(name: str, inp: dict) -> str:
+    """The one word `wait` and a finished pane may repeat about a running call: never its arguments."""
+    n = short_tool(name)
+    if not (inp.get("command") and ("bash" in n.lower() or "shell" in n.lower())):
+        return n
+    words = unwrap_shell(str(inp["command"]))[0].split()
+    if words[:2] == ["uv", "run"]:
+        words = words[2:]
+    if words[1:2] == ["-m"] and words[0].startswith("python"):
+        words = words[2:]
+    program = os.path.basename(words[0]) if words else ""
+    return program if re.fullmatch(r"[\w.+-]{1,32}", program) else n
+
+
 def tool_arg(name: str, inp: dict) -> str:
     n = short_tool(name).lower()
     if inp.get("command") and ("bash" in n or "shell" in n):
@@ -480,7 +494,9 @@ def progress_bar(frac: float, width: int, a=GREEN, b=TEAL) -> list:
     return out
 
 
-def status_row(state: str, tick: int, elapsed: float, tools: int, tokens: int, width: int, cached: int = 0) -> str:
+def status_row(
+    state: str, tick: int, elapsed: float, tools: int, tokens: int, width: int, cached: int = 0, now_doing: str = ""
+) -> str:
     """'run' -> spinner + gradient bar; 'done' / 'fail' -> the final green / red verdict. `tokens` is new
     work; `cached` (cache reads) is appended dim only when large."""
     stats = f"{_clock(elapsed)} · {tools} tools · {_tokens(tokens)}"
@@ -491,7 +507,8 @@ def status_row(state: str, tick: int, elapsed: float, tools: int, tokens: int, w
         return paint([seg(" ✖ FAILED ", BASE, RED, True), seg("· " + stats, RED, None, True), *tail], width)
     # ponytail: no real progress signal exists; the bar fills asymptotically with the tool count
     frac = 1 - 0.9**tools
-    bar = progress_bar(frac, max(8, min(30, width // 4)))
+    # what is happening now replaces the bar: a ten minute test run must not look frozen
+    bar = [seg(now_doing, TXT, None, True)] if now_doing else progress_bar(frac, max(8, min(30, width // 4)))
     return paint([seg(f" {SPIN[tick % len(SPIN)]} working ", GREEN, None, True), *bar, seg("  " + stats, MUT), *tail], width)
 
 
@@ -510,6 +527,10 @@ class Feed:
         self.rows: collections.deque = collections.deque(maxlen=400)
         self.t0, self.tools, self.tick, self.state = time.time(), 0, 0, "run"
         self.usage: dict = {}
+        self.running: dict = {}  # tool call id -> (label, start, program)
+        self.closing = ""  # the last line of a finished pane
+        self.ended = ""
+        self.last_at = self.t0
         self.lock = threading.Lock()
         self.painted_size: tuple | None = None
         self.clock = clock or time.monotonic
@@ -527,7 +548,57 @@ class Feed:
 
     def _status(self, width: int) -> str:
         new, cached = (sum(u[i] for u in self.usage.values()) for i in (0, 1))
-        return status_row(self.state, self.tick, time.time() - self.t0, self.tools, new, width, cached)
+        now = time.time()
+        if self.running:
+            label, since, _ = next(reversed(self.running.values()))
+            doing = f"{label[:max(20, width // 3)]} {_clock(now - since)}"
+        else:
+            doing = f"last activity {_clock(now - self.last_at)} ago"
+        return status_row(self.state, self.tick, now - self.t0, self.tools, new, width, cached, doing)
+
+    def _track(self, event: dict) -> None:
+        """Which tool calls are open: claude tool_use/tool_result, omp tool_execution_*, codex item.*."""
+        self.last_at = now = time.time()
+        kind = event.get("type")
+        content = _dict(event.get("message")).get("content")
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if kind == "assistant" and block.get("type") == "tool_use":
+                self._open(block.get("id"), block, now)
+            elif block.get("type") == "tool_result":
+                self.running.pop(block.get("tool_use_id"), None)
+        if kind == "tool_execution_start":
+            self._open(event.get("toolCallId"), _omp_tool_block(event), now)
+        elif kind == "tool_execution_end":
+            self.running.pop(event.get("toolCallId"), None)
+        elif kind == "item.started" and (block := _codex_block(event)):
+            self._open(event["item"].get("id"), block, now)
+        elif kind == "item.completed":
+            self.running.pop(_dict(event.get("item")).get("id"), None)
+        elif kind == "result":
+            self.running.clear()
+        self._record_now(now)
+
+    def _record_now(self, now: float) -> None:
+        """<name>.now.json, read by `wait` and by finished panes. Kept apart from the tool.json the omp
+        widget reads. Best effort, like _record_calls."""
+        if not self.calls_file:
+            return
+        _, since, program = next(reversed(self.running.values()), ("", None, None))
+        path = Path(str(self.calls_file).removesuffix(".tool.json") + ".now.json")
+        try:
+            tmp = Path(f"{path}.tmp")
+            tmp.write_text(json.dumps({"tool": program, "since": since, "last": now}), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            pass
+
+    def _open(self, call_id, block: dict, now: float) -> None:
+        name = str(block.get("name") or "tool")
+        arg = " ".join(str(tool_arg(name, _dict(block.get("input")))).split())
+        program = program_of(name, _dict(block.get("input")))
+        self.running[call_id] = (f"{short_tool(name)} {arg}".strip(), now, program)
 
     def start(self) -> None:
         width, _ = self._size()
@@ -568,13 +639,16 @@ class Feed:
         message on the last row, which lands the header back on row 1."""
         width, height = self._size()
         head = self._header(width).split("\n")
-        room = max(0, height - len(head) - 2 - spare)
+        closing = [paint([seg(" " + self.closing, TXT, None, True)], width)] if self.closing else []
+        room = max(0, height - len(head) - 2 - len(closing) - spare)
         body = [paint(r, width) for r in list(self.rows)[-room:]] if room else []
         gap = room - len(body)
         # a dim spacer under the newest row marks where the feed grows; the status stays at the bottom
         filler = ([paint([seg(" · · ·", DIM)], width)] if gap else []) + [paint([], width)] * max(0, gap - 1)
         lines = [paint([], width)] * spare + head + body + filler
-        lines += [paint([], width), self._status(width)]
+        # the verdict row keeps the clock it ended on while the closing line below it is refreshed
+        self.ended = self.ended if self.closing else self._status(width)
+        lines += [paint([], width), self.ended, *closing]
         out = "".join(f"{ESC}{i + 1};1H{ln}" for i, ln in enumerate(lines[:height]))
         if self.painted_size != (width, height):
             # a resize reflows old rows into wrapped lines; clearing the screen drops them and their wrap flags
@@ -658,6 +732,7 @@ class Feed:
             self.usage[len(self.usage)] = (new, cached)
 
     def event(self, event: dict) -> None:
+        self._track(event)
         if event.get("type") == "assistant":
             self._count(event)
             self._record_calls(event)
@@ -677,6 +752,11 @@ class Feed:
         indent = seg(" " * (len(" 00:00:00 ") + CHIP_W + 2), MUT)
         rows = [[_stamp(None), chip("report", TEAL), seg(" " + lines[0], TXT, None, True)]]
         self._add(rows + [[indent, seg(" " + ln, MUT)] for ln in lines[1:]])
+
+    def close_with(self, line: str) -> None:
+        with self.lock:
+            self.closing = line
+            self._paint(spare=1)
 
     def finish(self, code: int) -> None:
         with self.lock:

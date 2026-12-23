@@ -4239,7 +4239,7 @@ class BriefOutputTests(unittest.TestCase):
         self.assertEqual("  verifier-2 FAILED: worktree: fatal", lines[1])
         self.assertEqual("  members: implementer-1", lines[2])
         self.assertIn("note: tmux not on PATH: fell back to claude-bg", lines)
-        self.assertEqual("next: atlas_mux.py wait --team t1", lines[-1])
+        self.assertEqual("next: atlas_mux.py wait --team t1 --max-s 120", lines[-1])
         self.assertNotIn("/x", out)
         self.assertNotIn("session", out)
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 18.7.0 - 2026-12-22: mods round 5 (branch mods-round5, not on main)
+## 18.8.0 - 2026-12-23: mods rounds 5 to 10 (branch mods-round5, not on main)
 
 ### Changed
 - Phase rail (atlas mods): a finished run marks only the phases it entered as done; the rest read as skipped (`–`) and the count is entered over total (`done 1/6`). Before, `mod/design/rail.ts` lit every step once the phase was `done`, so the band said `done 6/6` after a run that only researched. The band records the entered steps (`mod/data/entered.ts`) and the panel reads the same record. The rail stays on one row, with 3-letter labels when full ones do not fit.
@@ -23,6 +23,25 @@
 Measured with four critic models (opus, sonnet, fable, haiku), mean over 10 dimensions: fresh session 4.30 to 5.58 (each critic +0.8 to +1.8), with history 4.40 to 5.58; btop about 7.9. Tests: 5034 run, 0 fail (`bun test mod omp`, truecolor and no colour); `tsc` shows the same 5 errors as main. Details: docs/audits/2026-12-22_atlas-mods-round5.md.
 
 Rounds 6 to 10 (Ponytail coexistence, calmer panel, one number per fact), same four critics, mean over 10 dimensions against btop and htop: fresh session 4.30 (main) to 5.58 (round 5) to 5.90 (round 10), with history 4.40 to 5.58 to 6.20; btop about 8.0. Rounds 6 to 10 on their own are inside the critics' spread on that scale. Against Ponytail's panel, scored in the same run as the round before it, every critic rated each round above the previous one: round 10 6.23 against round 9 5.75, Ponytail 7.35 (round 5 was 4.45 against Ponytail 7.15). Tests: 5078 pass, 0 fail in both runs. Details: docs/audits/2026-12-22_atlas-mods-round5.md.
+## 18.7.0 - 2026-12-22
+
+### Fixed
+- Frozen sessions (atlas): no atlas hook opens a permission prompt any more. `hooks/git_guard.py` and `scripts/atlas_git.py` deny an unapproved commit, push, PR or merge, and the lead asks in its reply. `hooks/owner_answer.py` accepts only the owner's own answer to that question, or a direct order such as "push it", for 30 minutes. "don't push" cancels it. Any later owner message that is not go words, courtesy or an order for the same action ends the approval, including its signed `allow` approval and a branch grant written from it. Other text beside the yes voids it, a branch named in the question binds it, and `atlas_git.py allow` needs the approval the guard signs, never a transcript it finds itself. `hooks/tripwire_shell_policy.py` counts an awk program that redirects, pipes or calls `system(` as a write, and exempts a plain `gate.sh commit|push|full`, `npm`, `yarn`, `make` or `swift` build or test run, as it does pytest.
+- Finished seats (atlas): `scripts/atlas_mux.py` ends a seat 5 s after its final result, keeps its report and status, and no longer waits for a leftover child process. A seat with background work still listed is left running.
+- Waiting (atlas): `wait` returns every 120 s instead of 570 and lists each running seat's tool and time; a finished pane says who it is waiting for. A budget kill now honors the 120 s grace period.
+- Git policy through wrappers (atlas): `hooks/git_guard.py` applies the same rules to a commit, push, merge or PR run inside `lean-ctx -c`, `ctx_shell` or context-mode shell code. Before, a push to main, even a forced one, passed there.
+- Todo plan (atlas): `scripts/atlas_todo.py` no longer lets a session start without an id take over another live session's open items, which blocked the next spawn.
+- Lost teams (atlas): a team whose tmux session is gone is reported at session start and by `wait`, and a killed `wait` is reported at the lead's next tool call.
+- Worktree limit (atlas): `spawn-team` refuses before it starts any seat when the team would not fit.
+- Go-ahead replies (atlas): a reply that opens with "yes." counts even when later text says "nothing" or "no". An unclassified session created by an older version no longer keeps high effort.
+- Terminal dashboard (atlas): `scripts/atlas_dash_term.py` closes the terminal before waiting for its child, which hung the server thread on macOS and used up a slot.
+
+### Changed
+- Global settings (atlas): `contracts/claude-global-settings.json` no longer sets `disableRemoteControl`, so the settings repair leaves Remote Control to the user. An existing value in `~/.claude/settings.json` is not removed.
+- Lookups (atlas): `ctx_read`, `ctx_search`, `ctx_compose` and read-only shell calls count toward the 12-read limit, not the 6-op limit. `find -delete`, `git checkout`, `git reset` and similar count as writes, also when chained after a test command. A dispatch with no `SCOPE:` line gets its role's class at medium.
+- Prompt text (atlas): one rule each for small tasks, approvals and questions; shorter boot text. The lead waits for the owner only before a push, commit, PR, migration, deletion, install or an unnamed design choice. See `docs/architecture/atlas-opus-5-6.md`.
+- Gate (repo): `scripts/gate.sh full` runs its steps at the same time, and two slow test helpers were fixed. `scripts/mcp_typecheck.sh` prints how many servers it checked and skipped.
+
 ## 18.6.0 - 2026-12-22
 
 ### Added

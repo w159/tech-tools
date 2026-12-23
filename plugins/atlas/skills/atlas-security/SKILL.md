@@ -64,4 +64,4 @@ Four lists, evidence-first, no inflated claims:
 - **Needs you** - secrets (rotate the credential at its provider FIRST, then remove it from history; Atlas cannot do that by code), major upgrades with breaking changes, dismissals.
 - **Unavailable** - kinds that could not be read, with the reason.
 
-Push and PR happen only through atlas-ship's consent gate and the repo's `prs` policy (`atlas_git.py policy`); the default is that the human confirms, and it is one PR for the whole branch. Dependabot closes its own PRs once the default branch contains the fix; list the ones the plan supersedes. Done when the report is shown and the branch state is stated.
+Push and PR happen only through atlas-ship's consent gate and the repo's `prs` policy (`atlas_git.py policy`); the default is that the human approves it in the conversation, and it is one PR for the whole branch. Dependabot closes its own PRs once the default branch contains the fix; list the ones the plan supersedes. Done when the report is shown and the branch state is stated.

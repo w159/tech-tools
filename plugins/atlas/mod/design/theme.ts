@@ -95,12 +95,16 @@ export function spin(frame: number, _phase?: string): string {
 /** Inclusive code point span. */
 export type Span = readonly [number, number];
 
-const inSpan = (cp: number) => (span: Span): boolean => cp >= span[0] && cp <= span[1];
+/** A plain loop: this runs once per code point of every row drawn, and `.some` with a closure was most of a render. */
+function inSpans(cp: number, spans: readonly Span[]): boolean {
+ for (let i = 0; i < spans.length; i++) if (cp >= spans[i]![0] && cp <= spans[i]![1]) return true;
+ return false;
+}
 
 /** Display width of one code point from zero-width and double-width span tables (zero wins, else 1). */
 export function rangeWidth(cp: number, zero: readonly Span[], wide: readonly Span[]): 0 | 1 | 2 {
- if (zero.some(inSpan(cp))) return 0;
- return wide.some(inSpan(cp)) ? 2 : 1;
+ if (inSpans(cp, zero)) return 0;
+ return inSpans(cp, wide) ? 2 : 1;
 }
 
 /** Zero-width: controls, combining diacritics, Thai above/below vowel and tone marks (U+0E31, U+0E34-0E3A, U+0E47-0E4E), zero-width spaces and joiners,
@@ -122,7 +126,8 @@ const WIDE: readonly Span[] = [
 const isSkinTone = (cp: number): boolean => cp >= 0x1f3fb && cp <= 0x1f3ff;
 
 /** Display width of one code point: 0 control/combining/zero-width, 2 East Asian Wide/emoji, else 1 (ambiguous = 1). */
-const cpWidth = (cp: number): number => rangeWidth(cp, ZERO_WIDTH, WIDE);
+// printable ASCII is in neither table
+const cpWidth = (cp: number): number => (cp >= 0x20 && cp < 0x7f ? 1 : rangeWidth(cp, ZERO_WIDTH, WIDE));
 
 /** Width of `cp` after a code point `prev` cells wide: a skin tone that follows a two-cell emoji takes none. */
 const cpWidthAfter = (cp: number, prev: number): number => (prev === 2 && isSkinTone(cp) ? 0 : cpWidth(cp));

@@ -62,21 +62,25 @@ def __getattr__(name):
 from tripwire_common import (CODEX_DISPATCH_TOOL, DISPATCH_TOOLS, LEAN_CTX_TOKENS, REQUIRED_SPEC_BLOCKS, RESOLVE_CMD, SPAWN_TEAM_CMD, _OWN_SCRIPTS, _PAYLOAD_CWD, _PAYLOAD_TUID, _SCOPE_LINE, _deny, _in_subagent, _is_uri_path, _lean_hits, _norm_agent, _read_json, _record_fault, _scope_matrix, _user_facing_scripts_dir)  # noqa: E402, F401
 from tripwire_agent_naming import (AGENTS_DIR, AUTONAMES_RELPATH, AUTONAME_INFLIGHT_SECS, AUTONAME_MAX, BUILTIN_ROLE, DEFAULT_REPORT_LINE, OMP_AGENTS_DIR, SCRIPTS_DIR, _NAME_STOPWORDS, _PENDING_AUTONAME, _PENDING_REPORT, _PIN_TIER_DEFAULTS, _SAFE_AGENT_NAME, _autoname, _builtin_agent, _effort_override, _expands_pin, _frontmatter_list, _frontmatter_model, _frontmatter_value, _inherited_selector, _model_override, _name_base, _name_missing, _name_state, _omp_pinned_models, _pin_selectors, _record_agent_id, _reserve_name, _resolver_values, _tier_accepted, _tier_hint)  # noqa: E402, F401
 from tripwire_dispatch_spec import _not_simple_note
-from tripwire_dispatch_spec import (BURST_SECS, CLOSING_ROLES, SPEC_DENIES_RELPATH, _BLOCK_LABEL_RE, _CHEAP_MODEL, _CLAUSE_START, _LABEL_SUFFIX, _NEXT_LABEL_LINE_RE, _NUMBERED_RE, _PATHS_LINE, _PROTOCOL_CACHE, _PROTOCOL_FILE, _ROLE_CLASS, _SPEC_HINTS, _advisory, _block_body, _burst_note, _cheap_exploration, _close_dispatch, _dispatch_paths, _is_read_only_role, _is_working_role, _mark_team_launched, _mechanical_tier, _not_simple_note, _omp_harness, _route_brief, _run_key, _runner_steps_problem, _scope_gate, _scope_problem, _scope_suggestion, _simple_task, _spec_advisory_claimed, _spec_skeleton, _team_blocks, _team_note, _foreign_worker, _team_route, _unbounded_dispatch, _working_seats)  # noqa: E402, F401
-from tripwire_shell_policy import (NATIVE_TOOLS_PATH, _ATLAS_OR_TEST_RE, _AWK_UNSAFE, _BOOKKEEPING_SCRIPTS, _CLAUSE_WORDS, _EXPLORATION_TOOL, _GH_API_WRITE_FLAGS, _GH_READ_ONLY, _GIT_WRITE_PREFIXES, _HARMLESS_REDIRECT, _INLINE_WRITE_RE, _INTEGRATION_GH, _INTEGRATION_GIT, _INTEGRATION_GIT_DISCARD, _MUX_TEAM_VERBS, _NEUTRAL_WORDS, _QUOTED_RE, _READ_ONLY_BINARIES, _READ_ONLY_GIT, _READ_ONLY_TOOLS, _RUN_OUTPUT_DIRS, _RUN_OUTPUT_READERS, _SCRATCH_REDIRECT, _SED_WRITE_CMD, _SEGMENT_SPLIT, _SHELL_OPS, _SHELL_SUBSTITUTION, _TOOL_WRITE_PREFIXES, _WRITE_TOKENS, _brief_heredoc_only, _exploration_deny, _exploration_rewrite, _exploration_segments, _gh_api_read_only, _inline_route, _integration_segment_ok, _is_bookkeeping_call, _is_exploration_shell, _is_integration_call, _is_read_only_bash, _is_read_only_call, _is_read_only_segment, _is_shell_tool, _is_wrapped_exempt, _native_tool_contract, _outside_project_only, _reads_run_output, _runs_atlas_or_tests, _targets_outside_root, _team_mux_verb, _unwrap_lean_ctx)  # noqa: E402, F401
+from tripwire_dispatch_spec import (BURST_SECS, CLOSING_ROLES, SPEC_DENIES_RELPATH, _BLOCK_LABEL_RE, _CHEAP_MODEL, _CLAUSE_START, _LABEL_SUFFIX, _NEXT_LABEL_LINE_RE, _NUMBERED_RE, _PATHS_LINE, _PROTOCOL_CACHE, _PROTOCOL_FILE, _ROLE_CLASS, _SPEC_HINTS, _advisory, _block_body, _burst_note, _cheap_exploration, _close_dispatch, _default_scope, _dispatch_paths, _is_read_only_role, _is_working_role, _mark_team_launched, _mechanical_tier, _not_simple_note, _omp_harness, _route_brief, _run_key, _runner_steps_problem, _scope_gate, _scope_problem, _scope_suggestion, _simple_task, _spec_advisory_claimed, _spec_skeleton, _team_blocks, _team_note, _foreign_worker, _team_route, _unbounded_dispatch, _working_seats)  # noqa: E402, F401
+from tripwire_shell_policy import (NATIVE_TOOLS_PATH, _ATLAS_OR_TEST_RE, _AWK_UNSAFE, _BOOKKEEPING_SCRIPTS, _CLAUSE_WORDS, _EXPLORATION_TOOL, _GH_API_WRITE_FLAGS, _GH_READ_ONLY, _GIT_WRITE_PREFIXES, _HARMLESS_REDIRECT, _INLINE_WRITE_RE, _INTEGRATION_GH, _INTEGRATION_GIT, _INTEGRATION_GIT_DISCARD, _MUX_TEAM_VERBS, _NEUTRAL_WORDS, _QUOTED_RE, _READ_ONLY_BINARIES, _READ_ONLY_GIT, _READ_ONLY_TOOLS, _RUN_OUTPUT_DIRS, _RUN_OUTPUT_READERS, _SCRATCH_REDIRECT, _SED_WRITE_CMD, _SEGMENT_SPLIT, _SHELL_OPS, _SHELL_SUBSTITUTION, _TOOL_WRITE_PREFIXES, _WRITE_TOKENS, _brief_heredoc_only, _every_part_approved, _exploration_deny, _exploration_rewrite, _exploration_segments, _gh_api_read_only, _inline_route, _integration_segment_ok, _is_bookkeeping_call, _is_exploration_shell, _is_integration_call, _is_read_only_bash, _has_inline_write, _is_read_only_call, _is_read_only_segment, _is_shell_tool, _is_wrapped_exempt, _native_tool_contract, _outside_project_only, _pure_python, _reads_run_output, _runs_atlas_or_tests, _targets_outside_root, _team_mux_verb, _unwrap_lean_ctx)  # noqa: E402, F401
 from tripwire_payload import (_DEVICE_ARG_KEYS, _channel_dispatch, _device_args_overwrite, _emit_nudge, _inject_name, _is_deny, _merge_context, _merge_updated_input, _normalize_codex_dispatch)  # noqa: E402, F401
 
 
 INLINE_TOOLS = {"Read", "Grep", "Glob", "Edit", "Write", "Bash", "Mcp"}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # lean-ctx MCP tools do the same work as native ones; matched by suffix so any server prefix counts.
-_MCP_ALIASES = {"ctx_patch": "Edit", "ctx_shell": "Bash", "shell": "Bash"}
-# MCP reads, searches and sandboxed runs count as inline ops even though native Read/Grep/read-only Bash do
-# not: measured, the lead made ~90 ctx_execute, ~90 ctx_read and ~100 git calls per 5 team sessions through
-# them. They share the pseudo-tool "Mcp"; _mcp_exempt lists what stays uncounted.
-_MCP_COUNTED = frozenset(
-    ("ctx_execute", "ctx_batch_execute", "ctx_execute_file", "ctx_read", "ctx_search", "ctx_compose")
-)
+_MCP_ALIASES = {
+    "ctx_patch": "Edit",
+    "ctx_shell": "Bash",
+    "shell": "Bash",
+    "ctx_read": "Read",
+    "ctx_search": "Grep",
+    "ctx_compose": "Grep",
+}
+# Sandboxed runs can write and cannot be proven read-only, so they count against the op limit under the
+# pseudo-tool "Mcp"; _mcp_exempt lists what stays uncounted.
+_MCP_COUNTED = frozenset(("ctx_execute", "ctx_batch_execute", "ctx_execute_file"))
 # a pattern string, not a compiled regex: hook modules compile nothing at import (test_hook_perf); re caches it
 _GIT_LINE = r"^\s*(?:cd\s+\S+\s*&&\s*)?git\s"
 
@@ -102,25 +106,31 @@ def _mcp_exempt(tinput):
     if not text:
         return False
     lines = [ln for ln in text.splitlines() if ln.strip()]
-    return bool(
+    text = _unwrap_lean_ctx(text)
+    wanted = bool(
         _ATLAS_OR_TEST_RE.search(text)
-        or atlas_scope.is_verification_command(_unwrap_lean_ctx(text))
+        or atlas_scope.is_verification_command(text)
         or (lines and all(re.match(_GIT_LINE, ln) for ln in lines))
     )
+    # a test or git word exempts nothing beside it: shell is judged part by part, other code must only print
+    if not wanted:
+        return False
+    if tinput.get("language") in (None, "shell", "bash", "sh"):
+        return _every_part_approved(text)
+    return tinput["language"] == "python" and _pure_python(text)
 
 
 def _native_tool(tool, tinput):
     """The native tool an MCP call stands in for, else `tool`. A ctx_patch dry run writes nothing and a
     shell call without a command (a background job poll) runs nothing: both keep their own name.
-    A read-only ctx_shell command and the _MCP_COUNTED tools become "Mcp", which always counts."""
+    Lean-ctx lookups and shell calls take their native names, so read-only ones use the read limit; the
+    _MCP_COUNTED tools become "Mcp", which counts against the op limit."""
     head, _, suffix = str(tool or "").rpartition("__")
     if head and suffix in _MCP_COUNTED:
         return "Mcp"
     alias = _MCP_ALIASES.get(suffix) if head else None
     if alias == "Bash" and not isinstance(tinput.get("command"), str):
         return tool
-    if alias == "Bash" and _is_read_only_call("Bash", tinput):
-        return "Mcp"
     if alias == "Edit" and tinput.get("dry_run") is True:
         return tool
     return alias or tool
@@ -283,12 +293,44 @@ def _deny_threshold():
     return _threshold() + DENY_MARGIN
 
 
+_PENDING_SCOPE_NOTE = [""]  # set by the dispatch branch, printed by main() only if the dispatch runs
+
+
 def _read_limit():
     """Read-only inline calls allowed since the last dispatch (ATLAS_INLINE_READ_LIMIT, default 12; 0 disables)."""
     try:
         return int(os.environ.get("ATLAS_INLINE_READ_LIMIT", "12"))
     except ValueError:
         return 12
+
+
+def _explorer_route():
+    """The one-seat explorer command a denied lookup is sent to."""
+    cmd = SPAWN_TEAM_CMD.replace("--class C --effort E", "--role explorer --effort low").replace(
+        '--paths a,b --task "..."', "--task-file F"
+    )
+    return f"spawn an explorer seat for the lookup: {cmd} (task file under .atlas/.run/briefs/)"
+
+
+def _run_has_edit(conn, run_id, tool, tinput):
+    """True when the denied call, or a counted op since the last dispatch, edits or writes."""
+    if tool in EDIT_TOOLS:
+        return True
+    command = tinput.get("command") if tool == "Bash" else None
+    if isinstance(command, str) and _has_inline_write(command):
+        return True
+    marks = ",".join("?" * len(EDIT_TOOLS))
+    try:
+        return bool(
+            conn.execute(
+                f"SELECT 1 FROM events WHERE run_id=? AND tool IN ({marks}) AND id>(SELECT COALESCE"
+                "(MAX(id),0) FROM events WHERE run_id=? AND is_inline_op=0)",
+                (run_id, *EDIT_TOOLS, run_id),
+            ).fetchone()
+        )
+    except Exception as exc:  # only the wording depends on this
+        _record_fault(exc)
+        return True
 
 
 def _read_uncounted(tool, tinput):
@@ -308,7 +350,7 @@ def _read_uncounted(tool, tinput):
     return bool(
         _reads_run_output(command)
         or _runs_atlas_or_tests(tool, tinput)
-        or atlas_scope.is_verification_command(text)
+        or (atlas_scope.is_verification_command(text) and _every_part_approved(text))
         or (lines and all(re.match(_GIT_LINE, ln) for ln in lines))
         or any(_is_sanctioned_write_path(t) for t in text.split())
     )
@@ -621,7 +663,7 @@ def _pre_tool_use(
             _team_route(deny, tinput or {}, root, session, _run_key(conn, run_id), cwd)
         return  # non-orchestration sessions are otherwise NEVER denied anything
     if tool in DISPATCH_TOOLS:
-
+        tinput, _PENDING_SCOPE_NOTE[0] = _default_scope(tinput or {})
         unnamed = _name_missing(tinput or {})
         # (c00) Built-in agent types bypass Atlas's roles, models and guardrails.
         stock = _builtin_agent(tinput or {})
@@ -815,12 +857,8 @@ def _pre_tool_use(
                 return
             # a simple resolved task with no team this run is the lead's own work (same rule as the count below)
             if reads >= limit and not _simple_task(conn, root, session, run_id):
-                cmd = SPAWN_TEAM_CMD.replace("--class C --effort E", "--role explorer --effort low").replace(
-                    '--paths a,b --task "..."', "--task-file F"
-                )
                 _deny(
-                    f"DENY - {reads} read-only ops since your last dispatch.\n"
-                    f"-> spawn an explorer seat for the lookup: {cmd} (task file under .atlas/.run/briefs/)"
+                    f"DENY - {reads} read-only ops since your last dispatch.\n-> {_explorer_route()}"
                 )
         return
     if _is_integration_call(tool, tinput):
@@ -849,8 +887,8 @@ def _pre_tool_use(
     # Not lifted for a simple task: a --role team is one seat by default, so that exemption would end the limit.
     if count >= _deny_threshold() and not _simple_task(conn, root, session, run_id):
         _deny(
-            f"DENY - {count} inline ops since your last dispatch.\n"
-            f"-> {_inline_route('count')}"
+            f"DENY - {count} inline ops since your last dispatch.\n-> "
+            + (_inline_route("count") if _run_has_edit(conn, run_id, tool, tinput or {}) else _explorer_route())
         )
 
 
@@ -1090,6 +1128,7 @@ def main():
         _record_fault(exc)
         return
     payload = payload if isinstance(payload, dict) else {}
+    _PENDING_SCOPE_NOTE[0] = ""
     if "tool_input" in payload and not isinstance(payload["tool_input"], dict):
         payload["tool_input"] = {}  # a malformed tool_input is "no input", the gate still applies
     _normalize_codex_dispatch(payload)
@@ -1133,6 +1172,11 @@ def main():
             inbox = worker_inbox.context_for_post_tool_use(payload=payload)
         except Exception as exc:
             sys.stderr.write(f"[atlas] worker inbox fail-open: {exc}\n")
+        from gate_delegation import _unheard_note
+
+        if note := _unheard_note(payload.get("cwd"), str(payload.get("session_id") or "")):
+            spec = {"hookEventName": event, "additionalContext": note}
+            inbox = _merge_context(inbox or "", json.dumps({"hookSpecificOutput": spec}))
     dispatch = event == "PreToolUse" and payload.get("tool_name") in DISPATCH_TOOLS
     if not inbox and not dispatch:
         _run(payload)
@@ -1144,6 +1188,9 @@ def main():
     finally:
         out = _merge_context(buf.getvalue(), inbox)
         if dispatch and not _is_deny(out):
+            if _PENDING_SCOPE_NOTE[0]:
+                note = {"hookEventName": "PreToolUse", "additionalContext": _PENDING_SCOPE_NOTE[0]}
+                out = _merge_context(out, json.dumps({"hookSpecificOutput": note}))
             out = _inject_name(payload, out)
             # An allowed dispatch opens the lead's subchannel; a denied one never ran.
             try:

@@ -412,6 +412,47 @@ def _strip_wrappers(tokens: list[str]) -> list[str]:
     return tokens
 
 
+def _drop_data_heredocs(command: str) -> str:
+    """Remove heredoc bodies that are only data. A body stays when a shell reads it, when it can run a
+    substitution (`$(`, backtick), or when no closing delimiter is found."""
+    lines, out, i = command.split("\n"), [], 0
+    while i < len(lines):
+        out.append(lines[i])
+        opener, i = lines[i], i + 1
+        for m in _HEREDOC.finditer(opener):
+            end = next((j for j in range(i, len(lines)) if (lines[j].lstrip("\t") if m.group(1) else lines[j]) == m.group(3)), None)
+            if end is None:
+                break
+            body = lines[i:end]
+            if _SHELL_WORD.search(opener) or (not m.group(2) and any("$(" in b or "`" in b for b in body)):
+                out += body + [lines[end]]
+            i = end + 1
+    return "\n".join(out)
+
+
+_HEREDOC = lre(r"""(?<!<)<<(?!<)(-?)[ \t]*(['"\\]?)([A-Za-z_][\w.-]*)['"]?""")
+_SHELL_WORD = lre(r"(?:^|[\s;&|(/])(?:ba|z|da|k)?sh(?=$|[\s;&|)<])")
+
+
+def _lean_ctx_bodies(command: str):
+    """The command lines `lean-ctx -c '<cmd>'` runs (lean-ctx's own hook rewrites Bash calls to that)."""
+    import shlex
+
+    if "lean-ctx" not in command:
+        return
+    for tokens in _command_segments(command):
+        tokens = _strip_wrappers(tokens)
+        if tokens and tokens[0].rsplit("/", 1)[-1] in _SHELLS:  # `bash -c "lean-ctx -c '...'"`
+            yield from _lean_ctx_bodies(_dash_c(tokens) or "")
+        if len(tokens) < 3 or tokens[0].rsplit("/", 1)[-1] != "lean-ctx" or tokens[1] not in ("-c", "-t", "exec"):
+            continue
+        rest = tokens[2:]
+        while rest[:1] == ["--raw"]:
+            rest = rest[1:]
+        if rest:
+            yield _drop_data_heredocs(rest[0] if len(rest) == 1 else shlex.join(rest))
+
+
 def _git_subcommands(command: str, _depth: int = 0):
     """Yield the git subcommand each shell segment runs.
 
@@ -445,6 +486,8 @@ def _git_invocations(command: str, _depth: int = 0):
     command = command or ""
     if "git" not in command:
         return
+    for body in _lean_ctx_bodies(command):
+        yield from _git_invocations(body, _depth)
     if _depth < 2:
         for m in _SHELL_C.finditer(command):
             yield from _git_invocations(m.group(2), _depth + 1)
@@ -614,6 +657,8 @@ def _program_invocations(command: str, programs: tuple, _depth: int = 0):
     command = command or ""
     if not any(p in command for p in programs):
         return
+    for body in _lean_ctx_bodies(command):
+        yield from _program_invocations(body, programs, _depth)
     if _depth < 2:
         for m in _SHELL_C.finditer(command):
             yield from _program_invocations(m.group(2), programs, _depth + 1)

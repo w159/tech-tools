@@ -174,45 +174,27 @@ class AskBehaviour(unittest.TestCase):
             ("atlas_git allow", bash("python3 atlas_git.py allow main --reason x", solo)),
         ]
 
-    def test_claude_payload_still_asks(self):
+    def test_no_harness_ever_asks(self):
         for label, payload in self._cases():
-            for script, args in (("git_guard.py", ()), ("event_dispatch.py", ("PreToolUse",))):
-                spec = self._run(script, payload, args, CLAUDECODE="1")
-                self.assertEqual(spec.get("permissionDecision"), "ask", (label, script))
-
-    def test_codex_payload_never_asks(self):
-        for label, payload in self._cases():
-            codex = dict(payload, turn_id="turn-1")
-            for script, args in (("git_guard.py", ()), ("event_dispatch.py", ("PreToolUse",))):
-                spec = self._run(script, codex, args)
-                self.assertEqual(spec.get("permissionDecision"), "deny", (label, script))
-                self.assertIn("re-run after confirming with the user", spec["permissionDecisionReason"])
+            for harness, sent in (("claude", payload), ("codex", dict(payload, turn_id="turn-1"))):
+                for script, args in (("git_guard.py", ()), ("event_dispatch.py", ("PreToolUse",))):
+                    spec = self._run(script, sent, args)
+                    self.assertEqual(spec.get("permissionDecision"), "deny", (label, harness, script))
 
     def test_codex_env_alone_selects_codex(self):
         label, payload = self._cases()[0]
         spec = self._run("git_guard.py", payload, PLUGIN_ROOT=str(PLUGIN), CLAUDE_PLUGIN_ROOT=str(PLUGIN))
         self.assertEqual(spec["permissionDecision"], "deny")
 
-    def test_atlas_git_check_exits_deny_under_codex_and_ask_under_claude(self):
+    def test_atlas_git_check_exits_deny_on_every_harness(self):
         repo = make_repo(other_branch=False)
         script = str(PLUGIN / "scripts" / "atlas_git.py")
-        for extra, code in (({"CLAUDECODE": "1"}, 3), ({"ATLAS_HARNESS": "codex"}, 4)):
+        for extra in ({"CLAUDECODE": "1"}, {"ATLAS_HARNESS": "codex"}):
             r = subprocess.run(
                 [sys.executable, script, "--root", str(repo), "check", "push", "--branch", "main"],
                 env=_env(**extra), capture_output=True, text=True, timeout=60,
             )
-            self.assertEqual(r.returncode, code, r.stdout + r.stderr)
-            if code == 4:
-                self.assertIn("re-run after confirming with the user", json.loads(r.stdout)["reason"])
-
-    def test_no_hook_source_emits_ask_outside_the_helper(self):
-        """Only git_guard builds an ask, and it routes through atlas_harness before writing."""
-        src = (HERE / "git_guard.py").read_text("utf-8")
-        self.assertIn("atlas_harness.codex_safe_decision", src)
-        for path in HERE.glob("*.py"):
-            if path.name.startswith("test_") or path.name == "git_guard.py":
-                continue
-            self.assertNotRegex(path.read_text("utf-8"), r'"permissionDecision"\s*:\s*"ask"', path.name)
+            self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
 
 
 PATCH_ADD = "*** Begin Patch\n*** Add File: pkg/new.py\n+x = 1\n+y = 2\n*** End Patch"

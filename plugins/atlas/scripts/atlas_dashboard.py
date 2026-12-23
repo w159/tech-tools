@@ -548,6 +548,8 @@ def _connector_status():
     usage = _connector_usage_map()
     out = []
     for name, cfg in servers.items():
+        if name == "codemode":  # armada's local Code Mode server repeats the connectors' keys; not a connector
+            continue
         bundle, _launch = atlas_control.connector_entry(name)
         env_map = cfg.get("env") or {}
         # user_config refs in ${user_config.foo}
