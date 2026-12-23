@@ -67,16 +67,16 @@ describe('R4: idle is never empty', () => {
     const t = status({ pulse: { events: [], ctx: [], runs: [], stamps: [NOW - 9_000, NOW - 4_000, NOW - 3_500], at: NOW } });
     expect(t.join('\n')).toMatch(/HISTORY +3 events/);
     const blank = t.slice(4).filter((l) => !l.trim()).length + Math.max(0, 40 - t.length);
-    expect(blank / 40).toBeLessThanOrEqual(0.45); // H2 (round 9): RECENT keeps the rows of its cap so HISTORY never reflows as events come; G4 (round 8): the `none yet` hook rows and the repeated session rows are gone (they filled the pane with dead rows); the live HISTORY chart takes up to four of the freed rows
+    expect(blank / 40).toBeLessThanOrEqual(0.5); // J2 (round 10): HISTORY no longer grows into a tall pane (seven rows for three events); RUNS holds a fixed slot instead. H2 (round 9): RECENT keeps the rows of its cap so HISTORY never reflows as events come; G4 (round 8): the `none yet` hook rows and the repeated session rows are gone (they filled the pane with dead rows); the live HISTORY chart takes up to four of the freed rows
   });
   test('G7 (round 8): HISTORY counts the session\'s first event, which sits up to a second past the whole-second age (upSecs 10, session.start 10.6 s ago)', () => {
     const t = status({ pulse: { events: [], ctx: [], runs: [], stamps: [NOW - 10_600, NOW - 4_000], at: NOW } });
     expect(t.join('\n')).toMatch(/HISTORY +2 events/);
   });
-  test('with history the status tab says HISTORY covers this session only; the earlier runs are the health tab\'s RUNS (H3, round 9: no section on two tabs)', () => {
+  test('with history the status tab says HISTORY covers this session only (J2, round 10: its span, the session\'s age); RUNS lists the earlier sessions\' runs and says so', () => {
     const body = status({ hist: HIST }).join('\n');
-    expect(body).toMatch(/HISTORY .*this session · last \d+m/);
-    expect(body).not.toMatch(/RUNS/);
+    expect(body).toMatch(/HISTORY .*this session · last \d+s/);
+    expect(body).toMatch(/RUNS +\d+ runs?.*earlier( sessions)?$/m);
   });
 });
 
@@ -107,8 +107,10 @@ describe('R5: one control idiom', () => {
     const h = bandHealth(bandModel())!;
     const tree = sidebarTree(els, { snapshot: snap(), gates: GATES, ui: { recipient: null, expanded: null, draft: '', view: 'route' }, look: ui, columns: 55, rows: 40, health: h, run: { kind: 'idle' } }, pane) as unknown as N;
     const tabs = all(tree).filter((n) => n.kind === 'Button' && String(n.props.key).startsWith('tab:')).map((c) => all(c).find((x) => x.kind === 'Text')!.props);
-    expect(new Set(tabs.map((t) => t.backgroundColor)).size).toBe(1); // the one raised tile
+    expect(new Set(tabs.filter((t) => !t.underline).map((t) => t.backgroundColor)).size).toBe(1); // the one raised tile
     expect(tabs.filter((t) => t.underline).length).toBe(1); // the lit one
+    expect(tabs.find((t) => t.underline)!.backgroundColor).not.toBe(tabs.find((t) => !t.underline)!.backgroundColor); // J3 (round 10): the lit tab the most salient, on a brighter tile
+    expect(tabs.filter((t) => !t.underline).every((t) => !t.bold)).toBe(true);
   });
 });
 
