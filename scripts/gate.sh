@@ -5,7 +5,9 @@
 #   scripts/gate.sh full    everything: the slow list (scripts/gate-slow.txt) and the live mod gate included;
 #                           run it by hand before a release, no hook calls it
 # Every mode runs independent steps concurrently: one line per step with its seconds, a failing step's output,
-# then `total <n>s`. A step's output prints only when it fails, and one failure does not stop the others.
+# then `total <n>s`. A step's output prints only when it fails or did not run, and one failure does not stop the others.
+# A step that could not do its work on this machine returns $NOT_RUN: it is reported as NOT RUN with the reason and
+# the way to run it, never as a pass. It also fails the gate, except for the steps named in WARN_ONLY.
 # Enable with: git config core.hooksPath .githooks
 set -u
 
@@ -44,6 +46,8 @@ else PY=python3; PYABS="$(command -v python3 || echo python3)"; fi
 ATLAS=plugins/atlas
 JOBS=8
 START=$SECONDS
+NOT_RUN=77          # step exit code: nothing found wrong, but the check did not run (in full) here
+WARN_ONLY=" mcp-tsc " # steps whose NOT RUN is only a warning
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
@@ -77,13 +81,22 @@ bg() { # bg <name> <function-or-command...>: start a step in the background
 }
 
 finish() { # wait for every bg step, print results in start order, exit non-zero if any failed
-  local name rc secs bad=0
+  local name rc secs bad=0 skipped=""
   wait
   for name in ${order[@]+"${order[@]}"}; do
     read -r rc secs < "$OUT/$name.rc" 2> /dev/null || {
       rc=1
       secs=0
     }
+    if [ "$rc" -eq "$NOT_RUN" ]; then
+      printf '%-28s %4ss  NOT RUN\n' "$name" "$secs"
+      sed 's/^/  /' "$OUT/$name.log"
+      skipped="$skipped $name"
+      case "$WARN_ONLY" in *" $name "*) continue ;; esac
+      bad=1
+      echo "gate: step '$name' did not run here" >&2
+      continue
+    fi
     printf '%-28s %4ss\n' "$name" "$secs"
     if [ "$rc" -ne 0 ]; then
       bad=1
@@ -92,6 +105,7 @@ finish() { # wait for every bg step, print results in start order, exit non-zero
     fi
   done
   echo "total $((SECONDS - START))s"
+  [ -z "$skipped" ] || echo "NOT RUN, so not checked:$skipped"
   exit "$bad"
 }
 
@@ -158,29 +172,51 @@ bun_fast() {
   in_dir "$ATLAS" bun test --timeout 20000 $files
 }
 
+# scripts/typecheck/tsconfig.json holds its own compiler options and a stand-in for the host's 'claude-code' types, so
+# the result does not depend on plugins/atlas/.claude-plugin/types, which only an interactive Claude Code session writes.
 tsc_imports() {
   need bun || return 1
-  local rc=0 out bad
-  out=$(cd "$ATLAS" && bunx --package typescript@5 tsc --noEmit -p tsconfig.json) || rc=$?
-  if [ "$rc" -gt 2 ]; then
-    echo "tsc did not run (exit $rc)"
+  local rc=0 out
+  out=$(bunx --package typescript@5 tsc --noEmit -p scripts/typecheck/tsconfig.json) || rc=$?
+  printf '%s\n' "$out" | python3 scripts/tsc_baseline.py || {
     printf '%s\n' "$out"
     return 1
-  fi
-  bad=$(printf '%s\n' "$out" | grep 'TS2307' | grep -E "module '\.\.?/" || true)
-  if [ -n "$bad" ]; then
-    printf '%s\n' "$bad"
-    echo "unresolved relative import(s)"
+  }
+  # tsc exits 0 only when it found nothing; bunx also exits non-zero when it could not fetch or start tsc
+  [ "$rc" -eq 0 ] || {
+    printf '%s\n' "$out"
+    echo "tsc did not run (exit $rc)"
     return 1
-  fi
-  # R022: the total error count may only shrink (host types are absent, so it is a ceiling, not zero).
-  printf '%s\n' "$out" | python3 scripts/tsc_baseline.py
+  }
 }
 
 # Every mcp_servers/*-mcp must typecheck clean (plain tsc, so a deleted lib .d.ts fails).
-mcp_tsc() { scripts/mcp_typecheck.sh; }
+# A server without node_modules cannot be checked: the step then reads NOT RUN instead of passing on what it skipped.
+mcp_tsc() {
+  local rc=0 out
+  out=$(scripts/mcp_typecheck.sh 2>&1) || rc=$?
+  if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q ': skipped (no node_modules)'; then
+    printf '%s\n' "$out" | tail -n 1
+    echo "to check them: run 'npm ci --ignore-scripts' in each mcp_servers/*-mcp, then scripts/mcp_typecheck.sh --build-libs"
+    return "$NOT_RUN"
+  fi
+  printf '%s\n' "$out"
+  return "$rc"
+}
 
-mod_gate() { need bun && need claude && python3 "$ATLAS/scripts/atlas_mod_gate.py" --live --require-live; }
+# When the only failure is that this machine has mods turned off, the live load was not tried: NOT RUN, not a defect.
+mod_gate() {
+  need bun && need claude || return 1
+  local rc=0 out
+  out=$(python3 "$ATLAS/scripts/atlas_mod_gate.py" --live --require-live 2>&1) || rc=$?
+  printf '%s\n' "$out"
+  if [ "$rc" -ne 0 ] && [ "$(printf '%s\n' "$out" | grep -c '^FAIL ')" -eq 1 ] &&
+    printf '%s\n' "$out" | grep -q '^FAIL live .*hooks modules are turned off here'; then
+    echo "to check it: python3 $ATLAS/scripts/atlas_mod_gate.py --live --require-live, where Claude Code has mods turned on"
+    return "$NOT_RUN"
+  fi
+  return "$rc"
+}
 
 attribution() {
   local r

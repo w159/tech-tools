@@ -44,6 +44,22 @@ cd /tmp/<svc>-build && npm install && npm run build && npm run pack:mcpb
 Copy the resulting `.mcpb` and `dist/` back to the repo when done. The `dist/` directories are
 committed so the test harness runs against a fresh clone without a build step.
 
+## Local gate
+
+The tests run on your machine, from git hooks, not on GitHub. Turn the hooks on once per clone:
+
+```
+git config core.hooksPath .githooks
+```
+
+You need `git`, `python3` with `pytest`, `node`, `bun`, `tmux` and the `claude` CLI on `PATH`. The first push also
+downloads TypeScript through `bunx`. `scripts/gate.sh push` runs the push check by hand and `scripts/gate.sh full` runs
+everything, slow tests included.
+
+A step that cannot run on your machine reads `NOT RUN` and says how to run it. On a fresh clone that is `mcp-tsc`, which
+needs each connector's `node_modules`; it is a warning. `mod-gate-live` needs a Claude Code with mods turned on, and the
+push stops without it.
+
 ## Testing
 
 - `node test-mcp-tools.mjs` probes every connector; `node test-mcp-tools.mjs <server>` probes

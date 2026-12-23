@@ -168,6 +168,8 @@ firebase-adminsdk*.json
 !scripts/rebuild_armada_bundles.mjs
 !scripts/mcp_typecheck.sh
 !scripts/tsc_baseline.py
+!scripts/typecheck/
+!scripts/typecheck/**
 !scripts/tsc-baseline.txt
 
 # ---- Atlas telemetry (receiver, allowed keys, published reports) ----

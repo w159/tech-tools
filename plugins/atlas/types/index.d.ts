@@ -142,7 +142,7 @@ export interface Orch {
 export interface CoreState {
   contract: { header: Tally; evidence: Tally; open: number; openGates: number; verifiedDone: Tally };
   verdicts: { id: string; status: 'verified' | 'rejected' | 'needs-evidence'; title: string; by: string; at: number; evidence: string }[];
-  claims: { owner: string; role: string; status: 'DONE' | 'FAILED' | 'BLOCKED'; at: number; matched: string | null }[];
+  claims: { owner: string; role: string; status: 'DONE' | 'PARTIAL' | 'FAILED' | 'BLOCKED'; at: number; matched: string | null }[];
   ledger: { verified: number; refuted: number; pending: number; claimed: number; unchecked: number };
   offload: {
     workers: { name: string; role: string; model: string | null; brief: number; peak: number; kept: number; returned: number; costUsd: number | null; finished: boolean }[];
