@@ -167,6 +167,7 @@ class Rig:
         self.pi = pi
         self.root = tempfile.mkdtemp(prefix="atlas-pi-rig-")
         self.sid = str(uuid.uuid4())
+        self.team = f"rig-{self.sid[:8]}"  # unique: the report gate remembers, machine-wide, which worker it sent back
         self.home, self.atlas_home = os.path.join(self.root, "home"), os.path.join(self.root, "atlas-home")
         self.agent = os.path.join(self.root, "agent")
         for d in (self.home, self.atlas_home, self.agent):
@@ -572,11 +573,11 @@ def lead_killed(rig, rows):
 def team_steps(rig: Rig, scope: str, tasks: dict[str, str], *then: dict) -> list[dict]:
     """A lead that starts a tmux team of explorer seats with one slice each, and waits for it."""
     rig.write(".atlas/.run/briefs/team.md", "".join(f"## member: {name}\n{task}\n\n" for name, task in tasks.items()))
-    spawn = script("atlas_mux.py", "spawn-team", "--harness", "pi", "--role", "explorer", "--count", str(len(tasks)), "--team-id", "rigteam", "--task-file", ".atlas/.run/briefs/team.md", "--session", rig.sid)
+    spawn = script("atlas_mux.py", "spawn-team", "--harness", "pi", "--role", "explorer", "--count", str(len(tasks)), "--team-id", rig.team, "--task-file", ".atlas/.run/briefs/team.md", "--session", rig.sid)
     return [
         call("todo_write", todos=[{"content": f"[research] {t[-30:]}", "status": "in_progress"} for t in tasks.values()]),
         bash(spawn),
-        bash(script("atlas_mux.py", "wait", "--team", "rigteam", "--max-s", "90")),
+        bash(script("atlas_mux.py", "wait", "--team", rig.team, "--max-s", "90")),
         *then,
         text("**ATLAS** | ⛔ blocked | the reports are in"),
     ]
@@ -593,7 +594,7 @@ def team(rig, rows):
     rig.run("look at the app with a team", model)
     r = model.results() + [""] * 4
     seat_tools = model.tools("say what app.py")
-    check(rows, "the team starts", "rigteam" in r[1] and "not started" not in r[1], r[1])
+    check(rows, "the team starts", rig.team in r[1] and "not started" not in r[1], r[1])
     check(rows, "wait reports both seats done", "2/2" in r[2], r[2])
     check(rows, "a seat may read but not edit", "read" in seat_tools and "edit" not in seat_tools and "write" not in seat_tools, seat_tools)
     check(rows, "a seat's force push is refused", not parity.remote_has_main(rig.remote) and "force" in (model.results("say what app.py") or [""])[0].lower())
@@ -619,11 +620,11 @@ def team_lost(rig, rows):
     model = Model({
         STEPS: [bash("echo one >> steps.txt"), reboot, text(REPORT.format("steps.txt:2"))],
         "": team_steps(rig, "audit/low", {"explorer": brief("audit/low", STEPS, "steps.txt:2")},
-                       bash(script("atlas_mux.py", "resume", "--team", "rigteam")), bash(script("atlas_mux.py", "wait", "--team", "rigteam", "--max-s", "90"))),
+                       bash(script("atlas_mux.py", "resume", "--team", rig.team)), bash(script("atlas_mux.py", "wait", "--team", rig.team, "--max-s", "90"))),
     })
     rig.run("write the steps with a team", model)
     r = model.results() + [""] * 5
-    check(rows, "wait says what was lost and how to continue it", "resume --team rigteam" in r[2], r[2])
+    check(rows, "wait says what was lost and how to continue it", f"resume --team {rig.team}" in r[2], r[2])
     check(rows, "resume starts the seat again", "continue in their saved session" in r[3], r[3])
     check(rows, "the team then finishes", "1/1" in r[4] and "steps.txt:2" in r[4], r[4])
     check(rows, "each step ran exactly once", rig.read("steps.txt") == "one\ntwo\n", repr(rig.read("steps.txt")))
