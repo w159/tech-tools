@@ -1187,10 +1187,11 @@ STATE (phase word, n/m, bar)  |  gates pill  |  tool rate  [ | hook p50 | ctx ]
 ```
 
 The state slot reads a spinner, the phase word, `n/m` and a segmented bar while a
-run is on (`research 1/6`), `done 1/6` after it (the steps the run entered; the others read as skipped `–`), and `idle up 1:26` at rest. The gates
-pill reads `■ 1 denied ›` in red or `✓ gates ok ›` in green and opens the gates tab.
-The tool rate is `tools` with a spark and a per-minute figure (`12/m`). Wider
-terminals add the hook median and the context figure. Every figure is fixed width, so
+run is on (`research 1/6`), its outcome and how far it got after it (`△ stopped at research`, or `done` when every
+phase ran; it reads `checking` until the post-turn gate read lands), and `idle up 1:26` at rest. The gates pill reads
+`✗ 1 denied ›` in red, `◇ 4 gates armed ›` before a run, and opens the gates tab. The event rate is `events` with a
+per-minute figure (`6/min`, trailing 60 s) and a spark from the one series the columns and the pane also draw. Wider
+terminals add the hook median. The `▾ health` chip opens the health columns under the band. Every figure is fixed width, so
 the dividers do not move when digits change. A three-segment form (state, `todo n/m`,
 worker counts) is drawn by omp's widget.
 
@@ -1256,9 +1257,10 @@ reached a mean of 5.33 in a fresh session and 5.75 with history, btop 7.75, so t
 target of 8 was not met ([audit](../../docs/audits/2026-11-15_atlas-mods-expert-rounds.md)).
 Round 5 (18.7.0, branch `mods-round5`) was scored with a new harness against Atlas 18.5.1: 4.30 to 5.58 in a fresh
 session and 4.40 to 5.58 with history, btop about 7.9 ([audit](../../docs/audits/2026-12-22_atlas-mods-round5.md)).
-Rounds 6 and 7 on the same branch let Atlas share the band with Ponytail without cutting its row, draw on the
-desktop app, and calm the band into one row of live figures with expandable columns; against Ponytail's panel the
-critics moved Atlas from 4.45 to 5.95 (Ponytail 7.2).
+Rounds 6 to 10 on the same branch let Atlas share the band with Ponytail without cutting its row, draw on the
+desktop app, calm the band into one row of live figures with expandable columns, and make every number read the
+same in the band, the columns and the pane: 5.90 fresh and 6.20 with history (main 4.30 and 4.40, btop about 8.0);
+against Ponytail's panel 6.23 (round 5: 4.45), Ponytail 7.35.
 
 **Clickable controls, no key hints.** Every control is drawn to look clickable:
 tabs are chips on a raised tile with one cell between them, on the band and in the panel (the lit tab is filled), toggles use `▸` closed and `▾` open, and

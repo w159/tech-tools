@@ -60,15 +60,29 @@ Mock before build (four critics, mean): Ponytail 7.43, Atlas before 4.70, mock 6
 | round 5 | 5.58 | 5.58 | 4.45 (7.15) |
 | round 6 | 5.58 | 5.63 | 5.53 (7.15) |
 | round 7 | 5.83 | 5.43 | 5.95 (7.23) |
+| round 8 | 5.80 | 5.80 | 5.95 (7.20) |
+| round 9 | 5.80 | 5.88 | 6.20 (7.25) |
+| round 10 | 5.90 | 6.20 | 6.23 (7.35) |
 
 The round 5 and round 6 values in the last column come from two separate runs (round 6 run: 4.45 and 5.53; round 7
 run: round 6 at 5.28 and round 7 at 5.95). In the round 7 run every critic scored round 7 above round 6 (+0.6 to +0.8).
 Against btop the score is flat across rounds 5 to 7.
 
-Still named by most critics after round 7: the band and pane name one gate failure three ways and count gates
-differently on two tabs (4 against 12); `△ done 1/6` reads as a contradiction; three control idioms remain (› chips,
-the ▾ chip and pane tabs); idle rows that hold nothing (context 0%, hooks with no calls); at 110 columns the band gaps or
-wraps when the pane docks during a run.
+Rounds 8 to 10 fixed what at least three of the four critics named after the round before: the run end says its
+outcome and coverage (`△ stopped at research · ✗ 1 denied`), one gates phrase and one hook number in every view, one
+shared events series, a steadier pane (fixed HISTORY sized to the session, RUNS back, hooks folded to one line), one
+control style with the violet fill kept for the ATLAS pill, and nothing cut mid-word at 110 columns. Two defects found
+by hand in round 10's frames were fixed too: HISTORY dropped a young session's first event, and RUNS said `waiting for
+the first prompt` while the first run worked.
 
-Before and after frames (live terminal captures from tools/mods-lab): img/2026-12-22-mods/ (main before, round 7 after,
+Per-critic means for round 10 (opus, sonnet, fable, haiku): fresh 5.9, 5.6, 6.4, 5.7; with history 6.3, 5.6, 7.0, 5.9;
+against Ponytail 6.3, 5.8, 6.5, 6.3 (round 9 in the same run: 6.0, 5.2, 6.1, 5.7). Against btop the score has moved
+little since round 5 (5.58 to 5.90 fresh, 5.58 to 6.20 with history), inside the spread; against Ponytail's panel each
+round scored above the one before it with every critic, in the same run.
+
+Still named by most critics after round 10: the HISTORY axis re-lays out as the session grows; the same denial shows in
+several places at once; the band and the pane clock can be one tick apart; labels differ between 150 and 110 columns
+(`channel` and `chat`); the pane has blank rows under RECENT; no tokens, context or cost figures (Ponytail's columns).
+
+Before and after frames (live terminal captures from tools/mods-lab): img/2026-12-22-mods/ (main before, round 7 and round 10 after,
 and the 110 by 24 band with Ponytail loaded before and after the sharing fix).
