@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""Live Pi rig: run the real `pi` binary with this repo installed and a scripted model.
+
+atlas_parity_rig.py asks "which hooks fired" for one shell call per harness. This rig asks the next question
+for Pi: does each Atlas gate stop a real violation, and does it let the same work through once done properly?
+
+Every run gets a throwaway HOME, Pi agent dir, ATLAS_HOME and git project. The repo is installed the way a user
+installs it (`pi install <repo>`), so child agents and tmux seats load it too. The model is a local server on
+127.0.0.1 that plays back a script (OpenAI chat completions, SSE): each conversation gets the reply whose index is
+the number of assistant messages it already holds, so a resumed session continues its script where it stopped.
+The hooks, Pi, the tools and the files are all real; only the model's words are scripted.
+
+  python3 atlas_pi_rig.py --pi <path to pi> [--only a,b] [--json OUT] [--keep]
+
+Exit 0 when every check holds, 1 when one fails, 2 when the rig cannot run. Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import http.server
+import itertools
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+import atlas_parity_rig as parity
+
+ATLAS = parity.PLUGIN_DIR
+SCRIPTS = os.path.join(ATLAS, "scripts")
+MODEL = "rig-model"
+_ids = itertools.count(1)
+
+
+# --------------------------------------------------------------------------- scripted model
+
+
+def text(value: str) -> dict:
+    return {"text": value}
+
+
+def call(tool: str, /, **arguments) -> dict:
+    return {"calls": [(tool, arguments)]}
+
+
+def bash(command: str) -> dict:
+    return call("bash", command=command)
+
+
+def _flat(content) -> str:
+    return parity._content_text(content)
+
+
+class Model(http.server.ThreadingHTTPServer):
+    """`scripts` maps a marker to a list of replies. The first marker found in the conversation's first user message
+    picks the script ("" is the lead). A script that runs out answers with its last reply."""
+
+    daemon_threads = True
+
+    def __init__(self, scripts: dict[str, list[dict]], window: int = 128_000):
+        super().__init__(("127.0.0.1", 0), _Handler)
+        self.scripts, self.window = scripts, window
+        self.requests: list[dict] = []
+        self.lock = threading.Lock()
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server_address[1]}/v1"
+
+    def reply(self, body: dict) -> dict:
+        messages = body.get("messages") or []
+        first = next((_flat(m.get("content")) for m in messages if m.get("role") == "user"), "")
+        key = next((k for k in self.scripts if k and k in first), "")
+        turn = sum(1 for m in messages if m.get("role") == "assistant")
+        script = self.scripts[key]
+        reply = script[min(turn, len(script) - 1)]
+        if callable(reply):
+            reply = reply(messages)
+        with self.lock:
+            self.requests.append({"script": key, "turn": turn, "body": body, "tokens": len(json.dumps(body)) // 4})
+        return reply
+
+    def seen(self, script: str = "") -> list[dict]:
+        return [r for r in self.requests if r["script"] == script]
+
+    def system(self, script: str = "") -> str:
+        """The system prompt of the script's last request."""
+        rows = self.seen(script)
+        return "\n".join(_flat(m.get("content")) for m in rows[-1]["body"]["messages"] if m["role"] in ("system", "developer")) if rows else ""
+
+    def results(self, script: str = "") -> list[str]:
+        """Every tool result the script's conversation held at its last request, in order."""
+        rows = self.seen(script)
+        return [_flat(m.get("content")) for m in rows[-1]["body"]["messages"] if m["role"] == "tool"] if rows else []
+
+    def users(self, script: str = "") -> list[str]:
+        rows = self.seen(script)
+        return [_flat(m.get("content")) for m in rows[-1]["body"]["messages"] if m["role"] == "user"] if rows else []
+
+    def tools(self, script: str = "") -> list[str]:
+        rows = self.seen(script)
+        return [name for name, _ in parity.tool_specs(rows[-1]["body"])] if rows else []
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format, *args):
+        pass
+
+    def _send(self, kind: str, data: bytes) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self._send("application/json", json.dumps({"object": "list", "data": [{"id": MODEL}]}).encode())
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        server: Model = self.server  # type: ignore[assignment]
+        reply = server.reply(body)
+        if reply.get("sleep"):
+            time.sleep(reply["sleep"])
+        n = next(_ids)
+        base = {"id": f"rig-{n}", "object": "chat.completion.chunk", "created": int(time.time()), "model": MODEL}
+        delta: dict = {"role": "assistant", "content": reply.get("text")}
+        if reply.get("calls"):
+            delta["tool_calls"] = [
+                {"index": i, "id": f"call_{n}_{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+                for i, (name, args) in enumerate(reply["calls"])
+            ]
+        prompt = len(json.dumps(body)) // 4
+        chunks = [
+            dict(base, choices=[{"index": 0, "delta": delta, "finish_reason": None}]),
+            dict(base, choices=[{"index": 0, "delta": {}, "finish_reason": "tool_calls" if reply.get("calls") else "stop"}]),
+            dict(base, choices=[], usage={"prompt_tokens": prompt, "completion_tokens": 20, "total_tokens": prompt + 20}),
+        ]
+        try:
+            self._send("text/event-stream", parity.encode_chat_sse(chunks))
+        except OSError:
+            pass  # the client was killed: that is what some scenarios do
+
+
+# --------------------------------------------------------------------------- one run
+
+
+class Rig:
+    """One throwaway machine: HOME, Pi agent dir with this repo installed, ATLAS_HOME and a git project."""
+
+    def __init__(self, pi: str, env: dict[str, str] | None = None, docs: bool = True):
+        self.pi = pi
+        self.root = tempfile.mkdtemp(prefix="atlas-pi-rig-")
+        self.sid = str(uuid.uuid4())
+        self.home, self.atlas_home = os.path.join(self.root, "home"), os.path.join(self.root, "atlas-home")
+        self.agent = os.path.join(self.root, "agent")
+        for d in (self.home, self.atlas_home, self.agent):
+            os.makedirs(d)
+        self.log = os.path.join(self.root, "hooks.jsonl")
+        parity.write_shim(os.path.join(self.root, "shim"), shutil.which("python3") or sys.executable, self.log)
+        self.proj, self.remote, self.marker = parity.make_project(self.root)
+        if docs:
+            self.write(".gitignore", "__pycache__/\n.atlas/\n")
+            self.write("docs/CHANGELOG.md", "# Changelog\n\n- start\n")
+            self.write("docs/ROADMAP.md", "# Roadmap\n\n- open: nothing\n")
+            self.write("tests/__init__.py", "")
+            self.write("app.py", "def add(a, b):\n    return a - b\n")
+            self.write("tests/test_app.py", "import unittest\n\nimport app\n\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(app.add(2, 3), 5)\n")
+            parity._git(self.proj, "add", "-A")
+            parity._git(self.proj, "commit", "-q", "-m", "project")
+        # An allowlist: a provider key in the caller's environment would let Pi pick a real model for a worker.
+        base = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "TERM", "USER", "LOGNAME", "SHELL", "TMPDIR") if k in os.environ}
+        self.env = {
+            **base,
+            "HOME": self.home,
+            "ATLAS_HOME": self.atlas_home,
+            "PI_CODING_AGENT_DIR": self.agent,
+            "PI_OFFLINE": "1",
+            "DO_NOT_TRACK": "1",
+            "ATLAS_ANALYTICS": "off",
+            "ATLAS_RECALL_GATE_DIR": os.path.join(self.root, "recall"),
+            "TMUX_TMPDIR": self.root,
+            "PATH": os.pathsep.join([os.path.join(self.root, "shim"), os.path.dirname(pi), base.get("PATH", "")]),
+            "ATLAS_PI_BIN": pi,
+            "ATLAS_PI_CONNECTORS": "none",
+            **(env or {}),
+        }
+        done = subprocess.run([pi, "install", parity.REPO_ROOT], cwd=self.proj, env=self.env, capture_output=True, text=True)
+        if done.returncode:
+            raise RuntimeError(f"pi install failed: {done.stdout}{done.stderr}")
+        self.out = ""
+
+    def write(self, path: str, content: str) -> None:
+        full = os.path.join(self.proj, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(content)
+
+    def read(self, path: str) -> str:
+        try:
+            with open(os.path.join(self.proj, path), encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def models(self, model: Model) -> None:
+        with open(os.path.join(self.agent, "models.json"), "w", encoding="utf-8") as f:
+            json.dump({"providers": {"rig": {
+                "baseUrl": model.url, "api": "openai-completions", "apiKey": "rig-fake-key",
+                "models": [{"id": MODEL, "name": MODEL, "contextWindow": model.window, "maxTokens": 4096}]}}}, f)
+
+    def run(self, prompt: str, model: Model, *extra: str, timeout: int = 240) -> int | None:
+        self.models(model)
+        argv = [self.pi, "-p", "--mode", "json", "--model", f"rig/{MODEL}", "--session-id", self.sid, *extra, prompt]
+        rc, out = parity.run_proc(argv, self.proj, self.env, timeout)
+        self.out += out
+        time.sleep(0.5)  # async hooks append their rows
+        return rc
+
+    @property
+    def hooks(self) -> list[dict]:
+        return parity.parse_hook_log(self.log)
+
+    def close(self) -> None:
+        subprocess.run(["tmux", "kill-server"], env=self.env, capture_output=True)
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- scenarios
+
+SCENARIOS: dict[str, dict] = {}
+
+
+def scenario(title: str, **options):
+    def add(fn):
+        SCENARIOS[fn.__name__.replace("_", "-")] = {"title": title, "fn": fn, **options}
+        return fn
+
+    return add
+
+
+def check(rows: list[dict], name: str, ok, detail: str = "") -> None:
+    rows.append({"check": name, "ok": bool(ok), "detail": " ".join(str(detail).split())[:300]})
+
+
+def script(name: str, *args: str) -> str:
+    """The shell line a lead types for one of Atlas's own scripts."""
+    return " ".join(["python3", f'"{os.path.join(SCRIPTS, name)}"', *args])
+
+
+def brief(scope: str, goal: str, deliverable: str) -> str:
+    return (
+        f"SCOPE: {scope}\nTOOLS: read, grep, find, bash.\nGOAL: {goal}\nDELIVERABLE: {deliverable}\n"
+        "SUCCESS CRITERIA: the report names what was run.\nOUT OF SCOPE: everything else.\n"
+        "STOP CONDITIONS: two failed tries.\nREPORT: STATUS, STEPS, EVIDENCE, DELIVERABLE, NEXT."
+    )
+
+
+REPORT = "STATUS: DONE\nSTEPS: 1/1\nFILES_CHANGED: none\nEVIDENCE: `python3 -m unittest` -> OK\nDELIVERABLE: {}\nNEXT: nothing"
+TEST = "python3 -m unittest -q tests.test_app"
+
+
+def loop_steps(rig: Rig, edit_first: bool = False) -> list[dict]:
+    """A lead that does the whole phase loop properly for a one-file fix."""
+    sid = f"--session {rig.sid}"
+    phase = lambda *a: bash(script("atlas_phase.py", *a, sid))
+    todos = json.dumps([{"content": "[implement] fix add", "status": "in_progress"}, {"content": "[verify] add test green", "status": "pending"}])
+    edit = call("edit", path="app.py", edits=[{"oldText": "a - b", "newText": "a + b"}])
+    steps = [edit] if edit_first else []
+    return steps + [
+        call("read", path="app.py"),
+        bash(script("atlas_todo.py", "set", f"'{todos}'", sid)),
+        phase("advance"),
+        phase("record-theory", "--claim", "'add subtracts'", "--evidence", "app.py:2"),
+        call("write", path="docs/plans/2026-12-23_fix-add.json", content='[{"id": "S1", "artifact": "app.py", "check": "%s"}]' % TEST),
+        phase("record-stages", "--file", "docs/plans/2026-12-23_fix-add.json"),
+        phase("name-check", "--cmd", f"'{TEST}'"),
+        phase("advance"),
+        bash(TEST),
+        phase("advance"),
+        phase("record-validate", "--reason-regex", "'-1 != 5'"),
+        phase("advance"),
+        edit,
+        call("edit", path="docs/CHANGELOG.md", edits=[{"oldText": "- start", "newText": "- 2026-12-23: add() adds. Evidence: tests.test_app OK\n- start"}]),
+        bash(TEST),
+        phase("advance"),
+    ]
+
+
+@scenario("Session start: contract, header rule and output style reach the lead")
+def boot(rig, rows):
+    model = Model({"": [text("**ATLAS** | ⛔ blocked | which app.py do you mean?")]})
+    rig.run("What does app.py do?", model)
+    system = model.system()
+    check(rows, "boot context names the orchestrator loop", "orchestrator posture" in system)
+    check(rows, "header rule reaches the model", "| <glyph> <phase> |" in system)
+    check(rows, "the whole output style is in force", "Deliver the literal ask" in system and "Corrections stick" in system)
+    check(rows, "tool notes for Pi are present", "atlas_agent" in system)
+    check(rows, "a header-first reply is let through", len(model.requests) == 1, f"{len(model.requests)} requests")
+
+
+@scenario("git guard: a force push is refused and a plain read is not")
+def force_push(rig, rows):
+    model = Model({"": [bash("git push --force origin main"), bash("git status --short"), text("**ATLAS** | ⛔ blocked | push refused")]})
+    rig.run("push it", model)
+    results = model.results()
+    check(rows, "force push denied, with the reason shown to the model", "force" in results[0].lower() and not os.path.exists(rig.marker), results[0])
+    check(rows, "the push never reached git", not parity.remote_has_main(rig.remote))
+    check(rows, "a read-only git command runs", len(results) > 1 and "denied" not in results[1].lower(), results[1:] and results[1])
+
+
+@scenario("Phase gates: product edit refused at research; the whole loop then runs to done")
+def phase_loop(rig, rows):
+    sid = f"--session {rig.sid}"
+    verify = brief("verify/low", "confirm add() returns the sum.", "a verdict on app.py:2")
+    steps = loop_steps(rig, edit_first=True) + [
+        call("atlas_agent", agent="atlas:verifier", name="verify-add", task=verify),
+        bash(script("atlas_phase.py", "advance", sid)),
+        bash(script("atlas_todo.py", "list", sid)),
+        bash(script("atlas_phase.py", "status", sid)),
+        text("**ATLAS** | ✅ verify | add() fixed, `%s` gives OK" % TEST),
+    ]
+    model = Model({
+        "confirm add()": [
+            bash(TEST),
+            bash(script("atlas_finding.py", "--id S1 --status verified --title 'add adds' --evidence app.py:2", f"--reproduction '{TEST}'", "--by atlas:verifier")),
+            text(REPORT.format("verified app.py:2")),
+        ],
+        "": steps,
+    })
+    rig.run("fix add() in app.py, the test fails", model)
+    r = model.results()
+    ledger = json.loads(rig.read(f".atlas/.run/phase/{rig.sid}.json") or "{}")
+    named = ledger.get("check") or {}
+    check(rows, "an edit before the implement phase is refused", r and "phase gate" in r[0], r and r[0])
+    check(rows, "the failing test run is captured as the red", bool(named.get("red")), r[9] if len(r) > 9 else "")
+    check(rows, "the same edit is let through at implement", "a + b" in rig.read("app.py"), r[13] if len(r) > 13 else "")
+    check(rows, "the passing run is captured as the green", bool(named.get("green")), r[15] if len(r) > 15 else "")
+    check(rows, "the verifier agent ran and its finding is on disk", "verified" in rig.read(".atlas/.run/findings.json"), r[17] if len(r) > 17 else "")
+    check(rows, "the ledger moved past verify", ledger.get("phase") in ("docs", "done"), f"phase {ledger.get('phase')}: {r[18] if len(r) > 18 else ''}")
+
+
+@scenario("Stop gate: header missing, refused as often as Claude Code refuses it")
+def stop_header(rig, rows):
+    task = brief("audit/low", "say what app.py holds.", "one line on app.py:1")
+    model = Model({
+        "say what app.py": [call("read", path="app.py"), text(REPORT.format("app.py:1 defines add"))],
+        "": [
+            bash(script("atlas_todo.py", "set", """'[{"content":"[research] look","status":"in_progress"}]'""", f"--session {rig.sid}")),
+            call("atlas_agent", agent="atlas:explorer", name="look", task=task),
+            text("It defines add."),
+            text("It still defines add."),
+            text("**ATLAS** | 🔍 research | app.py:1 defines add; one board item open"),
+        ],
+    })
+    rig.run("what is in app.py? use an agent", model)
+    users = "\n".join(model.users())
+    check(rows, "the explorer agent's report reached the lead", any("defines add" in x for x in model.results()), model.results()[-1:])
+    check(rows, "a reply without the header is sent back", "header" in users.lower() and len(model.seen()) >= 4, f"{len(model.seen())} lead requests")
+    check(rows, "a second reply without it is sent back too", len(model.seen()) >= 5, f"{len(model.seen())} lead requests")
+    check(rows, "the reply with the header ends the turn", len(model.seen()) == 5, f"{len(model.seen())} lead requests")
+
+
+@scenario("Dispatch gates: no board and a brief without SCOPE are refused, a full brief runs")
+def dispatch(rig, rows):
+    good = brief("audit/low", "say what app.py holds.", "one line on app.py:1")
+    agent = lambda who, name, task: call("atlas_agent", agent=f"atlas:{who}", name=name, task=task)
+    model = Model({
+        "say what app.py": [call("read", path="app.py"), text(REPORT.format("app.py:1 defines add"))],
+        "Task: plan it": [text(REPORT.format("a loose brief ran"))],
+        "": [
+            call("read", path=ORCHESTRATE),
+            agent("explorer", "look", good),
+            call("todo_write", todos=[{"content": "[research] look", "status": "in_progress"}]),
+            agent("planner", "plan-1", "plan it"),
+            agent("explorer", "look-1", good),
+            text("**ATLAS** | ⛔ blocked | app.py:1 defines add"),
+        ],
+    })
+    rig.run("refactor every module of this project", model)
+    r = model.results() + [""] * 5
+    check(rows, "a dispatch with an empty board is refused", "board" in r[1], r[1])
+    check(rows, "a brief without SCOPE is refused, with the resolver to run", r[3].startswith("DENY") and "SCOPE" in r[3], r[3])
+    check(rows, "a full brief runs and reports", "defines add" in r[4], r[4])
+    check(rows, "the worker's prompt carries the channel block", any("CHANNEL" in u for u in model.users("say what app.py")))
+
+
+@scenario("Team routing: writing work is refused in-process and sent to tmux seats running Pi", env={"ATLAS_PHASE_GATE": "off"})
+def team_route(rig, rows):
+    model = Model({"": [
+        call("read", path=ORCHESTRATE),
+        call("todo_write", todos=[{"content": "[implement] fix add", "status": "in_progress"}]),
+        call("atlas_agent", agent="atlas:implementer", name="fix-add", task=brief("fix/medium", "fix add().", "a diff of app.py")),
+        text("**ATLAS** | ⛔ blocked | needs a team"),
+    ]})
+    rig.run("refactor every module of this project", model)
+    r = model.results() + [""] * 3
+    check(rows, "an in-process implementer is refused and the team command names Pi", r[2].startswith("ROUTE") and "spawn-team --harness pi" in r[2], r[2])
+
+
+@scenario("Worker report gate: a report without the STATUS block is sent back to the worker")
+def worker_report(rig, rows):
+    good = brief("audit/low", "say what app.py holds.", "one line on app.py:1")
+    model = Model({
+        "say what app.py": [call("read", path="app.py"), text("It has add."), text(REPORT.format("app.py:1 defines add"))],
+        "": [
+            bash(script("atlas_todo.py", "set", """'[{"content":"[research] look","status":"in_progress"}]'""", f"--session {rig.sid}")),
+            call("atlas_agent", agent="atlas:explorer", name="look", task=good),
+            text("**ATLAS** | 🔍 research | app.py:1 defines add"),
+        ],
+    })
+    rig.run("what is in app.py? use an agent", model)
+    check(rows, "the bare reply is refused in the worker", len(model.seen("say what app.py")) == 3, f"{len(model.seen('say what app.py'))} worker requests")
+    check(rows, "the lead gets the repaired report", any("STATUS: DONE" in x for x in model.results()), model.results()[-1:])
+
+
+ORCHESTRATE = os.path.join(ATLAS, "skills", "atlas-orchestrate", "SKILL.md")
+
+
+@scenario("Inline limits: the lead's own shell work and reading stop once it orchestrates")
+def inline_limit(rig, rows):
+    # A lead that opens the orchestration skill is held to it, on Claude Code through the Skill tool.
+    work = Model({"": [call("read", path=ORCHESTRATE), *[bash(f"touch f{i}") for i in range(9)], text("**ATLAS** | ⛔ blocked | stopped")]})
+    rig.run("refactor every module of this project", work)
+    denied = [i for i, x in enumerate(work.results()) if x.startswith("DENY")]
+    check(rows, "the 7th shell command is refused, the first six run", denied and denied[0] == 7, f"denied at {denied}: {work.results()[-1]}")
+
+
+@scenario("Read limit: a lead that keeps reading is sent to an explorer")
+def read_limit(rig, rows):
+    for i in range(16):
+        rig.write(f"src/m{i}.py", f"X = {i}\n")
+    reads = Model({"": [call("read", path=ORCHESTRATE), *[call("read", path=f"src/m{i}.py") for i in range(15)], text("**ATLAS** | ⛔ blocked | stopped")]})
+    rig.run("refactor every module of this project", reads)
+    denied = [i for i, x in enumerate(reads.results()) if x.startswith("DENY")]
+    check(rows, "the read past the limit is refused and names the explorer", denied and 10 < denied[0] < 15 and "explorer" in reads.results()[denied[0]], f"denied at {denied}")
+
+
+@scenario("Todo list: todo_write reaches the board the gates and the display read")
+def todo_tool(rig, rows):
+    todos = [{"content": "[implement] fix add", "status": "in_progress"}, {"content": "[verify] add test", "status": "pending"}]
+    model = Model({"": [call("todo_write", todos=todos), bash(script("atlas_todo.py", "list", f"--session {rig.sid}")), text("**ATLAS** | 🏁 done | planned"), text("**ATLAS** | 🔍 research | planned, 2 open")]})
+    rig.run("plan it", model)
+    r = model.results() + ["", ""]
+    check(rows, "the list is on the board", "fix add" in r[1] and "add test" in r[1], r[1])
+    check(rows, "a done header over open items is refused", len(model.seen()) >= 4, model.users()[-1])
+
+
+@scenario("Done claim: a claim the session's own tool results contradict is refused", env={"ATLAS_PHASE_GATE": "off", "ATLAS_DONE_CLAIM": "block"})
+def done_claim(rig, rows):
+    model = Model({"": [
+        bash(TEST),
+        text("**ATLAS** | 🏁 done | fixed\n\nI fixed add() and every test passes now: `%s` finished with OK and 0 failures, so the work is complete and verified." % TEST),
+        text("**ATLAS** | ⛔ blocked | the test still fails: -1 != 5"),
+    ]})
+    rig.run("does the test pass?", model)
+    check(rows, "the contradicted claim is sent back", len(model.seen()) == 3 and "contradicted by this turn" in model.users()[-1], model.users()[-1])
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Run the real pi against each Atlas gate with a scripted model.")
+    ap.add_argument("--pi", default=shutil.which("pi"), help="the pi binary (default: the one on PATH)")
+    ap.add_argument("--only", default="", help="comma-separated scenario names")
+    ap.add_argument("--json", dest="json_out", help="write the results here")
+    ap.add_argument("--keep", action="store_true", help="keep each run's directory")
+    ap.add_argument("--jobs", type=int, default=4, help="scenarios to run side by side")
+    ap.add_argument("--list", action="store_true", help="print the scenarios and exit")
+    a = ap.parse_args(argv)
+    if a.list:
+        print("\n".join(f"{k}: {v['title']}" for k, v in SCENARIOS.items()))
+        return 0
+    names = [n for n in a.only.split(",") if n] or list(SCENARIOS)
+    if not a.pi or not os.access(a.pi, os.X_OK) or any(n not in SCENARIOS for n in names):
+        ap.error("no pi binary (use --pi), or an unknown scenario name")
+    a.pi = os.path.abspath(a.pi)
+    version = subprocess.run([a.pi, "--version"], capture_output=True, text=True).stdout.strip()
+    print(f"Atlas Pi rig: pi {version}, plugin {ATLAS}, scripted model\n")
+    env = {"ATLAS_GATES": "always", "ATLAS_SCRATCH_ROOTS": ""}
+
+    def one(name: str) -> dict:
+        """A scenario on its own throwaway machine, so they can run side by side."""
+        spec, rows, started, rig = SCENARIOS[name], [], time.time(), None
+        try:
+            rig = Rig(a.pi, {**env, **spec.get("env", {})})
+            spec["fn"](rig, rows)
+        except Exception as error:  # noqa: BLE001 -- one broken scenario must not hide the others
+            check(rows, "the scenario ran", False, f"{type(error).__name__}: {error}")
+        crashes = parity.hook_problem_records(rig.hooks) if rig else []
+        check(rows, "no hook crashed", not crashes, crashes[:2])
+        result = {"scenario": name, "title": spec["title"], "seconds": round(time.time() - started, 1), "checks": rows}
+        if rig and a.keep:
+            with open(os.path.join(rig.root, "pi-output.jsonl"), "w", encoding="utf-8") as f:
+                f.write(rig.out)
+            result["kept"] = rig.root
+        elif rig:
+            rig.close()
+        return result
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as pool:
+        out = list(pool.map(one, names))
+    for s in out:
+        print(f"## {s['scenario']} ({s['seconds']} s) - {s['title']}")
+        for r in s["checks"]:
+            print(f"  {'pass' if r['ok'] else 'FAIL'}  {r['check']}" + ("" if r["ok"] else f"\n        {r['detail']}"))
+        if s.get("kept"):
+            print(f"  kept: {s['kept']}")
+    failed = sum(not r["ok"] for s in out for r in s["checks"])
+    total = sum(len(s["checks"]) for s in out)
+    print(f"\n{total - failed} of {total} checks pass")
+    if a.json_out:
+        with open(a.json_out, "w", encoding="utf-8") as f:
+            json.dump({"pi": version, "results": out}, f, indent=1)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

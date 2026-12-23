@@ -2,25 +2,33 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { registerAgents } from "./agents";
-import { loadAgents } from "./agents-defs";
+import { registerAgents, unfinishedRuns } from "./agents.ts";
+import { loadAgents } from "./agents-defs.ts";
+import { tierModel } from "./models.ts";
 
 const work = mkdtempSync(join(tmpdir(), "atlas-pi-test-"));
 const saved = { ...process.env };
 
 // Stands in for `pi --mode json`: one assistant message_end that echoes argv, env and the prompt file.
 const FAKE_PI = `#!/usr/bin/env bun
-import { readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 const argv = process.argv.slice(2);
 const mode = process.env.FAKE_PI_MODE;
-if (mode === "sleep") await Bun.sleep(60_000);
+const emit = (event) => process.stdout.write(JSON.stringify(event) + "\\n");
+const session = argv[argv.indexOf("--session-dir") + 1];
+const resumed = existsSync(session);
+mkdirSync(session, { recursive: true });
+appendFileSync(session + "/s.jsonl", "{}\\n");
+if (mode === "sleep" && !resumed) await Bun.sleep(60_000);
+if (mode === "die" && !resumed) process.kill(process.pid, "SIGKILL");
 const at = argv.indexOf("--append-system-prompt");
-const env = Object.fromEntries(["ATLAS_HARNESS", "CLAUDE_PLUGIN_ROOT", "ATLAS_LEAD_SESSION", "ATLAS_PI_WORKER", "ATLAS_PI_CONNECTORS"].map((k) => [k, process.env[k]]));
+const env = Object.fromEntries(["ATLAS_HARNESS", "CLAUDE_PLUGIN_ROOT", "ATLAS_LEAD_SESSION", "ATLAS_PI_WORKER", "ATLAS_PI_AGENT", "ATLAS_PI_CONNECTORS"].map((k) => [k, process.env[k]]));
 const echo = JSON.stringify({ argv, env, prompt: readFileSync(argv[at + 1], "utf8") });
 const text = "STATUS: PARTIAL\\n" + echo + (mode === "big" ? "x".repeat(200_000) + "THE-END" : "");
-const emit = (event) => process.stdout.write(JSON.stringify(event) + "\\n");
 emit({ type: "session" });
-emit({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop" } });
+emit({ type: "tool_execution_start", toolName: "read", args: { path: "app.py" } });
+emit({ type: "message_end", message: { role: "assistant", provider: "p", model: "m", usage: { input: 7 }, content: [{ type: "text", text }], stopReason: "stop" } });
+emit({ type: "agent_settled", aborted: false });
 `;
 
 beforeAll(() => {
@@ -28,6 +36,7 @@ beforeAll(() => {
 	writeFileSync(bin, FAKE_PI);
 	chmodSync(bin, 0o755);
 	process.env.ATLAS_PI_BIN = bin;
+	process.env.ATLAS_HOME = join(work, "home");
 	delete process.env.ATLAS_PI_WORKER;
 });
 afterAll(() => {
@@ -35,9 +44,10 @@ afterAll(() => {
 	rmSync(work, { recursive: true, force: true });
 });
 
+const usage: any[] = [];
 function tool(): any {
 	let registered: any;
-	registerAgents({ registerTool: (t: any) => (registered = t) } as any);
+	registerAgents({ registerTool: (t: any) => (registered = t), appendUsage: (u: any) => usage.push(u) } as any);
 	return registered;
 }
 const ctx = { cwd: work, model: { provider: "prov", id: "lead-model" }, sessionManager: { getSessionId: () => "lead-123" } };
@@ -58,7 +68,7 @@ test("department agents are offered beside the plugin agents", () => {
 
 test("a read-only tools: list gets no bash, edit or write", async () => {
 	const { argv } = await echo("programmer:principles-judge");
-	expect(flag(argv, "--tools")).toEqual(["read", "grep", "find"]);
+	expect(flag(argv, "--tools")).toEqual(["read", "grep", "find", "compress", "decompress", "search_context", "acp_status"]);
 });
 
 test("disallowedTools removes tools, with Claude names mapped to Pi", async () => {
@@ -71,8 +81,10 @@ test("disallowedTools removes tools, with Claude names mapped to Pi", async () =
 
 test("child runs in json print mode with model and thinking from frontmatter", async () => {
 	const { argv } = await echo("explorer");
-	expect(argv.slice(0, 4)).toEqual(["--mode", "json", "-p", "--no-session"]);
-	expect(argv.at(-1)).toBe("Task: do it");
+	expect(argv[0]).toBe("-p");
+	expect(flag(argv, "--mode")).toEqual(["json"]);
+	expect(argv).not.toContain("--no-session");
+	expect(argv.slice(-2)).toEqual(["--", "Task: do it"]);
 	expect(flag(argv, "--model")).toEqual(["haiku"]);
 	expect(flag(argv, "--thinking")).toEqual(["low"]);
 	const inherit = await echo("armada:alert-responder");
@@ -84,6 +96,7 @@ test("child is a worker seat of this session", async () => {
 	expect(env.ATLAS_HARNESS).toBe("pi");
 	expect(env.ATLAS_LEAD_SESSION).toBe("lead-123");
 	expect(env.ATLAS_PI_WORKER).toBe("1");
+	expect(env.ATLAS_PI_AGENT).toBe("atlas:implementer");
 	expect(env.CLAUDE_PLUGIN_ROOT).toEndWith(join("plugins", "atlas"));
 });
 
@@ -134,3 +147,54 @@ test("a worker never gets atlas_agent", () => {
 		delete process.env.ATLAS_PI_WORKER;
 	}
 });
+
+const lead = { provider: "openai", id: "gpt-x" };
+test("a tier stays on the lead's provider, else it is the lead's own model", () => {
+	const available = [{ provider: "bedrock", id: "claude-haiku" }, { provider: "anthropic", id: "claude-haiku-5" }];
+	expect(tierModel("haiku", { provider: "anthropic", id: "claude-opus-5" }, available)).toBe("anthropic/haiku");
+	expect(tierModel("haiku", lead, available)).toBe("openai/gpt-x");
+	expect(tierModel("haiku", undefined, available)).toBe("haiku");
+});
+
+test("progress and usage of the child reach the lead", async () => {
+	usage.length = 0;
+	const updates: any[] = [];
+	await tool().execute("call2", { agent: "explorer", name: "look", task: "do it" }, undefined, (u: any) => updates.push(u.content[0].text), ctx);
+	expect(updates).toEqual(["look: 1 tool calls; now read app.py"]);
+	expect(usage).toEqual([{ kind: "subagent", provider: "p", model: "m", usage: { input: 7 }, note: "explorer" }]);
+});
+
+test("a worker that dies is resumed in its own session, without the lead's help", async () => {
+	process.env.FAKE_PI_MODE = "die";
+	try {
+		const { argv } = await echo("explorer");
+		expect(argv.at(-1)).toContain("do not repeat them");
+		expect(argv.at(-1)).toContain("may have partly or fully run");
+	} finally {
+		delete process.env.FAKE_PI_MODE;
+	}
+});
+
+test("a run that was cut off is listed, resumes by id, and its finished report is not worked out twice", async () => {
+	process.env.FAKE_PI_MODE = "sleep";
+	process.env.ATLAS_PI_AGENT_TIMEOUT_S = "1";
+	let id = "";
+	try {
+		await run("explorer").catch((error: Error) => (id = /resume: "([^"]+)"/.exec(error.message)![1]!));
+	} finally {
+		delete process.env.FAKE_PI_MODE;
+		delete process.env.ATLAS_PI_AGENT_TIMEOUT_S;
+	}
+	expect(unfinishedRuns(work)).toContain(`${id} (explorer, started`);
+	const resume = () => tool().execute("call3", { resume: id }, undefined, undefined, ctx);
+	const first = await resume();
+	expect(JSON.parse(first.content[0].text.split("\n")[1]).argv.at(-1)).toContain("continuing in the same session");
+	expect(unfinishedRuns(work)).not.toContain(id);
+	process.env.FAKE_PI_MODE = "big"; // a second child would answer differently
+	try {
+		expect((await resume()).content).toEqual(first.content);
+	} finally {
+		delete process.env.FAKE_PI_MODE;
+	}
+	await expect(tool().execute("call4", { resume: "nope" }, undefined, undefined, ctx)).rejects.toThrow("No run nope");
+}, 15_000);

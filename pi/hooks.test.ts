@@ -1,9 +1,10 @@
-// Run: bun test pi   (no Pi install needed: a fake ExtensionAPI and a temp plugin root)
+// Run: bun test ./pi/   (no Pi install needed: a fake ExtensionAPI and a temp plugin root)
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { claudeCall, registerHooks } from "./hooks.ts";
+import { claudeCall } from "./claude-shape.ts";
+import { registerHooks } from "./hooks.ts";
 
 const FAKE = `import json, os, sys, time
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
@@ -29,6 +30,7 @@ const group = (matcher: string, ...hooks: object[]) => ({ matcher, hooks });
 let plugins: string;
 let handlers: Record<string, (event: any, ctx: any) => any>;
 let ctx: any;
+let branch: any[];
 
 const behave = (b: object) => writeFileSync(join(plugins, "behaviour.json"), JSON.stringify(b));
 const log = (): { tag: string; payload: any; env: any }[] =>
@@ -64,11 +66,16 @@ beforeEach(() => {
 	put("armada/.mcp.json", JSON.stringify({ mcpServers: { ninjaone: {} } }));
 	// fake.py finds the log two levels above its own folder's parent
 	put("programmer/.keep", "");
-	ctx = { cwd: plugins, hasUI: false, sessionManager: { getSessionId: () => "sid-1", getSessionFile: () => "/s.jsonl" } };
+	process.env.ATLAS_HOME = join(plugins, "home");
+	branch = [];
+	ctx = { cwd: plugins, hasUI: false, sessionManager: { getSessionId: () => "sid-1", getSessionFile: () => "/s.jsonl", getBranch: () => branch } };
 	delete process.env.ATLAS_PI_WORKER;
 	load();
 });
-afterEach(() => rmSync(plugins, { recursive: true, force: true }));
+afterEach(() => {
+	delete process.env.ATLAS_HOME;
+	rmSync(plugins, { recursive: true, force: true });
+});
 
 const call = (toolName: string, input: object, id = "c1") => handlers.tool_call!({ toolName, toolCallId: id, input }, ctx);
 const result = (toolName: string, input: object, isError = false, id = "c1") =>
@@ -97,6 +104,18 @@ test("a deny, an ask and an exit 2 block", async () => {
 	}
 	behave({ pre: { exit: 2, err: "stop that" } });
 	expect(await call("read", { path: "a" })).toEqual({ block: true, reason: "stop that" });
+});
+
+test("with a person at the terminal an ask is their choice", async () => {
+	behave({ pre: { out: { hookSpecificOutput: { permissionDecision: "ask", permissionDecisionReason: "push?" } } } });
+	const asked: string[] = [];
+	let answer = true;
+	ctx.hasUI = true;
+	ctx.ui = { notify() {}, confirm: async (_title: string, text: string) => (asked.push(text), answer) };
+	expect(await call("read", { path: "a" })).toBeUndefined();
+	answer = false;
+	expect(await call("read", { path: "a" })).toEqual({ block: true, reason: "push?" });
+	expect(asked).toEqual(["push?", "push?"]);
 });
 
 test("a crash, a timeout and unreadable output allow", async () => {
@@ -168,17 +187,21 @@ test("session boot and prompt context reach the system prompt sections", async (
 	expect(log().find((r) => r.tag === "prompt")!.payload.prompt).toBe("do it");
 });
 
-test("a Stop block continues once per prompt, not twice", async () => {
+test("a Stop block sends the reply back until the hook lets it through, 8 times at most", async () => {
 	behave({ stop: { out: { decision: "block", reason: "run the tests" } } });
 	await prompt();
 	const first = await settle();
 	expect(first.continue).toBe(true);
 	expect(first.entries).toEqual([{ type: "custom_message", customType: "atlas-stop", content: "run the tests", display: true }]);
-	expect(await settle()).toBeUndefined();
+	expect((await settle()).continue).toBe(true);
 	expect(log().filter((r) => r.tag === "stop").map((r) => r.payload.stop_hook_active)).toEqual([false, true]);
 	expect(log().find((r) => r.tag === "stop")!.payload.last_assistant_message).toBe("bye");
+	for (let i = 2; i < 8; i++) expect((await settle()).continue).toBe(true);
+	expect(await settle()).toBeUndefined();
 	await prompt();
 	expect((await settle()).continue).toBe(true);
+	behave({});
+	expect(await settle()).toBeUndefined();
 });
 
 test("compaction and shutdown run, and every event carries one session id", async () => {
@@ -191,13 +214,14 @@ test("compaction and shutdown run, and every event carries one session id", asyn
 	await handlers.session_shutdown!({ reason: "quit" }, ctx);
 	expect(tags()).toEqual(["boot", "compact", "end", "post", "pre", "prebash", "prompt", "stop"]);
 	expect([...new Set(log().map((r) => r.payload.session_id))]).toEqual(["sid-1"]);
-	expect([...new Set(log().map((r) => r.payload.transcript_path))]).toEqual(["/s.jsonl"]);
+	expect([...new Set(log().map((r) => r.payload.transcript_path))]).toEqual([join(plugins, "home", "pi-transcripts", "sid-1.jsonl")]);
 	expect([...new Set(log().map((r) => r.payload.cwd))]).toEqual([plugins]);
 });
 
 test("a worker shares the lead's session id, carries agent_id and skips lead-only hooks", async () => {
 	await prompt(); // the lead publishes its id to its children
 	process.env.ATLAS_PI_WORKER = "1";
+	process.env.ATLAS_PI_AGENT = "atlas:explorer";
 	rmSync(join(plugins, "log.jsonl"));
 	ctx.sessionManager.getSessionId = () => "child";
 	load();
@@ -206,7 +230,10 @@ test("a worker shares the lead's session id, carries agent_id and skips lead-onl
 	await call("read", { path: "a" });
 	await settle();
 	expect(tags()).toEqual(["pre"]);
-	expect([log()[0]!.payload.session_id, log()[0]!.payload.agent_id]).toEqual(["sid-1", "child"]);
+	const { session_id, agent_id, agent_type, transcript_path } = log()[0]!.payload;
+	expect([session_id, agent_id, agent_type]).toEqual(["sid-1", "child", "atlas:explorer"]);
+	expect(transcript_path).toEndWith(join("pi-transcripts", "sid-1", "subagents", "agent-child.jsonl"));
+	delete process.env.ATLAS_PI_AGENT;
 	delete process.env.ATLAS_PI_WORKER;
 	delete process.env.ATLAS_LEAD_SESSION;
 });
@@ -273,4 +300,47 @@ test("a tmux seat reports the lead id atlas_mux hands it", async () => {
 	expect([log()[0]!.payload.session_id, log()[0]!.payload.agent_id]).toEqual(["lead-9", "sid-1"]);
 	delete process.env.ATLAS_PI_WORKER;
 	delete process.env.ATLAS_LEAD_SESSION;
+});
+
+test("a failing command reaches the hooks in Claude's form, exit code first", async () => {
+	await handlers.tool_result!({ toolName: "bash", toolCallId: "c1", input: { command: "t" }, content: [{ type: "text", text: "1 failed\n\nCommand exited with code 3" }], isError: true }, ctx);
+	expect(log().find((r) => r.tag === "fail")!.payload.error).toBe("Exit code 3\n1 failed");
+});
+
+test("opening a SKILL.md counts as using that skill, and /skill:name arrives as Claude's command", async () => {
+	put("atlas/skills/plan/SKILL.md", "x");
+	const hooks = JSON.parse(readFileSync(join(plugins, "atlas/hooks/hooks.json"), "utf8"));
+	hooks.hooks.PostToolUse.push(group("Skill", cmd("skill")));
+	put("atlas/hooks/hooks.json", JSON.stringify(hooks));
+	load();
+	await result("read", { path: "atlas/skills/plan/SKILL.md" });
+	await result("read", { path: "atlas/skills/plan/notes.md" });
+	expect(log().filter((r) => r.tag === "skill").map((r) => r.payload.tool_input)).toEqual([{ skill: "atlas:plan" }]);
+	await handlers.input!({ text: "/skill:plan the move", source: "interactive" }, ctx);
+	expect(log().find((r) => r.tag === "prompt")!.payload.prompt).toBe("/atlas:plan the move");
+});
+
+test("the transcript the hooks open is Claude-shaped and grows with the session", async () => {
+	const entry = (id: string, message: object) => ({ type: "message", id, parentId: null, timestamp: "2026-12-23T00:00:00.000Z", message });
+	branch.push(
+		entry("e1", { role: "user", content: "fix it" }),
+		entry("e2", { role: "assistant", model: "m", usage: { input: 5, output: 2, cacheRead: 3, cacheWrite: 1 }, content: [{ type: "toolCall", id: "t1", name: "bash", arguments: { command: "pytest" } }] }),
+	);
+	await call("bash", { command: "pytest" });
+	const path = log()[0]!.payload.transcript_path;
+	const records = () => readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+	expect(records().map((r) => r.type)).toEqual(["user", "assistant"]);
+	expect(records()[1].message.content).toEqual([{ type: "tool_use", id: "t1", name: "Bash", input: { command: "pytest" } }]);
+	expect(records()[1].message.usage).toEqual({ input_tokens: 5, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 1 });
+	branch.push(entry("e3", { role: "toolResult", toolCallId: "t1", toolName: "bash", isError: true, content: [{ type: "text", text: "boom\n\nCommand exited with code 1" }] }));
+	await call("read", { path: "a" });
+	expect(records()[2].message.content[0]).toEqual({ type: "tool_result", tool_use_id: "t1", content: "Exit code 1\nboom", is_error: true });
+	// another branch of the session tree replaces the file instead of growing it
+	branch = [branch[0], entry("e9", { role: "assistant", content: [{ type: "text", text: "other" }] })];
+	await call("read", { path: "a" });
+	expect(records().map((r) => r.uuid)).toEqual(["e1", "e9"]);
+	// a session Pi keeps in memory leaves nothing behind
+	ctx.sessionManager.getSessionFile = () => undefined;
+	await handlers.session_shutdown!({ reason: "quit" }, ctx);
+	expect(existsSync(path)).toBe(false);
 });
