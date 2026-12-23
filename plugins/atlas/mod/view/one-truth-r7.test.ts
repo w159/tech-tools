@@ -89,7 +89,7 @@ describe('F5 (round 7): before data a cell says so in words, never a bare dash',
     for (const cols of [145, 108]) {
       const b = rows(bandTree(els, fresh(cols), band))[0]!;
       expect(b).not.toContain('—');
-      expect(b).toMatch(/hook +none yet/);
+      expect(b).toMatch(/hook +6 armed/); // J1 (round 10): words before the first call, the card's own
     }
     expect(rows(bandTree(els, fresh(145), band))[0]!).not.toMatch(/ctx/); // G4 (round 8): no ctx cell before the context has a reading
     const b = fresh(145, { open: true });
@@ -113,8 +113,8 @@ describe('F6 (round 7): one format per unit', () => {
       expect(t).not.toMatch(/\bup(time)? +\d+s\b/);
       expect(t).not.toMatch(/\d+ms\b/);
     }
-    expect(bandRow).toMatch(/9 ms/);
-    expect(cols).toMatch(/30 ms/); // H8 (round 9): the card says the p95 the band row does not
+    expect(bandRow).toMatch(/hook p95 +30 ms/); // J1 (round 10): the band and the card name one statistic
+    expect(cols).toMatch(/p95 30 ms/);
     expect(health).toMatch(/9 ms/);
   });
 });

@@ -206,8 +206,10 @@ function panelFacts(host: 'cc' | 'omp', tab: PanelTab, s: LiveSnapshot): Facts {
   if (tab === 'channel') { const m = /^ #\S+\s+(\d+) people(?: · (\d+) unread)?/m.exec(text); if (m) f.channel = { people: Number(m[1]), unread: Number(m[2] ?? 0) }; }
   if (tab === 'gates') {
     f.gates = gatePairs(text);
-    const tally = /^ GATES .*?(\d+) passed(?: · (\d+) denied)?\s*$/m.exec(text); // the ribbon's figure is the passed and the denied count in words: `2 passed · 1 denied` (G2, round 8)
-    f.gatesGreen = tally ? `${tally[1]}/${Number(tally[1]) + Number(tally[2] ?? 0)}` : undefined;
+    // J1 (round 10): the ribbon says THE gates fact (`3 gates · 3 checks · 1 denied`); the gates it counts are the rows under it, green where the row's mark is
+    const head = /^ GATES .*?(\d+) gates? · \d+ checks? · /m.exec(text);
+    const green = Object.values(f.gates ?? {}).filter(Boolean).length;
+    f.gatesGreen = head ? `${green}/${head[1]}` : undefined;
   }
   // the core tab's evidence figure is `n/m` over the plan (critique 10 B4): only its m is the plan total; its n counts evidence, not done rows, so the done count is the world's own
   if (tab === 'core') f.todo = [done, Number(/evidence\s+\d+\/(\d+)/.exec(text)?.[1])];

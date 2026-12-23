@@ -67,7 +67,7 @@ describe('D2: the head', () => {
     const at = (secs: number): string => first(model('idle', 150, {}, { hooks: hooks({ lastEventSecs: secs }) }));
     expect(at(12)).toMatch(/◌ idle up 0:09/);
     expect(at(12)).not.toContain('last');
-    expect(at(12)).toMatch(/hook +none yet/); // F5 (round 7): words before the first sample, never a bare dash
+    expect(at(12)).toMatch(/hook +\d+ calls?/); // F5 (round 7): words before the first sample, never a bare dash; J1 (round 10): the calls, never `none yet` once a hook ran
   });
   test('idle with no event seen draws no `last` extra', () => {
     const row = first(model('idle', 150, {}, { hooks: hooks({ lastEventSecs: undefined }) }));
@@ -113,7 +113,7 @@ describe('D10 (AA2), G5 (round 8): narrowing: one field order shed whole from th
   const feats = (cols: number, k: Kind) => {
     const row = first(model(k, cols));
     const spark = (row.match(SPARK)?.[0] ?? '').length;
-    return { row, ctx: /ctx(?: [━─]+)? +(\d+%|none yet)/.test(row), hook: /hook(?: p50)? +(\d+ ms|none yet)/.test(row), rate: /\d+\/min [▁-█]{1,12}/.test(row), spark, chip: row.includes('▾ health'), head: /◌ idle|[◐◓◑◒] |✓ done/.test(row) };
+    return { row, ctx: /ctx(?: [━─]+)? +(\d+%|none yet)/.test(row), hook: /hook(?: p50| p95)? +(\d+ ms|\d+ calls?|\d+ armed)/.test(row), rate: /\d+\/min [▁-█]{1,12}/.test(row), spark, chip: row.includes('▾ health'), head: /◌ idle|[◐◓◑◒] |✓ done/.test(row) };
   };
   for (const k of KINDS) test(`(g) ${k}: ctx goes first, then hook, then the peak figure; the head stays and no row is wider than its band`, () => {
     const f = WIDTHS.map((c) => feats(c, k));

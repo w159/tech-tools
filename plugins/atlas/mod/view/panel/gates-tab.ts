@@ -9,6 +9,7 @@ import { clipUi, col, g, head, row, usable, wrapWords } from './tab-kit';
 import { gatesFigure } from './panel-tabs';
 import { deniedKeys } from '../../design/vocab';
 import { gateTitle, unreadWords } from '../../data/gate-words';
+import { gatesFact } from '../../data/idle-health';
 
 type Entry = { label: string; ok: boolean; pending: boolean; line?: PanelGateLine; group: PanelGate; /** R1: a group whose source could not be read: not a denial, never a red card. */ unread?: true };
 const entriesOf = (m: PanelModel): Entry[] =>
@@ -54,7 +55,8 @@ function timeline(m: PanelModel): PanelLine[] {
   const age = `-${windowText(span).replace(/^last /, '')}`;
   return [
     BLANK,
-    head(m, 'TIMELINE', [], [r(fitPhrases(['  events', `${s.bucketS}s a bar`, ...(denied >= 0 && denied < n ? [`${g(ui, '┃', '#')} denied`] : [])], usable(m) - 9, ` ${dot(ui)} `), 'muted')]), // H7 (round 9): whole phrases, never `den…`
+    // H7 (round 9): whole phrases, never `den…`; J5 (round 10): the legend (`┃ denied`) stays at 110: the word `events` goes first, then the bucket
+    head(m, 'TIMELINE', [], [r(((leg) => [['  events', `${s.bucketS}s a bar`, ...leg], [`  ${s.bucketS}s a bar`, ...leg], [...(leg.length ? [`  ${leg[0]}`] : ['  events'])]].map((ps) => ps.join(` ${dot(ui)} `)).find((t) => cells(t) <= usable(m) - 9) ?? fitPhrases(['  events'], usable(m) - 9, ''))(denied >= 0 && denied < n ? [`${g(ui, '┃', '#')} denied`] : []), 'muted')]),
     { runs: [r(' '.repeat(2 + room - n)), ...ticks] },
     // the age label sits under the first bar the session has, `now` under the newest
     row(m, [r(' '.repeat(Math.max(0, Math.min(room - n + pre, usable(m) - 6 - [...age].length)))), r(age, 'muted')], [r('now', 'muted')], undefined, 1),
@@ -81,19 +83,20 @@ function gatesHeader(m: PanelModel, es: Entry[], denied: Entry[]): PanelLine[] {
   // F4 (round 7): a failed read says so in words (`read failed`), never the table cell's `err`
   const readWord = state?.kind === 'error' ? 'read failed' : readMark;
   void denied;
-  // H7 (round 9): a narrow pane drops whole phrases (the checks count, then the passed count), never cuts one (`4 gate…`)
+  // J1 (round 10): THE gates fact (data/idle-health gatesFact), the words the status tab's GATES head, the card and the band chip say: `4 gates · 12 checks · 1 denied`; a narrow pane drops
+  // the leading phrases whole (H7, round 9), never cuts one
   const gw = `${nGates} ${nGates === 1 ? 'gate' : 'gates'}`;
   const cw = `${es.length} ${es.length === 1 ? 'check' : 'checks'}`;
+  const outcome = fig.deny > 0 ? `${fig.deny} denied` : m.health ? gatesFact(m.health, m.run?.kind ?? 'idle').outcome : `${passed} passed`; // the denials the tab's own cards count
   const readRuns: Run[] = readWord ? [r(` ${readWord}`, state!.kind === 'error' ? 'bad' : 'warn')] : [];
   const wOf = (rs: readonly Run[]): number => rs.reduce((n, x) => n + cells(x.t), 0);
-  const fits = (fig: readonly Run[], rt: readonly Run[]): boolean => 5 + wOf(fig) + wOf(readRuns) + 1 + wOf(rt) <= usable(m) - 1;
-  const deniedRuns: Run[] = fig.deny > 0 ? [r(`${fig.deny} denied`, 'text', { bold: true })] : [];
-  const forms: [Run[], Run[]][] = [
-    [[r(`  ${gw} ${dot(ui)} ${cw}`, 'muted')], right],
-    [[r(`  ${gw}`, 'muted')], right],
-    [[r(`  ${gw}`, 'muted')], deniedRuns.length ? deniedRuns : [r(`${passed} passed`, 'muted')]],
-  ];
-  const [figure, rt] = forms.find(([a, b]) => fits(a, b)) ?? forms[forms.length - 1]!;
+  const fits = (rt: readonly Run[]): boolean => 5 + wOf(readRuns) + 1 + wOf(rt) <= usable(m) - 1;
+  const sep = ` ${dot(ui)} `;
+  const outRun = r(outcome, 'text', fig.deny > 0 ? { bold: true } : {});
+  const forms: Run[][] = [[r(`${gw}${sep}${cw}${sep}`, 'muted'), outRun], [r(`${cw}${sep}`, 'muted'), outRun], [outRun]];
+  const rt = forms.find((f) => fits(f)) ?? forms[forms.length - 1]!;
+  const figure: Run[] = [];
+  void right;
   return [head(m, 'GATES', rt, [...figure, ...readRuns]), BLANK];
 }
 

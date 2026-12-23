@@ -197,7 +197,7 @@ describe('Y1a: the hook latency ring reads the persisted samples', () => {
     const first = hookStats(AT);
     expect(first.perHook?.find((x) => x.label === 'tool.call')).toMatchObject({ n: 0, p50: 20, p95: 40, prev: true });
     expect(first.perHook?.find((x) => x.label === 'prompt.submit')?.p95).toBe(66); // 70 seeded samples keep their newest 64 (6..69); nearest-rank p95 of those is 66
-    expect(first.latency?.n).toBe(4 + 64);
+    expect(first.latency).toBeUndefined(); // J1 (round 10): the headline figure is this session's samples alone; the earlier ones stay per hook, labelled prev
     noteHook('tool.call Bash', AT);
     noteHookMs('tool.call Bash', AT, AT + 50);
     const now = hookStats(AT + 1000).perHook?.find((x) => x.label === 'tool.call')!;
@@ -401,11 +401,11 @@ describe('Y1d: the narrow idle health strip', () => {
     expect(w({ kind: 'done' })).toBe(false);
   });
 
-  test('two rows: the state, the last run and the runs figures over the gates, hooks p50, context and the events spark (AA1: the one hook figure is the median)', () => {
+  test('two rows: the state, the last run and the runs figures over the gates, the hook figure, context and the events spark (J1, round 10: the statistic named as every surface names it)', () => {
     const rows = rowsText(strip(idle));
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatch(/^ ◌ idle · up 0:20 · last run 1:30 failed · 3 runs · med 0:41 · 1 failed +▸ details ?$/); // R3 (round 5): the uptime rides beside the run, so the row ticks
-    expect(rows[1]).toMatch(/^ gates ok · hooks p50 \d+ ms · ctx 6% · events \d+\/min +[▁-█]+/); // H1 (round 9): value then spark, as on the band
+    expect(rows[1]).toMatch(/^ gates ok · hooks p(50|95) \d+ ms · ctx 6% · events \d+\/min +[▁-█]+/); // H1 (round 9): value then spark, as on the band
     for (const r of strip(idle)) expect(r.reduce((n, x) => n + [...x.t].length, 0)).toBe(110); // each row fills the width exactly
   });
 
@@ -416,7 +416,7 @@ describe('Y1d: the narrow idle health strip', () => {
     const ok = strip({ ...idle, pulse: { ...idle.pulse!, runs: [{ secs: 5, ok: true, at: 1 }] } })[0]!;
     expect(ok.find((x) => x.t === 'ok')!.fg).toBe(k.ok);
     const row2 = strip({ ...idle, ctxPct: 85, hooks: { ...idle.hooks!, latency: { n: 6, p50: 700, p95: 800 } } })[1]!;
-    expect(row2.find((x) => x.t === '700 ms')!.fg).toBe(k.bad);
+    expect(row2.find((x) => x.t === '800 ms')!.fg).toBe(k.bad); // J1 (round 10): from 5 samples the figure is the p95
     expect(row2.find((x) => x.t === '85%')!.fg).toBe(k.warn);
     expect(strip(idle)[1]!.find((x) => x.t === 'gates ')!.fg).toBe(k.dim);
   });

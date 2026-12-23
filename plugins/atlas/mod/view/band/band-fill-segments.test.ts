@@ -111,7 +111,7 @@ describe('E10: a narrow band (110 columns with the side pane open) keeps the hea
       const row = first(model(k, cols));
       expect(textWidth(row)).toBeLessThanOrEqual(cols);
       expect(row).toMatch(/◌ idle|[◐◓◑◒] |✓ done/);
-      expect(row).toMatch(/✓ \d+ gates (ok|armed)/); // H6 (round 9): the pane's mark and the count
+      expect(row).toMatch(k === 'idle' ? /◇ \d+ gates( armed)? ›/ : /✓ \d+ gates( ok)? ›/); // H6 (round 9): the pane's mark and the count; J1, J5 (round 10): armed is the neutral mark, the narrow chip shortens its value
       expect(row).not.toContain('session started');
       expect(cols >= 70 ? /\d+\/min [▁▂▃▄▅▆▇█]{1,12}/.test(row) : !/[▁-█]{2,}/.test(row) || /\d+\/min/.test(row)).toBe(true); // F2 (round 7): the spark goes with its figure, never bare
     });

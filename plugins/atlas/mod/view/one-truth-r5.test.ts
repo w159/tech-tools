@@ -42,7 +42,7 @@ describe('R1: one truth per number', () => {
     expect(b).toContain('✗ 1 denied');
     const gates = side('gates');
     expect(gates[2]).toMatch(/gates 1\b/); // G2 (round 8): the count inside its tab chip
-    expect(gates.join('\n')).toMatch(/GATES +\d+ gates? · \d+ checks? +0 passed · 1 denied/); // what the numbers count, in words
+    expect(gates.join('\n')).toMatch(/GATES +\d+ gates? · \d+ checks? · 1 denied/); // what the numbers count, in words
     const denied = gates.slice(gates.findIndex((l) => l.includes('DENIED')));
     expect(denied.filter((l) => /▌ \S/.test(l) && !/first line/.test(l)).length).toBe(1); // one card: the header check, never the unread source
     expect(gates.join('\n')).toContain('NOT READ');

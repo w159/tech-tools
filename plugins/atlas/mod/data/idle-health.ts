@@ -349,3 +349,27 @@ export function recentSection(h: Health, ui: Ui, o: { cols: number; max: number 
     return [r(spaces(ROW_AT) + agoText(e.ageSecs).padStart(3) + spaces(VALUE_AT - 2 - ROW_AT - 3), 'dim'), r(SEV[e.sev][ui.ascii ? 1 : 0], TONE[e.sev]), r(' '), r(t, 'sub')];
   });
 }
+
+/** J1 (round 10): THE gates fact every surface says, in one order and one wording: `4 gates · 12 checks · 1 denied` (the gate groups, their lines, the outcome). A narrow surface drops the
+ * leading phrases (`12 checks · 1 denied`, then `1 denied`), never rewords one. `state`: what the outcome is (armed: no prompt yet, so nothing ran; ok: every check that ran passed). */
+export type GatesFact = { gates: string; checks: string; outcome: string; state: 'denied' | 'unread' | 'checking' | 'armed' | 'ok'; nGates: number; nChecks: number; denied: number };
+export function gatesFact(h: Health, kind: string): GatesFact {
+  const nGates = h.gates.checks.length || h.gates.total;
+  const nChecks = h.gates.checks.reduce((n, c) => n + (c.lines ?? 0), 0);
+  const d = h.gates.denied ?? gatesSummary(h).deny;
+  const denied = d > 0 ? Math.min(99, d) : 0;
+  const unread = h.gates.checks.filter((c) => c.unread).length;
+  const base = { gates: `${nGates} ${nGates === 1 ? 'gate' : 'gates'}`, checks: `${nChecks} ${nChecks === 1 ? 'check' : 'checks'}`, nGates, nChecks, denied };
+  if (h.checking && kind === 'done') return { ...base, outcome: 'checking', state: 'checking' };
+  if (denied > 0) return { ...base, outcome: `${denied} denied`, state: 'denied' };
+  if (unread > 0) return { ...base, outcome: `${unread} not read`, state: 'unread' };
+  const armed = gatesSummary(h).fired === 0 || !promptedOf(kind === 'blocked' ? 'working' : kind, h);
+  return { ...base, outcome: armed ? 'armed' : 'ok', state: armed ? 'armed' : 'ok' };
+}
+/** The fact's phrases that fit `room` cells, joined by ` · `: the outcome always, then the checks, then the gates, in that order of keeping. */
+export function gatesFactText(f: GatesFact, room = Infinity, sep = ' · '): string {
+  // with no checks to count, an armed or passing outcome reads with its gates (`4 gates armed`), as the band chip says it
+  const all = f.nChecks === 0 && f.nGates > 0 && (f.state === 'armed' || f.state === 'ok') ? [`${f.gates} ${f.outcome}`] : [f.nGates > 0 ? f.gates : '', f.nChecks > 0 ? f.checks : '', f.outcome].filter(Boolean);
+  for (let k = 0; k < all.length - 1; k++) { const t = all.slice(k).join(sep); if (textWidth(t) <= room) return t; }
+  return all.at(-1)!;
+}

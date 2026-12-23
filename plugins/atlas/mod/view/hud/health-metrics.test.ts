@@ -90,7 +90,7 @@ describe('AA2: the band is slots of one width each', () => {
   });
   test('D1 (round 6), F7 (round 7): narrower, ctx takes its narrow form first; then cells are shed from the right, ctx, then hook', () => {
     expect(bandAt('working', 118, false)).toMatch(/ctx +6%/);
-    expect(bandAt('working', 109, false)).toMatch(/hook p50 +7 ms/);
+    expect(bandAt('working', 109, false)).toMatch(/hook p95 +21 ms/); // J1 (round 10): THE hook figure, its statistic named
     for (const cols of [118, 109, 100, 89, 80, 70, 60]) for (const panel of [false, true]) {
       const row = bandAt('working', cols, panel);
       if (!row.includes('hook')) expect(row, `@${cols}`).not.toContain('ctx'); // ctx goes before hook
@@ -226,11 +226,12 @@ describe('AA1 (redesigned health tab): the band and the health tab read the same
     const snap = busySnap({ squad: [], activity: {}, comms: [], todos: [], todoGroups: [], counts: { done: 0, total: 0, byPhase: {} }, contextPct: 6, now: NOW });
     return text(bandRuns({ snapshot: snap, live: [], gates: [], columns: 145, tick: 0, maxRows: 12, ui, health: { ...h, button: true } } as BandModel, true));
   };
-  test('the hook p50, the context percent and the newest run read the same on the band and the health tab', () => {
-    expect(bandText()).toMatch(/hook p50 +7 ms/);
+  test('the hook figure, the context percent and the newest run read the same on the band and the health tab', () => {
+    expect(bandText()).toMatch(new RegExp(`hook p95 +${m.hook!.p95} ms`)); // J1 (round 10): the band names the p95 the tab prints beside the p50
     expect(bandText()).toMatch(/ctx +\S+ +6%/);
     const tab = panelRows(world('core', 62, h)).join('\n');
     expect(tab).toMatch(/hook p50 +7 ms/);
+    expect(tab).toMatch(new RegExp(`p95 +${m.hook!.p95} ms`));
     expect(tab).toMatch(/context +\S+ +6%/);
     expect(tab).toContain(`✗ ${m.run!.text}`); // the newest run, failed, in the one m:ss text
   });

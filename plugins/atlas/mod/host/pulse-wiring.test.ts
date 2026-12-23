@@ -149,7 +149,7 @@ describe('D1/D2 (round 6): the band row carries the live cells; the expand chip 
     await b.rest();
     const t = textOf(await b.band(110));
     expect(t).not.toContain('▸ details'); // the narrow strip is gone
-    expect(t).toMatch(/◆ ATLAS +◌ idle .*(gates armed|\d not read) › .*│ (events )? *\d+\/min [▁-█]{1,12} +│ hook(  none yet| p50 +\d+ ms) +▾ health/); // F5/F7 (round 7): ctx is shed first at 110, hook says none yet before its first sample; G6 (round 8): value then spark
+    expect(t).toMatch(/◆ ATLAS +◌ idle .*(gates armed|\d not read) › .*│ (events )? *\d+\/min [▁-█]{1,12} +│ hook( +\d+ calls?| +\d+ armed| p(50|95) +\d+ ms) +▾ health/); // J1 (round 10): the calls before the first timed one, never `none yet` once a hook ran // F5/F7 (round 7): ctx is shed first at 110, hook says none yet before its first sample; G6 (round 8): value then spark
   });
 
   test('the expand chip opens the columns under the band (F7, round 7: the row keeps its cells, only the chip turns `▴`); `▴ health` collapses them', async () => {
@@ -205,7 +205,7 @@ describe('D5 (round 6): the desktop app draws the band', () => {
     const t = await b.desk();
     const text = textOf(t);
     expect(text).toMatch(/◆ ATLAS/);
-    expect(text).toMatch(/idle · (\d+ gates armed|\d+ not read) · events \d+\/min · hook p50/); // the harness has no gate script: an unread source is said (F4, round 7)
+    expect(text).toMatch(/idle · (\d+ gates armed|\d+ not read) · events \d+\/min · hook (\d+ calls?|\d+ armed|p(50|95) \d+ ms)/); // the harness has no gate script: an unread source is said (F4, round 7)
     expect(text).not.toMatch(/[▁-█━▰▱]/); // the desktop's proportional font breaks these
     expect(button(t, 'desk:more')).toBeDefined();
     expect(svgOf(t)).toBeUndefined();

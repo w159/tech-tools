@@ -76,13 +76,13 @@ describe('Z2: honest percentiles', () => {
     const card = cardFrame(health(), { cols: 145, ui }).map((r) => text(r).trimEnd());
     expect(card.join('\n')).not.toMatch(/session\.start\s+1\s+2ms\s+2ms/);
   });
-  test('the idle strip says p50 under 5 samples and p95 from 5', () => {
+  test('the idle strip says p50 under 5 samples and p95 from 5 (J1, round 10: the one statistic every surface names)', () => {
     const few = health({ hooks: { total: 2, byLabel: [], recent: [], latency: { n: 2, p50: 7, p95: 7 } } });
     const many = health({ hooks: { total: 9, byLabel: [], recent: [], latency: { n: 9, p50: 7, p95: 30 } } });
     const t = (h: Health): string => healthStripRows(h, { cols: 100, ui }).map((r) => text(r)).join('\n');
-    expect(t(few)).toMatch(/hooks p50 7 ms/); // AA1: the one hook figure everywhere is the median
-    expect(t(many)).toMatch(/hooks p50 7 ms/);
-    expect(t(many)).not.toMatch(/hooks p95/);
+    expect(t(few)).toMatch(/hooks p50 7 ms/); // Z2: under 5 samples the one figure is the median, named so
+    expect(t(many)).toMatch(/hooks p95 30 ms/); // J1 (round 10): from 5 samples the p95, named so, on every surface
+    expect(t(many)).not.toMatch(/hooks p50/);
   });
 });
 
@@ -141,15 +141,16 @@ describe('Z6: the idle band carries one live health figure after the spark', () 
   const band = (cols: number, panel: boolean, h: object = {}): Run[] => bandRuns(model(cols, panel, h), true);
   test('with the pane open and room, `hook p50 13 ms` follows the spark, coloured by its threshold', () => {
     const rs = band(150, true);
-    expect(text(rs)).toMatch(/hook p50\s+13 ms/);
+    expect(text(rs)).toMatch(/hook p50\s+13 ms/); // J1 (round 10): the statistic named as the card and the pane name it
     const fig = rs.find((x) => x.t.includes('13 ms'));
     expect(fig?.tone).toBe('ok');
     const slow = band(150, true, { hooks: { total: 3, byLabel: [{ label: 'prompt.submit', n: 1 }], recent: [], lastEventSecs: 4, runTools: 0, latency: { n: 3, p50: 600, p95: 700 } } });
     expect(slow.find((x) => x.t.includes('600 ms'))?.tone).toBe('bad');
   });
-  test('AA2: without a hook latency the slot says none yet and ctx keeps its slot beside it', () => {
+  test('AA2: without a hook latency the slot says the calls (J1, round 10: never `none yet` once a hook ran) and ctx keeps its slot beside it', () => {
     const t = text(band(150, true, { hooks: { total: 3, byLabel: [{ label: 'prompt.submit', n: 1 }], recent: [], lastEventSecs: 4, runTools: 0 }, ctxPct: 6 }));
-    expect(t).toMatch(/hook +none yet/);
+    expect(t).toMatch(/hook +1 call /);
+    expect(t).not.toMatch(/none yet/);
     expect(t).toMatch(/ctx [━─=]+ +6%/);
   });
   test('AA2: the slots are shed from the end (ctx, then hook) below 110 and every width fits; the spark keeps its 8 cells', () => {

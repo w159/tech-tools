@@ -40,7 +40,7 @@ describe('D5: the desktop band', () => {
     const k = bandLook(ui);
     expect(src).toContain(`fill="${k.dim}">run</text>`);
     expect(src).toContain(`>1 of 6 steps</text>`); // G1 (round 8), H8 (round 9): how far it got, in words (the short form where the whole one would be cut); the outcome is the collapsed row's
-    expect(src).toContain(`fill="${k.text}">header</text>`); // G2 (round 8), H8 (round 9): the card names the gate that denied, in neutral text (red is the band cell's and the gates row's)
+    expect(src).toContain(`fill="${k.text}">✗ header</text>`); // G2 (round 8), H8 (round 9): the card names the gate that denied, in neutral text (red is the band cell's and the gates row's); J1 (round 10): with the fail mark
     expect((src.match(/<rect /g) ?? []).length).toBe(6); // the events spark as bars, never block glyphs
     expect(src).not.toMatch(/[▁-█]/);
     const tricky = columnsSvg([{ key: 'x', label: 'a<b & "c"', value: [{ t: '<v>', tone: 'text' }], detail: 'd>e' }], ui);
@@ -48,7 +48,7 @@ describe('D5: the desktop band', () => {
     expect(tricky).not.toContain('<v>');
   });
   test('the alt says every column in words', () => {
-    expect(deskAlt(deskColumns(model()))).toMatch(/^run ran 0:04 \(ended at research · 1 of 6 steps\), gates header \(header contract\), events \(last 60s( · peak \d+ \/ 5s)?\), hooks p95 33 ms \(over \d+ calls\), context 6% \(62k of 1M\)$/);
+    expect(deskAlt(deskColumns(model()))).toMatch(/^run ran 0:04 \(ended at research · 1 of 6 steps\), gates ✗ header \((\d+ checks? · )?1 denied\), events \(last 60s( · peak \d+ \/ 5s)?\), hooks p95 33 ms \(\d+ calls · this session\), context 6% \(62k of 1M\)$/);
   });
   test('expanded: the toggles (active one primary, the rest plain), no Board, `Less` on the right; collapsed: words and `More`', () => {
     const presses: string[] = [];
@@ -62,6 +62,6 @@ describe('D5: the desktop band', () => {
     const closed = deskTree(els as never, model({ open: false }), { toggle() {}, view() {} }) as unknown as Node;
     expect(all(closed).filter((n) => n.kind === 'Button').map((b) => b.props.label)).toEqual(['More']);
     const words = all(closed).filter((n) => n.kind === 'Text').map((n) => String(n.props.children)).join('');
-    expect(words).toBe(' ◆ ATLAS △ done 1 of 6 · research · 1 denied · events 2/min · hook p50 10 ms · context 6%');
+    expect(words).toBe(' ◆ ATLAS △ done 1 of 6 · research · 1 denied · events 2/min · hook p95 33 ms · context 6%');
   });
 });

@@ -283,6 +283,9 @@ export const UI_STATES: readonly UiState[] = ['queued', 'running', 'done', 'fail
 export const COUNT_ORDER: readonly UiState[] = ['running', 'blocked', 'failed', 'waiting', 'queued', 'done'];
 export const STATE_GLYPHS: Record<UiState, string> = { queued: '○', running: '◐', done: '\u2713', failed: '✗', blocked: '▲', waiting: '◉' }; // round 3: only the marks the capture scorer maps on rows (running is the first frame of the circle-quarter spinner, blocked the triangle, failed the solid square)
 export const STATE_ASCII: Record<UiState, string> = { queued: 'o', running: '|', done: '*', failed: 'x', blocked: '#', waiting: '?' };
+/** J1 (round 10): THE mark of a gate that is armed and has not run a check yet (no prompt yet): a neutral dim diamond, never the green ✓ a passed check wears. */
+export const ARMED_GLYPH = '◇';
+export const ARMED_ASCII = '-';
 export const STATE_TOKEN: Record<UiState, Token> = { queued: 'muted', running: 'run', done: 'ok', failed: 'bad', blocked: 'block', waiting: 'info' }; // round 3: one colour per state; blocked and failed share the error red (the glyph and the word tell them apart)
 
 /** `returned` is a word, not a seventh state: the owner agent ended and the store row is still open (a normal hand-back to the lead). It counts as

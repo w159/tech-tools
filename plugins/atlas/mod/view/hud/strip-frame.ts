@@ -7,7 +7,7 @@
 import { elapsedClock, type Run, type Ui } from '../../design/atlas-ui';
 import { CARD_KEY } from './card-frame';
 import { agoText, fitFields, gatesSummary, promptedOf, upText, type Health, type HealthField } from '../../data/idle-health';
-import { eventSeries, metricsOf, msText, perMinText, quietText, runFigures, runsOf, seriesSpark, SPARK_CELLS } from '../../data/metrics';
+import { eventSeries, hookCallsText, metricsOf, msText, perMinText, quietText, runFigures, runsOf, seriesSpark, SPARK_CELLS } from '../../data/metrics';
 import { frameKit, latencyLevel } from './status-frame';
 import { textWidth } from '../../design/theme';
 import { WIRED_HOOKS } from '../../host/hook-log';
@@ -63,9 +63,10 @@ export function healthStripRows(h: Health, o: { cols: number; ui: Ui }): Run[][]
   const armed = sum.fired === 0 || !promptedOf('idle', h);
   const gatesField = field(denied > 0 ? [dim('gates '), red(`${denied} denied`)] : armed ? [dim('gates '), txt(`${h.gates.checks.length || sum.fired} armed`)] : [dim('gates '), green('ok')], 9);
   // Z2, Z3: the p95 only from 5 samples (else the median, named p50), in the one latency colour
-  const lat = m.hook;
+  // J1 (round 10): THE hook figure (data/metrics hookFigureOf): the statistic the band, the card and the pane name, the calls they count
+  const hf = m.hooks;
   const paint = (ms: number): Run => ({ ok: green, warn: amber, bad: red }[latencyLevel(ms)])(msText(ms));
-  const hooksField = field(lat ? [dim('hooks p50 '), paint(lat.p50)] : [dim('hooks '), txt(`${WIRED_HOOKS.length} armed`)], 6);
+  const hooksField = field(hf.stat && hf.ms !== undefined ? [dim(`hooks ${hf.stat} `), paint(hf.ms)] : hf.calls > 0 ? [dim('hooks '), txt(hookCallsText(hf))] : [dim('hooks '), txt(`${WIRED_HOOKS.length} armed`)], 6);
   const ctxVal = m.ctx?.pct;
   const ctxField = field(ctxVal === undefined ? [] : [dim('ctx '), (ctxVal >= 90 ? red : ctxVal >= 70 ? amber : green)(m.ctx!.text), ...(m.ctx!.prev ? [dim(' prev')] : [])], 7);
   // F2 (round 7): the band's own series (data/metrics eventRate), so the strip's spark and the band's are one shape and one figure

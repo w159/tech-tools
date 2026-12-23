@@ -15,8 +15,11 @@ export type HookStats = {
   runTools?: number;
   /** The tool of the newest `tool.call` event of this run (the label's word after `tool.call`, as `Bash`); absent when the run has seen none or the label carried no name. The band's `◓ research · Bash`. */
   runTool?: string;
-  /** How long the mod's own handlers held an event before handing it on (N1): the median and p95 over every sample of the session, `n` samples; absent before the first. */
+  /** How long the mod's own handlers held an event before handing it on (N1): the median and p95 over the samples THIS session stamped (J1, round 10: one window on every surface, never the
+   * persisted rings of earlier sessions mixed in), `n` samples; absent before this session's first. The per-kind rings (`perHook`) still carry the earlier sessions' figures, labelled `prev`. */
   latency?: { n: number; p50: number; p95: number };
+  /** J1 (round 10): the calls the wired hooks (WIRED_HOOKS) saw this session: THE call count every surface prints beside the latency figure. */
+  calls?: number;
   /** Per label kind (the label's first word: `tool.call` for `tool.call Bash`): events seen, the handler latency median and p95 over that kind's samples (absent while unmeasured), and the age in whole seconds of its newest event (absent when it never fired). The status tab's HOOKS table reads it. */
   perHook?: { label: string; n: number; /** AA4: the newest handler latencies of the kind (the history ring, at most 8), oldest first: the HOOKS row's spark. */ ring?: number[]; p50?: number; p95?: number; /** Z2: the latency samples behind p50 and p95 (the kind's ring, this session's and the persisted ones); the surfaces draw p95 only from 5 of them. */ samples?: number; lastSecs?: number; /** Y1a: the latency figures come only from the persisted ring of an earlier session (this session has stamped no sample for the kind yet). */ prev?: true }[];
 };
@@ -42,6 +45,9 @@ const latencies = new Map<string, number[]>();
 const kindRing = new Map<string, number[]>();
 /** The kinds whose ring holds samples this session stamped (an unmarked kind in `kindRing` holds only the persisted ones). */
 const kindLive = new Set<string>();
+/** J1 (round 10): every latency sample this session stamped, oldest first (a ring of SESSION_KEEP): the one window the headline p50 and p95 read. */
+let sessionMs: number[] = [];
+const SESSION_KEEP = 512;
 /** Y1a: events per wall-clock minute (floor(at / 60 s)) of this session, the last MINUTES_KEEP minutes. */
 const minutes = new Map<number, number>();
 const MINUTES_KEEP = 60;
@@ -58,6 +64,7 @@ export function resetHookLog(): void {
   latencies.clear();
   kindRing.clear();
   kindLive.clear();
+  sessionMs = [];
   minutes.clear();
 }
 
@@ -125,6 +132,8 @@ export function noteHookMs(label: string, startAt: number | undefined, endAt: nu
   if (kr.length > KEEP) kr.shift();
   kindRing.set(kind, kr);
   kindLive.add(kind);
+  sessionMs.push(ms);
+  if (sessionMs.length > SESSION_KEEP) sessionMs = sessionMs.slice(-SESSION_KEEP);
   for (let i = log.length - 1; i >= 0; i--) { // the event this handler stamped: the newest one of this label at its entry reading
     const e = log[i]!;
     if (e.label === label && e.at === startAt) { if (e.ms === undefined) e.ms = ms; break; }
@@ -144,7 +153,8 @@ export async function hookStamp($: EngineInterface): Promise<number | undefined>
 const rank = (sorted: readonly number[], p: number): number => sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1))]!;
 
 export function hookStats(now: number, max = 8, since?: number): HookStats {
-  const samples = [...kindRing.values()].flat().sort((a, b) => a - b);
+  const samples = [...sessionMs].sort((a, b) => a - b); // J1 (round 10): this session's samples only
+  const calls = WIRED_HOOKS.reduce((n, kind) => n + (counts.get(kind) ?? 0), 0);
   const recent = [...log].reverse().slice(0, max).map((e) => ({ label: e.label, ageSecs: Math.max(0, Math.floor((now - e.at) / 1000)), ...(e.ms !== undefined ? { ms: e.ms } : {}), at: e.at }));
   const last = [...log].reverse().find((e) => e.label !== 'session.start');
   const figures = (label: string, n: number): NonNullable<HookStats['perHook']>[number] => {
@@ -161,6 +171,7 @@ export function hookStats(now: number, max = 8, since?: number): HookStats {
     recent,
     ...(last ? { lastEventSecs: Math.max(0, Math.floor((now - last.at) / 1000)) } : {}),
     ...(samples.length ? { latency: { n: samples.length, p50: rank(samples, 0.5), p95: rank(samples, 0.95) } } : {}),
+    calls,
     ...(since !== undefined ? { runTools: toolStamps.filter((t) => t >= since).length } : {}),
     ...(since !== undefined && lastTool && lastTool.at >= since ? { runTool: lastTool.name } : {}),
   };
