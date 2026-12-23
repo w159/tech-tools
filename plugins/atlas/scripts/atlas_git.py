@@ -493,6 +493,18 @@ def _untouched(root, branch: str) -> bool:
     return p.returncode != 0 or p.stdout.strip() in ("", "0", "1")
 
 
+def _waiting(root, branch: str, tip: str, ledger: dict, pol: dict, base_line) -> bool:
+    """A branch of the user's that nobody has used yet: it only looks merged, because it has no commits of its own.
+    One made by hand is in no ledger. There the prefixes agents use still count as agents', and the tip must be on
+    the default branch's own line (`base_line()`), or it is work fetched from elsewhere that has landed since."""
+    row = ledger.get(branch)
+    if row:
+        return row.get("for") != "atlas" and _untouched(root, branch)
+    return (
+        not any(branch.startswith(p) for p in pol["agent_prefixes"]) and _untouched(root, branch) and tip in base_line()
+    )
+
+
 def _full(branch: str) -> str:
     """Full ref name: a branch called -x must never be parsed as a git option."""
     return "refs/heads/" + branch
@@ -586,27 +598,34 @@ def inventory(root, policy=None) -> dict:
     branches = []
     prot = protected_branches(root, pol)  # once per inventory, not per branch
     ledger = _ledger(root)
+    line_of_base: list = []  # filled by the first branch that needs it
+
+    def base_line() -> set:
+        if not line_of_base:
+            p = git(root, "rev-list", "--first-parent", _full(str(base)), "--", check=False)
+            line_of_base.append(set(p.stdout.split()))
+        return line_of_base[0]
+
     refs = git(
         root,
         "for-each-ref",
-        "--format=%(refname:short)\t%(committerdate:unix)",
+        "--format=%(refname:short)\t%(committerdate:unix)\t%(objectname)",
         "refs/heads",
         check=False,
     )
     for line in _lines(refs):
-        name, _, stamp = line.partition("\t")
+        name, stamp, tip = line.split("\t")
         why = is_protected(root, name, pol, prot)
         row = {
             "branch": name,
             "protected": why,
             "agent_made": agent_made(root, name, pol),
-            # a branch made for the user and not used yet looks merged, because it has no commits of its own
-            "waiting": (ledger.get(name) or {}).get("for") in ("user", UNSAID) and _untouched(root, name),
             "checked_out": name in checked_out,
             "age_days": round((now - (int(stamp) if stamp.isdigit() else 0)) / 86400, 1),
         }
         if not why and base and name != base:
             row["merged"] = is_merged(root, name, base)
+            row["waiting"] = row["merged"] and _waiting(root, name, tip, ledger, pol, base_line)
             ahead = git(
                 root, "rev-list", "--count", "%s..%s" % (base, name), check=False
             ).stdout.strip()

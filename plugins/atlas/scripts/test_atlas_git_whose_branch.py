@@ -357,6 +357,27 @@ class CleanTests(Base):
         self.assertEqual(["atlas/done"], out["branches_deleted"], out)
         self.assertIn("feature/later", branch_set(self.repo))
 
+    def test_a_hand_made_branch_with_no_commits_is_not_cleaned_away(self):
+        self.git("branch", "idea")  # in the user's own terminal: no guard, no ledger row
+        commit(self.repo, "later.txt")  # main moves on
+        self.git("branch", "feature/next")
+        self.lead("python3 %s branch empty --for atlas && git switch -q main" % ATLAS_GIT)
+        self.git("branch", "worktree-agent-1")
+        out = g.clean(self.repo)
+        self.assertEqual({"atlas/empty", "worktree-agent-1"}, set(out["branches_deleted"]), out)
+        self.assertEqual({"main", "idea", "feature/next"}, branch_set(self.repo))
+
+    def test_a_fetched_branch_that_landed_is_still_cleaned(self):
+        self.git("switch", "-q", "-c", "tmp")
+        commit(self.repo, "theirs.txt")
+        self.git("push", "-q", "origin", "tmp:feature/theirs")
+        self.git("switch", "-q", "main")
+        self.git("branch", "-q", "-D", "tmp")
+        self.git("fetch", "-q", "origin")
+        self.git("branch", "-q", "feature/theirs", "origin/feature/theirs")
+        self.git("merge", "-q", "--no-ff", "-m", "land", "feature/theirs")
+        self.assertEqual(["feature/theirs"], g.clean(self.repo)["branches_deleted"])
+
     def test_a_requested_branch_that_landed_is_still_cleaned(self):
         self.owner("make a branch feature/done")
         self.lead("git switch -q -c feature/done")
