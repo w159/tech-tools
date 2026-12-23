@@ -2276,6 +2276,15 @@ class VerifierVerdictBracketTest(unittest.TestCase):
         self.assertTrue(os.path.isabs(script) and os.path.exists(script), script)
         self.assertIn(f'python3 "{script}"', text)
 
+    def test_an_omp_seat_that_has_only_started_is_not_flagged(self):
+        """omp's task result is the start of the seat, so no verdict can be there; an ended seat still is judged."""
+        env = {**self.env, "ATLAS_HARNESS": "omp"}
+        for text, flagged in (("Spawned agent `V` (job `V`).", False), ("STATUS: DONE", True)):
+            self._write_findings([{"id": "S1", "status": "open"}])
+            run_hook(self._payload("PreToolUse"), env)
+            post = run_hook({**self._payload("PostToolUse"), "tool_response": text}, env)
+            self.assertEqual("verifier verdict not in findings.json" in post.stdout, flagged, text)
+
     def test_verifier_that_wrote_its_verdict_is_silent(self):
         self._write_findings([{"id": "S1", "status": "open"}])
         run_hook(self._payload("PreToolUse"), self.env)

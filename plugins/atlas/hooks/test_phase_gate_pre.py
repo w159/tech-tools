@@ -333,8 +333,9 @@ class SkipTests(Base):
     def test_no_ledger_allowed(self):
         self.assertAllowed({**self.spawn, "session_id": "no-ledger-sid"})
 
-    def test_omp_harness_allowed(self):
-        self.assertAllowed(self.spawn, env={"ATLAS_HARNESS": "omp"})
+    def test_omp_harness_is_held_to_the_same_gate(self):
+        decision, reason = self.run_hook(self.spawn, env={"ATLAS_HARNESS": "omp"})
+        self.assertEqual("deny", decision, reason)
 
     def test_raised_exception_fails_open_and_logs_a_fault(self):
         with mock.patch.object(atlas_phase, "load_checked", side_effect=RuntimeError("boom")), \

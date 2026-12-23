@@ -475,7 +475,8 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 			// the event comes from a runtime we do not control and tests hand-build partial events.
 			const sessionId = sessionIdOf(bridgeCtx) || str(event.session_id);
 			// Ordering hazard: convert BEFORE any hook runs. The gate and ingest re-read this file.
-			const transcriptPath = await cache.convertFresh(str(event.session_file) || sessionFileOf(bridgeCtx), sessionId, "main", STOP_CONVERT_TIMEOUT_MS);
+			const sessionFile = str(event.session_file) || sessionFileOf(bridgeCtx);
+			const transcriptPath = await cache.convertFresh(sessionFile, sessionId, "main", STOP_CONVERT_TIMEOUT_MS);
 			if (sessionId) await rebaselineBounded(bridgeCtx.cwd, sessionId); // tool state written since SessionStart must be in the snapshot BEFORE the gate compares
 			const stopHookActive = event.stop_hook_active === true;
 			const payload = claudeLifecyclePayload("Stop", { sessionId, cwd: bridgeCtx.cwd, transcriptPath, stopHookActive });
@@ -484,6 +485,8 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 			// is needed. Absent or text-less means the key is left off and the gate fails open.
 			const lastText = lastAssistantMessageText(event.last_assistant_message);
 			if (lastText) payload.last_assistant_message = lastText;
+			// phase_gate.py credits an early failing run from omp's own session file, as it does at a tool call.
+			if (sessionFile) payload.session_file = sessionFile;
 			let blockReason: string | undefined;
 			const contexts: string[] = [];
 			try {

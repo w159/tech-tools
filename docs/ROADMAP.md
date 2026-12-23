@@ -14,7 +14,7 @@ Newest activity on top. Items move from Backlog -> In Progress -> Done.
 
 - [ ] Phase ledger, capture, PreToolUse gate, Stop rule x, status surfaces and docs landed per `docs/plans/2026-12-21-phase-gates.md`; integration and the full gate (`scripts/gate.sh full`) remain, then move this item to the CHANGELOG with evidence. Reference: `docs/architecture/phase-gates.md`.
 
-- [ ] omp harness coverage of the phase gate: `contracts/hook-bridge.json` lists `phase_gate` as not bridged, so a session under `ATLAS_HARNESS=omp` is ungated. omp has no failed-tool event, so red capture (`hook_capture_red`, fed by PostToolUseFailure) needs its own design.
+- [x] omp harness coverage of the phase gate (2026-12-23): `contracts/hook-bridge.json` lists `phase_gate.py` as bridged, and an omp session is held to the same phases. omp still has no failed-tool event; its `tool_result` carries `isError` and the exit code, and `omp/phase-bridge.ts` turns that into PostToolUseFailure. Released in 18.10.0, with the 18.9.0 behavior (the ledger moves itself, `record-plan`, owner choices). What omp cannot cover: `docs/architecture/phase-gates.md`, On omp.
 
 ### Dashboard redesign (withdrawn 2026-10-22)
 

@@ -8,7 +8,7 @@ and direct use.
 Denies, in order: A tamper with the ledger or key, B a dispatch with an empty board, C/D a seat spawn
 whose phase is not open yet (edit seats, verifier), E a main-thread product edit before `implement`.
 
-Fail-open everywhere: a worker seat, a subagent's own call, the omp harness, no ledger, the off switch
+Fail-open everywhere: a worker seat, a subagent's own call, no ledger, the off switch
 (ATLAS_PHASE_GATE=off) and any exception all allow. The gate never reads the ledger of another session.
 """
 
@@ -53,8 +53,7 @@ def _skip(data):
     import dispatch_tripwire_core
 
     return (atlas_env.knob_off("ATLAS_PHASE_GATE")
-            or dispatch_tripwire_core._is_worker()
-            or os.environ.get("ATLAS_HARNESS", "").strip().lower() == "omp")
+            or dispatch_tripwire_core._is_worker())
 
 
 def _edit_path(data):

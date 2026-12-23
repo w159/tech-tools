@@ -89,6 +89,7 @@ plugins/atlas/scripts/test_skill_smoke.py
 tools/atlas-lab/scripts/test_atlas_done_claim_positives.py
 tools/atlas-lab/scripts/test_atlas_isolation_bench.py
 tools/atlas-lab/scripts/test_atlas_parity_rig_more.py
+tools/atlas-lab/scripts/test_atlas_phase_rig.py
 tools/atlas-lab/scripts/test_atlas_scorecard.py
 tools/atlas-lab/scripts/test_atlas_scorecard_core.py
 tools/atlas-lab/scripts/test_atlas_trials_bench.py

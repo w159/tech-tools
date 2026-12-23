@@ -59,10 +59,10 @@ SITES: dict[str, int] = {
     # the project root) and the default-SCOPE note (role and class from this plugin's fixed tables). No outside text.
     "dispatch_tripwire_core.py": 5,
     "docs_drift_watch.py": 1,
-    "phase_gate.py": 1,
     "tripwire_dispatch_spec.py": 1,
     "tripwire_payload.py": 4,
     "event_dispatch.py": 4,
+    "phase_gate.py": 2,  # the credit note, and the owner approval or waiver note main() prints under omp
     "prompt_optimizer_core.py": 1,
     "recall_gate.py": 1,
     "session_boot_core.py": 1,

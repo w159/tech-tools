@@ -68,7 +68,7 @@ import { atlasKnob, atlasStoreEnv, knobOff } from "./knobs";
 import { registerHookBridge } from "./hook-bridge";
 import { type RunStateSink, createRunStateSink } from "./run-state";
 import { createTranscriptCache, registerStopBridge, sessionFileOf } from "./stop-bridge";
-import { registerMandates } from "./mandates";
+import { claudeMemRoute, registerMandates } from "./mandates";
 import { pluginRoot, pluginScript } from "./plugin-path";
 import { gatesArmed } from "./scope";
 import { defaultLeanCtxBin, registerShellRoute } from "./shell-route";
@@ -761,6 +761,10 @@ export default function atlasOmpExtension(pi: ExtensionAPI): void {
 	registerHookBridge(pi, {
 		// Only subagent tool hooks read a transcript path (dispatch_tripwire keys `_in_subagent` on /subagents/).
 		transcriptPath: ctx => transcripts.forToolHook(sessionFileOf(ctx), sessionIdOf(ctx) ?? "", ctx.agent?.kind === "sub" ? "sub" : "main"),
+		recallRoute: () => {
+			const active = activeTools();
+			return active && claudeMemRoute(active) !== undefined;
+		},
 		onToolAllowed: info => runState.onToolAllowed(info),
 		onToolResult: info => runState.onToolResult(info),
 		// SessionStart lead-channel open mounts the same live colony view dispatches use.

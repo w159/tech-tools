@@ -9,7 +9,10 @@ One hook module, four events, run in-process by event_dispatch.py:
 
 Every path fails open: any exception is logged through atlas_hook_guard.fault and the call is
 allowed. Skipped (allow, no write) when ATLAS_PHASE_GATE is off, the session is a worker, the
-payload comes from a subagent (agent_id / agent_type), the harness is omp, or no ledger exists.
+payload comes from a subagent (agent_id / agent_type), or no ledger exists.
+
+Under omp the same code runs: omp/phase-bridge.ts sends the payloads in Claude Code's shape, UserPromptSubmit
+comes here directly (main), and `session_file` (omp's own session file) stands in for the transcript.
 
 Only the lead's own run is captured (live, or from its own transcript): a seat's run lives in its own session. A bad-signature
 ledger is never re-signed or extended. Stdlib only.
@@ -59,8 +62,8 @@ _READ_TOOLS = re.compile(r"Read|Grep|Glob|mcp__.*(?:ctx_read|ctx_search|ctx_comp
 _PASS_WORD = re.compile(r"\b(?:passed|ok|OK)\b")
 _CD = re.compile(r"^cd\s+([\w./~@+-]+)\s*&&\s*")
 _ENV = re.compile(r"^(?:[A-Za-z_]\w*=[\w./:,@%+=-]*\s+)+")
-# `atlas_phase.py name-check --cmd '<check>'` names the check, it does not run it.
-_NAMING = re.compile(r"""(atlas_phase\.py[^;&|\n]*?)\s--cmd[= ]+(?:'[^']*'|"[^"]*")""")
+# `atlas_phase.py name-check --cmd '<check>'` and `record-plan --check` name the check, they do not run it.
+_NAMING = re.compile(r"""(atlas_phase\.py[^;&|\n]*?)\s--(?:cmd|check)[= ]+(?:'[^']*'|"[^"]*")""")
 _UNRUN = re.compile(r"command not found|No module named|Missing script|Permission denied", re.I)
 # Output of a run that started no test (counted runs never reach this): bad option, missing path or node.
 _USAGE = re.compile(r"^ERROR: |^usage: |unrecognized arguments|no tests ran|No tests found", re.M)
@@ -83,7 +86,6 @@ def _skipped():
     return (
         atlas_env.knob_off("ATLAS_PHASE_GATE")
         or worker_inbox.is_worker_env()
-        or (os.environ.get("ATLAS_HARNESS") or "").strip().lower() == "omp"
     )
 
 
@@ -126,6 +128,27 @@ def _text(resp):
     return ""
 
 
+def _shell_commands(data, root):
+    """gate_rerun.shell_commands, with the directory and env omp's bash takes as arguments (`cwd`, `env`) written
+    in front of the command, so _canon compares the run that really happened. Claude Code's Bash has neither."""
+    import gate_rerun
+
+    inp = data.get("tool_input")
+    cmds = gate_rerun.shell_commands(data.get("tool_name") or "", inp)
+    if not cmds or data.get("tool_name") != "Bash":
+        return cmds
+    lead = ""
+    where = inp.get("cwd")
+    if isinstance(where, str) and where.strip():
+        where = os.path.realpath(os.path.join(root, os.path.expanduser(where.strip())))
+        if where != os.path.realpath(root):
+            lead = "cd %s && " % where
+    env = inp.get("env")
+    if isinstance(env, dict):
+        lead += "".join("%s=%s " % (k, v) for k, v in env.items())
+    return [lead + c for c in cmds]
+
+
 def _canon(cmd, root):
     """(directory, env, command): where the command runs (a leading `cd <dir inside root> &&`), the env
     assignments that can change the run, and the rest without redirects to files. Pipes, `||` and `;` stay,
@@ -158,7 +181,7 @@ def _matches_check(data, root, check):
     from pathlib import Path
 
     want = _canon(check.get("raw") or check.get("cmd") or "", root)
-    for cmd in gate_rerun.shell_commands(data.get("tool_name") or "", data.get("tool_input")):
+    for cmd in _shell_commands(data, root):
         got = _canon(cmd, root)
         if got == want and gate_rerun.runnable_part(got[2], Path(root), ran=True):
             return True
@@ -167,7 +190,7 @@ def _matches_check(data, root, check):
 
 def _mentions_check(data, root, check):
     """True when a shell command of this call contains the named check in any shape. Much looser than
-    _matches_check: it only ever drops a harvested red. Naming the check (`name-check --cmd`) is not a run."""
+    _matches_check: it only ever drops a harvested red. Naming the check (`name-check --cmd`, `record-plan --check`) is not a run."""
     import gate_rerun
 
     want = re.sub(r"\s+", " ", _canon(check.get("raw") or check.get("cmd") or "", root)[2])
@@ -236,6 +259,35 @@ def _newest_test_edit(root):
     return newest
 
 
+def _transcript(data, sid):
+    """This session's own transcript as Claude Code records, or () when the payload names none."""
+    path = data.get("transcript_path")
+    if isinstance(path, str) and os.path.basename(path) == sid + ".jsonl":
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if '"tool_use"' in line or '"tool_result"' in line:
+                    with contextlib.suppress(ValueError):
+                        yield json.loads(line)
+        return
+    path = data.get("session_file")
+    if not isinstance(path, str) or not path:
+        return
+    import omp_transcript
+
+    entries = omp_transcript._load_entries(path)
+    if omp_transcript._session_meta(entries)[0] != sid:
+        return
+    for e in entries:  # omp keeps a nonzero exit in `details`; Claude Code puts it on the first line of the text
+        msg = e.get("message")
+        details = msg.get("details") if isinstance(msg, dict) else None
+        if isinstance(details, dict) and isinstance(details.get("exitCode"), int):
+            text = "Exit code %d\n%s" % (details["exitCode"], omp_transcript._flatten_text(msg.get("content")))
+            msg["content"] = [{"type": "text", "text": text}]
+    conv = omp_transcript._Converter(sid, None, False, None)
+    conv.convert(entries)
+    yield from conv.records
+
+
 def _harvest(data):
     """Credit a failing run made before the check was named (or missed live): the latest recorded Bash
     tool_use/tool_result pair of the named check in this session's own transcript, never message text.
@@ -246,40 +298,34 @@ def _harvest(data):
         return
     root, sid, doc = live
     check = doc.get("check") or {}
-    path = data.get("transcript_path")
-    if (doc.get("phase") not in ("theory", "test") or check.get("red") or not check.get("key")
-            or not isinstance(path, str) or os.path.basename(path) != sid + ".jsonl"):
+    if doc.get("phase") not in ("theory", "test") or check.get("red") or not check.get("key"):
         return
     import gate_rerun
 
     pending, last, stale = {}, None, False
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if '"tool_use"' not in line and '"tool_result"' not in line:
+        for rec in _transcript(data, sid):
+            try:
+                content = rec["message"]["content"]
+            except (KeyError, TypeError):
+                continue
+            if rec.get("isSidechain") or not isinstance(content, list):
+                continue
+            for b in content:
+                if not isinstance(b, dict):
                     continue
-                try:
-                    rec = json.loads(line)
-                    content = rec["message"]["content"]
-                except (ValueError, KeyError, TypeError):
-                    continue
-                if rec.get("isSidechain") or not isinstance(content, list):
-                    continue
-                for b in content:
-                    if not isinstance(b, dict):
-                        continue
-                    if rec.get("type") == "assistant" and b.get("type") == "tool_use" and b.get("name") in gate_rerun.SHELL_TOOLS:
-                        call = {"tool_name": b["name"], "tool_input": b.get("input")}
-                        exact = _matches_check(call, root, check)
-                        if exact or _mentions_check(call, root, check):
-                            pending[b.get("id")] = (call, exact)
-                    elif rec.get("type") == "user" and b.get("type") == "tool_result" and b.get("tool_use_id") in pending:
-                        call, exact = pending[b["tool_use_id"]]
-                        if exact and call["tool_name"] == "Bash" and b.get("is_error"):
-                            last, stale = (call, b, gate_rerun._epoch(rec.get("timestamp"))), False
-                        elif not (exact and len(gate_rerun.shell_commands(call["tool_name"], call["tool_input"])) == 1
-                                  and _failed(gate_rerun._result_text(b))):
-                            stale, last = stale or last is not None, None  # possibly green
+                if rec.get("type") == "assistant" and b.get("type") == "tool_use" and b.get("name") in gate_rerun.SHELL_TOOLS:
+                    call = {"tool_name": b["name"], "tool_input": b.get("input")}
+                    exact = _matches_check(call, root, check)
+                    if exact or _mentions_check(call, root, check):
+                        pending[b.get("id")] = (call, exact)
+                elif rec.get("type") == "user" and b.get("type") == "tool_result" and b.get("tool_use_id") in pending:
+                    call, exact = pending[b["tool_use_id"]]
+                    if exact and call["tool_name"] == "Bash" and b.get("is_error"):
+                        last, stale = (call, b, gate_rerun._epoch(rec.get("timestamp"))), False
+                    elif not (exact and len(gate_rerun.shell_commands(call["tool_name"], call["tool_input"])) == 1
+                              and _failed(gate_rerun._result_text(b))):
+                        stale, last = stale or last is not None, None  # possibly green
     except OSError:
         return
     if last is None:
@@ -426,18 +472,21 @@ def _pre(data):
         return None
     import atlas_phase
 
-    if _runs_phase_cli(data):  # before `advance` reads the ledger
-        try:
+    status = atlas_phase.load_checked(root, sid)[1]
+    try:
+        if status == "ok" and data.get("recall_route") is False:  # omp names its live tools: there is no claude-mem search to ask for
+            atlas_phase.hook_note_no_recall(sid)
+        if _runs_phase_cli(data):  # before `advance` reads the ledger
             _harvest(data)
-        except Exception as exc:  # noqa: BLE001 -- a capture bug must not skip the gate below
-            _fault(exc)
+    except Exception as exc:  # noqa: BLE001 -- a capture bug must not skip the gate below
+        _fault(exc)
     try:
         import phase_gate_pre
     except ModuleNotFoundError as exc:
         if exc.name == "phase_gate_pre":  # S4 has not landed: allow
             return None
         raise
-    if atlas_phase.load_checked(root, sid)[1] == "absent":
+    if status == "absent":
         # no ledger: only a command naming the key or the seen-marker, or an rm/mv of $ATLAS_HOME, still
         # reaches the gate (its tamper check)
         cmd = str((data.get("tool_input") or {}).get("command") or "")
@@ -552,15 +601,30 @@ def on_user_prompt(data, prompt):
     return None
 
 
+def _omp_first_prompt(data):
+    """omp runs the prompt hook before it hands over the owner's message, so on the first prompt the ledger
+    on_user_prompt is about to create is not there yet: the same tuple for it, or None."""
+    import atlas_phase
+    import atlas_scope
+
+    sid, root = _sid_root(data)
+    if os.environ.get("ATLAS_HARNESS") != "omp" or not sid or atlas_phase.load_checked(root, sid)[1] != "absent" \
+            or not atlas_scope.gates_armed(root):
+        return None
+    return root, sid, {"phase": "research"}
+
+
 def plan_hint(data, nudge):
     """For a prompt just routed to a class that edits code: the one call that opens the first edit, so the
     lead does not learn it from a refused edit. "" when there is no ledger or the plan is recorded."""
     m = re.search(r"\bRoute ([a-z-]+)/", nudge or "")
-    live = _live_ledger(data) if m and not _skipped() else None
-    if live is None:
+    if not m or _skipped():
         return ""
     import atlas_phase
 
+    live = _live_ledger(data) or _omp_first_prompt(data)
+    if live is None:
+        return ""
     root, sid, doc = live
     if "implement" not in atlas_phase._path_for(m.group(1)) or doc.get("phase") not in ("research", "theory") \
             or (doc.get("check") or {}).get("cmd"):
@@ -576,7 +640,11 @@ def main():
         if not isinstance(data, dict) or _skipped():
             return 0
         event = data.get("hook_event_name")
-        if event == "PreToolUse":
+        if event == "UserPromptSubmit":  # omp only: Claude Code reaches on_user_prompt through prompt_optimizer
+            note = on_user_prompt(data, data.get("prompt"))
+            if note:
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": note}}))
+        elif event == "PreToolUse":
             out = _pre(data)
             if out:
                 print(json.dumps(out))

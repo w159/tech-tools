@@ -118,7 +118,7 @@ test("Stop payload is the Claude shape and the transcript is converted before AN
 	expect(h.log[0]).toBe("convert"); // ordering hazard: the gate re-reads the transcript
 	expect(h.log.indexOf("convert")).toBeLessThan(h.log.indexOf("hook:completion_gate.py"));
 	expect(h.converts[0].sessionFile).toBe(join(dir, "s-1.jsonl"));
-	expect(h.payloads[0]).toEqual({ hook_event_name: "Stop", session_id: "s-1", cwd: dir, transcript_path: h.converts[0].out, stop_hook_active: false });
+	expect(h.payloads[0]).toEqual({ hook_event_name: "Stop", session_id: "s-1", cwd: dir, transcript_path: h.converts[0].out, stop_hook_active: false, session_file: h.converts[0].sessionFile });
 	expect(h.converts[0].out).not.toContain("/subagents/"); // dispatch_tripwire would read the lead as a subagent
 });
 
@@ -600,7 +600,7 @@ test("a session_stop without usable last_assistant_message text leaves the Claud
 	for (const extra of unusable) {
 		const h = harness();
 		await h.stop(extra);
-		expect(h.payloads[0]).toEqual({ hook_event_name: "Stop", session_id: "s-1", cwd: dir, transcript_path: h.converts[0].out, stop_hook_active: false });
+		expect(h.payloads[0]).toEqual({ hook_event_name: "Stop", session_id: "s-1", cwd: dir, transcript_path: h.converts[0].out, stop_hook_active: false, session_file: h.converts[0].sessionFile });
 	}
 });
 

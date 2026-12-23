@@ -1264,7 +1264,9 @@ def _run(payload):
         root = find_root(Path(payload.get("cwd") or os.getcwd()))
         if event == "PreToolUse":
             _stash_findings_count(root, session, _verifier_slot(tinput))
-        elif _verdict_missing(root, session, _verifier_slot(tinput)):
+        # omp answers a dispatch as soon as the seat starts: its verdict cannot be there yet
+        elif not (_omp_harness() and "Spawned agent" in str(payload.get("tool_response") or "")) \
+                and _verdict_missing(root, session, _verifier_slot(tinput)):
             print(
                 json.dumps(
                     {

@@ -292,11 +292,11 @@ class SkipConditionTests(Base):
         self.run_failure(agent_id="agent-123")
         self.assertIsNone(self.red())
 
-    def test_omp_harness_records_nothing(self):
+    def test_omp_harness_records_like_claude_code(self):
         self.make_ledger("test")
         with mock.patch.dict(os.environ, {"ATLAS_HARNESS": "omp"}):
             self.run_failure()
-        self.assertIsNone(self.red())
+        self.assertEqual(self.red()["exit"], 1)
 
     def test_no_ledger_allows_and_creates_nothing(self):
         code, out, _ = self.run_failure()
@@ -592,9 +592,12 @@ class WiringTests(unittest.TestCase):
         self.assertLess(names.index("phase_gate"), names.index("dispatch_tripwire"))
         self.assertIn(("phase_gate", "Bash|mcp__.*|Read|Grep|Glob", 8), ed.BINDINGS["PostToolUse"])
 
-    def test_hook_bridge_marks_phase_gate_not_bridged(self):
-        doc = json.load(open(os.path.join(PLUGIN, "contracts", "hook-bridge.json")))
-        self.assertIn("phase_gate.py", doc["notBridged"])
+    def test_hook_bridge_runs_phase_gate_with_the_dispatchers_prefilter(self):
+        with open(os.path.join(PLUGIN, "contracts", "hook-bridge.json")) as f:
+            doc = json.load(f)
+        self.assertIn("phase_gate.py", doc["bridged"])
+        self.assertNotIn("phase_gate.py", doc["notBridged"])
+        self.assertEqual(doc["prefilter"], {"phase_gate.py": ed._PREFILTER["phase_gate"].pattern})
 
     def test_dispatcher_outer_matcher_covers_failure_event(self):
         self.assertEqual(ed.outer_matcher("PostToolUseFailure"), "Bash|mcp__.*")
