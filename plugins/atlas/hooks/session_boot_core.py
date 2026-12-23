@@ -937,9 +937,10 @@ def git_hygiene_boot(cwd, now=None):
         sys.path.insert(0, scripts)
     import atlas_git
 
-    stranded = ""
+    stranded, teams = "", False
     with contextlib.suppress(Exception):  # fail-open: a report, never a boot failure
         if any(f.endswith(".json") for f in os.listdir(os.path.join(root, ".atlas", ".run", "teams"))):
+            teams = True
             import atlas_mux
 
             stranded = atlas_mux.stranded_note(root)
@@ -952,26 +953,25 @@ def git_hygiene_boot(cwd, now=None):
         stamp = loaded if isinstance(loaded, dict) else {}
     now = time.time() if now is None else now
     hours = pol["auto_clean_hours"]
-    due = (
-        hours > 0
-        and pol["cleanup_local"] != "off"
-        and not atlas_env.knob_off("ATLAS_GIT_AUTOCLEAN")
-        and now - float(stamp.get("at") or 0) >= hours * 3600
-    )
+    enabled = hours > 0 and pol["cleanup_local"] != "off" and not atlas_env.knob_off("ATLAS_GIT_AUTOCLEAN")
+    due = enabled and now - float(stamp.get("at") or 0) >= hours * 3600
+    # reap teams whose lead session died or whose panes are all dead (their worktrees/branches hold unmerged work,
+    # which the merged-only clean below never touches); atlas_mux merges or keeps-and-reports, never discards.
+    # Team records trigger it whatever the clean stamp says. A team just reported as stranded is the owner's to reap
+    if (due or (enabled and teams)) and not stranded:
+        import subprocess
+
+        subprocess.Popen(
+            [sys.executable, os.path.join(scripts, "atlas_mux.py"), "reap-stale", "--root", root],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
     if due:
         import pathlib
         import subprocess
 
-        # reap teams whose lead session died (their worktrees/branches hold unmerged work, which the
-        # merged-only clean below never touches); atlas_mux merges or keeps-and-reports, never discards
-        if not stranded:  # a team just reported as stranded is the owner's to reap
-            subprocess.Popen(
-                [sys.executable, os.path.join(scripts, "atlas_mux.py"), "reap-stale", "--root", root],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
         subprocess.Popen(
             [
                 sys.executable,

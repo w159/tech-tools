@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.12.1 - 2026-12-23: finished tmux teams close by themselves
+
+### Fixed
+- Finished tmux teams close (atlas): `atlas_mux.py wait` reaps a team as soon as every seat succeeded, and says so. A team nobody waits for is swept by `reap-stale` from session start, the Stop hook and `spawn-team`: 5 minutes after the last exit when every seat succeeded, 30 minutes otherwise. Before, `remain-on-exit` panes kept the session alive and the sweep skipped it, so ended panes piled up in terminal lists until someone ran `reap`. Worktree code merges into the project automatically; a conflict stays on its branch. Teams with an unreported or resumable seat are kept, and best-of-N teams keep their worktrees.
+
 ## 18.12.0 - 2026-12-23: run scoring
 
 ### Added

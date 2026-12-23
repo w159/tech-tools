@@ -442,7 +442,7 @@ def _brief_wait(out: dict) -> str:
         lines.append(f"over budget, pane closed: {', '.join(out['over_budget'])}")
     running = [m["name"] for m in rows if m["exit"] is None and not m["dead_without_report"] and not m.get("never_launched")]
     lines.append(_progress_line(done, len(rows), running))
-    lines += [out[k] for k in ("stranded", "resumable") if out.get(k)]
+    lines += [out[k] for k in ("stranded", "resumable", "reaped", "kept") if out.get(k)]
     return "\n".join(lines)
 
 
@@ -528,6 +528,10 @@ TMUX_TIMEOUT_S = 10
 # stderr of a target that no longer exists: terminal for that target, so pollers stop on it
 TMUX_GONE = ("can't find window", "can't find session", "no server running", "error connecting")
 MUX_LOG_MAX_BYTES = 2 * 1024 * 1024
+REAP_DEAD_AFTER_S = 30 * 60  # reap-stale leaves a finished team's dead panes up this long for reading
+# every seat exited 0 and its report is on disk, so the panes hold nothing: 5 minutes is one glance at them, and
+# longer than a lead takes between the last exit and its own `wait`
+REAP_REPORTED_AFTER_S = 5 * 60
 MUX_LOG_BACKUPS = 2  # atlas_mux.log.1 (newest) and .2
 
 
@@ -2773,6 +2777,7 @@ def expand_attempts(rec: dict, n: int) -> None:
         tasks.update({c["name"]: text for c in copies})
     at = rec["members"].index(base)
     rec["members"][at : at + 1] = copies
+    rec["attempts"] = n  # never auto-reaped: reap would merge every attempt, not only the winner
     rec["isolation"] = "worktree"
 
 
@@ -3647,6 +3652,7 @@ def cmd_spawn_team(args) -> int:
     if failed:  # `wait` reads this: a member that never launched will never report
         rec["failed_members"] = failed
         _save_team(path, rec)
+    sweep_teams(root)  # after the panes are up: a sweep's merge must not race this spawn's worktree setup
     return _emit(
         {
             "ok": not failed,
@@ -3837,6 +3843,10 @@ def cmd_resume(args) -> int:
 def cmd_wait(args) -> int:
     root, rec = _find_team(args)
     if rec is None:
+        if NAME_RE.match(args.team or ""):
+            with contextlib.suppress(OSError, ValueError):
+                archived = json.loads((_team_dir(root) / "archive" / f"{args.team}.json").read_text(encoding="utf-8"))
+                return _wait_archived(args, root, archived)
         return _emit({"ok": False, "error": f"no team record for {args.team}"}, 1)
     # owned by this process alone: overlapping waits (expired Monitor, re-arm) never unmark each other
     marker = _waiter_path(root, rec["team_id"], os.getpid())
@@ -3991,9 +4001,57 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
             killed_on_timeout = (
                 _tmux("kill-session", "-t", f"={_session(rec['team_id'])}").returncode == 0
             )
+    waiting = held()
+    members, w2w = _member_rows(root, rec, silent, waiting, over_budget)
+    lost = [m["name"] for m in members if m["dead_without_report"] and m["name"] not in never_launched | waiting]
+    stranded = (
+        _stranded_line(root, rec, lost)
+        if lost and rec.get("transport") == "tmux" and _session(rec["team_id"]) in _gone_sessions else ""
+    )
+    finished = all(m["exit"] is not None for m in members)
+    outcome = _wait_outcome(members, finished, timed_out)
+    _record_wait(rec, members, finished, timed_out)
+    # ok means the team succeeded, not merely that every member reported: a member that exited 1 used to
+    # read ok:true (baseline D3). `outcome` is done | failed | timeout, the same value the analytics record.
+    ok = outcome == "done"
+    resumable = [] if stranded else _pi_cut_off(root, rec)  # read before the auto-reap takes the panes away
+    closing = _close_finished(root, rec, members, outcome, resumable)
+    return _emit(
+        {
+            "ok": ok,
+            **closing,
+            "outcome": outcome,
+            "team_id": rec["team_id"],
+            "members": members,
+            "notes_worker_to_worker": w2w,
+            # the team own wall time (spawn to the last member end), not how long this wait ran
+            "elapsed_s": max(
+                (m["duration_s"] for m in members if m["duration_s"] is not None),
+                default=0.0 if started is not None else None,
+            )
+            if finished
+            else (round(time.time() - started, 1) if started is not None else None),
+            **({"killed_on_timeout": True} if killed_on_timeout else {}),
+            **({"stranded": stranded} if stranded else {}),
+            **({"resumable": f"cut off with their finished steps saved: {', '.join(cut)}. Continue them: {_cli_cmd(root, 'resume', rec['team_id'])}"}
+               if (cut := resumable) else {}),
+            **({"over_budget": sorted(over_budget)} if over_budget else {}),
+            **({"timed_out": True, "timeout_s": timeout} if timed_out else {}),
+            **({"held_not_launched": sorted(waiting)} if timed_out and waiting else {}),
+            **({"blocked": _HANDBACK_BLOCK[rec["team_id"]]} if rec["team_id"] in _HANDBACK_BLOCK else {}),
+        },
+        0 if ok else 1,
+        _brief_for(args, _brief_wait),
+    )
+
+
+def _member_rows(root: str, rec: dict, silent: set, waiting: set, over_budget: set) -> tuple:
+    """(one result row per member, count of worker-to-worker notes) from the board notes."""
+    names = [m["name"] for m in rec["members"]]
+    never_launched = set(rec.get("failed_members") or {})
+    started, budget_min = _start_time(rec), _worker_budget_min()
     allnotes = atlas_todo.notes(root)
     members, w2w = [], 0
-    waiting = held()
     for n in names:
         mine = [r for r in allnotes if str(r.get("owner")) == n]
         text = str(mine[-1].get("text") or "") if mine else ""
@@ -4015,43 +4073,74 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
                 **({"failure": f"over budget ({budget_min} min)"} if n in over_budget and not found else {}),
             }
         )
-    lost = [m["name"] for m in members if m["dead_without_report"] and m["name"] not in never_launched | waiting]
-    stranded = (
-        _stranded_line(root, rec, lost)
-        if lost and rec.get("transport") == "tmux" and _session(rec["team_id"]) in _gone_sessions else ""
-    )
+    return members, w2w
+
+
+def _close_finished(root: str, rec: dict, members: list, outcome: str, resumable: list) -> dict:
+    """What `wait` does with a tmux team once it has the whole result: {"reaped": line} or {"kept": line} or {}.
+    Only a team whose every seat exited 0 and reported is reaped, through `reap` itself."""
+    team_id = rec["team_id"]
+    if rec.get("transport") != "tmux" or outcome == "timeout":
+        return {}
+    blocked = _HANDBACK_BLOCK.get(team_id)
+    if outcome != "done" or resumable or blocked:
+        bad = [m["name"] for m in members
+               if m["exit"] != 0 or re.match(r"STATUS:\s*(BLOCKED|FAILED)\b", str(m.get("last_status") or ""))]
+        why = blocked or (f"can be resumed: {', '.join(resumable)}" if resumable else
+                          f"failed or never reported: {', '.join(bad)}")
+        return {"kept": f"team kept ({why}). Close it: {_cli_cmd(root, 'reap', team_id)}"}
+    if rec.get("attempts"):
+        _tmux("kill-session", "-t", f"={_session(team_id)}")
+        return {"kept": "team kept (best-of-N attempts: panes closed, every worktree kept for pick-attempt)"}
+    buf = io.StringIO()
+    try:
+        with atlas_todo._file_lock(_team_dir(root) / "reap-stale", 30):  # never beside a sweep
+            if _load_team(root, team_id) is None:
+                return {"reaped": "team already reaped"}
+            with contextlib.redirect_stdout(buf):
+                cmd_reap(argparse.Namespace(team=team_id, root=root, json=True))
+        out = json.loads(buf.getvalue().strip().splitlines()[-1])
+    except Exception as exc:  # noqa: BLE001 -- the result in hand is worth more than the cleanup
+        return {"kept": f"team kept (auto-reap failed: {type(exc).__name__}: {exc}). Close it: {_cli_cmd(root, 'reap', team_id)}"}
+    detail = _brief_reap(out).splitlines()[1:]  # merged, conflicted and kept worktrees
+    state = "session STILL PRESENT" if out["session_left"] else "session closed"
+    return {"reaped": "; ".join([f"team reaped, {state}", *detail])}
+
+
+def _wait_archived(args, root: str, rec: dict) -> int:
+    """`wait` on a reaped team: the same result from the board, nothing launched, exit 0."""
+    names = [m["name"] for m in rec["members"]]
+    waiting = set(rec.get("held_members") or [])
+    silent = set(rec.get("failed_members") or {}) | {n for n in names if n not in waiting and not _exited(root, n, rec.get("created"))}
+    members, w2w = _member_rows(root, rec, silent, waiting, set())
     finished = all(m["exit"] is not None for m in members)
-    outcome = _wait_outcome(members, finished, timed_out)
-    _record_wait(rec, members, finished, timed_out)
-    # ok means the team succeeded, not merely that every member reported: a member that exited 1 used to
-    # read ok:true (baseline D3). `outcome` is done | failed | timeout, the same value the analytics record.
-    ok = outcome == "done"
+    outcome = _wait_outcome(members, finished, False)
     return _emit(
-        {
-            "ok": ok,
-            "outcome": outcome,
-            "team_id": rec["team_id"],
-            "members": members,
-            "notes_worker_to_worker": w2w,
-            # the team own wall time (spawn to the last member end), not how long this wait ran
-            "elapsed_s": max(
-                (m["duration_s"] for m in members if m["duration_s"] is not None),
-                default=0.0 if started is not None else None,
-            )
-            if finished
-            else (round(time.time() - started, 1) if started is not None else None),
-            **({"killed_on_timeout": True} if killed_on_timeout else {}),
-            **({"stranded": stranded} if stranded else {}),
-            **({"resumable": f"cut off with their finished steps saved: {', '.join(cut)}. Continue them: {_cli_cmd(root, 'resume', rec['team_id'])}"}
-               if (cut := [] if stranded else _pi_cut_off(root, rec)) else {}),
-            **({"over_budget": sorted(over_budget)} if over_budget else {}),
-            **({"timed_out": True, "timeout_s": timeout} if timed_out else {}),
-            **({"held_not_launched": sorted(waiting)} if timed_out and waiting else {}),
-            **({"blocked": _HANDBACK_BLOCK[rec["team_id"]]} if rec["team_id"] in _HANDBACK_BLOCK else {}),
-        },
-        0 if ok else 1,
+        {"ok": outcome == "done", "outcome": outcome, "team_id": rec["team_id"], "members": members,
+         "notes_worker_to_worker": w2w, "reaped": "team already reaped: archived results",
+         "elapsed_s": max((m["duration_s"] for m in members if m["duration_s"] is not None), default=None)},
+        0,
         _brief_for(args, _brief_wait),
     )
+
+
+def sweep_teams(root: str) -> None:
+    """Start `reap-stale --mid-session` detached when team records exist; its lock keeps it to one at a time.
+    Same off switches as the session-start sweep. Fail-open: cleanup never breaks a spawn or a Stop."""
+    with contextlib.suppress(Exception):
+        import atlas_env
+
+        if not any(_team_dir(root).glob("*.json")) or atlas_env.knob_off("ATLAS_GIT_GUARD") or atlas_env.knob_off("ATLAS_GIT_AUTOCLEAN"):
+            return
+        import atlas_git
+
+        pol = atlas_git.load_policy(root)
+        if pol["auto_clean_hours"] <= 0 or pol["cleanup_local"] == "off":
+            return
+        subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "reap-stale", "--mid-session", "--root", root],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
 
 
 def _recover_team(root: str, team_id: str) -> dict | None:
@@ -4275,30 +4364,75 @@ def cmd_pick_attempt(args) -> int:
     return _emit({"ok": True, "winner": win})
 
 
+def _all_reported_ok(root: str, rec: dict) -> bool:
+    """Every seat was launched, exited 0 and reported neither BLOCKED nor FAILED."""
+    if rec.get("held_members") or rec.get("failed_members"):
+        return False
+    notes = atlas_todo.notes(root, since=rec.get("created"))
+    for m in rec.get("members") or []:
+        mine = [str(r.get("text") or "") for r in notes if str(r.get("owner")) == m["name"]]
+        found = EXIT_NOTE_RE.search(mine[-1]) if mine else None
+        if not found or found.group(1) != "0" or re.search(r"^STATUS:\s*(BLOCKED|FAILED)\b", mine[-1], re.M):
+            return False
+    return True
+
+
+def _finished_dead(root: str, rec: dict) -> bool:
+    """True when a live session is held open only by long-dead panes (remain-on-exit) of a finished, unwatched team
+    with nothing left to resume. Any doubt (tmux error, no death time) is False."""
+    res = _tmux("list-panes", "-s", "-t", f"={_session(rec['team_id'])}:", "-F", "#{pane_dead}\t#{pane_dead_time}")
+    rows = [line.split("\t") for line in res.stdout.splitlines()] if res.returncode == 0 else []
+    if not rows or any(len(r) != 2 or r[0] != "1" or not r[1].isdigit() for r in rows):
+        return False
+    after = REAP_REPORTED_AFTER_S if _all_reported_ok(root, rec) else REAP_DEAD_AFTER_S
+    if time.time() - max(int(r[1]) for r in rows) < after or team_watched(root, rec["team_id"]):
+        return False
+    never = set(rec.get("held_members") or []) | set(rec.get("failed_members") or {})
+    if any(m["name"] not in never and not _exited(root, m["name"], rec.get("created")) for m in rec.get("members") or []):
+        return False
+    return not _pi_cut_off(root, rec)
+
+
 def cmd_reap_stale(args) -> int:
-    """Reap every unreaped team record whose tmux session is gone (lead crashed or closed): same path as
-    `reap`, so worktrees are auto-committed, merged or applied back and removed. Fail-soft and idempotent
-    (a reaped record is archived); a record younger than 2 minutes is skipped (its panes may still be starting)."""
+    """Reap every unreaped team record whose tmux session is gone (lead crashed or closed), or is kept alive only by
+    panes dead long enough (REAP_REPORTED_AFTER_S when every seat succeeded, else REAP_DEAD_AFTER_S) with nobody waiting and nothing to resume: same path as `reap`, so worktrees are
+    auto-committed, merged or applied back and removed. Fail-soft and idempotent (a reaped record is archived); a
+    record younger than 2 minutes is skipped (its panes may still be starting). One sweep per root at a time."""
     root = _root(args)
     reaped, kept, errors = [], 0, []
-    for rec_path in sorted(_team_dir(root).glob("*.json")):
-        rec = _load_team(root, rec_path.stem)
-        if not rec or rec.get("transport") != "tmux" or time.time() - float(rec.get("created") or 0) < 120:
-            continue
-        if _tmux("has-session", "-t", _session(rec["team_id"])).returncode == 0:
-            continue
-        buf = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(buf):
-                cmd_reap(argparse.Namespace(team=rec["team_id"], root=root, json=True))
-            out = json.loads(buf.getvalue().strip().splitlines()[-1])
-        except Exception as exc:  # noqa: BLE001 -- one bad team never stops the sweep
-            errors.append(f"{rec['team_id']}: {type(exc).__name__}: {exc}")
-            continue
-        reaped.append(rec["team_id"])
-        kept += len(out.get("worktrees_kept") or [])
-        for k in out.get("worktrees_kept") or []:
-            errors.append(f"{rec['team_id']} kept {k['branch']}: {k.get('finish')}")
+    records = sorted(_team_dir(root).glob("*.json"))
+    try:
+        with atlas_todo._file_lock(_team_dir(root) / "reap-stale", 0) if records else contextlib.nullcontext():
+            for rec_path in records:
+                rec = _load_team(root, rec_path.stem)
+                if not rec or rec.get("transport") != "tmux" or time.time() - float(rec.get("created") or 0) < 120:
+                    continue
+                alive = _tmux("has-session", "-t", _session(rec["team_id"])).returncode == 0
+                if alive and not _finished_dead(root, rec):
+                    continue
+                if rec.get("attempts"):  # close the dead panes, leave the choice of winner to the lead
+                    if alive:
+                        _tmux("kill-session", "-t", f"={_session(rec['team_id'])}")
+                    continue
+                # mid-session the owner is still there: a stranded or resumable team is theirs to continue
+                if getattr(args, "mid_session", False) and (_pi_cut_off(root, rec) or any(
+                        m["name"] not in set(rec.get("held_members") or []) | set(rec.get("failed_members") or {})
+                        and not _exited(root, m["name"], rec.get("created")) for m in rec["members"])):
+                    continue
+                buf = io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(buf):
+                        cmd_reap(argparse.Namespace(team=rec["team_id"], root=root, json=True))
+                    out = json.loads(buf.getvalue().strip().splitlines()[-1])
+                except Exception as exc:  # noqa: BLE001 -- one bad team never stops the sweep
+                    errors.append(f"{rec['team_id']}: {type(exc).__name__}: {exc}")
+                    continue
+                reaped.append(rec["team_id"])
+                kept += len(out.get("worktrees_kept") or [])
+                for k in out.get("worktrees_kept") or []:
+                    errors.append(f"{rec['team_id']} kept {k['branch']}: {k.get('finish')}")
+    except atlas_todo.LockTimeout:  # another session's sweep is running
+        pass
     result = {"ok": True, "reaped": reaped, "worktrees_kept": kept, "notes": errors}
     return _emit(
         result, 0, None if getattr(args, "json", False) else lambda o: "\n".join(
@@ -4435,7 +4569,8 @@ def _parser() -> argparse.ArgumentParser:
     rt.add_argument("--json", action="store_true", help=json_help)
     pa = sub.add_parser("pick-attempt", help="best-of-N: choose the winner from an attempts JSON file")
     pa.add_argument("--attempts-file", required=True, help="[{name, tests_pass, verified, diff_lines}]")
-    rs = sub.add_parser("reap-stale", help="reap teams whose tmux session is gone")
+    rs = sub.add_parser("reap-stale", help="reap teams whose tmux session is gone or holds only long-dead panes")
+    rs.add_argument("--mid-session", action="store_true", help="keep teams with an unreported or resumable seat")
     rs.add_argument("--root")
     rs.add_argument("--json", action="store_true", help=json_help)
     for name in ("status", "kill"):

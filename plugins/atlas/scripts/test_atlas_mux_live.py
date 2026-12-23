@@ -77,7 +77,8 @@ class LiveTwoSeats(unittest.TestCase):
         out = waiter.communicate(timeout=40)[0]
         self.assertEqual(0, waiter.returncode, out)
         self.assertIn("2/2 finished", out)
-        self.until(lambda: "team finished" in text(), "first pane never said the team finished")
+        self.assertIn("team reaped, session closed", out)
+        self.assertNotEqual(0, run("tmux", "has-session", "-t", "=atlas-ktwo").returncode, "wait left the session open")
 
         pids = [int(p) for p in Path(self.root, "pids").read_text().split()] + [int(r[1]) for r in rows]
         self.assertEqual(0, run(*self.mux("reap")).returncode)

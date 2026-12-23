@@ -16,7 +16,9 @@ incremental (byte cursor), so an interrupted run resumes on the next ingest.
 Platforms without SIGALRM run unbounded, as before.
 """
 
+import glob
 import io
+import json
 import os
 import signal
 import sys
@@ -82,6 +84,29 @@ def _run(name: str, raw: str) -> None:
         sys.stdin = saved
 
 
+def _sweep_teams(raw: str) -> None:
+    """A long session has no next session start: finished tmux teams nobody waits for are swept from Stop."""
+    try:
+        cwd = json.loads(raw).get("cwd")
+        if not cwd or os.environ.get("ATLAS_WORKER_NAME"):
+            return
+        import atlas_paths
+
+        root = atlas_paths.project_root(cwd)
+        if not glob.glob(os.path.join(glob.escape(root), ".atlas", ".run", "teams", "*.json")):
+            return  # the common Stop: no import of the mux, no process
+        import atlas_mux
+
+        atlas_mux.sweep_teams(root)
+    except Exception as exc:  # noqa: BLE001 -- cleanup never fails a Stop
+        try:
+            import atlas_faults
+
+            atlas_faults.record("team_sweep", exc)
+        except Exception:
+            pass
+
+
 def main() -> int:
     try:
         raw = sys.stdin.read()
@@ -89,6 +114,7 @@ def main() -> int:
         raw = ""
     for name in TAIL:
         _run(name, raw)
+    _sweep_teams(raw)
     return 0
 
 

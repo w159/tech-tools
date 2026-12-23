@@ -1673,6 +1673,24 @@ class GitHygieneBootTest(unittest.TestCase):
         self._stamp(at=int(time.time()) - 3600)
         self.assertEqual(self._boot()[1].call_count, 0)
 
+    def test_team_record_starts_only_reap_stale_on_a_fresh_stamp_unless_switched_off(self):
+        self._stamp(at=int(time.time()))
+        teams = os.path.join(self.repo, ".atlas", ".run", "teams")
+        os.makedirs(teams)
+        self.assertEqual(self._boot()[1].call_count, 0)
+        with open(os.path.join(teams, "t1.json"), "w", encoding="utf-8") as fh:
+            json.dump({"team_id": "t1"}, fh)
+        popen = self._boot()[1]
+        self.assertEqual([c.args[0][2] for c in popen.call_args_list], ["reap-stale"])
+        for env in (
+            {"ATLAS_GIT_AUTOCLEAN": "off"},
+            {"ATLAS_GIT_GUARD": "off"},
+            {"ATLAS_GIT_CLEANUP_LOCAL": "off"},
+            {"ATLAS_GIT_AUTO_CLEAN_HOURS": "0"},
+        ):
+            with self.subTest(env=env), mock.patch.dict(os.environ, env):
+                self.assertEqual(self._boot()[1].call_count, 0)
+
     def test_stale_threshold_follows_the_policy(self):
         self._stamp(at=int(time.time()) - 3600)
         with mock.patch.dict(os.environ, {"ATLAS_GIT_AUTO_CLEAN_HOURS": "1"}):

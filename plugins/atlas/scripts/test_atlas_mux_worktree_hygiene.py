@@ -169,6 +169,67 @@ class HygieneTests(unittest.TestCase):
         self.assertEqual([], out["notes"])
         self.assertEqual([], self.run_cmd("reap-stale", "--json")["reaped"])  # idempotent: record is archived
 
+    def dead_team(self, panes="1\t{old}", exit_note=True, **extra):
+        """A recorded team whose session exists and lists `panes`; returns what one reap-stale reaped."""
+        rec = {"team_id": "td", "transport": "tmux", "created": time.time() - 9000, "lead": "lead-x", "channel": "c",
+               "isolation": "shared", "workdir": self.repo, "worktrees": {},
+               "members": [{"name": "implementer-1", "role": "implementer"}], **extra}
+        pathlib.Path(self.repo, ".atlas/.run/teams/td.json").write_text(json.dumps(rec))
+        if exit_note:
+            atlas_mux.atlas_todo.note(self.repo, "implementer-1", "exit 0", kind="exit")
+        out = panes.format(old=int(time.time()) - 7200, new=int(time.time()) - 60)
+
+        def tmux(*args):
+            return subprocess.CompletedProcess(args, 0, out + "\n" if args[0] == "list-panes" else "", "")
+
+        buf = io.StringIO()
+        with mock.patch.object(atlas_mux, "_tmux", tmux), mock.patch.object(atlas_mux, "_kill_notes"), \
+                contextlib.redirect_stdout(buf):
+            self.assertEqual(0, atlas_mux.main(["reap-stale", "--json", "--root", self.repo]))
+        return json.loads(buf.getvalue().strip().splitlines()[-1])["reaped"]
+
+    def test_reap_stale_reaps_a_team_held_open_by_old_dead_panes(self):
+        self.assertEqual(["td"], self.dead_team("1\t{old}\n1\t{old}"))
+
+    def test_reap_stale_merges_the_code_of_a_team_held_open_by_dead_panes(self):
+        for dirty_lead in (None, ("line 28\n", "line 28 L\n")):
+            with self.subTest(dirty_lead=dirty_lead):
+                self.setUp()
+                rec = self.team("td", {"implementer-1": ("line 2\n", "line 2 A\n", False)}, dirty_lead=dirty_lead,
+                                created=time.time() - 9000)
+                self.assertEqual(["td"], self.dead_team(**rec))
+                merged = pathlib.Path(self.repo, "f.txt").read_text()
+                self.assertIn("line 2 A\n", merged)
+                self.assertIn(dirty_lead[1] if dirty_lead else "line 28\n", merged)
+                self.assertFalse(os.path.exists(rec["worktrees"]["implementer-1"]["path"]))
+
+    def test_reap_stale_keeps_conflicting_code_on_its_branch(self):
+        rec = self.team("td", {"implementer-1": ("line 2\n", "line 2 A\n", True)}, created=time.time() - 9000)
+        lead = pathlib.Path(self.repo, "f.txt")
+        lead.write_text(BASE.replace("line 2\n", "line 2 LEAD\n"))
+        self.git("commit", "-q", "-am", "lead edit")
+        self.assertEqual(["td"], self.dead_team(**rec))
+        self.assertEqual(BASE.replace("line 2\n", "line 2 LEAD\n"), lead.read_text())
+        self.assertIn("line 2 A\n", pathlib.Path(rec["worktrees"]["implementer-1"]["path"], "f.txt").read_text())
+
+    def test_reap_stale_keeps_a_team_with_a_live_recent_or_unreadable_pane(self):
+        for panes in ("1\t{old}\n0\t", "1\t{old}\n1\t{new}", "1\t", ""):
+            with self.subTest(panes=panes):
+                self.assertEqual([], self.dead_team(panes))
+
+    def test_reap_stale_keeps_a_watched_team(self):
+        pathlib.Path(self.repo, ".atlas/.run/teams/td.waiter.1").write_text(str(os.getpid()))
+        self.assertEqual([], self.dead_team())
+
+    def test_reap_stale_keeps_a_team_with_a_member_without_exit_note(self):
+        self.assertEqual([], self.dead_team(exit_note=False))
+
+    def test_a_second_concurrent_reap_stale_does_nothing(self):
+        lock = atlas_mux._team_dir(self.repo) / "reap-stale"
+        with atlas_mux.atlas_todo._file_lock(lock):
+            self.assertEqual([], self.dead_team())
+        self.assertEqual(["td"], self.dead_team())
+
 
 if __name__ == "__main__":
     unittest.main()

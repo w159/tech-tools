@@ -145,7 +145,11 @@ function teamToolDef(T: TypeBuilder, pluginRoot: string, run: TeamRunner, env: R
 	// Reap archived the record and closed the channel: mount the idle panel (last wave) for the linger window.
 	const afterRun = (p: TeamParams, ctx: TeamCtx, stdout: string) => {
 		if (p.action === "spawn") show(ctx, lastTeamView(stdout));
-		if (p.action === "reap") show(ctx, teamRecordView(root(ctx), p.team, "archive"), true);
+		// wait reaps a team that finished cleanly, so an archived record after it means the same as a reap
+		if (p.action === "reap" || p.action === "wait") {
+			const view = teamRecordView(root(ctx), p.team, "archive");
+			if (view) show(ctx, view, true);
+		}
 	};
 	const pi = host === "pi"; // only Pi seats keep a session to continue
 	return {
@@ -153,7 +157,7 @@ function teamToolDef(T: TypeBuilder, pluginRoot: string, run: TeamRunner, env: R
 		label: "Atlas team",
 		description:
 			"Run parallel workers as a tmux team. action=spawn {class, effort, task, paths?} sizes a team from the resolver and returns {team_id}; " +
-			"action=wait {team, timeout?} blocks until every worker exits and returns each STATUS; action=reap {team} archives and kills the session. spawn returns JSON; wait and reap return a short text summary." +
+			"action=wait {team, timeout?} blocks until every worker exits and returns each STATUS (it reaps a team whose seats all succeeded); action=reap {team} archives and kills the session. spawn returns JSON; wait and reap return a short text summary." +
 			(pi ? " action=resume {team} continues seats that were cut off (a kill, a restart, over budget) where they stopped." : ""),
 		parameters: T.Object({
 			action: T.Union([T.Literal("spawn"), T.Literal("wait"), T.Literal("reap"), ...(pi ? [T.Literal("resume")] : [])]),
