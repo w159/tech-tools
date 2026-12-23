@@ -430,8 +430,13 @@ def _reason_hits(red, regex):
         raise PhaseError(f"bad regex: {e}")
 
 
+def _cli(verb, sid):
+    """A runnable call: the lead's shell has no plugin path, so a bare script name sends it looking for one."""
+    return f'python3 "{os.path.join(_HERE, "atlas_phase.py")}" {verb} --session {sid}'
+
+
 def _plan_cmd(sid):
-    return (f'python3 "{os.path.join(_HERE, "atlas_phase.py")}" record-plan --session {sid} --claim "<cause>" '
+    return (_cli("record-plan", sid) + ' --claim "<cause>" '
             '--evidence <path:line> --check "<test command>" --reason-regex "<text of the failure>"')
 
 
@@ -463,7 +468,7 @@ def _missing(root, doc, to_edit=False):
             miss.append("name-check")
         if miss:
             return "theory not fully recorded (" + ", ".join(miss) + ")", (
-                _plan_cmd(sid) if len(miss) == 3 else "atlas_phase.py " + " and ".join(miss) + f" --session {sid}")
+                _plan_cmd(sid) if len(miss) == 3 else " and ".join(_cli(v, sid) + " ..." for v in miss))
     elif phase == "test":
         if not check.get("red"):
             why = f" (last failing run not credited: {check['why_not']})" if check.get("why_not") else ""
@@ -488,7 +493,7 @@ def _missing(root, doc, to_edit=False):
             return "owner approval", "ask the owner; any plain go-ahead reply counts (or `validate: approve`)"
         why = " (the regex recorded with the plan does not match the captured red failure)" if planned else ""
         return "a validate reason" + why, \
-            f"atlas_phase.py record-validate --session {sid} --reason-regex RE (RE must match the red failure)"
+            _cli("record-validate", sid) + ' --reason-regex "<text of the failure>"'
     elif phase == "implement":
         pending = _edit_seats_pending(root)
         red, green = check.get("red"), check.get("green")
