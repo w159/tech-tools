@@ -37,6 +37,13 @@ if [ "$mode" = push ]; then
 fi
 # Hooks export git's repo vars; tests that build fixture repos must not inherit them (commit mode unsets after reading the index).
 [ "$mode" = commit ] || unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+# An agent session (Pi, omp, Claude Code, Codex, billion-context) exports session and harness-detection vars; tests must see a neutral host.
+for v in $(compgen -e); do
+  case "$v" in
+    ATLAS_TEST_* | CLAUDE_CODE_OAUTH_TOKEN | CLAUDE_CODE_USE_*) ;; # test knobs and claude auth, which the live mod gate needs
+    ATLAS_* | PI_* | OMP_* | OMPCODE | CODEX_* | BILLION_* | BILI_* | ACP_* | PLUGIN_ROOT | AI_AGENT | CLAUDECODE | CLAUDE_CODE_* | CLAUDE_SESSION_ID | CLAUDE_PLUGIN_ROOT | CLAUDE_PROJECT_DIR | CLAUDE_ENV_FILE) unset "$v" ;;
+  esac
+done
 
 # A linked worktree has no .venv (gitignored); fall back to the main checkout's.
 mainvenv="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")/.venv/bin/python"

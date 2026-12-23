@@ -265,6 +265,10 @@ class AtlasGatesTest(unittest.TestCase):
             Path(self.root, ".mcp.json").write_text(
                 json.dumps({"mcpServers": {"lean-ctx": {"command": "lean-ctx"}}})
             )
+        else:  # a host with lean-ctx installed and configured user-wide must not leak into the no-lean-ctx case
+            env["PATH"] = os.pathsep.join(
+                d for d in os.environ.get("PATH", "").split(os.pathsep) if d and not shutil.which("lean-ctx", path=d)
+            )
         _, doc = _run(self.db, self.root, env)
         routing = next(g for g in doc["groups"] if g["id"] == "routing")
         return {ln["id"]: ln["ok"] for ln in routing["lines"]}
