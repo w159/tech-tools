@@ -1,5 +1,17 @@
 # Changelog
 
+## 18.9.0 - 2026-12-23
+
+### Changed
+- Phase gate (atlas): the ledger moves itself through every phase whose artifact exists, so no `advance` calls are needed. `atlas_phase.py record-plan` replaces four calls, and one refusal lists everything missing. What a phase demands is unchanged. A scripted one-line fix takes 13 model requests, was 16 (docs/audits/2026-12-23_small-fix-requests.md).
+
+### Fixed
+- Owner approval (atlas): a stage marked `owner_choice` now waits for the owner's `validate: approve`. The mark had no effect before, so such a choice went ahead without an answer.
+- Read-only sessions (atlas): a refused edit no longer tells the lead to close the session as an audit, which refused every later edit.
+
+### Added
+- Bench (repo): `tools/atlas-lab/scripts/small_fix_bench.py` counts requests and tokens for the same small fix with a real model, for no Atlas, two released versions and the checked-out commit.
+
 ## 18.8.1 - 2026-12-23
 
 ### Fixed

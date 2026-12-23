@@ -161,6 +161,13 @@ defined in
 `output-styles/atlas-orchestrator.md`, which sets `force-for-plugin: true` so it
 applies whenever Atlas is enabled.
 
+Since 18.9.0 the phase moves forward by itself as soon as its evidence exists. One
+`atlas_phase.py record-plan` call records the theory, the stages, the check and the
+reason the test fails; a refused edit or stop lists everything still missing at once.
+A scripted one-line fix takes 13 model requests, was 16
+([audit](../../docs/audits/2026-12-23_small-fix-requests.md)). A stage marked
+`owner_choice` waits for your `validate: approve`; before 18.9.0 the mark had no effect.
+
 ## The operating contract
 
 `references/operating-contract.md` is the text every skill and agent loads. In

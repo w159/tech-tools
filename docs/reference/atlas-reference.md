@@ -588,7 +588,7 @@ them. The table lists the main entry points, not every module.
 | Script | Purpose |
 |---|---|
 | `atlas_db.py` | Observability store: the SQLite SSOT for run health. |
-| `atlas_phase.py` | Phase ledger library and CLI (`status`, `advance`, `record-theory`, `record-stages`, `name-check`, `record-validate`, `reclass`); the header displays the ledger phase and cannot move it. See `docs/architecture/phase-gates.md`. |
+| `atlas_phase.py` | Phase ledger library and CLI (`status`, `record-plan`, `advance`, `record-theory`, `record-stages`, `name-check`, `record-validate`, `reclass`); the header displays the ledger phase and cannot move it. See `docs/architecture/phase-gates.md`. |
 | `atlas_provider.py` | Worker provider selection: claude or a local Ollama model (per-role models, health check with a 30 s cache, fallback reasons, cross-family verifier pairing); `doctor` and `resolve` print the result. |
 | `atlas_settings.py` | Plugin settings: `show` prints each decision-model, Ollama and analytics option with its effective value and source (environment, dashboard setting, plugin setting, default); `decision-status` probes the decision endpoint. |
 | `session_ingest.py` | Mirrors session transcripts into the DB (omp workers ingest as lead sidechains). |

@@ -27,6 +27,15 @@ Three runs of each (the rows for this change are on the final code). Requests, r
 
 Atlas 18.5.0 and 18.8.0 have the same shortest path; 18.7.0 did not close the gap.
 
+Repeated on top of 18.8.1, which changed close-out and came out in between, three runs each, all fixed:
+
+| Version | Script | Requests | Refusals | Input KB | Seconds, each run |
+|---|---|---|---|---|---|
+| 18.8.1 | shortest | 16 | 0 | 1,262 | 8.7, 7.2, 7.9 |
+| 18.9.0 (this change) | shortest | 13 | 0 | 991 | 6.6, 6.6, 6.8 |
+| 18.8.1 | follows refusals | 30 | 10 | 2,635 | 11.6, 11.2, 12.2 |
+| 18.9.0 (this change) | follows refusals | 15 | 2 | 1,180 | 6.4, 7.5, 7.7 |
+
 ## Where the 18.8.0 requests came from
 
 Shortest path, 16 against 9. 17.49.0 has no phase ledger.
@@ -56,16 +65,16 @@ Following refusals, 30. Fourteen more than the shortest path:
 
 Nothing was removed from what a phase demands. At `docs`, which never had an artifact, a `done` header now goes straight to Stop rules a to w instead of asking for one more `advance` first.
 
-Two defects found on the way, both in 18.8.0:
+Two defects found on the way, both in 18.8.0 and 18.8.1:
 
 - `owner_choice` did nothing. `record-stages` stored the flag with the theory artifact and the validate gate read it from the validate artifact, so a design choice flagged for the owner never waited for the owner. It does now.
 - After read-only dispatches, a refused edit told the lead to run `advance`, which closed the session as an audit and refused every later edit. The refusal now asks for the plan.
 
 ## Proof that the checks hold
 
-- 2,000 random sessions (reads, plans, good and bad reasons, real, masked and unrelated test runs, edits, spawns, forged, lead-written and verifier findings, owner replies, waivers, tampering, stops) went through the real hook functions of 18.8.0 and of this change. In 18.8.0 the driver ran `advance` before every gated action, as a diligent lead would. Every fourth session had a random class and effort. No decision went from refused to allowed, out of 25,258. In 3 sessions 9 decisions went from allowed to refused: a high-effort dispatch came before the plan was validated, and the ledger now waits for the owner there. In 3 more, 8 refusals only name another reason.
+- 2,000 random sessions (reads, plans, good and bad reasons, real, masked and unrelated test runs, edits, spawns, forged, lead-written and verifier findings, owner replies, waivers, tampering, stops) went through the real hook functions of 18.8.0 and of this change. In 18.8.0 the driver ran `advance` before every gated action, as a diligent lead would. Every fourth session had a random class and effort. No decision went from refused to allowed, out of 25,258. In 3 sessions 9 decisions went from allowed to refused: a high-effort dispatch came before the plan was validated, and the ledger now waits for the owner there. In 3 more, 8 refusals only name another reason. Repeated against 18.8.1, all 2,000 sessions ended the same way.
 - The comparison notices a weakened gate. Six deliberate weakenings (skip the verifier, the reason match, the red run, the green run, the owner at high effort, the empty-board rule) each changed the outcome of 1 to 82 of 150 sessions.
-- Live in Claude Code, each violation was refused: an edit with no plan, a reason that does not match, no green run, no verifier, a verified finding written by the lead, no CHANGELOG entry.
+- Live in Claude Code, each violation was refused: an edit with no plan, a reason that does not match, no green run, no verifier, a verified finding written by the lead, no CHANGELOG entry. All six were repeated on the 18.9.0 release and refused again.
 - A review of the first version found three ways it could have let something through, now closed and tested: a reason regex that backtracks forever would have outlasted the hook, and an expired hook allows the call (the search now stops after 0.25 s and counts as no match); a claim with stray whitespace crashed the board copy; a header phase that is not on the class's path skipped rule x.
 - `hooks/test_phase_settle.py` pins all of this, and that a planned small fix needs one bookkeeping call and meets no refusal.
 
