@@ -71,11 +71,12 @@ in a real Pi by `tools/atlas-lab/scripts/atlas_pi_rig.py`; results in
 |---|---|---|
 | Output style, status header | `pi/style.ts` puts `output-styles/atlas-orchestrator.md` in the system prompt, with Pi's tool names | rig `boot`, `stop-header` |
 | Session boot, prompt optimizer | `pi/hooks.ts` | rig `boot` |
-| Phase gates | same hooks; the transcript they read is written in Claude's format by `pi/transcript.ts` | rig `phase-loop` |
+| Phase gates, `record-plan`, an owner's choice | same hooks; the transcript they read is written in Claude's format by `pi/transcript.ts`. Pi fires the prompt hook before it stores the message, and creates the ledger there, so the plan hint is in the first request | rig `phase-loop`, `one-plan`, `owner-choice` |
+| Close-out keeps requested branches | same scripts | rig `kept-branch` |
 | Dispatch spec, named and nested dispatch, built-in agent deny | same hooks on `atlas_agent`; a worker has no `atlas_agent` or `atlas_team` | rig `dispatch`, `worker-limits` |
 | Inline, read and routing limits | same hooks | rig `inline-limit`, `read-limit`, `team-route` |
 | Stop gate (a) to (r), done claim | same hooks; a refusal continues the run through `agent_before_settle` | rig `stop-done`, `stop-header`, `done-claim`, `phase-loop` |
-| Worker report gate | SubagentStop of a child Pi or a tmux seat | rig `worker-report`, `team` |
+| Worker report gate | SubagentStop of a child Pi or a tmux seat; it also closes the worker's row on the board | rig `worker-report`, `team` |
 | Git policy | same hook; only messages Pi reports as typed count as the owner's | rig `force-push`, `commit-check` |
 | Recall gate | the claude-mem server in Pi's MCP config, `mcp__<server>__search` | rig `recall` |
 | Fallow gate, format after edit, standards, docs drift | same hooks | rig `commit-check`, `notices` |

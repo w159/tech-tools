@@ -26,6 +26,8 @@ export interface Run {
 	done: boolean;
 }
 
+export const briefOf = (run: Run) => readFileSync(join(run.dir, "prompt.md"), "utf8");
+
 export function createRun(cwd: string, agent: string, id: string, prompt: string, system: string): Run {
 	const run = { id, dir: join(runsDir(cwd), id), agent, goal: (/^\W*GOAL:?\W*(.+)$/m.exec(prompt)?.[1] ?? prompt).split("\n")[0]!.slice(0, 120), started: Date.now(), done: false };
 	// the brief and the transcript can hold anything the project holds: owner-only
@@ -58,7 +60,7 @@ export function findRuns(cwd: string): Run[] {
 /** The agent and brief a `resume` stands for: the dispatch gates judge the work, not the id. */
 export function resumedBrief(cwd: string, id: unknown): { agent: string; task: string } | undefined {
 	const run = typeof id === "string" ? findRuns(cwd).find((r) => r.id === id) : undefined;
-	return run && { agent: run.agent, task: readFileSync(join(run.dir, "prompt.md"), "utf8").replace(/^Task: /, "") };
+	return run && { agent: run.agent, task: briefOf(run).replace(/^Task: /, "") };
 }
 
 let node: string | undefined;

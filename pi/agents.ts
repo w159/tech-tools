@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { type Agent, loadAgents, reportStatus } from "./agents-defs.ts";
 import { workerEnv } from "./context.ts";
 import { agentModel } from "./models.ts";
-import { createRun, findRuns, nodeBin, type Run, saveRun, WORKER } from "./runs.ts";
+import { briefOf, createRun, findRuns, nodeBin, type Run, saveRun, WORKER } from "./runs.ts";
 
 const DEFAULT_TIMEOUT_S = 15 * 60;
 const MAX_OUTPUT_CHARS = 50_000;
@@ -194,6 +194,8 @@ export function registerAgents(pi: ExtensionAPI) {
 				ATLAS_PI_WORKER: "1",
 				ATLAS_HARNESS: "pi",
 				ATLAS_PI_AGENT: `${basename(agent.root)}:${name}`,
+				// its name on the board and the channel, as the dispatch hook wrote it into the brief: its report closes that row
+				ATLAS_PI_NAME: /\(you are ([\w.-]+);/.exec(briefOf(run))?.[1] ?? "",
 				CLAUDE_PLUGIN_ROOT: agent.root,
 				ATLAS_LEAD_SESSION: ctx.sessionManager.getSessionId(),
 				...(agent.noConnectors && { ATLAS_PI_CONNECTORS: "none" }),

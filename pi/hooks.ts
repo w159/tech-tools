@@ -117,7 +117,9 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		if (!worker) process.env.ATLAS_LEAD_SESSION = own; // inherited by the workers this process spawns
 		// Set by whoever started this worker (agents.ts, atlas_mux.py). The report gate, the verifier's credit in the phase
 		// ledger and the channel's member list all go by it, as they do for a Claude subagent.
-		const agent: { agent_id?: string; agent_type?: string } = worker ? { agent_id: own, agent_type: process.env.ATLAS_PI_AGENT } : {};
+		const agent: { agent_id?: string; agent_type?: string; agent_name?: string } = worker
+			? { agent_id: own, agent_type: process.env.ATLAS_PI_AGENT, agent_name: process.env.ATLAS_PI_NAME || undefined }
+			: {};
 		const transcript_path = transcript.sync(ctx.sessionManager.getBranch(), { session: session_id, cwd: ctx.cwd, agent: agent.agent_id });
 		// The git guard refuses writes to both files: the owner's approvals are read from the first, made from the second.
 		return { session_id, ...agent, transcript_path, session_file: ctx.sessionManager.getSessionFile() };
