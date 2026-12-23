@@ -224,7 +224,8 @@ export function healthColumns(h: Health, run: ColumnsRun, o: { cols: number; ui:
     // J5 (round 10): every cell stays: where the band's grid cannot hold them all, the columns go two rows of two (columnsLayout) before any is dropped; only a slot too short for that drops
     const two = !g ? columnsLayout(trial, cols, { divW: textWidth(div), ...(o.rows !== undefined ? { rows: o.rows } : {}) }) : null;
     // J5: else one row of every cell, each value in its narrower form where it has one
-    const narrowed = trial.map((c): Column => (c.shortValue ? { ...c, value: [{ t: c.shortValue, tone: c.value[0]?.tone ?? 'text' }], detail: c.short ?? c.detail } : c));
+    // the value then carries the outcome (`✗ 1 denied`), so the detail keeps the fact's leading phrase (`12 checks`), never the outcome twice
+    const narrowed = trial.map((c): Column => { if (!c.shortValue) return c; const { keepEnd: _k, ...rest } = c; return { ...rest, value: [{ t: c.shortValue, tone: c.value[0]?.tone ?? 'text' }], detail: c.detail.split(' · ')[0] ?? c.detail }; });
     const one = !g && !(two && !two.cut && two.perRow < trial.length) ? columnsLayout(narrowed, cols, { divW: textWidth(div), rows: COLUMNS_ROWS }) : null;
     if (two && !two.cut && two.perRow < trial.length) list = trial;
     else if (one && !one.cut && one.perRow === narrowed.length) list = narrowed;
