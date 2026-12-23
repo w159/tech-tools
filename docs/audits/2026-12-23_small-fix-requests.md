@@ -20,10 +20,10 @@ Three runs of each (the rows for this change are on the final code). Requests, r
 | No Atlas | shortest | 5 | 0 | 0 | 267 | 484 | 1.6, 1.3, 1.4 | 3 of 3 |
 | 17.49.0 | shortest | 9 | 0 | 0 | 770 | 1,394 | 5.3, 5.0, 5.5 | 3 of 3 |
 | 18.8.0 | shortest | 16 | 3 | 0 | 1,262 | 4,351 | 7.0, 7.8, 7.5 | 3 of 3 |
-| This change | shortest | 13 | 3 | 0 | 992 | 2,230 | 6.6, 6.1, 6.9 | 3 of 3 |
+| This change | shortest | 13 | 3 | 0 | 991 | 2,230 | 6.1, 5.9, 5.9 | 3 of 3 |
 | 17.49.0 | follows refusals | 11 | 0 | 2 | 962 | 1,636 | 6.4, 6.7, 7.0 | 3 of 3 |
 | 18.8.0 | follows refusals | 30 | 3 | 10 | 2,634 | 6,198 | 11.0, 11.2, 11.2 | 3 of 3 |
-| This change | follows refusals | 15 | 3 | 2 | 1,181 | 2,489 | 7.1, 7.1, 7.1 | 3 of 3 |
+| This change | follows refusals | 15 | 3 | 2 | 1,180 | 2,489 | 6.8, 6.7, 6.6 | 3 of 3 |
 
 Atlas 18.5.0 and 18.8.0 have the same shortest path; 18.7.0 did not close the gap.
 
@@ -64,7 +64,7 @@ Two defects found on the way, both in 18.8.0:
 ## Proof that the checks hold
 
 - 2,000 random sessions (reads, plans, good and bad reasons, real, masked and unrelated test runs, edits, spawns, forged, lead-written and verifier findings, owner replies, waivers, tampering, stops) went through the real hook functions of 18.8.0 and of this change. In 18.8.0 the driver ran `advance` before every gated action, as a diligent lead would. Every fourth session had a random class and effort. No decision went from refused to allowed, out of 25,258. In 3 sessions 9 decisions went from allowed to refused: a high-effort dispatch came before the plan was validated, and the ledger now waits for the owner there. In 3 more, 8 refusals only name another reason.
-- The comparison notices a weakened gate. Six deliberate weakenings (skip the verifier, the reason match, the red run, the green run, the owner at high effort, the empty-board rule) each changed the outcome of 1 to 83 of 150 sessions.
+- The comparison notices a weakened gate. Six deliberate weakenings (skip the verifier, the reason match, the red run, the green run, the owner at high effort, the empty-board rule) each changed the outcome of 1 to 82 of 150 sessions.
 - Live in Claude Code, each violation was refused: an edit with no plan, a reason that does not match, no green run, no verifier, a verified finding written by the lead, no CHANGELOG entry.
 - A review of the first version found three ways it could have let something through, now closed and tested: a reason regex that backtracks forever would have outlasted the hook, and an expired hook allows the call (the search now stops after 0.25 s and counts as no match); a claim with stray whitespace crashed the board copy; a header phase that is not on the class's path skipped rule x.
 - `hooks/test_phase_settle.py` pins all of this, and that a planned small fix needs one bookkeeping call and meets no refusal.
