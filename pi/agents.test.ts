@@ -68,7 +68,7 @@ test("department agents are offered beside the plugin agents", () => {
 
 test("a read-only tools: list gets no bash, edit or write", async () => {
 	const { argv } = await echo("programmer:principles-judge");
-	expect(flag(argv, "--tools")).toEqual(["read", "grep", "find", "compress", "decompress", "search_context", "acp_status"]);
+	expect(flag(argv, "--tools")).toEqual(["read", "grep", "find", "compress", "decompress", "search_context", "acp_status", "acp_cache", "acp_read_original_image"]);
 });
 
 test("disallowedTools removes tools, with Claude names mapped to Pi", async () => {

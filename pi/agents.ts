@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Agent, loadAgents, reportStatus } from "./agents-defs.ts";
+import { workerEnv } from "./context.ts";
 import { agentModel } from "./models.ts";
 import { createRun, findRuns, nodeBin, type Run, saveRun, WORKER } from "./runs.ts";
 
@@ -13,7 +14,7 @@ const MAX_OUTPUT_CHARS = 50_000;
 const KILL_GRACE_MS = 5_000;
 const EFFORTS = ["low", "medium", "high"];
 /** billion-context's tools (context.ts). A plain `--tools` list drops every tool it does not name, so name them. */
-const CONTEXT_TOOLS = ["compress", "decompress", "search_context", "acp_status"];
+const CONTEXT_TOOLS = ["compress", "decompress", "search_context", "acp_status", "acp_cache", "acp_read_original_image"];
 
 // Copied from the subagent example's getPiInvocation: a Bun-compiled `pi` reports a virtual "/$bunfs/" argv[1].
 // ATLAS_PI_BIN names the binary outright (tests, or a `pi` that is not the running one).
@@ -189,7 +190,7 @@ export function registerAgents(pi: ExtensionAPI) {
 			const label = String(params.name || name).replace(/[^\w-]/g, "-").slice(0, 40);
 			const run: Run = saved || createRun(ctx.cwd, name, `${label}-${id.replace(/\W/g, "").slice(-6)}${Date.now().toString(36).slice(-4)}`, `Task: ${params.task}`, agent.prompt);
 			const env = {
-				...process.env,
+				...workerEnv(),
 				ATLAS_PI_WORKER: "1",
 				ATLAS_HARNESS: "pi",
 				ATLAS_PI_AGENT: `${basename(agent.root)}:${name}`,

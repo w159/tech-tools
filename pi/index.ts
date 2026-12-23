@@ -3,6 +3,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerAgents } from "./agents.ts";
 import { registerConnectors } from "./connectors.ts";
+import { registerContext } from "./context.ts";
 import { registerHooks } from "./hooks.ts";
 import { registerModels } from "./models.ts";
 import { registerRouting } from "./routing.ts";
@@ -29,6 +30,7 @@ export default async function (pi: ExtensionAPI) {
 	registerStyle(pi);
 	registerHooks(pi);
 	registerAgents(pi);
+	registerContext(pi);
 	registerRouting(pi); // after the hooks: they judge the command as the model wrote it
 	// Last and imported late: a mod that fails to load must not take the hooks, agents or connectors with it.
 	try {
