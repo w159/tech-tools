@@ -634,7 +634,7 @@ Add these to `.gitignore` in real projects.
 ## Connectors
 
 Thirteen optional MCP servers in `plugins/armada/.mcp.json`, shipped by the
-armada plugin (twelve Node bundles under `plugins/armada/mcp/<name>/server.mjs`,
+armada plugin (ten Node bundles under `plugins/armada/mcp/<name>/server.mjs`,
 plus CrowdStrike Falcon launched with `uv`). Atlas and armada must be installed
 together for connectors. Each stays disabled until its `userConfig` credentials
 exist (54 config keys across the thirteen, set with `/plugin config` on armada;
@@ -652,7 +652,6 @@ In chat, `/atlas:atlas-setup connectors` walks you through setup.
 | Kaseya Spanning | Backup (M365/GWS/Salesforce) | `spanning_admin_email`, `spanning_api_token` | `spanning_status` |
 | CIPP | Microsoft 365 multi-tenant | `cipp_base_url` + API key, or client-id/secret | `cipp_status` |
 | KnowBe4 | Security-awareness data | `knowbe4_api_key` | `knowbe4_status` |
-| ThreatLocker | Zero-trust app control | `threatlocker_api_key` | `threatlocker_status` |
 | Vanta | GRC / compliance | `vanta_client_id`, `vanta_client_secret` | `vanta_status` |
 | Paylocity | HR / payroll | `paylocity_client_id`, `paylocity_client_secret` (+ `paylocity_company_id`) | `paylocity_status` |
 | PAN-OS | Palo Alto firewall / Panorama | `panos_host`, `panos_api_key` (+ username/password for keygen, `panos_target`) | `panos_status` |
@@ -987,7 +986,7 @@ tech-tools/
 |- plugins/
 |  |- atlas/                 # the plugin
 |  |  |- .claude-plugin/     # plugin.json (userConfig: `atlas_mod_sound` plus 8 decision, Ollama and analytics keys mapped to ATLAS_* by scripts/atlas_env.py; connector keys live in armada)
-|  |  |- (no .mcp.json or mcp/: the 12 connectors ship in plugins/armada/)
+|  |  |- (no .mcp.json or mcp/: the 11 connectors ship in plugins/armada/)
 |  |  |- package.json        # omp.extensions entry
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents

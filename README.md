@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 18.11.0, armada 2.9.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 18.12.0, armada 3.0.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -24,7 +24,7 @@ Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in 
 | Role agents (`atlas:*`) | 11 | `plugins/atlas/agents/` |
 | Hooks | 21 programs, 28 bindings, 10 lifecycle events | `plugins/atlas/hooks/hooks.json` |
 | Scripts | 92 non-test Python files | `plugins/atlas/scripts/` |
-| MCP connectors | 12, each off until credentials exist | `plugins/armada/.mcp.json` (shipped by the optional armada plugin) |
+| MCP connectors | 11, each off until credentials exist | `plugins/armada/.mcp.json` (shipped by the optional armada plugin) |
 | omp agents | 11, generated | `plugins/atlas/omp/agents/` |
 
 The marketplace also carries `armada` (an optional organization layer: department agents and the vendor connectors) and `programmer` (code review based on The Pragmatic Programmer). Their licenses and contents are listed in [plugins/README.md](plugins/README.md).

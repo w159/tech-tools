@@ -183,7 +183,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sorted(used - set(manifest["userConfig"])), [])
 
     def test_armada_declares_the_vendor_connectors_and_atlas_declares_none(self):
-        """The 12 vendor MCP connectors and their 50 credential keys live on armada."""
+        """The 11 vendor MCP connectors and their 47 credential keys live on armada."""
         manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
         self.assertEqual(manifest.get("mcpServers"), "./.mcp.json")
         servers = json.loads((PLUGIN / ".mcp.json").read_text())["mcpServers"]
@@ -195,10 +195,10 @@ class ManifestTest(unittest.TestCase):
             sorted(servers),
             sorted(
                 "auvik cipp connectwise falcon knowbe4 ninjaone panos "
-                "paylocity sonicwall spanning threatlocker vanta".split()
+                "paylocity sonicwall spanning vanta".split()
             ),
         )
-        self.assertEqual(len(manifest["userConfig"]), 50)
+        self.assertEqual(len(manifest["userConfig"]), 47)
         for name in servers:
             self.assertTrue(
                 (PLUGIN / "mcp" / name).is_dir(), f"mcp/{name} missing on armada"

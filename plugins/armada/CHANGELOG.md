@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0 - 2026-12-23
+
+- Removed, ThreatLocker connector (the service is deprecated): the MCP server and its bundle, the `node-threatlocker` client, the three `threatlocker_*` userConfig keys, the gateway catalog entry, and the ThreatLocker commands, skills and agents in the security department (including `approval-queue-triage` and `audit-forensics`). Armada now has 11 connectors. The unused default URL stays in `mcp_servers/_shared/base-url.ts` until the next bundle rebuild, because that file is hashed into every bundle.
+- Breaking: the three `threatlocker_*` userConfig keys are gone. Existing values are ignored.
 ## 2.9.0 - 2026-12-23
 
 - Added, `/armada-config` on Pi: lists the connectors and what each still needs, asks for the values in a dialog (dots for secrets), saves them in `~/.config/atlas/atlas.env` at mode 600 and reconnects in the same session. Also replaces a rejected key, signs out, sets Code Mode and adds the organization's gateway.

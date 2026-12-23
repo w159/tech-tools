@@ -8,10 +8,6 @@
     "knowbe4": {
       "providedBy": "plugins/armada/.mcp.json",
       "server": "knowbe4"
-    },
-    "threatlocker": {
-      "providedBy": "plugins/armada/.mcp.json",
-      "server": "threatlocker"
     }
   }
 }

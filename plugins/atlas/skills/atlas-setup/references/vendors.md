@@ -1,6 +1,6 @@
 # Atlas connectors reference
 
-Twelve vendor MCP connectors are bundled inside the armada plugin under a **flat**
+Eleven vendor MCP connectors are bundled inside the armada plugin under a **flat**
 layout: `plugins/armada/mcp/<name>/` (install atlas and armada together). All Node connectors ship as a single
 `server.mjs` ESM bundle. Falcon ships as vendored Python source
 (`pyproject.toml` + `falcon_mcp/`) and is launched with `uv`.
@@ -11,7 +11,7 @@ plugin defaults to `""`. Filling a vendor's required keys **on the armada plugin
 
 | Kind | Connectors |
 | --- | --- |
-| Node bundles (`mcp/<name>/server.mjs`) | auvik, cipp, connectwise, spanning, knowbe4, ninjaone, panos, paylocity, threatlocker, vanta, sonicwall |
+| Node bundles (`mcp/<name>/server.mjs`) | auvik, cipp, connectwise, spanning, knowbe4, ninjaone, panos, paylocity, vanta, sonicwall |
 | Python vendored (`mcp/falcon/`) | falcon (requires `uv` on PATH) |
 
 ## userConfig key reference
@@ -34,7 +34,6 @@ Verified 2026-09-02 against `plugins/armada/.mcp.json`,
 | KnowBe4 | `mcp/knowbe4/server.mjs` | knowbe4_api_key, knowbe4_region, knowbe4_base_url | knowbe4_api_key | region default `us` | KnowBe4 → Account Settings → API |
 | NinjaOne | `mcp/ninjaone/server.mjs` | ninjaone_client_id, ninjaone_client_secret, ninjaone_region, ninjaone_auth_mode, ninjaone_base_url | ninjaone_client_id, ninjaone_client_secret | region default `us` | NinjaOne → Administration → Apps → API |
 | Paylocity | `mcp/paylocity/server.mjs` | paylocity_client_id, paylocity_client_secret, paylocity_company_id, paylocity_base_url, paylocity_sandbox | paylocity_client_id, paylocity_client_secret | base_url default `https://api.paylocity.com` | Paylocity API partner credentials |
-| ThreatLocker | `mcp/threatlocker/server.mjs` | threatlocker_api_key, threatlocker_organization_id, threatlocker_base_url | threatlocker_api_key | base_url must match portal instance (blank assumes instance `g`, not universal) | ThreatLocker portal → API user key |
 | Vanta | `mcp/vanta/server.mjs` | vanta_client_id, vanta_client_secret, vanta_base_url | vanta_client_id, vanta_client_secret | base_url default `https://api.vanta.com/v1` | Vanta → Settings → Developer / API |
 | PAN-OS | `mcp/panos/server.mjs` | panos_host, panos_api_key, panos_username, panos_password, panos_target, panos_verify_tls, panos_rest_version | panos_host + panos_api_key (username + password only generate a key) | see `docs/panos-connector-design.md` for defaults | PAN-OS firewall or Panorama admin account (API key) |
 | SonicWall | `mcp/sonicwall/server.mjs` | sonicwall_host, sonicwall_username, sonicwall_password, sonicwall_port, sonicwall_verify_tls, sonicwall_session_override | sonicwall_host, sonicwall_username, sonicwall_password | no vendor default host (the appliance); port default `443`, verify_tls default `true`, session_override default `false` | SonicOS → Device → Settings → Administration (dedicated API admin) |
@@ -44,7 +43,7 @@ Verified 2026-09-02 against `plugins/armada/.mcp.json`,
 | Pattern | Connectors | Cold-start tools/list (this workspace) |
 |---|---|---|
 | Credential-gated shell | connectwise | 2 until keys complete |
-| Always-on full catalog + `*_status` | auvik 39, cipp 43, spanning 14, knowbe4 30, ninjaone 45, paylocity 16, threatlocker 19, vanta 28 | full list; domain tools fail with MISSING_CREDENTIALS when unconfigured |
+| Always-on full catalog + `*_status` | auvik 39, cipp 43, spanning 14, knowbe4 30, ninjaone 45, paylocity 16, vanta 28 | full list; domain tools fail with MISSING_CREDENTIALS when unconfigured |
 | Falcon inert-then-full | falcon | **4** tools unconfigured (`falcon_status` → MISSING_CREDENTIALS); full catalog after auth |
 
 ## Setting credentials (armada plugin)

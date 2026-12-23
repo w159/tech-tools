@@ -317,6 +317,6 @@ Mux workers: `scripts/atlas_mux.py` translates Claude-only agent vocabulary befo
 Other plugins on Codex:
 
 - `programmer`: installs (`codex plugin add programmer@tech-tools`, skills `programmer:principles` and `programmer:review` listed). Its opt-in scan-on-edit hook reads `tool_input.file_path`, which `apply_patch` does not carry, so it does nothing there; its `principles-judge` agent cannot ship in a plugin (convert it the same way if wanted).
-- `armada`: not supported. Its 12 connectors are `.mcp.json` entries configured through `userConfig` and `${user_config.*}` substitution; the Codex manifest has no `userConfig` and the installed binary contains neither `userConfig` nor `${user_config`, so every connector would start with literal placeholders. Its 11 department agents also cannot ship in a plugin. No `.codex-plugin` manifest is added, so the Codex marketplace does not list it.
+- `armada`: not supported. Its 11 connectors are `.mcp.json` entries configured through `userConfig` and `${user_config.*}` substitution; the Codex manifest has no `userConfig` and the installed binary contains neither `userConfig` nor `${user_config`, so every connector would start with literal placeholders. Its 11 department agents also cannot ship in a plugin. No `.codex-plugin` manifest is added, so the Codex marketplace does not list it.
 
 Gaps: no Codex Read/Grep/Glob tool; hooks need trust in Codex (`/hooks`); live hook execution inside a Codex model turn is unverified (no login).

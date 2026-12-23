@@ -402,7 +402,7 @@ class ConnectorTruth(LiveCase):
         # single-secret vendors are genuinely usable; everything else needs more
         self.assertEqual(
             {n for n, r in rows.items() if r["configured_hint"]},
-            {"knowbe4", "threatlocker"},
+            {"knowbe4"},
         )
         self.assertEqual(rows["auvik"]["missing_required"], ["AUVIK_USERNAME"])
         self.assertEqual(rows["auvik"]["health"], "unconfigured")

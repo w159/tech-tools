@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - 2026-12-23
+## atlas 18.12.0, armada 3.0.0, marketplace 6.13.0 - 2026-12-23: agent evals; ThreatLocker connector removed
 
 ### Added
 - Agent evals with root causes ([design](architecture/agent-evals.md)):
@@ -12,6 +12,9 @@
   - Benchmark coverage: tasks can come from other local projects (`~/.atlas/bench/tasks.json`, never in this repo). `adopt` needs frontend, database, backend or Atlas core, feature tasks and 2 repos; otherwise the verdict is `inconclusive: narrow_coverage`. Areas weigh equally, and a loss in one area rejects the change.
   - Benchmark containment: every agent run is sandboxed (macOS `sandbox-exec`) with an allowlisted environment, so it cannot reach source repos, SSH keys or cloud logins; without a sandbox it refuses to run. An attempt to read a source repo marks the run contaminated. `run` refuses a budget below the worst case unless `--allow-partial`.
   - 17 validated benchmark tasks from this repo, up from 8. `gates-team-row` is replaced because its test file depended on whether the host has lean-ctx.
+
+### Removed
+- ThreatLocker connector (armada): the service is deprecated. Removed `mcp_servers/threatlocker-mcp`, `mcp_node/node-threatlocker`, the shipped bundle, its userConfig keys, gateway catalog entry, security-department commands, skills and agents, and the atlas references (agent `disallowedTools`, dashboard, docs and test tables). Left in place: changelog and audit history, the gateway runbook's record of the live deployment, atlas test fixtures that use the old tool names as sample data, and the default URL and comments in `mcp_servers/_shared` (hashed into every bundle, so they go with the next rebuild). The live gateway still has the ThreatLocker backend and Key Vault secrets until it is redeployed and they are deleted.
 
 ### Done
 - Phase gates (atlas), roadmap item closed: the phase ledger, red and green capture, the PreToolUse gate, Stop rule x, the status surfaces and the docs (`docs/plans/2026-12-21-phase-gates.md`, `docs/architecture/phase-gates.md`) pass the full gate. Evidence, 2026-12-23, run from a Pi lead session: `bash scripts/gate.sh full` exit 0 (atlas-py 158 s, lab-py, bun-omp-mod, bun-pi, mod-gate-live all pass; `mcp-tsc` NOT RUN, warn-only, no `npm ci` in the servers); `pytest plugins/atlas/hooks/test_phase_*.py plugins/atlas/scripts/test_atlas_phase.py` 320 passed; the accepted baseline 109 passed. This session's own work went through the ledger: plan, red run of the named check, validate, then the edit.
