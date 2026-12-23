@@ -902,12 +902,39 @@ def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
         # miss can carry the ledger's free text (the named check command, edit seat names):
         # strip backticks and newlines and clip what is missing to 80 chars, the way rule (t) clips its command.
         # The fix is a command to run, so it is clipped far later: half a script path cannot be run.
-        miss = [re.sub(r"[`\r\n]+", " ", str(s))[:n] for s, n in zip(atlas_phase._pending(str(root), doc), (80, 400))]
+        rows = atlas_phase.outstanding(str(root), doc, head) or [atlas_phase._pending(str(root), doc)]
+        miss = [[re.sub(r"[`\r\n]+", " ", str(s))[:n] for s, n in zip(row, (80, 400))] for row in rows]
         return (f"BLOCK (x) - the header says `{head}` but the phase ledger is at `{shown}` "
-                f"(missing: {miss[0]}). Correct the header to `{shown}`, or supply it: {miss[1]}.")
+                f"(missing: {'; '.join(m[0] for m in miss)}). Correct the header to `{shown}`, or supply it: "
+                f"{'; then '.join(m[1] for m in miss)}.")
     except Exception as exc:  # a broken ledger library must never block a Stop
         atlas_hook_guard.fault("completion_gate", exc)
         return ""
+
+
+def _settle_phase(data: dict, root: Path, session: str) -> None:
+    """Move the ledger up to the header's phase through every phase whose artifact exists (atlas_phase.settle),
+    so a Stop is refused for a missing artifact and never for a missing `advance` call. Fail-open."""
+    try:
+        m = parse_status_header(str(data.get("last_assistant_message") or ""))
+        if m is None or atlas_env.knob_off("ATLAS_PHASE_GATE") or _is_worker_session() or _payload_is_sidechain(data):
+            return
+        import phase_gate
+
+        phase_gate.catch_up(data, str(root), session, m.group(1).strip().lower())
+    except Exception as exc:  # noqa: BLE001 -- a broken ledger library must never block a Stop
+        atlas_hook_guard.fault("completion_gate", exc)
+
+
+def _changelog_note(data: dict, root: Path, session: str) -> str:
+    """The (f) condition named inside an (x) block of a `done` claim, so one refusal lists both."""
+    with contextlib.suppress(Exception):
+        m = parse_status_header(str(data.get("last_assistant_message") or ""))
+        if (m and m.group(1).strip().lower() == "done" and (root / "docs").is_dir()
+                and _docs_drift(_run_written_paths(session, root))
+                and not _docs_moved_in_git(root, _run_started_at(session))):
+            return " `done` also needs (f): a dated entry for this change in docs/CHANGELOG.md."
+    return ""
 
 
 def _idle_turn_reason(data: dict, root: Path, head: str) -> str:
@@ -1148,6 +1175,7 @@ def _main() -> int:
         missing_delegation, delegation_paths, solo_delegation_note = _delegation_state(
             data, root
         )
+        _settle_phase(data, root, session)
         if not _session_is_orchestrating(session):
             # (x) needs only the ledger, so an unflagged session that has one is held
             # to it too; no ledger returns "" and a plain chat is never blocked.
@@ -1234,6 +1262,7 @@ def _main() -> int:
         # (x) shares the (r) loop cap: the header cannot run ahead of the ledger.
         phase_reason = _phase_ahead_reason(data, root, session)
         if phase_reason:
+            phase_reason += _changelog_note(data, root, session)
             count, loop_exhausted = _block_loop_state(session, ["x"], continuation)
             if loop_exhausted:
                 _note_loop_allowed(count, ["x"])

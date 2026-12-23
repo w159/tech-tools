@@ -2,7 +2,7 @@
 """Phase ledger for the atlas phase gates (docs/plans/2026-12-21-phase-gates.md sections 1-3, 11).
 
 One signed JSON ledger per session at <root>/.atlas/.run/phase/<sid>.json. The lead drives it through the CLI
-verbs (status, advance, record-*, name-check, reclass); everything that must come from a real tool result or
+verbs (status, record-plan, advance, record-*, name-check, reclass); everything that must come from a real tool result or
 the owner's own message (hook_*) is a library function only, so a hand-written entry cannot exist: the HMAC key
 lives outside the project ($ATLAS_HOME/phase.key) and `update` refuses an unsigned or tampered ledger.
 
@@ -414,11 +414,33 @@ def _verified_finding(root, doc=None):
         for r in rows)
 
 
-def _missing(root, doc):
-    """(missing artifact, command that supplies it) for the current phase's exit, or None when met."""
+def _red_text(red):
+    """The captured failure a validate reason is matched against."""
+    text = " ".join(str(f.get("text", "")) + " " + str(f.get("test", "")) for f in (red or {}).get("failures", []))
+    return text if text.strip() else str((red or {}).get("tail") or "")  # unittest and other non-pytest output parse to no failures
+
+
+def _reason_hits(red, regex):
+    """True when the reason regex matches the captured red failure. A bad or empty-matching regex raises."""
+    try:
+        if re.search(regex, ""):
+            raise PhaseError("the regex matches the empty string; name the failure")
+        return bool(red) and re.search(regex, _red_text(red)) is not None
+    except re.error as e:
+        raise PhaseError(f"bad regex: {e}")
+
+
+def _plan_cmd(sid):
+    return (f'python3 "{os.path.join(_HERE, "atlas_phase.py")}" record-plan --session {sid} --claim "<cause>" '
+            '--evidence <path:line> --check "<test command>" --reason-regex "<text of the failure>"')
+
+
+def _missing(root, doc, to_edit=False):
+    """(missing artifact, command that supplies it) for the current phase's exit, or None when met.
+    `to_edit`: the caller is on its way to a code edit, so the read-only shortcut to `done` does not apply."""
     sid, phase, art = doc["session"], doc["phase"], doc["phases"].get(doc["phase"], {}).get("artifact", {})
     check = doc.get("check") or {}
-    if _waived(doc, phase) or _read_only(doc):
+    if _waived(doc, phase) or (_read_only(doc) and not to_edit):
         return None
     if phase == "research":
         miss = []
@@ -440,8 +462,8 @@ def _missing(root, doc):
         if not check.get("cmd"):
             miss.append("name-check")
         if miss:
-            return "theory not fully recorded (" + ", ".join(miss) + ")", \
-                "atlas_phase.py " + " and ".join(miss) + " --session ... --root ..."
+            return "theory not fully recorded (" + ", ".join(miss) + ")", (
+                _plan_cmd(sid) if len(miss) == 3 else "atlas_phase.py " + " and ".join(miss) + f" --session {sid}")
     elif phase == "test":
         if not check.get("red"):
             why = f" (last failing run not credited: {check['why_not']})" if check.get("why_not") else ""
@@ -452,15 +474,21 @@ def _missing(root, doc):
     elif phase == "validate":
         pp = _contract()
         # `defaulted` covers ledgers written when the unclassified default was still high
-        high = doc["effort"] in pp["validateOwnerEfforts"] and not doc.get("defaulted")
-        owner = high or art.get("owner_choice")
+        high = doc.get("effort") in pp["validateOwnerEfforts"] and not doc.get("defaulted")
+        # record-stages files the flag with the theory artifact
+        owner = high or doc["phases"].get("theory", {}).get("artifact", {}).get("owner_choice")
         after = doc.get("high_after_grants")
         late_go = after is not None and any(g.get("kind") == "go_ahead" for g in doc.get("grants", [])[after:])
-        if _granted(doc, "validate") or late_go or (not owner and art.get("regex_ok")):
+        # a regex recorded with the plan is judged here, against the red run the hook captured
+        planned = art.get("reason_regex")
+        if _granted(doc, "validate") or late_go or (
+                not owner and (art.get("regex_ok") or (planned and _reason_hits(check.get("red"), planned)))):
             return None
         if owner:
             return "owner approval", "ask the owner; any plain go-ahead reply counts (or `validate: approve`)"
-        return "a validate reason", "atlas_phase.py record-validate --reason-regex RE (RE must match the red failure)"
+        why = " (the regex recorded with the plan does not match the captured red failure)" if planned else ""
+        return "a validate reason" + why, \
+            f"atlas_phase.py record-validate --session {sid} --reason-regex RE (RE must match the red failure)"
     elif phase == "implement":
         pending = _edit_seats_pending(root)
         red, green = check.get("red"), check.get("green")
@@ -474,7 +502,7 @@ def _missing(root, doc):
         if not _verified_finding(root, doc):
             script = os.path.join(_HERE, "atlas_finding.py")
             return "a verified finding recorded through atlas_finding.py by a verifier seat (a signed row stamped by a token-verified verifier-<id>) or by an in-process atlas:verifier subagent (the hook notes its call); lead, implementer, hand-written or unsigned rows do not count", \
-                f'python3 "{script}" (run by a verifier seat or an in-process atlas:verifier)'
+                f'dispatch atlas:verifier (`SCOPE: verify/low`); it runs python3 "{script}" --status verified'
     # docs -> done is judged by the existing Stop rules a..w, so the ledger does not block it.
     return None
 
@@ -490,6 +518,76 @@ def _pending(root, doc):
         return "none", "none"
     cmd = f"atlas_phase.py advance --session {doc['session']}"
     return _missing(root, doc) or (f"artifact met: run {cmd}", cmd)
+
+
+def outstanding(root, doc, need):
+    """[(missing, command)] from the current phase up to `need`, so one refusal can name the whole way there.
+    record-plan carries the validate reason, so a missing reason is not listed beside a missing plan."""
+    out, plan = [], False
+    for p in doc["path"][phase_index(doc, doc["phase"]):phase_index(doc, need)]:
+        miss = _missing(root, {**doc, "phase": p}, to_edit=True)
+        if miss and not (plan and miss[0].startswith("a validate reason")):
+            out.append(miss)
+            plan = plan or miss[1] == _plan_cmd(doc["session"])
+    return out
+
+
+def settle(root, sid, need):
+    """Walk the ledger toward `need` through every phase whose exit artifact is already there; return the ledger.
+    It asks `_missing`, the test `advance` asks, so it opens nothing `advance` would refuse. It only saves the
+    lead one call per phase to say so."""
+    while True:
+        doc, status = load_checked(root, sid)
+        if status != "ok" or need not in doc["path"] or phase_index(doc, doc["phase"]) >= phase_index(doc, need) \
+                or _missing(root, doc, to_edit=need != "done"):
+            return doc
+        advance(root, sid)
+
+
+def mirror_plan(root, sid):
+    """Put the recorded plan on a board that holds no row for this session; True when it did. `advance` closes
+    each row when its phase is met, so the board moves on the ledger's evidence and not on the lead's word."""
+    doc, status = load_checked(root, sid)
+    art = (doc or {}).get("phases", {}).get("theory", {}).get("artifact", {})
+    cmd = ((doc or {}).get("check") or {}).get("cmd")
+    if status != "ok" or not (art.get("claim") and art.get("stages") and cmd):
+        return False
+    import atlas_todo
+
+    text = {"test": f"red run of {cmd}", "implement": art["claim"], "verify": f"independent check of {cmd}"}
+    now = phase_index(doc, doc["phase"])
+    todos = [{"content": f"[{p}] {t}", "status": "completed" if doc["phases"].get(p, {}).get("met") else
+              "in_progress" if phase_index(doc, p) <= now else "pending"} for p, t in text.items() if p in doc["path"]]
+    atlas_todo.mirror(root, todos, sid)
+    ids = {i["content"]: i["id"] for i in atlas_todo.load(root)["items"] if i.get("session_id") == sid}
+    for t in todos:
+        if t["status"] == "completed":
+            atlas_todo.set_status(root, ids[t["content"]], "completed", evidence=_proof(doc, t["content"][1:].split("]")[0]))
+    update(root, sid, lambda d: d.update(board={p: ids[f"[{p}] {t}"] for p, t in text.items() if f"[{p}] {t}" in ids}))
+    return True
+
+
+def _proof(doc, phase):
+    """What the ledger holds for a met phase, as the evidence of its board row."""
+    check = doc.get("check") or {}
+    if _waived(doc, phase):
+        return "waived by the owner"
+    return {"test": "red run captured, exit %s" % (check.get("red") or {}).get("exit"),
+            "implement": "green run captured, %s passed" % (check.get("green") or {}).get("passed"),
+            "verify": "verified finding from atlas:verifier"}[phase]
+
+
+def _close_row(root, doc, phase, nxt):
+    """The mirrored board row of a phase just met closes with the ledger's own evidence; the next one starts."""
+    rows = doc.get("board") or {}
+    if not rows:
+        return
+    import atlas_todo
+
+    if phase in rows:
+        atlas_todo.set_status(root, rows[phase], "completed", evidence=_proof(doc, phase))
+    if nxt in rows:
+        atlas_todo.set_status(root, rows[nxt], "in_progress")
 
 
 def advance(root, sid):
@@ -512,7 +610,22 @@ def advance(root, sid):
         d["phase"], d["display"] = nxt, ("verify" if nxt == "docs" else nxt)
 
     update(root, sid, fn)
+    with contextlib.suppress(Exception):  # the board is a view: it never holds the ledger back
+        _close_row(root, doc, cur, nxt)
     return cur, nxt
+
+
+def supply_text(items):
+    """`Supply it: <command> (missing: <artifact>)`, numbered when more than one artifact is missing."""
+    if len(items) == 1:
+        return f"Supply it: {items[0][1]} (missing: {items[0][0]})."
+    return "Supply it, in order: " + " ".join(f"({n}) {cmd} (missing: {miss})." for n, (miss, cmd) in enumerate(items, 1))
+
+
+def need_of(roles):
+    """The latest phase any of these seats waits for (contract seatMinPhase), or None."""
+    seats = _contract()["seatMinPhase"]
+    return max((seats[r] for r in roles if r in seats), key=_rank, default=None)
 
 
 def check_spawn(root, sid, roles):
@@ -525,22 +638,19 @@ def check_spawn(root, sid, roles):
     if status == "lost":  # judged as a fresh research ledger until the next hook call re-creates it
         doc = {"class": "implement", "path": _path_for("implement"), "phase": "research", "session": str(sid),
                "phases": {}, "evidence": {}, "check": None, "grants": [], "waivers": []}
-    seats = _contract()["seatMinPhase"]
-    need = None
-    for r in roles:
-        if r in seats and (need is None or _rank(seats[r]) > _rank(need)):
-            need = seats[r]
+    need = need_of(roles)
     if need is None:
         return None
-    cur = doc["phase"]
     if need not in doc["path"]:
         return (f"A `{doc['class']}` session has no `{need}` phase, so this spawn is refused. "
                 f"Supply it: reclass with `atlas_phase.py reclass --class implement` if the work edits code.")
+    if status == "ok":
+        doc = settle(str(root), sid, need) or doc
+    cur = doc["phase"]
     if phase_index(doc, cur) >= phase_index(doc, need):
         return None
-    miss = _missing(str(root), doc) or ("the current phase artifact", "atlas_phase.py advance")
     return (f"Spawning {', '.join(roles)} needs ledger phase `{need}` but the phase ledger is at `{cur}`. "
-            f"Supply it: {miss[1]} (missing: {miss[0]}), then `atlas_phase.py advance`.")
+            f"{supply_text(outstanding(str(root), doc, need))} Then send the spawn again.")
 
 
 def _rank(phase):
@@ -588,7 +698,10 @@ def _cmd_theory(a):
 
 def _cmd_stages(a):
     with open(a.file) as f:
-        stages = json.load(f)
+        _write_stages(a, json.load(f))
+
+
+def _write_stages(a, stages):
     if not isinstance(stages, list) or not stages:
         raise PhaseError("stages must be a non-empty JSON list")
     for s in stages:
@@ -624,17 +737,7 @@ def _cmd_name_check(a):
 
 def _cmd_validate(a):
     doc = _need_doc(a.root, a.session)
-    red = (doc.get("check") or {}).get("red")
-    text = " ".join(str(f.get("text", "")) + " " + str(f.get("test", "")) for f in (red or {}).get("failures", []))
-    if not text.strip():
-        text = str((red or {}).get("tail") or "")  # unittest and other non-pytest output parse to no failures
-    try:
-        if re.search(a.reason_regex, ""):
-            raise PhaseError("the regex matches the empty string; name the failure")
-        ok = bool(red) and re.search(a.reason_regex, text) is not None
-    except re.error as e:
-        raise PhaseError(f"bad regex: {e}")
-    if not ok:
+    if not _reason_hits((doc.get("check") or {}).get("red"), a.reason_regex):
         raise PhaseError("the regex does not match the captured red failure text")
 
     def fn(d):
@@ -642,6 +745,28 @@ def _cmd_validate(a):
         art.update(reason_regex=a.reason_regex, regex_ok=True)
 
     update(a.root, a.session, fn)
+
+
+def _cmd_plan(a):
+    """record-theory, record-stages, name-check and the validate reason in one call, each with its own checks.
+    Without --stages the plan is one stage whose check is the named check. The reason is judged against the
+    captured red run (_missing), so it may be recorded before or after that run."""
+    if a.reason_regex:
+        _reason_hits(None, a.reason_regex)  # refuses a bad or empty-matching regex now
+    _cmd_name_check(a)
+    if a.file:
+        _cmd_stages(a)
+    else:
+        _write_stages(a, [{"id": "S1", "check": a.cmd, "owner_choice": a.owner_choice}])
+    _cmd_theory(a)
+
+    def fn(d):
+        art = d["phases"].setdefault("validate", {}).setdefault("artifact", {})
+        art.pop("regex_ok", None)
+        art["reason_regex"] = a.reason_regex
+
+    if a.reason_regex:
+        update(a.root, a.session, fn)
 
 
 def _cmd_reclass(a):
@@ -692,6 +817,13 @@ def main(argv=None):
     s.add_argument("--cmd", required=True)
     s = sub.add_parser("record-validate")
     s.add_argument("--reason-regex", required=True)
+    s = sub.add_parser("record-plan")
+    s.add_argument("--claim", required=True)
+    s.add_argument("--evidence", nargs="+", required=True)
+    s.add_argument("--check", dest="cmd", required=True)
+    s.add_argument("--reason-regex")
+    s.add_argument("--stages", dest="file")
+    s.add_argument("--owner-choice", action="store_true")
     s = sub.add_parser("reclass")
     s.add_argument("--class", dest="cls", required=True)
     s.add_argument("--effort")
@@ -712,6 +844,10 @@ def main(argv=None):
             print(json.dumps({**doc, "pending": _pending(a.root, doc)[0]}) if a.json else _status_line(a.root, doc))
         elif a.verb == "advance":
             print("advanced %s -> %s" % advance(a.root, a.session))
+        elif a.verb == "record-plan":
+            _need_doc(a.root, a.session)
+            _cmd_plan(a)
+            print("plan recorded; " + _status_line(a.root, settle(a.root, a.session, "implement")))
         else:
             _need_doc(a.root, a.session)
             {"record-theory": _cmd_theory, "record-stages": _cmd_stages, "name-check": _cmd_name_check,

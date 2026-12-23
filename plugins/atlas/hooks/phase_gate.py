@@ -298,6 +298,19 @@ def _harvest(data):
     _red({**call, "error": err, "tool_use_id": block["tool_use_id"]}, root, sid, doc, ("theory", "test"))
 
 
+def catch_up(data, root, sid, need):
+    """Move the ledger toward `need` as far as its artifacts allow (atlas_phase.settle) and return it. A red run
+    made before the plan named it is credited from this session's transcript on the way, as around an
+    atlas_phase.py call."""
+    import atlas_phase
+
+    doc = atlas_phase.settle(root, sid, need)
+    if doc and doc["phase"] in ("theory", "test") and not (doc.get("check") or {}).get("red"):
+        _harvest(data)
+        doc = atlas_phase.settle(root, sid, need)
+    return doc
+
+
 def _runs_phase_cli(data):
     inp = data.get("tool_input")
     return isinstance(inp, dict) and "atlas_phase.py" in str(inp.get("command") or "")
@@ -394,6 +407,13 @@ def _post(data, event):
     _green(data, root, sid, doc)
     if _runs_phase_cli(data):  # name-check just ran
         _harvest(data)
+        now = atlas_phase.load(root, sid) or {}
+        if (now.get("check") or {}).get("red") and not (doc.get("check") or {}).get("red"):
+            # the call's own output was printed before this credit and still asks for a red run
+            now = catch_up(data, root, sid, "implement") or now
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
+                  "[atlas] phase gate: your earlier failing run of the check is credited; do not run it again. "
+                  + atlas_phase._status_line(root, now)}}))
 
 
 def _pre(data):
@@ -529,6 +549,24 @@ def on_user_prompt(data, prompt):
     except Exception as exc:  # noqa: BLE001 -- fail open
         _fault(exc, cwd)
     return None
+
+
+def plan_hint(data, nudge):
+    """For a prompt just routed to a class that edits code: the one call that opens the first edit, so the
+    lead does not learn it from a refused edit. "" when there is no ledger or the plan is recorded."""
+    m = re.search(r"\bRoute ([a-z-]+)/", nudge or "")
+    live = _live_ledger(data) if m and not _skipped() else None
+    if live is None:
+        return ""
+    import atlas_phase
+
+    root, sid, doc = live
+    if "implement" not in atlas_phase._path_for(m.group(1)) or doc.get("phase") not in ("research", "theory") \
+            or (doc.get("check") or {}).get("cmd"):
+        return ""
+    return ("[atlas] phase gate: before the first code edit or edit seat, read the code, run the failing check alone "
+            "in Bash, then record the plan in one call: " + atlas_phase._plan_cmd(sid)
+            + ". The phases then move by themselves; `advance` calls are not needed.")
 
 
 def main():

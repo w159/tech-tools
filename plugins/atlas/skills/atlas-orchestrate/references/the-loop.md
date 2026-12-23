@@ -44,12 +44,12 @@ Flex the shape to the task; a quick fix may collapse to two waves, a full audit 
 
 ## Exit criteria: the phase ledger moves the phase, the header only shows it
 
-The header phase is read from the signed ledger (`.atlas/.run/phase/<sid>.json`); `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_phase.py" status --session <sid>` shows what is missing and the command that supplies it. Each transition needs its artifact; writing a later phase in the header does not advance anything, and Stop rule x blocks a header ahead of the ledger. Full reference: `docs/architecture/phase-gates.md`.
+The header phase is read from the signed ledger (`.atlas/.run/phase/<sid>.json`); `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_phase.py" status --session <sid>` shows what is missing and the command that supplies it. Each transition needs its artifact, and the ledger moves by itself once the artifact exists (no `advance` calls). `record-plan --claim --evidence --check --reason-regex` records the theory, stage map, check and validate reason in one call. Writing a later phase in the header does not advance anything, and Stop rule x blocks a header ahead of the ledger. Full reference: `docs/architecture/phase-gates.md`.
 
 - research -> theory: a claude-mem recall (when claude-mem is installed) and one recorded read or explorer report.
-- theory -> test: `record-theory` with `path:line` evidence, `record-stages` with a check per stage, and `name-check` on a runnable test command.
+- theory -> test: `record-plan`, or `record-theory` with `path:line` evidence, `record-stages` with a check per stage, and `name-check` on a runnable test command.
 - test -> validate: a captured red run of that named check (recorded by the hook from the real tool result).
-- validate -> implement: the owner's `validate: approve` (effort high, or a design choice the owner did not name), else `record-validate` against the stored red failure.
+- validate -> implement: the owner's `validate: approve` (effort high, or a design choice the owner did not name), else a reason regex (`record-plan --reason-regex` or `record-validate`) that matches the stored red failure.
 - implement -> verify: every edit seat reported and the same check green after the red run.
 - verify -> docs: a verified finding in `findings.json` from someone other than the code writers.
 - docs -> done: the existing Stop rules a through w.
