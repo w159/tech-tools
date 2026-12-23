@@ -3705,21 +3705,28 @@ class LiveTmuxWorkerTests(unittest.TestCase):
     def _procs_of_worker(self):
         """pids whose command line names this run (the wrapper) or the fake claude's child."""
         out = []
-        # every pid on the host (ps -A works with or without /proc), each read through the product's helpers
-        listed = subprocess.run(["ps", "-A", "-o", "pid="], capture_output=True, text=True, timeout=10,
-                                env={**os.environ, "LC_ALL": "C"}).stdout.split()
+        # one ps for every pid on the host; the product's per-pid helpers have their own test below
+        listed = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,stat=,command="], capture_output=True, text=True,
+                                timeout=10, check=True, env={**os.environ, "LC_ALL": "C"}).stdout.splitlines()
         marks = {str(self.rundir), os.path.realpath(self.rundir), str(self.fake), os.path.realpath(self.fake)}
-        for p in listed:
-            if not p.isdigit() or int(p) == os.getpid():
-                continue
-            try:
-                cmd = " ".join(atlas_crew._read_argv(int(p)))
-                state = atlas_crew._proc_state(int(p))
-            except (OSError, IndexError):
-                continue
-            if state is not None and not state.startswith("Z") and any(m in cmd for m in marks):
-                out.append(int(p))
+        for line in listed:
+            pid, state, cmd = (line.split(None, 2) + [""])[:3]
+            if int(pid) != os.getpid() and not state.startswith("Z") and any(m in cmd for m in marks):
+                out.append(int(pid))
         return out
+
+    def test_process_scan_spawns_one_ps(self):
+        with mock.patch.object(subprocess, "run", wraps=subprocess.run) as run:
+            self._procs_of_worker()
+        self.assertEqual(1, run.call_count)
+
+    def test_product_reads_argv_and_state_of_a_live_process(self):
+        marker = f"atlas-probe-{os.getpid()}"
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", marker])
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        self.assertEqual(marker, atlas_crew._read_argv(proc.pid)[-1])
+        self.assertFalse(atlas_crew._proc_state(proc.pid).startswith("Z"))
 
     def test_ctrl_c_typed_in_the_pane_reaches_claude(self):
         self._launch_worker()

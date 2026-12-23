@@ -802,8 +802,10 @@ class BindingSliceSecondsTest(unittest.TestCase):
             "recall_gate": 8,
             "bash_advisor": 8,
             "git_guard": 8,
-            "edit_read_nudge": 8,
-            "standards_nudge": 8,
+            # 4 s, not 8: git_guard now matches Edit, and an Edit's slices must fit the 48 s budget. Both
+            # nudges are advisory file reads (about 0.02 s per cold run).
+            "edit_read_nudge": 4,
+            "standards_nudge": 4,
             "dispatch_tripwire": 14,
         },
         "PostToolUse": {

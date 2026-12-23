@@ -4123,7 +4123,7 @@ class UnwatchedTeamStopTest(GateOrchestrationTest):
         r = self._stop()
         self.assertIn('"decision": "block"', r.stdout)
         self.assertIn(f"wait --team {self.TID}", r.stdout)
-        self.assertIn("--max-s 570", r.stdout)
+        self.assertIn("--max-s 120", r.stdout)
         self.assertIn("foreground", r.stdout)
 
     def test_two_unwatched_teams_get_one_wait_each_not_a_chain(self):

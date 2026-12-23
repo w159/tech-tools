@@ -64,6 +64,7 @@ plugins/atlas/scripts/test_atlas_irc_speculate.py
 plugins/atlas/scripts/test_atlas_mod_gate.py
 plugins/atlas/scripts/test_atlas_mutate.py
 plugins/atlas/scripts/test_atlas_mux.py
+plugins/atlas/scripts/test_atlas_mux_live.py
 plugins/atlas/scripts/test_atlas_mux_more.py
 plugins/atlas/scripts/test_atlas_provider.py
 plugins/atlas/scripts/test_atlas_rig.py
@@ -112,3 +113,6 @@ plugins/atlas/scripts/dashboard_ui/js/app.test.js
 plugins/atlas/scripts/dashboard_ui/js/model-picker.test.js
 plugins/atlas/scripts/dashboard_ui/js/terminal.test.js
 plugins/atlas/scripts/dashboard_ui/js/work.test.js
+plugins/atlas/hooks/test_inline_reads.py
+plugins/atlas/hooks/test_no_ask.py
+plugins/atlas/scripts/test_atlas_mux_stuck.py

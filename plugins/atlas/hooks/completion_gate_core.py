@@ -1296,10 +1296,10 @@ def _main() -> int:
                     w_reason = (
                         f"(w) Team {', '.join(unwatched)} is running and nothing waits on it.\n"
                         # One call per team: chaining `wait A ; wait B` leaves B unwatched until A ends (2026-11-25).
-                        + "  -> Run in the foreground (Bash timeout 600000), repeat until the team finishes"
+                        + "  -> Run in the foreground (Bash timeout 180000), repeat until the team finishes"
                         + (", one call per team, never chained with ;: " if len(unwatched) > 1 else ": ")
                         + " ".join(
-                            (f"({i}) " if len(unwatched) > 1 else "") + f'python3 "{mux}" wait --team {t} --max-s 570'
+                            (f"({i}) " if len(unwatched) > 1 else "") + f'python3 "{mux}" wait --team {t} --max-s 120'
                             for i, t in enumerate(unwatched, 1)
                         )
                     )

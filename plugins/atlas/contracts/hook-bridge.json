@@ -61,7 +61,7 @@
       },
       {
         "script": "git_guard.py",
-        "matcher": "Bash|Write|Agent|Task|mcp__.*",
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Agent|Task|mcp__.*|ctx_(?:shell|execute|execute_file|batch_execute|batch|call)",
         "timeout": 10
       },
       {
@@ -84,11 +84,6 @@
       {
         "script": "todo_capture.py",
         "matcher": "TodoWrite|TaskCreate|TaskUpdate|Agent|Task|collaboration\\.spawn_agent|Bash|mcp__mcp_search__work_state_write|mcp__plugin_claude-mem_mcp-search__work_state_write",
-        "timeout": 10
-      },
-      {
-        "script": "git_guard.py",
-        "matcher": "Bash",
         "timeout": 10
       },
       {

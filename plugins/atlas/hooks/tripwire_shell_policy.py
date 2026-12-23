@@ -59,6 +59,7 @@ def _unwrap_lean_ctx(command):
         len(words) >= 3
         and words[0].rsplit("/", 1)[-1] == "lean-ctx"
         and words[1] == "-c"
+        and (len(words) == 3 or "\n" not in command.strip())  # joining would fold a second line into args
     ):
         return " ".join(words[2:])
     return command
@@ -107,6 +108,17 @@ def _gh_api_read_only(args):
     return True
 
 
+def _writes_long(arg, *options):
+    """True when `arg` is one of the long `options`, or an abbreviation of one (`--outp=f` is `--output=f`)."""
+    name = arg.split("=", 1)[0]
+    return len(name) > 2 and name.startswith("--") and any(o.startswith(name) for o in options)
+
+
+def _has_short(arg, letter):
+    """True when `letter` is in a short-flag cluster (`-ro` holds `o`)."""
+    return arg.startswith("-") and not arg.startswith("--") and letter in arg[1:]
+
+
 def _is_read_only_segment(tokens):
     """True for one shell segment whose binary only reads (see _READ_ONLY_BINARIES, read-only `gh`
     verbs, `make -n`). Flags that write or run another program (`sort -o`, `date -s`, `env CMD`,
@@ -124,7 +136,7 @@ def _is_read_only_segment(tokens):
     if binary == "env":
         return not args  # `env CMD ...` runs CMD
     if binary == "sort":
-        return not any(a == "--output" or a.startswith(("-o", "--output=")) for a in args)
+        return not any(_has_short(a, "o") or _writes_long(a, "--output", "--compress-program") for a in args)
     if binary == "date":
         return not any(a.startswith(("-s", "--set")) for a in args)
     if binary == "file":
@@ -169,7 +181,10 @@ def _is_read_only_bash(command):
             return False
         if tokens[1] not in _READ_ONLY_GIT or any(t in _WRITE_TOKENS for t in tokens):
             return False
-        if any(t.startswith(_GIT_WRITE_PREFIXES) for t in tokens[2:]):
+        if any(
+            t.startswith(_GIT_WRITE_PREFIXES) or _writes_long(t, "--output", "--ext-diff", "--textconv", "--open-files-in-pager")
+            for t in tokens[2:]
+        ):
             return False
     return True
 
@@ -217,7 +232,10 @@ def _is_read_only_call(tool, tinput):
     # are never inline drift (atlas_scope.is_verification_command).
     import atlas_scope
 
-    return isinstance(command, str) and atlas_scope.is_verification_command(_unwrap_lean_ctx(command))
+    if not isinstance(command, str) or _has_inline_write(command):
+        return False
+    command = _unwrap_lean_ctx(command)
+    return atlas_scope.is_verification_command(command) and _every_part_approved(command)
 
 
 _MUX_TEAM_VERBS = ("spawn-team", "wait", "reap")
@@ -273,9 +291,10 @@ _ATLAS_ASSIGN_RE = lre(r"\b(\w+)=[\"']?[^\s\"';&|]*" + _ATLAS_SCRIPT + r"\b")
 _TEST_RUNNER_RE = lre(
     r"(?:^|[;&|\n({]|\$\(|`|\b(?:then|do|else)\s)\s*(?:\w+=(?:\$\(|\S*)\s*)*"
     r"(?:(?:timeout\s+\S+|env|nohup|time|exec|xargs|npx|bunx|(?:uv|poetry)\s+run|pnpm\s+exec)\s+(?:(?:-\S+|\w+=\S*)\s+)*)*"
-    r"(?:(?:\S*python[\d.]*|\$\{?\w+\}?|\"\")\s+(?:-(?!m\b)\S+\s+)*-m\s+)?(?:[^\s\"';&|]*/)?"
+    r"(?:(?:\S*python[\d.]*|\$\{?\w+\}?|\"\")\s+(?:-(?!m\b)\S+\s+)*-m\s+)?(?:(?:ba)?sh\s+)?(?:[^\s\"';&|]*/)?"
     r"(?:(?:pytest|vitest|jest|mypy|pyright|ruff|eslint|tsc)(?![\w.-])"
-    r"|(?:bun|npm|pnpm|yarn|go|cargo|swift|deno)\s+(?:run\s+)?test\b)"
+    r"|(?:bun|npm|pnpm|yarn|go|cargo|swift|deno)\s+(?:run\s+)?test\b"
+    r"|(?:gate\.sh\s+(?:commit|push|full)|(?:npm\s+run|yarn|swift)\s+build|make\s+(?:test|build))(?![\w.:-]))"
 )
 _COMMENT_RE = lre(r"(?<![^\s;&|(])#[^\n]*")
 
@@ -294,12 +313,27 @@ def _runs_atlas_script(command):
 # In-place edits and writes outside scratch space keep the command counted.
 _INLINE_WRITE_RE = lre(
     r"\bsed\s+(?:-\S*\s+)*-i|\bperl\s+-\S*i|\b(?:mv|cp|rm|touch|truncate|patch)\s"
+    r"|\s-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b|\bgit\s+(?:checkout|restore|reset|clean)\b"
     r"|\btee\s+(?!-a\s+/tmp/|/tmp/|/private/tmp/|\S*\.atlas/)"
     r"|(?<![0-9&>])>>?(?![>&])(?!\s*(?:/dev/null|/tmp/|/private/tmp/|\$?\S*\.atlas/))"
 )
 
 
 _QUOTED_RE = lre(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
+
+
+# inline `python -c` code that writes or deletes; quoted text is otherwise treated as data
+_PY_WRITE_RE = lre(
+    r"\bpython[\d.]*\s+(?:-\S+\s+)*-c\b[\s\S]*?"
+    r"(?:\bopen\([^)]*,\s*\\?[\"'][wax]|\.write_(?:text|bytes)\(|\bunlink\(|\brmtree\()"
+)
+
+
+def _has_inline_write(command):
+    # Quoted text (finding titles, evidence strings) is data, not a write; a quoted redirect target
+    # collapses to `> ""` and still counts.
+    unquoted = _QUOTED_RE.sub('""', command.replace("2>&1", " "))
+    return bool(_INLINE_WRITE_RE.search(unquoted) or _PY_WRITE_RE.search(command))
 
 
 def _runs_atlas_or_tests(tool, tinput):
@@ -312,10 +346,206 @@ def _runs_atlas_or_tests(tool, tinput):
     bare = _COMMENT_RE.sub("", _QUOTED_RE.sub('""', command))
     if "<<" in command or not (_TEST_RUNNER_RE.search(bare) or _runs_atlas_script(command)):
         return False
-    # Quoted text (finding titles, evidence strings) is data, not a write; a quoted redirect target
-    # collapses to `> ""` and still counts.
-    unquoted = _QUOTED_RE.sub('""', command.replace("2>&1", " "))
-    return not _INLINE_WRITE_RE.search(unquoted)
+    return not _has_inline_write(command) and _every_part_approved(command)
+
+
+# Allow list behind the test/atlas exemptions: they cover a chain only when every part of it is one of
+# these or read-only. It is only ever ANDed with an exemption, so it can narrow one and never add one.
+_SHELL_LEX = lre(
+    r"""(?P<single>'[^']*')|(?P<double>"(?:\\.|[^"\\])*")|(?P<join>\\\n)|(?P<escape>\\.)"""
+    r"""|(?P<comment>(?<![^\s;&|(])#[^\n]*)|(?P<newline>\n)"""
+    r"""|(?P<sub>\$\((?:[^()'"]|"[^"]*"|'[^']*')*\)|`[^`]*`)"""
+)
+_SUBSTITUTION_BODY = lre(r"""(?<!\\)(?:\$\((?:[^()'"]|'[^']*')*\)|`[^`]*`)""")
+_QUIET_TARGET = lre(r"/dev/null|(?!.*\.\.)(?:/tmp/|/private/tmp/|(?:.*/)?\.atlas/).*")
+_PART_NEUTRAL = frozenset(
+    ("test", "[", "[[", "set", "export", "unset", "wait", "exit", "return", "read", "false", "pwd", "cut", "tr")
+)
+_RUNNERS = frozenset(
+    ("pytest", "py.test", "vitest", "jest", "mypy", "pyright", "tsc", "eslint", "shellcheck", "flake8", "pylint", "tox", "nox")
+)
+_RUNNER_MODULES = frozenset(("pytest", "unittest", "mypy", "pyright", "flake8", "pylint", "tox", "nox"))
+_TOOL_VERBS = {
+    **{name: ("test", "tests", "lint", "typecheck", "type-check", "check", "build") for name in ("npm", "pnpm", "yarn", "bun", "deno")},
+    "cargo": ("test", "check", "clippy", "build"),
+    "go": ("test", "vet", "build"),
+    **{name: ("test", "build") for name in ("swift", "dotnet", "mvn", "rake", "gradle", "gradlew")},
+}
+_SOURCE_FIX_FLAGS = ("--fix", "--unsafe-fixes", "--write", "--in-place")
+# wrapper flags whose value is the next word
+_WRAPPER_VALUE_FLAGS = frozenset(("-u", "-n", "-I", "-P", "-s", "-k", "--with", "--python", "--project", "--directory"))
+_PURE_MODULES = frozenset(("json", "sys", "re", "collections", "itertools", "datetime", "time", "math"))
+_IMPURE_NAMES = frozenset(
+    ("open", "exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "vars", "locals", "breakpoint")
+)
+
+
+def _pure_python(code):
+    """True when inline python can only compute and print: pure stdlib imports, no open/exec/dunder."""
+    import ast
+
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(a.name not in _PURE_MODULES for a in node.names):
+            return False
+        if isinstance(node, ast.ImportFrom) and node.module not in _PURE_MODULES:
+            return False
+        if isinstance(node, ast.Name) and node.id in _IMPURE_NAMES:
+            return False
+        if isinstance(node, ast.Attribute) and (node.attr.startswith("_") or node.attr == "modules"):
+            return False
+    return True
+
+
+def _lift_substitutions(command):
+    """(command with each `$(..)`/backtick replaced by `_` and newlines by `;`, their bodies), or None
+    when a substitution cannot be isolated."""
+    bodies, unclear = [], []
+
+    def take(match):
+        text = match.group(0)
+        bodies.append(text[2:-1] if text.startswith("$(") else text[1:-1])
+        return "_"
+
+    def scan(match):
+        kind = match.lastgroup
+        if kind == "sub":
+            return take(match)
+        if kind == "double":
+            left = _SUBSTITUTION_BODY.sub(take, match.group(0))
+            if re.search(r"(?<!\\)(?:\$\(|`)", left):
+                unclear.append(left)
+            return left
+        return {"join": " ", "newline": " ; ", "comment": ""}.get(kind, match.group(0))
+
+    text = _SHELL_LEX.sub(scan, command)
+    return None if unclear else (text, bodies)
+
+
+def _every_part_approved(command, depth=0):
+    """True when each part of a shell command is a test, gate, build or atlas run, sanctioned git, or
+    read-only, and every output redirect goes to /dev/null or a log under .atlas/ or /tmp/."""
+    import shlex
+
+    lifted = _lift_substitutions(command)
+    if lifted is None or depth > 3:
+        return False
+    text, bodies = lifted
+    text = re.sub(r"(?<![^\s;&|])\d(?=[<>])", "", _HARMLESS_REDIRECT.sub(" ", text))
+    try:
+        lex = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:
+        return False
+    parts, words, redirect = [], [], ""
+    for token in tokens:
+        if token and set(token) <= set("();<>&|"):
+            if "<" in token or ">" in token:
+                if redirect or "(" in token or ")" in token:
+                    return False
+                redirect = token
+            else:
+                parts.append(words)
+                words = []
+        elif redirect:
+            if ">" in redirect and not _QUIET_TARGET.fullmatch(token):
+                return False
+            redirect = ""
+        else:
+            words.append(token)
+    parts.append(words)
+    known = {}
+    return all(_part_approved(part, known) for part in parts) and all(
+        _every_part_approved(body, depth + 1) for body in bodies
+    )
+
+
+def _part_approved(words, known):
+    """One simple command of a chain (see _every_part_approved). `known` collects plain assignments."""
+    words = list(words)
+    while words and (words[0] in _CLAUSE_WORDS or words[0] in ("{", "}")):
+        words.pop(0)
+    while words and re.match(r"[A-Za-z_]\w*\+?=", words[0]):
+        name, _, value = words.pop(0).partition("=")
+        known[name] = value
+    words = [re.sub(r"\$\{?([A-Za-z_]\w*)\}?", lambda m: known.get(m[1], m[0]), w) for w in words]
+    words = _unwrapped(words)
+    if not words:
+        return True
+    name, args = words[0].rsplit("/", 1)[-1], words[1:]
+    if words[0] in _NEUTRAL_WORDS or words[0] in _PART_NEUTRAL:
+        return True
+    if words[0] in ("source", "."):
+        return bool(args) and args[0].endswith("/activate")
+    if re.match(r"python[\d.]*$", name) or (name.startswith("$") and "-m" in args):
+        return _python_part_approved(args)
+    if re.fullmatch(_ATLAS_SCRIPT, name):
+        return True
+    fixes = any(a.split("=", 1)[0] in _SOURCE_FIX_FLAGS for a in args)
+    if name in ("awk", "gawk", "mawk", "nawk"):
+        # quoted metacharacters are program text to awk, so they are not neutralised as data below
+        return not any(_AWK_UNSAFE.search(a) for a in args)
+    if name in _RUNNERS:
+        return not fixes
+    if name == "ruff":
+        return not fixes and (args[:1] == ["check"] or (args[:1] == ["format"] and ("--check" in args or "--diff" in args)))
+    if name in _TOOL_VERBS:
+        verbs = [a for a in args if not a.startswith("-") and a != "run"]
+        if verbs and verbs[0] in _TOOL_VERBS[name]:
+            return not fixes
+    if name == "gate.sh":
+        return True
+    if name in ("bash", "sh"):
+        return bool(args) and args[0].rsplit("/", 1)[-1] == "gate.sh"
+    if name == "make" and args and all(a in ("test", "check", "lint", "build", "gate") for a in args):
+        return True
+    if name in ("tee", "mkdir"):
+        return all(a.startswith("-") or _QUIET_TARGET.fullmatch(a) for a in args)
+    # git, gh and read-only binaries; metacharacters left in an argument were quoted, so they are data
+    return _integration_segment_ok([re.sub(r"""[;&|<>\n`$()"'\\]+""", "_", w) for w in words])
+
+
+def _unwrapped(words):
+    """`words` without leading run wrappers (`timeout 60`, `env X=1`, `uv run`, `xargs`, ...)."""
+    while words:
+        name = words[0].rsplit("/", 1)[-1]
+        if name in ("uv", "poetry", "pnpm") and words[1:2] in (["run"], ["exec"]) and (name != "pnpm" or words[1] == "exec"):
+            words = words[2:]
+        elif name in ("timeout", "env", "nohup", "time", "exec", "xargs", "npx", "bunx", "nice", "command"):
+            words = words[1:]
+        else:
+            return words
+        while words and (words[0].startswith("-") or re.match(r"[A-Za-z_]\w*=", words[0])):
+            words = words[2:] if words[0] in _WRAPPER_VALUE_FLAGS else words[1:]
+        if name == "timeout":
+            words = words[1:]  # the duration
+    return words
+
+
+def _python_part_approved(args):
+    """`python ...` args: a test/lint module, a print-only `-c`, or an atlas script."""
+    while args and args[0].startswith("-") and args[0] not in ("-m", "-c"):
+        args = args[1:]
+    if not args:
+        return False
+    if args[0] == "-c":
+        return len(args) > 1 and _pure_python(args[1])
+    if args[0] == "-m":
+        module = args[1:2]
+        if module == ["ruff"]:
+            return args[2:3] == ["check"] and not any(a in _SOURCE_FIX_FLAGS for a in args)
+        if module == ["json.tool"]:
+            return all(a.startswith("-") for a in args[2:])
+        return bool(module) and module[0] in _RUNNER_MODULES
+    script = args[0].rsplit("/", 1)[-1]
+    if script == "atlas_test.py":
+        return args[1:2] in (["run"], ["select"])
+    return bool(re.fullmatch(_ATLAS_SCRIPT, script))
 
 
 def _is_shell_tool(tool):
@@ -388,11 +618,12 @@ def _team_mux_verb(tool, tinput):
         elif script in _BOOKKEEPING_SCRIPTS:
             # The lead's own todo/finding bookkeeping (the Stop gate demands it): never inline work.
             verb = verb or "bookkeeping"
-        elif op == "|" and is_python and len(seg) > 1 and seg[1] == "-c":
+        elif op == "|" and is_python and len(seg) > 2 and seg[1] == "-c" and _pure_python(seg[2]):
             continue  # `| python3 -c ...` only filters the piped output (JSON pretty-print)
         elif not _is_exploration_shell(shlex.join(seg)):
             return ""
-    return verb
+    # the lexer above reads a newline as a space, so a second line would pass as arguments
+    return verb if verb and _every_part_approved(command) else ""
 
 
 # Integration: the lead merging and shipping worker branches. Plain git plumbing writes no file
@@ -476,7 +707,8 @@ def _is_integration_call(tool, tinput):
         if not _integration_segment_ok(seg):
             return _is_wrapped_exempt(command)
         checked += 1
-    return checked > 0 or _is_wrapped_exempt(command)
+    # a newline is a space to the lexer above: judge every line
+    return (checked > 0 and _every_part_approved(command)) or _is_wrapped_exempt(command)
 
 
 # Shell words that carry no work of their own: loop/branch scaffolding, waits and no-ops.

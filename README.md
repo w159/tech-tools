@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 18.7.0, armada 2.8.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 18.8.0, armada 2.8.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -22,8 +22,8 @@ Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in 
 |---|---|---|
 | Skills | 27 (2 manual) | `plugins/atlas/skills/` |
 | Role agents (`atlas:*`) | 11 | `plugins/atlas/agents/` |
-| Hooks | 19 programs, 24 bindings, 9 lifecycle events | `plugins/atlas/hooks/hooks.json` |
-| Scripts | 78 non-test Python files | `plugins/atlas/scripts/` |
+| Hooks | 21 programs, 28 bindings, 10 lifecycle events | `plugins/atlas/hooks/hooks.json` |
+| Scripts | 92 non-test Python files | `plugins/atlas/scripts/` |
 | MCP connectors | 12, each off until credentials exist | `plugins/armada/.mcp.json` (shipped by the optional armada plugin) |
 | omp agents | 11, generated | `plugins/atlas/omp/agents/` |
 
@@ -160,7 +160,7 @@ In paired scoring against btop and htop the mods reach a mean of 5.33 in a fresh
 session and 5.75 with history, against 7.75 for btop; the target of 8 was not met
 ([audit](docs/audits/2026-11-15_atlas-mods-expert-rounds.md)). The scoring used an
 earlier version of the mods.
-Round 5 (18.7.0, branch `mods-round5`, not on main) was scored with a new harness against Atlas 18.5.1: 4.30 to
+Round 5 (18.8.0, branch `mods-round5`, not on main) was scored with a new harness against Atlas 18.5.1: 4.30 to
 5.58 in a fresh session and 4.40 to 5.58 with history, btop about 7.9
 ([audit](docs/audits/2026-12-22_atlas-mods-round5.md)). Rounds 6 to 10 add sharing the band with Ponytail, a
 desktop band and one number per fact: 5.90 fresh and 6.20 with history; against Ponytail's panel 6.23 (round 5: 4.45),
@@ -181,7 +181,7 @@ The TODO rows are the lead's plan, not agents, and stay queued.
 
 ## What it changes on your machine
 
-- **Hooks.** The plugin registers 24 hook bindings (19 programs; `plugins/atlas/hooks/hooks.json` holds 15 commands, two of them the in-process dispatcher) for nine lifecycle events, including SessionStart, PreToolUse, PostToolUse and Stop. They can deny tool calls (for example a dispatch missing its required blocks) and block a stop. Each has an off switch; see Configuration below. Atlas edits your `~/.claude/settings.json` only when you ask: the statusline `install` command, `scripts/install_hooks.py`, or an `/atlas:atlas-setup` step you approve.
+- **Hooks.** The plugin registers 28 hook bindings (21 programs; `plugins/atlas/hooks/hooks.json` holds 16 commands, three of them the in-process dispatcher) for ten lifecycle events, including SessionStart, PreToolUse, PostToolUse and Stop. They can deny tool calls (for example a dispatch missing its required blocks) and block a stop. Each has an off switch; see Configuration below. Atlas edits your `~/.claude/settings.json` only when you ask: the statusline `install` command, `scripts/install_hooks.py`, or an `/atlas:atlas-setup` step you approve.
 - **Project files.** `/atlas:atlas-setup` creates `docs/` and `.atlas/` in the project it onboards (evidence, the todo board at `.atlas/.run/`, findings). Parallel implementers share the one tree under file leases, or get one git worktree each when 2 or more could write the same files (`ATLAS_ISOLATION=auto|shared|worktree`, default `auto`); the `atlas-worktree` skill still puts a worktree you ask for under `.atlas/wt/`.
 - **State in `~/.atlas/`.** `atlas.db` (SQLite telemetry), `memory/` (lessons saved at Stop and reloaded at boot), `dashboard-prefs.json`, and self-fix worktrees.
 - **Transcript storage.** At Stop, `ingest_session.py` copies the session transcript into `~/.atlas/atlas.db`. Text passes through one shared redactor first: credential-shaped strings and a few personal-identifier patterns (SSN, routing and account numbers, card numbers, dates of birth) are replaced with `[REDACTED]` placeholders. The redactor is pattern matching and best effort; it misses unlabeled values, names and addresses. `ATLAS_INGEST=off` turns ingest off.

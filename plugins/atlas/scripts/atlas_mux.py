@@ -55,6 +55,7 @@ import io
 import copy
 import json
 import os
+import queue
 import re
 import shlex
 import shutil
@@ -286,7 +287,7 @@ def _brief_spawn_team(out: dict) -> str:
     if out.get("transport_note"):
         lines.append(f"note: {out['transport_note']}")
     if started:  # nothing started, nothing to wait for
-        lines.append(f"next: atlas_mux.py wait --team {out['team_id']}")
+        lines.append(f"next: atlas_mux.py wait --team {out['team_id']} --max-s 120")
     return "\n".join(lines)
 
 
@@ -323,6 +324,78 @@ def _report_digest(path: str) -> list:
         out.append(line[:left])
         left -= len(out[-1])
     return out
+
+
+def _age(secs: float) -> str:
+    return f"{int(secs // 60)}m" if secs >= 60 else f"{max(0, int(secs))}s"
+
+
+def _seat_now(root: str, name: str) -> dict:
+    """What the pane feed last recorded for a seat; {} when it has recorded nothing."""
+    try:
+        rec = json.loads((Path(root) / ".atlas" / ".run" / "logs" / f"{name}.now.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return rec if isinstance(rec, dict) else {}
+
+
+def _seat_lines_now(root: str, rec: dict, names: list, now: float) -> list:
+    """One line per running seat for `wait`: elapsed time and the current program, or the last activity."""
+    lines = []
+    for n in names:
+        if n in (rec.get("held_members") or []):
+            lines.append(f"  {n} not started")
+            continue
+        began = (rec.get("launched") or {}).get(n) or rec.get("created")
+        elapsed = f"{_age(now - float(began))}, " if began else ""
+        seen = _seat_now(root, n)
+        if seen.get("tool"):
+            doing = f"running {seen['tool']}, {_age(now - seen['since'])}"
+        elif seen.get("last"):
+            doing = f"last activity {_age(now - seen['last'])} ago"
+        else:
+            doing = "no activity recorded"
+        lines.append(f"  {n} {elapsed}{doing}")
+    return lines
+
+
+def _closing_text(root: str, rec: dict, me: str, code: int) -> tuple:
+    """(the last line of a finished worker's pane, True once no teammate is left to wait for)."""
+    alive = {p["name"] for p in _team_panes(_session(rec["team_id"])) if not p["dead"]}
+    held, unopened = rec.get("held_members") or [], rec.get("unopened") or []
+    waiting = []
+    for n in (m["name"] for m in rec.get("members") or []):
+        if n == me:
+            continue
+        # no pane means gone only once the team record says the pane was opened
+        pending = n in held or (n in unopened and n not in alive and not _exited(root, n, rec.get("created")))
+        if not pending and (n not in alive or _exited(root, n, rec.get("created"))):
+            continue
+        seen = _seat_now(root, n)
+        if pending:
+            waiting.append(f"{n} (not started)")
+        elif seen.get("tool"):
+            waiting.append(f"{n} ({seen['tool']}, {_age(time.time() - seen['since'])})")
+        else:
+            waiting.append(n)
+    if not waiting:
+        return "team finished, the lead is reading the reports", True
+    return f"{'finished' if code == 0 else 'failed'}, waiting for {', '.join(waiting)}", False
+
+
+def _linger(feed, root: str, team_id: str, name: str, code: int, sleep=time.sleep) -> None:
+    """Keep a finished tmux pane saying who is still running. The report is already on the board, so `wait`
+    counts this worker as done. Ends with the team, or with the team record; `reap` kills the session, and
+    the SIGHUP handler's SystemExit ends it here, so nothing outlives reap."""
+    if not feed.live:
+        return
+    with contextlib.suppress(SystemExit, KeyboardInterrupt, OSError, ValueError):
+        while (rec := _load_team(root, team_id)) and rec.get("transport") == "tmux":
+            line, over = _closing_text(root, rec, name, code)
+            feed.close_with(line)
+            if over:
+                return
+            sleep(5.0)
 
 
 def _progress_line(reported: int, total: int, running: list) -> str:
@@ -368,6 +441,8 @@ def _brief_wait(out: dict) -> str:
         lines.append(f"over budget, pane closed: {', '.join(out['over_budget'])}")
     running = [m["name"] for m in rows if m["exit"] is None and not m["dead_without_report"] and not m.get("never_launched")]
     lines.append(_progress_line(done, len(rows), running))
+    if out.get("stranded"):
+        lines.append(out["stranded"])
     return "\n".join(lines)
 
 
@@ -1125,7 +1200,7 @@ _BORDER = (
     "#{?pane_active,#[fg=#1e1e2e bg=#cba6f7 bold],#[fg=#cba6f7 bg=#181825]}"
     " ◢◤ #{@atlas_worker} · #{@atlas_role} #[default]"
 )
-_DEAD = "#[fg=#6c7086] pane kept for review · exit #{pane_dead_status} · reap closes it"
+_DEAD = "#[fg=#6c7086] this worker has finished · exit #{pane_dead_status} · reap closes this pane"
 # Status counts and clock in plain tmux formats: #{n:} is the length of a per-pane glyph loop, and
 # strftime runs over status-right before format expansion, so %s is now and %% a literal % (modulo).
 _ELAPSED = "#{e|-|:%s,#{session_created}}"
@@ -1866,8 +1941,9 @@ def cmd_run_worker(args) -> int:
         timer.start()
     lines: list[str] = []
     evidence: list[str] = []
+    end: dict = {}
     try:
-        for raw in proc.stdout:
+        for raw in _seat_lines(proc, end):
             log.write(raw if raw.endswith("\n") else raw + "\n")
             log.flush()
             text = raw.rstrip("\n")
@@ -1882,8 +1958,10 @@ def cmd_run_worker(args) -> int:
             log.close()
             feed.finish(proc.returncode)
             return _relaunch_on_claude(args, fail["kind"], log_path)
-        proc.wait()
-        if state["over"]:
+        if "code" in end and timer:
+            timer.cancel()  # the report is in: the budget no longer applies
+        own_exit = _end_seat(proc)
+        if state["over"] and "code" not in end:
             log.write(f"over budget ({budget_min} min): process group killed\n")
             salvage = state.get("salvage")
             tail = _report(lines) + (f"\nsalvage patch: {salvage}" if salvage else "")
@@ -1892,7 +1970,8 @@ def cmd_run_worker(args) -> int:
         # (it may cite `foo.py:402` or say "401") must not trip the 402/401 signs
         head = evidence[: next((i for i, t in enumerate(evidence) if t.startswith("STATUS:")), len(evidence))]
         seen = [t for t in head if not NOISE_RE.match(t)]
-        code, reason = _classify("\n".join(seen), proc.returncode)
+        # a result that was read decides the status: the process may have been ended by us after it
+        code, reason = _classify("\n".join(seen), end.get("code", proc.returncode) if own_exit is None else own_exit)
     except (SystemExit, KeyboardInterrupt) as exc:
         code = getattr(exc, "code", 130)
         code = code if isinstance(code, int) else 130
@@ -1903,7 +1982,71 @@ def cmd_run_worker(args) -> int:
             timer.cancel()
         if state.get("kill_timer"):
             state["kill_timer"].cancel()
-    return finish(code, _report(lines), reason)
+    finish(code, _report(lines), reason)
+    _linger(feed, root, args.run, args.name, code)
+    return code
+
+
+WAIT_MARGIN_S = 30  # past budget and grace before `wait` closes a pane
+SEAT_QUIET_S = 5.0  # how long a finished or exited seat may still write before we stop reading
+
+
+def _seat_lines(proc, end: dict):
+    """The seat's output lines, without waiting for end of file: any child that inherited stdout holds it open.
+    Stops SEAT_QUIET_S after the final `result` event, or after the process has exited. A `result` is not final
+    while `claude -p` still lists background tasks (system/background_tasks_changed): their notification starts
+    another turn. `end["code"]` gets the final result's exit status."""
+    lines: queue.Queue = queue.Queue()
+
+    def pump():
+        with contextlib.suppress(OSError, ValueError):
+            for raw in proc.stdout:
+                lines.put(raw)
+        lines.put(None)
+
+    threading.Thread(target=pump, daemon=True).start()
+    pending, deadline, exited_at = False, None, None
+    while True:
+        try:
+            raw = lines.get(timeout=0.2)
+        except queue.Empty:
+            raw = ""
+        if raw is None:
+            return
+        if raw:
+            event = atlas_panefeed.parse_line(raw) or {}
+            kind, sub = event.get("type"), event.get("subtype")
+            if kind == "system" and sub == "background_tasks_changed":
+                pending = bool(event.get("tasks"))
+            elif kind == "result":
+                if not pending:
+                    deadline = time.monotonic() + SEAT_QUIET_S
+                    end["code"] = 1 if event.get("is_error") or sub != "success" else 0
+            elif kind in ("assistant", "user") or (kind == "system" and sub == "init"):
+                deadline = None  # another turn began
+                end.pop("code", None)
+            yield raw
+        if exited_at is None and proc.poll() is not None:
+            exited_at = time.monotonic()
+        now = time.monotonic()
+        if (deadline and now >= deadline) or (exited_at and now >= exited_at + SEAT_QUIET_S):
+            return
+
+
+def _end_seat(proc) -> int | None:
+    """End the seat's process group: the CLI if it is still up, and any child it left behind. Returns the CLI's
+    exit code when it exited on its own, None when it had to be ended."""
+    try:
+        own = proc.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        own = None
+    _kill_group(proc)
+    try:
+        proc.wait(timeout=SEAT_QUIET_S)
+    except subprocess.TimeoutExpired:
+        _kill_group(proc, signal.SIGKILL)
+        proc.wait()
+    return own
 
 
 def _worker_grace_s() -> int:
@@ -2647,6 +2790,30 @@ def run_steps(steps: list, spawn, is_done, sleep=time.sleep, poll_s: float = 2.0
     return out
 
 
+def _worktree_cap_refusal(root: str, worktrees: dict) -> str | None:
+    """Why this team's new worktrees do not all fit under the atlas_git cap, checked before anything launches."""
+    need = sum(1 for wt in worktrees.values() if not Path(wt["path"]).exists())
+    if not need:
+        return None
+    try:
+        import atlas_git
+
+        policy = atlas_git.load_policy(root)
+        have, cap, _ = atlas_git._over_cap(root, "worktree", policy)
+        if cap > 0 and have + need > cap:
+            atlas_git.check_action(root, "worktree")  # cleans merged worktrees when already at the cap
+            have, cap, _ = atlas_git._over_cap(root, "worktree", policy)
+    except Exception:  # noqa: BLE001 -- fail-open like add_worktree
+        return None
+    if cap <= 0 or have + need <= cap:
+        return None
+    return (
+        f"nothing launched: the team needs {need} worktrees, {have} exist, cap {cap} (room for {max(0, cap - have)}). "
+        f"Ask for fewer seats, run `atlas_git.py finish` to remove merged ones, or raise \"max_worktrees\" in "
+        ".atlas/git-policy.json."
+    )
+
+
 def add_worktree(root: str, wt: dict) -> str | None:
     """Create wt's branch+worktree from wt["start"] (a dirty-lead snapshot, see _lead_snapshot) or HEAD; None on success or when it already exists, else the
     error: a git failure, or the atlas_git worktree cap (merged worktrees are cleaned first)."""
@@ -3189,6 +3356,24 @@ def _save_team(path: Path, rec: dict) -> None:
 
 def _launch_member(rec: dict, member: dict, root: str, harness: str, path: Path, chan: str, lead: str) -> dict:
     """Worktree, brief and window of one team member. The one launch path of spawn-team and `wait`."""
+    try:
+        return _open_member(rec, member, root, harness, path, chan, lead)
+    finally:
+        _mark_opened(rec, member["name"], root)  # opened or failed: no longer a pane still to come
+
+
+def _mark_opened(rec: dict, name: str, root: str) -> None:
+    if name not in (rec.get("unopened") or []):
+        return
+    rec["unopened"].remove(name)
+    with atlas_todo._file_lock(Path(tempfile.gettempdir()) / f"atlas-mux-held-{rec['team_id']}"):
+        cur = _load_team(root, rec["team_id"])
+        if cur and name in (cur.get("unopened") or []):
+            cur["unopened"].remove(name)
+            _save_team(_team_dir(root) / f"{rec['team_id']}.json", cur)
+
+
+def _open_member(rec: dict, member: dict, root: str, harness: str, path: Path, chan: str, lead: str) -> dict:
     wt = rec["worktrees"].get(member["name"])
     if wt and (err := add_worktree(rec.get("workdir") or root, wt)):
         return {"ok": False, "name": member["name"], "error": f"worktree: {err}"}
@@ -3238,6 +3423,7 @@ def _claim_held_member(root: str, team_id: str, name: str, failure: str | None =
             cur.setdefault("failed_members", {})[name] = failure
         elif name in (cur.get("held_members") or []):
             cur["held_members"].remove(name)
+            cur.setdefault("unopened", []).append(name)  # its pane opens after this claim
             cur.setdefault("launched", {})[name] = time.time()  # this member's own budget clock
         else:
             return False
@@ -3369,6 +3555,8 @@ def cmd_spawn_team(args) -> int:
             worker_plugin_dir(workdir)
         except PluginNotLoadable as exc:
             return _emit({"ok": False, "error": str(exc)}, 1)
+    if refusal := _worktree_cap_refusal(workdir, rec["worktrees"]):
+        return _emit({"ok": False, "error": refusal}, 1)
     path = _team_dir(root) / f"{rec['team_id']}.json"
     if args.dry_run:
         return _emit(
@@ -3415,6 +3603,7 @@ def cmd_spawn_team(args) -> int:
     rec["harness"] = args.harness
     if any(m["role"] not in atlas_provider.VERIFIER_ROLES for m in rec["members"]):
         rec["held_members"] = [m["name"] for m in rec["members"] if m["role"] in atlas_provider.VERIFIER_ROLES]
+    rec["unopened"] = [m["name"] for m in rec["members"] if m["name"] not in (rec.get("held_members") or [])]
     _apply_snapshot_base(workdir, rec)
     path.parent.mkdir(parents=True, exist_ok=True)
     _save_team(path, rec)
@@ -3496,19 +3685,78 @@ def team_watched(root: str, team_id: str) -> bool:
     """True while an `atlas_mux wait` process for this team is alive. A tmux member's exit wakes no one, so a
     lead that ends its turn with no live waiter idles until the user speaks (2026-11-24: 97 minutes)."""
     # the bare name is still honoured: a wait started by an older install writes it
-    for marker in (_waiter_path(root, team_id), *_team_dir(root).glob(f"{team_id}.waiter.*")):
-        try:
-            pid_text, _, start = marker.read_text().strip().partition(" ")
-            os.kill(int(pid_text), 0)
-        except PermissionError:
-            pass  # the pid exists under another user
-        except (OSError, ValueError):
+    return any(map(_waiter_alive, (_waiter_path(root, team_id), *_team_dir(root).glob(f"{team_id}.waiter.*"))))
+
+
+def _waiter_alive(marker: Path) -> bool:
+    try:
+        pid_text, _, start = marker.read_text().strip().partition(" ")
+        os.kill(int(pid_text), 0)
+    except PermissionError:
+        pass  # the pid exists under another user
+    except (OSError, ValueError):
+        return False
+    # a marker from an older install holds the pid alone: trust it. Otherwise the start time must still match.
+    now = _proc_start(int(pid_text)) if start else ""
+    return not start or not now or now == start.strip()
+
+
+def _stale_waiters(root: str, team_id: str) -> list:
+    """Markers left by `wait` processes that died without finishing."""
+    return [p for p in _team_dir(root).glob(f"{team_id}.waiter*") if not _waiter_alive(p)]
+
+
+def _tmux_records(root: str):
+    """(record, ids of launched members with no exit note) for every unreaped tmux team."""
+    for path in sorted(_team_dir(root).glob("*.json")):
+        rec = _load_team(root, path.stem)
+        if not rec or rec.get("transport") != "tmux" or not NAME_RE.match(str(rec.get("team_id") or "")):
             continue
-        # a marker from an older install holds the pid alone: trust it. Otherwise the start time must still match.
-        now = _proc_start(int(pid_text)) if start else ""
-        if not start or not now or now == start.strip():
-            return True
-    return False
+        never = set(rec.get("held_members") or []) | set(rec.get("failed_members") or {})
+        yield rec, [m["name"] for m in rec.get("members") or []
+                    if m["name"] not in never and not _exited(root, m["name"], rec.get("created"))]
+
+
+def _cli_cmd(root: str, verb: str, team_id: str) -> str:
+    return f"python3 {shlex.quote(os.path.abspath(__file__))} {verb} --team {team_id} --root {shlex.quote(root)}"
+
+
+def unheard_note(root: str, lead: str, session: str | None = None) -> str:
+    """Said once per team: it finished, but the `wait` that was to report it was killed. "" otherwise."""
+    said = []
+    for rec, running in _tmux_records(root):
+        if rec.get("lead") != lead and (rec.get("source") or {}).get("session") != (session or lead):
+            continue
+        team_id = rec["team_id"]
+        stale = _stale_waiters(root, team_id)
+        if running or not stale or team_watched(root, team_id):
+            continue
+        for marker in stale:
+            marker.unlink(missing_ok=True)
+        said.append(f"[atlas] team {team_id} finished and nobody was told (its `wait` was killed). Read the result: "
+                    f"{_cli_cmd(root, 'wait', team_id)}")
+    return "\n".join(said)
+
+
+def _stranded_line(root: str, rec: dict, names: list) -> str:
+    team_id = rec["team_id"]
+    prompts = ", ".join(str(_team_dir(root) / f"{team_id}-{n}.prompt") for n in names)
+    return (
+        f"atlas team {team_id}: its tmux session is gone and {', '.join(names)} never reported. Reap (keeps unmerged "
+        f"work): {_cli_cmd(root, 'reap', team_id)} ; resume: reap, then spawn-team again with the brief(s) {prompts}"
+    )
+
+
+def stranded_note(root: str) -> str:
+    """Teams whose tmux session is gone while members have no exit note (a restart, a killed server)."""
+    said = [
+        _stranded_line(root, rec, names)
+        for rec, names in _tmux_records(root)
+        # a young record may still be opening its panes
+        if names and time.time() - float(rec.get("created") or 0) >= 60
+        and _gone(_tmux("has-session", "-t", f"={_session(rec['team_id'])}"))
+    ]
+    return "\n".join(said[:3])
 
 
 def cmd_wait(args) -> int:
@@ -3521,11 +3769,18 @@ def cmd_wait(args) -> int:
         marker.write_text(f"{os.getpid()} {_proc_start(os.getpid())}".strip())
     except OSError:
         marker = None
+    # an interrupted wait (KeyboardInterrupt, a signal) leaves its marker: the only sign that nobody was told
     try:
-        return _wait_team(args, root, rec)
-    finally:
+        code = _wait_team(args, root, rec)
+    except Exception:
         if marker is not None:
             marker.unlink(missing_ok=True)
+        raise
+    if marker is not None:
+        marker.unlink(missing_ok=True)
+    for stale in _stale_waiters(root, rec["team_id"]):
+        stale.unlink(missing_ok=True)
+    return code
 
 
 def _wait_team(args, root: str, rec: dict) -> int:
@@ -3572,13 +3827,17 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
         if session in _gone_sessions:
             # the session or server is gone: no launched member can report any more, so stop polling
             waiting = held()
-            return never_launched | {n for n in names if n not in waiting and not exited(n)}
+            lost = {n for n in names if n not in waiting and not exited(n)}
+            # with a launched member lost, a held one is never started either
+            return never_launched | lost | (waiting if lost - never_launched else set())
         return never_launched | {p["name"] for p in panes if p["dead"] and not exited(p["name"])}
 
     budget_min = _worker_budget_min()
     over_budget: set = set()
     # the wait must outlast one worker budget, else it times out on a healthy member (default 600 s vs 30 min)
-    timeout = args.timeout if args.timeout is not None else (budget_min * 60 + 60 if budget_min else 600)
+    # budget, then the grace run-worker announces, then a margin for it to post its exit note
+    allowed_s = budget_min * 60 + _worker_grace_s()
+    timeout = args.timeout if args.timeout is not None else (allowed_s + 60 if budget_min else 600)
 
     def close_over_budget(silent: set) -> None:
         # a worker past its wall-clock budget: close its pane (the kill-on-timeout tmux path, one pane) and fail its row
@@ -3591,7 +3850,7 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
                 continue
             # each member's clock starts at its own launch: a held verifier gets its full budget
             began = launched.get(n) or started
-            if began is None or time.time() - began <= budget_min * 60:
+            if began is None or time.time() - began <= allowed_s + WAIT_MARGIN_S:
                 continue
             over_budget.add(n)
             res = _tmux("list-panes", "-s", "-t", _session(rec["team_id"]), "-F", "#{@atlas_worker}\t#{pane_id}")
@@ -3606,7 +3865,9 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
     while time.time() - t0 < limit:
         refresh_board()
         silent = dead_silent()
-        if (failed_now := _release_held_members(root, rec, since, silent)):
+        # a lost session is the owner's to resume: never start a held member into it
+        lost = [n for n in silent if n not in never_launched and not exited(n)] if _session(rec["team_id"]) in _gone_sessions else []
+        if not lost and (failed_now := _release_held_members(root, rec, since, silent)):
             never_launched |= failed_now
             rec["failed_members"] = (_load_team(root, args.team) or rec).get("failed_members") or {}
             silent = dead_silent()
@@ -3642,6 +3903,7 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
             _brief_for(
                 args,
                 lambda o: f"team {o['team_id']}: still running after {max_s:g}s ({o['reported']}/{o['total']} reported)\n"
+                + "".join(f"{ln}\n" for ln in _seat_lines_now(root, _load_team(root, args.team) or rec, o["running"], time.time()))
                 + _progress_line(o["reported"], o["total"], o["running"]),
             ),
         )
@@ -3678,6 +3940,11 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
                 **({"failure": f"over budget ({budget_min} min)"} if n in over_budget and not found else {}),
             }
         )
+    lost = [m["name"] for m in members if m["dead_without_report"] and m["name"] not in never_launched | waiting]
+    stranded = (
+        _stranded_line(root, rec, lost)
+        if lost and rec.get("transport") == "tmux" and _session(rec["team_id"]) in _gone_sessions else ""
+    )
     finished = all(m["exit"] is not None for m in members)
     outcome = _wait_outcome(members, finished, timed_out)
     _record_wait(rec, members, finished, timed_out)
@@ -3699,6 +3966,7 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
             if finished
             else (round(time.time() - started, 1) if started is not None else None),
             **({"killed_on_timeout": True} if killed_on_timeout else {}),
+            **({"stranded": stranded} if stranded else {}),
             **({"over_budget": sorted(over_budget)} if over_budget else {}),
             **({"timed_out": True, "timeout_s": timeout} if timed_out else {}),
             **({"held_not_launched": sorted(waiting)} if timed_out and waiting else {}),

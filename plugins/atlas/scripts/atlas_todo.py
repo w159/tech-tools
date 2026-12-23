@@ -794,6 +794,25 @@ def _write_aside(root: Optional[str], items: List[dict]) -> None:
             f.write(json.dumps(item) + "\n")
 
 
+def _live_lead_tags(root: Optional[str], session_id: str) -> set:
+    """`lead-<sid6>` names whose harness process is still running and is not this session's own (after
+    /clear the same process has a new id, so its old rows are still carried)."""
+    leads = {}
+    for chan in _reg_read(root)["channels"].values():
+        if chan.get("kind") == "lead" and isinstance(chan.get("lead_pid"), int):
+            leads[chan.get("lead")] = chan["lead_pid"]
+    mine = leads.get(f"lead-{session_id[:6]}")
+    out = set()
+    for name, pid in leads.items():
+        if pid != mine:
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                continue
+            out.add(name)
+    return out
+
+
 def carry_over(root: Optional[str], session_id: str) -> dict:
     """New session: archive old completed items, hand unfinished ones to the
     new session as origin=carried. Returns what moved."""
@@ -820,11 +839,14 @@ def carry_over(root: Optional[str], session_id: str) -> dict:
             gone = {id(i) for i in stale}
             board["items"] = [i for i in board.get("items", []) if id(i) not in gone]
         now = _now()
-        for item in board.get("items", []):
+        live = _live_lead_tags(root, session_id)
+        # a boot that names no session cannot own rows: re-stamping them to "" emptied the lead's plan
+        for item in board.get("items", []) if session_id else []:
             if (
                 item.get("archived")
                 or item.get("origin") in _KEEP_ORIGINS
                 or item.get("session_id") == session_id
+                or f"lead-{str(item.get('session_id') or '')[:6]}" in live
             ):
                 continue
             if item.get("status") == "completed":

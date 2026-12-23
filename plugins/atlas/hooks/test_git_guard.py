@@ -6,6 +6,7 @@ shape and one runs the whole thing through event_dispatch.py. Repos are throwawa
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -106,7 +107,7 @@ class ProtectedBranchTests(GuardBase):
 
     def test_commit_on_main_asks_when_it_is_the_only_branch(self):
         repo = make_repo(other_branch=False)
-        self.assertEqual(self.kind(bash("git commit -am x", repo)), "ask")
+        self.assertEqual(self.kind(bash("git commit -am x", repo)), "deny")
 
     def test_commit_on_a_feature_branch_is_fine(self):
         repo = make_repo()
@@ -170,7 +171,7 @@ class ProtectedBranchTests(GuardBase):
 
     def test_force_push_and_delete_of_protected_always_denied(self):
         repo = make_repo(other_branch=False)  # no other work: a plain push would only ask
-        self.assertEqual(self.kind(bash("git push origin main", repo)), "ask")
+        self.assertEqual(self.kind(bash("git push origin main", repo)), "deny")
         for cmd, word in (
             ("git push -f origin main", "force push"),
             ("git push --force-with-lease origin main", "force push"),
@@ -202,7 +203,7 @@ class ProtectedBranchTests(GuardBase):
     def test_allow_command_is_a_permission_prompt(self):
         repo = make_repo()
         p = bash('python3 %s allow main --reason "user said so"' % ATLAS_GIT, repo)
-        self.assertEqual(self.kind(p), "ask")
+        self.assertEqual(self.kind(p), "deny")
         self.assertIn("'main'", self.reason(p))
 
     def test_mcp_api_writes_on_protected_branch(self):
@@ -225,64 +226,6 @@ class ProtectedBranchTests(GuardBase):
             "cwd": str(repo),
         }
         self.assertIsNone(self.kind(p))
-
-
-def post(cmd, cwd, **resp):
-    return dict(bash(cmd, cwd), hook_event_name="PostToolUse", tool_response=resp)
-
-
-class ApprovalGrantTests(GuardBase):
-    def test_approved_commit_grants_the_next_commit_and_the_push(self):
-        import atlas_git
-
-        repo = make_repo(other_branch=False)
-        self.assertEqual(self.kind(bash("git commit -m x", repo)), "ask")
-        self.assertEqual(len(gg.grant_after_approval(post("git commit -m x", repo, stdout="ok"))), 1)
-        self.assertIsNotNone(atlas_git.active_grant(repo, "main"))
-        self.assertIsNone(self.kind(bash("git commit -m y", repo)))
-        self.assertIsNone(self.kind(bash("git push origin main", repo)))
-
-    def test_failed_command_grants_nothing(self):
-        import atlas_git
-
-        repo = make_repo(other_branch=False)
-        for resp in ({"exit_code": 1}, {"is_error": True}, {"interrupted": True}):
-            self.assertEqual(gg.grant_after_approval(post("git commit -m x", repo, **resp)), [])
-        self.assertIsNone(atlas_git.active_grant(repo, "main"))
-
-    def test_zero_minutes_turns_the_feature_off(self):
-        repo = make_repo(other_branch=False)
-        with mock.patch.dict(os.environ, {"ATLAS_GIT_APPROVAL_GRANT_MINUTES": "0"}):
-            self.assertEqual(gg.grant_after_approval(post("git commit -m x", repo)), [])
-        self.assertEqual(self.kind(bash("git commit -m y", repo)), "ask")
-
-    def test_grant_is_per_branch(self):
-        repo = make_repo(other_branch=False)
-        sh(repo, "git", "switch", "-q", "-c", "production")
-        sh(repo, "git", "switch", "-q", "main")
-        gg.grant_after_approval(post("git commit -m x", repo))
-        self.assertIsNone(self.kind(bash("git commit -m y", repo)))
-        sh(repo, "git", "switch", "-q", "production")
-        self.assertEqual(self.kind(bash("git commit -m y", repo)), "ask")
-
-    def test_grant_expires(self):
-        import time
-
-        repo = make_repo(other_branch=False)
-        gg.grant_after_approval(post("git commit -m x", repo))
-        self.assertIsNone(self.kind(bash("git commit -m y", repo)))
-        with mock.patch("time.time", return_value=time.time() + 31 * 60):
-            self.assertEqual(self.kind(bash("git commit -m y", repo)), "ask")
-
-    def test_a_denied_path_and_plain_commands_create_no_grant(self):
-        repo = make_repo()  # feat/x is active, so a commit on main is denied outright
-        self.assertEqual(gg.grant_after_approval(post("git commit -m x", repo)), [])
-        sh(repo, "git", "switch", "-q", "feat/x")
-        self.assertEqual(gg.grant_after_approval(post("git commit -m x", repo)), [])
-
-    def test_hook_main_is_fail_open_on_postooluse(self):
-        with mock.patch.object(gg.atlas_hook_guard, "load_payload", return_value=post("git commit", "/nonexistent")):
-            self.assertEqual(gg.main(), 0)
 
 
 class CapTests(GuardBase):
@@ -369,7 +312,7 @@ class PullRequestTests(GuardBase):
     def test_gh_pr_create_follows_the_prs_policy(self):
         repo = make_repo()
         p = bash("gh pr create --title t --body b", repo)
-        self.assertEqual(self.kind(p), "ask")
+        self.assertEqual(self.kind(p), "deny")
         with mock.patch.dict(os.environ, {"ATLAS_GIT_PRS": "off"}):
             self.assertEqual(self.kind(p), "deny")
         with mock.patch.dict(os.environ, {"ATLAS_GIT_PRS": "allow"}):
@@ -408,7 +351,7 @@ class PullRequestTests(GuardBase):
         ]
         for p in payloads:
             with self.subTest(p=p.get("tool_input")):
-                self.assertEqual(self.kind(p), "ask")
+                self.assertEqual(self.kind(p), "deny")
                 self.assertIn("pull request", self.reason(p))
                 with mock.patch.dict(os.environ, {"ATLAS_GIT_PRS": "off"}):
                     self.assertEqual(self.kind(p), "deny")
@@ -453,7 +396,7 @@ class PullRequestTests(GuardBase):
 
     def test_pr_outside_a_repo_still_follows_policy(self):
         p = bash("gh pr create --fill", tempfile.mkdtemp())
-        self.assertEqual(self.kind(p), "ask")
+        self.assertEqual(self.kind(p), "deny")
 
 
 class NoOpTests(GuardBase):
@@ -518,7 +461,7 @@ class NoOpTests(GuardBase):
         (repo / ".atlas" / "git-policy.json").write_text(
             json.dumps({"on_protected": "ask", "prs": "off"})
         )
-        self.assertEqual(self.kind(bash("git commit -m x", repo)), "ask")
+        self.assertEqual(self.kind(bash("git commit -m x", repo)), "deny")
         self.assertEqual(self.kind(bash("gh pr create", repo)), "deny")
 
 
@@ -610,9 +553,9 @@ class ReasonClassTests(GuardBase):
         self.assertEqual(self._classes("git commit -m x", repo), ("deny", "protected"))
         self.assertEqual(self._classes("git push -f origin main", repo), ("deny", "force"))
         self.assertEqual(self._classes("git push --delete origin main", repo), ("deny", "force"))
-        self.assertEqual(self._classes("gh pr create --fill", repo), ("ask", "pr"))
+        self.assertEqual(self._classes("gh pr create --fill", repo), ("deny", "pr"))
         self.assertEqual(
-            self._classes("python3 scripts/atlas_git.py allow main", repo), ("ask", "protected")
+            self._classes("python3 scripts/atlas_git.py allow main", repo), ("deny", "protected")
         )
         sh(repo, "git", "switch", "-q", "feat/x")
         with mock.patch.dict(os.environ, {"ATLAS_GIT_MAX_BRANCHES": "1", "ATLAS_GIT_PRS": "off"}):
@@ -654,14 +597,10 @@ class RecordedReasonTests(GuardBase):
         self.assertEqual(self._fire("git push -f origin main", repo), "deny")
         self.assertEqual(self._events(), ["hook.git_guard.deny.force"])
 
-    def test_ask_records_ask_and_codex_records_the_deny_it_emitted(self):
+    def test_an_owner_question_records_a_deny(self):
         repo = make_repo(other_branch=False)
-        self.assertEqual(self._fire("git push origin main", repo), "ask")
-        self.assertEqual(self._events(), ["hook.git_guard.ask.protected"])
-        self.assertEqual(self._fire("git push origin main", repo, ATLAS_HARNESS="codex"), "deny")
-        self.assertEqual(
-            self._events(), ["hook.git_guard.ask.protected", "hook.git_guard.deny.protected"]
-        )
+        self.assertEqual(self._fire("git push origin main", repo), "deny")
+        self.assertEqual(self._events(), ["hook.git_guard.deny.protected"])
 
     def test_nothing_recorded_when_allowed_or_off(self):
         repo = make_repo()
@@ -725,7 +664,7 @@ class HookProcessTests(GuardBase):
                 },
             )
             self.assertEqual(
-                json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "ask"
+                json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny"
             )
 
 
@@ -775,6 +714,97 @@ class EvasionFormTests(GuardBase):
         ):
             with self.subTest(cmd=cmd):
                 self.assertIsNone(self.kind(bash(cmd, repo)), cmd)
+
+
+def _call(tool, inp, cwd):
+    return {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": inp, "cwd": str(cwd)}
+
+
+def _py(cmd):
+    return "import subprocess\nsubprocess.run(%r, check=True)" % shlex.split(cmd)
+
+
+def _js(cmd):
+    return "const cp = require('child_process');\ncp.execSync(%s)" % json.dumps(cmd)
+
+
+CTX = "mcp__plugin_context-mode_context-mode__ctx_"
+WRAPPERS = {
+    "bash lean-ctx -c": lambda c: ("Bash", {"command": "lean-ctx -c " + shlex.quote(c)}),
+    "bash /path/lean-ctx -c --raw": lambda c: ("Bash", {"command": "cd . && /opt/bin/lean-ctx -c --raw " + shlex.quote(c)}),
+    "bash sh -c lean-ctx -c": lambda c: ("Bash", {"command": "bash -c " + shlex.quote("lean-ctx -c " + shlex.quote(c))}),
+    "lean-ctx ctx_shell": lambda c: ("mcp__lean-ctx__ctx_shell", {"command": c}),
+    "lean-ctx shell": lambda c: ("mcp__lean-ctx__shell", {"command": c}),
+    "omp minted ctx_shell": lambda c: ("mcp__lean_ctx__ctx_shell", {"command": c}),
+    "other server ctx_shell": lambda c: ("mcp__plugin_x_y__ctx_shell", {"command": c}),
+    "unsplit server ctx_shell": lambda c: ("mcp__x_ctx_shell", {"command": c}),
+    "bare ctx_shell": lambda c: ("ctx_shell", {"command": "lean-ctx -c " + shlex.quote(c)}),
+    "ctx_call": lambda c: ("mcp__lean-ctx__ctx_call", {"name": "ctx_shell", "arguments": {"command": c}}),
+    "ctx_execute shell": lambda c: (CTX + "execute", {"language": "shell", "code": c}),
+    "ctx_execute python": lambda c: (CTX + "execute", {"language": "python", "code": _py(c)}),
+    "ctx_execute python os.system": lambda c: (CTX + "execute", {"language": "python", "code": "import os\nos.system(%r)" % c}),
+    "ctx_execute javascript": lambda c: (CTX + "execute", {"language": "javascript", "code": _js(c)}),
+    "ctx_execute_file shell": lambda c: (CTX + "execute_file", {"language": "shell", "path": "a", "code": c}),
+    "ctx_batch_execute": lambda c: (CTX + "batch_execute", {"commands": [{"label": "a", "command": c}]}),
+    "ctx_batch": lambda c: (CTX + "batch", {"commands": ["ls", c], "queries": ["q"]}),
+}
+ACTIONS = (
+    "git commit -m x",
+    "git push",
+    "git push origin main",
+    "git push --force origin main",
+    "git merge feat/x",
+    "gh pr create --fill",
+    "gh api -X POST repos/o/r/pulls -f title=x",
+    "%s allow main" % ATLAS_GIT,
+)
+MENTIONS = (
+    ("Bash", {"command": "lean-ctx -c \"echo 'git push origin main'\""}),
+    ("mcp__lean-ctx__ctx_shell", {"command": "echo 'git push origin main'"}),
+    ("mcp__lean-ctx__ctx_shell", {"command": "grep -n 'git commit; gh pr create' notes.md"}),
+    ("mcp__lean-ctx__ctx_shell", {"command": "cat <<'EOF' > n.md\ngit push origin main\nEOF"}),
+    ("Bash", {"command": "lean-ctx -c " + shlex.quote("cat <<EOF > n.md\ngit push origin main\nEOF")}),
+    ("mcp__lean-ctx__ctx_shell", {"command": "python3 atlas_todo.py note 'then run git push origin main'"}),
+    (CTX + "execute", {"language": "python", "code": "print('git push origin main')"}),
+    (CTX + "execute", {"language": "python", "code": "import subprocess\n# subprocess.run('git push')\n"
+                       "subprocess.run(['grep', 'git push origin main', 'f'])"}),
+    (CTX + "execute", {"language": "javascript", "code": "const cp = require('child_process');\n"
+                       "// cp.execSync('git push')\nconsole.log(\"execSync('git push')\")"}),
+    (CTX + "batch_execute", {"commands": [{"command": "rg 'git push' ."}]}),
+    ("mcp__claude-mem__save_memory", {"text": "git push origin main"}),
+)
+
+
+class WrappedCommandTests(GuardBase):
+    def test_each_wrapper_gets_the_bash_verdict_for_each_action(self):
+        repo = make_repo()
+        for action in ACTIONS:
+            self.assertEqual(self.kind(bash(action, repo)), "deny", "bash: " + action)
+            for name, wrap in WRAPPERS.items():
+                with self.subTest(wrapper=name, action=action):
+                    if action.endswith("allow main") and name.startswith(("ctx_execute python", "ctx_execute j")):
+                        continue  # only git and gh are judged in non-shell code
+                    self.assertEqual(self.kind(_call(*wrap(action), repo)), "deny")
+
+    def test_wrapped_commit_on_a_feature_branch_passes(self):
+        repo = make_repo()
+        sh(repo, "git", "switch", "-q", "feat/x")
+        for name, wrap in WRAPPERS.items():
+            with self.subTest(wrapper=name):
+                self.assertIsNone(self.kind(_call(*wrap("git commit -m x"), repo)))
+
+    def test_quoted_mentions_pass(self):
+        repo = make_repo()
+        for tool, inp in MENTIONS:
+            with self.subTest(tool=tool, inp=inp):
+                self.assertIsNone(self.kind(_call(tool, inp, repo)))
+
+    def test_a_heredoc_a_shell_reads_is_judged(self):
+        repo = make_repo()
+        for cmd in ("bash <<EOF\ngit push origin main\nEOF", "cat <<EOF | sh\ngit push origin main\nEOF",
+                    "cat <<EOF\n$(git push origin main)\nEOF"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.kind(_call("mcp__lean-ctx__ctx_shell", {"command": cmd}, repo)), "deny")
 
 
 if __name__ == "__main__":

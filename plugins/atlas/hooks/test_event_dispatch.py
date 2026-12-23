@@ -30,7 +30,7 @@ FORMER = (
     ("PreToolUse", "*", "recall_gate"),
     ("PreToolUse", "*", "phase_gate"),  # phase gates (S2): after recall, before the tripwire
     ("PreToolUse", "Bash", "bash_advisor"),
-    ("PreToolUse", "Bash|Write|Agent|Task|mcp__.*", "git_guard"),  # added after the split; same table
+    ("PreToolUse", "Bash|Write|Edit|MultiEdit|NotebookEdit|Agent|Task|mcp__.*|ctx_(?:shell|execute|execute_file|batch_execute|batch|call)", "git_guard"),  # added after the split; same table
     ("PreToolUse", "Bash", "fallow_gate"),
     ("PreToolUse", "Edit|edit|MultiEdit", "edit_read_nudge"),
     ("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit|mcp__.*ctx_patch", "standards_nudge"),
@@ -45,7 +45,6 @@ FORMER = (
         "|mcp__mcp_search__work_state_write|mcp__plugin_claude-mem_mcp-search__work_state_write",
         "todo_capture",
     ),
-    ("PostToolUse", "Bash", "git_guard"),  # protected-branch approval grant; same table
     ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit", "format_after_edit"),
     ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit", "docs_drift_watch"),
     ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit", "delegation_prewarn"),

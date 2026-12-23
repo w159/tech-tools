@@ -1438,6 +1438,40 @@ class NoteLimits(unittest.TestCase):
         self.assertEqual(len(atlas_todo.notes(self.root)), 1)
 
 
+class CarryOverLiveSessionTests(unittest.TestCase):
+    """A SessionStart must not take the open rows of a session that cannot be shown to be over."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.root, ".atlas", ".run"))
+        atlas_todo.mirror(self.root, [{"content": "a", "status": "in_progress"}], "lead01-session")
+
+    def owners(self):
+        return [(i["session_id"], i["status"]) for i in atlas_todo.load(self.root)["items"]]
+
+    def lead_channel(self, sid, pid):
+        with mock.patch.object(atlas_todo, "_reg_read", return_value={"channels": {
+                sid: {"kind": "lead", "lead": "lead-" + sid[:6], "lead_pid": pid},
+                "other": {"kind": "lead", "lead": "lead-other0", "lead_pid": os.getpid()}}}):
+            atlas_todo.carry_over(self.root, "other0-session")
+
+    def test_a_boot_without_a_session_id_takes_nothing(self):
+        atlas_todo.carry_over(self.root, "")
+        self.assertEqual(self.owners(), [("lead01-session", "in_progress")])
+
+    def test_another_boot_leaves_a_live_leads_rows(self):
+        self.lead_channel("lead01-session", os.getppid())
+        self.assertEqual(self.owners(), [("lead01-session", "in_progress")])
+
+    def test_rows_of_an_ended_session_or_of_this_process_are_carried(self):
+        for pid in (2 ** 22 + 1, os.getpid()):  # no such process; the same harness after /clear
+            with self.subTest(pid=pid):
+                atlas_todo.mirror(self.root, [], "other0-session")
+                atlas_todo.mirror(self.root, [{"content": "a", "status": "pending"}], "lead01-session")
+                self.lead_channel("lead01-session", pid)
+                self.assertEqual(self.owners(), [("other0-session", "pending")])
+
+
 if __name__ == "__main__":
     unittest.main()
 

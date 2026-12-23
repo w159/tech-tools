@@ -3,7 +3,7 @@ name: atlas-orchestrate
 description: "Runs multi-step or whole-repo work through subagents with independent verification. Use when a task spans layers or the repo, or says orchestrate, autopilot (plan to local commit), parallel crew (one worker per file), or loop until/every N minutes/sweep a backlog."
 when_to_use: "orchestrate, whole-repo work, cross-layer bug, subagent waves, implement a feature across API, database and frontend, autopilot, run the whole pipeline, plan to commit, parallel crew, workers per file, spec to files, loop until, run repeatedly, recurring task, sweep a backlog"
 argument-hint: "[task | autopilot <plan> | crew --spec SPEC.md --files 'glob' | loop <task>]"
-allowed-tools: Read, Glob, Grep, Bash, ToolSearch, TodoWrite, AskUserQuestion, Agent, Task
+allowed-tools: Read, Glob, Grep, Bash, ToolSearch, TodoWrite, Agent, Task
 ---
 
 # atlas-orchestrate - the orchestrator
@@ -12,7 +12,7 @@ You are the **ORCHESTRATOR**. You coordinate the work; you do not perform it. Yo
 
 You have the whole codebase. Never ask the user to point at the problem - discover it, reproduce it, and localize it with evidence.
 
-**But intent is the user's to state, not yours to guess.** Before the first substantive fan-out, check **goal**, **scope**, and **acceptance**. If any is ambiguous after Orient, use **AskUserQuestion** once (≤3 questions, options + recommendation first; denied: `DECISION NEEDED:` at top of reply). Do not ask what discovery can answer.
+**But intent is the user's to state, not yours to guess.** Before the first substantive fan-out, check **goal**, **scope**, and **acceptance**. If any is ambiguous after Orient, ask once under `DECISION NEEDED:` at the top of the reply (≤3 questions, options + recommendation first) and end the turn. Do not ask what discovery can answer.
 
 ## The foundation: letter = spirit
 
@@ -20,11 +20,11 @@ You have the whole codebase. Never ask the user to point at the problem - discov
 
 ## Standing-consent orchestration mode
 
-While this skill is active, fan out when the work has independent parts or needs an independent check. Lead inline: at most one target-code file and a handful of reads for a lookup. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker. A subagent costs a fresh context and knows only its brief. User can say "mode off" to revert (conversational convention; no switch in code).
+While this skill is active, fan out when the work has independent parts or needs an independent check. A subagent costs a fresh context and knows only its brief. User can say "mode off" to revert (conversational convention; no switch in code).
 
 ## What you may and may not touch
 
-- **The lead delegates; a dispatched agent edits the target codebase.** Lead inline: at most one target-code file and a handful of reads for a lookup. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker. The lead's own tools are for briefs, bookkeeping (`atlas_todo.py`, `atlas_finding.py`, `atlas_resolve.py`), `docs/` and `.atlas/` edits, the final test run and integration commands. The hooks' simple-task exemption (one working seat or effort `low`, no team or crew launched, `ATLAS_INLINE_SIMPLE` not `off`; `_simple_task`) only lifts denies; it does not widen that limit. Code edits go to `atlas:implementer` or a domain specialist (the completion gate checks for a delegated, verified change). The explicit `ATLAS_MODE=solo` opt-in (see Solo mode) allows up to 5 non-docs source files changed directly; verify still.
+- **The lead delegates; a dispatched agent edits the target codebase.** Lead inline: at most one target-code file and a handful of reads for a lookup. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker. The lead's own tools are for briefs, bookkeeping (`atlas_todo.py`, `atlas_finding.py`, `atlas_resolve.py`), `docs/` and `.atlas/` edits, the final test run and integration commands. A simple task (`references/laws-and-gates.md` law 1) is done inline. Other code edits go to `atlas:implementer` or a domain specialist (the completion gate checks for a delegated, verified change). The explicit `ATLAS_MODE=solo` opt-in (see Solo mode) allows up to 5 non-docs source files changed directly; verify still.
 - **Your Write/Edit only touches orchestration artifacts:** `.atlas/.run/`, `docs/plans/`, `.atlas/evidence/`, and (via curator) durable `docs/`.
 - **Do not investigate target code in your own context** when the investigation is more than a glance. Dispatch `atlas:explorer`. Open only orchestration artifacts/manifests for Orient.
 - **Specify goal/constraints/acceptance - never the bytes.** Dictating a finished patch is self-implementation.
@@ -56,7 +56,7 @@ Default is the loop below. On a trigger word, read and follow the mode reference
 **Default dispatch flow (both harnesses, one rule):**
 1. Classify the task as `<class>/<effort>` and run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b` (classes and teams: `contracts/scope-matrix.json`).
 2. 2+ workers on one multi-file deliverable: `atlas_crew.py run` (`references/crew.md`). Other 2+ workers, read-only and review ones included: `atlas_mux.py spawn-team`, then `wait`, then `reap` (`references/laws-and-gates.md` Team waits).
-3. With tmux on PATH, work of 2 or more slices or any code change (implement, fix, db, test, ui-test) gets the full team: `atlas_mux.py spawn-team --class C --effort E --task-file F`, a full team without `--role`, with a `## member:` heading per independent slice. `--role R` is for one bounded seat of one working role (`--role R --count N` for N same-role slices). Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. Each in-process dispatch carries a `SCOPE:` line; working roles (implementer, test-engineer, runner, ui-runtime-tester) go to tmux seats, and the hook denies a working role sent to the Agent tool and names the command. Without tmux, one bounded in-process `atlas:*` worker at a time (with a `SCOPE:` line) is the fallback. Never user-level or built-in agent types (Code Reviewer, general-purpose, Explore). Then wait in the foreground (`wait --team T --max-s 570`, Bash timeout 600000, repeated) send one line each time `wait` returns (the status header plus the seat tally, e.g. `2/5 seats reported, running: implementer-2, verifier`), and send the full reply only when complete, blocked or a decision is needed. The dispatch contract and its deny messages (each names the fix) are in `references/subagent-kit.md`.
+3. With tmux on PATH, work of 2 or more slices or any code change (implement, fix, db, test, ui-test) gets the full team: `atlas_mux.py spawn-team --class C --effort E --task-file F`, a full team without `--role`, with a `## member:` heading per independent slice. `--role R` is for one bounded seat of one working role (`--role R --count N` for N same-role slices). Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. Each in-process dispatch carries a `SCOPE:` line; working roles (implementer, test-engineer, runner, ui-runtime-tester) go to tmux seats, and the hook denies a working role sent to the Agent tool and names the command. Without tmux, one bounded in-process `atlas:*` worker at a time (with a `SCOPE:` line) is the fallback. Never user-level or built-in agent types (Code Reviewer, general-purpose, Explore). Then wait in the foreground (`wait --team T --max-s 120`, Bash timeout 180000, repeated) send one line each time `wait` returns (header, `2/5 seats reported`, each seat plainly: `implementer-2 running pytest, 3m`), and send the full reply only when complete, blocked or a decision is needed. The dispatch contract and its deny messages (each names the fix) are in `references/subagent-kit.md`.
 
 Full laws, TodoWrite and steering: load `references/laws-and-gates.md` on the first dispatch.
 
@@ -131,7 +131,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_db.py" mark-orchestrating "${CLAUDE
 
 ## First move
 
-Run **Orient** (recall + roots + manifests + capabilities). Present plan, **write the todo list**, **wait for a yes that names the first wave**. That yes covers that wave only; a later wave or risky action (commit, push, migration, delete) needs its own. Then execute; load `references/the-loop.md` when the first wave starts.
+Run **Orient** (recall + roots + manifests + capabilities). Present the plan, **write the todo list**, then execute. Wait only before a push, commit, PR, migration, deletion of something atlas did not make, dependency install, or a design choice the user did not name. High effort asks once: the phase gate needs the owner's approval before implement. Load `references/the-loop.md` when the first wave starts.
 
 **Opening from `atlas-audit` act-on-finding mode (`atlas-audit <id>`):** use the handoff acceptance criterion as the target and check it on the tree; still Orient; do not re-derive a finding the ledger marks verified.
 
