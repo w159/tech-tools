@@ -23,8 +23,16 @@
       "./plugins/programmer/skills"
     ]
   },
+  "dependencies": {
+    "@earendil-works/chord": "1.11.0",
+    "@earendil-works/pi-durable": "1.11.0",
+    "billion-context": "0.1.219"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "typebox": "*"
+  },
+  "overrides": {
+    "jimp": "npm:ms@2.1.3"
   }
 }

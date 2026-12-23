@@ -1,0 +1,66 @@
+// Where atlas_agent runs live and how one is started. Every run has a folder that outlives the process, so a run that
+// was cut off can be resumed: ${ATLAS_HOME:-~/.atlas}/pi-runs/<project>/<run id>/ (Pi's saved session, the brief, and
+// the durable record durable-worker.mjs keeps). atlas_mux.py puts tmux seats in the same place.
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
+
+export const WORKER = join(import.meta.dirname, "durable-worker.mjs");
+const KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+
+export function runsDir(cwd: string): string {
+	const project = `${basename(cwd).replace(/[^\w.-]/g, "_")}-${createHash("sha256").update(resolve(cwd)).digest("hex").slice(0, 8)}`;
+	return join(process.env.ATLAS_HOME || join(homedir(), ".atlas"), "pi-runs", project);
+}
+
+/** What is known about a run without opening its record. */
+export interface Run {
+	id: string;
+	dir: string;
+	agent: string;
+	/** First line of the goal, for a list a person or a model picks from. */
+	goal: string;
+	started: number;
+	done: boolean;
+}
+
+export function createRun(cwd: string, agent: string, id: string, prompt: string, system: string): Run {
+	const run = { id, dir: join(runsDir(cwd), id), agent, goal: (/^\W*GOAL:?\W*(.+)$/m.exec(prompt)?.[1] ?? prompt).split("\n")[0]!.slice(0, 120), started: Date.now(), done: false };
+	// the brief and the transcript can hold anything the project holds: owner-only
+	mkdirSync(run.dir, { recursive: true, mode: 0o700 });
+	writeFileSync(join(run.dir, "agent.md"), system);
+	writeFileSync(join(run.dir, "prompt.md"), prompt);
+	saveRun(run);
+	return run;
+}
+
+export function saveRun(run: Run) {
+	writeFileSync(join(run.dir, "run.json"), JSON.stringify(run));
+}
+
+export function findRuns(cwd: string): Run[] {
+	const root = runsDir(cwd);
+	const runs: Run[] = [];
+	for (const name of existsSync(root) ? readdirSync(root) : []) {
+		const dir = join(root, name);
+		try {
+			if (Date.now() - statSync(dir).mtimeMs > KEEP_MS) rmSync(dir, { recursive: true, force: true });
+			else runs.push({ ...JSON.parse(readFileSync(join(dir, "run.json"), "utf8")), dir });
+		} catch {
+			// a tmux seat's folder, or one being written: not an atlas_agent run
+		}
+	}
+	return runs.sort((a, b) => b.started - a.started);
+}
+
+let node: string | undefined;
+/** Node runs the durable worker (node:sqlite). Pi itself may be a Bun-compiled binary, so look on PATH too. */
+export function nodeBin(): string | undefined {
+	if (node === undefined) {
+		const own = /^node(\.exe)?$/.test(basename(process.execPath).toLowerCase()) ? process.execPath : "node";
+		node = spawnSync(own, ["-e", "require('node:sqlite')"], { stdio: "ignore" }).status === 0 ? own : "";
+	}
+	return node || undefined;
+}

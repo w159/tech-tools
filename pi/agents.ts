@@ -2,15 +2,18 @@
 // `pi`. Follows examples/extensions/subagent/index.ts of @earendil-works/pi-coding-agent@1.11.0.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { type Agent, loadAgents, reportStatus } from "./agents-defs";
+import { type Agent, loadAgents, reportStatus } from "./agents-defs.ts";
+import { agentModel } from "./models.ts";
+import { createRun, findRuns, nodeBin, type Run, saveRun, WORKER } from "./runs.ts";
 
 const DEFAULT_TIMEOUT_S = 15 * 60;
 const MAX_OUTPUT_CHARS = 50_000;
 const KILL_GRACE_MS = 5_000;
 const EFFORTS = ["low", "medium", "high"];
+/** billion-context's tools (context.ts). A plain `--tools` list drops every tool it does not name, so name them. */
+const CONTEXT_TOOLS = ["compress", "decompress", "search_context", "acp_status"];
 
 // Copied from the subagent example's getPiInvocation: a Bun-compiled `pi` reports a virtual "/$bunfs/" argv[1].
 // ATLAS_PI_BIN names the binary outright (tests, or a `pi` that is not the running one).
@@ -23,29 +26,47 @@ function piInvocation(args: string[]): { command: string; args: string[] } {
 	return { command: isRuntime ? "pi" : process.execPath, args };
 }
 
-function childArgs(agent: Agent, promptFile: string, task: string, leadModel: { provider: string; id: string } | undefined): string[] {
-	const args = ["--mode", "json", "-p", "--no-session", "--append-system-prompt", promptFile];
-	// Pi matches --model fuzzily (docs/cli.md), so "sonnet" resolves; no `model:` means the lead's own.
-	const model = agent.model ?? (leadModel && `${leadModel.provider}/${leadModel.id}`);
+function childArgs(agent: Agent, promptFile: string, leadModel: { provider: string; id: string } | undefined): string[] {
+	const args = ["-p", "--append-system-prompt", promptFile];
+	const model = agent.model ? agentModel(agent.model) : leadModel && `${leadModel.provider}/${leadModel.id}`;
 	if (model) args.push("--model", model);
 	if (agent.effort && EFFORTS.includes(agent.effort)) args.push("--thinking", agent.effort);
 	// grep and find are off by default in Pi, so an agent without `tools:` adds them to the default set.
 	if (!agent.tools) args.push("--tools", "+grep,+find");
-	else if (agent.tools.length) args.push("--tools", agent.tools.join(","));
+	else if (agent.tools.length) args.push("--tools", [...agent.tools, ...CONTEXT_TOOLS].join(","));
 	else args.push("--no-tools");
-	args.push("--exclude-tools", agent.excluded.join(","), `Task: ${task}`);
+	args.push("--exclude-tools", agent.excluded.join(","));
 	return args;
+}
+
+/** The command that starts a run, and the same one that resumes it. Without Node there is no durable record: Pi runs
+ * directly with its session saved, and a resume continues that session. */
+function runCommand(run: Run, piArgs: string[]): { command: string; args: string[] } {
+	const pi = piInvocation(piArgs);
+	const node = nodeBin();
+	const prompt = join(run.dir, "prompt.md");
+	if (node) return { command: node, args: [WORKER, "--dir", run.dir, "--prompt-file", prompt, "--", pi.command, ...pi.args] };
+	return { command: pi.command, args: [...pi.args, "--mode", "json", "--session-dir", join(run.dir, "session"), "--session-id", run.id, `@${prompt}`] };
 }
 
 interface Outcome {
 	text: string;
 	error?: string;
+	/** The runner itself was killed from outside (out of memory, a stray kill): starting it again resumes the run. */
+	died?: boolean;
 }
 
-/** Run the child and keep the last assistant message of its JSONL stream (docs/cli.md, `--mode json`). */
-function runChild(args: string[], cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal | undefined): Promise<Outcome> {
-	const invocation = piInvocation(args);
+interface Watch {
+	signal?: AbortSignal;
+	/** One line on what the worker does now, for the tool row. */
+	progress: (line: string) => void;
+	usage: (message: { provider: string; model: string; usage: unknown }) => void;
+}
+
+/** Run the child and keep the last assistant message of its JSONL stream (docs/json.md). */
+function runChild(invocation: { command: string; args: string[] }, cwd: string, env: NodeJS.ProcessEnv, watch: Watch): Promise<Outcome> {
 	const timeoutS = Number(process.env.ATLAS_PI_AGENT_TIMEOUT_S) || DEFAULT_TIMEOUT_S;
+	const { signal } = watch;
 	return new Promise((resolve) => {
 		const child = spawn(invocation.command, invocation.args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
 		let pending = "";
@@ -54,6 +75,7 @@ function runChild(args: string[], cwd: string, env: NodeJS.ProcessEnv, signal: A
 		let error: string | undefined;
 		let killed: string | undefined;
 		let killTimer: ReturnType<typeof setTimeout> | undefined;
+		let tools = 0;
 
 		const readEvent = (line: string) => {
 			let event;
@@ -62,10 +84,21 @@ function runChild(args: string[], cwd: string, env: NodeJS.ProcessEnv, signal: A
 			} catch {
 				return; // not an event line
 			}
+			if (event.type === "tool_execution_start") {
+				const args = event.args ?? {};
+				const subject = String(args.path ?? args.command ?? args.pattern ?? args.query ?? "").split("\n")[0]!.slice(0, 80);
+				watch.progress(`${++tools} tool calls; now ${event.toolName} ${subject}`.trimEnd());
+			}
+			// the runner's own last line: the stored report of a run that had already finished comes only here
+			if (event.type === "atlas_run_end") {
+				text = event.report || text;
+				error = event.error ?? undefined;
+			}
 			if (event.type !== "message_end" || event.message?.role !== "assistant") return;
-			const { content = [], stopReason, errorMessage } = event.message;
+			const { content = [], stopReason, errorMessage, usage } = event.message;
 			text = content.map((part: { type: string; text?: string }) => (part.type === "text" ? part.text : "")).join("") || text;
 			error = stopReason === "error" || stopReason === "aborted" ? errorMessage || `stopped: ${stopReason}` : undefined;
+			if (usage) watch.usage(event.message);
 		};
 		const kill = (reason: string) => {
 			if (killed) return;
@@ -91,13 +124,13 @@ function runChild(args: string[], cwd: string, env: NodeJS.ProcessEnv, signal: A
 			child.stdout.destroy();
 			child.stderr.destroy();
 		});
-		child.on("close", (code) => {
+		child.on("close", (code, by) => {
 			clearTimeout(timer);
 			clearTimeout(killTimer);
 			signal?.removeEventListener("abort", onAbort);
 			readEvent(pending);
-			const failed = killed ?? error ?? (code === 0 ? undefined : stderr.trim() || `worker exited ${code}`);
-			resolve({ text, error: failed });
+			const failed = killed ?? error ?? (code === 0 ? undefined : stderr.trim() || `worker ended with ${by ?? `exit ${code}`}`);
+			resolve({ text, error: failed, died: Boolean(by) && !killed });
 		});
 	});
 }
@@ -112,6 +145,14 @@ function capped(text: string, cwd: string, name: string): { text: string; fullOu
 	return { text: `${text.slice(0, MAX_OUTPUT_CHARS)}\n\n[cut at ${MAX_OUTPUT_CHARS} characters; full report: ${fullOutput}]`, fullOutput };
 }
 
+/** The runs of this project that never delivered their report, as one line for the lead's boot context. */
+export function unfinishedRuns(cwd: string): string {
+	const open = findRuns(cwd).filter((run) => !run.done);
+	if (!open.length) return "";
+	const lines = open.slice(0, 5).map((run) => `- ${run.id} (${run.agent}, started ${new Date(run.started).toISOString().slice(0, 16)}Z): ${run.goal}`);
+	return ["[atlas] Agent runs cut off before they reported. Their finished steps are saved; if one still matters, call atlas_agent with `resume` set to its id:", ...lines].join("\n");
+}
+
 export function registerAgents(pi: ExtensionAPI) {
 	// Workers never dispatch.
 	if (process.env.ATLAS_PI_WORKER) return;
@@ -124,43 +165,62 @@ export function registerAgents(pi: ExtensionAPI) {
 		description:
 			"Run one atlas, armada, programmer or armada department subagent in its own context and return its final report. " +
 			"Use it wherever a skill says to dispatch a subagent or use the Task/Agent tool; call it several times at once for parallel work. " +
+			"A run that was cut off keeps its finished steps: pass its id as `resume` to continue it. " +
 			`Agents: ${names}.`,
 		// Plain JSON Schema: Pi validates it the same as TypeBox output (docs/extensions.md, "Tool parameter schemas").
 		parameters: {
 			type: "object",
 			properties: {
 				agent: { type: "string", description: "Agent name, with or without the plugin prefix" },
+				name: { type: "string", description: "A short unique name for this worker, e.g. explore-auth" },
 				task: { type: "string", description: "The whole brief: the subagent sees nothing else" },
+				resume: { type: "string", description: "Id of a cut-off run to continue, instead of agent and task" },
 			},
-			required: ["agent", "task"],
 		} as any,
-		async execute(id, params: any, signal, _onUpdate, ctx) {
-			const name = params.agent.replace(/^(atlas|armada|programmer):/, "");
+		async execute(id, params: any, signal, onUpdate, ctx) {
+			const saved = params.resume && findRuns(ctx.cwd).find((run) => run.id === params.resume);
+			if (params.resume && !saved) throw new Error(`No run ${params.resume} in this project. ${unfinishedRuns(ctx.cwd) || "None was cut off."}`);
+			const wanted: string = saved ? saved.agent : String(params.agent ?? "");
+			const name = wanted.replace(/^(atlas|armada|programmer):/, "");
 			const agent = agents.get(name);
-			if (!agent) throw new Error(`Unknown agent ${params.agent}. Agents: ${names}`);
-			const dir = mkdtempSync(join(tmpdir(), "atlas-pi-"));
-			try {
-				const promptFile = join(dir, "agent.md");
-				writeFileSync(promptFile, agent.prompt);
-				const env = {
-					...process.env,
-					ATLAS_PI_WORKER: "1",
-					ATLAS_HARNESS: "pi",
-					CLAUDE_PLUGIN_ROOT: agent.root,
-					ATLAS_LEAD_SESSION: ctx.sessionManager.getSessionId(),
-					...(agent.noConnectors && { ATLAS_PI_CONNECTORS: "none" }),
-				};
-				const outcome = await runChild(childArgs(agent, promptFile, params.task, ctx.model), ctx.cwd, env, signal);
-				const report = capped(outcome.text, ctx.cwd, `${name}-${id}`);
-				if (outcome.error) throw new Error(`${name} ${outcome.error}${report.text && `\n\n${report.text}`}`);
-				const status = reportStatus(outcome.text);
-				return {
-					content: [{ type: "text" as const, text: report.text }],
-					details: { status, fullOutput: report.fullOutput },
-				};
-			} finally {
-				rmSync(dir, { recursive: true, force: true });
+			if (!agent) throw new Error(`Unknown agent ${wanted || "(none given)"}. Agents: ${names}`);
+			if (!saved && !params.task) throw new Error("atlas_agent needs a task: the subagent sees nothing else");
+			// the call id is unique in a session and long; the name says which worker it is
+			const label = String(params.name || name).replace(/[^\w-]/g, "-").slice(0, 40);
+			const run: Run = saved || createRun(ctx.cwd, name, `${label}-${id.replace(/\W/g, "").slice(-6)}${Date.now().toString(36).slice(-4)}`, `Task: ${params.task}`, agent.prompt);
+			const env = {
+				...process.env,
+				ATLAS_PI_WORKER: "1",
+				ATLAS_HARNESS: "pi",
+				ATLAS_PI_AGENT: `${basename(agent.root)}:${name}`,
+				CLAUDE_PLUGIN_ROOT: agent.root,
+				ATLAS_LEAD_SESSION: ctx.sessionManager.getSessionId(),
+				...(agent.noConnectors && { ATLAS_PI_CONNECTORS: "none" }),
+			};
+			const command = runCommand(run, childArgs(agent, join(run.dir, "agent.md"), ctx.model));
+			const watch: Watch = {
+				signal,
+				progress: (line) => onUpdate?.({ content: [{ type: "text", text: `${label}: ${line}` }], details: { run: run.id } }),
+				usage: (message) => {
+					try {
+						pi.appendUsage({ kind: "subagent", provider: message.provider, model: message.model, usage: message.usage as any, note: name });
+					} catch {
+						// the footer's totals only
+					}
+				},
+			};
+			let outcome = await runChild(command, ctx.cwd, env, watch);
+			if (outcome.died) outcome = await runChild(command, ctx.cwd, env, watch);
+			const report = capped(outcome.text, ctx.cwd, `${name}-${id}`);
+			if (outcome.error) {
+				const next = `Its finished steps are saved: call atlas_agent with resume: "${run.id}" to continue it.`;
+				throw new Error([`${name} ${outcome.error}`, next, report.text].filter(Boolean).join("\n\n"));
 			}
+			saveRun({ ...run, done: true });
+			return {
+				content: [{ type: "text" as const, text: report.text }],
+				details: { status: reportStatus(outcome.text), fullOutput: report.fullOutput, run: run.id },
+			};
 		},
 	});
 }

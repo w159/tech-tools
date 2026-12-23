@@ -1,0 +1,124 @@
+// Pi's tool calls, results and session entries in the shape Claude Code gives its hooks. The hook scripts, their
+// matchers and the gates that re-read the transcript were written for that shape; everything Pi-specific stays here.
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+export const PLUGINS = join(import.meta.dirname, "..", "plugins");
+export const NAMES = ["atlas", "armada", "programmer"];
+
+export function readJson(path: string): any {
+	try {
+		return JSON.parse(readFileSync(path, "utf8"));
+	} catch {
+		return {};
+	}
+}
+
+const CLAUDE_NAMES: Record<string, string> = {
+	bash: "Bash",
+	powershell: "PowerShell",
+	read: "Read",
+	edit: "Edit",
+	write: "Write",
+	grep: "Grep",
+	find: "Glob",
+	ls: "LS",
+	atlas_agent: "Agent",
+	todo_write: "TodoWrite",
+};
+
+/** A Pi tool call as the Claude Code call that hook matchers and scripts were written for. */
+export function claudeCall(toolName: string, input: Record<string, unknown>, cwd: string, plugins = PLUGINS) {
+	let tool_name = CLAUDE_NAMES[toolName] ?? toolName;
+	const tool_input: Record<string, unknown> = { ...input };
+	if (typeof input.path === "string") tool_input.file_path = resolve(cwd, input.path);
+
+	if (toolName === "edit" && Array.isArray(input.edits)) {
+		const edits = (input.edits as { oldText?: string; newText?: string }[]).map((e) => ({ old_string: e.oldText, new_string: e.newText }));
+		if (edits.length > 1) tool_name = "MultiEdit";
+		if (edits.length > 1) tool_input.edits = edits;
+		else Object.assign(tool_input, edits[0]);
+	}
+	if (toolName === "atlas_agent") {
+		const agent = String(input.agent ?? "");
+		const bare = agent.slice(agent.indexOf(":") + 1);
+		const plugin = NAMES.find((p) => existsSync(join(plugins, p, "agents", `${bare}.md`))) ?? "atlas";
+		Object.assign(tool_input, { subagent_type: agent.includes(":") ? agent : `${plugin}:${bare}`, prompt: input.task, description: input.name || bare });
+	}
+	// Pi names MCP tools mcp__<server>__<tool> (docs/mcp.md); skills and matchers use Claude's plugin form.
+	const mcp = /^mcp__(.+?)__(.+)$/.exec(toolName);
+	if (mcp && mcp[1]! in (readJson(join(plugins, "armada", ".mcp.json")).mcpServers ?? {})) tool_name = `mcp__plugin_armada_${mcp[1]}__${mcp[2]}`;
+	return { tool_name, tool_input };
+}
+
+/** Claude's failed Bash result opens with `Exit code N`; Pi's ends with `Command exited with code N` (dist/core/tools/bash.js).
+ * The phase gate takes a failing test only from the first form. */
+export function claudeError(toolName: string, text: string): string {
+	const exit = toolName === "bash" ? /\n*Command exited with code (\d+)\s*$/.exec(text) : null;
+	return exit ? `Exit code ${exit[1]}\n${text.slice(0, exit.index)}` : text;
+}
+
+/** `/skill:name args` as Claude's `/plugin:name args`, when one of these plugins ships the skill. */
+export function claudePrompt(text: string, plugins = PLUGINS): string {
+	const [, name = "", rest = ""] = /^\s*\/skill:([\w-]+)([\s\S]*)$/.exec(text) ?? [];
+	const plugin = name && NAMES.find((p) => existsSync(join(plugins, p, "skills", name, "SKILL.md")));
+	return plugin ? `/${plugin}:${name}${rest}` : text;
+}
+
+/** The skill a `read` loaded: Pi has no Skill tool, a model opens the SKILL.md itself (docs/skills.md). */
+export function skillRead(toolName: string, input: Record<string, unknown>, cwd: string, plugins = PLUGINS): string | undefined {
+	if (toolName !== "read" || typeof input.path !== "string") return;
+	const path = resolve(cwd, input.path);
+	for (const plugin of NAMES) {
+		const [, name] = path.startsWith(join(plugins, plugin, "skills")) ? (/([^\\/]+)[\\/]SKILL\.md$/.exec(path) ?? []) : [];
+		if (name) return `${plugin}:${name}`;
+	}
+}
+
+const flat = (content: unknown): string =>
+	typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
+
+export interface TranscriptInfo {
+	session: string;
+	cwd: string;
+	/** Set for a worker: its own session id. Claude keeps those files under `<session>/subagents/`. */
+	agent?: string;
+}
+
+/** One Pi session entry (docs/session-format.md) as Claude Code transcript records. */
+export function claudeRecord(entry: any, info: TranscriptInfo, plugins = PLUGINS): object | undefined {
+	const base = {
+		uuid: entry.id,
+		parentUuid: entry.parentId ?? null,
+		sessionId: info.session,
+		timestamp: entry.timestamp,
+		isSidechain: Boolean(info.agent),
+		cwd: info.cwd,
+		...(info.agent && { agentId: info.agent }),
+	};
+	const user = (content: unknown[], extra = {}) => ({ type: "user", ...base, ...extra, message: { role: "user", content } });
+	if (entry.type === "custom_message") return user([{ type: "text", text: `<system-reminder>\n${flat(entry.content)}\n</system-reminder>` }], { isMeta: true });
+	if (entry.type !== "message") return;
+	const message = entry.message;
+	if (message.role === "user") {
+		const text = flat(message.content);
+		return text.trim() ? user([{ type: "text", text }]) : undefined;
+	}
+	if (message.role === "toolResult") {
+		const text = flat(message.content);
+		const content = message.isError ? claudeError(message.toolName, text) : text;
+		return user([{ type: "tool_result", tool_use_id: message.toolCallId, content, is_error: Boolean(message.isError) }]);
+	}
+	if (message.role !== "assistant") return;
+	const content = (message.content ?? []).flatMap((part: any): object[] => {
+		if (part.type === "text") return [{ type: "text", text: part.text }];
+		if (part.type === "thinking") return [{ type: "thinking", thinking: part.thinking ?? "" }];
+		if (part.type !== "toolCall") return [];
+		const call = claudeCall(part.name, part.arguments ?? {}, info.cwd, plugins);
+		return [{ type: "tool_use", id: part.id, name: call.tool_name, input: call.tool_input }];
+	});
+	if (!content.length) return;
+	const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = message.usage ?? {};
+	const usage = { input_tokens: input, output_tokens: output, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: cacheWrite };
+	return { type: "assistant", ...base, message: { id: entry.id, role: "assistant", model: message.model, content, usage } };
+}

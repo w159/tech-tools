@@ -232,6 +232,7 @@ tools/atlas-lab/**/.env.*
 
 # ---- Pi package: root manifest and adapter (see pi/README.md) ----
 !/package.json
+!/package-lock.json
 !/pi/
 !/pi/**
 
