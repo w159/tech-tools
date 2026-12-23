@@ -111,9 +111,9 @@ describe('N: the GATES last column is a real per-gate age', () => {
 describe('the band gates chip and its pill, in the redesigned band', () => {
   const chip = (rs: Run[]): Run[] => rs.filter((x) => x.press?.startsWith('band:gates'));
   const deny = [{ id: 'routing', title: 'routing', lines: [{ id: 'g', label: 'Native Grep calls', ok: false, detail: '2 calls denied' }] }] as never[];
-  test('before any prompt the chip is `✓ 4 gates armed ›` (H6, round 9: the count with the pane\'s own mark), pressable with a hover', () => {
+  test('before any prompt the chip is `◇ 4 gates armed ›` (H6, round 9: the count; J1, round 10: the neutral armed mark, never the ✓ of a check that passed), pressable with a hover', () => {
     const rs = chip(bandRuns(model('idle', 150, false, {}, { hooks: { total: 0, byLabel: [], recent: [] } }), true));
-    expect(text(rs)).toBe(' ✓ 4 gates armed › '); // D3 (round 6): a raised chip, one cell of padding each side
+    expect(text(rs)).toBe(' ◇ 4 gates armed › '); // D3 (round 6): a raised chip, one cell of padding each side
     expect(rs.every((x) => x.hover === true)).toBe(true);
     expect(rs[1]!.fg).toBe(rs[2]!.fg); // the words and the arrow in the chip's accent; the mark is the pane's green ✓
   });

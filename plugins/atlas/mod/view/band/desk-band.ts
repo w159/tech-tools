@@ -14,7 +14,8 @@ import { gatesSummary, promptedOf } from '../../data/idle-health';
 import { elapsedClock, stateGlyph, xtermHex, type Ui } from '../../design/atlas-ui';
 import { columnsOf, type Column, type ColumnsRun } from '../hud/columns-frame';
 import { bandLook, deniedOf, runVerdict } from './band-frame';
-import { eventSeries, metricsOf, msText, perMinText, SPARK_CELLS } from '../../data/metrics';
+import { eventSeries, hookCallsText, hookStatText, metricsOf, perMinText, SPARK_CELLS } from '../../data/metrics';
+import { WIRED_HOOKS } from '../../host/hook-log';
 import { fitText } from '../../design/theme';
 
 /** The desktop's views: the health columns, the run, the gates. */
@@ -105,7 +106,7 @@ function figures(m: DeskModel): { t: string; tone: keyof ReturnType<typeof inks>
   const unread = h.gates.checks.filter((c) => c.unread).length;
   out.push(denied > 0 ? { t: `${denied} denied`, tone: 'bad' } : unread > 0 ? { t: `${unread} not read`, tone: 'warn' } : sum.fired === 0 || !promptedOf(r.kind === 'blocked' ? 'working' : r.kind, h) ? { t: `${h.gates.checks.length || h.gates.total} gates armed`, tone: 'dim' } : { t: 'gates ok', tone: 'ok' });
   out.push({ t: `events ${perMinText(eventSeries(h, m.clockMs).perMin)}`, tone: 'text' });
-  out.push({ t: mm.hook ? `hook p50 ${msText(mm.hook.p50)}` : 'hook p50 none yet', tone: 'text' }); // F5/F6 (round 7): the terminal's own name and unit, words before the first sample
+  out.push({ t: `hook ${hookStatText(mm.hooks) || (mm.hooks.calls > 0 ? hookCallsText(mm.hooks) : `${WIRED_HOOKS.length} armed`)}`, tone: 'text' }); // J1 (round 10): the terminal band's own figure, statistic named
   if (mm.ctx) out.push({ t: `context ${mm.ctx.pct}%`, tone: 'text' });
   return out;
 }

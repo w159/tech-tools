@@ -49,7 +49,7 @@ describe('1: the checks row never repeats the gates figure', () => {
   for (const cols of [150, 110]) {
     test(`at ${cols}, all green: the band says gates once and draws no checks row`, () => {
       const rows = rowsOf(model(cols));
-      expect(rows[0]).toContain('✓ 4 gates armed ›');
+      expect(rows[0]).toContain('◇ 4 gates armed ›'); // J1 (round 10): armed is no pass
       expect(rows.join('\n')).not.toMatch(/checks|4\/4 green|completion/);
     });
     test(`at ${cols}, a gate not green brings the checks row back`, () => {

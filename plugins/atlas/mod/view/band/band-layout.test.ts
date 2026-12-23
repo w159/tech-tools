@@ -61,9 +61,9 @@ describe('(a) the band is one row of a fixed order; the head, the cap and (D1, r
   test('the wide band reads like the frame spec', () => {
     // G5 (round 8): value then spark; H1 (round 9): the spark is the one series' 60 s window at most (its live cells in a young session), H6: the gates chip says its count with the pane's
     // mark, H7: one blank cell at least before the chip
-    expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ +✓ 4 gates armed › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/);
-    expect(first(model('working', 150, false)).trimEnd()).toMatch(/[◐◓◑◒] implement 5\/6 [▰▱]+ +│ +✓ 4 gates ok › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/);
-    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done · 6\/6 · ended 1s +│ +✓ 4 gates ok › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/); // Y1c: no `last 0s` beside `ended 1s`; G1: outcome and coverage
+    expect(first(model('idle', 150, false)).trimEnd()).toMatch(/^ ◆ ATLAS  ◌ idle up 0:09 +│ +◇ 4 gates armed › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +\d+ calls? +│ ctx [━─]+ +6% +▾ health$/);
+    expect(first(model('working', 150, false)).trimEnd()).toMatch(/[◐◓◑◒] implement 5\/6 [▰▱]+ +│ +✓ 4 gates ok › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +\d+ calls? +│ ctx [━─]+ +6% +▾ health$/);
+    expect(first(model('done', 150, false)).trimEnd()).toMatch(/✓ done · 6\/6 · ended 1s +│ +✓ 4 gates ok › +│ events +[0-9]+\/min [▁-█]{1,12} +│ hook +\d+ calls? +│ ctx [━─]+ +6% +▾ health$/); // Y1c: no `last 0s` beside `ended 1s`; G1: outcome and coverage
   });
 });
 
@@ -75,7 +75,7 @@ describe('(b) with the pane open the band is the same row (D1, round 6: the expa
       expect(open.trimEnd()).toMatch(/▾ health$/);
       if (kind === 'idle') {
         // AA2: beside the open pane the band is the same slots without the detail; the spark is 8 cells; every live cell stays in a form that fits
-        expect(open.trimEnd()).toMatch(cols >= 110 ? /events +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +│ ctx [━─]+ +6% +▾ health$/ : /│ +[0-9]+\/min [▁-█]{1,12} +│ hook +none yet +▾ health$/);
+        expect(open.trimEnd()).toMatch(cols >= 110 ? /events +[0-9]+\/min [▁-█]{1,12} +│ hook +\d+ calls? +│ ctx [━─]+ +6% +▾ health$/ : /│ (events )? *[0-9]+\/min( [▁-█]{1,12})? +│ hook +\d+ calls? +▾ health$/);
         expect(open.trimEnd()).not.toMatch(/last \d|\$\d/);
       } else if (cols < 121) expect(closed.slice(0, 62)).toBe(open.slice(0, 62)); // AA2: the same slots at the same columns, the chip after them
       else expect(open.slice(0, 12)).toBe(closed.slice(0, 12));

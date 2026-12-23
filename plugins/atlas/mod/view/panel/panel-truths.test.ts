@@ -61,7 +61,7 @@ describe('gate marks and the header figure say one thing', () => {
   test('the header counts the passed and the denied gates, and the grid marks add up to it', () => {
     const m = live('gates', 62, { gates: refusedGates });
     const text = grid(m);
-    expect(text).toMatch(/GATES +2 gates · 3 checks +2 passed · 1 denied/); // G2 (round 8): the counts in words
+    expect(text).toMatch(/GATES +2 gates · 3 checks · 1 denied/); // G2 (round 8): the counts in words
     const checks = text.split('\n').filter((l) => l.startsWith('    ')).join('\n'); // G2 (round 8): the checks, under their gate's own row
     expect(checks.match(/✓ [A-Z]/g)).toHaveLength(2);
     expect(checks.match(/✗ [A-Z]/g)).toHaveLength(1);
@@ -70,7 +70,7 @@ describe('gate marks and the header figure say one thing', () => {
     const pending = [{ id: 'completion', title: 'Completion gate', lines: [{ id: 'a', label: 'Evidence captured', ok: true }, { id: 'i', label: 'Todos drained', ok: true, pending: true }] }] as never;
     const text = grid(live('gates', 62, { gates: pending }));
     expect(text).toContain('○ Todos drained');
-    expect(text).toMatch(/1 gate · 2 checks +1 passed$/m);
+    expect(text).toMatch(/1 gate · 2 checks · 1 passed$/m);
     expect(text.split('\n').filter((l) => l.startsWith('    ')).join('\n').match(/✓ [A-Z]/g)).toHaveLength(1);
   });
   test('a failing gate is listed under DENIED with its fix', () => {
@@ -279,7 +279,7 @@ describe('the gates tab under stress', () => {
   const errored = [{ id: 'routing', title: 'Tool routing', error: 'route drifted', lines: [] }] as never;
   test('a gate group that errors is never a green one, and never a denial (R1, round 5: the band pill counts it as none, so the panel does too)', () => {
     const text = body(live('gates', 62, { gates: errored })).join('\n');
-    expect(text).toMatch(/GATES +1 gate · 1 check +0 passed$/m);
+    expect(text).toMatch(/GATES +1 gate · 1 check · 0 passed$/m);
     expect(text).toMatch(/○ Tool routing/);
     expect(text).toMatch(/NOT READ/);
     expect(text).toContain('route drifted');

@@ -61,7 +61,7 @@ describe('tab strip', () => {
       expect([closed.length, open.length]).toEqual([1, 1]);
       for (const l of [...closed, ...open]) expect(cells(lineText(l))).toBeLessThanOrEqual(cols);
       const shut = words(panelWorld('route', cols, mocha, {}));
-      const said = (shut.length >= 4 ? shut : [...shut, ...words(panelWorld('route', cols, mocha, { expanded: MORE_KEY }))]).map((w) => (w === 'chan' ? 'channel' : w)); // H7 (round 9): the chips close up before any folds
+      const said = (shut.length >= 4 ? shut : [...shut, ...words(panelWorld('route', cols, mocha, { expanded: MORE_KEY }))]).map((w) => (w === 'chat' ? 'channel' : w)); // H7 (round 9): the chips close up before any folds
       if (cols >= 34) expect(said).toEqual(['health', 'status', 'gates', 'channel']); // names only, in order (the short `chan` where the whole words do not fit with their counts)
     }
   });
@@ -183,7 +183,7 @@ describe('gates tab', () => {
   });
   test('a failing line is a card: its label, its reason and the first fix; the header counts it as denied', () => {
     const out = rows('gates', 100, { gates: g() });
-    expect(out.find((l) => l.includes('GATES'))).toMatch(/1 passed · 1 denied$/);
+    expect(out.find((l) => l.includes('GATES'))).toMatch(/1 gate · 2 checks · 1 denied$/);
     const at = out.findIndex((l) => l.includes('DENIED'));
     expect(out[at + 2]).toContain('verification coverage');
     expect(out[at + 3]).toContain('no verified finding');
@@ -264,7 +264,7 @@ describe('core tab (the health tab: the old core rows sit under CORE)', () => {
     const gates = [{ id: 'lint', title: 'Lint', lines: [{ id: 'l1', label: 'style', ok: true }] }, { id: 'doctor', title: 'Doctor', lines: [{ id: 'd1', label: 'x', ok: false }, { id: 'd2', label: 'y', ok: true }] }];
     for (const cols of [150, 110, 80]) {
       const gatesTab = rows('gates', cols, { gates }).join('\n');
-      expect([cols, gatesTab]).toEqual([cols, expect.stringMatching(/GATES +2 gates · 3 checks +2 passed · 1 denied/)]); // G2 (round 8): what the numbers count, in words
+      expect([cols, gatesTab]).toEqual([cols, expect.stringMatching(/GATES +2 gates · 3 checks · 1 denied/)]); // G2 (round 8): what the numbers count, in words
       expect(gatesTab).not.toMatch(/\d+ of \d+ green|\d+\/\d+ green/);
       expect(rows('route', cols, { gates })[2]).toMatch(/gates 1 /); // the count inside the tab chip: the one denial
     }

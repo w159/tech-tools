@@ -38,9 +38,9 @@ describe('idle band shows live health', () => {
     test(`at ${cols}: idle, gates, ctx and the health button replace \`todo -\` and \`no agents\``, () => {
       const row = firstRow(model(cols));
       expect(row).toContain(' ◆ ATLAS  ◌ idle up 12:04');
-      expect(row).toContain('✓ 4 gates armed ›'); // H6 (round 9): the count, with the pane's own mark
+      expect(row).toContain('◇ 4 gates armed ›'); // H6 (round 9): the count; J1 (round 10): the neutral armed mark, never a ✓ before a check ran
       if (cols >= 150) expect(row).toMatch(/ctx [━─]+ +18%/); // the ctx thin bar and its figure; a narrower band drops it first, before the hook figure
-      else expect(row).toMatch(/hook +none yet/); // F5 (round 7): words before the first sample, never a bare dash
+      else expect(row).toMatch(/hook +6 armed/); // F5 (round 7): words before the first call, never a bare dash; J1 (round 10): the card's own words
       expect(row).toContain('▾ health');
       expect(row).not.toContain('todo -');
       expect(row).not.toContain('no agents');
@@ -124,7 +124,7 @@ describe('the working band keeps its facts and adds the health segments', () => 
     expect(working(150, true).trimEnd()).toBe(WORKING_150);
   });
 });
-const WORKING_150 = ' ◆ ATLAS  ◐ implement 5/6 ▰▰▰▰▰▱            │  ✓ 4 gates ok ›     │ events none yet  │ hook  none yet  │ ctx ━──────  12%                    ▾ health'; // AA2, F5: every slot is there before its first datum, in words; G7 (round 8): the one spinner
+const WORKING_150 = ' ◆ ATLAS  ◐ implement 5/6 ▰▰▰▰▰▱            │  ✓ 4 gates ok ›     │ events none yet  │ hook  6 armed   │ ctx ━──────  12%                    ▾ health'; // AA2, F5: every slot is there before its first datum, in words; G7 (round 8): the one spinner
 
 describe('the expanded health card (HUD)', () => {
   const h = { gates: { total: 4, green: 4, checks: ['completion', 'tripwire', 'routing', 'header'].map((id) => ({ id, ok: true, lines: 1, pass: 1 })) }, ctxPct: 18, tokens: 42_000, upSecs: 724, branch: 'main', version: '17.21.1', open: true };

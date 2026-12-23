@@ -52,8 +52,8 @@ describe('D2: the columns', () => {
   });
   test('H8 (round 9): done: the card says what the band row does not: the run clock and how far it got, the gate that denied and what it said, the window and the peak, the p95', () => {
     const rows = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false, 'header contract')], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW }).map(text);
-    expect(rows[2]).toMatch(/^ ran 0:04 +│ +header +│ +[▁-█]{1,12} +│ +p95 33 ms +│ +6%/);
-    expect(rows[3]).toMatch(/^ ended at research +│ +header contract +│ +last 60s · peak \d+ \/ 5s +│ +over 8 calls +│ +62k of 1M/);
+    expect(rows[2]).toMatch(/^ ran 0:04 +│ +✗ header +│ +[▁-█]{1,12} +│ +p95 33 ms +│ +6%/);
+    expect(rows[3]).toMatch(/^ ended at research +│ +(\d+ checks? · )?1 denied +│ +last 60s · peak \d+ \/ 5s +│ +\d+ calls · this session +│ +62k of 1M/); // J1 (round 10): THE gates fact and THE hook figure, the pane's own words
     for (const r of rows) expect(r).not.toMatch(/△ stopped|✗ 1 denied|\d+\/min|p50/); // never the band row's own figures again
   });
   test('idle: the run column reads the last run, or that none came yet', () => {
@@ -62,15 +62,15 @@ describe('D2: the columns', () => {
     expect(text(healthColumns(prev, IDLE, { cols: 105, ui, clockMs: NOW })[2]!)).toMatch(/^ ✓ 0:04 /);
     expect(text(healthColumns(prev, IDLE, { cols: 105, ui, clockMs: NOW })[3]!)).toMatch(/^ last run /);
   });
-  test('colour only for state: details dim, labels the chip accent on its tile, a plain value in the text tone', () => {
+  test('colour only for state: details dim, labels quieter than their values (J3, round 10: the label grey on its tile, not bold), a plain value in the text tone', () => {
     const rows = healthColumns(health(), DONE, { cols: 145, ui, clockMs: NOW });
     const dim = xtermHex(244);
     for (const x of rows[3]!) if (x.t.trim() && x.t.trim() !== '│') expect(x.fg).toBe(dim);
-    for (const x of rows[1]!.filter((x) => x.press)) expect(x.bgHex).toBe(xtermHex(239)); // H4 (round 9): THE chip, on its raised tile
+    for (const x of rows[1]!.filter((x) => x.press)) { expect(x.bgHex).toBe(xtermHex(239)); expect(x.bold).toBeFalsy(); expect(x.fg).toBe(xtermHex(249)); } // H4 (round 9): THE chip, on its raised tile; J3: quieter than the bold value
     expect(rows[2]!.find((x) => x.t === 'ran 0:04')!.tone).toBe('text');
     expect(rows[2]!.find((x) => x.t === 'p95 33 ms')!.tone).toBe('text'); // a healthy latency is not coloured
     const denied = healthColumns(health({ gates: { total: 1, green: 0, checks: [check('header', false)], denied: 1 } }), DONE, { cols: 145, ui, clockMs: NOW });
-    expect(denied[2]!.find((x) => x.t === 'header')!.tone).toBe('text'); // G2 (round 8): red is the band chip's and the gate row's, not the columns'
+    expect(denied[2]!.find((x) => x.t === '✗ header')!.tone).toBe('text'); // G2 (round 8): red is the band chip's and the gate row's, not the columns'
   });
   test('H4 (round 9): only the labels are pressable, each opening the pane on its view', () => {
     const rows = healthColumns(health(), DONE, { cols: 145, ui, clockMs: NOW });

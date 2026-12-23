@@ -2,11 +2,12 @@
 //   activity   the event series at ONE bucket size (the smallest round bucket that spans the window in PANEL_CHART_COLS columns), its total, its peak, the y-axis maximum
 //   run        the newest finished run (this session's, else an earlier session's) and the one m:ss text of its duration
 //   ctx        the context percent (the host's measure, else the pulse's, else the last session's) and whether it is an earlier session's
-//   hook       the handler latency median and p95 over every sample the hook log holds
+//   hook       the handler latency median and p95 over this session's samples, THE statistic every surface names (p95 from P95_MIN_SAMPLES samples, else p50) and THE call count (J1, round 10)
 // The result is memoised per Health object, so one snapshot cannot render two different figures; a Health built twice from the same inputs computes the same figures (pure functions of them).
 import { elapsedClock } from '../design/atlas-ui';
 import type { Health } from './idle-health';
 import { RATE_BUCKETS } from './pulse';
+import { WIRED_HOOKS } from '../host/hook-log';
 
 /** Buckets of the pulse's own 15 s series: 20 x 15 s = 5 minutes. */
 export const STATUS_BUCKETS = RATE_BUCKETS;
@@ -210,9 +211,27 @@ export type Metrics = {
   runCount: number;
   /** Context percent (whole) and its text `6%`; `prev` when it is an earlier session's measure. */
   ctx?: { pct: number; text: string; prev: boolean };
-  /** The handler latency median and p95 over every sample, and how many samples. */
+  /** The handler latency median and p95 over this session's samples, and how many samples (absent before the first). */
   hook?: { p50: number; p95: number; n: number };
+  /** J1 (round 10): THE hook figure the band, the card, the pane and the desktop print: the calls the wired hooks saw this session, and the one statistic they name (`p95` from
+   * P95_MIN_SAMPLES samples, else `p50`) with its value; `stat` absent while no call of this session was timed. */
+  hooks: HookFigure;
 };
+/** J1 (round 10): one hook figure: one count, one window (this session), one named statistic. */
+export type HookFigure = { calls: number; stat?: 'p50' | 'p95'; ms?: number };
+/** `p95 56 ms`: the figure's statistic as every surface writes it. */
+export const hookStatText = (f: HookFigure): string => (f.stat && f.ms !== undefined ? `${f.stat} ${msText(f.ms)}` : '');
+/** `6 calls`: the figure's count as every surface writes it. */
+export const hookCallsText = (f: Pick<HookFigure, 'calls'>): string => `${f.calls} ${f.calls === 1 ? 'call' : 'calls'}`;
+/** The window every hook figure covers, said once where there is room. */
+export const HOOK_WINDOW = 'this session';
+/** The figure of a hook log reading: THE call count and statistic. */
+export function hookFigureOf(hooks: Health['hooks']): HookFigure {
+  const lat = hooks?.latency;
+  const calls = Math.max(hooks?.calls ?? (hooks?.byLabel ?? []).filter((x) => WIRED_HOOKS.includes(x.label)).reduce((n, x) => n + x.n, 0), lat?.n ?? 0);
+  if (!lat) return { calls };
+  return lat.n >= P95_MIN_SAMPLES ? { calls, stat: 'p95', ms: lat.p95 } : { calls, stat: 'p50', ms: lat.p50 };
+}
 
 const cache = new WeakMap<object, Metrics>();
 
@@ -233,6 +252,7 @@ export function computeMetrics(h: Health): Metrics {
     runCount: runs.length,
     ...(pct !== undefined ? { ctx: { pct: Math.round(pct), text: `${Math.round(pct)}%`, prev: old !== undefined } } : {}),
     ...(lat ? { hook: { p50: lat.p50, p95: lat.p95, n: lat.n } } : {}),
+    hooks: hookFigureOf(h.hooks),
   };
 }
 
