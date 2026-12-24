@@ -39,7 +39,7 @@ export function saveGateway(url: string, agentDir = process.env.PI_CODING_AGENT_
 
 /** A one-line prompt; a secret shows as dots in the terminal. Undefined when the owner backs out. */
 async function ask(ctx: ExtensionCommandContext, title: string, secret: boolean): Promise<string | undefined> {
-	if (!secret || ctx.mode !== "tui") return ctx.ui.input(title);
+	if (!secret) return ctx.ui.input(title);
 	const { Input } = await import("@earendil-works/pi-tui"); // Pi provides it to extensions; the unit tests run without it
 	return ctx.ui.custom<string | undefined>((tui, _theme, _keys, done) => {
 		const input = new Input();
@@ -100,13 +100,14 @@ export function registerConnect(pi: ExtensionAPI) {
 			if (chosen === GATEWAY) {
 				const url = value || (await ctx.ui.input("Gateway address, ending in /mcp"));
 				if (!url) return;
-				if (!/^https:\/\/\S+\/mcp$/.test(url.trim())) return ctx.ui.notify("The gateway address starts with https:// and ends in /mcp", "error");
+				if (!/^https:\/\/\S+\/mcp$/.test(url.trim())) return ctx.ui.notify("The gateway address starts with https:// and ends in /mcp, for example https://gateway.example.com/mcp", "error");
 				saveGateway(url.trim());
 				return finish(ctx, "Gateway saved as company-gateway. Open /mcp, pick it and sign in.");
 			}
 			if (chosen === CODE_MODE) {
 				const mode = value || CODE_MODES[(await ctx.ui.select("Code Mode", Object.keys(CODE_MODES))) ?? ""];
-				if (!mode || !Object.values(CODE_MODES).includes(mode)) return;
+				if (!mode) return;
+				if (!Object.values(CODE_MODES).includes(mode)) return ctx.ui.notify(`No Code Mode ${mode}. It is one of: ${Object.values(CODE_MODES).join(", ")}`, "error");
 				saveValues({ ARMADA_CODEMODE: mode === "off" ? "" : mode });
 				return finish(ctx, `Code Mode is ${mode}.`);
 			}
@@ -122,6 +123,10 @@ export function registerConnect(pi: ExtensionAPI) {
 				saveValues(Object.fromEntries(all[chosen].map((f) => [f.variable, ""])));
 				const left = connectorFields()[chosen]?.some((f) => f.set);
 				return finish(ctx, `${chosen}: saved values removed.${left ? " It is still configured from your shell or from Claude Code's saved options." : ""}`, left ? "warning" : "info");
+			}
+			// Only the terminal UI can mask what is typed, so elsewhere a secret is never asked for.
+			if (ctx.mode !== "tui" && all[chosen].some((f) => f.sensitive)) {
+				return ctx.ui.notify(`${chosen}: a secret is only typed in the terminal UI. Run /armada-config ${chosen} there, or set ${all[chosen].map((f) => f.variable).join(", ")} in ${envFile()}.`, "error");
 			}
 			const values = await fill(ctx, all[chosen]);
 			if (!values || !Object.keys(values).length) return ctx.ui.notify(`${chosen}: nothing changed.`, "info");
