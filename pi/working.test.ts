@@ -86,3 +86,17 @@ test("reduced motion, width and the off switches", () => {
 	expect(Object.keys(setup({ ATLAS_PI_WORKING: "off" }).handlers)).toEqual([]);
 	expect(Object.keys(setup({ ATLAS_PI_WORKER: "1" }).handlers)).toEqual([]);
 });
+
+test("wide characters and emoji in names fit the working row", () => {
+	const columns = process.stdout.columns;
+	const WIDE = "調査担当🧑‍🚀é-レビュー👩‍👩‍👧".repeat(6);
+	for (const width of [20, 40, 80, 200]) {
+		process.stdout.columns = width;
+		const h = setup();
+		h.state.snap = { ...snap, squad: [{ name: WIDE, state: "running" }] };
+		h.emit("agent_start");
+		h.emit("tool_execution_start", { toolCallId: "1", toolName: WIDE });
+		expect(Bun.stringWidth(h.last("message"))).toBeLessThanOrEqual(width - 6);
+	}
+	process.stdout.columns = columns;
+});

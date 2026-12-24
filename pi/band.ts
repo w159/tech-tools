@@ -2,12 +2,13 @@
 // the tasks and the team panel lists the workers, so the band only sums them up.
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { contractRail, railOf } from "../plugins/atlas/mod/design/rail.ts";
 import { gateTally } from "../plugins/atlas/mod/data/runstate.ts";
 import { ownTodos } from "../plugins/atlas/mod/data/todos.ts";
 import { bandText, createGatesCache, spawnText, type GatesCache, type PanelWorker } from "../plugins/atlas/omp/mission-panel.ts";
 import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
+import { footerOnScreen, headerAlert } from "./footer.ts";
 import { current, startLive, stopLive, subscribe, type Live } from "./live.ts";
 
 const KEY = "atlas-band";
@@ -15,6 +16,8 @@ const GATES = fileURLToPath(new URL("../plugins/atlas/scripts/atlas_gates.py", i
 
 type View = { on(event: string, handler: (event: any, ctx: ExtensionContext) => unknown): void };
 type Color = (color: any, text: string) => string;
+
+const LIVE = { current, startLive, stopLive, subscribe };
 
 const WORKER_STATE: Record<string, PanelWorker["state"]> = { spawning: "queued", running: "running", input: "waiting", stuck: "waiting", failed: "failed" };
 
@@ -24,10 +27,10 @@ type Failing = ReturnType<typeof gateTally>["checks"];
 const panelWorkers = (squad: Live["squad"]) =>
 	squad.flatMap((a): PanelWorker[] => (WORKER_STATE[a.state] ? [{ name: a.name, secs: 0, state: WORKER_STATE[a.state] }] : []));
 
-function worthShowing(s: Live, busy: boolean, workers: PanelWorker[], failing: Failing, tally: ReturnType<typeof gateTally>): boolean {
+function worthShowing(s: Live, busy: boolean, workers: PanelWorker[], failing: Failing, tally: ReturnType<typeof gateTally>, alert: string): boolean {
 	const open = s.todos.some((t) => t.status !== "completed");
 	const live = workers.some((w) => w.state !== "failed");
-	return [busy, open, live, failing.length, tally.stop?.blocked].some(Boolean);
+	return [busy, open, live, failing.length, tally.stop?.blocked, alert].some(Boolean);
 }
 
 function headerText(s: Live, workers: PanelWorker[], gates: Gates, busy: boolean, width: number): string {
@@ -47,15 +50,22 @@ function railStep(id: string, state: string, fg: Color): string {
 function railRows(s: Live, width: number, fg: Color): string[] {
 	// Only once the run has a phase of its own: the default "research" of an empty board is not state.
 	if (s.phaseSource === "default") return [];
+	// `blocked` is not on the rail, which would light its first step instead.
+	if (s.phase === "blocked") return [fg("warning", " ✗ blocked")];
 	const rail = railOf(contractRail(s.contract), s.phase);
 	const whole = ` ${rail.ids.map((id, i) => railStep(id, rail.states[i], fg)).join(fg("dim", " ─ "))}`;
 	const plain = 1 + rail.ids.join("").length + rail.ids.length * 5 - 3;
 	return [plain <= width ? whole : fg("accent", ` ${rail.phase} ${Math.min(rail.index + 1, rail.ids.length)}/${rail.ids.length}`)];
 }
 
-function failingRows(failing: Failing, fg: Color): string[] {
+const PANEL_HINT = " (/atlas-panel or ctrl+alt+a)";
+
+function failingRows(failing: Failing, width: number, fg: Color): string[] {
 	if (!failing.length) return [];
-	return [fg("warning", ` ✗ ${stripEscapes(failing.map((c) => c.name ?? c.id).join(", ")).replace(/\s+/g, " ")}`)];
+	const row = ` ✗ ${stripEscapes(failing.map((c) => c.name ?? c.id).join(", ")).replace(/\s+/g, " ")}`;
+	// The names matter more than the hint, so it is dropped whole, never cut.
+	const hint = visibleWidth(row + PANEL_HINT) <= width ? fg("dim", PANEL_HINT) : "";
+	return [fg("warning", row) + hint];
 }
 
 function taskRows(s: Live, fg: Color): string[] {
@@ -65,20 +75,27 @@ function taskRows(s: Live, fg: Color): string[] {
 }
 
 /** The band's rows, or none when there is nothing to report. */
-export function bandRows(s: Live, gates: Gates, busy: boolean, width: number, fg: Color = (_c, t) => t): string[] {
+export function bandRows(s: Live, gates: Gates, busy: boolean, width: number, fg: Color = (_c, t) => t, alert = ""): string[] {
 	const workers = panelWorkers(s.squad);
 	const tally = gateTally(gates ?? []);
 	const failing = tally.checks.filter((c) => !c.ok && !c.pending);
-	if (!worthShowing(s, busy, workers, failing, tally)) return [];
+	if (!worthShowing(s, busy, workers, failing, tally, alert)) return [];
 
 	const header = fg(failing.length ? "warning" : "accent", stripEscapes(headerText(s, workers, gates, busy, width)));
-	const rows = [header, ...railRows(s, width, fg), ...failingRows(failing, fg), ...taskRows(s, fg)];
+	const warning = alert ? [fg("warning", ` ! ${alert}`)] : [];
+	// Three rows: the rail gives way so a header warning never pushes the failing gates out.
+	const rail = alert && failing.length ? [] : railRows(s, width, fg);
+	const rows = [header, ...warning, ...rail, ...failingRows(failing, width, fg), ...taskRows(s, fg)];
 	return rows.slice(0, 3).map((line) => truncateToWidth(line, width));
 }
 
-export function registerBand(view: View, _pi: ExtensionAPI, deps: { gates?: GatesCache } = {}) {
+export function registerBand(view: View, _pi: ExtensionAPI, deps: { gates?: GatesCache; live?: typeof LIVE } = {}) {
 	if (process.env.ATLAS_PI_WORKER) return;
 	const gates = deps.gates ?? createGatesCache(spawnText, Date.now, GATES);
+	const live = deps.live ?? LIVE;
+	// Loaded apart, as in footer.ts: a contract module that fails to load must not take the band down.
+	let contract: typeof import("./contract.ts") | undefined;
+	void import("./contract.ts").then((m) => (contract = m), () => {});
 	let ctx: ExtensionContext | undefined;
 	let off: (() => void) | undefined;
 	let busy = false;
@@ -91,20 +108,29 @@ export function registerBand(view: View, _pi: ExtensionAPI, deps: { gates?: Gate
 
 	const widget = (s: Live, read: Gates) => (_tui: unknown, theme: { fg(color: any, text: string): string }) => ({
 		invalidate() {},
-		render: (width: number) => bandRows(s, read, busy, width, (c, t) => theme.fg(c, t)),
+		render: (width: number) => rowsOf(s, read, width, (c, t) => theme.fg(c, t)),
 	});
+
+	// The footer shows the header warning itself; the band takes over only while it is not on screen.
+	const rowsOf = (s: Live, read: Gates, width: number, fg?: Color): string[] => {
+		try {
+			return bandRows(s, read, busy, width, fg, footerOnScreen() ? "" : headerAlert(contract?.contractState()));
+		} catch {
+			return ["atlas band: render failed".slice(0, Math.max(0, width))]; // a throwing widget would take the TUI down
+		}
+	};
 
 	const draw = (ui: ExtensionContext, s: Live) => {
 		const read = readGates(s);
 		// Set the widget only when what it says changes: the poller calls every 1.5 s.
-		const wide = bandRows(s, read, busy, 200);
+		const wide = rowsOf(s, read, 200);
 		const next = wide.join("\n");
 		if (next === shown) return;
 		shown = next;
 		ui.ui.setWidget(KEY, wide.length ? widget(s, read) : undefined);
 	};
 
-	const paint = (s = current()) => {
+	const paint = (s = live.current()) => {
 		if (!ctx || !s) return;
 		try {
 			draw(ctx, s);
@@ -118,8 +144,8 @@ export function registerBand(view: View, _pi: ExtensionAPI, deps: { gates?: Gate
 		shown = "";
 		busy = false;
 		off?.();
-		off = subscribe(paint);
-		startLive(next);
+		off = live.subscribe(paint);
+		live.startLive(next);
 		paint();
 	});
 	view.on("agent_start", () => {
@@ -135,7 +161,7 @@ export function registerBand(view: View, _pi: ExtensionAPI, deps: { gates?: Gate
 		off = undefined;
 		ctx = undefined;
 		shown = "";
-		stopLive();
+		live.stopLive();
 		next.ui.setWidget(KEY, undefined);
 	});
 }

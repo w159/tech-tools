@@ -84,3 +84,78 @@ test("escape codes in board text never reach the terminal", () => {
 	expect(text).toContain("evil");
 	expect(text).not.toMatch(/\x1b\[2J|\x1b\]|[\x07\x9b]/);
 });
+
+test("a failing gate names the way into the panel, and drops it first when narrow", () => {
+	expect(bandRows(snap(), failingGate, true, 120).join("\n")).toContain("✗ tripwire (/atlas-panel or ctrl+alt+a)");
+	const narrow = bandRows(snap(), failingGate, true, 30).join("\n");
+	expect(narrow).toContain("✗ tripwire");
+	expect(narrow).not.toContain("atlas-panel");
+	expect(narrow).not.toContain("(");
+});
+
+const WIDE = "調査担当🧑‍🚀é-レビュー👩‍👩‍👧".repeat(6);
+
+test("every row fits with wide characters and emoji in names", () => {
+	const s = snap({ squad: [{ name: WIDE, state: "running" }], todos: [{ content: WIDE, status: "in_progress", session_id: "other" }] });
+	const gates: any = [{ id: WIDE, title: WIDE, lines: [{ id: "l", label: WIDE, ok: false, detail: "" }] }];
+	for (const width of [20, 40, 80, 200])
+		for (const row of bandRows(s, gates, true, width)) expect(visibleWidth(row)).toBeLessThanOrEqual(width);
+});
+
+test("a blocked run reads as blocked without colour, down to 20 columns", () => {
+	for (const width of [20, 80]) {
+		const text = bandRows(snap({ phase: "blocked" }), null, false, width).join("\n");
+		expect(text).toContain("blocked");
+		expect(text).not.toContain("research 1/");
+		expect(text).not.toContain("▸ research");
+	}
+});
+
+/** The band wired to a hand-driven live feed; `rows` is what the widget last set would draw. */
+function mounted(state: any, theme = { fg: (_: string, text: string) => text }) {
+	const handlers: Record<string, any> = {};
+	let paint: (s: any) => void = () => {};
+	let widget: any;
+	const live = { current: () => state, subscribe: (cb: any) => ((paint = cb), () => {}), startLive() {}, stopLive() {} };
+	const ctx = { ui: { setWidget: (_: string, value: unknown) => (widget = value) } };
+	registerBand({ on: (name, fn) => void (handlers[name] = fn) }, {} as any, { gates: { refresh() {}, read: () => null } as any, live });
+	handlers.session_start({}, ctx);
+	return { poll: () => paint(state), rows: (width = 80): string[] => (widget ? widget({}, theme).render(width) : []) };
+}
+
+test("a render that throws shows one line naming the band", () => {
+	const themed = mounted(snap(), { fg: () => { throw new Error("theme gone"); } });
+	expect(themed.rows()).toEqual(["atlas band: render failed"]);
+	expect(visibleWidth(themed.rows(10)[0]!)).toBeLessThanOrEqual(10);
+	// bad data fails while the band decides what to draw, before there is a widget
+	expect(mounted(snap({ todos: null })).rows()).toEqual(["atlas band: render failed"]);
+});
+
+test("a lost footer hands its header warning to the band, never both", async () => {
+	const { registerContract } = await import("./contract.ts");
+	const { registerFooter } = await import("./footer.ts");
+	const on: Record<string, any> = {};
+	registerContract({ on: (name: string, fn: any) => (on[name] = fn) } as any);
+	on.session_start({});
+	const session = { getCwd: () => "/x", getSessionName: () => undefined, getSessionId: () => "s1", getLeafId: () => "l1", getEntries: () => [], getBranch: () => [] };
+	const footer: Record<string, any> = {};
+	let factory: any;
+	registerFooter({ on: (name, fn) => void (footer[name] = fn) }, { getThinkingLevel: () => "off" } as any);
+	await footer.session_start({}, { cwd: "/x", sessionManager: session, getContextUsage: () => undefined, ui: { setFooter: (f: unknown) => (factory = f) } });
+	const data = { getGitBranch: () => null, getAvailableProviderCount: () => 1, getExtensionStatuses: () => new Map(), onBranchChange: () => () => {} };
+	const component = factory({ requestRender() {} }, { fg: (_: string, t: string) => t }, data);
+	const idle = snap({ todos: [], squad: [], phaseSource: "default", counts: { done: 0, total: 0 } });
+	const band = mounted(idle);
+	await Bun.sleep(0); // the band loads the contract module on its own
+	try {
+		on.message_end({ message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "no header" }] } }, { cwd: "/x", sessionManager: session });
+		const warned = () => (band.poll(), band.rows().join("\n"));
+		expect(warned()).toContain("! header missing"); // set but never rendered
+		expect(component.render(80).join("\n")).toContain("header missing");
+		expect(warned()).not.toContain("header"); // on screen: once is enough
+		component.dispose(); // another extension called setFooter
+		expect(warned()).toContain("! header missing");
+	} finally {
+		on.session_start({});
+	}
+});
