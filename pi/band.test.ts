@@ -63,6 +63,13 @@ test("idle with nothing to report draws nothing", () => {
 	expect(bandRows(snap({ todos: [], squad: [], counts: { done: 0, total: 0 }, phaseSource: "default" }), null, false, 80)).toEqual([]);
 });
 
+test("an idle header on its own is not drawn; progress keeps it", () => {
+	const todos = [{ content: "later", status: "pending", session_id: "s1" }];
+	const quiet = { todos, squad: [], phaseSource: "default" };
+	expect(bandRows(snap({ ...quiet, counts: { done: 0, total: 0 } }), null, false, 80)).toEqual([]);
+	expect(bandRows(snap({ ...quiet, counts: { done: 0, total: 1 } }), null, false, 80).join("")).toContain("0/1");
+});
+
 test("shutdown clears the widget; a worker registers nothing", () => {
 	const handlers: Record<string, (e: any, c: any) => void> = {};
 	const calls: unknown[] = [];

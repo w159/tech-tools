@@ -26,7 +26,7 @@ export function atlasFacts(segment: string): string {
 		.replace(/^atlas +/, "")
 		.split(" · ")
 		.map((part) => part.replace(/^[a-z-]+ (\d+\/\d+)$/, "tasks $1"))
-		.filter((part) => part && !/^(idle|research|theory|test|validate|implement|verify|done|blocked|0 live|gates \?|verified never)$/.test(part))
+		.filter((part) => part && !/^(idle|research|theory|test|validate|implement|verify|done|blocked|0 live|gates \?|verified .*|quality .*)$/.test(part))
 		.join(" · ");
 }
 

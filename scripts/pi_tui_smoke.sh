@@ -220,11 +220,26 @@ run() {
 		tm kill-session -t s
 		return
 	fi
-	wait_for '▌ ATLAS.*[|]' 15 # the run state joins the phase after a python call
+	wait_for '⏵⏵.*theory' 15 # the phase shows after a python call
 	check_screen "$cols" "startup"
 	screen | grep -q 'smoke-project' && ok "footer shows the folder" || bad "footer does not show the folder (pi/footer.ts)"
 	screen | grep -q 'smoke-model' && ok "footer shows the model" || bad "footer does not show the model (pi/footer.ts)"
-	screen | grep -q '▌ ATLAS.*theory' && ok "footer shows the atlas state" || bad "footer does not show the atlas state (pi/footer.ts, pi/statusline.ts)"
+	screen | grep -q '⏵⏵.*theory' && ok "footer shows the atlas state" || bad "footer does not show the atlas state (pi/footer.ts, pi/statusline.ts)"
+
+	tm send-keys -t s -l /
+	if wait_for 'Search' 15; then
+		ok "/ opens the command deck"
+		tm send-keys -t s -l -- 'atlas-pan'
+		wait_for '> *atlas-panel' 5 && ok "the deck finds a command" || { bad "the deck does not find atlas-panel (pi/deck.ts)"; screen; }
+		check_screen "$cols" "command deck"
+		tm send-keys -t s Escape
+		sleep 0.5 # the first esc clears the search; two at once read as alt+esc
+		tm send-keys -t s Escape
+		wait_gone 'Search' && ok "esc closes the deck" || bad "esc does not close the deck (pi/deck.ts)"
+	else
+		bad "/ did not open the command deck (pi/prompt.ts, pi/deck.ts)"
+		screen
+	fi
 
 	type_line "/atlas-panel"
 	if wait_for 'esc/q close' 15; then

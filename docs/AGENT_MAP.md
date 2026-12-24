@@ -1,7 +1,7 @@
 # Agent map: the Pi surface
 
-What the improvement loop works on: `pi/` (the Pi adapter) and what it loads. Written 2026-12-23 against the working
-tree on `main` at `dad0a61b`, which holds uncommitted Pi UI work. User documentation: `pi/README.md`.
+What the improvement loop works on: `pi/` (the Pi adapter) and what it loads. Written 2026-12-23,
+updated the same day for branch `atlas/pi-ui`. User documentation: `pi/README.md`.
 
 ## Entry points
 
@@ -21,15 +21,21 @@ itself. The other parts are not guarded.
 | `pi/ui.ts` | Loads the UI mods, including those shared with omp in `plugins/atlas/omp/` |
 | `pi/live.ts` | One 1500 ms poller that the UI modules read from |
 | `pi/band.ts` | Rows above the editor: state, phase rail, failing gates |
-| `pi/footer.ts`, `pi/statusline.ts` | Footer and the Atlas status entry |
+| `pi/footer.ts`, `pi/statusline.ts` | The only footer; the Atlas status entry it reads |
 | `pi/overlay.ts` | `/atlas-panel` and `ctrl+alt+a` |
+| `pi/kit.ts`, `pi/frame.ts` | Shared colours, clickable rows, the live board and the overlay box |
+| `pi/deck.ts`, `pi/prompt.ts` | Command deck; the prompt box that opens it on `/` |
+| `pi/home.ts`, `pi/repo.ts` | Start header and `/home` |
+| `pi/proof.ts`, `pi/moves.ts` | Proof and ask tracking; the move bar |
+| `pi/agents-screen.ts`, `pi/autocomplete.ts` | `/atlas-agents`; completion with `%` |
 | `pi/cards.ts` | Cards for Stop refusals, `atlas_agent` and `atlas_team` |
 | `pi/working.ts`, `pi/header.ts` | Working row and title; painted reply header |
 
 ## Tools, commands and events
 
 - Tools: `atlas_agent` (`pi/agents.ts`), `todo_write` (`pi/style.ts`), `atlas_team` (registered through `pi/ui.ts`).
-- Commands: `/armada-config` (`pi/connect.ts`), `/atlas-panel` (`pi/overlay.ts`), `/atlas-core` and `/atlas-tui` (through `pi/ui.ts`).
+- Commands: `/armada-config` (`pi/connect.ts`), `/atlas-panel` (`pi/overlay.ts`), `/deck`, `/home`, `/proof`, `/moves`, `/atlas-agents` (their files above), `/atlas-core` and `/atlas-tui` (through `pi/ui.ts`).
+- Shell guards: `pi/window-guard.ts` (commands that open a window) and `pi/push-doctor.ts` (why a push failed).
 - MCP servers: `pi/connectors.ts` calls `pi.registerMcpServer` for each armada connector that is on.
 - Hook bridge: `pi/hooks.ts` runs the same Python hooks Claude Code runs, on Pi's session, input, tool, turn, settle and compaction events.
 - Prompt and context: `pi/style.ts`, `pi/contract.ts`, `pi/context.ts` (billion-context), `pi/truncate.ts`, `pi/routing.ts`.
@@ -44,8 +50,7 @@ itself. The other parts are not guarded.
 | Fast gate for the whole repo | `bash scripts/gate.sh push </dev/null` |
 | Everything, before a release | `bash scripts/gate.sh full </dev/null` |
 
-- Lint and typecheck: none covers `pi/`. The gate's TypeScript step includes only paths under `plugins/atlas`
-  (`scripts/typecheck/tsconfig.json`), and there is no ESLint, Biome or Ruff config at the repo root.
+- Typecheck: the gate step `tsc-pi` checks `pi/` against the installed Pi. No linter is configured at the repo root.
 - Build: none. Pi loads the TypeScript directly.
 
 ## Related docs

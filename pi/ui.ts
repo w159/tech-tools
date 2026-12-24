@@ -64,6 +64,11 @@ async function loadViews(tuiOnly: unknown, pi: ExtensionAPI) {
 		["cards", "./cards.ts", "registerCards"],
 		["working", "./working.ts", "registerWorking"],
 		["agents_screen", "./agents-screen.ts", "registerAgentsScreen"],
+		["prompt", "./prompt.ts", "registerPrompt"],
+		["deck", "./deck.ts", "registerDeck"],
+		["home", "./home.ts", "registerHome"],
+		["proof", "./proof.ts", "registerProof"],
+		["moves", "./moves.ts", "registerMoves"], // last: its widget sits directly above the prompt
 	] as const) {
 		if (knobOff(`ATLAS_PI_${name.toUpperCase()}`)) continue;
 		await mod(name, async () => (await import(file))[register](tuiOnly, pi));

@@ -81,11 +81,14 @@ export function bandRows(s: Live, gates: Gates, busy: boolean, width: number, fg
 	const failing = tally.checks.filter((c) => !c.ok && !c.pending);
 	if (!worthShowing(s, busy, workers, failing, tally, alert)) return [];
 
-	const header = fg(failing.length ? "warning" : "accent", stripEscapes(headerText(s, workers, gates, busy, width)));
+	const head = stripEscapes(headerText(s, workers, gates, busy, width));
+	const header = fg(failing.length ? "warning" : "accent", head);
 	const warning = alert ? [fg("warning", ` ! ${alert}`)] : [];
 	// Three rows: the rail gives way so a header warning never pushes the failing gates out.
 	const rail = alert && failing.length ? [] : railRows(s, width, fg);
 	const rows = [header, ...warning, ...rail, ...failingRows(failing, width, fg), ...taskRows(s, fg)];
+	// "ATLAS ○ idle" alone is a dead row.
+	if (rows.length === 1 && /○ idle$/.test(head)) return [];
 	return rows.slice(0, 3).map((line) => truncateToWidth(line, width));
 }
 

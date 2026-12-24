@@ -165,7 +165,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 		if (worker) return;
 		try {
 			pruneTranscripts();
-			const cut = unfinishedRuns(ctx.cwd);
+			const cut = unfinishedRuns(ctx.cwd, ctx.sessionManager);
 			if (cut) boot.push(cut);
 		} catch {
 			// housekeeping only
@@ -241,7 +241,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 		const extra = outcomeOf(event, response, ctx);
 		if (event.parentToolCallId) transcript.nestedArgs.set(event.toolCallId, event.input as Record<string, unknown>);
 		const name = event.isError ? "PostToolUseFailure" : "PostToolUse";
-		const outputs = await fire(name, ctx, { ...call, ...extra, ...scriptOf(event), tool_use_id: event.toolCallId }, call.tool_name);
+		const outputs: Output[] = await fire(name, ctx, { ...call, ...extra, ...scriptOf(event), tool_use_id: event.toolCallId }, call.tool_name);
 		outputs.push(...(await skillOutputs(event, ctx)));
 		return outputs;
 	}

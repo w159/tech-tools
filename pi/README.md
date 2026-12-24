@@ -59,8 +59,16 @@ connector restarts in the same session.
 
 | Mod | What it shows on Pi |
 |---|---|
-| Band | Above the editor, 3 rows at most: state and counts, the phase rail, failing gates, and the running task when the todo widget has none. Hidden when there is nothing to report. |
-| Footer | Replaces Pi's footer: folder, branch, tokens, context, model, other statuses, then an `ATLAS` line with the status entry and, if the last reply lacked it, `header missing` or `header mismatch`. |
+| Prompt box | The editor, with the project in its top border and a Bratty workspace tint. While empty, a hint row offers `/ commands` and `ctrl+alt+h home`; both click. `/` on an empty box opens the command deck. A line starting with `!` keeps Pi's border color. |
+| Command deck | `/deck`, `ctrl+alt+k` or `/` in an empty prompt: every slash command, grouped and searchable, with use counts. Enter runs it (or puts it in the editor when it needs an argument), `^e` inserts it, `^p` pins, tab sorts, left/right changes group, esc clears the search then closes. A click selects, a second click runs; the wheel moves. |
+| Home | The header of an empty session, and `/home` or `ctrl+alt+h` at any time: recent sessions, the repo, open work. Up/down, enter or `1`-`9` opens, esc or `q` closes; click and wheel work. A session resumes; a cut-off run puts a resume request in the editor. |
+| Proof | `/proof` or `ctrl+alt+p`: files changed, the last checks and your open asks. Space or a click marks an ask done. A reply that claims done while code has no passing check gets a warning line under it; the model is not told. |
+| Move bar | Above the prompt, five moves at most and `more`, only when there is something to do and nothing is running. Click sends; shift-click or right-click puts the text in the editor. `/moves` or `ctrl+alt+m` lists all, with why one cannot be sent: enter sends, `e` edits. `Commit and push` stays off the bar while the changed files are the ones the session started with and nothing was edited; `/moves` still sends it. |
+| Push doctor | A failed `git push` gets its cause and fix appended to the tool result, and a `Fix push` move. It never pushes or fetches. |
+| Window guard | Asks before a shell tool opens a window: allow once, allow for this session, or block. Workers and modes without a dialog block it. |
+| Band | Above the editor, 3 rows at most: state and counts, the phase rail, failing gates, and the running task when the todo widget has none. Nothing is drawn when it would only say idle. |
+| Footer | Replaces Pi's footer. First line: folder, uptime, model, effort. Then context, 5-hour and 7-day meters beside the spend per provider (from 100 columns). Last line: branch and changed files, phase, agents, proof, header warning, Atlas facts and other statuses. Clicks: folder and branch open home; uptime, spend total and limit meters `/session`; model and providers `/model`; the context meter asks, then compacts; agents and proof open their screens; phase and Atlas facts open the panel. |
+| Spend | Dollars. A subscription shows `plan` instead, except Anthropic: Pi bills a Claude login used here per token, as extra usage. |
 | Status entry | Phase, running time and tool count, Atlas run state, fallow impact, and how much of an Anthropic subscription's 5-hour and 7-day limits is used. |
 | Overlay | `/atlas-panel` or `ctrl+alt+a`: the health, status, gates and channel views. Tab or left/right changes view, up/down scrolls, esc or q closes. In Pi's fullscreen mode the wheel scrolls and a click picks a view. It says how old the state is when a refresh fails. It sends no messages. |
 | Agents screen | `/atlas-agents` or `ctrl+alt+w`: running, unfinished and recent `atlas_agent` runs. Enter reads a run's brief and latest output, `s` stops a running one after a confirmation, `r` puts a resume request in the editor without sending it. Mouse as in the overlay. |
@@ -74,6 +82,12 @@ connector restarts in the same session.
 | `/atlas-core` | Contract, verdicts, offload and route for the project. |
 | `/atlas-tui` | Hands the terminal to the Atlas Command Center TUI; `q` returns to Pi. |
 
+Clicks and the wheel need Pi's fullscreen mode.
+
+Files the mods write: `atlas-deck.json` in Pi's agent folder (use counts and pins) and `~/.pi/agent/statusline-limits.json` (the last limits seen). Proof keeps its records as entries in the session. You may write `atlas-moves.json` in the agent folder to add moves: a list of `{label, text, ink?}`.
+
+Recommended Pi settings: `quietStartup: true`, and `enabled: false` for `pi-open-tui`, which draws a footer too.
+
 The mods draw in the interactive TUI only. Print, JSON and RPC modes stay silent, except that `/atlas-core` answers in RPC. A mod that fails to load is reported and skipped; hooks, agents and connectors still register.
 
 The todo widget fits the terminal width; the team panel hides below 22 columns.
@@ -86,6 +100,13 @@ Switches:
 |---|---|
 | `ATLAS_PI_BAND=off` | Band |
 | `ATLAS_PI_FOOTER=off` | Footer (Pi's own comes back) |
+| `ATLAS_PI_PROMPT=off` | Prompt box (Pi's editor comes back; clicks that run a command stop working) |
+| `ATLAS_PI_DECK=off` | Command deck (`/` types as usual) |
+| `ATLAS_PI_HOME=off` | Home |
+| `ATLAS_PI_PROOF=off` | Proof |
+| `ATLAS_PI_MOVES=off` | Move bar and `/moves` |
+| `ATLAS_PI_PUSH_DOCTOR=off` | Push doctor |
+| `ATLAS_PI_WINDOW_GUARD=off` | Window guard |
 | `ATLAS_PI_OVERLAY=off` | Overlay |
 | `ATLAS_PI_AGENTS_SCREEN=off` | Agents screen |
 | `ATLAS_PI_AUTOCOMPLETE=off` | Autocomplete |

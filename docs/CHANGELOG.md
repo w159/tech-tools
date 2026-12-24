@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Pi screens (root `pi/`), all usable by mouse in Pi's fullscreen mode and by key everywhere:
+  - Command deck (`/` on an empty prompt, `/deck`, `ctrl+alt+k`): every slash command in one overlay with groups, search, three sort orders, pins, use counts and a detail pane.
+  - Home (`/home`, `ctrl+alt+h`): recent sessions, repository state and open work. It is also the start header.
+  - One footer and prompt box: project, model and effort, context, 5h and 7d meters, spend. Every segment opens the thing it names. Anthropic subscription logins show dollars, because Pi bills them as extra usage.
+  - Proof (`/proof`, `ctrl+alt+p`): which edits have no passing check after them, and which requests are still open.
+  - Move bar (`/moves`, `ctrl+alt+m`): everyday requests such as commit and push, prove it and finish the rest, shown when they apply.
+  - Agents screen (`/atlas-agents`, `ctrl+alt+w`): read, stop and resume workers.
+  - Push doctor names the cause of a failed `git push` and the fix. Window guard asks before a command opens a window, and refuses when nobody can answer.
+- The gate typechecks `pi/` (`tsc-pi`).
+
+### Fixed
+- Atlas gates reach the shells and child agents that other Pi packages add.
+- Cut-off agent runs are kept until they are resumed, and a finished report survives a crash.
+- Automatic team sweeps never merge unverified work or into the wrong branch.
+- `pi/ui.test.ts` no longer overwrites the user's saved 5h and 7d limits.
+
 ## atlas 18.12.1, marketplace 6.13.1 - 2026-12-23: finished tmux teams close by themselves
 
 ### Fixed

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { footerOnScreen, loadCfg, registerFooter, saying } from "./footer.ts";
+import { footerOnScreen, loadCfg, registerFooter, saying, tallies } from "./footer.ts";
 import { lendSubmit, resetBoard, setBoard } from "./kit.ts";
 import { track } from "./runs.ts";
 import { atlasFacts, registerStatusline } from "./statusline.ts";
@@ -90,12 +90,19 @@ test("draws the grid: project line, three meters beside the spend, a gap, the st
 	const out = footer.lines(160);
 	expect(out).toHaveLength(6);
 	for (const part of ["app", "X", "high"]) expect(out[0]).toContain(part);
-	expect(out[1]).toMatch(/ctx +12% .*24\.0k \/ 200k.*session +\$1\.00/);
-	expect(out[2]).toMatch(/5h +42% .*1h1m anthropic.*anthropic +plan/);
+	expect(out[1]).toMatch(/ctx +12% .*24\.0k \/ 200k.*session +\$3\.00/);
+	expect(out[2]).toMatch(/5h +42% .*1h1m anthropic.*anthropic +\$2\.00/);
 	expect(out[3]).toMatch(/7d +90% .*openai +\$0\.50.*gpt-x/);
 	expect(out[4]!.trim()).toBe("");
 	expect(out[5]).toContain("⏵⏵ ⎇ main · 3 changed");
 	footer.handlers.session_shutdown({}, footer.ctx);
+});
+
+test("only an Anthropic subscription login is billed per token; others stay on their plan", () => {
+	const registry = { find: (provider: string, id: string) => ({ provider, id }), isUsingOAuth: () => true, getProvider: () => ({ auth: { oauth: { isSubscription: true } } }) };
+	const spent = (provider: string) => ({ type: "message", message: { role: "assistant", provider, model: "m", usage: usage(1) } });
+	const t = tallies({ modelRegistry: registry, model: undefined, sessionManager: { getEntries: () => [spent("anthropic"), spent("openai-codex")] } } as any);
+	expect([t.rows.map((r) => [r.provider, r.plan]).sort(), t.cost]).toEqual([[["anthropic", false], ["openai-codex", true]], 1]);
 });
 
 test.each([20, 40, 60, 69, 100, 160])("at %i columns nothing is wider and three meter rows stay", async (width) => {
@@ -189,7 +196,7 @@ test("sets the footer, forgets it on dispose and restores Pi's on shutdown", asy
 	footer.component.dispose();
 	expect(footerOnScreen()).toBe(false);
 	const before = footer.renders();
-	setBoard({ asks: 1 });
+	setBoard({ asks: [{ id: 1, text: "a", at: 0, done: false }] });
 	expect(footer.renders()).toBe(before);
 	footer.handlers.session_shutdown({}, footer.ctx);
 	expect(footer.set.at(-1)).toBeUndefined();
@@ -223,6 +230,7 @@ test("the layout knobs file is the statusline's own", () => {
 test("the Atlas facts drop what says nothing", () => {
 	expect(atlasFacts("atlas  \x1b[36mimplement 2/6\x1b[0m · 1 live · gates ✔")).toBe("tasks 2/6 · 1 live · gates ✔");
 	expect(atlasFacts("atlas  idle · 0 live · gates ? · verified never")).toBe("");
+	expect(atlasFacts("atlas  gates ✔ · verified 1d · quality 60 (+0)")).toBe("gates ✔");
 });
 
 test("the run clock stops when the agent settles", () => {

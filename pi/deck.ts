@@ -8,6 +8,7 @@ import { type Ink, paint, pill, type Row, row, type Segment, space, submitLine }
 
 const SHORTCUT = "ctrl+alt+k"; // no Pi default binds it (docs/keybindings.md)
 const FREQUENT = 8;
+const NAME_CELLS = 28;
 
 export type DeckItem = { value: string; label: string; description?: string };
 export type DeckSource = { items(): Promise<DeckItem[]> };
@@ -91,10 +92,20 @@ function packageName(info: NonNullable<CommandInfo["sourceInfo"]>): string {
 	if (!["", "auto", "local", "cli", "inline"].includes(source)) return short(source);
 	return info.scope === "project" ? "Project" : "User";
 }
+const isBuiltin = (info?: CommandInfo) => !info || /(^| )builtin/.test(`${info.sourceInfo?.source ?? ""} ${info.sourceInfo?.path ?? ""}`);
+/** "built-in", the package name, or what it is plus where its file lives. */
+function originOf(name: string, info?: CommandInfo): string {
+	if (!info || isBuiltin(info)) return "built-in";
+	const skill = name.startsWith("skill:") || info.source === "skill";
+	const pack = packageName(info.sourceInfo ?? {});
+	if (!skill && pack !== "User" && pack !== "Project") return pack;
+	const path = info.sourceInfo?.path ?? "";
+	return `${skill ? "skill" : info.source} ${path.startsWith(`${homedir()}/`) ? `~${path.slice(homedir().length)}` : path}`.trim();
+}
 export function groupOf(name: string, info?: CommandInfo): string {
 	if (name.startsWith("skill:") || info?.source === "skill") return "Skills";
 	const where = `${info?.sourceInfo?.source ?? ""} ${info?.sourceInfo?.path ?? ""}`;
-	if (!info || /(^| )builtin/.test(where)) return SESSION.has(name) ? "Session" : "Model and settings";
+	if (!info || isBuiltin(info)) return SESSION.has(name) ? "Session" : "Model and settings";
 	if (/^(atlas|armada|deck$)/.test(name) || /\/atlas\/|tech-tools/.test(where)) return "Atlas";
 	if (/agent|review|fusion|workflow|delegate|audit|^bg\b/i.test(name)) return "Agents and review";
 	return info.source === "prompt" && !info.sourceInfo?.source?.includes(":") ? "Prompts" : packageName(info.sourceInfo ?? {});
@@ -110,10 +121,14 @@ export function commandsOf(items: DeckItem[], infos: CommandInfo[]): Command[] {
 		let hint = "";
 		const split = /^([<[].*?[>\]]) — (.*)$/.exec(desc) ?? /^([<[].*[>\]])$/.exec(desc);
 		if (split) [hint, desc] = [split[1], split[2] ?? ""];
+		// "/kill <id>" inside the description is the argument hint; a trailing usage leaves the description
+		const usage = !hint && new RegExp(`(?:\\s*(?:[:(-]|\\bUsage:))*\\s*/${name.replaceAll(".", "\\.")}((?:\\s+(?:<[^<>]+>|\\[[^\\]]*\\]))+)`, "i").exec(desc);
+		if (usage) {
+			hint = usage[1].trim();
+			if (/^[).]*$/.test(desc.slice(usage.index + usage[0].length))) desc = desc.slice(0, usage.index).trim();
+		} else if (!hint) hint = (desc.match(/<[^<>]+>/g) ?? []).join(" ");
 		const required = !PICKERS.has(name) && /<[^<>]+>/.test(`${hint} ${desc}`.replace(/\[[^\]]*\]/g, ""));
-		const source = info?.sourceInfo;
-		const from = !info ? "built-in" : [info.source, source?.source, source?.path].filter((p, i, all) => p && all.indexOf(p) === i).join(" · ");
-		found.set(name, { name, desc, hint, required, group: groupOf(name, info), from });
+		found.set(name, { name, desc, hint, required, group: groupOf(name, info), from: originOf(name, info) });
 	}
 	return [...found.values()];
 }
@@ -132,6 +147,12 @@ export interface Match {
 	desc: number[];
 }
 const span = (from: number, length: number) => Array.from({ length }, (_, i) => from + i);
+/** Where `q` begins a word in `text`: "kill" is not in "skill". */
+function wordStart(text: string, q: string): number {
+	let at = text.indexOf(q);
+	while (at > 0 && /[\p{L}\p{N}]/u.test(text[at - 1])) at = text.indexOf(q, at + 1);
+	return at;
+}
 export function match(command: Command, query: string): Match | undefined {
 	const q = query.toLowerCase();
 	const name = command.name.toLowerCase();
@@ -139,14 +160,15 @@ export function match(command: Command, query: string): Match | undefined {
 	const bare = name.indexOf(":") + 1;
 	if (name.startsWith(q)) return hit(4, span(0, q.length));
 	if (name.startsWith(q, bare)) return hit(4, span(bare, q.length));
-	const at = name.indexOf(q);
+	const from = q.includes(":") ? 0 : bare; // else "kill" matches every "skill:" name
+	const at = name.indexOf(q, from);
 	if (at >= 0) return hit(3, span(at, q.length));
 	const letters: number[] = [];
-	for (let i = 0; i < name.length && letters.length < q.length; i++) if (name[i] === q[letters.length]) letters.push(i);
+	for (let i = from; i < name.length && letters.length < q.length; i++) if (name[i] === q[letters.length]) letters.push(i);
 	if (letters.length === q.length) return hit(2, letters);
-	const inDesc = command.desc.toLowerCase().indexOf(q);
+	const inDesc = wordStart(command.desc.toLowerCase(), q);
 	if (inDesc >= 0) return hit(1, [], span(inDesc, q.length));
-	return command.group.toLowerCase().includes(q) ? hit(1, []) : undefined;
+	return wordStart(command.group.toLowerCase(), q) >= 0 ? hit(1, []) : undefined;
 }
 /** Best matches first; equal tiers keep the chosen sort. */
 export function search(commands: Command[], query: string, sort: Sort, store: Store): Match[] {
@@ -163,15 +185,14 @@ export interface Group {
 	ink: Ink | string;
 	commands: Command[];
 }
-/** Non-empty groups in display order. Frequent and Pinned repeat commands that also sit in their own group. */
+/** Non-empty groups in display order. All holds every command; Frequent and Pinned repeat commands that also sit in their own group. */
 export function groupsOf(commands: Command[], sort: Sort, store: Store): Group[] {
 	const sorted = sortCommands(commands, sort, store);
 	const frequent = sortCommands(commands.filter((c) => store.uses[c.name]?.count), "used", store).slice(0, FREQUENT);
 	const packages = [...new Set(commands.map((c) => c.group))].filter((g) => !FIXED.includes(g)).sort();
 	const members = (name: string) => (name === "Frequent" ? frequent : name === "Pinned" ? sorted.filter((c) => store.pins.includes(c.name)) : sorted.filter((c) => c.group === name));
-	return [...FIXED, ...packages]
-		.map((name, i) => ({ name, ink: i < FIXED.length ? INKS[i] : PACKAGE_INKS[(i - FIXED.length) % PACKAGE_INKS.length], commands: members(name) }))
-		.filter((g) => g.commands.length);
+	const rest = [...FIXED, ...packages].map((name, i) => ({ name, ink: i < FIXED.length ? INKS[i] : PACKAGE_INKS[(i - FIXED.length) % PACKAGE_INKS.length], commands: members(name) }));
+	return [{ name: "All", ink: "text", commands: sorted }, ...rest].filter((g) => g.commands.length);
 }
 
 // ---------- the screen ----------
@@ -208,8 +229,13 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 	let hover = -1;
 	let hoverX = -1;
 	let drawn: (Row | undefined)[] = [];
+	/** The tallest body drawn for this group or search, so arrow keys do not make the box jump. */
+	let tall = 0;
+	let tallFor = "";
 
 	const groups = () => groupsOf(commands, sort, store);
+	// All opens only for a first run; after that the first of Frequent and Pinned does
+	groupName = groups().find((g) => g.name === "Frequent" || g.name === "Pinned")?.name ?? "All";
 	const current = () => {
 		const all = groups();
 		return all.find((g) => g.name === groupName) ?? all[0];
@@ -285,21 +311,29 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 		const fill = on || (y === hover && hoverX >= x && hoverX < x + width) ? "fill" : undefined;
 		const act = () => (index === selected ? run() : void (selected = index));
 		const base = { fill, act };
+		const full = m.command.name;
+		const shown = visibleWidth(full) > nameWidth ? truncateToWidth(full, nameWidth, "…").replace(/\x1b\[[0-9;]*m/g, "") : full;
+		const hits = shown === full ? m.name : m.name.filter((i) => i < shown.length - 1);
 		const mark = { ...base, text: on ? "> " : store.pins.includes(m.command.name) ? "* " : "  ", ink: on ? "cyan" : "pink", bold: true };
-		const name = lit(m.command.name, m.name, { ...base, ink: "text", bold: true });
-		const pad = { ...base, text: " ".repeat(Math.max(1, nameWidth - visibleWidth(m.command.name) + 1)) };
+		const name = lit(shown, hits, { ...base, ink: "text", bold: true });
+		const pad = { ...base, text: " ".repeat(Math.max(1, nameWidth - visibleWidth(shown) + 1)) };
 		return cell([mark, ...name, pad, ...lit(m.command.desc, m.desc, { ...base, ink: "soft" })], width);
 	};
 	const detail = (command: Command | undefined, width: number): Segment[][] => {
 		if (!command) return [];
 		const use = store.uses[command.name];
 		const lines = (text: string, look: Omit<Segment, "text">) => (text ? wrapTextWithAnsi(text, Math.max(8, width)).map((t) => [{ ...look, text: t }]) : []);
+		const from = `From: ${command.from}`;
+		const room = Math.max(8, width);
+		const head = Math.floor((room - 1) / 2);
+		// one line: the middle of a long path goes
+		const origin = visibleWidth(from) > room ? `${from.slice(0, head)}…${from.slice(head + 1 - room)}` : from;
 		return [
 			...lines(`/${command.name}`, { ink: "cyan", bold: true }),
 			...lines(command.desc || "No description.", { ink: "text" }),
-			...lines(`Arguments: ${command.hint || "none listed"}${command.required ? " (required)" : ""}`, { ink: "orange" }),
-			...lines(use ? `Used ${use.count}x, last ${ago(Date.now() - use.last)}` : "Never used", { ink: "green" }),
-			...lines(`From: ${command.from}`, { ink: "soft" }),
+			...lines(command.hint && `Arguments: ${command.hint}${command.required ? " (required)" : ""}`, { ink: "orange" }),
+			...lines(use ? `Used ${use.count}x, last ${ago(Date.now() - use.last)}` : "", { ink: "green" }),
+			...lines(origin, { ink: "soft" }),
 		];
 	};
 
@@ -341,7 +375,9 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 		const wide = columns >= 90;
 		const items = list();
 		selected = Math.max(0, Math.min(selected, items.length - 1));
-		const all = groups();
+		// counts follow the search, so the column says where the matches are
+		const count = (g: Group) => (query ? g.commands.filter((c) => match(c, query)).length : g.commands.length);
+		const all = groups().filter(count);
 		const here = query ? undefined : current();
 		const out: Row[] = [];
 		const add = (segments: Segment[]) => out.push(row(segments, width, visibleWidth));
@@ -351,8 +387,6 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 		const head = width - visibleWidth(sortPill.text);
 		add([...cell([{ text: "Search ", ink: "cyan", bold: true }, { text: query, ink: "text", bold: true }, { text: "▌", ink: "cyan" }, { text: query ? `  ${items.length} found` : " type to filter", ink: "soft" }], head), sortPill]);
 
-		// counts follow the search, so the column says where the matches are
-		const count = (g: Group) => (query ? g.commands.filter((c) => match(c, query)).length : g.commands.length);
 		const at = Math.max(0, all.findIndex((g) => g.name === here?.name));
 		if (!wide) {
 			const pills = all.map((g) => (g === here ? pill(`${g.name} ${count(g)}`, g.ink, () => setGroup(g.name)) : { text: ` ${g.name} ${count(g)} `, ink: g.ink, act: () => setGroup(g.name) }));
@@ -370,20 +404,25 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 
 		const footer = 2;
 		const body = Math.max(1, height - out.length - footer);
-		const under = wide ? 0 : Math.min(6, Math.max(0, body - 4));
-		page = Math.max(1, body - (under ? under + 1 : 0));
+		const side = Math.min(24, Math.max(0, ...all.map((g) => g.name.length)) + 6);
+		const info = wide ? Math.floor((width - side - 6) * 0.38) : width;
+		const info_ = detail(items[selected]?.command, info);
+		const under = wide ? 0 : Math.min(6, Math.max(0, body - 4), info_.length);
+		const listed = Math.max(1, items.length);
+		const need = wide ? Math.max(all.length, listed, info_.length) : listed + (under ? under + 1 : 0);
+		const key = `${query}\0${here?.name}`;
+		if (key !== tallFor) [tall, tallFor] = [0, key];
+		tall = Math.min(body, Math.max(tall, need));
+		page = wide ? tall : Math.max(1, Math.min(listed, tall - (under ? under + 1 : 0)));
 		top = Math.max(0, Math.min(top, selected, items.length - page));
 		if (selected >= top + page) top = selected - page + 1;
-		const nameWidth = Math.min(24, Math.max(0, ...items.map((m) => visibleWidth(m.command.name))));
+		const nameWidth = Math.min(NAME_CELLS, Math.max(0, ...items.map((m) => visibleWidth(m.command.name))));
 		const empty: Segment[] = [{ text: query ? `  Nothing matches "${query}".` : "  No commands.", ink: "text" }];
 		const listCell = (i: number, w: number, x: number) => (items[top + i] ? commandRow(items[top + i], top + i, w, out.length, x, Math.min(nameWidth, Math.floor(w * 0.6))) : cell(i === 0 && !items.length ? empty : [], w));
 
 		if (wide) {
-			const side = Math.min(24, Math.max(0, ...all.map((g) => g.name.length)) + 6);
-			const info = Math.floor((width - side - 6) * 0.38);
 			const middle = width - side - info - 6;
-			const info_ = detail(items[selected]?.command, info);
-			const first = Math.max(0, Math.min(at - body + 1, all.length - body));
+			const first = Math.max(0, Math.min(at - page + 1, all.length - page));
 			const bar = { text: " │ ", ink: "line" };
 			for (let i = 0; i < page; i++) {
 				const g = all[first + i];
@@ -393,11 +432,10 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 			}
 		} else {
 			for (let i = 0; i < page; i++) add(listCell(i, width, 0));
-			if (under) {
-				rule();
-				const info_ = detail(items[selected]?.command, width);
-				for (let i = 0; i < under; i++) add(cell(info_[i] ?? [], width));
-			}
+			// blank lines keep the tallest height when this command has less to say
+			const rest = tall - page;
+			if (rest > 0 && under) rule();
+			for (let i = 0; i < rest - (under ? 1 : 0); i++) add(cell(info_[i] ?? [], width));
 		}
 		rule();
 		add(keys(items, width));

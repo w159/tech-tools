@@ -104,6 +104,8 @@ function onPlan(registry: any, model: any): boolean {
 	try {
 		if (!model) return false;
 		if (model.provider === "kimi-coding") return true;
+		// Pi bills a Claude subscription login in a third-party harness per token (extra usage), not against the plan.
+		if (model.provider === "anthropic") return false;
 		return registry.isUsingOAuth(model) && registry.getProvider(model.provider)?.auth?.oauth?.isSubscription === true;
 	} catch {
 		return false;
@@ -342,7 +344,7 @@ const gitChanges = (cwd: string): Promise<number | undefined> =>
 
 export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?: string; countChanges?: typeof gitChanges } = {}) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_FOOTER")) return;
-	const limitsFile = deps.limitsFile ?? join(homedir(), ".pi/agent/statusline-limits.json");
+	const limitsFile = deps.limitsFile ?? join(process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi/agent"), "statusline-limits.json");
 	const countChanges = deps.countChanges ?? gitChanges;
 	const contract = loadContract(ROOT);
 	let limits: Limits = {};

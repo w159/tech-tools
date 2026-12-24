@@ -50,7 +50,7 @@ const gitFacts = { changed: 2, branch: "feature", merged: ["old-work"], trees: [
 const ready = (f: ReturnType<typeof facts>) => movesOf(f).filter((m) => !m.off).map((m) => m.label);
 
 test("reads the repository", async () => {
-	expect(await readGit(repo)).toEqual({ changed: 1, branch: "feature", merged: ["old-work"], trees: [], github: true, release: { tag: "v1.0.0", commits: 1, files: ["package.json"] } });
+	expect(await readGit(repo)).toEqual({ changed: 1, files: ["new.txt"], branch: "feature", merged: ["old-work"], trees: [], github: true, release: { tag: "v1.0.0", commits: 1, files: ["package.json"] } });
 	expect(await readGit(dir)).toBeUndefined();
 });
 
@@ -62,6 +62,17 @@ test("shows a move only when there is something to do", () => {
 	expect(moves.find((m) => m.label === "Commit and push")?.off).toBe("the last check failed");
 	expect(moves.find((m) => m.label === "Finish the rest")?.text).toContain("- add the thing");
 	expect(moves.find((m) => m.label === "Fix push")?.text).toContain("rejected");
+});
+
+test("commit leaves the bar when every change predates the session, and /moves says why", () => {
+	const git = { ...gitFacts, files: ["b", "a"] };
+	const commit = (patch = {}) => movesOf(facts({ git, before: ["a", "b"], ...patch })).find((m) => m.label === "Commit and push")!;
+	const inBar = (m: ReturnType<typeof commit>) => plain(barRow([m], 100, tuiStub.visibleWidth, () => {}, () => {}).line).includes("Commit and push");
+	expect([commit().off, commit().quiet, inBar(commit())]).toEqual([undefined, true, false]);
+	expect(commit().about).toContain("before this session");
+	for (const patch of [{ edited: true }, { before: ["a"] }, { before: undefined }]) expect(inBar(commit(patch))).toBe(true);
+	setBoard({ proof: { state: "proven", files: ["a"], check: "t" } });
+	expect(inBar(commit())).toBe(true);
 });
 
 test("commit names the branch; prove it prefers proof.ts and falls back", () => {
@@ -159,7 +170,7 @@ function harness(env: Record<string, string> = {}) {
 const mouse = (x: number, extra = {}) => ({ type: "click", button: "left", x, y: 0, shift: false, clickCount: 1, ...extra }) as never;
 
 test("off by the knob and in workers", () => {
-	for (const env of [{ ATLAS_PI_MOVES: "off" }, { ATLAS_PI_WORKER: "1" }]) {
+	for (const env of [{ ATLAS_PI_MOVES: "off" }, { ATLAS_PI_WORKER: "1" }] as Record<string, string>[]) {
 		const h = harness(env);
 		expect([Object.keys(h.handlers), Object.keys(h.commands)]).toEqual([[], []]);
 	}
@@ -168,7 +179,12 @@ test("off by the knob and in workers", () => {
 test("row: click sends, shift or right click edits, gone while busy", async () => {
 	const h = harness();
 	await h.fire("session_start");
+	// new.txt was dirty before the session and nothing was edited
+	expect(h.widget() ? plain(h.widget().render(100)[0]) : "").not.toContain("Commit and push");
+	writeFileSync(join(repo, "later.txt"), "y");
+	await h.fire("agent_settled");
 	const line = plain(h.widget().render(100)[0]);
+	rmSync(join(repo, "later.txt"));
 	const x = line.indexOf("Commit and push");
 	expect(x).toBeGreaterThan(0);
 	expect(h.widget().handleMouse(mouse(x, { type: "press" }))).toEqual({ handled: true });
@@ -189,6 +205,14 @@ test("row: click sends, shift or right click edits, gone while busy", async () =
 	expect(plain(h.widget().render(100)[0])).toContain("Fix push");
 	h.fire("session_shutdown");
 	expect(h.widget()).toBeUndefined();
+});
+
+test("an edit to an already dirty file puts commit on the bar", async () => {
+	const h = harness();
+	await h.fire("session_start");
+	h.handlers.tool_result!({ toolName: "edit", isError: false }, h.ctx);
+	await h.fire("agent_settled");
+	expect(plain(h.widget().render(100)[0])).toContain("Commit and push");
 });
 
 test("list: keys and mouse send or edit, unavailable says why, busy queues", async () => {

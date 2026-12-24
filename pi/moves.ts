@@ -24,6 +24,8 @@ export interface Custom {
 }
 export interface Git {
 	changed: number;
+	/** Their paths, as `git status --porcelain` prints them. */
+	files?: string[];
 	/** Empty on a detached HEAD. */
 	branch: string;
 	/** Local branches already merged into the default branch, protected ones and the current one left out. */
@@ -40,6 +42,9 @@ export interface Facts {
 	custom: Custom[];
 	/** The text proof.ts gives for "prove it", when that module is there. */
 	reminder?: () => unknown;
+	/** The changed files at session start, and whether an edit tool has succeeded since. */
+	before?: string[];
+	edited?: boolean;
 }
 export interface Move {
 	label: string;
@@ -50,6 +55,8 @@ export interface Move {
 	off?: string;
 	/** Always there to send, so it does not by itself put the row on screen. */
 	standing?: boolean;
+	/** Sendable from /moves, but nothing of this session to offer, so the row leaves it out. */
+	quiet?: boolean;
 }
 
 /** One line, no control characters, short enough to list. */
@@ -81,6 +88,8 @@ export function movesOf(facts: Facts): Move[] {
 	const branch = git?.branch ?? "";
 	const rest = [open.length && `These requests are still open:\n${bullets(open)}`, facts.todos.length && `These todos are still open:\n${bullets(facts.todos)}`].filter(Boolean);
 	const release = git?.release;
+	// Changes that were all there before the session, with nothing edited since, are not this session's to commit.
+	const untouched = !facts.edited && proof.state === "clean" && !!facts.before && !!git?.files && [...git.files].sort().join("\n") === [...facts.before].sort().join("\n");
 	const stale = git ? [...git.trees.map((t) => `worktree ${t}`), ...git.merged.map((b) => `branch ${b}`)] : [];
 	return [
 		{
@@ -114,7 +123,8 @@ export function movesOf(facts: Facts): Move[] {
 		{
 			label: "Commit and push",
 			ink: "green",
-			about: `${git?.changed ?? 0} changed files${branch ? ` on ${branch}` : ""}`,
+			about: untouched ? "changed before this session, the agent edited nothing" : `${git?.changed ?? 0} changed files${branch ? ` on ${branch}` : ""}`,
+			quiet: untouched,
 			text: git
 				? `Commit and push this work. ${branch ? `The current branch is "${branch}".` : "HEAD is detached."} Commit only the changes that belong to this work, nothing else in the tree. Never commit or push to main, master or production: create or use the development branch this repository already uses. Run the repository's own checks first and stop if they fail. No AI attribution. Push, then report the remote result.`
 				: "",
@@ -194,7 +204,8 @@ export async function readGit(cwd: string): Promise<Git | undefined> {
 		const commits = Number(await git(cwd, "rev-list", "--count", `${tag}..HEAD`));
 		if (commits > 0) release = { tag, commits, files };
 	}
-	return { changed: lines(status).length, branch, merged, trees: extra, github: /github\.com[:/]/.test(remotes ?? ""), release };
+	const paths = lines(status).map((line) => line.slice(3));
+	return { changed: paths.length, files: paths, branch, merged, trees: extra, github: /github\.com[:/]/.test(remotes ?? ""), release };
 }
 
 /** Open todos and advisor notes of this session, from the Atlas board. */
@@ -241,7 +252,7 @@ type Tui = typeof import("@earendil-works/pi-tui");
 
 /** The row above the prompt: at most five moves and "more". */
 export function barRow(moves: Move[], width: number, visibleWidth: Tui["visibleWidth"], act: (move: Move) => void, more: () => void): Row {
-	const ready = moves.filter((m) => !m.off);
+	const ready = moves.filter((m) => !m.off && !m.quiet);
 	// standing moves only fill what the urgent ones leave
 	const shown = [...ready.filter((m) => !m.standing), ...ready.filter((m) => m.standing)].slice(0, BAR_MOVES);
 	const segments: Segment[] = [space()];
@@ -275,7 +286,7 @@ export function registerMoves(view: View, pi: ExtensionAPI) {
 	function show() {
 		try {
 			if (!ctx || !tui) return;
-			const due = !busy && !board().busy && movesOf(facts).some((m) => !m.off && !m.standing);
+			const due = !busy && !board().busy && movesOf(facts).some((m) => !m.off && !m.standing && !m.quiet);
 			if (!due) {
 				if (onScreen) ctx.ui.setWidget(WIDGET, undefined);
 				onScreen = false;
@@ -321,12 +332,14 @@ export function registerMoves(view: View, pi: ExtensionAPI) {
 		}
 	}
 
-	async function refresh(at: ExtensionContext) {
+	async function refresh(at: ExtensionContext, first = false) {
 		const mine = ++asked;
 		tui ??= await import("@earendil-works/pi-tui");
 		// written by another part of the adapter; without it the text is built here
 		const proof: any = await import("./proof.ts" as string).catch(() => undefined);
 		const read = await readGit(at.cwd);
+		// kept even when a run has already started and this read is otherwise stale
+		if (first) facts.before = read?.files;
 		if (mine !== asked) return;
 		const own = readCustom();
 		if (own.bad && !warned) {
@@ -452,7 +465,12 @@ export function registerMoves(view: View, pi: ExtensionAPI) {
 		onScreen = false;
 		stop?.();
 		stop = onBoard(show);
-		await refresh(at);
+		facts.before = undefined;
+		facts.edited = false;
+		await refresh(at, true);
+	});
+	view.on("tool_result", (event: any) => {
+		if (!event?.isError && /(^|__)(edit|write|ctx_patch)$/.test(event?.toolName ?? "")) facts.edited = true;
 	});
 	view.on("agent_start", () => {
 		busy = true;

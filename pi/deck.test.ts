@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandsOf, deckScreen, finishDeck, groupOf, groupsOf, noteUse, readStore, registerDeck, search, setStorePath, sortCommands, togglePin, type Choice } from "./deck.ts";
+import { commandsOf, deckScreen, finishDeck, groupOf, groupsOf, match, noteUse, readStore, registerDeck, search, setStorePath, sortCommands, togglePin, type Choice } from "./deck.ts";
 import * as stub from "./tui-stub.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "atlas-deck-"));
@@ -33,10 +33,10 @@ const ITEMS = [
 const INFOS = [info("atlas-panel", "extension", "local", "/r/atlas/pi/index.ts"), info("review", "extension", "npm:pi-checks"), info("tasks", "extension", "npm:@acme/pi-tasks@1.2.0"), info("skill:pdf", "skill", "auto"), info("deploy", "prompt", "local")];
 const commands = () => commandsOf(ITEMS, INFOS);
 
-function open(columns: number, seed?: string, rows = 40) {
+function open(columns: number, seed?: string, rows = 40, list = commands()) {
 	const chosen: (Choice | undefined)[] = [];
 	const width = Math.min(120, Math.floor(columns * 0.9)) - 4;
-	const screen = deckScreen({ tui, commands: commands(), size: () => ({ rows, columns }), done: (c) => void chosen.push(c), seed });
+	const screen = deckScreen({ tui, commands: list, size: () => ({ rows, columns }), done: (c) => void chosen.push(c), seed });
 	const lines = () => screen.render(width).map(plain);
 	const click = (text: string) => {
 		const all = lines();
@@ -54,10 +54,10 @@ test("groups: one home per command, short package names, no duplicates or empty 
 	expect(all.map((c) => c.name)).toEqual(["model", "new", "settings", "atlas-panel", "review", "tasks", "skill:pdf", "deploy"]);
 	expect(Object.fromEntries(all.map((c) => [c.name, c.group]))).toEqual({ model: "Model and settings", new: "Session", settings: "Model and settings", "atlas-panel": "Atlas", review: "Agents and review", tasks: "tasks", "skill:pdf": "Skills", deploy: "Prompts" });
 	expect(groupOf("x", info("x", "extension", "git:github.com/a/cool-tools.git@v1"))).toBe("cool-tools");
-	expect(groupsOf(all, "used", readStore()).map((g) => g.name)).toEqual(["Session", "Model and settings", "Atlas", "Agents and review", "Skills", "Prompts", "tasks"]);
+	expect(groupsOf(all, "used", readStore()).map((g) => g.name)).toEqual(["All", "Session", "Model and settings", "Atlas", "Agents and review", "Skills", "Prompts", "tasks"]);
 	noteUse("/new");
 	togglePin("deploy");
-	expect(groupsOf(all, "used", readStore()).slice(0, 2).map((g) => [g.name, g.commands.map((c) => c.name)])).toEqual([["Frequent", ["new"]], ["Pinned", ["deploy"]]]);
+	expect(groupsOf(all, "used", readStore()).slice(1, 3).map((g) => [g.name, g.commands.map((c) => c.name)])).toEqual([["Frequent", ["new"]], ["Pinned", ["deploy"]]]);
 });
 
 test("hint and required argument come from the description", () => {
@@ -70,6 +70,11 @@ test("hint and required argument come from the description", () => {
 test("search: prefix, then substring, then fuzzy name, then description or group", () => {
 	const list = commandsOf([item("xplan", ""), item("plan", ""), item("p-l-a-n", ""), item("other", "a plan here"), item("none", "")], []);
 	expect(search(list, "plan", "az", readStore()).map((m) => m.command.name)).toEqual(["plan", "xplan", "p-l-a-n", "other"]);
+	// "kill" sits inside every "skill:" prefix, which says nothing about the command
+	expect(match({ ...commands()[0], name: "skill:pdf", desc: "" }, "kill")).toBeUndefined();
+	expect(match({ ...commands()[0], name: "skill:pdf", desc: "" }, "skill:p")?.tier).toBe(4);
+	expect(match({ ...commands()[0], name: "skill:pdf", desc: "Reads many skills", group: "Skills" }, "kill")).toBeUndefined();
+	expect(match({ ...commands()[0], name: "skill:pdf", desc: "Reads many skills", group: "Skills" }, "ski")?.desc).toEqual([]);
 	expect(search(commands(), "pdf", "az", readStore())[0]).toMatchObject({ tier: 4, name: [6, 7, 8] });
 	expect(search(commands(), "session", "az", readStore()).map((m) => m.command.name)).toEqual(["new"]);
 });
@@ -147,6 +152,7 @@ test("empty search shows no key that does nothing", () => {
 
 test("arrows, wheel and left/right move", () => {
 	const h = open(100);
+	h.press("right"); // All -> Session
 	h.press("right");
 	h.press("down");
 	h.press("ctrl+e");
@@ -189,4 +195,78 @@ test("register: command and shortcut, nothing in a worker or when knobbed off", 
 	} finally {
 		process.env = saved;
 	}
+});
+
+const screenText = (h: ReturnType<typeof open>) => h.lines().join("\n");
+
+test("All holds every command and opens first until something is used or pinned", () => {
+	const all = groupsOf(commands(), "used", readStore())[0];
+	expect([all.name, all.commands.length]).toEqual(["All", 8]);
+	const fresh = open(100);
+	fresh.press("enter");
+	expect(fresh.chosen).toEqual([{ name: "atlas-panel", insert: false }]);
+	noteUse("/new");
+	const used = open(100);
+	used.press("enter");
+	expect(used.chosen).toEqual([{ name: "new", insert: false }]);
+});
+
+for (const columns of [60, 160]) {
+	test(`a search hides the groups without a match at ${columns} columns`, () => {
+		const h = open(columns);
+		h.type("pdf");
+		expect(screenText(h)).toContain("Skills");
+		expect(screenText(h)).not.toContain("Session");
+		expect(screenText(h)).not.toContain("Prompts");
+	});
+
+	test(`height follows the content and does not shrink on arrows at ${columns} columns`, () => {
+		const list = commandsOf([item("a", "Short"), item("b", "A long description. ".repeat(12))], []);
+		const h = open(columns, undefined, 46, list);
+		const first = h.lines().length;
+		expect(first).toBeLessThan(20);
+		h.press("down");
+		const tall = h.lines().length;
+		h.press("up");
+		expect(h.lines().length).toBe(tall);
+		h.type("a");
+		h.lines(); // the app draws after every key
+		h.press("escape");
+		expect(h.lines().length).toBe(first);
+	});
+}
+
+test("names are cut at 28 cells so descriptions line up", () => {
+	const list = commandsOf([item("a", "First one"), item("b".repeat(40), "Second one")], []);
+	const rows = open(160, undefined, 40, list).lines();
+	const first = rows.find((l) => l.includes("First one"))!;
+	const second = rows.find((l) => l.includes("Second one"))!;
+	expect(second.indexOf("Second one")).toBe(first.indexOf("First one"));
+	expect(second).toContain(`${"b".repeat(27)}…`);
+});
+
+test("From is built-in, the package, or a one-line skill path", () => {
+	const path = join(homedir(), ".pi/agent/git/github.com/somebody/a-very-long-repository-name/plugins/deeply/nested/skills/pdf/SKILL.md");
+	const list = commandsOf([item("skill:pdf", "Read PDF files")], [info("skill:pdf", "skill", "auto", path)]);
+	expect(list[0].from).toBe(`skill ~${path.slice(homedir().length)}`);
+	expect(Object.fromEntries(commands().map((c) => [c.name, c.from]))).toMatchObject({ model: "built-in", review: "checks", tasks: "tasks", deploy: "prompt /x/index.ts" });
+	const rows = open(160, undefined, 40, list).lines();
+	const at = rows.findIndex((l) => l.includes("From: skill ~/"));
+	expect(rows[at]).toContain("…");
+	expect(rows[at]).toContain("SKILL.md");
+	expect(rows[at + 1]?.split("│").at(-1)?.includes("SKILL")).toBeFalsy();
+});
+
+test("the argument hint comes out of the description, and an empty Arguments line is not shown", () => {
+	const [kill, plain_] = commandsOf([item("kill", "Stop a running background task: /kill <id>"), item("plain", "Does a thing")], []);
+	expect([kill.hint, kill.desc, kill.required]).toEqual(["<id>", "Stop a running background task", true]);
+	expect(commands().find((c) => c.name === "tasks")!.hint).toBe("<id>");
+	expect(screenText(open(160, undefined, 40, [kill]))).toContain("Arguments: <id> (required)");
+	expect(screenText(open(160, undefined, 40, [plain_]))).not.toContain("Arguments");
+});
+
+test("use count and last use show only after a first use", () => {
+	expect(screenText(open(160))).not.toContain("Never used");
+	noteUse("/new");
+	expect(screenText(open(160))).toContain("Used 1x, last just now");
 });

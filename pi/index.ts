@@ -40,6 +40,7 @@ export default async function (pi: ExtensionAPI) {
 	if (isPackageChild()) {
 		registerConnectors(pi);
 		registerGates(pi);
+		await optional("window guard", async () => (await import("./window-guard.ts")).registerWindowGuard(pi));
 		return;
 	}
 	pi.on("before_agent_start", (event) => {
@@ -51,6 +52,8 @@ export default async function (pi: ExtensionAPI) {
 	registerStyle(pi);
 	await optional("output truncation", async () => (await import("./truncate.ts")).registerTruncation(pi)); // before the hooks
 	registerHooks(pi);
+	await optional("window guard", async () => (await import("./window-guard.ts")).registerWindowGuard(pi));
+	await optional("push doctor", async () => (await import("./push-doctor.ts")).registerPushDoctor(pi));
 	await optional("operating contract", async () => (await import("./contract.ts")).registerContract(pi));
 	registerAgents(pi);
 	registerChildGuard(pi);

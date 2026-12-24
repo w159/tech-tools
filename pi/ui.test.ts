@@ -16,11 +16,12 @@ const repo = resolve(import.meta.dir, "..");
 const temp = mkdtempSync(join(tmpdir(), "atlas-pi-ui-"));
 const work = join(temp, "project"); // the board is never accepted at HOME itself
 const saved = { ...process.env };
-Object.assign(process.env, { HOME: join(temp, "home"), ATLAS_HOME: join(temp, "atlas-home"), ATLAS_GATES: "off" });
+Object.assign(process.env, { HOME: join(temp, "home"), PI_CODING_AGENT_DIR: join(temp, "agent"), ATLAS_HOME: join(temp, "atlas-home"), ATLAS_GATES: "off" });
 delete process.env.ATLAS_PI_WORKER;
 delete process.env.ATLAS_WORKER_NAME;
 delete process.env.ATLAS_PROJECT_ROOT;
 mkdirSync(join(work, "docs"), { recursive: true });
+mkdirSync(join(temp, "agent"));
 const set = execFileSync("python3", [join(repo, "plugins/atlas/scripts/atlas_todo.py"), "set", JSON.stringify([{ content: "[implement] port the mods", status: "in_progress" }]), "--session", "s1", "--root", work], { env: { ...process.env }, encoding: "utf8" });
 if (!existsSync(join(work, ".atlas/.run/todos.json"))) throw new Error(`board not seeded: ${set}`);
 
@@ -101,7 +102,10 @@ test.each([30, 41, 80])("at %i columns every widget line fits", async (columns) 
 		await h.emit("session_start", ctx, { reason: "startup" });
 		const widgets = calls.filter((c) => c[0] === "widget" && c[2]);
 		expect(widgets.map((c) => c[1])).toContain("atlas-todo");
-		const widest = Math.max(...widgets.flatMap((c) => (c[2] as string[]).map((l) => Bun.stringWidth(l))));
+		// A component factory (the move bar) is drawn at the same width, as Pi would.
+		const theme = { fg: (_: string, t: string) => t, bg: (_: string, t: string) => t, bold: (t: string) => t };
+		const drawn = (w: unknown) => (typeof w === "function" ? (w({ requestRender() {} }, theme).render(columns) as string[]) : (w as string[]));
+		const widest = Math.max(...widgets.flatMap((c) => drawn(c[2]).map((l) => Bun.stringWidth(l))));
 		expect(widest).toBeLessThanOrEqual(columns - 2);
 		await h.emit("session_shutdown", ctx);
 	} finally {
