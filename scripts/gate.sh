@@ -54,7 +54,7 @@ ATLAS=plugins/atlas
 JOBS=8
 START=$SECONDS
 NOT_RUN=77          # step exit code: nothing found wrong, but the check did not run (in full) here
-WARN_ONLY=" mcp-tsc pi-smoke " # steps whose NOT RUN is only a warning
+WARN_ONLY=" mcp-tsc tsc-pi pi-smoke " # steps whose NOT RUN is only a warning
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
@@ -197,6 +197,71 @@ tsc_imports() {
   }
 }
 
+# The node_modules dirs holding the installed Pi's types, found from the pi on PATH: the managed installer's launcher
+# names its release in install/current-version; an npm install links pi into the package itself.
+pi_modules() {
+  local bin agent v d
+  bin=$(command -v pi) || return 1
+  bin=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$bin") || return 1
+  case "$bin" in /*) ;; *) return 1 ;; esac # a relative or empty path would never walk up to /
+  agent=$(dirname "$(dirname "$bin")")
+  if [ -f "$agent/install/current-version" ]; then
+    IFS= read -r v < "$agent/install/current-version"
+    printf '%s\n' "$agent/install/releases/$v/node_modules"
+    return
+  fi
+  d=$(dirname "$bin")
+  while [ "$d" != / ]; do
+    case "$d" in */node_modules/@earendil-works/pi-coding-agent)
+      printf '%s\n' "$d/node_modules" "${d%/@earendil-works/pi-coding-agent}"
+      return
+      ;;
+    esac
+    d=$(dirname "$d")
+  done
+  return 1
+}
+
+# pi/ against the installed Pi's types. Accepted errors: scripts/typecheck/pi-baseline.txt; to rewrite it, run the
+# gate with TSC_PI_SAVE=1. Errors in plugins/ files that pi/ imports are not this step's.
+tsc_pi() {
+  need bun || return 1
+  local mods m pkg agent="" tui="" box="" types="" rc=0 out cfg="$OUT/tsconfig.pi.json"
+  mods=$(pi_modules) || mods=""
+  while IFS= read -r m; do
+    [ -n "$m" ] || continue
+    pkg="$m/@earendil-works"
+    [ ! -d "$pkg/pi-coding-agent" ] || agent=1
+    [ ! -d "$pkg/pi-tui" ] || tui=1
+    [ ! -d "$m/typebox" ] || box=1
+    [ ! -d "$m/@types/node" ] || types=1
+  done <<< "$mods"
+  if [ -z "$agent" ] || [ -z "$tui" ] || [ -z "$box" ] || [ -z "$types" ]; then
+    echo "no installed Pi types (pi-coding-agent, pi-tui, typebox, @types/node) behind the pi on PATH"
+    echo "to check it: install Pi, then run scripts/gate.sh full"
+    return "$NOT_RUN"
+  fi
+  # "paths" replaces the base config's, so the claude-code stand-in that imported mod files need is repeated here
+  printf '%s\n' "$mods" | python3 -c '
+import json, sys
+root, mods = sys.argv[1], sys.stdin.read().split("\n")[:-1]
+each = lambda tail: [f"{m}/{tail}" for m in mods]
+paths = {"@earendil-works/*": each("@earendil-works/*"), "typebox": each("typebox"),
+         "claude-code": [f"{root}/scripts/typecheck/host/claude-code.d.ts"]}
+opts = {"typeRoots": each("@types"), "paths": paths, "jsx": "react"}
+print(json.dumps({"extends": f"{root}/scripts/typecheck/tsconfig.pi.json", "compilerOptions": opts}))
+' "$root" > "$cfg" || return 1
+  out=$(bunx --package typescript@5 tsc --noEmit --pretty false -p "$cfg") || rc=$?
+  # exit 0 is clean, 1 and 2 are diagnostics; anything else, or no diagnostic, means tsc did not run
+  if [ "$rc" -ne 0 ] && ! printf '%s\n' "$out" | grep -q 'error TS'; then
+    printf '%s\n' "$out"
+    echo "tsc did not run (exit $rc)"
+    return 1
+  fi
+  printf '%s\n' "$out" | grep -v '^plugins/' |
+    python3 scripts/tsc_baseline.py --known scripts/typecheck/pi-baseline.txt ${TSC_PI_SAVE:+--save}
+}
+
 # Every mcp_servers/*-mcp must typecheck clean (plain tsc, so a deleted lib .d.ts fails).
 # A server without node_modules cannot be checked: the step then reads NOT RUN instead of passing on what it skipped.
 mcp_tsc() {
@@ -266,7 +331,7 @@ if [ "$mode" = commit ]; then
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
   [ "${#staged[@]}" -gt 0 ] || finish
 
-  atlas_paths=() lab=0 root_hit=0 pi=0 omp=0 mod=0 bscripts=0 telemetry=0 prompts=0
+  atlas_paths=() lab=0 root_hit=0 pi=0 omp=0 pits=0 mod=0 bscripts=0 telemetry=0 prompts=0
   for f in "${staged[@]}"; do
     case "$f" in
       plugins/*.md | scripts/check_prompt_lessons.py) prompts=1 ;;
@@ -280,6 +345,9 @@ if [ "$mode" = commit ]; then
     esac
     case "$f" in
       pi/* | package.json) pi=1 ;;
+    esac
+    case "$f" in
+      pi/*) pits=1 ;;
     esac
     case "$f" in
       "$ATLAS"/omp/*) omp=1 ;;
@@ -296,6 +364,7 @@ if [ "$mode" = commit ]; then
   [ "$root_hit" -eq 0 ] || bg root-pytest root_pytest
   [ "$prompts" -eq 0 ] || bg prompt-lessons prompt_lessons
   [ "$pi" -eq 0 ] || bg bun-pi bun_pi
+  [ "$pits" -eq 0 ] || bg tsc-pi tsc_pi
   [ "$omp" -eq 0 ] || bg bun-omp bun_fast omp
   [ "$mod" -eq 0 ] || bg bun-mod bun_fast mod
   [ "$bscripts" -eq 0 ] || bg bun-scripts bun_fast scripts
@@ -307,6 +376,7 @@ if [ "$mode" = push ]; then
   # longest first so they overlap with everything else
   bg tsc-relative-imports tsc_imports
   bg mcp-tsc mcp_tsc
+  bg tsc-pi tsc_pi
   bg atlas-py-fast py_all_fast
   bg lab-py-fast lab_fast
   bg bun-pi bun_pi
@@ -335,6 +405,7 @@ bg bun-omp-mod bun_test omp mod
 bg bun-pi bun_pi
 bg tsc-relative-imports tsc_imports
 bg mcp-tsc mcp_tsc
+bg tsc-pi tsc_pi
 bg bun-scripts bun_test ./scripts
 bg leftover-pytest leftover_pytest
 bg atlas-py atlas_run
