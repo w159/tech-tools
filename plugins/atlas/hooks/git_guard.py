@@ -537,6 +537,23 @@ def _prints_only(words, readers) -> bool:
             and not any(w.startswith("-") or set(w) & set("${") for w in words[3:]))
 
 
+_LEADING = ("{", "do", "then", "else")
+_NOT_A_WRITER = ("for", "while", "until", "if", "elif", "read", "case", "[", "[[", "test", "printf", "done", "fi")
+
+
+def _writes_where_the_shell_says(words, readers) -> bool:
+    """True when a write goes to a path only the running shell knows: `> $f`, `> $(cat n)`, `tee "$f"`."""
+    def unknown(w):
+        return bool(set(os.path.basename(w.rstrip("/"))) & set("$`"))
+    for i, w in enumerate(words):
+        # nothing after the `>` is a backtick substitution the splitter cut off
+        if ">" in w and set(w) <= set("<>&|") and (i + 1 == len(words) or unknown(words[i + 1])):
+            return True
+    head = os.path.basename(words[0])
+    return (head not in _NOT_A_WRITER and not re.match(r"\w+=", words[0]) and not _prints_only(words, readers)
+            and any(unknown(w) for w in words[1:]))
+
+
 def _writes(command: str, named) -> bool:
     """True unless every use of a matching name in this shell command only reads it."""
     import phase_gate_pre as pre
@@ -547,7 +564,10 @@ def _writes(command: str, named) -> bool:
     for words in segments:
         if any(">" in w and set(w) <= set("<>&|") and named(words[i + 1]) for i, w in enumerate(words[:-1])):
             return True
-        words = words[1:] if words[0] == "{" else words  # `{ cat x; } > out` runs cat, not "{"
+        while len(words) > 1 and words[0] in _LEADING:  # `{ cat x; } > out` runs cat, not "{"
+            words = words[1:]
+        if named(command) and _writes_where_the_shell_says(words, pre._READ_ONLY_WORDS):
+            return True
         if any(named(w) for w in words) and not _prints_only(words, pre._READ_ONLY_WORDS):
             return True
     return False

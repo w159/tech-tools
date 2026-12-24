@@ -99,6 +99,8 @@ overlapping reads).
 | Band (`pi/band.ts`) | Above the editor, 3 rows at most: state and counts, the phase rail, failing gates, the running task when the todo widget has none. Hidden when there is nothing to report | `ATLAS_PI_BAND=off` |
 | Footer (`pi/footer.ts`) | Replaces Pi's footer: folder, branch, tokens, context, model, other statuses, then an `ATLAS` line with the status entry and `header missing` or `header mismatch` | `ATLAS_PI_FOOTER=off` |
 | Overlay (`pi/overlay.ts`) | `/atlas-panel` or `ctrl+alt+a`: the panel views health, status, gates, channel. Tab or left/right changes view, up/down scrolls, esc or q closes. It sends no messages | `ATLAS_PI_OVERLAY=off` |
+| Agents screen (`pi/agents-screen.ts`) | `/atlas-agents` or `ctrl+alt+w`: running, unfinished and recent `atlas_agent` runs; read, stop, or prepare a resume | `ATLAS_PI_AGENTS_SCREEN=off` |
+| Autocomplete (`pi/autocomplete.ts`) | `%` completes agents, unfinished runs, live teams and open findings | `ATLAS_PI_AUTOCOMPLETE=off` |
 | Cards (`pi/cards.ts`) | A Stop gate refusal, and `atlas_agent` / `atlas_team` calls and results, as short cards that expand. Stored text is unchanged | `ATLAS_PI_CARDS=off` |
 | Working row (`pi/working.ts`) | Phase, running tool and working seats in the working row and terminal title | `ATLAS_PI_WORKING=off` |
 | Header (`pi/header.ts`) | The `**ATLAS**` header line painted in its phase tone | `ATLAS_HEADER=off`, `NO_COLOR` |

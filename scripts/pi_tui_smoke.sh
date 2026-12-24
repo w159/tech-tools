@@ -40,6 +40,16 @@ EOF
 # /compact has something to summarize only when little of the history is kept
 echo '{"compaction":{"keepRecentTokens":100}}' >"$TMP/agent/settings.json"
 git -C "$PROJECT" init -q 2>/dev/null
+# One cut-off agent run, where pi/runs.ts looks for this project's runs.
+python3 - "$TMP/home/.atlas/pi-runs" "$PROJECT" <<'PY'
+import hashlib, json, pathlib, sys, time
+base, cwd = sys.argv[1:]
+run = pathlib.Path(base, "smoke-project-" + hashlib.sha256(cwd.encode()).hexdigest()[:8], "cut-off-run")
+run.mkdir(parents=True)
+(run / "prompt.md").write_text("GOAL: smoke brief text\n")
+(run / "agent.md").write_text("explorer\n")
+(run / "run.json").write_text(json.dumps({"id": "cut-off-run", "agent": "explorer", "goal": "smoke brief text", "started": int(time.time() * 1000), "done": False}))
+PY
 
 FAILED=0
 ok() { echo "PASS  $1"; }
@@ -230,6 +240,31 @@ run() {
 		bad "/atlas-panel did not open the overlay (pi/overlay.ts)"
 		check_screen "$cols" "after /atlas-panel"
 	fi
+
+	type_line "/atlas-agents"
+	if wait_for 'esc close' 15; then
+		ok "/atlas-agents opens the agents screen"
+		check_screen "$cols" "agents screen"
+		screen | grep -q 'unfinished.*' && ok "the unfinished run is listed" || bad "the unfinished run is not listed (pi/agents-screen.ts)"
+		tm send-keys -t s Enter
+		wait_for 'smoke brief text' 10 && ok "enter opens the run's brief" || { bad "enter does not open the brief (pi/agents-screen.ts)"; screen; }
+		tm send-keys -t s Escape
+		sleep 0.5
+		tm send-keys -t s r
+		wait_for 'cut-off-run' 10 && wait_gone 'esc close' && screen | grep -q 'cut-off-run' && ok "r puts a resume request in the editor" ||
+			{ bad "r does not prepare a resume (pi/agents-screen.ts)"; screen; }
+		tm send-keys -t s C-u
+	else
+		bad "/atlas-agents did not open (pi/agents-screen.ts)"
+		screen
+	fi
+	sleep 0.5
+	tm send-keys -t s -l -- '%expl'
+	wait_for 'explorer' 10 && ok "% completes an agent name" || { bad "% completes nothing (pi/autocomplete.ts)"; screen; }
+	tm send-keys -t s Escape
+	sleep 0.3
+	tm send-keys -t s C-u
+	sleep 0.3
 
 	[ -z "$turns" ] || model_turns "$session"
 

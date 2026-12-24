@@ -62,7 +62,9 @@ connector restarts in the same session.
 | Band | Above the editor, 3 rows at most: state and counts, the phase rail, failing gates, and the running task when the todo widget has none. Hidden when there is nothing to report. |
 | Footer | Replaces Pi's footer: folder, branch, tokens, context, model, other statuses, then an `ATLAS` line with the status entry and, if the last reply lacked it, `header missing` or `header mismatch`. |
 | Status entry | Phase, running time and tool count, Atlas run state, fallow impact, and how much of an Anthropic subscription's 5-hour and 7-day limits is used. |
-| Overlay | `/atlas-panel` or `ctrl+alt+a`: the health, status, gates and channel views. Tab or left/right changes view, up/down scrolls, esc or q closes. It sends no messages. |
+| Overlay | `/atlas-panel` or `ctrl+alt+a`: the health, status, gates and channel views. Tab or left/right changes view, up/down scrolls, esc or q closes. In Pi's fullscreen mode the wheel scrolls and a click picks a view. It says how old the state is when a refresh fails. It sends no messages. |
+| Agents screen | `/atlas-agents` or `ctrl+alt+w`: running, unfinished and recent `atlas_agent` runs. Enter reads a run's brief and latest output, `s` stops a running one after a confirmation, `r` puts a resume request in the editor without sending it. Mouse as in the overlay. |
+| Autocomplete | `%` in the editor completes agent names, unfinished run ids, live team ids and open finding ids. |
 | Cards | A Stop gate refusal, and `atlas_agent` / `atlas_team` calls and results, as short cards that expand. Stored text is unchanged. |
 | Working row | Phase, running tool and working seats in the working row and terminal title. |
 | Header | The `**ATLAS**` header line painted in its phase tone. |
@@ -85,6 +87,8 @@ Switches:
 | `ATLAS_PI_BAND=off` | Band |
 | `ATLAS_PI_FOOTER=off` | Footer (Pi's own comes back) |
 | `ATLAS_PI_OVERLAY=off` | Overlay |
+| `ATLAS_PI_AGENTS_SCREEN=off` | Agents screen |
+| `ATLAS_PI_AUTOCOMPLETE=off` | Autocomplete |
 | `ATLAS_PI_CARDS=off` | Cards |
 | `ATLAS_PI_WORKING=off` | Working row and title |
 | `ATLAS_PI_TRUNCATE=off` | Output truncation |

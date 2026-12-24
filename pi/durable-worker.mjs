@@ -149,7 +149,11 @@ function runPi(input, dir, text) {
 			pending = lines.pop();
 			lines.forEach(read);
 		});
-		child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr = (stderr + chunk).slice(-4_000)));
+		child.stderr.setEncoding("utf8").on("data", (chunk) => {
+			// the first lines usually name the cause, the last ones the failure
+			stderr += chunk;
+			if (stderr.length > 4_000) stderr = `${stderr.slice(0, 2_000)}\n[...]\n${stderr.slice(-2_000)}`;
+		});
 		child.on("error", (error) => done({ ...end, error: error.message, crashed: false }));
 		child.on("exit", () => {
 			// a grandchild can hold the pipes open after a kill; drop them so "close" still fires

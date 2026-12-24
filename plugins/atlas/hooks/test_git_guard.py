@@ -122,6 +122,7 @@ class TranscriptGuardTests(GuardBase):
             "sed -n '$p' LOG 2>&1 > out.txt",
             "cut -c1-80 LOG > out.txt",
             "{ grep yes LOG; } > out.txt",
+            "cat LOG > \"$TMPDIR/out.txt\"", "grep yes LOG | while read l; do echo $l; done > out.txt",
         ], None)
 
     def test_every_write_is_still_refused(self):
@@ -132,6 +133,9 @@ class TranscriptGuardTests(GuardBase):
             "python3 -c \"open('LOG','a').write('y')\"", "echo LOG | xargs tee",
             "ln -s LOG link && echo y >> link", "cut -c1 other > LOG", "{ echo y; } >> LOG",
             "{ tee LOG; } < other", "F=LOG; echo y >> $F",
+            "echo x > $(echo LOG)", "echo x > `echo LOG`", "echo LOG | while read f; do echo y >> $f; done",
+            "echo LOG | while read f; do tee $f; done", "echo LOG | while read f; do cp other \"$f\"; done",
+            "echo LOG > n; echo y >> \"$(cat n)\"", "echo y | tee $(echo LOG)",
         ], "deny")
 
     def test_file_tool_write_through_a_symlink_is_refused(self):

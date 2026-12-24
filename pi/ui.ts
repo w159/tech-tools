@@ -63,10 +63,12 @@ async function loadViews(tuiOnly: unknown, pi: ExtensionAPI) {
 		["overlay", "./overlay.ts", "registerOverlay"],
 		["cards", "./cards.ts", "registerCards"],
 		["working", "./working.ts", "registerWorking"],
+		["agents_screen", "./agents-screen.ts", "registerAgentsScreen"],
 	] as const) {
 		if (knobOff(`ATLAS_PI_${name.toUpperCase()}`)) continue;
 		await mod(name, async () => (await import(file))[register](tuiOnly, pi));
 	}
+	await mod("autocomplete", async () => (await import("./autocomplete.ts")).registerAutocomplete(pi));
 }
 
 export async function registerUi(pi: ExtensionAPI) {

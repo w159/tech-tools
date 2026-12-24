@@ -189,7 +189,7 @@ test("a click selects the row under it and the wheel moves the selection", async
 	seed(cwd, "m-2", "newer");
 	const h = host(cwd);
 	const { c, done, text } = await opened(h);
-	const lines = () => text().split("\n");
+	const lines = (): string[] => text().split("\n");
 	const y = lines().findIndex((l) => l.includes("older"));
 	expect(c.handleMouse({ type: "click", button: "left", x: 3, y }).handled).toBe(true);
 	expect(lines()[y]!.startsWith(">")).toBe(true);

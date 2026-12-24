@@ -6,8 +6,18 @@
 - Atlas terminal UI on Pi (atlas): a band above the editor, an Atlas footer, a panel overlay (`/atlas-panel`, `ctrl+alt+a`), cards for Stop gate refusals and agent calls, and the phase in the working row and title. Each has an `ATLAS_PI_BAND`, `ATLAS_PI_FOOTER`, `ATLAS_PI_OVERLAY`, `ATLAS_PI_CARDS` or `ATLAS_PI_WORKING` off switch.
 - Output truncation on Pi (atlas): large tool results are cut for the model and saved whole to a private file, while the hooks still read all of it (up to 4,000,000 characters). `ATLAS_PI_TRUNCATE=off` turns it off.
 - Contract on Pi (atlas): SessionStart runs again after a compaction, prompt sections that would be lost are put back, and the footer says when a reply opens without its header or names another phase than the ledger.
+- Agents screen on Pi (atlas): `/atlas-agents` or `ctrl+alt+w` lists running, unfinished and recent `atlas_agent` runs, shows their brief and output, stops one, and prepares a resume. `ATLAS_PI_AGENTS_SCREEN=off` turns it off.
+- `%` autocomplete on Pi (atlas) for agents, unfinished runs, live teams and open findings. `ATLAS_PI_AUTOCOMPLETE=off` turns it off.
+- The panel takes the mouse in Pi's fullscreen mode and says how old its state is when a refresh fails.
+- The local gate typechecks `pi/` against the installed Pi (step `tsc-pi`).
 
 ### Fixed
+- Owner approval transcript (atlas, security): the guard now refuses writes whose target the shell works out, such as `> $(echo <transcript>)` or `<transcript> | while read f; do echo y >> $f`. Plain reads redirected to another file (`sed -n 1,5p`, `cut`, `{ grep ...; }`) are no longer refused.
+- Inline-operation limit on Pi (atlas): a codemode script counts as one operation, not one per nested call. Every nested call still meets every safety gate.
+- `atlas_agent` on Pi (armada, atlas): a finished run cannot be resumed again, `resume` with `task` or `agent` is an error, looking up runs no longer deletes old ones, a report that cannot be saved is still returned, a bad `ATLAS_PI_AGENT_TIMEOUT_S` falls back to the default, long error output keeps its start, and a Pi that ignores a stop signal is not left running.
+- `/armada-config` on Pi (armada): a bad codemode value names the valid ones, and a secret is never asked for outside the masked terminal prompt.
+- Lesson trials (atlas): unsaved Pi sessions, and work done in an earlier run of a resumed session, now count.
+- Band and footer on Pi (atlas): a failed render says so, a blocked run reads as blocked, failing gates name the way into the panel, and a header warning still shows when another extension replaces the footer.
 - Owner approval (atlas, all harnesses): a `yes` to a `DECISION NEEDED:` option written "Yes, commit and push on `main` (default)." now counts. Before, the leading "Yes," or the removed `(default)` marker kept the option from being read as a question, so `atlas_git.py allow main`, commit and push stayed refused. Only the chosen or default numbered option loses a leading "Yes,". A `yes` also no longer approves text inside a double quote or `~~~` fence that spans lines, or an indented wrapped line of a non-default option.
 
 ## 18.12.1 - 2026-12-23: finished tmux teams close by themselves

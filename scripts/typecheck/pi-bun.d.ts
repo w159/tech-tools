@@ -18,7 +18,10 @@ declare module "bun:test" {
 	export const expect: {
 		(actual: unknown, message?: string): any;
 		arrayContaining(items: readonly unknown[]): any;
+		stringContaining(text: string): any;
+		stringMatching(pattern: string | RegExp): any;
 	};
+	export function spyOn(target: any, method: string): any;
 	export const mock: {
 		<T extends (...args: any[]) => any>(fn: T): T & { mock: any };
 		(): ((...args: any[]) => any) & { mock: any };
