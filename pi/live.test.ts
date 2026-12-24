@@ -1,8 +1,10 @@
-import { afterAll, afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { SnapshotBuilder } from "../plugins/atlas/mod/data/snapshot.ts";
+import * as live from "./live";
 import { current, type Live, startLive, stopLive, subscribe } from "./live";
 
 const repo = resolve(import.meta.dir, "..");
@@ -14,6 +16,10 @@ delete process.env.ATLAS_PI_WORKER;
 delete process.env.ATLAS_PROJECT_ROOT;
 mkdirSync(join(work, "docs"), { recursive: true });
 execFileSync("python3", [join(repo, "plugins/atlas/scripts/atlas_todo.py"), "set", JSON.stringify([{ content: "[implement] poll the board", status: "in_progress" }]), "--session", "s1", "--root", work], { env: { ...process.env } });
+
+async function until(ok: () => boolean) {
+	for (let i = 0; i < 400 && !ok(); i++) await Bun.sleep(20);
+}
 
 afterEach(stopLive);
 afterAll(() => {
@@ -56,13 +62,16 @@ test("stop drops the snapshot and ends the polling", async () => {
 	const first = next();
 	startLive(context());
 	await first;
-	let count = 0;
-	const off = subscribe(() => count++);
 	stopLive();
-	await Bun.sleep(1800);
-	off();
-	expect(count).toBe(0);
 	expect(current()).toBeUndefined();
+	const seen: string[] = [];
+	const off = subscribe((s) => seen.push(s.sessionId));
+	// Two polls of a later loop span a whole period, in which a surviving old timer would have published.
+	startLive(context("tui", "s2"));
+	await until(() => seen.length >= 2);
+	off();
+	expect(seen.length).toBeGreaterThanOrEqual(2);
+	expect(new Set(seen)).toEqual(new Set(["s2"]));
 });
 
 test.each(["print", "json", "rpc", "worker"])("no polling in %s", async (mode) => {
@@ -99,7 +108,7 @@ test("outside an atlas project git runs once, not on every poll", async () => {
 		let polls = 0;
 		const off = subscribe(() => polls++);
 		startLive({ ...context(), cwd: bare });
-		await Bun.sleep(3500);
+		await until(() => polls > 1);
 		off();
 		expect(polls).toBeGreaterThan(1);
 		expect(readFileSync(log, "utf8")).toBe("x\n");
@@ -107,3 +116,44 @@ test("outside an atlas project git runs once, not on every poll", async () => {
 		process.env.PATH = path;
 	}
 }, 10_000);
+
+test("a failed poll is reported as stale and cleared by the next good one", async () => {
+	const first = next();
+	startLive(context());
+	await first;
+	const stale = () => (live as any).staleness?.();
+	expect(stale()).toBeUndefined();
+	const broken = spyOn(SnapshotBuilder.prototype, "build").mockRejectedValue(new Error("disk gone"));
+	try {
+		let failed = 0;
+		const off = (subscribe as any)(() => {}, () => failed++);
+		await until(() => !!stale() && failed > 0);
+		off();
+		expect(stale()?.reason).toBe("disk gone");
+		expect(stale().since).toBeLessThanOrEqual(Date.now());
+		expect(failed).toBeGreaterThan(0);
+	} finally {
+		broken.mockRestore();
+	}
+	await next();
+	expect(stale()).toBeUndefined();
+}, 10_000);
+
+test("with no project the builder is built once, and a project that appears later is found", async () => {
+	const later = join(temp, "later");
+	mkdirSync(later);
+	const init = spyOn(SnapshotBuilder.prototype, "init");
+	try {
+		const roots: string[] = [];
+		const off = subscribe((s) => roots.push(s.root));
+		startLive({ ...context(), cwd: later });
+		await until(() => roots.length >= 3);
+		expect(init).toHaveBeenCalledTimes(1);
+		mkdirSync(join(later, ".atlas"));
+		await until(() => !!roots.at(-1));
+		off();
+		expect(roots.at(-1)).toBe(later);
+	} finally {
+		init.mockRestore();
+	}
+}, 15_000);

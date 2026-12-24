@@ -6,6 +6,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { FsLike } from "../plugins/atlas/mod/contract.ts";
+import { boardRoot } from "../plugins/atlas/mod/data/root.ts";
 import { SnapshotBuilder } from "../plugins/atlas/mod/data/snapshot.ts";
 import type { LiveSnapshot } from "../plugins/atlas/mod/orchestra-types.ts";
 
@@ -27,7 +28,10 @@ const branchOf = (cwd: string) =>
 	});
 
 const subscribers = new Set<(s: Live) => void>();
+const failureSubscribers = new Set<() => void>();
 let snapshot: Live | undefined;
+/** Set while polls fail: when the last good read was (or the loop began), and why the latest one failed. */
+let stale: { since: number; reason: string } | undefined;
 /** The running poll loop; a new object per session, so a late read from the old one is dropped. */
 let loop: { session: string; timer?: ReturnType<typeof setTimeout> } | undefined;
 
@@ -35,16 +39,25 @@ export function current(): Live | undefined {
 	return snapshot;
 }
 
-/** Called on every poll. Subscriptions outlive sessions; call the result to drop one. */
-export function subscribe(cb: (s: Live) => void): () => void {
+export function staleness() {
+	return stale;
+}
+
+/** `cb` is called on every good poll, `failed` on every failed one. Subscriptions outlive sessions; call the result to drop one. */
+export function subscribe(cb: (s: Live) => void, failed?: () => void): () => void {
 	subscribers.add(cb);
-	return () => void subscribers.delete(cb);
+	if (failed) failureSubscribers.add(failed);
+	return () => {
+		subscribers.delete(cb);
+		if (failed) failureSubscribers.delete(failed);
+	};
 }
 
 export function stopLive(): void {
 	clearTimeout(loop?.timer);
 	loop = undefined;
 	snapshot = undefined;
+	stale = undefined;
 }
 
 const percentOf = (usage: ReturnType<ExtensionContext["getContextUsage"]>) => usage?.percent ?? null;
@@ -58,10 +71,10 @@ function contextPctOf(ctx: ExtensionContext): number | null {
 	}
 }
 
-function notify(s: Live): void {
-	for (const cb of subscribers) {
+function notify<A extends unknown[]>(listeners: Set<(...args: A) => void>, ...args: A): void {
+	for (const cb of listeners) {
 		try {
-			cb(s);
+			cb(...args);
 		} catch {
 			// one subscriber's drawing error must not stop the others
 		}
@@ -79,19 +92,26 @@ export function startLive(ctx: ExtensionContext): void {
 	const mine: NonNullable<typeof loop> = (loop = { session });
 	const { cwd } = ctx;
 	let builder: SnapshotBuilder | undefined;
-	// Once per session: outside a project the builder is rebuilt on every poll, and that must not spawn git each time.
+	let rootless = false;
+	let goodAt = Date.now();
+	const env = { ATLAS_PROJECT_ROOT: process.env.ATLAS_PROJECT_ROOT };
+	// Once per session: a new builder must not spawn git again.
 	let branch: Promise<string> | undefined;
 	const newBuilder = async () => {
 		const next = new SnapshotBuilder(fs, PLUGIN);
-		await next.init(cwd, { ATLAS_PROJECT_ROOT: process.env.ATLAS_PROJECT_ROOT }, session, basename(cwd), await (branch ??= branchOf(cwd)));
+		await next.init(cwd, env, session, basename(cwd), await (branch ??= branchOf(cwd)));
 		return next;
 	};
 	const publish = (built: Live) => {
-		if (!built.root) builder = undefined; // look again: .atlas may appear later
+		rootless = !built.root;
+		goodAt = Date.now();
+		stale = undefined;
 		snapshot = built;
-		notify(built);
+		notify(subscribers, built);
 	};
 	const refresh = async () => {
+		// Looking for a root is cheap; loading a whole builder is not, so do that only once one appears.
+		if (rootless && (await boardRoot(fs, cwd, env))) builder = undefined;
 		builder ??= await newBuilder();
 		if (loop !== mine) return;
 		const built = await builder.build({ headerPhase: null, taskAgents: [], usage: { contextPct: contextPctOf(ctx) }, now: Date.now() });
@@ -102,8 +122,11 @@ export function startLive(ctx: ExtensionContext): void {
 	const poll = async () => {
 		try {
 			await refresh();
-		} catch {
-			// unreadable state: try again next time
+		} catch (error) {
+			// unreadable state: say so, and try again next time
+			if (loop !== mine) return;
+			stale = { since: goodAt, reason: error instanceof Error ? error.message : String(error) };
+			notify(failureSubscribers);
 		}
 		if (loop !== mine) return;
 		mine.timer = setTimeout(poll, POLL_MS);
