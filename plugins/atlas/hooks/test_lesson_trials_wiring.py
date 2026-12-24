@@ -314,10 +314,9 @@ class SessionEndCreditTest(unittest.TestCase):
             (outcomes["topic:ratchet"], outcomes["topic:final_red"], outcomes["topic:blocks"]),
             (False, True, True))
 
-    def _end(self, dispatches=0):
-        with mock.patch("gate_contract_team._run_dispatch_count", return_value=dispatches):
-            ingest_session._credit_trials({"hook_event_name": "SessionEnd", "session_id": self.sid,
-                                           "cwd": str(self.root)})
+    def _end(self):
+        ingest_session._credit_trials({"hook_event_name": "SessionEnd", "session_id": self.sid,
+                                       "cwd": str(self.root)})
         return atlas_trials.load(self.root)["lessons"]
 
     def _runs(self, lessons):
@@ -374,8 +373,28 @@ class SessionEndCreditTest(unittest.TestCase):
     def test_dispatch_alone_counts(self):
         self.assertEqual(ingest_session.trial_outcome(str(self.root), self.sid, dispatches=2)[:2], (True, True))
 
+    def test_session_end_credits_after_the_transcript_is_gone(self):
+        # Pi deletes an unsaved session's transcript right after SessionEnd, before the detached hook reads it
+        self._row()
+        payload = {"hook_event_name": "SessionEnd", "session_id": self.sid, "cwd": str(self.root),
+                   "transcript_path": str(self.root / "gone.jsonl")}
+        with mock.patch("atlas_hook_guard.read_payload", return_value=payload):
+            ingest_session.main()
+        self.assertIn(self.sid, atlas_trials.load(self.root)["credited"])
+
+    def test_dispatch_in_an_earlier_run_of_the_session_counts(self):
+        conn = atlas_db.connect()
+        pid = atlas_db.register_project(conn, str(self.root))
+        first = atlas_db.start_run(conn, pid, self.sid)
+        conn.execute("INSERT INTO dispatches(run_id,ts,agent_type) VALUES(?,1,'explorer')", (first,))
+        conn.execute("UPDATE runs SET ended_at=1 WHERE id=?", (first,))
+        atlas_db.start_run(conn, pid, self.sid)  # a later chat-only run with no dispatch
+        conn.commit()
+        conn.close()
+        self.assertTrue(ingest_session.trial_outcome(str(self.root), self.sid)[0])
+
     def test_uncounted_session_moves_nothing(self):
-        before = self._runs(self._end(dispatches=0))
+        before = self._runs(self._end())
         self.assertEqual(sum(v[0] + v[1] for v in before.values()), 0)
 
     def test_worker_session_moves_nothing(self):
