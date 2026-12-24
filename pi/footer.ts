@@ -175,8 +175,12 @@ function otherStatusLines({ truncateToWidth }: Tui, theme: Colors, statuses: Rea
 	return others.length ? [truncateToWidth(others.join(" "), width, theme.fg("dim", "..."))] : [];
 }
 
+let onScreen = false;
+/** True while this footer is the one drawn: another setFooter disposes it without a word. */
+export const footerOnScreen = () => onScreen;
+
 // Only a broken header is worth a cell: "ok" and "unknown" say nothing the owner can act on.
-function headerAlert(contract: ContractState | undefined): string {
+export function headerAlert(contract: ContractState | undefined): string {
 	const { header, phase } = contract ?? { header: "unknown", phase: "" };
 	if (header === "missing") return "header missing";
 	if (header === "mismatch") return `header mismatch (ledger: ${phase})`;
@@ -230,8 +234,12 @@ export function registerFooter(view: View, pi: ExtensionAPI) {
 			// The footer renders on every frame; entries are append-only, so the totals change only when the leaf does.
 			let key = "";
 			let totals = totalsOf([]);
+			onScreen = false;
 			return {
-				dispose: off,
+				dispose() {
+					onScreen = false;
+					off();
+				},
 				invalidate() {},
 				render(width: number) {
 					try {
@@ -240,9 +248,12 @@ export function registerFooter(view: View, pi: ExtensionAPI) {
 							totals = totalsOf(ctx.sessionManager.getEntries());
 							key = next;
 						}
-						return footerLines(helpers, width, ctx, data, theme, { totals, thinking: pi.getThinkingLevel() || "off", auto, contract: contract?.contractState() });
+						const lines = footerLines(helpers, width, ctx, data, theme, { totals, thinking: pi.getThinkingLevel() || "off", auto, contract: contract?.contractState() });
+						onScreen = true;
+						return lines;
 					} catch {
-						return []; // a throwing footer would take the whole TUI down
+						onScreen = false; // the header warning is not being shown
+						return ["atlas footer: render failed".slice(0, Math.max(0, width))]; // a throwing footer would take the whole TUI down
 					}
 				},
 			};

@@ -71,3 +71,33 @@ test("the status entry names the phase once", () => {
 	expect(Bun.stripANSI(phaseOnce("verify | atlas  \x1b[36midle\x1b[0m\x1b[90m · \x1b[0m0 live"))).toBe("verify | atlas  0 live");
 	expect(phaseOnce(text)).toBe(text);
 });
+
+test("every line fits with wide characters and emoji in names", () => {
+	const WIDE = "調査担当🧑‍🚀é-レビュー👩‍👩‍👧".repeat(6);
+	const wide: any = {
+		...ctx,
+		model: { ...ctx.model, id: WIDE, provider: WIDE },
+		sessionManager: { ...ctx.sessionManager, getCwd: () => `/x/${WIDE}`, getSessionName: () => WIDE },
+	};
+	const named = { ...data, getGitBranch: () => WIDE, getExtensionStatuses: () => new Map([["a", WIDE], ["atlas", `verify | ${WIDE}`]]) };
+	// tui-stub.ts overshoots by a cell on a wide character; Pi's own helper does not, so cut by measured width here.
+	const truncateToWidth = (text: string, width: number, ellipsis = "...") => {
+		let out = text;
+		for (let n = width - ellipsis.length; visibleWidth(out) > width; n--) out = n > 0 ? Bun.sliceAnsi(text, 0, n) + ellipsis : Bun.sliceAnsi(text, 0, Math.max(0, n + ellipsis.length));
+		return out;
+	};
+	for (const width of [20, 40, 80, 200])
+		for (const line of footerLines({ ...helpers, truncateToWidth }, width, wide, named, theme, { ...extra, contract: { header: "mismatch", phase: WIDE } })) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+});
+
+test("a render that throws shows one line naming the footer", async () => {
+	const handlers: Record<string, any> = {};
+	let factory: any;
+	mock.module("@earendil-works/pi-tui", () => ({ ...helpers }));
+	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, { getThinkingLevel: () => "off" } as any);
+	await handlers.session_start({}, { ...ctx, ui: { setFooter: (f: unknown) => (factory = f) } });
+	const broken = { ...data, getGitBranch: () => { throw new Error("git gone"); } };
+	const component = factory({ requestRender() {} }, theme, broken);
+	expect(component.render(80)).toEqual(["atlas footer: render failed"]);
+	expect(visibleWidth(component.render(10)[0])).toBeLessThanOrEqual(10);
+});
