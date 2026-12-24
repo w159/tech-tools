@@ -4,13 +4,14 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { gateTally } from "../plugins/atlas/mod/data/runstate.ts";
 import { uiFromEnv } from "../plugins/atlas/mod/design/atlas-ui.ts";
 import { headerRows, PANEL_TABS, panelLines, type PanelTab } from "../plugins/atlas/mod/view/panel/panel-layout.ts";
+import { stripSegs } from "../plugins/atlas/mod/view/panel/panel-tabs.ts";
 import { panelModelOf } from "../plugins/atlas/mod/view/panel/pane/sidebar-model.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { createGatesCache, spawnText } from "../plugins/atlas/omp/mission-panel.ts";
 import { paintRow } from "../plugins/atlas/omp/panel-view.ts";
 import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
 import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
-import { current, startLive, subscribe, type Live } from "./live.ts";
+import { current, staleness, startLive, subscribe, type Live } from "./live.ts";
 
 const SHORTCUT = "ctrl+alt+a"; // no Pi default binds it (docs/keybindings.md)
 const TABS = PANEL_TABS.map((t) => t.id);
@@ -48,8 +49,26 @@ interface Frame {
 	room: number;
 }
 
+/** A tab name's cells on the screen: its row, and the columns from `from` up to `to`. */
+type Chip = { tab: PanelTab; row: number; from: number; to: number };
+
+function chipsOf(model: Parameters<typeof stripSegs>[0], row: number): Chip[] {
+	let from = 0;
+	return stripSegs(model).segs.flatMap((s): Chip[] => {
+		const at = from;
+		from += s.text.length;
+		return s.tab ? [{ tab: s.tab.id as PanelTab, row, from: at, to: from }] : [];
+	});
+}
+
+interface Sections {
+	head: string[];
+	body: string[];
+	chips: Chip[];
+}
+
 /** The panel split into the rows that stay on top and the rows that scroll. */
-function panelSections(snapshot: Live, { tab, ui, gates, width, room }: Frame) {
+function panelSections(snapshot: Live, { tab, ui, gates, width, room }: Frame): Sections {
 	const model = panelModelOf(
 		{ snapshot, look: ui, gates: gates.read() ?? [], core: null, ui: { recipient: null, expanded: null, draft: "", view: tab }, columns: width + 1, rows: room, tick: Math.floor(Date.now() / 100) },
 		ui,
@@ -62,18 +81,26 @@ function panelSections(snapshot: Live, { tab, ui, gates, width, room }: Frame) {
 	const rows = withoutTrailingBlanks(withoutMessageBox(panelLines(model)));
 	const lines = rows.map((l) => paintRow(l.runs.map((x) => ({ ...x, t: stripEscapes(x.t) })), width, ui));
 	const fixed = headerRows(model).length;
-	return { head: lines.slice(0, fixed), body: lines.slice(fixed) };
+	// the header ends with the tab strip and the rule under it
+	return { head: lines.slice(0, fixed), body: lines.slice(fixed), chips: chipsOf(model, fixed - 2) };
 }
 
-function viewSections(snapshot: Live | undefined, frame: Frame): { head: string[]; body: string[] } {
+function viewSections(snapshot: Live | undefined, frame: Frame): Sections {
 	if (snapshot?.root) return panelSections(snapshot, frame);
-	return { head: [], body: [snapshot ? "No .atlas state in this project." : "Reading atlas state..."] };
+	return { head: [], body: [snapshot ? "No .atlas state in this project." : "Reading atlas state..."], chips: [] };
+}
+
+function staleLines(): string[] {
+	const s = staleness();
+	if (!s) return [];
+	return [`state is ${Math.round((Date.now() - s.since) / 1000)}s old: ${stripEscapes(s.reason).replace(/\s+/g, " ")}`];
 }
 
 const scrollPosition = (scroll: number, visible: number, total: number) => (total > visible ? `  ${scroll + 1}-${Math.min(total, scroll + visible)}/${total}` : "");
 
 type Matches = typeof import("@earendil-works/pi-tui").matchesKey;
 type Key = Parameters<Matches>[1];
+type TuiMouseEvent = import("@earendil-works/pi-tui").TuiMouseEvent;
 
 const CLOSE_KEYS: Key[] = ["escape", "q", "ctrl+c"];
 const KEY_MOVES: { keys: Key[]; tabStep: number; scrollStep: number }[] = [
@@ -111,20 +138,33 @@ export function registerOverlay(view: View, pi: ExtensionAPI) {
 				(tui, _theme, _keys, done) => {
 					let tab: PanelTab = "route";
 					let scroll = 0;
+					let chips: Chip[] = [];
+					const show = (next: PanelTab) => {
+						tab = next;
+						scroll = 0;
+					};
 					close = () => done();
-					unsubscribe = subscribe((s) => {
-						refreshGates(s);
-						tui.requestRender();
-					});
+					unsubscribe = subscribe(
+						(s) => {
+							refreshGates(s);
+							tui.requestRender();
+						},
+						() => tui.requestRender(),
+					);
 					const draw = (width: number): string[] => {
 						const rows = tui.terminal.rows;
 						const height = Math.max(3, Math.min(Math.floor(rows * 0.85), rows - 2));
-						const room = height - 1; // the key hint
-						const { head, body } = viewSections(current(), { tab, ui, gates, width, room });
+						const stale = staleLines();
+						const room = height - 1 - stale.length; // less the key hint
+						const sections = viewSections(current(), { tab, ui, gates, width, room });
+						const { head, body } = sections;
 						const visible = Math.max(1, room - head.length);
 						scroll = Math.max(0, Math.min(scroll, body.length - visible));
-						return [...head, ...body.slice(scroll, scroll + visible), `tab/←→ view  ↑↓ scroll  esc/q close${scrollPosition(scroll, visible, body.length)}`]
-							.slice(-height)
+						const lines = [...head, ...body.slice(scroll, scroll + visible), ...stale, `tab/←→ view  ↑↓ scroll  esc/q close${scrollPosition(scroll, visible, body.length)}`];
+						const cut = Math.max(0, lines.length - height); // rows lost off the top
+						chips = sections.chips.map((chip) => ({ ...chip, row: chip.row - cut }));
+						return lines
+							.slice(cut)
 							.map((line) => truncateToWidth(line, width));
 					};
 					return {
@@ -139,19 +179,33 @@ export function registerOverlay(view: View, pi: ExtensionAPI) {
 							if (pressed(matchesKey, data, CLOSE_KEYS)) return done();
 							const move = KEY_MOVES.find(({ keys }) => pressed(matchesKey, data, keys));
 							if (!move) return;
-							if (move.tabStep) {
-								tab = TABS[(TABS.indexOf(tab) + move.tabStep + TABS.length) % TABS.length]!;
-								scroll = 0;
-							} else scroll += move.scrollStep;
+							if (move.tabStep) show(TABS[(TABS.indexOf(tab) + move.tabStep + TABS.length) % TABS.length]!);
+							else scroll += move.scrollStep;
 							tui.requestRender();
+						},
+						// Fullscreen mode only (tui.md); pi-tui renders after a handled wheel or click, and clicks only after a handled press.
+						handleMouse(event: TuiMouseEvent) {
+							if (event.type === "wheel") {
+								scroll += event.wheelDelta ?? 0;
+								return { handled: true };
+							}
+							if (event.button !== "left" || (event.type !== "press" && event.type !== "click")) return;
+							const chip = chips.find((c) => c.row === event.y && event.x >= c.from && event.x < c.to);
+							if (!chip) return;
+							if (event.type === "click") show(chip.tab);
+							return { handled: true };
 						},
 						invalidate() {},
 					};
 				},
 				{ overlay: true, overlayOptions: { anchor: "center", width: "80%", minWidth: 40, maxHeight: "85%", margin: 1 } },
 			);
-		} catch {
-			// cosmetic only
+		} catch (error) {
+			try {
+				ctx.ui.notify(`atlas panel could not open: ${error instanceof Error ? error.message : String(error)}`, "error");
+			} catch {
+				// a replaced session's ui throws; there is nobody left to tell
+			}
 		} finally {
 			unsubscribe();
 			close = undefined;

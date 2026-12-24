@@ -1,4 +1,4 @@
-import { afterAll, expect, mock, test } from "bun:test";
+import { afterAll, expect, mock, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +19,7 @@ delete process.env.ATLAS_PI_OVERLAY;
 delete process.env.ATLAS_PROJECT_ROOT;
 
 const { registerOverlay } = await import("./overlay.ts");
+const { SnapshotBuilder } = await import("../plugins/atlas/mod/data/snapshot.ts");
 const live = await import("./live.ts");
 
 const work = mkdtempSync(join(tmpdir(), "atlas-pi-overlay-"));
@@ -29,7 +30,7 @@ afterAll(() => {
 	rmSync(work, { recursive: true, force: true });
 });
 
-function host(mode = "tui") {
+function host(mode = "tui", rows = 30) {
 	const commands: Record<string, any> = {};
 	const shortcuts: Record<string, any> = {};
 	const events: Record<string, any> = {};
@@ -47,7 +48,7 @@ function host(mode = "tui") {
 				new Promise<void>((resolve) => {
 					opened++;
 					expect(options.overlay).toBe(true);
-					component = factory({ requestRender() {}, terminal: { rows: 30 } }, {}, {}, () => {
+					component = factory({ requestRender() {}, terminal: { rows } }, {}, {}, () => {
 						closed++;
 						resolve();
 					});
@@ -124,3 +125,70 @@ test("escape codes in todo text never reach the terminal", async () => {
 	c.handleInput("q");
 	await done;
 });
+
+const mouse = (type: string, at: object = {}) => ({ type, button: "left", x: 0, y: 0, ...at });
+
+test("the wheel scrolls and a click on a tab name switches to it", async () => {
+	const items = Array.from({ length: 30 }, (_, i) => ({ id: String(i), content: `T${i} item`, status: "in_progress", session_id: "s1", origin: "session" }));
+	writeFileSync(join(work, ".atlas", ".run", "todos.json"), JSON.stringify({ items }));
+	live.stopLive();
+	const h = host("tui", 14);
+	const done = h.commands["atlas-panel"].handler("", h.ctx);
+	await until(() => !!h.component() && !!live.current()?.todos.length);
+	const c = h.component();
+	const lines = () => c.render(80).map(plain) as string[];
+	const hint = () => lines().at(-1)!;
+	expect(hint()).toMatch(/ 1-\d+\//);
+	expect(c.handleMouse?.(mouse("wheel", { button: "none", wheelDelta: 3 }))).toEqual({ handled: true });
+	expect(hint()).toMatch(/ 4-\d+\//);
+	c.handleMouse(mouse("wheel", { button: "none", wheelDelta: -3 }));
+	expect(hint()).toMatch(/ 1-\d+\//);
+
+	const before = lines().join("\n");
+	c.handleInput(KEYS.tab);
+	const gates = lines().join("\n");
+	c.handleInput(KEYS["shift+tab"]);
+	const y = lines().findIndex((l) => l.includes("gates") && l.includes("channel"));
+	const x = lines()[y]!.indexOf("gates");
+	// pi-tui sends a click only after the press was taken
+	expect(c.handleMouse(mouse("press", { x, y }))).toEqual({ handled: true });
+	expect(c.handleMouse(mouse("click", { x, y }))).toEqual({ handled: true });
+	expect(lines().join("\n")).toBe(gates);
+	expect(gates).not.toBe(before);
+	expect(c.handleMouse(mouse("click", { x, y: y + 3 }))).toBeUndefined();
+	c.handleInput("q");
+	await done;
+});
+
+test("a panel that cannot open tells the owner", async () => {
+	const h = host();
+	const said: [string, string][] = [];
+	Object.assign(h.ctx.ui, {
+		custom: () => Promise.reject(new Error("no room")),
+		notify: (m: string, level: string) => said.push([m, level]),
+	});
+	await h.commands["atlas-panel"].handler("", h.ctx);
+	expect(said).toEqual([["atlas panel could not open: no room", "error"]]);
+});
+
+test("a failing poll shows how old the state is until a poll succeeds", async () => {
+	live.stopLive();
+	const h = host();
+	const done = h.commands["atlas-panel"].handler("", h.ctx);
+	await until(() => !!h.component() && !!live.current());
+	const c = h.component();
+	const text = () => plain(c.render(80).join("\n"));
+	expect(text()).not.toContain("state is");
+	const broken = spyOn(SnapshotBuilder.prototype, "build").mockRejectedValue(new Error("disk\n\x1b[2Jgone"));
+	try {
+		await until(() => text().includes("state is"));
+		expect(text()).toMatch(/state is \d+s old: disk gone/);
+		expect(c.render(80).length).toBeLessThanOrEqual(25);
+	} finally {
+		broken.mockRestore();
+	}
+	await until(() => !text().includes("state is"));
+	expect(text()).not.toContain("state is");
+	c.handleInput("q");
+	await done;
+}, 15_000);
