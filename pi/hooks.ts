@@ -181,9 +181,9 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 	pi.on("tool_call", async (event, ctx) => {
 		const input = event.input as Record<string, unknown>;
 		const call = claudeCall(event.toolName, input, ctx.cwd, plugins);
-		const outputs = await fire("PreToolUse", ctx, { ...call, tool_use_id: event.toolCallId }, call.tool_name);
-		const context = contexts(outputs);
 		const parent = event.parentToolCallId;
+		const outputs = await fire("PreToolUse", ctx, { ...call, ...scriptOf(event), tool_use_id: event.toolCallId }, call.tool_name);
+		const context = contexts(outputs);
 		// Pi fires no tool_result for a blocked call: the other hooks' context goes with the refusal, or, for a call a
 		// script made, up to the script's own result (the script may swallow the reason).
 		const refuse = (why: string) => {
@@ -200,6 +200,9 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		if (event.toolName === "atlas_agent" && typeof brief === "string") input.task = brief;
 		if (context.length) pending.set(event.toolCallId, context);
 	});
+
+	/** The tripwire counts every call one script makes as a single inline op; all other gates see each call. */
+	const scriptOf = ({ parentToolCallId }: { parentToolCallId?: string }) => (parentToolCallId ? { script_call_id: parentToolCallId } : {});
 
 	// Calls a codemode script (or any tool) makes come through both handlers too, with parentToolCallId set
 	// (agent-session.js beforeToolCall; docs/extensions.md "Calling Other Tools"), so every gate holds for them.
@@ -224,7 +227,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		const extra = outcomeOf(event, response, ctx);
 		if (event.parentToolCallId) transcript.nestedArgs.set(event.toolCallId, event.input as Record<string, unknown>);
 		const name = event.isError ? "PostToolUseFailure" : "PostToolUse";
-		const outputs = await fire(name, ctx, { ...call, ...extra, tool_use_id: event.toolCallId }, call.tool_name);
+		const outputs = await fire(name, ctx, { ...call, ...extra, ...scriptOf(event), tool_use_id: event.toolCallId }, call.tool_name);
 		outputs.push(...(await skillOutputs(event, ctx)));
 		return outputs;
 	}

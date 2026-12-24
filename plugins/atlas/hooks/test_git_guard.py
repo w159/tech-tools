@@ -97,6 +97,49 @@ class GuardBase(unittest.TestCase):
         return v["reason"] if v else ""
 
 
+class TranscriptGuardTests(GuardBase):
+    def setUp(self):
+        super().setUp()
+        self.dir = Path(tempfile.mkdtemp()).resolve()
+        self.log = self.dir / "2026_abc-123.jsonl"
+        self.log.write_text("{}\n")
+
+    def payload(self, tool, inp):
+        return {"tool_name": tool, "tool_input": inp, "cwd": str(self.dir),
+                "transcript_path": str(self.log), "session_id": "abc-123"}
+
+    def check(self, commands, expected):
+        for c in commands:
+            c = c.replace("LOG", str(self.log))
+            with self.subTest(c):
+                self.assertEqual(self.kind(self.payload("Bash", {"command": c})), expected)
+
+    def test_reads_that_redirect_elsewhere_pass(self):
+        self.check([
+            "cat LOG > out.txt",
+            "grep yes LOG 2>/dev/null >> notes.md",
+            "sed -n '1,5p' LOG > out.txt",
+            "sed -n '$p' LOG 2>&1 > out.txt",
+            "cut -c1-80 LOG > out.txt",
+            "{ grep yes LOG; } > out.txt",
+        ], None)
+
+    def test_every_write_is_still_refused(self):
+        self.check([
+            "echo y > LOG", "echo y >> LOG", "echo y >| LOG", "echo y | tee -a LOG", "sed -i s/a/b/ LOG",
+            "sed -n -i 1p LOG", "sed -n 1p LOG -i", "sed -n '1p' LOG $FLAG", "sed -n 'w LOG' other",
+            "sed -n '1p;w copy' LOG", "cp other LOG", "mv other LOG",
+            "python3 -c \"open('LOG','a').write('y')\"", "echo LOG | xargs tee",
+            "ln -s LOG link && echo y >> link", "cut -c1 other > LOG", "{ echo y; } >> LOG",
+            "{ tee LOG; } < other", "F=LOG; echo y >> $F",
+        ], "deny")
+
+    def test_file_tool_write_through_a_symlink_is_refused(self):
+        link = self.dir / "link"
+        link.symlink_to(self.log)
+        self.assertEqual(self.kind(self.payload("Write", {"file_path": str(link)})), "deny")
+
+
 class ProtectedBranchTests(GuardBase):
     def test_commit_on_main_denied_with_another_branch_present(self):
         repo = make_repo()

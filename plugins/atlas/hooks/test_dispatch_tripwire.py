@@ -1141,6 +1141,42 @@ class TripwireTest(unittest.TestCase):
             self.assertIn(t, matcher)
 
 
+class ScriptCallCountTest(unittest.TestCase):
+    """Pi sends each call a codemode script makes through the hooks with `script_call_id`; the limits count
+    the script once."""
+
+    setUp = TripwireTest.setUp
+    _payload = TripwireTest._payload
+    _pre_payload = TripwireTest._pre_payload
+    _post_payload = TripwireTest._post_payload
+
+    def _call(self, tool, tinput, script=None):
+        """One gated call; the deny text, or "" when it ran."""
+        extra = {"script_call_id": script} if script else {}
+        pre = run_hook(dict(self._pre_payload(tool, tinput), **extra), self.env)
+        if "DENY" in pre.stdout:
+            return pre.stdout
+        run_hook(dict(self._post_payload(tool, tinput), cwd=self.tmp, **extra), self.env)
+        return ""
+
+    def test_a_script_is_one_inline_op(self):
+        op = ("Bash", {"command": "touch a.txt"})
+        for i in range(12):
+            self.assertEqual(self._call(*op, script="s1"), "", i)
+        for i in range(5):  # the script was op 1; the deny lands once 6 are logged
+            self.assertEqual(self._call(*op), "", i)
+        self.assertIn("inline ops since your last dispatch", self._call(*op))
+        self.assertIn("inline ops since your last dispatch", self._call(*op, script="s2"))
+
+    def test_a_script_is_one_read(self):
+        op = ("Read", {"file_path": "a.py"})
+        for i in range(20):
+            self.assertEqual(self._call(*op, script="s1"), "", i)
+        for i in range(11):  # 12 reads allowed by default
+            self.assertEqual(self._call(*op), "", i)
+        self.assertIn("read-only ops since your last dispatch", self._call(*op))
+
+
 class InProcessTest(unittest.TestCase):
     """In-process tests: import dispatch_tripwire and call main() with mocked
     stdin/env so coverage traces the real branching logic. The subprocess
