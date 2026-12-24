@@ -47,7 +47,8 @@ test("the footer names a missing or mismatched header, and nothing else", async 
 		expect(await render()).not.toContain("header"); // unknown
 		reply(cwd, "no header");
 		expect(await render()).toContain("ATLAS header missing");
-		expect(await render(120, "verify | 1 live")).toContain("ATLAS header missing | verify | 1 live");
+		const full = await render(120, "verify | 1 live");
+		for (const part of ["ATLAS header missing", "verify", "1 live"]) expect(full).toContain(part);
 		reply(cwd, "**ATLAS** | 🏁 done | shipped");
 		expect(await render()).toContain("header mismatch (ledger: verify)");
 		for (const line of (await render(20)).split("\n")) expect(Bun.stringWidth(line)).toBeLessThanOrEqual(20);

@@ -1,6 +1,5 @@
-// One entry in Pi's own footer. The footer already shows the folder, branch, tokens, cost, context and model,
-// so this adds only what it lacks: the Atlas phase, the running time and tool count, the Atlas run state, fallow impact
-// and how much of a subscription's 5-hour and 7-day limits is used.
+// The Atlas facts as one status entry, which footer.ts lays out: the phase, the running time and tool count, the Atlas
+// run state and fallow impact. A part that says nothing is left out.
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +19,17 @@ export function phaseOf(cwd: string, session: string): string {
 	}
 }
 
+/** The run-state segment without the parts that say nothing; the phase it repeats becomes the task count. */
+export function atlasFacts(segment: string): string {
+	return segment
+		.replace(/\x1b\[[0-9;]*m/g, "")
+		.replace(/^atlas +/, "")
+		.split(" · ")
+		.map((part) => part.replace(/^[a-z-]+ (\d+\/\d+)$/, "tasks $1"))
+		.filter((part) => part && !/^(idle|research|theory|test|validate|implement|verify|done|blocked|0 live|gates \?|verified never)$/.test(part))
+		.join(" · ");
+}
+
 /** Anthropic answers a subscription request with the used share of each window; other providers and API keys send nothing. */
 export function limitsOf(headers: Record<string, string>): string {
 	return ["5h", "7d"]
@@ -35,14 +45,14 @@ export function registerStatusline(pi: { on(event: any, handler: (event: any, ct
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let started = 0;
 	let tools = 0;
+	let limits = "";
 	let atlas = "";
 	let fallow = "";
-	let limits = "";
 	let phase = "";
 
 	const paint = () => {
 		try {
-			const run = started ? `run ${clock(Date.now() - started)}, ${tools} tools` : "";
+			const run = started ? `run ${clock(Date.now() - started)}${tools ? `, ${tools} tools` : ""}` : "";
 			ctx?.ui.setStatus(KEY, [phase, run, limits, atlas, fallow].filter(Boolean).join(" | ") || undefined);
 		} catch {
 			// the UI is gone: cosmetic only
@@ -55,8 +65,8 @@ export function registerStatusline(pi: { on(event: any, handler: (event: any, ct
 		paint();
 		void Promise.all([fetchAtlasSegment(next.cwd), fetchFallowSegment("fallow", next.cwd)]).then(([a, f]) => {
 			if (ctx !== next) return;
-			atlas = a;
-			fallow = f ?? "";
+			atlas = atlasFacts(a);
+			fallow = /\b(off|inactive|unknown)\b/i.test(f ?? "") ? "" : (f ?? "");
 			paint();
 		});
 	};
@@ -75,7 +85,7 @@ export function registerStatusline(pi: { on(event: any, handler: (event: any, ct
 		if (started) return;
 		started = Date.now();
 		tools = 0;
-		timer = setInterval(paint, 1000);
+		timer = setInterval(paint, 15_000); // slower than the eye wants, kind to the battery
 		(timer as { unref?(): void }).unref?.();
 		paint();
 	});
@@ -90,7 +100,8 @@ export function registerStatusline(pi: { on(event: any, handler: (event: any, ct
 	pi.on("model_select", () => {
 		limits = ""; // another provider has other limits
 	});
-	pi.on("agent_end", (_event, next) => {
+	// not agent_end: a retry or a queued follow-up keeps the run going after it
+	pi.on("agent_settled", (_event, next) => {
 		stop();
 		refresh(next);
 	});
