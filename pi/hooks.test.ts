@@ -450,7 +450,7 @@ test("an agent another package runs keeps the gates and gets no session, Stop or
 	process.env.ATLAS_LEAD_SESSION = "sid-1";
 	handlers = {};
 	registerGates({ on: (e: string, h: any) => (handlers[e] = h) } as any, plugins);
-	expect(Object.keys(handlers).sort()).toEqual(["tool_call", "tool_result"]);
+	expect(Object.keys(handlers).sort()).toEqual(["session_shutdown", "tool_call", "tool_result"]); // shutdown only drops the transcript copy
 	ctx.sessionManager.getSessionId = () => "child";
 	await call("read", { path: "a" });
 	expect(log().find((r) => r.tag === "pre")!.payload).toMatchObject({ session_id: "sid-1", agent_id: "child", agent_type: "pi-package" });
@@ -500,4 +500,51 @@ test("a nested call whose arguments Pi left out keeps the input seen live", () =
 	const path = transcript.sync([entry], { session: "nested-args", cwd: "/w" })!;
 	expect(readFileSync(path, "utf8")).toContain('"file_path":"/w/big.ts"');
 	transcript.discard();
+});
+
+test("a workflow file is read once, as the runner reads it, and the runner gets the checked text", async () => {
+	writeFileSync(join(plugins, "flow.js"), "return 1 // checked");
+	const input: any = { name: "a", scriptPath: "  flow.js\n" };
+	expect(await call("workflow", input)).toBeUndefined();
+	expect(input).toEqual({ name: "a", script: "return 1 // checked" });
+	expect(log()[0]!.payload.tool_input.code).toContain("// checked");
+	for (const bad of [{ scriptPath: "missing.js" }, { scriptPath: "  " }, { scriptPath: 3 }, { scriptPath: "flow.js", script: "return 2" }])
+		expect(await call("workflow", { name: "a", ...bad })).toMatchObject({ block: true, reason: expect.stringContaining("workflow") });
+});
+
+test("a child's transcript copy is gone when the child is disposed, with no lead bookkeeping", async () => {
+	for (const file of [undefined, "/s.jsonl"]) {
+		handlers = {};
+		registerGates({ on: (e: string, h: any) => (handlers[e] = h) } as any, plugins);
+		ctx.sessionManager.getSessionFile = () => file;
+		await call("read", { path: "a" });
+		const path = log().at(-1)!.payload.transcript_path;
+		expect(existsSync(path)).toBe(true);
+		await handlers.session_shutdown!({}, ctx);
+		expect(existsSync(path)).toBe(false);
+	}
+	expect(tags()).not.toContain("end");
+});
+
+test("the Skill hooks fire for each skill the skills tool says it read, and only those", async () => {
+	put("atlas/hooks/hooks.json", JSON.stringify({ hooks: { PostToolUse: [group("Skill", cmd("skill"))] } }));
+	const reads = ["atlas/skills/one", "programmer/skills/two"].map((dir) => {
+		put(`${dir}/SKILL.md`, "x");
+		return { name: dir.split("/").at(-1)!, skillPath: join(plugins, dir, "SKILL.md"), path: join(plugins, dir, "SKILL.md"), kind: "skill" };
+	});
+	put("atlas/skills/three/SKILL.md", "x");
+	const ref = { name: "three", skillPath: join(plugins, "atlas/skills/three/SKILL.md"), path: join(plugins, "atlas/skills/three/references/r.md"), kind: "reference" };
+	put("atlas/skills/three/references/r.md", "x");
+	load();
+	const text = "--- one ---\nroot ${CLAUDE_PLUGIN_ROOT} dir ${CLAUDE_SKILL_DIR}\n\n--- two ---\ndir ${CLAUDE_SKILL_DIR}\n\n--- three/references/r.md ---\ndir ${CLAUDE_SKILL_DIR}";
+	const out = await handlers.tool_result!(
+		{ toolName: "skills", toolCallId: "c9", input: { command: "read one two" }, content: [{ type: "text", text }], details: { skillReads: { version: 1, reads: [...reads, ref] } }, isError: false },
+		{ ...ctx, cwd: tmpdir() }, // outside the checkout, and real: hooks are spawned there
+	);
+	expect(log().map((r) => r.payload.tool_input.skill)).toEqual(["atlas:one", "programmer:two"]);
+	expect(new Set(log().map((r) => r.payload.tool_use_id)).size).toBe(2);
+	const at = (dir: string) => join(plugins, dir);
+	expect(out.content[0].text).toBe(
+		`--- one ---\nroot ${at("atlas")} dir ${at("atlas/skills/one")}\n\n--- two ---\ndir ${at("programmer/skills/two")}\n\n--- three/references/r.md ---\ndir ${at("atlas/skills/three")}`,
+	);
 });

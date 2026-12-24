@@ -1,6 +1,6 @@
 // Pi's tool calls, results and session entries in the shape Claude Code gives its hooks. The hook scripts, their
 // matchers and the gates that re-read the transcript were written for that shape; everything Pi-specific stays here.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { resumedBrief } from "./runs.ts";
 
@@ -40,18 +40,27 @@ const CLAUDE_NAMES: Record<string, string> = {
 /** Tools of other Pi packages that run a shell command, and the field that holds it. */
 const SHELL_FIELDS: Record<string, string> = { bg_run: "command", bg_run_pi_attested: "command", exec_command: "cmd" };
 
+/** Reads a workflow's file once, as pi-extensible-workflows does (validation.ts: trimmed path, resolved on cwd), and puts
+ * the text into the call, so the runner runs what the gates read. Returns why the call cannot be checked. */
+export function pinWorkflow(input: Record<string, unknown>, cwd: string): string | undefined {
+	if (input.scriptPath === undefined) return;
+	const path = typeof input.scriptPath === "string" ? input.scriptPath.trim() : "";
+	if (!path || input.script !== undefined) return "Atlas cannot check this workflow: give exactly one of script or a non-empty scriptPath.";
+	try {
+		input.script = readFileSync(resolve(cwd, path), "utf8");
+		delete input.scriptPath;
+	} catch (error) {
+		return `Atlas cannot check this workflow, its script cannot be read: ${error instanceof Error ? error.message : String(error)}. Fix scriptPath or pass script.`;
+	}
+}
+
 /** The call as the gates that run before it must judge it. Only for those: a background start or a workflow launch
  * returns no exit status, so the hooks that credit test runs must never see one as a finished shell command. */
 export function gatedCall(toolName: string, input: Record<string, unknown>, cwd: string, plugins = PLUGINS) {
 	const field = SHELL_FIELDS[toolName];
 	if (field) return { tool_name: "Bash", tool_input: { ...input, command: String(input[field] ?? "") } };
 	if (toolName !== "workflow") return claudeCall(toolName, input, cwd, plugins);
-	let code = String(input.script ?? "");
-	if (typeof input.scriptPath === "string") {
-		try {
-			code = readFileSync(resolve(cwd, input.scriptPath), "utf8");
-		} catch {} // the tool reports an unreadable script itself
-	}
+	const code = String(input.script ?? "");
 	// Its shell("...") must be called directly (the package refuses aliases). The git guard reads execSync("...") in
 	// JavaScript, so it is shown that. shortcut: a command the script assembles is not seen; an OS sandbox would be needed.
 	return { tool_name: `${CONTEXT_MODE}ctx_execute`, tool_input: { language: "javascript", code: "// child_process\n" + code.replace(/(?<![\w$.])shell(?=\s*\()/g, "execSync") } };
@@ -102,6 +111,53 @@ export function readPath(toolName: string, input: Record<string, unknown>, plugi
 	if (toolName === "read" && typeof input.path === "string") return input.path;
 	const name = toolName === "skills" && /^\s*read\s+["']?(?:[\w./-]*\/)?([\w-]+)/.exec(String(input.command ?? ""))?.[1];
 	return name ? NAMES.map((plugin) => join(plugins, plugin, "skills", name, "SKILL.md")).find((file) => existsSync(file)) : undefined;
+}
+
+export interface SkillFile {
+	name: string;
+	path: string;
+	kind: string;
+}
+
+/** What pi-better-skills-tool says one result holds (details.skillReads); undefined when it says nothing. */
+export function skillReceipts(toolName: string, details: unknown): SkillFile[] | undefined {
+	const reads = toolName === "skills" ? (details as { skillReads?: { reads?: unknown } } | undefined)?.skillReads?.reads : undefined;
+	if (!Array.isArray(reads)) return;
+	return reads.filter((r): r is SkillFile => typeof r?.name === "string" && typeof r.path === "string");
+}
+
+/** A receipt path as it sits under `plugins`: a skill found through a symlink still counts as a shipped one. */
+const real = (path: string, plugins: string) => {
+	if (path.startsWith(plugins + sep)) return path;
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
+};
+
+/** filledIn for a result holding several files, each under its own `--- name ---` line: each part gets its own file's
+ * folders. A part without a matching header belongs to the file before it (or, at the start, the first). */
+export function filledReceipts(text: string, reads: SkillFile[], cwd: string, plugins = PLUGINS): string | undefined {
+	let at = -1;
+	const parts = text.split(/^(?=--- .+ ---$)/m).map((part) => {
+		const label = /^--- (.+) ---/.exec(part)?.[1];
+		const next = label ? reads.findIndex((r, i) => i > at && (label === r.name || label.startsWith(`${r.name}/`) || [label, `${label}.md`].some((end) => r.path.endsWith(`/${end}`)))) : -1;
+		at = next >= 0 ? next : Math.max(at, 0);
+		const read = reads[at];
+		return (read && filledIn(part, real(read.path, plugins), cwd, plugins)) ?? part;
+	});
+	const out = parts.join("");
+	return out === text ? undefined : out;
+}
+
+/** The skills one result loaded, as `plugin:name`. */
+export function skillsRead(toolName: string, input: Record<string, unknown>, cwd: string, details: unknown, plugins = PLUGINS): string[] {
+	const receipts = skillReceipts(toolName, details);
+	const loaded = receipts
+		? receipts.filter((r) => r.kind === "skill").map((r) => skillRead("read", { path: real(r.path, plugins) }, cwd, plugins))
+		: [skillRead(toolName, input, cwd, plugins)]; // `read`, or a skills tool too old to say what it returned
+	return [...new Set(loaded.filter((name): name is string => Boolean(name)))];
 }
 
 /** The skill a call loaded: Pi has no Skill tool, a model opens the SKILL.md itself (docs/skills.md). */

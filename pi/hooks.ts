@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { unfinishedRuns } from "./agents.ts";
 import { leadEnded, leadStarted } from "./child.ts";
-import { claudeCall, claudeError, claudePrompt, filledIn, gatedCall, NAMES, PLUGINS, readJson, readPath, skillRead } from "./claude-shape.ts";
+import { claudeCall, claudeError, claudePrompt, filledIn, filledReceipts, gatedCall, NAMES, pinWorkflow, PLUGINS, readJson, readPath, skillReceipts, skillsRead } from "./claude-shape.ts";
 import { pruneTranscripts, Transcript, TYPED, type Typed } from "./transcript.ts";
 
 interface Hook {
@@ -105,7 +105,8 @@ function outcomeOf(event: ToolResultEvent, response: string, ctx: ExtensionConte
 /** The hooks around a tool call and nothing else, for an agent another package runs (child.ts): its reply is that
  * package's data, so no session context, no Stop gate and no lead bookkeeping. */
 export function registerGates(pi: ExtensionAPI, plugins = PLUGINS) {
-	const on = (event: string, handler: any) => /^tool_(call|result)$/.test(event) && pi.on(event as "tool_call", handler);
+	// session_shutdown: a child's handler only drops its transcript copy (see below)
+	const on = (event: string, handler: any) => /^(tool_(call|result)|session_shutdown)$/.test(event) && pi.on(event as "tool_call", handler);
 	registerHooks({ on } as unknown as ExtensionAPI, plugins, true);
 }
 
@@ -189,6 +190,8 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 
 	pi.on("tool_call", async (event, ctx) => {
 		const input = event.input as Record<string, unknown>;
+		const unchecked = event.toolName === "workflow" && pinWorkflow(input, ctx.cwd);
+		if (unchecked) return { block: true, reason: unchecked };
 		const call = gatedCall(event.toolName, input, ctx.cwd, plugins);
 		const parent = event.parentToolCallId;
 		const outputs = await fire("PreToolUse", ctx, { ...call, ...scriptOf(event), tool_use_id: event.toolCallId }, call.tool_name);
@@ -224,11 +227,13 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 		return full ?? event.content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
 	}
 
-	/** A skill is loaded by reading its file, so that read also fires the Skill hooks. */
+	/** A skill is loaded by reading its file, so that read also fires the Skill hooks, once per skill. */
 	async function skillOutputs(event: ToolResultEvent, ctx: ExtensionContext) {
-		const skill = !event.isError && skillRead(event.toolName, event.input as Record<string, unknown>, ctx.cwd, plugins);
-		if (!skill) return [];
-		return fire("PostToolUse", ctx, { tool_name: "Skill", tool_input: { skill }, tool_response: "", tool_use_id: `${event.toolCallId}-skill` }, "Skill");
+		if (event.isError) return [];
+		const outputs: Output[] = [];
+		for (const [i, skill] of skillsRead(event.toolName, event.input as Record<string, unknown>, ctx.cwd, event.details, plugins).entries())
+			outputs.push(...(await fire("PostToolUse", ctx, { tool_name: "Skill", tool_input: { skill }, tool_response: "", tool_use_id: `${event.toolCallId}-skill${i || ""}` }, "Skill")));
+		return outputs;
 	}
 
 	async function postOutputs(event: ToolResultEvent, ctx: ExtensionContext, response: string) {
@@ -255,7 +260,10 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 	}
 
 	function filledRead(event: ToolResultEvent, response: string, cwd: string) {
-		const path = event.isError ? undefined : readPath(event.toolName, event.input as Record<string, unknown>, plugins);
+		if (event.isError) return;
+		const receipts = skillReceipts(event.toolName, event.details);
+		if (receipts) return filledReceipts(response, receipts, cwd, plugins);
+		const path = readPath(event.toolName, event.input as Record<string, unknown>, plugins);
 		return path ? filledIn(response, path, cwd, plugins) : undefined;
 	}
 
@@ -321,6 +329,8 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 	});
 
 	pi.on("session_shutdown", async (_event, ctx) => {
+		// An agent another package runs: nothing reads its copy after it, and no lead bookkeeping is its to do.
+		if (child) return transcript.discard();
 		if (!worker) await fire("SessionEnd", ctx);
 		leadEnded();
 		if (!ctx.sessionManager.getSessionFile()) transcript.discard();
