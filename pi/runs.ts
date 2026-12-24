@@ -3,7 +3,7 @@
 // the durable record durable-worker.mjs keeps). atlas_mux.py puts tmux seats in the same place.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
@@ -24,6 +24,12 @@ export interface Run {
 	goal: string;
 	started: number;
 	done: boolean;
+	/** When it finished. */
+	ended?: number;
+	/** The lead session that asked for it. */
+	lead?: string;
+	/** False until the lead's session is known to hold the report; until then `resume` can hand it over again. */
+	delivered?: boolean;
 }
 
 export interface Running {
@@ -65,14 +71,17 @@ export function saveRun(run: Run) {
 	writeFileSync(join(run.dir, "run.json"), JSON.stringify(run));
 }
 
-/** Drop run folders untouched for 14 days. Only a new run does this: a read must not delete. */
+/** Drop runs that ended 14 days ago by their record. Only a new run does this: a read must not delete.
+ * shortcut: unfinished runs stay resumable, so they stay for good; add an explicit discard if they pile up. */
 function prune(root: string) {
 	for (const name of existsSync(root) ? readdirSync(root) : []) {
 		try {
 			const dir = join(root, name);
-			if (Date.now() - statSync(dir).mtimeMs > KEEP_MS) rmSync(dir, { recursive: true, force: true });
+			// no run.json is a tmux seat or not ours; unfinished or unread reports can still be resumed
+			const run: Run = JSON.parse(readFileSync(join(dir, "run.json"), "utf8"));
+			if (run.done && run.delivered !== false && Date.now() - (run.ended ?? run.started) > KEEP_MS) rmSync(dir, { recursive: true, force: true });
 		} catch {
-			// gone or busy: the next run tries again
+			// no record, gone or busy
 		}
 	}
 }

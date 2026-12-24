@@ -264,6 +264,56 @@ test("a report that cannot be saved is still returned cut, and the run is done",
 	}
 });
 
+// finding 8: the lead can die after the worker finished and before the result is in its session
+test("a finished report the lead never stored is replayed without running Pi again", async () => {
+	const cwd = join(work, "stranded");
+	mkdirSync(cwd);
+	const entries: any[] = [];
+	const lead = { ...ctx, cwd, sessionManager: { getSessionId: () => "lead-9", getEntries: () => entries } };
+	const call = (params: object) => tool().execute("call8", params, undefined, undefined, lead);
+	const first = await call({ agent: "explorer", task: "do it" });
+	const id: string = first.details.run;
+	const session = () => readFileSync(join(runsDir(cwd), id, "session", "s.jsonl"), "utf8");
+	const before = session();
+	expect(unfinishedRuns(cwd, lead.sessionManager)).toContain(id);
+	expect((await call({ resume: id })).content[0].text).toBe(first.content[0].text);
+	expect(session()).toBe(before);
+	entries.push({ type: "message", message: { role: "toolResult", toolName: "atlas_agent", isError: false, details: { run: id } } });
+	expect(unfinishedRuns(cwd, lead.sessionManager)).toBe("");
+	await expect(call({ resume: id })).rejects.toThrow("already delivered");
+});
+
+// a result read through codemode or a workflow has no atlas_agent entry of its own
+test("the end of the turn marks its reports as delivered", async () => {
+	const cwd = join(work, "turn");
+	mkdirSync(cwd);
+	const lead = { ...ctx, cwd, sessionManager: { getSessionId: () => "lead-9", getEntries: () => [] } };
+	let agent: any;
+	let turnEnd: () => void = () => {};
+	registerAgents({ registerTool: (t: any) => (agent = t), appendUsage: () => {}, on: (_: string, fn: () => void) => (turnEnd = fn) } as any);
+	const { details } = await agent.execute("call9", { agent: "explorer", task: "do it" }, undefined, undefined, lead);
+	turnEnd();
+	expect(unfinishedRuns(cwd, lead.sessionManager)).toBe("");
+	await expect(agent.execute("call10", { resume: details.run }, undefined, undefined, lead)).rejects.toThrow("already delivered");
+});
+
+// finding 9
+test("a report that cannot be saved in the project still returns its end", async () => {
+	const cwd = join(work, "unwritable-end");
+	mkdirSync(cwd);
+	writeFileSync(join(cwd, ".atlas"), "a file where the folder should be");
+	process.env.FAKE_PI_MODE = "big";
+	try {
+		const result = await tool().execute("call11", { agent: "explorer", task: "do it" }, undefined, undefined, { ...ctx, cwd });
+		expect(result.content[0].text).toContain("THE-END");
+		expect(result.content[0].text.startsWith("STATUS: PARTIAL")).toBe(true);
+		// named, so truncate.ts leaves the result whole instead of cutting the end off again
+		expect(readFileSync(result.details.fullOutputPath, "utf8")).toEndWith("THE-END");
+	} finally {
+		delete process.env.FAKE_PI_MODE;
+	}
+});
+
 test("a timeout that is not a positive number falls back to the default", async () => {
 	try {
 		for (const value of ["0", "-5", "soon", "Infinity"]) {

@@ -2,7 +2,7 @@
 // `pi`. Follows examples/extensions/subagent/index.ts of @earendil-works/pi-coding-agent@1.11.0.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Agent, loadAgents, reportStatus } from "./agents-defs.ts";
 import { workerEnv } from "./context.ts";
@@ -156,24 +156,42 @@ function runChild(invocation: { command: string; args: string[] }, cwd: string, 
 }
 
 /** Long reports keep their head (the STATUS line is first); the whole text goes to a file in the project. */
-function capped(text: string, cwd: string, name: string): { text: string; fullOutput?: string } {
+function capped(text: string, cwd: string, name: string, copy?: string): { text: string; fullOutput?: string; fullOutputPath?: string } {
 	if (text.length <= MAX_OUTPUT_CHARS) return { text };
 	const dir = join(cwd, ".atlas", ".run", "pi-agents");
 	let fullOutput: string | undefined = join(dir, `${name}.md`.replace(/[^\w.-]/g, "_"));
 	let where = `full report: ${fullOutput}`;
+	let kept = text.slice(0, MAX_OUTPUT_CHARS);
+	let fullOutputPath: string | undefined;
 	try {
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(fullOutput, text);
 	} catch (cause) {
 		fullOutput = undefined; // the work is done either way: a disk problem must not lose the report
 		where = `the full report could not be saved: ${(cause as Error).message}`;
+		// a named file also keeps truncate.ts from cutting the end off again
+		if (copy && existsSync(copy)) where += `; a copy is at ${(fullOutputPath = copy)}`;
+		// with no file to read the rest from, the end (verification, next steps) must come through: cut the middle
+		const tail = MAX_OUTPUT_CHARS / 5;
+		kept = `${text.slice(0, MAX_OUTPUT_CHARS - tail)}\n\n[... middle left out ...]\n\n${text.slice(-tail)}`;
 	}
-	return { text: `${text.slice(0, MAX_OUTPUT_CHARS)}\n\n[cut at ${MAX_OUTPUT_CHARS} characters; ${where}]`, fullOutput };
+	return { text: `${kept}\n\n[cut at ${MAX_OUTPUT_CHARS} characters; ${where}]`, fullOutput, fullOutputPath };
+}
+
+const reportFile = (run: Run) => join(run.dir, "report.md");
+
+type LeadSession = { getSessionId(): string; getEntries?: () => any[] };
+
+/** Finished, but the lead's session never got the report: it died in between. */
+function stranded(run: Run, session: LeadSession): boolean {
+	if (!run.done || run.delivered !== false || !session.getEntries || !existsSync(reportFile(run))) return false;
+	return !session.getEntries().some(({ message }) => message?.role === "toolResult" && !message.isError && message.details?.run === run.id);
 }
 
 /** The runs of this project that never delivered their report, as one line for the lead's boot context. */
-export function unfinishedRuns(cwd: string): string {
-	const open = findRuns(cwd).filter((run) => !run.done);
+export function unfinishedRuns(cwd: string, session?: LeadSession): string {
+	// finished-but-unread runs are only this lead's business: another session's entries say nothing about them
+	const open = findRuns(cwd).filter((run) => !run.done || (session && run.lead === session.getSessionId() && stranded(run, session)));
 	if (!open.length) return "";
 	const lines = open.slice(0, 5).map((run) => `- ${run.id} (${run.agent}, started ${new Date(run.started).toISOString().slice(0, 16)}Z): ${run.goal}`);
 	return ["[atlas] Agent runs cut off before they reported. Their finished steps are saved; if one still matters, call atlas_agent with `resume` set to its id:", ...lines].join("\n");
@@ -184,6 +202,19 @@ export function registerAgents(pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER) return;
 	const agents = loadAgents();
 	const names = [...agents].map(([name, agent]) => `${basename(agent.root)}:${name}`).join(", ");
+
+	// By the end of a turn its tool results are in the session, including one read through codemode or a workflow.
+	const handedOver = new Set<Run>();
+	pi.on?.("turn_end", () => {
+		for (const run of handedOver) {
+			try {
+				saveRun({ ...run, delivered: true });
+			} catch {
+				// the session entry still proves delivery
+			}
+		}
+		handedOver.clear();
+	});
 
 	pi.registerTool({
 		name: "atlas_agent",
@@ -207,7 +238,17 @@ export function registerAgents(pi: ExtensionAPI) {
 			if (params.resume && (params.agent || params.task)) throw new Error("atlas_agent: resume takes no agent or task; it continues the stored run");
 			const saved = params.resume && findRuns(ctx.cwd).find((run) => run.id === params.resume);
 			if (params.resume && !saved) throw new Error(`No run ${params.resume} in this project. ${unfinishedRuns(ctx.cwd) || "None was cut off."}`);
-			if (saved && saved.done) throw new Error(`Run ${saved.id} already delivered its report and cannot be resumed; start a new run with agent and task`);
+			if (saved && saved.done) {
+				if (!stranded(saved, ctx.sessionManager)) throw new Error(`Run ${saved.id} already delivered its report and cannot be resumed; start a new run with agent and task`);
+				// hand over the stored report; running Pi again would repeat the work
+				const text = readFileSync(reportFile(saved), "utf8");
+				const report = capped(text, ctx.cwd, `${saved.agent}-${id}`, reportFile(saved));
+				handedOver.add(saved);
+				return {
+					content: [{ type: "text" as const, text: report.text }],
+					details: { status: reportStatus(text), fullOutput: report.fullOutput, fullOutputPath: report.fullOutputPath, run: saved.id },
+				};
+			}
 			const wanted: string = saved ? saved.agent : String(params.agent ?? "");
 			const name = wanted.replace(/^(atlas|armada|programmer):/, "");
 			const agent = agents.get(name);
@@ -272,7 +313,14 @@ export function registerAgents(pi: ExtensionAPI) {
 				done();
 				stops.delete(stop);
 			}
-			const report = capped(outcome.text, ctx.cwd, `${name}-${id}`);
+			if (!outcome.error) {
+				try {
+					writeFileSync(reportFile(run), outcome.text, { mode: 0o600 });
+				} catch {
+					// the report still goes back now; only a replay is lost
+				}
+			}
+			const report = capped(outcome.text, ctx.cwd, `${name}-${id}`, reportFile(run));
 			if (outcome.error) {
 				const next =
 					watch.signal?.reason === OWNER_STOP
@@ -280,10 +328,16 @@ export function registerAgents(pi: ExtensionAPI) {
 						: `Its finished steps are saved: call atlas_agent with resume: "${run.id}" to continue it.`;
 				throw new Error([`${name} ${outcome.error}`, next, report.text].filter(Boolean).join("\n\n"));
 			}
-			saveRun({ ...run, done: true });
+			const finished: Run = { ...run, done: true, ended: Date.now(), lead: ctx.sessionManager.getSessionId(), delivered: false };
+			try {
+				saveRun(finished);
+				handedOver.add(finished);
+			} catch {
+				// a full disk must not lose the report
+			}
 			return {
 				content: [{ type: "text" as const, text: report.text }],
-				details: { status: reportStatus(outcome.text), fullOutput: report.fullOutput, run: run.id },
+				details: { status: reportStatus(outcome.text), fullOutput: report.fullOutput, fullOutputPath: report.fullOutputPath, run: run.id },
 			};
 		},
 	});
