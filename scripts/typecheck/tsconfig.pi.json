@@ -1,0 +1,17 @@
+// Typecheck of pi/ (scripts/gate.sh tsc-pi). The gate extends this with the paths of the installed Pi's types,
+// so run it through the gate, not by hand.
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": ["./pi-bun.d.ts", "../../pi/*.ts"]
+}
