@@ -528,6 +528,15 @@ def _wrapper_verdicts(payload: dict, ti: dict, g) -> list:
     return out
 
 
+def _prints_only(words, readers) -> bool:
+    """True when this simple command cannot write a file it is handed."""
+    if os.path.basename(words[0]) in readers or os.path.basename(words[0]) == "cut":
+        return True
+    # only `sed -n <address>p files`: a later option (-i) or an expansion that could become one stays refused
+    return (words[:2] == ["sed", "-n"] and len(words) > 2 and re.fullmatch(r"[\d$]*(,[\d$]+)?p", words[2]) is not None
+            and not any(w.startswith("-") or set(w) & set("${") for w in words[3:]))
+
+
 def _writes(command: str, named) -> bool:
     """True unless every use of a matching name in this shell command only reads it."""
     import phase_gate_pre as pre
@@ -538,7 +547,8 @@ def _writes(command: str, named) -> bool:
     for words in segments:
         if any(">" in w and set(w) <= set("<>&|") and named(words[i + 1]) for i, w in enumerate(words[:-1])):
             return True
-        if any(named(w) for w in words) and os.path.basename(words[0]) not in pre._READ_ONLY_WORDS:
+        words = words[1:] if words[0] == "{" else words  # `{ cat x; } > out` runs cat, not "{"
+        if any(named(w) for w in words) and not _prints_only(words, pre._READ_ONLY_WORDS):
             return True
     return False
 

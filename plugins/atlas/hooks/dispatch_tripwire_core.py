@@ -304,6 +304,27 @@ def _read_limit():
         return 12
 
 
+_SINCE_DISPATCH = "id>(SELECT COALESCE(MAX(id),0) FROM events WHERE run_id=? AND is_inline_op=0)"
+
+
+def _script_marks(conn, run_id, mark):
+    return conn.execute(
+        f"SELECT COUNT(*) FROM events WHERE run_id=? AND tool=? AND {_SINCE_DISPATCH}", (run_id, mark, run_id)
+    ).fetchone()[0]
+
+
+def _mark_script_call(conn, run_id, kind, script):
+    """Tag one logged call of a codemode script: its first of a kind counts, each later one is an `extra`
+    the limits subtract. One statement, so a script's parallel calls cannot both be first."""
+    first = f"script:{kind}:{script}"
+    conn.execute(
+        "INSERT INTO events(run_id,ts,tool,context) SELECT ?,strftime('%s','now'),CASE WHEN EXISTS("
+        f"SELECT 1 FROM events WHERE run_id=? AND tool=? AND {_SINCE_DISPATCH}) THEN ? ELSE ? END,'script'",
+        (run_id, run_id, first, run_id, f"script.extra:{kind}", first),
+    )
+    conn.commit()
+
+
 def _explorer_route():
     """The one-seat explorer command a denied lookup is sent to."""
     cmd = SPAWN_TEAM_CMD.replace("--class C --effort E", "--role explorer --effort low").replace(
@@ -641,6 +662,7 @@ def _pre_tool_use(
     session_model="",
     root=None,
     cwd=None,
+    script=None,
 ):
     """Deny tier: fires before the op lands, orchestration-flagged sessions only."""
     # The deny tier is independently kill-switchable; the advisory tier persists.
@@ -857,9 +879,12 @@ def _pre_tool_use(
     # Before the integration check: a read-only command also passes _is_integration_call.
     if _is_read_only_call(tool, tinput or {}):
         limit = _read_limit()
-        if limit > 0 and not _read_uncounted(tool, tinput or {}):
+        if limit > 0 and not _read_uncounted(tool, tinput or {}) and not (
+            script and _script_marks(conn, run_id, f"script:read:{script}")  # this script already counted
+        ):
             try:
                 reads = atlas_db.read_ops_since_last_dispatch(conn, run_id)
+                reads -= _script_marks(conn, run_id, "script.extra:read")
             except Exception as exc:  # fail open, same as the edit count below
                 _record_fault(exc)
                 return
@@ -881,10 +906,13 @@ def _pre_tool_use(
     # infrastructure, not policy, so the query retries once and then allows the op
     # and records a fault (a deny would block the orchestrator's own work for a
     # hiccup it cannot fix).
+    if script and _script_marks(conn, run_id, f"script:op:{script}"):
+        return  # this script already counted
     count = last_exc = None
     for _attempt in (1, 2):
         try:
             count = atlas_db.unsanctioned_inline_ops_since_last_dispatch(conn, run_id)
+            count -= _script_marks(conn, run_id, "script.extra:op")
             break
         except Exception as exc:
             count = None
@@ -1327,6 +1355,7 @@ def _run(payload):
                         str(payload.get("session_model") or ""),
                         root=find_root(Path(payload.get("cwd") or os.getcwd())),
                         cwd=payload.get("cwd"),
+                        script=payload.get("script_call_id"),
                     )
                 if buf.getvalue():
                     sys.stdout.write(buf.getvalue())  # a deny wins; drop the nudge
@@ -1400,6 +1429,8 @@ def _run(payload):
             # own limit. is_inline_op=0 would be the dispatch marker and reset the count, 1 would count it.
             if not _in_subagent(payload) and not _read_uncounted(tool, tinput):
                 atlas_db.log_event(conn, run_id, tool, "main", atlas_db.READ_OP, path)
+                if payload.get("script_call_id"):
+                    _mark_script_call(conn, run_id, "read", payload["script_call_id"])
             return
 
         if _is_integration_call(tool, tinput):
@@ -1410,6 +1441,9 @@ def _run(payload):
         if tool in EDIT_TOOLS and path and _is_scratch_path(path):
             return  # scratchpad writes are not inline work (docs/ and .atlas/ are excluded in the count query)
         atlas_db.log_event(conn, run_id, tool, "main", 1, path)
+        # the same edits the count query leaves out get no mark, or the subtraction would take them twice
+        if payload.get("script_call_id") and not (tool in EDIT_TOOLS and path and _is_sanctioned_write_path(path)):
+            _mark_script_call(conn, run_id, "op", payload["script_call_id"])
         # Prompt arming is a regex heuristic; an unflagged session that grows
         # into multi-file code work is armed from the footprint it left.
         if (
@@ -1422,6 +1456,7 @@ def _run(payload):
             return  # MultiEdit/NotebookEdit are logged for the footprint only
         # The same count the PreToolUse deny reads (docs/ and .atlas/ edits excluded): one rule, one number.
         count = atlas_db.unsanctioned_inline_ops_since_last_dispatch(conn, run_id)
+        count -= _script_marks(conn, run_id, "script.extra:op")
 
         edit_to_target = tool in EDIT_TOOLS and not _is_orchestration_path(
             path, payload.get("cwd")

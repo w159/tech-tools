@@ -391,6 +391,29 @@ test("a call made by a script is gated, and its context goes up to the caller's 
 	expect(text).toContain("steer-context");
 });
 
+test("a call made by a script tells the hooks which script, so the inline limit counts the script once", async () => {
+	const nested = { toolName: "bash", toolCallId: "c1/1", parentToolCallId: "c1", input: { command: "ls" } };
+	await handlers.tool_call!(nested, ctx);
+	await handlers.tool_result!({ ...nested, toolName: "edit", input: { path: "a" }, content: [{ type: "text", text: "out" }], isError: false }, ctx);
+	expect(log().map((r) => [r.tag, r.payload.script_call_id])).toContainEqual(["pre", "c1"]);
+	expect(log().map((r) => [r.tag, r.payload.script_call_id])).toContainEqual(["post", "c1"]);
+	await call("read", { path: "a" });
+	expect(log().at(-1)!.payload).not.toHaveProperty("script_call_id");
+});
+
+test("the real git guard still refuses a forbidden push made by a script", async () => {
+	const repo = mkdtempSync(join(tmpdir(), "pi-repo-"));
+	Bun.spawnSync(["git", "init", "-q", "-b", "main", repo]);
+	Bun.spawnSync(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"]);
+	handlers = {};
+	registerHooks({ on: (e: string, h: any) => (handlers[e] = h), sendMessage: () => {}, appendEntry: () => {} } as any);
+	const push = { toolName: "bash", toolCallId: "c1/1", parentToolCallId: "c1", input: { command: "git push origin main" } };
+	const out = await handlers.tool_call!(push, { ...ctx, cwd: repo });
+	rmSync(repo, { recursive: true });
+	expect(out).toMatchObject({ block: true });
+	expect(out.reason).toContain("atlas git policy");
+});
+
 test("after a compaction SessionStart runs again as compact and its context is sent, without a new turn", async () => {
 	behave({ boot: context("boot") });
 	await handlers.session_compact!({ reason: "threshold" }, ctx);
