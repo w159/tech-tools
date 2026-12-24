@@ -2933,8 +2933,31 @@ def _lead_snapshot(root: str) -> str | None:
     return res.stdout.strip() if res.returncode == 0 and res.stdout.strip() else None
 
 
+def _head_ref(path: str) -> str:
+    """Full ref HEAD is attached to in `path`; "" when detached or the checkout is unavailable."""
+    if not Path(path).is_dir():
+        return ""
+    res = _git(["symbolic-ref", "-q", "HEAD"], path)
+    return res.stdout.strip() if res.returncode == 0 else ""
+
+
+def _lead_ref_problem(root: str, rec: dict) -> str:
+    """Why unattended integration must not touch the lead checkout now; "" when it is still on the branch the
+    team started from. An explicit `reap` is the lead's own choice and does not ask."""
+    if not rec.get("worktrees"):
+        return ""
+    want, workdir = rec.get("lead_ref"), rec.get("workdir") or root
+    if not want:
+        return "the branch the team started from was not recorded"
+    have = _head_ref(workdir)
+    return "" if have == want else f"the team started from {want} but {workdir} is on {have or 'no branch'}"
+
+
 def _apply_snapshot_base(root: str, rec: dict) -> None:
-    """Dirty lead tree: base every planned worktree on a snapshot of it (rec["base"]) instead of HEAD."""
+    """Record the branch a worktree team starts from (rec["lead_ref"]). Dirty lead tree: base every planned
+    worktree on a snapshot of it (rec["base"]) instead of HEAD."""
+    if rec.get("worktrees"):
+        rec["lead_ref"] = _head_ref(root)
     if rec.get("worktrees") and (snap := _lead_snapshot(root)):
         rec["base"] = snap
         for wt in rec["worktrees"].values():
@@ -3463,6 +3486,9 @@ def _hand_back_before_launch(root: str, rec: dict, cur: dict) -> bool:
     if not rec.get("base") or not rec.get("worktrees"):
         return True
     workdir = rec.get("workdir") or root
+    if moved := _lead_ref_problem(root, rec):
+        _HANDBACK_BLOCK[rec["team_id"]] = f"verifier held, worker changes not applied to the lead tree: {moved}"
+        return False
     _autocommit_worktrees(workdir, rec)
     _applied, conflicted, skipped = _apply_back(workdir, rec)
     if conflicted or skipped:
@@ -4015,6 +4041,18 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
     # read ok:true (baseline D3). `outcome` is done | failed | timeout, the same value the analytics record.
     ok = outcome == "done"
     resumable = [] if stranded else _pi_cut_off(root, rec)  # read before the auto-reap takes the panes away
+    # the team own wall time (spawn to the last member end), not how long this wait ran
+    elapsed = (
+        max((m["duration_s"] for m in members if m["duration_s"] is not None), default=0.0 if started is not None else None)
+        if finished
+        else (round(time.time() - started, 1) if started is not None else None)
+    )
+    # board notes age out and reap kills panes: keep this result in the record for `wait` after the archive
+    if cur := _load_team(root, rec["team_id"]):
+        cur["result"] = {"at": time.time(), "outcome": outcome, "members": members,
+                         "notes_worker_to_worker": w2w, "elapsed_s": elapsed}
+        with contextlib.suppress(OSError):  # the result in hand is worth more than the snapshot
+            _save_team(_team_dir(root) / f"{rec['team_id']}.json", cur)
     closing = _close_finished(root, rec, members, outcome, resumable)
     return _emit(
         {
@@ -4024,13 +4062,7 @@ def _wait_team_polling(args, root: str, rec: dict) -> int:
             "team_id": rec["team_id"],
             "members": members,
             "notes_worker_to_worker": w2w,
-            # the team own wall time (spawn to the last member end), not how long this wait ran
-            "elapsed_s": max(
-                (m["duration_s"] for m in members if m["duration_s"] is not None),
-                default=0.0 if started is not None else None,
-            )
-            if finished
-            else (round(time.time() - started, 1) if started is not None else None),
+            "elapsed_s": elapsed,
             **({"killed_on_timeout": True} if killed_on_timeout else {}),
             **({"stranded": stranded} if stranded else {}),
             **({"resumable": f"cut off with their finished steps saved: {', '.join(cut)}. Continue them: {_cli_cmd(root, 'resume', rec['team_id'])}"}
@@ -4082,7 +4114,7 @@ def _close_finished(root: str, rec: dict, members: list, outcome: str, resumable
     team_id = rec["team_id"]
     if rec.get("transport") != "tmux" or outcome == "timeout":
         return {}
-    blocked = _HANDBACK_BLOCK.get(team_id)
+    blocked = _HANDBACK_BLOCK.get(team_id) or _lead_ref_problem(root, rec)
     if outcome != "done" or resumable or blocked:
         bad = [m["name"] for m in members
                if m["exit"] != 0 or re.match(r"STATUS:\s*(BLOCKED|FAILED)\b", str(m.get("last_status") or ""))]
@@ -4107,19 +4139,37 @@ def _close_finished(root: str, rec: dict, members: list, outcome: str, resumable
     return {"reaped": "; ".join([f"team reaped, {state}", *detail])}
 
 
-def _wait_archived(args, root: str, rec: dict) -> int:
-    """`wait` on a reaped team: the same result from the board, nothing launched, exit 0."""
+def _board_result(root: str, rec: dict) -> dict:
+    """The `wait` result the board supports right now, without launching or waiting."""
     names = [m["name"] for m in rec["members"]]
     waiting = set(rec.get("held_members") or [])
     silent = set(rec.get("failed_members") or {}) | {n for n in names if n not in waiting and not _exited(root, n, rec.get("created"))}
     members, w2w = _member_rows(root, rec, silent, waiting, set())
-    finished = all(m["exit"] is not None for m in members)
-    outcome = _wait_outcome(members, finished, False)
+    outcome = _wait_outcome(members, all(m["exit"] is not None for m in members), False)
+    return {"at": time.time(), "outcome": outcome, "members": members, "notes_worker_to_worker": w2w,
+            "elapsed_s": max((m["duration_s"] for m in members if m["duration_s"] is not None), default=None)}
+
+
+def _snapshot_result(root: str, rec: dict) -> None:
+    """Fix the team's result in the record before reap archives it: the last `wait` result, unless a member has
+    reported since (a resume, or a team that outlived --timeout)."""
+    last = rec.get("result")
+    if last and not any(EXIT_NOTE_RE.search(str(r.get("text") or ""))
+                        for r in atlas_todo.notes(root, since=last["at"])
+                        if str(r.get("owner")) in {m["name"] for m in rec["members"]}):
+        return
+    rec["result"] = _board_result(root, rec)
+    _save_team(_team_dir(root) / f"{rec['team_id']}.json", rec)
+
+
+def _wait_archived(args, root: str, rec: dict) -> int:
+    """`wait` on a reaped team: the result and exit code kept at reap, nothing launched."""
+    result = dict(rec.get("result") or _board_result(root, rec))  # archives older than the snapshot
+    result.pop("at", None)
+    ok = result["outcome"] == "done"
     return _emit(
-        {"ok": outcome == "done", "outcome": outcome, "team_id": rec["team_id"], "members": members,
-         "notes_worker_to_worker": w2w, "reaped": "team already reaped: archived results",
-         "elapsed_s": max((m["duration_s"] for m in members if m["duration_s"] is not None), default=None)},
-        0,
+        {"ok": ok, "team_id": rec["team_id"], **result, "reaped": "team already reaped: archived results"},
+        0 if ok else 1,
         _brief_for(args, _brief_wait),
     )
 
@@ -4252,6 +4302,8 @@ def cmd_reap(args) -> int:
     names = [m["name"] for m in rec["members"]]
     unlaunched = set(rec.get("held_members") or [])  # held verifiers `wait` never launched: no worker, no exit to fake
     _print_reap_plan(rec)
+    if state == "live":
+        _snapshot_result(root, rec)  # before _kill_notes: a killed worker's note is not its report
     killed = False
     # scope is this team's own session/agents only (cmd_kill's claude-bg path stops every worker of the root)
     if rec.get("transport") == "claude-bg":
@@ -4364,17 +4416,53 @@ def cmd_pick_attempt(args) -> int:
     return _emit({"ok": True, "winner": win})
 
 
+def _seat_problems(root: str, rec: dict) -> dict:
+    """{seat: why its work is not verified} for every seat that did not exit 0 with a usable report."""
+    held, failed = set(rec.get("held_members") or []), set(rec.get("failed_members") or {})
+    notes = atlas_todo.notes(root, since=rec.get("created"))
+    out = {}
+    for m in rec.get("members") or []:
+        name = m["name"]
+        mine = [str(r.get("text") or "") for r in notes if str(r.get("owner")) == name]
+        found = EXIT_NOTE_RE.search(mine[-1]) if mine else None
+        if name in held:
+            out[name] = "not launched yet"
+        elif name in failed:
+            out[name] = "never launched"
+        elif not found:
+            out[name] = "no report"
+        elif found.group(1) != "0" or re.search(r"^STATUS:\s*(BLOCKED|FAILED)\b", mine[-1], re.M):
+            out[name] = "reported failure"
+    return out
+
+
 def _all_reported_ok(root: str, rec: dict) -> bool:
     """Every seat was launched, exited 0 and reported neither BLOCKED nor FAILED."""
-    if rec.get("held_members") or rec.get("failed_members"):
-        return False
-    notes = atlas_todo.notes(root, since=rec.get("created"))
-    for m in rec.get("members") or []:
-        mine = [str(r.get("text") or "") for r in notes if str(r.get("owner")) == m["name"]]
-        found = EXIT_NOTE_RE.search(mine[-1]) if mine else None
-        if not found or found.group(1) != "0" or re.search(r"^STATUS:\s*(BLOCKED|FAILED)\b", mine[-1], re.M):
-            return False
-    return True
+    return not rec.get("held_members") and not rec.get("failed_members") and not _seat_problems(root, rec)
+
+
+def _waiting_on(root: str, rec: dict) -> str:
+    """Why the sweep must leave this team alone (no integration, no archive); "" when it may reap."""
+    problems = _seat_problems(root, rec)
+    if not rec.get("worktrees"):  # nothing to integrate: only a verifier that still has to run is worth keeping
+        problems = {n: why for n, why in problems.items() if why == "not launched yet"}
+    elif not any(m.get("role") in atlas_provider.VERIFIER_ROLES for m in rec.get("members") or []):
+        # ponytail: with no verifier seat, a crashed lead's silent workers are still salvaged (RC3)
+        problems = {n: why for n, why in problems.items() if why != "no report"}
+    why = [f"{n}: {w}" for n, w in problems.items()]
+    if moved := _lead_ref_problem(root, rec):
+        why.append(moved)
+    return "; ".join(why)
+
+
+def _announce_waiting(root: str, rec: dict, line: str) -> None:
+    """The sweep runs detached, so its output is lost: tell the lead on the board, once per reason."""
+    if rec.get("sweep_waiting") == line or not (rec.get("channel") and rec.get("lead")):
+        return
+    with contextlib.suppress(Exception):
+        atlas_todo.note(root, rec["lead"], line, to="all", channel=rec["channel"])
+        rec["sweep_waiting"] = line
+        _save_team(_team_dir(root) / f"{rec['team_id']}.json", rec)
 
 
 def _finished_dead(root: str, rec: dict) -> bool:
@@ -4413,6 +4501,11 @@ def cmd_reap_stale(args) -> int:
                 if rec.get("attempts"):  # close the dead panes, leave the choice of winner to the lead
                     if alive:
                         _tmux("kill-session", "-t", f"={_session(rec['team_id'])}")
+                    continue
+                if why := _waiting_on(root, rec):
+                    line = f"{rec['team_id']} kept, waiting: {why}. Handle it: {_cli_cmd(root, 'reap', rec['team_id'])}"
+                    errors.append(line)
+                    _announce_waiting(root, rec, line)
                     continue
                 # mid-session the owner is still there: a stranded or resumable team is theirs to continue
                 if getattr(args, "mid_session", False) and (_pi_cut_off(root, rec) or any(
