@@ -15,6 +15,8 @@ export function readJson(path: string): any {
 	}
 }
 
+const CONTEXT_MODE = "mcp__plugin_context-mode_context-mode__";
+
 const CLAUDE_NAMES: Record<string, string> = {
 	bash: "Bash",
 	powershell: "PowerShell",
@@ -30,7 +32,30 @@ const CLAUDE_NAMES: Record<string, string> = {
 	// "Calling Other Tools"), so the gates judge those calls and the wrapper counts as Claude's ToolSearch.
 	tool_search: "ToolSearch",
 	codemode: "ToolSearch",
+	// context-mode registers its tools without the MCP prefix Claude shows; the gates know them by the full name
+	ctx_execute: `${CONTEXT_MODE}ctx_execute`,
+	ctx_batch: `${CONTEXT_MODE}ctx_batch_execute`,
 };
+
+/** Tools of other Pi packages that run a shell command, and the field that holds it. */
+const SHELL_FIELDS: Record<string, string> = { bg_run: "command", bg_run_pi_attested: "command", exec_command: "cmd" };
+
+/** The call as the gates that run before it must judge it. Only for those: a background start or a workflow launch
+ * returns no exit status, so the hooks that credit test runs must never see one as a finished shell command. */
+export function gatedCall(toolName: string, input: Record<string, unknown>, cwd: string, plugins = PLUGINS) {
+	const field = SHELL_FIELDS[toolName];
+	if (field) return { tool_name: "Bash", tool_input: { ...input, command: String(input[field] ?? "") } };
+	if (toolName !== "workflow") return claudeCall(toolName, input, cwd, plugins);
+	let code = String(input.script ?? "");
+	if (typeof input.scriptPath === "string") {
+		try {
+			code = readFileSync(resolve(cwd, input.scriptPath), "utf8");
+		} catch {} // the tool reports an unreadable script itself
+	}
+	// Its shell("...") must be called directly (the package refuses aliases). The git guard reads execSync("...") in
+	// JavaScript, so it is shown that. shortcut: a command the script assembles is not seen; an OS sandbox would be needed.
+	return { tool_name: `${CONTEXT_MODE}ctx_execute`, tool_input: { language: "javascript", code: "// child_process\n" + code.replace(/(?<![\w$.])shell(?=\s*\()/g, "execSync") } };
+}
 
 /** A Pi tool call as the Claude Code call that hook matchers and scripts were written for. */
 export function claudeCall(toolName: string, input: Record<string, unknown>, cwd: string, plugins = PLUGINS) {
@@ -54,6 +79,7 @@ export function claudeCall(toolName: string, input: Record<string, unknown>, cwd
 	// Pi names MCP tools mcp__<server>__<tool> (docs/mcp.md); skills and matchers use Claude's plugin form.
 	const mcp = /^mcp__(.+?)__(.+)$/.exec(toolName);
 	if (mcp && mcp[1]! in (readJson(join(plugins, "armada", ".mcp.json")).mcpServers ?? {})) tool_name = `mcp__plugin_armada_${mcp[1]}__${mcp[2]}`;
+	if (mcp?.[1] === "lean_ctx") tool_name = `mcp__lean-ctx__${mcp[2]}`; // Pi turns the dash into an underscore
 	return { tool_name, tool_input };
 }
 
@@ -71,10 +97,18 @@ export function claudePrompt(text: string, plugins = PLUGINS): string {
 	return plugin ? `/${plugin}:${name}${rest}` : text;
 }
 
-/** The skill a `read` loaded: Pi has no Skill tool, a model opens the SKILL.md itself (docs/skills.md). */
+/** The file a `read` opened, or the SKILL.md that pi-better-skills-tool's `skills({ command: "read <name>" })` did. */
+export function readPath(toolName: string, input: Record<string, unknown>, plugins = PLUGINS): string | undefined {
+	if (toolName === "read" && typeof input.path === "string") return input.path;
+	const name = toolName === "skills" && /^\s*read\s+["']?(?:[\w./-]*\/)?([\w-]+)/.exec(String(input.command ?? ""))?.[1];
+	return name ? NAMES.map((plugin) => join(plugins, plugin, "skills", name, "SKILL.md")).find((file) => existsSync(file)) : undefined;
+}
+
+/** The skill a call loaded: Pi has no Skill tool, a model opens the SKILL.md itself (docs/skills.md). */
 export function skillRead(toolName: string, input: Record<string, unknown>, cwd: string, plugins = PLUGINS): string | undefined {
-	if (toolName !== "read" || typeof input.path !== "string") return;
-	const path = resolve(cwd, input.path);
+	const opened = readPath(toolName, input, plugins);
+	if (!opened) return;
+	const path = resolve(cwd, opened);
 	for (const plugin of NAMES) {
 		const [, name] = path.startsWith(join(plugins, plugin, "skills")) ? (/([^\\/]+)[\\/]SKILL\.md$/.exec(path) ?? []) : [];
 		if (name) return `${plugin}:${name}`;

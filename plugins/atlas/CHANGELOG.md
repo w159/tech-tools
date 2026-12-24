@@ -12,6 +12,9 @@
 - The local gate typechecks `pi/` against the installed Pi (step `tsc-pi`).
 
 ### Fixed
+- Gates beside other Pi packages (atlas, security): a push or other refused command is now also stopped in `bg_run`, `exec_command`, a `workflow` script's `shell("...")`, and inside agents started by pi-subagents or pi-extensible-workflows. Before, a foreground pi-subagents agent ran without any gate.
+- Agents run by another Pi package (atlas) no longer replace the lead's session id, get the Atlas style or meet the Stop gate.
+- Tests run through context-mode on Pi (atlas): `ctx_execute` and `ctx_batch` now reach the hooks under the names they know, so a run there counts for the phase ledger as in Claude Code.
 - Owner approval transcript (atlas, security): the guard now refuses writes whose target the shell works out, such as `> $(echo <transcript>)` or `<transcript> | while read f; do echo y >> $f`. Plain reads redirected to another file (`sed -n 1,5p`, `cut`, `{ grep ...; }`) are no longer refused.
 - Inline-operation limit on Pi (atlas): a codemode script counts as one operation, not one per nested call. Every nested call still meets every safety gate.
 - `atlas_agent` on Pi (armada, atlas): a finished run cannot be resumed again, `resume` with `task` or `agent` is an error, looking up runs no longer deletes old ones, a report that cannot be saved is still returned, a bad `ATLAS_PI_AGENT_TIMEOUT_S` falls back to the default, long error output keeps its start, and a Pi that ignores a stop signal is not left running.

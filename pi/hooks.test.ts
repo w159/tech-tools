@@ -3,8 +3,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { claudeCall } from "./claude-shape.ts";
-import { registerHooks } from "./hooks.ts";
+import { claudeCall, skillRead } from "./claude-shape.ts";
+import { isPackageChild, leadEnded, leadStarted } from "./child.ts";
+import { registerGates, registerHooks } from "./hooks.ts";
 import { Transcript } from "./transcript.ts";
 
 const FAKE = `import json, os, sys, time
@@ -145,7 +146,18 @@ test("Pi tool names map to Claude names", () => {
 		expect(name(pi!)).toBe(claude!);
 	expect(claudeCall("read", { path: "a" }, "/w", plugins).tool_input.file_path).toBe("/w/a");
 	expect(name("mcp__ninjaone__ninjaone_status")).toBe("mcp__plugin_armada_ninjaone__ninjaone_status");
-	expect(name("mcp__lean-ctx__ctx_read")).toBe("mcp__lean-ctx__ctx_read");
+	expect(name("mcp__lean_ctx__ctx_shell")).toBe("mcp__lean-ctx__ctx_shell");
+	expect(name("ctx_execute")).toBe("mcp__plugin_context-mode_context-mode__ctx_execute");
+	expect(name("ctx_batch")).toBe("mcp__plugin_context-mode_context-mode__ctx_batch_execute");
+	expect(name("bg_run")).toBe("bg_run"); // only the gates before a call see it as Bash: its start is not a finished run
+});
+
+test("a skill opened with pi-better-skills-tool counts as loaded, like a read of its SKILL.md", () => {
+	const file = join(plugins, "atlas", "skills", "atlas-plan", "SKILL.md");
+	put("atlas/skills/atlas-plan/SKILL.md", "x");
+	expect(skillRead("read", { path: file }, "/w", plugins)).toBe("atlas:atlas-plan");
+	expect(skillRead("skills", { command: "read atlas-plan" }, "/w", plugins)).toBe("atlas:atlas-plan");
+	for (const command of [undefined, "list", "read docx"]) expect(skillRead("skills", { command }, "/w", plugins)).toBeUndefined();
 });
 
 test("several edits reach the hooks as MultiEdit with all of them", () => {
@@ -399,6 +411,50 @@ test("a call made by a script tells the hooks which script, so the inline limit 
 	expect(log().map((r) => [r.tag, r.payload.script_call_id])).toContainEqual(["post", "c1"]);
 	await call("read", { path: "a" });
 	expect(log().at(-1)!.payload).not.toHaveProperty("script_call_id");
+});
+
+test("the real git guard refuses a push through every shell another package adds, and in its child agents", async () => {
+	const repo = mkdtempSync(join(tmpdir(), "pi-repo-"));
+	Bun.spawnSync(["git", "init", "-q", "-b", "main", repo]);
+	Bun.spawnSync(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"]);
+	const push = "git push origin main";
+	writeFileSync(join(repo, "flow.js"), `await shell("${push}")`);
+	const calls: [string, object][] = [
+		["bg_run", { name: "a", command: push, isAgent: false }],
+		["exec_command", { cmd: push }],
+		["ctx_execute", { language: "shell", code: push }],
+		["ctx_batch", { commands: [push], queries: ["x"] }],
+		["workflow", { name: "a", script: `const r = await shell("${push}", { timeoutMs: 5 }); return r` }],
+		["workflow", { name: "a", scriptPath: "flow.js" }],
+	];
+	for (const register of [registerHooks, registerGates]) {
+		handlers = {};
+		register({ on: (e: string, h: any) => (handlers[e] = h), sendMessage: () => {}, appendEntry: () => {} } as any);
+		const tried = async (toolName: string, input: object) => (await handlers.tool_call!({ toolName, toolCallId: toolName, input }, { ...ctx, cwd: repo }))?.reason ?? "";
+		for (const [toolName, input] of calls) expect([toolName, await tried(toolName, input)]).toEqual([toolName, expect.stringContaining("atlas git policy")]);
+		expect(await tried("workflow", { name: "a", script: 'await shell("git status")' })).not.toContain("atlas git policy");
+	}
+	rmSync(repo, { recursive: true });
+}, 30000);
+
+test("an agent another package runs keeps the gates and gets no session, Stop or lead bookkeeping", async () => {
+	expect(isPackageChild()).toBe(false);
+	leadStarted("sid-1");
+	expect(isPackageChild()).toBe(true);
+	leadEnded();
+	expect(isPackageChild()).toBe(false);
+	process.env.PI_SUBAGENT_CHILD = "1";
+	expect(isPackageChild()).toBe(true);
+	delete process.env.PI_SUBAGENT_CHILD;
+
+	process.env.ATLAS_LEAD_SESSION = "sid-1";
+	handlers = {};
+	registerGates({ on: (e: string, h: any) => (handlers[e] = h) } as any, plugins);
+	expect(Object.keys(handlers).sort()).toEqual(["tool_call", "tool_result"]);
+	ctx.sessionManager.getSessionId = () => "child";
+	await call("read", { path: "a" });
+	expect(log().find((r) => r.tag === "pre")!.payload).toMatchObject({ session_id: "sid-1", agent_id: "child", agent_type: "pi-package" });
+	expect(process.env.ATLAS_LEAD_SESSION).toBe("sid-1");
 });
 
 test("the real git guard still refuses a forbidden push made by a script", async () => {

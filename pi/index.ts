@@ -2,10 +2,12 @@
 // Claude Code, Codex and omp never read it.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerAgents } from "./agents.ts";
+import { isPackageChild } from "./child.ts";
 import { registerConnect } from "./connect.ts";
 import { registerConnectors } from "./connectors.ts";
 import { registerContext } from "./context.ts";
-import { registerHooks } from "./hooks.ts";
+import { registerGates, registerHooks } from "./hooks.ts";
+import { registerChildGuard } from "./guard-children.ts";
 import { registerModels } from "./models.ts";
 import { registerRouting } from "./routing.ts";
 import { registerStyle } from "./style.ts";
@@ -35,6 +37,11 @@ async function optional(name: string, load: () => Promise<unknown>) {
 }
 
 export default async function (pi: ExtensionAPI) {
+	if (isPackageChild()) {
+		registerConnectors(pi);
+		registerGates(pi);
+		return;
+	}
 	pi.on("before_agent_start", (event) => {
 		event.systemPromptOptions.sections.tech_tools = CLAUDE_NOTE;
 	});
@@ -46,6 +53,7 @@ export default async function (pi: ExtensionAPI) {
 	registerHooks(pi);
 	await optional("operating contract", async () => (await import("./contract.ts")).registerContract(pi));
 	registerAgents(pi);
+	registerChildGuard(pi);
 	registerContext(pi);
 	registerRouting(pi); // after the hooks: they judge the command as the model wrote it
 	// Last: a mod that fails to load must not take the hooks, agents or connectors with it.

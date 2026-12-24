@@ -113,6 +113,18 @@ Before each model request, the style, hook and tool-name prompt sections are put
 reply without the `**ATLAS**` header line, or naming another phase than the ledger, shows in the footer. Nothing is
 blocked; the Stop gate still does that. SessionStart runs again after a compaction.
 
+## Beside other Pi packages
+
+Atlas judges a command wherever it starts. The git policy and the phase gate also read `bg_run` (pi-background-tasks),
+`exec_command` (pi-codex-conversion), context-mode's `ctx_execute` and `ctx_batch`, and the direct `shell("...")` calls in
+a `workflow` script (pi-extensible-workflows). A command such a script assembles at run time is not seen.
+
+Agents that another package runs load `child.ts`'s short version of Atlas: the gates around each tool call, without the
+style, the Stop gate or the session bookkeeping. pi-subagents starts its foreground agents without your extensions, so
+`guard-children.ts` registers the gates, and `~/.pi/agent/extensions/permission-gate.ts` if you have it, as required in
+every local child. If that fails, no such agent starts and the refusal says why. `bg_delegate` and `fusion_*` agents
+load no extensions at all; they have no shell and no write tools.
+
 ## Not on Pi
 
 - omp's advisor gate: Pi has no advisor, as Claude Code has none.

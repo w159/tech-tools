@@ -75,7 +75,7 @@ const DRIVERS: Record<string, [string, Record<string, unknown>, string]> = {
 	read: ["read", { path: "a.ts" }, "Read"],
 	Grep: ["grep", { pattern: "x" }, "Grep"],
 	Glob: ["find", { pattern: "*.ts" }, "Glob"],
-	"mcp__.*ctx_read": ["mcp__lean_ctx__ctx_read", { path: "a.ts" }, "mcp__lean_ctx__ctx_read"],
+	"mcp__.*ctx_read": ["mcp__lean_ctx__ctx_read", { path: "a.ts" }, "mcp__lean-ctx__ctx_read"],
 	"mcp__.*": [`mcp__${SERVER}__list`, {}, `mcp__plugin_armada_${SERVER}__list`],
 	Skill: ["read", {}, "Skill"], // input filled in once the temp root exists
 };

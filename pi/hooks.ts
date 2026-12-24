@@ -5,7 +5,8 @@ import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@earendil-
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { unfinishedRuns } from "./agents.ts";
-import { claudeCall, claudeError, claudePrompt, filledIn, NAMES, PLUGINS, readJson, skillRead } from "./claude-shape.ts";
+import { leadEnded, leadStarted } from "./child.ts";
+import { claudeCall, claudeError, claudePrompt, filledIn, gatedCall, NAMES, PLUGINS, readJson, readPath, skillRead } from "./claude-shape.ts";
 import { pruneTranscripts, Transcript, TYPED, type Typed } from "./transcript.ts";
 
 interface Hook {
@@ -101,10 +102,17 @@ function outcomeOf(event: ToolResultEvent, response: string, ctx: ExtensionConte
 	return event.isError ? { error: claudeError(event.toolName, response), is_interrupt: interrupted } : { tool_response: response };
 }
 
-export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
+/** The hooks around a tool call and nothing else, for an agent another package runs (child.ts): its reply is that
+ * package's data, so no session context, no Stop gate and no lead bookkeeping. */
+export function registerGates(pi: ExtensionAPI, plugins = PLUGINS) {
+	const on = (event: string, handler: any) => /^tool_(call|result)$/.test(event) && pi.on(event as "tool_call", handler);
+	registerHooks({ on } as unknown as ExtensionAPI, plugins, true);
+}
+
+export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false) {
 	const hooks = loadHooks(plugins);
 	// A worker is a child `pi -p` (agents.ts): Claude's subagent, so it gets the subagent lifecycle events.
-	const worker = Boolean(process.env.ATLAS_PI_WORKER);
+	const worker = child || Boolean(process.env.ATLAS_PI_WORKER);
 	// Pi cannot add context when a call starts, so hold it until that call's result.
 	const pending = new Map<string, string[]>();
 	let asked: string[] = []; // UserPromptSubmit context waiting to reach the model
@@ -124,7 +132,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		// Set by whoever started this worker (agents.ts, atlas_mux.py). The report gate, the verifier's credit in the phase
 		// ledger and the channel's member list all go by it, as they do for a Claude subagent.
 		const agent: { agent_id?: string; agent_type?: string; agent_name?: string } = worker
-			? { agent_id: own, agent_type: process.env.ATLAS_PI_AGENT, agent_name: process.env.ATLAS_PI_NAME || undefined }
+			? { agent_id: own, agent_type: child ? "pi-package" : process.env.ATLAS_PI_AGENT, agent_name: (!child && process.env.ATLAS_PI_NAME) || undefined }
 			: {};
 		const transcript_path = transcript.sync(ctx.sessionManager.getBranch(), { session: session_id, cwd: ctx.cwd, agent: agent.agent_id });
 		// The git guard refuses writes to both files: the owner's approvals are read from the first, made from the second.
@@ -152,6 +160,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		// Claude's SessionStart sources: startup, clear, resume.
 		const source = event.reason === "startup" ? "startup" : event.reason === "new" ? "clear" : "resume";
 		boot = contexts(await fire(worker ? "SubagentStart" : "SessionStart", ctx, { source, model: ctx.model?.id }));
+		leadStarted(ctx.sessionManager.getSessionId()); // a worker too: agents its packages run inside it are children
 		if (worker) return;
 		try {
 			pruneTranscripts();
@@ -180,7 +189,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 
 	pi.on("tool_call", async (event, ctx) => {
 		const input = event.input as Record<string, unknown>;
-		const call = claudeCall(event.toolName, input, ctx.cwd, plugins);
+		const call = gatedCall(event.toolName, input, ctx.cwd, plugins);
 		const parent = event.parentToolCallId;
 		const outputs = await fire("PreToolUse", ctx, { ...call, ...scriptOf(event), tool_use_id: event.toolCallId }, call.tool_name);
 		const context = contexts(outputs);
@@ -246,8 +255,8 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 	}
 
 	function filledRead(event: ToolResultEvent, response: string, cwd: string) {
-		if (event.toolName !== "read" || event.isError) return undefined;
-		return filledIn(response, String((event.input as { path?: unknown }).path ?? ""), cwd, plugins);
+		const path = event.isError ? undefined : readPath(event.toolName, event.input as Record<string, unknown>, plugins);
+		return path ? filledIn(response, path, cwd, plugins) : undefined;
 	}
 
 	function resultContent(event: ToolResultEvent, response: string, cwd: string, context: string[]) {
@@ -313,6 +322,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 
 	pi.on("session_shutdown", async (_event, ctx) => {
 		if (!worker) await fire("SessionEnd", ctx);
+		leadEnded();
 		if (!ctx.sessionManager.getSessionFile()) transcript.discard();
 	});
 }
