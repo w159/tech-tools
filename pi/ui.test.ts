@@ -1,9 +1,16 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, mock, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { registerUi } from "./ui";
+
+// Pi provides these packages to extensions at run time; under bun they come from the installed Pi.
+const installed = join(process.env.HOME!, ".pi/agent/install/releases/1.11.0/node_modules/@earendil-works");
+const tui = join(installed, "pi-tui/dist/index.js");
+const agent = join(installed, "pi-coding-agent/dist/index.js");
+const realTui = await import(tui);
+mock.module("@earendil-works/pi-tui", () => ({ ...realTui }));
 
 const repo = resolve(import.meta.dir, "..");
 const temp = mkdtempSync(join(tmpdir(), "atlas-pi-ui-"));
@@ -25,30 +32,36 @@ afterAll(() => {
 function host(broken?: string) {
 	const handlers: Record<string, ((e: any, c: any) => unknown)[]> = {};
 	const commands: Record<string, any> = {};
+	const shortcuts: any[] = [];
 	const tools: any[] = [];
 	const boom = (name: string) => {
 		if (broken === name) throw new Error("boom");
 	};
-	const pi = {
+	const known: Record<string, unknown> = {
 		on: (name: string, fn: any) => (handlers[name] ??= []).push(fn),
 		registerCommand: (name: string, def: any) => (boom(name), (commands[name] = def)),
+		registerShortcut: (_key: string, def: any) => shortcuts.push(def),
 		registerTool: (def: any) => (boom(def.name), tools.push(def)),
 	};
+	// Whatever else a module registers or asks for is accepted and ignored.
+	const pi = new Proxy(known, { get: (t, p: string) => t[p] ?? (() => undefined) });
 	const emit = async (name: string, ctx: any, event: any = {}) => {
 		for (const fn of handlers[name] ?? []) await fn(event, ctx);
 	};
-	return { pi: pi as any, commands, tools, emit };
+	return { pi: pi as any, handlers, commands, shortcuts, tools, emit };
 }
 
 function context(mode: string) {
 	const calls: [string, string, unknown][] = [];
 	const notes: string[] = [];
-	const ui = {
+	const known: Record<string, unknown> = {
 		setWidget: (key: string, value: unknown) => calls.push(["widget", key, value]),
 		setStatus: (key: string, value: unknown) => calls.push(["status", key, value]),
 		notify: (text: string) => notes.push(text),
 		custom: async () => (calls.push(["custom", "", undefined]), undefined),
 	};
+	// Any other ui method counts as drawing too.
+	const ui = new Proxy(known, { get: (t, p: string) => t[p] ?? (() => void calls.push([p, "", undefined])) });
 	return { ctx: { mode, hasUI: mode === "tui" || mode === "rpc", cwd: work, ui, sessionManager: { getSessionId: () => "s1" } }, calls, notes };
 }
 
@@ -56,16 +69,16 @@ const until = async (done: () => boolean) => {
 	for (let i = 0; i < 100 && !done(); i++) await Bun.sleep(30);
 };
 
-test("registers the commands and the team tool", () => {
+test("registers the commands and the team tool", async () => {
 	const h = host();
-	registerUi(h.pi);
-	expect(Object.keys(h.commands).sort()).toEqual(["atlas-core", "atlas-tui"]);
+	await registerUi(h.pi);
+	expect(Object.keys(h.commands)).toEqual(expect.arrayContaining(["atlas-core", "atlas-tui"]));
 	expect(h.tools.map((t) => t.name)).toEqual(["atlas_team"]);
 });
 
 test("in the TUI a session start draws the board and the status entry", async () => {
 	const h = host();
-	registerUi(h.pi);
+	await registerUi(h.pi);
 	const { ctx, calls } = context("tui");
 	await h.emit("session_start", ctx, { reason: "startup" });
 	await h.emit("before_agent_start", ctx);
@@ -83,7 +96,7 @@ test.each([30, 41, 80])("at %i columns every widget line fits", async (columns) 
 	process.stdout.columns = columns;
 	try {
 		const h = host();
-		registerUi(h.pi);
+		await registerUi(h.pi);
 		const { ctx, calls } = context("tui");
 		await h.emit("session_start", ctx, { reason: "startup" });
 		const widgets = calls.filter((c) => c[0] === "widget" && c[2]);
@@ -96,20 +109,84 @@ test.each([30, 41, 80])("at %i columns every widget line fits", async (columns) 
 	}
 });
 
+async function emitEveryEvent(h: ReturnType<typeof host>, ctx: ReturnType<typeof context>["ctx"]) {
+	for (const name of Object.keys(h.handlers)) await h.emit(name, ctx, { toolName: "bash", toolCallId: "c1", input: {}, args: {}, content: [], messages: [], message: { role: "assistant", content: [] } });
+}
+
+async function runCommands(h: ReturnType<typeof host>, ctx: ReturnType<typeof context>["ctx"]) {
+	for (const [name, command] of Object.entries(h.commands)) if (name !== "atlas-core") await command.handler("", ctx);
+}
+
 test.each(["print", "json", "rpc"])("%s mode stays silent", async (mode) => {
 	const h = host();
-	registerUi(h.pi);
+	await registerUi(h.pi);
 	const { ctx, calls } = context(mode);
-	for (const name of ["session_start", "before_agent_start", "tool_result", "agent_end", "session_shutdown"]) await h.emit(name, ctx);
-	await h.commands["atlas-tui"].handler("", ctx);
+	await emitEveryEvent(h, ctx);
+	await runCommands(h, ctx);
+	for (const shortcut of h.shortcuts) await shortcut.handler(ctx);
 	await Bun.sleep(50);
 	expect(calls).toEqual([]);
 });
 
+test("a worker registers no UI at all", async () => {
+	process.env.ATLAS_PI_WORKER = "1";
+	const h = host();
+	try {
+		await registerUi(h.pi);
+	} finally {
+		delete process.env.ATLAS_PI_WORKER;
+	}
+	expect([Object.keys(h.handlers), Object.keys(h.commands), h.tools]).toEqual([[], [], []]);
+});
+
+// A subprocess, so that the broken modules do not stay broken for the other test files.
+function loadAdapter(broken: string) {
+	const repoDir = join(temp, "repo");
+	execFileSync("git", ["init", "-q", "-b", "main", repoDir]); // the git guard refuses a commit on main
+	const script = join(temp, "load.ts");
+	writeFileSync(
+		script,
+		`
+const broken = ${JSON.stringify(broken)};
+for (const [name, path] of ${JSON.stringify([["@earendil-works/pi-tui", tui], ["@earendil-works/pi-coding-agent", agent]])}) {
+	const exports = await import(path);
+	Bun.plugin({ name, setup: (b) => b.module(name, () => ({ exports: { ...exports }, loader: "object" })) });
+}
+if (broken) Bun.plugin({ name: "broken", setup: (b) => b.onLoad({ filter: new RegExp(broken) }, () => ({ contents: 'throw new Error("boom")', loader: "ts" })) });
+const handlers = {}, errors = [];
+console.error = (...a) => errors.push(a.join(" "));
+const known = { on: (n, f) => (handlers[n] ??= []).push(f), getActiveTools: () => [], getAllTools: () => [], getCommands: () => [], events: { on() {}, emit() {} } };
+const pi = new Proxy(known, { get: (t, p) => t[p] ?? (() => undefined) });
+await (await import(${JSON.stringify(join(repo, "pi/index.ts"))})).default(pi);
+const ui = new Proxy({}, { get: () => () => undefined });
+const ctx = { mode: "print", hasUI: false, cwd: ${JSON.stringify(repoDir)}, ui, sessionManager: { getSessionId: () => "s1", getBranch: () => [], getEntries: () => [], getSessionFile: () => undefined } };
+let verdict;
+for (const f of handlers.tool_call ?? []) verdict ??= await f({ toolName: "bash", toolCallId: "c1", input: { command: "git " + "commit --allow-empty -m x" } }, ctx);
+process.stdout.write("@@" + JSON.stringify({ errors, verdict }));
+process.exit(0);
+`,
+	);
+	const out = execFileSync(process.execPath, [script], { env: { ...process.env }, encoding: "utf8", timeout: 60_000 });
+	return JSON.parse(out.slice(out.lastIndexOf("@@") + 2)) as { errors: string[]; verdict?: { block: boolean; reason: string } };
+}
+
+test("the whole adapter loads with nothing switched off, and a gate denies", () => {
+	const { errors, verdict } = loadAdapter("");
+	expect(errors.filter((e) => e.includes(" is off"))).toEqual([]);
+	expect(verdict?.block).toBe(true);
+}, 60_000);
+
+test("modules that throw on load switch off only themselves and the gates still hold", () => {
+	const { errors, verdict } = loadAdapter("pi/(truncate|contract|band|overlay)\\.ts$");
+	const off = errors.filter((e) => e.includes(" is off"));
+	expect(off.sort()).toEqual(["band", "operating contract", "output truncation", "overlay"].map((n) => `atlas: ${n} is off: boom`));
+	expect(verdict?.block).toBe(true);
+}, 60_000);
+
 test("ATLAS_STATUSLINE=off draws no status entry", async () => {
 	process.env.ATLAS_STATUSLINE = "off";
 	const h = host();
-	registerUi(h.pi);
+	await registerUi(h.pi);
 	delete process.env.ATLAS_STATUSLINE;
 	const { ctx, calls } = context("tui");
 	await h.emit("session_start", ctx);
@@ -118,16 +195,17 @@ test("ATLAS_STATUSLINE=off draws no status entry", async () => {
 	await h.emit("session_shutdown", ctx);
 });
 
-test("one mod failing to register leaves the others", () => {
+test("one mod failing to register leaves the others", async () => {
 	const h = host("atlas-core");
-	registerUi(h.pi);
-	expect(Object.keys(h.commands)).toEqual(["atlas-tui"]);
+	await registerUi(h.pi);
+	expect(Object.keys(h.commands)).toContain("atlas-tui");
+	expect(Object.keys(h.commands)).not.toContain("atlas-core");
 	expect(h.tools).toHaveLength(1);
 });
 
 test("/atlas-core reports from the project", async () => {
 	const h = host();
-	registerUi(h.pi);
+	await registerUi(h.pi);
 	const { ctx, notes } = context("tui");
 	await h.commands["atlas-core"].handler("", ctx);
 	expect(notes).toHaveLength(1);
@@ -178,7 +256,7 @@ test("the status entry shows the gate phase and, on a subscription, the used lim
 	mkdirSync(join(work, ".atlas/.run/phase"), { recursive: true });
 	writeFileSync(join(work, ".atlas/.run/phase/s1.json"), JSON.stringify({ phase: "theory" }));
 	const h = host();
-	registerUi(h.pi);
+	await registerUi(h.pi);
 	const { ctx, calls } = context("tui");
 	const last = () => String(calls.findLast((c) => c[0] === "status")?.[2]);
 	await h.emit("before_agent_start", ctx);
@@ -192,4 +270,25 @@ test("the status entry shows the gate phase and, on a subscription, the used lim
 	await h.emit("tool_result", ctx);
 	expect(last()).not.toContain("5h");
 	await h.emit("session_shutdown", ctx);
+});
+
+test("on a 24-row terminal the widgets leave room, and no widget line is wider than Pi's measure", async () => {
+	const real = { rows: process.stdout.rows, columns: process.stdout.columns };
+	Object.assign(process.stdout, { rows: 24, columns: 60 });
+	const items = Array.from({ length: 12 }, (_, i) => ({ content: `${"\u25b6\ufe0f".repeat(60)} ${i}`, status: i ? "pending" : "in_progress" }));
+	execFileSync("python3", [join(repo, "plugins/atlas/scripts/atlas_todo.py"), "set", JSON.stringify(items), "--session", "s2", "--root", work], { env: { ...process.env } });
+	try {
+		const h = host();
+		await registerUi(h.pi);
+		const { ctx, calls } = context("tui");
+		ctx.sessionManager = { getSessionId: () => "s2" };
+		await h.emit("session_start", ctx, { reason: "startup" });
+		const lines = calls.find((c) => c[0] === "widget" && c[1] === "atlas-todo")?.[2] as string[];
+		expect(lines.length).toBeGreaterThan(0);
+		expect(lines.length).toBeLessThanOrEqual(6);
+		for (const line of lines) expect(realTui.visibleWidth(line)).toBeLessThanOrEqual(58);
+		await h.emit("session_shutdown", ctx);
+	} finally {
+		Object.assign(process.stdout, real);
+	}
 });

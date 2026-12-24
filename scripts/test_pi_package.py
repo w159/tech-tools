@@ -19,7 +19,7 @@ def test_manifest_paths_exist():
 
 
 def test_peer_dependencies():
-    for name in ("@earendil-works/pi-coding-agent", "typebox"):
+    for name in ("@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "typebox"):
         assert PKG["peerDependencies"].get(name) == "*"
 
 
@@ -57,3 +57,21 @@ def test_skill_loads_in_pi(skill):
     assert name == skill.name
     assert re.fullmatch(r"[a-z0-9-]{1,64}", name)
     assert 0 < len(fields.get("description", "")) <= 1024
+
+
+def test_new_pi_files_and_smoke_script_are_not_ignored():
+    files = [str(p.relative_to(ROOT)) for p in (ROOT / "pi").rglob("*") if p.suffix in (".ts", ".py", ".mjs", ".json", ".md")]
+    files.append("scripts/pi_tui_smoke.sh")
+    # --no-index: a tracked file would otherwise hide a rule that drops it
+    res = subprocess.run(["git", "check-ignore", "--no-index", *files], cwd=ROOT, capture_output=True, text=True)
+    assert (res.returncode, res.stdout) == (1, ""), res.stdout + res.stderr
+
+
+def test_readme_names_every_switch():
+    src = "".join(p.read_text("utf-8") for p in (ROOT / "pi").glob("*.ts") if not p.name.endswith(".test.ts"))
+    switches = set(re.findall(r'knobOff\("(ATLAS_\w+)"\)', src))
+    # ui.ts builds these from its module list
+    switches |= {f"ATLAS_PI_{n.upper()}" for n in re.findall(r'\["(\w+)", "\./\1\.ts"', src)}
+    assert {"ATLAS_PI_BAND", "ATLAS_PI_TRUNCATE"} <= switches
+    readme = (ROOT / "pi/README.md").read_text("utf-8")
+    assert sorted(s for s in switches if s not in readme) == []

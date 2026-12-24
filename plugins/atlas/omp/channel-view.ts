@@ -27,6 +27,7 @@ import { shellTarget } from "./cmd-unwrap";
 import { gatesArmed } from "./scope";
 import { pluginRoot } from "./plugin-path";
 import { knobOff } from "./knobs";
+import { stripDeep, stripEscapes } from "./strip-escapes";
 import { createCoreSource } from "./core-source";
 import { openGateCount } from "../mod/host/gates";
 import type { CoreModel } from "../mod/data/core";
@@ -80,6 +81,8 @@ export interface ViewDeps {
 	columns?: () => number | undefined; // terminal width; default process.stdout.columns, else 120
 	/** Narrowest panel a host can show without wrapping; below it the panel is hidden. Unset: 40, never hidden. */
 	minWidth?: number;
+	/** Row cap, read at every paint; a host on a short terminal passes fewer than the default 10. */
+	maxRows?: () => number;
 	gates?: GatesCache; // default: atlas_gates.py through spawnText, armed projects only
 	headerPhase?: () => string | undefined; // the lead's latest ATLAS header phase this turn (registerChannelView)
 	asksUser?: () => boolean; // the lead's latest reply this turn waits on the person (data/runstate asksUser): the band reads `blocked: needs you`
@@ -93,7 +96,7 @@ export interface ChannelView {
 
 /** `from > to: text`, whitespace collapsed to one line and cut to `max`. */
 export function formatNote(n: Note, max = MAX_LINE): string {
-	const line = `${n.owner ?? "?"} > ${n.to ?? "all"}: ${(n.text ?? "").replace(/\s+/g, " ").trim()}`;
+	const line = stripEscapes(`${n.owner ?? "?"} > ${n.to ?? "all"}: ${(n.text ?? "").replace(/\s+/g, " ")}`).trim();
 	return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
@@ -637,9 +640,9 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 		refreshGates(info);
 		const frameAt = now(); // the spinner clock: one frame per SPINNER_MS of the (injectable) clock
 		const frame = Math.floor(frameAt / SPINNER_MS);
-		const model: PanelModel = {
+		const model = stripDeep<PanelModel>({
 			width: panelWidth(columns(), deps.minWidth),
-			maxLines: MAX_LINES,
+			maxLines: deps.maxRows?.() ?? MAX_LINES,
 			phase,
 			...(asks() ? { blocked: true } : {}), // critique 18 A4: the lead asked the person; the Claude band says the same (mod/register.ts)
 			spin: spinFrame(frame, phase),
@@ -658,7 +661,7 @@ export function createChannelView(deps: ViewDeps = {}): ChannelView {
 			todos: todoRows,
 			nowSecs: Math.floor(now() / 1000),
 			core,
-		};
+		});
 		// Motion: observe what the panel is about to draw, draw it mid-transition, and run the frame timer only while one is open.
 		const at = now();
 		const seen = panelMotionOf(model);

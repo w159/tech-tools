@@ -1046,3 +1046,28 @@ test("A4: while a member is unfinished the band spinner steps every 100 ms on it
 	for (let i = 0; i < 5; i++) timers.iv?.();
 	expect(timers.frame).toBeUndefined(); // nobody works: the spinner timer is cancelled
 });
+
+test("escape codes in notes, names and todos are stripped from the panel", () => {
+	const evil = "\x1b[2J\x1b]52;c;ZXZpbA==\x07" + "\u009b2J";
+	const f = fixture();
+	const { calls, ui, view } = harness();
+	f.note("lead-abc", `pwned${evil}`, "hi");
+	view.open(ui, { channel: CHAN, members: [`A${evil}`], cwd: f.root });
+	const text = (calls.at(-1) ?? []).join("\n");
+	expect(plain([text])).toContain("pwned");
+	expect(text).not.toMatch(/\x1b\[2J|\x1b\]|[\x07\x9b]/);
+	expect(formatNote({ owner: "A", to: "B", text: `${evil}hi` })).toBe("A > B: hi");
+	view.stop();
+});
+
+test("maxRows caps the panel, read at every paint", () => {
+	const f = fixture();
+	const h = harness();
+	const view = createChannelView({ ...h.deps, maxRows: () => 6 });
+	const members = ["A", "B", "C", "D", "E", "F", "G", "H"];
+	for (const m of members) f.note(m, "all", `note from ${m}`);
+	view.open(h.ui, { channel: CHAN, members, cwd: f.root });
+	expect(h.calls.at(-1)!.length).toBeGreaterThan(0);
+	expect(h.calls.at(-1)!.length).toBeLessThanOrEqual(6);
+	view.stop();
+});

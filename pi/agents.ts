@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { type Agent, loadAgents, reportStatus } from "./agents-defs.ts";
 import { workerEnv } from "./context.ts";
 import { agentModel } from "./models.ts";
-import { briefOf, createRun, findRuns, nodeBin, type Run, saveRun, WORKER } from "./runs.ts";
+import { briefOf, createRun, findRuns, nodeBin, type Run, type Running, saveRun, track, WORKER } from "./runs.ts";
 
 const DEFAULT_TIMEOUT_S = 15 * 60;
 const MAX_OUTPUT_CHARS = 50_000;
@@ -59,8 +59,8 @@ interface Outcome {
 
 interface Watch {
 	signal?: AbortSignal;
-	/** One line on what the worker does now, for the tool row. */
-	progress: (line: string) => void;
+	/** The worker's tool calls as they start (with the file or command) and end. */
+	tool: (name: string | undefined, subject?: string) => void;
 	usage: (message: { provider: string; model: string; usage: unknown }) => void;
 }
 
@@ -76,7 +76,6 @@ function runChild(invocation: { command: string; args: string[] }, cwd: string, 
 		let error: string | undefined;
 		let killed: string | undefined;
 		let killTimer: ReturnType<typeof setTimeout> | undefined;
-		let tools = 0;
 
 		const readEvent = (line: string) => {
 			let event;
@@ -88,8 +87,9 @@ function runChild(invocation: { command: string; args: string[] }, cwd: string, 
 			if (event.type === "tool_execution_start") {
 				const args = event.args ?? {};
 				const subject = String(args.path ?? args.command ?? args.pattern ?? args.query ?? "").split("\n")[0]!.slice(0, 80);
-				watch.progress(`${++tools} tool calls; now ${event.toolName} ${subject}`.trimEnd());
+				watch.tool(String(event.toolName), subject);
 			}
+			if (event.type === "tool_execution_end") watch.tool(undefined);
 			// the runner's own last line: the stored report of a run that had already finished comes only here
 			if (event.type === "atlas_run_end") {
 				text = event.report || text;
@@ -201,9 +201,27 @@ export function registerAgents(pi: ExtensionAPI) {
 				...(agent.noConnectors && { ATLAS_PI_CONNECTORS: "none" }),
 			};
 			const command = runCommand(run, childArgs(agent, join(run.dir, "agent.md"), ctx.model));
+			const worker: Running = { id: run.id, name: label, role: name, startedAt: Date.now() };
+			let calls = 0;
+			let now = "";
+			const progress = () => {
+				const seconds = Math.round((Date.now() - worker.startedAt) / 1000);
+				const elapsed = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+				const text = [`${label}: ${elapsed}`, `${calls} tool call${calls === 1 ? "" : "s"}`, now && `now ${now}`].filter(Boolean).join(", ");
+				try {
+					onUpdate?.({ content: [{ type: "text", text }], details: { run: run.id } });
+				} catch {
+					// the tool row only
+				}
+			};
 			const watch: Watch = {
 				signal,
-				progress: (line) => onUpdate?.({ content: [{ type: "text", text: `${label}: ${line}` }], details: { run: run.id } }),
+				tool: (tool, subject = "") => {
+					worker.tool = tool;
+					now = tool ? `${tool} ${subject}`.trimEnd() : "";
+					if (tool) calls++;
+					progress();
+				},
 				usage: (message) => {
 					try {
 						pi.appendUsage({ kind: "subagent", provider: message.provider, model: message.model, usage: message.usage as any, note: name });
@@ -212,8 +230,18 @@ export function registerAgents(pi: ExtensionAPI) {
 					}
 				},
 			};
-			let outcome = await runChild(command, ctx.cwd, env, watch);
-			if (outcome.died) outcome = await runChild(command, ctx.cwd, env, watch);
+			const done = track(worker);
+			// the elapsed time moves while one long tool runs; only a person watching needs that
+			const tick = onUpdate && ctx.mode === "tui" ? setInterval(progress, 1000) : undefined;
+			tick?.unref();
+			let outcome: Outcome;
+			try {
+				outcome = await runChild(command, ctx.cwd, env, watch);
+				if (outcome.died) outcome = await runChild(command, ctx.cwd, env, watch);
+			} finally {
+				clearInterval(tick);
+				done();
+			}
 			const report = capped(outcome.text, ctx.cwd, `${name}-${id}`);
 			if (outcome.error) {
 				const next = `Its finished steps are saved: call atlas_agent with resume: "${run.id}" to continue it.`;

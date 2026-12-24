@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { claudeRecord, flat, type TranscriptInfo } from "./claude-shape.ts";
+import { claudeNested, claudeRecord, flat, type TranscriptInfo } from "./claude-shape.ts";
 
 /** The session entry hooks.ts writes for each message the owner typed. Pi's own user entries don't say who sent them (an
  * extension's sendUserMessage looks the same), and only the owner's words may approve a commit (hooks/owner_answer.py). */
@@ -27,6 +27,11 @@ export class Transcript {
 	private ids: string[] = [];
 	private path = "";
 	private typed: Typed[] = [];
+	/** Inputs of calls made inside codemode, for the ones Pi's own record leaves out. */
+	readonly nestedArgs = new Map<string, Record<string, unknown>>();
+	/** Whole text of results the model got cut, until their entry is written.
+	 * shortcut: a rewrite after /tree has only the cut text; keep these per branch if a gate ever needs more. */
+	readonly fullResults = new Map<string, string>();
 	constructor(private plugins?: string) {}
 
 	/** Bring the file up to date with the session's current branch and return its path; undefined when it cannot be written. */
@@ -55,7 +60,17 @@ export class Transcript {
 
 	private records(entry: any, info: TranscriptInfo): object[] {
 		if (entry.type === "custom" && entry.customType === TYPED) this.typed.push(entry.data);
+		const full = entry.type === "message" && entry.message.role === "toolResult" ? this.fullResults.get(entry.message.toolCallId) : undefined;
+		if (full !== undefined) {
+			this.fullResults.delete(entry.message.toolCallId);
+			// the first text block is the cut one; the rest is hook context added after it
+			const content = [...entry.message.content];
+			content[content.findIndex((c: any) => c.type === "text")] = { type: "text", text: full };
+			entry = { ...entry, message: { ...entry.message, content } };
+		}
 		const record = claudeRecord(entry, info, this.plugins) as Record<string, unknown> | undefined;
+		const nested = entry.type === "message" ? claudeNested(entry, info, this.plugins, this.nestedArgs) : [];
+		if (nested.length && record) return [...nested, { ...record, parentUuid: nested.at(-1)!.uuid }];
 		if (entry.type !== "message" || entry.message.role !== "user" || !record) return record ? [record] : [];
 		const text = flat(entry.message.content).trim();
 		// a /skill or template arrives expanded, so its text differs from what was typed

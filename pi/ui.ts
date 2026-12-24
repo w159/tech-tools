@@ -10,6 +10,7 @@ import { registerTeamTool, type TypeBuilder } from "../plugins/atlas/omp/team-to
 import { registerTodoFallback } from "../plugins/atlas/omp/todo-fallback.ts";
 import { registerAtlasTuiCommand } from "../plugins/atlas/omp/tui-command.ts";
 import { registerHeader } from "./header.ts";
+import { startLive, stopLive } from "./live.ts";
 import { registerStatusline } from "./statusline.ts";
 
 /** Pi pads a widget line by one cell each side and keeps at most 10 lines. */
@@ -17,6 +18,10 @@ const widgetWidth = () => Math.max(1, Math.min(120, (process.stdout.columns || 1
 /** The team panel stops fitting its own lines below this, so it hides. */
 const PANEL_MIN = 20;
 const WIDGET_ROWS = 10;
+/** Rows of a short terminal that the editor, footer, band and working row need. */
+const OTHER_ROWS = 12;
+/** The todo widget and the team panel share what is left, so a 24-row terminal does not repaint whole on every change. */
+const widgetRows = () => Math.max(3, Math.min(WIDGET_ROWS, Math.floor(((process.stdout.rows || 40) - OTHER_ROWS) / 2)));
 
 // team-tool.ts builds its schema with typebox's `Type`. Plain JSON Schema is the same thing and needs no import.
 const OPTIONAL = Symbol("optional");
@@ -32,20 +37,39 @@ const Type: TypeBuilder = {
 
 const inTui = (ctx: ExtensionContext) => ctx.mode === "tui";
 
-/** omp modules tell the lead from a subagent by ctx.agent.kind; on Pi a TUI session is always the lead. */
-function lead(ctx: ExtensionContext) {
-	return { cwd: ctx.cwd, hasUI: true, agent: { kind: "main" }, sessionManager: ctx.sessionManager, ui: ctx.ui };
-}
+type Cut = (line: string) => string;
 
-function mod(name: string, register: () => unknown) {
+/** The omp modules measure by their own width table; Pi wraps what its table calls wider, so cut with Pi's. */
+const piWidgets = (ui: ExtensionContext["ui"], cut: Cut) => ({
+	setWidget: (key: string, lines: string[] | undefined) => ui.setWidget(key, lines?.map(cut)),
+});
+
+/** omp modules tell the lead from a subagent by ctx.agent.kind; on Pi a TUI session is always the lead. */
+const lead = (cut: Cut) => (ctx: ExtensionContext) => ({ cwd: ctx.cwd, hasUI: true, agent: { kind: "main" }, sessionManager: ctx.sessionManager, ui: piWidgets(ctx.ui, cut) });
+
+async function mod(name: string, register: () => unknown) {
 	try {
-		register();
+		await register();
 	} catch (error) {
 		console.error(`atlas: ${name} is off: ${error instanceof Error ? error.message : String(error)}`);
 	}
 }
 
-export function registerUi(pi: ExtensionAPI) {
+/** Imported one at a time: a missing or broken file switches off only itself. */
+async function loadViews(tuiOnly: unknown, pi: ExtensionAPI) {
+	for (const [name, file, register] of [
+		["band", "./band.ts", "registerBand"],
+		["footer", "./footer.ts", "registerFooter"],
+		["overlay", "./overlay.ts", "registerOverlay"],
+		["cards", "./cards.ts", "registerCards"],
+		["working", "./working.ts", "registerWorking"],
+	] as const) {
+		if (knobOff(`ATLAS_PI_${name.toUpperCase()}`)) continue;
+		await mod(name, async () => (await import(file))[register](tuiOnly, pi));
+	}
+}
+
+export async function registerUi(pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER) return;
 	const on = pi.on.bind(pi) as (event: string, handler: (event: any, ctx: ExtensionContext) => unknown) => void;
 	// A mod's handler runs in the TUI only, and its failure never reaches Pi.
@@ -62,11 +86,20 @@ export function registerUi(pi: ExtensionAPI) {
 		},
 	});
 	const tuiOnly = view((ctx) => ctx);
-	const asLead = view(lead);
+	let cut: Cut = (line) => line;
+	await mod("widget width", async () => {
+		const { truncateToWidth } = await import("@earendil-works/pi-tui");
+		cut = (line) => truncateToWidth(line.replace(/\n/g, " "), widgetWidth(), "…");
+	});
+	const asLead = view(lead((line) => cut(line)));
 
-	if (!knobOff("ATLAS_STATUSLINE")) mod("status line", () => registerStatusline(tuiOnly));
-	mod("header", () => registerHeader(pi, fileURLToPath(new URL("..", import.meta.url))));
-	mod("todo widget", () => {
+	// Before the modules that read it, so the first snapshot is under way when they ask.
+	tuiOnly.on("session_start", (_event, ctx) => startLive(ctx));
+	tuiOnly.on("session_shutdown", () => stopLive());
+
+	if (!knobOff("ATLAS_STATUSLINE")) await mod("status line", () => registerStatusline(tuiOnly));
+	await mod("header", () => registerHeader(pi, fileURLToPath(new URL("..", import.meta.url))));
+	await mod("todo widget", () => {
 		// Pi has no native todo tool, so the board widget is the only todo list: show it from the session start.
 		const early = {
 			on(event: string, handler: (event: any, ctx: any) => unknown) {
@@ -74,13 +107,13 @@ export function registerUi(pi: ExtensionAPI) {
 				if (event === "before_agent_start") asLead.on("session_start", handler);
 			},
 		};
-		registerTodoFallback(early as any, { width: widgetWidth, maxRows: WIDGET_ROWS });
+		registerTodoFallback(early as any, { width: widgetWidth, maxRows: widgetRows });
 	});
 	let channel: ReturnType<typeof registerChannelView> | undefined;
-	mod("team panel", () => {
-		channel = registerChannelView(asLead as any, { columns: () => Math.min(122, process.stdout.columns || 122), minWidth: PANEL_MIN });
+	await mod("team panel", () => {
+		channel = registerChannelView(asLead as any, { columns: () => Math.min(122, process.stdout.columns || 122), minWidth: PANEL_MIN, maxRows: widgetRows });
 	});
-	mod("atlas_team", () => {
+	await mod("atlas_team", () => {
 		const host = {
 			typebox: { Type },
 			registerTool(tool: any) {
@@ -91,10 +124,11 @@ export function registerUi(pi: ExtensionAPI) {
 				});
 			},
 		};
-		registerTeamTool(host, pluginRoot(), undefined, process.env, channel?.open, "pi");
+		const open = channel && ((ui: any, info: any) => channel!.open(piWidgets(ui, cut) as any, info));
+		registerTeamTool(host, pluginRoot(), undefined, process.env, open, "pi");
 	});
-	mod("/atlas-core", () => registerAtlasCoreCommand(pi as any));
-	mod("/atlas-tui", () =>
+	await mod("/atlas-core", () => registerAtlasCoreCommand(pi as any));
+	await mod("/atlas-tui", () =>
 		registerAtlasTuiCommand({
 			registerCommand: (name: string, command: any) =>
 				pi.registerCommand(name, {
@@ -106,4 +140,6 @@ export function registerUi(pi: ExtensionAPI) {
 				}),
 		} as any),
 	);
+
+	await loadViews(tuiOnly, pi);
 }

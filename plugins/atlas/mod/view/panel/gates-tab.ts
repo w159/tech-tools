@@ -155,8 +155,9 @@ function gateGroups(m: PanelModel, es: Entry[]): PanelLine[] {
     const failing = x.es.filter((e) => !e.ok && !e.pending && !e.unread).length;
     const lone = x.es.length === 1 && x.es[0]!.label === gateTitle(x.group); // a gate of one check named as the gate: its row is the check
     // the red is the denied check's own row: the gate's row when it is that check, else the check under it
-    const mark = unread ? { ...stateRun('queued', ui), tone: 'warn' as const } : failing ? { ...stateRun('failed', ui), ...(lone ? {} : { tone: 'text' as const }) } : stateRun('done', ui);
-    const said = unread ? 'not read' : failing ? `${failing} denied` : `${x.es.length} ${x.es.length === 1 ? 'check' : 'checks'}`;
+    const idle = x.es.every((e) => e.pending); // no data, or Stop alone decides: neither passed nor denied
+    const mark = unread ? { ...stateRun('queued', ui), tone: 'warn' as const } : idle ? stateRun('queued', ui) : failing ? { ...stateRun('failed', ui), ...(lone ? {} : { tone: 'text' as const }) } : stateRun('done', ui);
+    const said = unread ? 'not read' : failing ? `${failing} denied` : idle ? 'not run' : `${x.es.length} ${x.es.length === 1 ? 'check' : 'checks'}`;
     const left: Run[] = [{ ...mark, t: `${mark.t} ` }, r(clipUi(ui, gateTitle(x.group), Math.max(6, U - 16)), unread ? 'warn' : failing && lone ? 'bad' : 'text', { bold: true })];
     const line = lone ? x.es[0]!.line : undefined; // a lone check's row is the gate's: a change of its verdict eases in here (mod/motion)
     const title = row(m, line ? moving(left, `gate:${line.id}`, line.ok ? 'done' : 'blocked', m) : left, [r(said, 'muted')], undefined, 1);

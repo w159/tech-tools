@@ -25,6 +25,15 @@ const CLAUDE_NOTE = [
 	"`/plugin config` on armada -> `/armada-config <connector>`, which the user runs; /mcp signs in to remote servers here too; `claude mcp add --transport http <name> <url>` -> `pi mcp add <name> --url <url>`.",
 ].join("\n");
 
+// Imported late: a file that fails to load or register switches off only itself.
+async function optional(name: string, load: () => Promise<unknown>) {
+	try {
+		await load();
+	} catch (error) {
+		console.error(`atlas: ${name} is off: ${error instanceof Error ? error.message : String(error)}`);
+	}
+}
+
 export default async function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", (event) => {
 		event.systemPromptOptions.sections.tech_tools = CLAUDE_NOTE;
@@ -33,14 +42,12 @@ export default async function (pi: ExtensionAPI) {
 	registerConnect(pi);
 	registerModels(pi);
 	registerStyle(pi);
+	await optional("output truncation", async () => (await import("./truncate.ts")).registerTruncation(pi)); // before the hooks
 	registerHooks(pi);
+	await optional("operating contract", async () => (await import("./contract.ts")).registerContract(pi));
 	registerAgents(pi);
 	registerContext(pi);
 	registerRouting(pi); // after the hooks: they judge the command as the model wrote it
-	// Last and imported late: a mod that fails to load must not take the hooks, agents or connectors with it.
-	try {
-		(await import("./ui.ts")).registerUi(pi);
-	} catch (error) {
-		console.error(`atlas: the UI mods are off: ${error instanceof Error ? error.message : String(error)}`);
-	}
+	// Last: a mod that fails to load must not take the hooks, agents or connectors with it.
+	await optional("UI mods", async () => (await import("./ui.ts")).registerUi(pi));
 }

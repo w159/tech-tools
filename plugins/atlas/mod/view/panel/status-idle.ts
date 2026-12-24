@@ -41,7 +41,7 @@ function gatesSection(m: PanelModel, h: Health): PanelLine[] {
     const mark: Run = c.unread || c.pending ? stateRun('queued', ui) : !c.ok ? stateRun('failed', ui) : armed ? r(g(ui, ARMED_GLYPH, ARMED_ASCII), 'dim') : stateRun('done', ui);
     const name = c.title ?? c.id;
     const failing = c.lines !== undefined && c.pass !== undefined ? c.lines - c.pass : 0;
-    const said = c.unread ? 'not read' : c.pending ? 'Stop decides' : !c.ok && failing > 0 ? `${failing} denied` : c.ok ? (armed ? 'armed' : 'ok') : 'denied'; // the vocabulary's words, never a pass ratio
+    const said = c.unread ? 'not read' : c.pending ? (c.id === 'completion' ? 'Stop decides' : 'not run') : !c.ok && failing > 0 ? `${failing} denied` : c.ok ? (armed ? 'armed' : 'ok') : 'denied'; // the vocabulary's words, never a pass ratio
     const tone = c.unread ? 'warn' : c.ok || c.pending ? 'sub' : 'bad';
     return row(m, [{ ...mark, t: `${mark.t} `, ...(c.unread ? { tone: 'warn' as const } : {}) }, r(clipUi(ui, name, Math.max(6, U - 18)), tone)], [r(said, c.unread ? 'warn' : 'muted')], undefined, 1);
   });

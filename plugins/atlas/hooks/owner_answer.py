@@ -75,11 +75,37 @@ def _branches(text: str) -> set:
     return {b.rstrip(".") for b in _BRANCH.findall(text)}
 
 
+# An option may be written as the answer it stands for ("1. Yes, commit and push"). Only the option the
+# owner's answer picks loses that "yes,": anywhere else it would make any "Yes, ..." line the question.
+_YES_OPTION = re.compile(r"^(\s*\d+[.)]\s+)yes,\s*", re.I)
+
+
+def _unquoted(text: str) -> str:
+    """Drop a double quote that spans lines: the lines inside it are reported text. An odd count means the
+    pairs cannot be told apart, so everything from the first quote to the last goes."""
+    text = re.sub("[\u201c\u201d]", '"', text)
+
+    def drop(m):
+        return '""' if "\n" in m.group() else m.group()
+
+    return re.sub(r'"[^"]*"' if text.count('"') % 2 == 0 else r'"(?s:.*)"', drop, text)
+
+
+def _own_lines(block: list) -> list:
+    """The block's lines outside every numbered option and the indented lines that continue one."""
+    own, in_option = [], False
+    for line in block:
+        in_option = bool(_OPTION.match(line)) or (in_option and line[:1].isspace())
+        if not in_option:
+            own.append(line)
+    return own
+
+
 def _asked(reply: str, choice: str | None = None) -> tuple:
     """({verb asked about: branches named for it}, the asking text). Statements outside a decision request
     never ask. `choice` is the option number the owner answered with, else the default is what was asked."""
-    text = re.sub(r"```.*?(?:```|\Z)", "", reply, flags=re.S).replace("`", "").replace("*", "")
-    lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith(">")]
+    text = re.sub(r"(```|~~~).*?(?:\1|\Z)", "", reply, flags=re.S).replace("`", "").replace("*", "")
+    lines = [ln for ln in _unquoted(text).splitlines() if not ln.lstrip().startswith(">")]
     block, rest, inside = [], [], False
     for i, line in enumerate(lines):
         if "DECISION NEEDED" in line:
@@ -92,17 +118,18 @@ def _asked(reply: str, choice: str | None = None) -> tuple:
     if choice:
         if choice not in options:
             return {}, ""
-        block, rest = [options[choice]], []
+        block, rest = [_YES_OPTION.sub(r"\1", options[choice])], []
     elif len(options) > 1:  # a plain yes takes the default, so only that option is asked
         named = re.search(r"default\D{0,12}?(\d)", "\n".join(ln for ln in block if not _OPTION.match(ln)), re.I)
         default = options.get(named.group(1), "") if named else next(
             (ln for ln in options.values() if "default" in ln.lower()), "")
-        block = [ln for ln in block if not _OPTION.match(ln)] + [default]
+        block = _own_lines(block) + [_YES_OPTION.sub(r"\1", default)]
     sentences = [part for ln in block for part in re.split(r"(?<=[.?!])\s+", _LABEL.sub("", ln))]
     sentences += _QUESTION.findall("\n".join(rest))
     offers, verbs = [], {}
     for sentence in sentences:
         sentence = " ".join(re.sub(r"\b(?:origin|upstream)/", "", _LABEL.sub("", _typed(sentence))).split())
+        sentence = re.sub(r" (?=[.?]$)", "", sentence)  # "main (default)." loses the marker, not the period
         m = _PROPOSAL.fullmatch(sentence)
         if m:
             steps = [(v.group(1).lower(), _branches(step)) for step in _STEP_SPLIT.split(m.group("steps"))

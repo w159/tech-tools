@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - 2026-12-23
+
+### Added
+- Atlas terminal UI on Pi (atlas): a band above the editor, an Atlas footer, a panel overlay (`/atlas-panel`, `ctrl+alt+a`), cards for Stop gate refusals and agent calls, and the phase in the working row and title. Each has an `ATLAS_PI_BAND`, `ATLAS_PI_FOOTER`, `ATLAS_PI_OVERLAY`, `ATLAS_PI_CARDS` or `ATLAS_PI_WORKING` off switch.
+- Output truncation on Pi (atlas): large tool results are cut for the model and saved whole to a private file, while the hooks still read all of it (up to 4,000,000 characters). `ATLAS_PI_TRUNCATE=off` turns it off.
+- Contract on Pi (atlas): SessionStart runs again after a compaction, prompt sections that would be lost are put back, and the footer says when a reply opens without its header or names another phase than the ledger.
+
+### Fixed
+- Owner approval (atlas, all harnesses): a `yes` to a `DECISION NEEDED:` option written "Yes, commit and push on `main` (default)." now counts. Before, the leading "Yes," or the removed `(default)` marker kept the option from being read as a question, so `atlas_git.py allow main`, commit and push stayed refused. Only the chosen or default numbered option loses a leading "Yes,". A `yes` also no longer approves text inside a double quote or `~~~` fence that spans lines, or an indented wrapped line of a non-default option.
+
 ## 18.12.1 - 2026-12-23: finished tmux teams close by themselves
 
 ### Fixed

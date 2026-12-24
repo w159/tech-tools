@@ -16,6 +16,10 @@ describe('parseGates', () => {
       { id: 'tripwire', title: 'T', lines: [] },
     ]);
   });
+  test('carries pending, so a line with no data is not read as a pass', () => {
+    const out = parseGates(doc([{ id: 'routing', title: 'R', lines: [{ ...okLine, pending: true }] }]));
+    expect(out[0]!.lines[0]).toEqual({ ...okLine, pending: true });
+  });
   test('throws on bad shapes', () => {
     expect(() => parseGates('{}')).toThrow('no groups array');
     expect(parseGates(doc([{ id: 'nope', title: 'x', lines: [] }]))).toEqual([]); // F4 (round 7): a well-formed group the mod does not draw is skipped

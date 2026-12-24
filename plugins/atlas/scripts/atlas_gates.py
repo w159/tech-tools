@@ -60,8 +60,11 @@ def _ro_conn() -> sqlite3.Connection:
     return conn
 
 
-def _line(id_, label, ok, detail=None, fix=None) -> dict:
+def _line(id_, label, ok, detail=None, fix=None, pending=False) -> dict:
     out = {"id": id_, "label": label, "ok": bool(ok)}
+    # pending: nothing to judge yet, so readers show "not run" instead of counting a pass. Never hides a failure.
+    if pending and ok:
+        out["pending"] = True
     if detail:
         out["detail"] = detail
     if fix:
@@ -156,6 +159,7 @@ def _completion_group(session: str, root: Path, transcript: str) -> dict:
                 not missing_delegation,
                 "Not an orchestrating session: only this condition applies",
                 cg._GISTS.get("m") if missing_delegation else None,
+                pending=True,
             )
         )
         return g
@@ -234,7 +238,7 @@ def tripwire_group(session: str) -> dict:
         # Informational: a session that is simply not orchestrating is not failing.
         g["lines"].append(
             _line(
-                "armed", "Team mode", True, "on" if armed else "off"
+                "armed", "Team mode", True, "on" if armed else "off", pending=not armed
             )
         )
         g["lines"].append(
@@ -243,6 +247,7 @@ def tripwire_group(session: str) -> dict:
                 "Lead hands work to subagents",
                 n < limit,
                 f"{n} direct calls since the last dispatch, limit {limit}",
+                pending=rid is None,
             )
         )
         # Only a denial in the current run (after the latest user prompt) is a failing row: the
@@ -328,6 +333,8 @@ def routing_group(session: str, root=None) -> dict:
         since = _prompt_boundary_ts(conn, session)
     finally:
         conn.close()
+    # No ingest yet (no call rows and no session log): a 0 is "unknown", not a pass.
+    unread = not rows and agent is None
     # The native and deny rows judge the current run only (calls after the latest user prompt); a call
     # with no time is counted, the strict reading. The context-server rows stay session totals (all green).
     cur = [r for r in rows if r[4] is None or r[4] > since]
@@ -336,7 +343,7 @@ def routing_group(session: str, root=None) -> dict:
     native = _NATIVE if not agent or agent[0] != "omp" else _NATIVE[:-1]
     for name, keys in _CONTEXT_SERVERS:
         n = sum(1 for k, s, t, d, _ts in rows if k == "mcp" and (s or "").lower() in keys)
-        g["lines"].append(_line(name, f"{name} calls", True, f"{n} {_ROUTING_NOTE}"))
+        g["lines"].append(_line(name, f"{name} calls", True, f"{n} {_ROUTING_NOTE}", pending=unread))
     routed = _routed(root)
     for tool in native:
         n_all = sum(1 for k, s, t, d, _ts in rows if k == "builtin" and t == tool)
@@ -346,7 +353,7 @@ def routing_group(session: str, root=None) -> dict:
             detail += "; lean-ctx is not configured here, so native is the route"
         g["lines"].append(
             _line(
-                f"native-{tool}", f"Native {tool} calls", n == 0 or not routed, detail
+                f"native-{tool}", f"Native {tool} calls", n == 0 or not routed, detail, pending=unread
             )
         )
     denies_all = sum(1 for r in rows if r[3])
@@ -357,6 +364,7 @@ def routing_group(session: str, root=None) -> dict:
             "Policy denies",
             denies == 0,
             f"{_run_count(denies, denies_all)} {_ROUTING_NOTE}",
+            pending=unread,
         )
     )
     return g

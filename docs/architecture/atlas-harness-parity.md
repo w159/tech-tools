@@ -88,6 +88,53 @@ in a real Pi by `tools/atlas-lab/scripts/atlas_pi_rig.py`; results in
 | Long sessions | Pi only: billion-context (`pi/context.ts`) | rig `context-*` |
 | Advisor gate | not possible: Pi has no advisor | |
 
+### Terminal UI
+
+Drawn in the interactive TUI only; print, JSON and RPC modes and workers draw nothing. A module that fails to load is
+reported and skipped, and the hooks still run. `pi/live.ts` is the one poller the band, overlay and working row share (1.5 s, no
+overlapping reads).
+
+| Part | What it shows | Off switch |
+|---|---|---|
+| Band (`pi/band.ts`) | Above the editor, 3 rows at most: state and counts, the phase rail, failing gates, the running task when the todo widget has none. Hidden when there is nothing to report | `ATLAS_PI_BAND=off` |
+| Footer (`pi/footer.ts`) | Replaces Pi's footer: folder, branch, tokens, context, model, other statuses, then an `ATLAS` line with the status entry and `header missing` or `header mismatch` | `ATLAS_PI_FOOTER=off` |
+| Overlay (`pi/overlay.ts`) | `/atlas-panel` or `ctrl+alt+a`: the panel views health, status, gates, channel. Tab or left/right changes view, up/down scrolls, esc or q closes. It sends no messages | `ATLAS_PI_OVERLAY=off` |
+| Cards (`pi/cards.ts`) | A Stop gate refusal, and `atlas_agent` / `atlas_team` calls and results, as short cards that expand. Stored text is unchanged | `ATLAS_PI_CARDS=off` |
+| Working row (`pi/working.ts`) | Phase, running tool and working seats in the working row and terminal title | `ATLAS_PI_WORKING=off` |
+| Header (`pi/header.ts`) | The `**ATLAS**` header line painted in its phase tone | `ATLAS_HEADER=off`, `NO_COLOR` |
+
+Todo widget, team panel, status entry, `/atlas-core` and `/atlas-tui` are listed in [pi/README.md](../../pi/README.md#mods).
+
+### Output truncation
+
+`pi/truncate.ts`, in leads, workers and print mode. A tool result over Pi's own line or byte limit is cut: the end is
+kept for errors and command-like tools, the start for the rest, and `STATUS:` lines from the cut part are repeated. The
+whole text is saved to a private file in the temp folder (kept 7 days) that the notice names; if it cannot be saved,
+nothing is cut. The hooks and their transcript still read the whole text (held in memory, up to 4,000,000 characters; beyond that,
+its first and last halves).
+Not cut: `read`, `bash`, `powershell`, `grep`, `find`, `ls`, `codemode`, `SKILL.md`, results that already name their
+full output, and calls made by a script. `ATLAS_PI_TRUNCATE=off` turns it off.
+
+### Events
+
+The gates have no new off switch.
+
+| Pi event | What runs |
+|---|---|
+| `session_start` | SessionStart hooks (SubagentStart in a worker) |
+| `input` | UserPromptSubmit, for what a person typed |
+| `before_agent_start` | Puts hook context in the system prompt |
+| `context_with_system` | `pi/contract.ts` puts back the style, hook and tool-name sections when a request would go without them |
+| `tool_call` | PreToolUse; a deny, or an ask with nobody to answer, blocks the call |
+| `tool_result` | Truncation, then PostToolUse or PostToolUseFailure (an interrupt is marked as one) |
+| `message_end` | `pi/contract.ts` records whether the final reply opens with the contract header; it blocks nothing |
+| `turn_end` | Delivers messages typed mid-run that are still waiting |
+| `agent_before_settle` | Stop (SubagentStop in a worker); a block continues the run. Skipped when the owner aborted |
+| `session_before_compact` | PreCompact |
+| `session_compact` | SessionStart with source `compact`, added without starting a turn (lead only) |
+| `session_tree` | Drops context waiting on the old branch |
+| `session_shutdown` | SessionEnd (lead only); the UI clears its timers and widgets |
+
 ## Parity matrix
 
 | Rule | Source of truth | Claude Code enforcement | omp enforcement | Test(s) | Status |

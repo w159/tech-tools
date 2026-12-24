@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { registerAgents, unfinishedRuns } from "./agents.ts";
 import { loadAgents } from "./agents-defs.ts";
 import { tierModel } from "./models.ts";
+import { running, runsDir } from "./runs.ts";
 
 const work = mkdtempSync(join(tmpdir(), "atlas-pi-test-"));
 const saved = { ...process.env };
@@ -19,7 +20,11 @@ const session = argv[argv.indexOf("--session-dir") + 1];
 const resumed = existsSync(session);
 mkdirSync(session, { recursive: true });
 appendFileSync(session + "/s.jsonl", "{}\\n");
-if (mode === "sleep" && !resumed) await Bun.sleep(60_000);
+if (mode === "sleep" && !resumed) {
+	await Bun.write(session + "/pid", String(process.pid));
+	emit({ type: "tool_execution_start", toolName: "bash", args: { command: "make" } });
+	await Bun.sleep(60_000);
+}
 if (mode === "die" && !resumed) process.kill(process.pid, "SIGKILL");
 const at = argv.indexOf("--append-system-prompt");
 const env = Object.fromEntries(["ATLAS_HARNESS", "CLAUDE_PLUGIN_ROOT", "ATLAS_LEAD_SESSION", "ATLAS_PI_WORKER", "ATLAS_PI_AGENT", "ATLAS_PI_CONNECTORS"].map((k) => [k, process.env[k]]));
@@ -38,6 +43,8 @@ beforeAll(() => {
 	process.env.ATLAS_PI_BIN = bin;
 	process.env.ATLAS_HOME = join(work, "home");
 	delete process.env.ATLAS_PI_WORKER;
+	// A lead session exports its tier models, which would replace the frontmatter names asserted below.
+	for (const name of Object.keys(process.env)) if (name.startsWith("ATLAS_PI_MODEL_")) delete process.env[name];
 });
 afterAll(() => {
 	process.env = saved;
@@ -160,9 +167,32 @@ test("progress and usage of the child reach the lead", async () => {
 	usage.length = 0;
 	const updates: any[] = [];
 	await tool().execute("call2", { agent: "explorer", name: "look", task: "do it" }, undefined, (u: any) => updates.push(u.content[0].text), ctx);
-	expect(updates).toEqual(["look: 1 tool calls; now read app.py"]);
+	expect(updates).toEqual(["look: 0s, 1 tool call, now read app.py"]);
+	expect(running()).toEqual([]);
 	expect(usage).toEqual([{ kind: "subagent", provider: "p", model: "m", usage: { input: 7 }, note: "explorer" }]);
 });
+
+test("a running worker is listed with its tool and elapsed time, and abort leaves no process", async () => {
+	process.env.FAKE_PI_MODE = "sleep";
+	const abort = new AbortController();
+	const updates: string[] = [];
+	try {
+		const call = tool().execute("call5", { agent: "explorer", name: "slow", task: "do it" }, abort.signal, (u: any) => updates.push(u.content[0].text), { ...ctx, mode: "tui" });
+		// not expect().rejects yet: bun waits inside it, and the abort below would never run
+		const failed = call.then(() => "resolved", (error: Error) => error.message);
+		await Bun.sleep(2_200);
+		const [worker] = running();
+		expect(worker).toMatchObject({ name: "slow", role: "explorer", tool: "bash" });
+		expect(updates.at(-1)).toMatch(/^slow: [12]s, 1 tool call, now bash make$/);
+		const pid = Number(readFileSync(join(runsDir(work), worker!.id, "session", "pid"), "utf8"));
+		abort.abort();
+		expect(await failed).toContain("aborted");
+		expect(running()).toEqual([]);
+		expect(() => process.kill(pid, 0)).toThrow();
+	} finally {
+		delete process.env.FAKE_PI_MODE;
+	}
+}, 15_000);
 
 test("a worker that dies is resumed in its own session, without the lead's help", async () => {
 	process.env.FAKE_PI_MODE = "die";

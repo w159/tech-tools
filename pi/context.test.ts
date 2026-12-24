@@ -3,10 +3,15 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { registerContext, workerEnv } from "./context.ts";
 
 const RUNNING = Symbol.for("atlas.billion-context");
 const saved = { ...process.env };
+
+// context.ts notes at load which of these the owner set, so a session running under billion-context must not leak in.
+for (const name of Object.keys(process.env)) if (/^(ATLAS_BILLION|BILLION|BILI|ACP_)/.test(name)) delete process.env[name];
+// The query gives a fresh copy even when an earlier test file already loaded the module.
+const { registerContext, workerEnv }: typeof import("./context.ts") = await import("./context.ts?clean" as string);
+for (const [name, value] of Object.entries(saved)) process.env[name] = value;
 let home: string;
 let events: string[];
 let handlers: Record<string, ((e: any, c: any) => unknown)[]>;

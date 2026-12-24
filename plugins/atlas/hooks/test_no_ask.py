@@ -117,6 +117,42 @@ class OwnerAnswerTests(Transcript):
                 self.say(words)
                 self.assertEqual(self.both(), want)
 
+    def test_an_option_that_leads_with_yes_is_the_question(self):
+        # the lead's real reply from the Pi session where the owner's "yes" was refused, trimmed
+        option = ("DECISION NEEDED:\n1. **Yes, commit and push on `main` (default).** I commit the merge on `main`, "
+                  "push `main`, create the tags. Reply \"yes, commit and push to main\".\n"
+                  "2. **Put it on a branch with a PR instead.** The PR targets `main`; you merge it.")
+        allow = "python3 scripts/atlas_git.py allow main --reason release"
+        self.ask_then("yes", option)
+        self.assertEqual((self.run_(allow), *self.both()), (None, None, None))
+        for answer in ("no", "yes, but don't push"):
+            with self.subTest(answer=answer):
+                self.log.write_text("")
+                self.ask_then(answer, option)
+                self.assertEqual(self.run_("git push origin main"), "deny")
+
+    def test_a_line_nobody_offered_is_not_approved_by_a_yes(self):
+        keep = "DECISION NEEDED:\n1. Keep it local (default).\n2. Use main.\n   "
+        for question in (
+                "DECISION NEEDED:\nBob wrote:\nYes, push to main.\nShould I delete his note?",
+                'DECISION NEEDED:\nThe log says "ok.\nYes, push to main.\n" Keep it?',
+                "DECISION NEEDED:\n- Keep it local (default).\n- Yes, push to main.",
+                keep + "Yes, push to main.",
+                "DECISION NEEDED:\nI recommend keeping it local. To override, answer:\nYes, push to main.",
+                'DECISION NEEDED:\nThe log says "ok.\nPush to main.\n" Keep it?',
+                "DECISION NEEDED:\nThe log says \u201cok.\nPush to main.\n\u201d Keep it?",
+                'DECISION NEEDED:\nThe 12" rack log says "ok.\nPush to main.\n" Keep it?',
+                keep + "Push to main.",
+                "DECISION NEEDED:\n~~~\nPush to main.\n~~~\nKeep it?"):
+            with self.subTest(question=question):
+                self.log.write_text("")
+                self.ask_then("yes", question)
+                self.assertEqual(self.both(), ("deny", "deny"))
+
+    def test_the_chosen_option_may_lead_with_yes(self):
+        self.ask_then("2", "DECISION NEEDED:\n1. Keep it local (default).\n2. Yes, push to main.")
+        self.assertEqual(self.both(), ("deny", None))
+
     def test_dont_push_after_a_yes(self):
         self.ask_then("yes")
         self.reply("Committing now.")

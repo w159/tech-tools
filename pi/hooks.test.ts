@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { claudeCall } from "./claude-shape.ts";
 import { registerHooks } from "./hooks.ts";
+import { Transcript } from "./transcript.ts";
 
 const FAKE = `import json, os, sys, time
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
@@ -31,6 +32,7 @@ let plugins: string;
 let handlers: Record<string, (event: any, ctx: any) => any>;
 let ctx: any;
 let branch: any[];
+let sent: any[];
 
 const behave = (b: object) => writeFileSync(join(plugins, "behaviour.json"), JSON.stringify(b));
 const log = (): { tag: string; payload: any; env: any }[] =>
@@ -44,7 +46,7 @@ const put = (path: string, text: string) => {
 };
 const load = () => {
 	handlers = {};
-	registerHooks({ on: (e: string, h: any) => (handlers[e] = h), appendEntry: (customType: string, data: any) => branch?.push({ type: "custom", customType, data, id: `c${branch.length}` }) } as any, plugins);
+	registerHooks({ on: (e: string, h: any) => (handlers[e] = h), sendMessage: (message: any, options: any) => sent.push([message, options]), appendEntry: (customType: string, data: any) => branch?.push({ type: "custom", customType, data, id: `c${branch.length}` }) } as any, plugins);
 };
 
 beforeEach(() => {
@@ -69,6 +71,7 @@ beforeEach(() => {
 	put("programmer/.keep", "");
 	process.env.ATLAS_HOME = join(plugins, "home");
 	branch = [];
+	sent = [];
 	ctx = { cwd: plugins, hasUI: false, sessionManager: { getSessionId: () => "sid-1", getSessionFile: () => "/s.jsonl", getBranch: () => branch } };
 	delete process.env.ATLAS_PI_WORKER;
 	load();
@@ -371,4 +374,51 @@ test("a skill file reads with real paths, unless the project is the plugin sourc
 	expect((await read(elsewhere)).content[0].text).toBe(`run ${join(plugins, "atlas")}/x and ${join(plugins, "atlas/skills/plan")}/y`);
 	expect((await read(plugins))?.content[0].text ?? text).toBe(text);
 	rmSync(elsewhere, { recursive: true });
+});
+
+test("a call made by a script is gated, and its context goes up to the caller's result", async () => {
+	behave({ pre: { out: { hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "no" } } } });
+	const nested = { toolName: "bash", toolCallId: "c1/1", parentToolCallId: "c1", input: { command: "ls" } };
+	expect(await handlers.tool_call!(nested, ctx)).toEqual({ block: true, reason: "no" });
+	behave({ pre: context("pre"), prompt: context("steer") });
+	await handlers.input!({ text: "wait", source: "interactive", streamingBehavior: "steer" }, ctx);
+	await handlers.tool_call!(nested, ctx);
+	// the script's data stays clean, and the owner's steered context is not spent on it
+	expect(await handlers.tool_result!({ ...nested, content: [{ type: "text", text: "out" }], isError: false }, ctx)).toBeUndefined();
+	behave({});
+	const text = (await result("codemode", {}))!.content.map((c: any) => c.text).join("\n");
+	expect(text).toContain("pre-context");
+	expect(text).toContain("steer-context");
+});
+
+test("after a compaction SessionStart runs again as compact and its context is sent, without a new turn", async () => {
+	behave({ boot: context("boot") });
+	await handlers.session_compact!({ reason: "threshold" }, ctx);
+	expect(log().at(-1)!.payload).toMatchObject({ hook_event_name: "SessionStart", source: "compact" });
+	expect(sent).toEqual([[{ customType: "atlas-hooks", content: "boot-context", display: false }, { triggerTurn: false }]]);
+	process.env.ATLAS_PI_WORKER = "1";
+	load();
+	await handlers.session_compact!({ reason: "threshold" }, ctx);
+	expect(sent).toHaveLength(1);
+});
+
+test("moving in the session tree drops what waited on the old branch", async () => {
+	behave({ pre: context("pre"), stop: { out: { decision: "block", reason: "not yet" } } });
+	await call("read", { path: "a" });
+	await settle();
+	await handlers.session_tree!({}, ctx);
+	await settle();
+	expect(log().at(-1)!.payload.stop_hook_active).toBe(false);
+	behave({});
+	expect(await result("read", { path: "a" })).toBeUndefined();
+});
+
+test("a nested call whose arguments Pi left out keeps the input seen live", () => {
+	const transcript = new Transcript();
+	transcript.nestedArgs.set("p1/1", { path: "big.ts", content: "x" });
+	const calls = [{ id: "p1/1", name: "write", argumentsBytes: 9000, status: "ok" }];
+	const entry = { type: "message", id: "e1", message: { role: "toolResult", toolCallId: "p1", toolName: "codemode", content: [], nestedCalls: { complete: false, calls } } };
+	const path = transcript.sync([entry], { session: "nested-args", cwd: "/w" })!;
+	expect(readFileSync(path, "utf8")).toContain('"file_path":"/w/big.ts"');
+	transcript.discard();
 });

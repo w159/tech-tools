@@ -26,6 +26,28 @@ export interface Run {
 	done: boolean;
 }
 
+export interface Running {
+	id: string;
+	name: string;
+	role: string;
+	startedAt: number;
+	/** The tool the worker is inside right now. */
+	tool?: string;
+}
+
+// On globalThis: index.ts imports the UI late, and a second copy of this module must see the same workers.
+const host = globalThis as { [key: symbol]: unknown };
+const live = (host[Symbol.for("atlas.pi.running")] ??= new Set()) as Set<Running>;
+
+/** The atlas_agent workers of this process that are working now. */
+export const running = (): Running[] => [...live].map((worker) => ({ ...worker }));
+
+/** Lists a worker until the returned function is called. */
+export function track(worker: Running): () => void {
+	live.add(worker);
+	return () => void live.delete(worker);
+}
+
 export const briefOf = (run: Run) => readFileSync(join(run.dir, "prompt.md"), "utf8");
 
 export function createRun(cwd: string, agent: string, id: string, prompt: string, system: string): Run {

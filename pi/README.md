@@ -16,7 +16,9 @@ loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.11.0.
 | `context.ts` | billion-context for long sessions ([below](#long-sessions)). |
 | `connectors.ts`, `connect.ts` | Armada's connectors and `/armada-config`. |
 | `routing.ts` | The output cap of workers and the lean-ctx shell route, shared with omp. |
-| `ui.ts`, `statusline.ts` | The mods below, shared with omp (`plugins/atlas/omp/`). |
+| `truncate.ts` | Cuts large tool results and saves the whole text ([below](#output-truncation)). |
+| `contract.ts` | Puts lost prompt sections back and checks the reply header ([below](#contract-check)). |
+| `ui.ts` and the modules it loads | The [mods](#mods) below; some are shared with omp (`plugins/atlas/omp/`). |
 
 ## Durable agents
 
@@ -57,7 +59,13 @@ connector restarts in the same session.
 
 | Mod | What it shows on Pi |
 |---|---|
-| Status line | One entry in Pi's footer: phase, running time and tool count, Atlas run state, fallow impact, and how much of an Anthropic subscription's 5-hour and 7-day limits is used. |
+| Band | Above the editor, 3 rows at most: state and counts, the phase rail, failing gates, and the running task when the todo widget has none. Hidden when there is nothing to report. |
+| Footer | Replaces Pi's footer: folder, branch, tokens, context, model, other statuses, then an `ATLAS` line with the status entry and, if the last reply lacked it, `header missing` or `header mismatch`. |
+| Status entry | Phase, running time and tool count, Atlas run state, fallow impact, and how much of an Anthropic subscription's 5-hour and 7-day limits is used. |
+| Overlay | `/atlas-panel` or `ctrl+alt+a`: the health, status, gates and channel views. Tab or left/right changes view, up/down scrolls, esc or q closes. It sends no messages. |
+| Cards | A Stop gate refusal, and `atlas_agent` / `atlas_team` calls and results, as short cards that expand. Stored text is unchanged. |
+| Working row | Phase, running tool and working seats in the working row and terminal title. |
+| Header | The `**ATLAS**` header line painted in its phase tone. |
 | Todo widget (HUD) | This session's Atlas board above the editor, 10 rows at most. |
 | Team panel | The mission panel above the editor while an `atlas_team` team runs. |
 | `atlas_team` | Tool to spawn, wait on, resume and reap a tmux team; workers default to the `pi` harness. |
@@ -70,18 +78,48 @@ The todo widget fits the terminal width; the team panel hides below 22 columns.
 
 Hooks: context added for a message sent while the model works arrives with the next tool result, else at the end of the turn, once. A `spawn-team` command in hook text is rewritten to carry `--harness pi`.
 
-Switches, same as on omp: `ATLAS_STATUSLINE=off` (status line), `ATLAS_CHANNELS=off` (team panel), `ATLAS_REDUCED_MOTION=1` or `NO_COLOR` (no animation: the todo spinner holds one glyph; elapsed times still update).
+Switches:
+
+| Switch | Turns off |
+|---|---|
+| `ATLAS_PI_BAND=off` | Band |
+| `ATLAS_PI_FOOTER=off` | Footer (Pi's own comes back) |
+| `ATLAS_PI_OVERLAY=off` | Overlay |
+| `ATLAS_PI_CARDS=off` | Cards |
+| `ATLAS_PI_WORKING=off` | Working row and title |
+| `ATLAS_PI_TRUNCATE=off` | Output truncation |
+| `ATLAS_HEADER=off` or `NO_COLOR` | Header colour |
+| `ATLAS_STYLE=off` | Output style in the system prompt |
+| `ATLAS_STATUSLINE=off` | Status entry (as on omp) |
+| `ATLAS_CHANNELS=off` | Team panel (as on omp) |
+| `ATLAS_REDUCED_MOTION=1` or `NO_COLOR` | Animation: spinners hold one glyph, elapsed times still update |
+
+## Output truncation
+
+A tool result over Pi's line or byte limit is cut for the model, in leads, workers and print mode: the end is kept for
+errors and command-like tools, the start for the rest, and `STATUS:` lines from the cut part are repeated. The whole text
+goes to a private file in the temp folder (kept 7 days) that the notice names; if it cannot be saved, nothing is cut.
+The hooks still read the whole text, up to 4,000,000 characters (beyond that, its first and last halves). Not cut: `read`,
+`bash`, `powershell`, `grep`, `find`, `ls`, `codemode`, `SKILL.md`, results that already name their full output, and
+calls made by a script.
+
+## Contract check
+
+Before each model request, the style, hook and tool-name prompt sections are put back if they would be missing. A final
+reply without the `**ATLAS**` header line, or naming another phase than the ledger, shows in the footer. Nothing is
+blocked; the Stop gate still does that. SessionStart runs again after a compaction.
 
 ## Not on Pi
 
 - omp's advisor gate: Pi has no advisor, as Claude Code has none.
-- Claude Code's own mods (the band and side pane). Pi has the widgets above.
+- Claude Code's own mods. Pi has its own band, overlay and widgets, above; the overlay sends no messages.
 - The team panel for a single `atlas_agent`; that agent shows its progress in its own tool row.
 
 ## Checking it
 
 ```bash
 bun test ./pi/
+scripts/pi_tui_smoke.sh   # the real pi in a detached tmux session with a scripted model; part of scripts/gate.sh
 python3 tools/atlas-lab/scripts/atlas_pi_rig.py --pi "$(command -v pi)"
 ```
 

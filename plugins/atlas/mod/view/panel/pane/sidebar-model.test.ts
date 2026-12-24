@@ -129,3 +129,12 @@ describe('message input row', () => {
     expect(calls).toEqual(['to:runner-1']);
   });
 });
+
+test('a gate line with no data stays pending on the gates tab: not run, not passed', () => {
+  const gates = [{ id: 'routing', title: 'Tool routing', lines: [{ id: 'a', label: 'lean-ctx calls', ok: true, pending: true }, { id: 'b', label: 'Policy denies', ok: true, pending: true }] }];
+  const pm = panelModelOf(model(world(), { gates: gates as never }, 'gates'), ui, 100);
+  expect(pm.gates[0]!.lines.map((l) => l.pending)).toEqual([true, true]);
+  const text = panelText(pm).join('\n');
+  expect(text).toContain('0 passed');
+  expect(text).toContain('not run');
+});

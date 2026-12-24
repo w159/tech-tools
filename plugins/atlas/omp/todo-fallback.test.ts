@@ -246,3 +246,23 @@ test("A4: a running plan row turns its spinner every 100 ms on its own timer (in
 	h.poll(); // the 2 s poll re-reads the board
 	expect(h.timer.frame).toBeUndefined(); // nothing runs: no spinner timer
 });
+
+test("escape codes in todo text are stripped before the widget is painted", () => {
+	const b = board([{ content: "\x1b[2J\x1b]52;c;ZXZpbA==\x07" + "\u009b2Jevil", status: "in_progress" }]);
+	const h = harness(b.root);
+	h.fire("before_agent_start");
+	const text = (h.widgets.at(-1) ?? []).join("\n");
+	expect(strip([text])).toContain("evil");
+	expect(text).not.toMatch(/\x1b\[2J|\x1b\]|[\x07\x9b]/);
+});
+
+test("maxRows may be a function, read at every paint", () => {
+	const b = board(Array.from({ length: 12 }, (_, i) => ({ content: `item ${i}`, status: "pending" })));
+	const widgets: Array<string[] | undefined> = [];
+	const handlers: Record<string, any> = {};
+	const view = registerTodoFallback({ on: (n: string, h: any) => void (handlers[n] = h) } as never, { env: { ATLAS_PROJECT_ROOT: b.root }, maxRows: () => 6, setInterval: () => 1, clearInterval: () => {} });
+	handlers.before_agent_start({}, { agent: { kind: "main" }, cwd: b.root, hasUI: true, ui: { setWidget: (_k: string, c: string[]) => void widgets.push(c) }, sessionManager: { getSessionId: () => "s1" } });
+	view.stop();
+	expect(widgets.at(-1)!.length).toBeGreaterThan(0);
+	expect(widgets.at(-1)!.length).toBeLessThanOrEqual(6);
+});

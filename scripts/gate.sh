@@ -54,7 +54,7 @@ ATLAS=plugins/atlas
 JOBS=8
 START=$SECONDS
 NOT_RUN=77          # step exit code: nothing found wrong, but the check did not run (in full) here
-WARN_ONLY=" mcp-tsc " # steps whose NOT RUN is only a warning
+WARN_ONLY=" mcp-tsc pi-smoke " # steps whose NOT RUN is only a warning
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
@@ -225,6 +225,14 @@ mod_gate() {
   return "$rc"
 }
 
+# the Pi adapter in a real terminal; exit 2 means it could not run (no pi, no tmux)
+pi_smoke() {
+  local rc=0
+  scripts/pi_tui_smoke.sh || rc=$?
+  [ "$rc" -ne 2 ] || return "$NOT_RUN"
+  return "$rc"
+}
+
 attribution() {
   local r
   if [ "${#ranges[@]}" -eq 0 ]; then
@@ -332,4 +340,6 @@ bg leftover-pytest leftover_pytest
 bg atlas-py atlas_run
 bg lab-py lab_full
 bg mod-gate-live mod_gate
+wait # it times what it sees on screen, so it runs alone
+bg pi-smoke pi_smoke
 finish

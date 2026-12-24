@@ -9,6 +9,7 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { boardRoot, sessionTodos } from "./channel-view";
 import { hudText, paintHud } from "./hud-paint";
+import { stripDeep } from "./strip-escapes";
 import { hudMotionItems } from "../mod/view/hud/hud";
 import { Motion, reducedMotion } from "../mod/motion/motion";
 import { withSpinFrame } from "../mod/design/atlas-ui";
@@ -28,7 +29,7 @@ export interface TreeItem {
 }
 
 const planOf = (items: TreeItem[]): TodoItem[] =>
-	items
+	stripDeep(items)
 		.filter(i => (i.content ?? "").trim() !== "")
 		.map((i, n) => ({ id: `T${n + 1}`, content: i.content!, status: i.status ?? "pending", ...(i.owner ? { owner: i.owner } : {}), ...(i.evidence ? { evidence: i.evidence } : {}), ...(i.origin ? { origin: i.origin } : {}) }));
 
@@ -58,7 +59,7 @@ export interface FallbackDeps {
 	now?: () => number;
 	/** Widget width and row cap; a host that pads or truncates widgets (Pi) passes smaller ones. */
 	width?: () => number;
-	maxRows?: number;
+	maxRows?: number | (() => number);
 }
 const FRAME_MS = 100; // a transition redraws at the spinner's rate, only while it is open
 
@@ -123,7 +124,7 @@ export function registerTodoFallback(pi: Pick<ExtensionAPI, "on">, deps: Fallbac
 			const input = { todos: planOf(rows), agents: [] };
 			const at = clock();
 			motion.observe("hud-todo", hudMotionItems(input, { now: at }).todos, at);
-			const draw = () => paintHud(input, { cols: (deps.width ?? widgetWidth)(), maxRows: deps.maxRows ?? MAX_ROWS, now: at, motion: motion.ctx(at) });
+			const draw = () => paintHud(input, { cols: (deps.width ?? widgetWidth)(), maxRows: (typeof deps.maxRows === "function" ? deps.maxRows() : deps.maxRows) ?? MAX_ROWS, now: at, motion: motion.ctx(at) });
 			const lines = still ? withSpinFrame(0, draw) : draw();
 			set(lines.length ? lines : undefined);
 			if (motion.animating(at)) anim ??= setFrame(() => paint(), FRAME_MS);

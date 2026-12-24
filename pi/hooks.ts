@@ -1,7 +1,7 @@
 // Runs every hook the plugins ship (their hooks.json) on Pi's events, with Claude Code shaped payloads.
 // Event names, payloads and return shapes: pi-coding-agent 1.11.0 dist/core/extensions/types.d.ts and
 // docs/extensions.md (https://unpkg.com/@earendil-works/pi-coding-agent@1.11.0/).
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { unfinishedRuns } from "./agents.ts";
@@ -95,6 +95,12 @@ function run({ root, command, timeout = 60 }: Hook, payload: Record<string, unkn
 	});
 }
 
+/** A failed call is reported with its error; an Escape is not a failing run: phase_gate.py skips interrupted failures. */
+function outcomeOf(event: ToolResultEvent, response: string, ctx: ExtensionContext) {
+	const interrupted = Boolean(ctx.signal?.aborted) || /(?:Command|Operation) aborted\s*$/.test(response);
+	return event.isError ? { error: claudeError(event.toolName, response), is_interrupt: interrupted } : { tool_response: response };
+}
+
 export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 	const hooks = loadHooks(plugins);
 	// A worker is a child `pi -p` (agents.ts): Claude's subagent, so it gets the subagent lifecycle events.
@@ -176,32 +182,84 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 		const input = event.input as Record<string, unknown>;
 		const call = claudeCall(event.toolName, input, ctx.cwd, plugins);
 		const outputs = await fire("PreToolUse", ctx, { ...call, tool_use_id: event.toolCallId }, call.tool_name);
+		const context = contexts(outputs);
+		const parent = event.parentToolCallId;
+		// Pi fires no tool_result for a blocked call: the other hooks' context goes with the refusal, or, for a call a
+		// script made, up to the script's own result (the script may swallow the reason).
+		const refuse = (why: string) => {
+			if (parent && context.length) pending.set(parent, [...(pending.get(parent) ?? []), ...context]);
+			return { block: true, reason: parent ? why : [why, ...context].join("\n\n") };
+		};
 		const deny = outputs.find((o) => o.deny)?.deny;
-		if (deny) return { block: true, reason: deny };
+		if (deny) return refuse(deny);
 		// Claude shows its permission prompt here. Without a person to ask (print mode, a worker) the answer is no.
 		const ask = outputs.find((o) => o.ask)?.ask;
-		if (ask && !(ctx.hasUI && (await ctx.ui.confirm("Atlas needs your yes", ask)))) return { block: true, reason: ask };
+		if (ask && !(ctx.hasUI && (await ctx.ui.confirm("Atlas needs your yes", ask)))) return refuse(ask);
 		// The dispatch hook rewrites the brief (name, report line, channel). Pi takes that by mutating input.
 		const brief = outputs.find((o) => o.updated)?.updated?.prompt;
 		if (event.toolName === "atlas_agent" && typeof brief === "string") input.task = brief;
-		const context = contexts(outputs);
 		if (context.length) pending.set(event.toolCallId, context);
 	});
 
-	pi.on("tool_result", async (event, ctx) => {
+	// Calls a codemode script (or any tool) makes come through both handlers too, with parentToolCallId set
+	// (agent-session.js beforeToolCall; docs/extensions.md "Calling Other Tools"), so every gate holds for them.
+
+	/** The result text the hooks read. */
+	async function fullResponse(event: ToolResultEvent) {
+		// Imported late so a broken truncate.ts never takes the gates with it. Hooks read the whole text, not the model's cut one.
+		const full = await import("./truncate.ts").then((m) => m.takeFullText(event.toolCallId), () => undefined);
+		if (full !== undefined) transcript.fullResults.set(event.toolCallId, full);
+		return full ?? event.content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
+	}
+
+	/** A skill is loaded by reading its file, so that read also fires the Skill hooks. */
+	async function skillOutputs(event: ToolResultEvent, ctx: ExtensionContext) {
+		const skill = !event.isError && skillRead(event.toolName, event.input as Record<string, unknown>, ctx.cwd, plugins);
+		if (!skill) return [];
+		return fire("PostToolUse", ctx, { tool_name: "Skill", tool_input: { skill }, tool_response: "", tool_use_id: `${event.toolCallId}-skill` }, "Skill");
+	}
+
+	async function postOutputs(event: ToolResultEvent, ctx: ExtensionContext, response: string) {
 		const call = claudeCall(event.toolName, event.input as Record<string, unknown>, ctx.cwd, plugins);
-		const response = event.content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
-		const extra = event.isError ? { error: claudeError(event.toolName, response) } : { tool_response: response };
+		const extra = outcomeOf(event, response, ctx);
+		if (event.parentToolCallId) transcript.nestedArgs.set(event.toolCallId, event.input as Record<string, unknown>);
 		const name = event.isError ? "PostToolUseFailure" : "PostToolUse";
 		const outputs = await fire(name, ctx, { ...call, ...extra, tool_use_id: event.toolCallId }, call.tool_name);
-		const skill = !event.isError && skillRead(event.toolName, event.input as Record<string, unknown>, ctx.cwd, plugins);
-		if (skill) outputs.push(...(await fire("PostToolUse", ctx, { tool_name: "Skill", tool_input: { skill }, tool_response: "", tool_use_id: `${event.toolCallId}-skill` }, "Skill")));
-		const context = [...(pending.get(event.toolCallId) ?? []), ...asked.splice(0), ...contexts(outputs), ...outputs.flatMap((o) => o.block ?? [])];
+		outputs.push(...(await skillOutputs(event, ctx)));
+		return outputs;
+	}
+
+	/** Everything owed to this result: held context, mid-run messages (top-level calls only) and what the hooks just said. */
+	function takeContext(event: ToolResultEvent, outputs: Output[]) {
+		const steering = event.parentToolCallId ? [] : asked.splice(0);
+		const context = [...(pending.get(event.toolCallId) ?? []), ...steering, ...contexts(outputs), ...outputs.flatMap((o) => o.block ?? [])];
 		pending.delete(event.toolCallId);
+		return context;
+	}
+
+	// A nested result goes to the calling script, never to the model: its context rides up to the caller's result.
+	function riseToParent(parent: string | undefined, context: string[]) {
+		if (parent && context.length) pending.set(parent, [...(pending.get(parent) ?? []), ...context.splice(0)]);
+	}
+
+	function filledRead(event: ToolResultEvent, response: string, cwd: string) {
+		if (event.toolName !== "read" || event.isError) return undefined;
+		return filledIn(response, String((event.input as { path?: unknown }).path ?? ""), cwd, plugins);
+	}
+
+	function resultContent(event: ToolResultEvent, response: string, cwd: string, context: string[]) {
 		let content = event.content;
-		const real = event.toolName === "read" && !event.isError && filledIn(response, String((event.input as { path?: unknown }).path ?? ""), ctx.cwd, plugins);
+		const real = filledRead(event, response, cwd);
 		if (real) content = [{ type: "text", text: real }];
 		if (context.length) content = [...content, { type: "text" as const, text: context.join("\n\n") }];
+		return content;
+	}
+
+	pi.on("tool_result", async (event, ctx) => {
+		const response = await fullResponse(event);
+		const context = takeContext(event, await postOutputs(event, ctx, response));
+		riseToParent(event.parentToolCallId, context);
+		const content = resultContent(event, response, ctx.cwd, context);
 		if (content !== event.content) return { content };
 	});
 
@@ -212,6 +270,11 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 	});
 
 	pi.on("agent_before_settle", async (event, ctx) => {
+		// Claude fires no Stop hook when the owner interrupts; a block here would restart the run they just stopped.
+		if (event.outcome === "aborted") {
+			const late = steered();
+			return late.length ? { entries: [...event.entries, ...late] } : undefined;
+		}
 		const last = event.context.contextMessages.findLast((m) => m.role === "assistant");
 		const blocks = last && Array.isArray(last.content) ? last.content : [];
 		const outputs = await fire(worker ? "SubagentStop" : "Stop", ctx, {
@@ -227,6 +290,22 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 
 	pi.on("session_before_compact", async (_event, ctx) => {
 		await fire("PreCompact", ctx);
+	});
+
+	// Claude fires SessionStart again with source "compact", so the contract survives a compaction. Not for subagents.
+	pi.on("session_compact", async (_event, ctx) => {
+		if (worker) return;
+		const text = contexts(await fire("SessionStart", ctx, { source: "compact", model: ctx.model?.id })).join("\n");
+		// triggerTurn false: mid-run it lands at the end of the turn and never starts an extra one
+		if (text) pi.sendMessage({ customType: "atlas-hooks", content: text, display: false }, { triggerTurn: false });
+	});
+
+	// /tree keeps this extension instance (switch and fork reload it): drop what was waiting on the old branch.
+	// boot stays, it is the session's operating contract. Not session_before_tree, which can still be cancelled.
+	pi.on("session_tree", () => {
+		pending.clear();
+		asked = [];
+		sentBack = 0;
 	});
 
 	pi.on("session_shutdown", async (_event, ctx) => {

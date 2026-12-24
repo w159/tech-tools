@@ -102,6 +102,28 @@ export interface TranscriptInfo {
 	agent?: string;
 }
 
+const nestedCallsOf = (entry: any): any[] => entry.message?.nestedCalls?.calls ?? [];
+
+/** The calls a codemode script made, which Pi records only as `nestedCalls` on the script's result, as Claude tool_use
+ * and tool_result records, so the gates that re-read the transcript see those edits and commands. Results are not kept. */
+export function claudeNested(entry: any, info: TranscriptInfo, plugins = PLUGINS, args?: Map<string, Record<string, unknown>>): Record<string, unknown>[] {
+	const calls = nestedCallsOf(entry);
+	if (!calls.length) return [];
+	const base = { sessionId: info.session, timestamp: entry.timestamp, isSidechain: Boolean(info.agent), cwd: info.cwd, ...(info.agent && { agentId: info.agent }) };
+	const uses = calls.map((c) => {
+		// shortcut: Pi drops arguments over 8 KB (nested-tool-calls.js); they are known only while this process lives,
+		// so a resumed session shows such a call without its input. Persist them if a gate comes to need that.
+		const call = claudeCall(c.name, c.arguments ?? args?.get(c.id) ?? {}, info.cwd, plugins);
+		return { type: "tool_use", id: c.id, name: call.tool_name, input: call.tool_input };
+	});
+	const results = calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, content: claudeError(c.name, c.error ?? ""), is_error: c.status !== "ok" }));
+	const id = `${entry.id}-nested`;
+	return [
+		{ type: "assistant", uuid: id, parentUuid: entry.parentId ?? null, ...base, message: { id, role: "assistant", content: uses } },
+		{ type: "user", uuid: `${id}-results`, parentUuid: id, ...base, message: { role: "user", content: results } },
+	];
+}
+
 /** One Pi session entry (docs/session-format.md) as Claude Code transcript records. */
 export function claudeRecord(entry: any, info: TranscriptInfo, plugins = PLUGINS): object | undefined {
 	const base = {

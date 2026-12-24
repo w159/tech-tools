@@ -16,7 +16,7 @@ const isGroup = (g: any): boolean => typeof g?.id === 'string' && typeof g.title
 
 function parseLine(l: any): GateGroup['lines'][number] {
   if (!isLine(l)) throw new Error('bad line');
-  return { id: l.id, label: l.label, ok: l.ok, ...optionalString('detail', l.detail), ...optionalString('fix', l.fix) };
+  return { id: l.id, label: l.label, ok: l.ok, ...optionalString('detail', l.detail), ...optionalString('fix', l.fix), ...(l.pending === true ? { pending: true } : {}) };
 }
 
 function parseGroup(g: any): GateGroup {

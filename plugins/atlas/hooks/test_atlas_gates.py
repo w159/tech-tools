@@ -525,6 +525,22 @@ class AtlasGatesInProcess(unittest.TestCase):
             (lines["denied"]["ok"], lines["denied"]["detail"]), (False, f"1 {note}")
         )
 
+    def test_a_session_where_nothing_ran_marks_every_line_pending(self):
+        doc = self.gates.build("nothing-ran", self.tmp.name)
+        lines = [ln for g in doc["groups"] for ln in g["lines"] if ln["ok"]]
+        self.assertTrue(lines)
+        self.assertEqual([ln["id"] for ln in lines if not ln.get("pending")], [])
+
+    def test_lines_with_data_are_not_pending(self):
+        self._inline_ops(1)
+        self.atlas_db.upsert_session_log(self.conn, SESSION, agent="claude")
+        self.conn.commit()
+        lines = self._tripwire()
+        self.assertNotIn("pending", lines["inline"])
+        self.assertNotIn(
+            True, [ln.get("pending", False) for ln in self.gates.routing_group(SESSION)["lines"]]
+        )
+
     def test_routing_no_calls_all_ok(self):
         lines = self.gates.routing_group(SESSION)["lines"]
         self.assertTrue(all(ln["ok"] for ln in lines))

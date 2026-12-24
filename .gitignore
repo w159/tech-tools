@@ -161,6 +161,7 @@ firebase-adminsdk*.json
 !scripts/check_prompt_lessons.py
 !scripts/gate.sh
 !scripts/gate-slow.txt
+!scripts/pi_tui_smoke.sh
 !scripts/test_*.py
 !scripts/telemetry_report.py
 !scripts/replay_friction.py
