@@ -11,7 +11,10 @@ import { briefOf, createRun, findRuns, nodeBin, type Run, type Running, saveRun,
 
 const DEFAULT_TIMEOUT_S = 15 * 60;
 const MAX_OUTPUT_CHARS = 50_000;
-const KILL_GRACE_MS = 5_000;
+// longer than the worker's own 5 s: SIGKILLing it first would orphan its Pi
+const KILL_GRACE_MS = 10_000;
+/** Abort reason of stopAgent, to tell the owner's stop from the lead's. */
+const OWNER_STOP = Symbol("owner stop");
 const EFFORTS = ["low", "medium", "high"];
 /** billion-context's tools (context.ts). A plain `--tools` list drops every tool it does not name, so name them. */
 const CONTEXT_TOOLS = ["compress", "decompress", "search_context", "acp_status", "acp_cache", "acp_read_original_image"];
@@ -64,9 +67,21 @@ interface Watch {
 	usage: (message: { provider: string; model: string; usage: unknown }) => void;
 }
 
+// On globalThis for the same reason as the worker list in runs.ts: a second copy of this module must see the same calls.
+const host = globalThis as { [key: symbol]: unknown };
+const stops = (host[Symbol.for("atlas.pi.stops")] ??= new Map()) as Map<AbortController, string>;
+
+/** Stop the running worker with this id (as running() lists it); false when none is running. */
+export function stopAgent(id: string): boolean {
+	const found = [...stops].filter(([, run]) => run === id);
+	for (const [stop] of found) stop.abort(OWNER_STOP);
+	return found.length > 0;
+}
+
 /** Run the child and keep the last assistant message of its JSONL stream (docs/json.md). */
 function runChild(invocation: { command: string; args: string[] }, cwd: string, env: NodeJS.ProcessEnv, watch: Watch): Promise<Outcome> {
-	const timeoutS = Number(process.env.ATLAS_PI_AGENT_TIMEOUT_S) || DEFAULT_TIMEOUT_S;
+	const asked = Number(process.env.ATLAS_PI_AGENT_TIMEOUT_S);
+	const timeoutS = asked > 0 && Number.isFinite(asked) ? asked : DEFAULT_TIMEOUT_S;
 	const { signal } = watch;
 	return new Promise((resolve) => {
 		const child = spawn(invocation.command, invocation.args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -108,7 +123,7 @@ function runChild(invocation: { command: string; args: string[] }, cwd: string, 
 			killTimer = setTimeout(() => child.kill("SIGKILL"), KILL_GRACE_MS);
 		};
 		const timer = setTimeout(() => kill(`timed out after ${timeoutS}s`), timeoutS * 1000);
-		const onAbort = () => kill("aborted");
+		const onAbort = () => kill(signal?.reason === OWNER_STOP ? "was stopped by the owner" : "aborted");
 		if (signal?.aborted) onAbort();
 		else signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -117,7 +132,11 @@ function runChild(invocation: { command: string; args: string[] }, cwd: string, 
 			pending = lines.pop()!;
 			lines.forEach(readEvent);
 		});
-		child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr = (stderr + chunk).slice(-4000)));
+		child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+			// the start names the cause, the end says how it finished
+			stderr += chunk;
+			if (stderr.length > 4000) stderr = `${stderr.slice(0, 2000)}\n[...]\n${stderr.slice(-2000)}`;
+		});
 		child.on("error", (cause) => (error = cause.message));
 		// A grandchild can hold the pipes open after a kill; drop them so "close" still fires.
 		child.on("exit", () => {
@@ -140,10 +159,16 @@ function runChild(invocation: { command: string; args: string[] }, cwd: string, 
 function capped(text: string, cwd: string, name: string): { text: string; fullOutput?: string } {
 	if (text.length <= MAX_OUTPUT_CHARS) return { text };
 	const dir = join(cwd, ".atlas", ".run", "pi-agents");
-	mkdirSync(dir, { recursive: true });
-	const fullOutput = join(dir, `${name}.md`.replace(/[^\w.-]/g, "_"));
-	writeFileSync(fullOutput, text);
-	return { text: `${text.slice(0, MAX_OUTPUT_CHARS)}\n\n[cut at ${MAX_OUTPUT_CHARS} characters; full report: ${fullOutput}]`, fullOutput };
+	let fullOutput: string | undefined = join(dir, `${name}.md`.replace(/[^\w.-]/g, "_"));
+	let where = `full report: ${fullOutput}`;
+	try {
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(fullOutput, text);
+	} catch (cause) {
+		fullOutput = undefined; // the work is done either way: a disk problem must not lose the report
+		where = `the full report could not be saved: ${(cause as Error).message}`;
+	}
+	return { text: `${text.slice(0, MAX_OUTPUT_CHARS)}\n\n[cut at ${MAX_OUTPUT_CHARS} characters; ${where}]`, fullOutput };
 }
 
 /** The runs of this project that never delivered their report, as one line for the lead's boot context. */
@@ -179,8 +204,10 @@ export function registerAgents(pi: ExtensionAPI) {
 			},
 		} as any,
 		async execute(id, params: any, signal, onUpdate, ctx) {
+			if (params.resume && (params.agent || params.task)) throw new Error("atlas_agent: resume takes no agent or task; it continues the stored run");
 			const saved = params.resume && findRuns(ctx.cwd).find((run) => run.id === params.resume);
 			if (params.resume && !saved) throw new Error(`No run ${params.resume} in this project. ${unfinishedRuns(ctx.cwd) || "None was cut off."}`);
+			if (saved && saved.done) throw new Error(`Run ${saved.id} already delivered its report and cannot be resumed; start a new run with agent and task`);
 			const wanted: string = saved ? saved.agent : String(params.agent ?? "");
 			const name = wanted.replace(/^(atlas|armada|programmer):/, "");
 			const agent = agents.get(name);
@@ -214,8 +241,9 @@ export function registerAgents(pi: ExtensionAPI) {
 					// the tool row only
 				}
 			};
+			const stop = new AbortController();
 			const watch: Watch = {
-				signal,
+				signal: signal ? AbortSignal.any([signal, stop.signal]) : stop.signal,
 				tool: (tool, subject = "") => {
 					worker.tool = tool;
 					now = tool ? `${tool} ${subject}`.trimEnd() : "";
@@ -231,6 +259,7 @@ export function registerAgents(pi: ExtensionAPI) {
 				},
 			};
 			const done = track(worker);
+			stops.set(stop, run.id);
 			// the elapsed time moves while one long tool runs; only a person watching needs that
 			const tick = onUpdate && ctx.mode === "tui" ? setInterval(progress, 1000) : undefined;
 			tick?.unref();
@@ -241,10 +270,14 @@ export function registerAgents(pi: ExtensionAPI) {
 			} finally {
 				clearInterval(tick);
 				done();
+				stops.delete(stop);
 			}
 			const report = capped(outcome.text, ctx.cwd, `${name}-${id}`);
 			if (outcome.error) {
-				const next = `Its finished steps are saved: call atlas_agent with resume: "${run.id}" to continue it.`;
+				const next =
+					watch.signal?.reason === OWNER_STOP
+						? `Do not restart it unless the owner asks. Its finished steps are saved under resume: "${run.id}".`
+						: `Its finished steps are saved: call atlas_agent with resume: "${run.id}" to continue it.`;
 				throw new Error([`${name} ${outcome.error}`, next, report.text].filter(Boolean).join("\n\n"));
 			}
 			saveRun({ ...run, done: true });

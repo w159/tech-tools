@@ -52,6 +52,7 @@ export const briefOf = (run: Run) => readFileSync(join(run.dir, "prompt.md"), "u
 
 export function createRun(cwd: string, agent: string, id: string, prompt: string, system: string): Run {
 	const run = { id, dir: join(runsDir(cwd), id), agent, goal: (/^\W*GOAL:?\W*(.+)$/m.exec(prompt)?.[1] ?? prompt).split("\n")[0]!.slice(0, 120), started: Date.now(), done: false };
+	prune(runsDir(cwd));
 	// the brief and the transcript can hold anything the project holds: owner-only
 	mkdirSync(run.dir, { recursive: true, mode: 0o700 });
 	writeFileSync(join(run.dir, "agent.md"), system);
@@ -64,14 +65,25 @@ export function saveRun(run: Run) {
 	writeFileSync(join(run.dir, "run.json"), JSON.stringify(run));
 }
 
+/** Drop run folders untouched for 14 days. Only a new run does this: a read must not delete. */
+function prune(root: string) {
+	for (const name of existsSync(root) ? readdirSync(root) : []) {
+		try {
+			const dir = join(root, name);
+			if (Date.now() - statSync(dir).mtimeMs > KEEP_MS) rmSync(dir, { recursive: true, force: true });
+		} catch {
+			// gone or busy: the next run tries again
+		}
+	}
+}
+
 export function findRuns(cwd: string): Run[] {
 	const root = runsDir(cwd);
 	const runs: Run[] = [];
 	for (const name of existsSync(root) ? readdirSync(root) : []) {
 		const dir = join(root, name);
 		try {
-			if (Date.now() - statSync(dir).mtimeMs > KEEP_MS) rmSync(dir, { recursive: true, force: true });
-			else runs.push({ ...JSON.parse(readFileSync(join(dir, "run.json"), "utf8")), dir });
+			runs.push({ ...JSON.parse(readFileSync(join(dir, "run.json"), "utf8")), dir });
 		} catch {
 			// a tmux seat's folder, or one being written: not an atlas_agent run
 		}
