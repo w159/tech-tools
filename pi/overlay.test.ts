@@ -137,7 +137,7 @@ test("the wheel scrolls and a click on a tab name switches to it", async () => {
 	await until(() => !!h.component() && !!live.current()?.todos.length);
 	const c = h.component();
 	const lines = () => c.render(80).map(plain) as string[];
-	const hint = () => lines().at(-1)!;
+	const hint = () => lines().at(-2)!; // above the box
 	expect(hint()).toMatch(/ 1-\d+\//);
 	expect(c.handleMouse?.(mouse("wheel", { button: "none", wheelDelta: 3 }))).toEqual({ handled: true });
 	expect(hint()).toMatch(/ 4-\d+\//);

@@ -13,6 +13,7 @@
 
 ### Fixed
 - Gates beside other Pi packages (atlas, security): a push or other refused command is now also stopped in `bg_run`, `exec_command`, a `workflow` script's `shell("...")`, and inside agents started by pi-subagents or pi-extensible-workflows. Before, a foreground pi-subagents agent ran without any gate.
+- Agents screen and panel on Pi (atlas) are drawn in a box, so the transcript behind no longer runs into their text; `%` completion shows the whole description of agents that write it over several lines.
 - Agents run by another Pi package (atlas) no longer replace the lead's session id, get the Atlas style or meet the Stop gate.
 - Tests run through context-mode on Pi (atlas): `ctx_execute` and `ctx_batch` now reach the hooks under the names they know, so a run there counts for the phase ledger as in Claude Code.
 - Owner approval transcript (atlas, security): the guard now refuses writes whose target the shell works out, such as `> $(echo <transcript>)` or `<transcript> | while read f; do echo y >> $f`. Plain reads redirected to another file (`sed -n 1,5p`, `cut`, `{ grep ...; }`) are no longer refused.

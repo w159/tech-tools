@@ -44,8 +44,12 @@ function agents(): AutocompleteItem[] {
 	for (const dir of dirs) {
 		for (const file of list(dir).filter((f) => f.endsWith(".md"))) {
 			const head = read(join(dir, file)).split(/^---$/m)[1] ?? "";
-			const field = (key: string) => new RegExp(`^${key}:\\s*(.*)$`, "m").exec(head)?.[1]?.trim().replace(/^["']|["']$/g, "");
-			described.set(field("name") || file.slice(0, -3), field("description") ?? "");
+			const field = (key: string) => {
+				// the value, or the indented lines under a `>` or `|`
+				const [, value = "", block = ""] = new RegExp(`^${key}:[ \\t]*(.*)((?:\\n[ \\t]+.*)*)`, "m").exec(head) ?? [];
+				return (/^[>|][+-]?\s*$/.test(value) ? block.replace(/\s+/g, " ") : value).trim().replace(/^["']|["']$/g, "");
+			};
+			described.set(field("name") || file.slice(0, -3), field("description"));
 		}
 	}
 	return (agentItems = [...loadAgents().keys()].map((name) => item(name, `agent: ${described.get(name) ?? ""}`)));

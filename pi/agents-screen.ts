@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
+import { FRAME_ROWS, framed } from "./frame.ts";
 import { briefOf, findRuns, type Run, running } from "./runs.ts";
 
 const SHORTCUT = "ctrl+alt+w"; // no Pi default binds it (docs/keybindings.md)
@@ -110,9 +111,9 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 		let timer: ReturnType<typeof setInterval> | undefined;
 		try {
 			// Loaded here so the rest of the adapter loads where pi-tui cannot be resolved (bun tests).
-			const { matchesKey, truncateToWidth, wrapTextWithAnsi } = await import("@earendil-works/pi-tui");
+			const { matchesKey, truncateToWidth, wrapTextWithAnsi, visibleWidth } = await import("@earendil-works/pi-tui");
 			const request = await ctx.ui.custom<string | undefined>(
-				(tui, _theme, _keys, done) => {
+				(tui, theme, _keys, done) => {
 					let items = itemsOf(ctx.cwd);
 					// held by id, not row: the list reorders as workers finish, and s must not move to another one
 					let selected = items[0]?.id;
@@ -148,7 +149,7 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 
 					const draw = (width: number): string[] => {
 						const rows = tui.terminal.rows;
-						const height = Math.max(4, Math.min(Math.floor(rows * 0.85), rows - 2));
+						const height = Math.max(4, Math.min(Math.floor(rows * 0.85), rows - 2) - FRAME_ROWS);
 						const room = height - 2; // the heading and the key hint
 						let head: string;
 						let body: string[];
@@ -214,7 +215,7 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 						}
 					};
 
-					return {
+					return framed({
 						render(width: number) {
 							try {
 								return draw(width);
@@ -238,7 +239,7 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 							return { handled: true };
 						},
 						invalidate() {},
-					};
+					}, theme, visibleWidth);
 				},
 				{ overlay: true, overlayOptions: { anchor: "center", width: "80%", minWidth: 40, maxHeight: "85%", margin: 1 } },
 			);

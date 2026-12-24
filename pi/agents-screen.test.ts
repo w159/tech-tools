@@ -192,9 +192,19 @@ test("a click selects the row under it and the wheel moves the selection", async
 	const lines = (): string[] => text().split("\n");
 	const y = lines().findIndex((l) => l.includes("older"));
 	expect(c.handleMouse({ type: "click", button: "left", x: 3, y }).handled).toBe(true);
-	expect(lines()[y]!.startsWith(">")).toBe(true);
+	expect(lines()[y]!.startsWith("│ >")).toBe(true);
 	c.handleMouse({ type: "wheel", button: "none", x: 0, y: 0, wheelDelta: -1 });
-	expect(lines().find((l) => l.startsWith(">"))).toContain("newer");
+	expect(lines().find((l) => l.startsWith("│ >"))).toContain("newer");
 	c.handleInput(KEYS.escape);
 	await done;
+});
+
+test("a full-width box separates the list from the transcript behind it", async () => {
+	const { c } = await opened(host(project("framed")));
+	for (const width of [40, 100]) {
+		const lines: string[] = c.render(width);
+		expect(lines[0]).toBe(`╭${"─".repeat(width - 2)}╮`);
+		expect(lines.at(-1)).toBe(`╰${"─".repeat(width - 2)}╯`);
+		for (const line of lines) expect(tuiStub.visibleWidth(line)).toBe(width);
+	}
 });

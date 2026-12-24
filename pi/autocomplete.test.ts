@@ -43,7 +43,7 @@ test("completes agents with their descriptions", async () => {
 test("completes department agents too", async () => {
 	const all = (await ask(project("departments"), "%"))!.items.filter((i) => i.description?.startsWith("agent:"));
 	expect(all.length).toBeGreaterThan(5);
-	expect(all.every((i) => i.description!.length > "agent: ".length)).toBe(true);
+	expect(all.every((i) => /^agent: \w.{20}/.test(i.description!))).toBe(true); // a folded `description: >` too
 });
 
 test("completes unfinished runs, not finished ones", async () => {

@@ -11,6 +11,7 @@ import { createGatesCache, spawnText } from "../plugins/atlas/omp/mission-panel.
 import { paintRow } from "../plugins/atlas/omp/panel-view.ts";
 import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
 import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
+import { FRAME_ROWS, framed } from "./frame.ts";
 import { current, staleness, startLive, subscribe, type Live } from "./live.ts";
 
 const SHORTCUT = "ctrl+alt+a"; // no Pi default binds it (docs/keybindings.md)
@@ -125,7 +126,7 @@ export function registerOverlay(view: View, pi: ExtensionAPI) {
 		let unsubscribe: () => unknown = () => {};
 		try {
 			// Loaded here so the rest of the adapter loads where pi-tui cannot be resolved (bun tests).
-			const { matchesKey, truncateToWidth } = await import("@earendil-works/pi-tui");
+			const { matchesKey, truncateToWidth, visibleWidth } = await import("@earendil-works/pi-tui");
 			const ui = uiFromEnv();
 			const gates = createGatesCache(spawnText, Date.now, join(pluginRoot(), "scripts", "atlas_gates.py"));
 			const session = ctx.sessionManager.getSessionId();
@@ -135,7 +136,7 @@ export function registerOverlay(view: View, pi: ExtensionAPI) {
 			startLive(ctx);
 			refreshGates(current());
 			await ctx.ui.custom<void>(
-				(tui, _theme, _keys, done) => {
+				(tui, theme, _keys, done) => {
 					let tab: PanelTab = "route";
 					let scroll = 0;
 					let chips: Chip[] = [];
@@ -153,7 +154,7 @@ export function registerOverlay(view: View, pi: ExtensionAPI) {
 					);
 					const draw = (width: number): string[] => {
 						const rows = tui.terminal.rows;
-						const height = Math.max(3, Math.min(Math.floor(rows * 0.85), rows - 2));
+						const height = Math.max(3, Math.min(Math.floor(rows * 0.85), rows - 2) - FRAME_ROWS);
 						const stale = staleLines();
 						const room = height - 1 - stale.length; // less the key hint
 						const sections = viewSections(current(), { tab, ui, gates, width, room });
@@ -167,7 +168,7 @@ export function registerOverlay(view: View, pi: ExtensionAPI) {
 							.slice(cut)
 							.map((line) => truncateToWidth(line, width));
 					};
-					return {
+					return framed({
 						render(width: number) {
 							try {
 								return draw(width);
@@ -196,7 +197,7 @@ export function registerOverlay(view: View, pi: ExtensionAPI) {
 							return { handled: true };
 						},
 						invalidate() {},
-					};
+					}, theme, visibleWidth);
 				},
 				{ overlay: true, overlayOptions: { anchor: "center", width: "80%", minWidth: 40, maxHeight: "85%", margin: 1 } },
 			);
