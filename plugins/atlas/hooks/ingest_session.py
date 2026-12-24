@@ -157,14 +157,15 @@ def trial_outcome(root, session_id, dispatches=None):
 
     sid = atlas_quality._sid(session_id)
     rows = [r for r in atlas_quality.load(root)["runs"] if r.get("sid") == sid]
-    if dispatches is None:
-        import gate_contract_team
-
-        dispatches = gate_contract_team._run_dispatch_count(session_id) or 0
-    counted = any(r.get("code") for r in rows) or dispatches > 0
     dirty = any(r.get("blocks") or r.get("ratchet") or r.get("final_red") for r in rows)
     conn = atlas_db.connect()
     try:
+        if dispatches is None:  # every run of the session: a later chat-only run must not hide earlier work
+            dispatches = conn.execute(
+                "SELECT COUNT(*) FROM dispatches d JOIN runs r ON r.id=d.run_id WHERE r.session_id=?",
+                (session_id,),
+            ).fetchone()[0]
+        counted = any(r.get("code") for r in rows) or dispatches > 0
         seen = {
             r[0]
             for r in conn.execute(
@@ -218,7 +219,9 @@ def main():
         return
     path = payload.get("transcript_path")
     if not path or not os.path.exists(path):
-        return  # nothing to ingest yet
+        # Pi deletes an unsaved session's transcript right after SessionEnd; Stop already ingested it.
+        _credit_trials(payload)
+        return  # nothing to ingest
     import atlas_db
 
     if _leaks_to_real_db(path, atlas_db):
