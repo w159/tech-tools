@@ -145,7 +145,7 @@ test("with no project the builder is built once, and a project that appears late
 	const init = spyOn(SnapshotBuilder.prototype, "init");
 	try {
 		const roots: string[] = [];
-		const off = subscribe((s) => roots.push(s.root));
+		const off = subscribe((s) => roots.push(s.root ?? ""));
 		startLive({ ...context(), cwd: later });
 		await until(() => roots.length >= 3);
 		expect(init).toHaveBeenCalledTimes(1);

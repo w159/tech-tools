@@ -91,7 +91,9 @@ export async function registerUi(pi: ExtensionAPI) {
 	let cut: Cut = (line) => line;
 	await mod("widget width", async () => {
 		const { truncateToWidth } = await import("@earendil-works/pi-tui");
-		cut = (line) => truncateToWidth(line.replace(/\n/g, " "), widgetWidth(), "…");
+		// The highlight that runs over a row can put a colour code inside an emoji; Pi then counts it a cell too narrow.
+		const whole = (line: string) => line.replace(/((?:\x1b\[[0-9;]*m)+)(\ufe0f+)/g, "$2$1");
+		cut = (line) => truncateToWidth(whole(line.replace(/\n/g, " ")), widgetWidth(), "…");
 	});
 	const asLead = view(lead((line) => cut(line)));
 

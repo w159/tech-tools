@@ -17,6 +17,7 @@
 - `atlas_agent` on Pi (armada, atlas): a finished run cannot be resumed again, `resume` with `task` or `agent` is an error, looking up runs no longer deletes old ones, a report that cannot be saved is still returned, a bad `ATLAS_PI_AGENT_TIMEOUT_S` falls back to the default, long error output keeps its start, and a Pi that ignores a stop signal is not left running.
 - `/armada-config` on Pi (armada): a bad codemode value names the valid ones, and a secret is never asked for outside the masked terminal prompt.
 - Lesson trials (atlas): unsaved Pi sessions, and work done in an earlier run of a resumed session, now count.
+- Todo and team widgets on Pi (atlas): a row with emoji no longer runs up to two cells past its width while the highlight moves over it.
 - Band and footer on Pi (atlas): a failed render says so, a blocked run reads as blocked, failing gates name the way into the panel, and a header warning still shows when another extension replaces the footer.
 - Owner approval (atlas, all harnesses): a `yes` to a `DECISION NEEDED:` option written "Yes, commit and push on `main` (default)." now counts. Before, the leading "Yes," or the removed `(default)` marker kept the option from being read as a question, so `atlas_git.py allow main`, commit and push stayed refused. Only the chosen or default numbered option loses a leading "Yes,". A `yes` also no longer approves text inside a double quote or `~~~` fence that spans lines, or an indented wrapped line of a non-default option.
 
