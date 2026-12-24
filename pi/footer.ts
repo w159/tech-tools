@@ -1,185 +1,160 @@
-// Pi's footer in the Atlas style. setFooter replaces the built-in footer, so this draws all of it again
-// (dist/modes/interactive/components/footer.js in Pi 1.11.0) and gives the Atlas status entry (statusline.ts) its own line.
-// Reusing that entry keeps one source for the phase, run time, limits, gates and fallow figure.
-import { isAbsolute, relative, resolve, sep } from "node:path";
+// The one footer of Atlas on Pi: project and model, the ctx / 5h / 7d meters beside the spend table, then one line
+// of state (branch, phase, agents, proof, header warning, the Atlas facts and other extensions' statuses).
+// Layout knobs are shared with the Claude Code statusline (ATLAS_STATUSLINE_CONFIG). Every cell goes through kit's row().
+import { execFile } from "node:child_process";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import type { ContractState } from "./contract.ts";
+import { type Contract, loadContract } from "./header.ts";
+import { board, hexOf, type Ink, onBoard, pill, type Row, row, type Segment, space, submitLine } from "./kit.ts";
+import { running } from "./runs.ts";
+import { phaseOf } from "./statusline.ts";
 
 type View = { on(event: string, handler: (event: any, ctx: ExtensionContext) => unknown): void };
-type Tui = Pick<typeof import("@earendil-works/pi-tui"), "truncateToWidth" | "visibleWidth" | "wrapTextWithAnsi">;
-type Colors = { fg(color: any, text: string): string };
-type Data = { getGitBranch(): string | null; getExtensionStatuses(): ReadonlyMap<string, string>; getAvailableProviderCount(): number };
+type Tui = Pick<typeof import("@earendil-works/pi-tui"), "truncateToWidth" | "visibleWidth">;
+type Data = { getGitBranch(): string | null; getExtensionStatuses(): ReadonlyMap<string, string> };
 
 const KEY = "atlas";
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-function tokens(n: number): string {
-	if (n < 1000) return `${n}`;
-	const [unit, suffix] = n < 1_000_000 ? [1000, "k"] : [1_000_000, "M"];
-	return `${n < unit * 10 ? (n / unit).toFixed(1) : Math.round(n / unit)}${suffix}`;
+// ---------- layout knobs (same keys as atlas_statusline.py) ----------
+const BAR_STYLES: Record<string, [string, string]> = { lower: ["▅", "▁"], full: ["█", "░"], seg: ["▰", "▱"], line: ["━", "─"] };
+const DEFAULTS = { glyphGap: 2, lineGap: 4, colGap: 2, showEffort: true, cwdWidth: 24, modelWidth: 28, barCells: 14, barStyle: "lower", heat: true, detailW: 16, showRight: true, provRows: 3, showCache: true, nameW: 10, extraW: 15 };
+type Cfg = typeof DEFAULTS;
+const IC = { dir: "📁", model: "👾", ctx: "📚", h5: "⏳", d7: "📅", cost: "💰", prov: "🔌", time: "⏱" };
+
+let cfgCache: { key: string; cfg: Cfg } | undefined;
+export function loadCfg(path = process.env.ATLAS_STATUSLINE_CONFIG || join(homedir(), ".omp/agent/usage-statusline.json")): Cfg {
+	let key: string;
+	try {
+		key = `${path}:${statSync(path).mtimeMs}`;
+	} catch {
+		return DEFAULTS;
+	}
+	if (cfgCache?.key === key) return cfgCache.cfg;
+	const out: any = { ...DEFAULTS };
+	try {
+		const doc = JSON.parse(readFileSync(path, "utf8"));
+		const raw = doc?.widget ?? doc;
+		for (const [k, d] of Object.entries(DEFAULTS)) {
+			const v = raw?.[k];
+			if (typeof d === "number" && Number.isFinite(v)) out[k] = Math.max(0, Math.round(v));
+			else if (typeof d === "boolean" && typeof v === "boolean") out[k] = v;
+			else if (k === "barStyle" && BAR_STYLES[v]) out[k] = v;
+		}
+	} catch {
+		// unreadable knobs: defaults
+	}
+	cfgCache = { key, cfg: out };
+	return out;
 }
 
-const oneLine = (text: string) => text.replace(/[\r\n\t]/g, " ").replace(/ +/g, " ").trim();
+// ---------- formatters ----------
+const fmtTokens = (t: number) => (t >= 1e6 ? `${(Math.floor(t / 1e5) / 10).toFixed(1)}M` : t >= 1e3 ? `${(Math.floor(t / 100) / 10).toFixed(1)}k` : `${Math.round(t)}`);
+const fmtSize = (s: number) => (s >= 1e6 ? `${Math.floor(s / 1e6)}M` : s >= 1e3 ? `${Math.floor(s / 1e3)}k` : `${s}`);
+const fmtCost = (c: number) => (c >= 100 ? `$${Math.floor(c)}` : c >= 0.01 ? `$${c.toFixed(2)}` : c === 0 ? "$0.00" : "<$0.01");
+function span(seconds: number) {
+	if (seconds >= 86400) return `${Math.floor(seconds / 86400)}d${Math.floor((seconds % 86400) / 3600)}h`;
+	const m = Math.floor(seconds / 60);
+	return m >= 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m}m`;
+}
+const plain = (text: string) =>
+	text
+		.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+		.replace(/[\x00-\x1f\x7f]+/g, " ")
+		.replace(/ +/g, " ")
+		.trim();
+const shortModel = (id: string) => id.split("/").pop()!.replace(/-\d{8}$/, "");
 
-const homeDir = () => process.env.HOME || process.env.USERPROFILE;
+// ---------- rate limits (Anthropic unified headers) ----------
+type Win = { pct: number; resetsAt?: number };
+export type Limits = { fiveHour?: Win; sevenDay?: Win; provider?: string };
 
-const outsideHome = (rel: string) => rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
-
-function folder(cwd: string, home = homeDir()): string {
-	if (!home) return cwd;
-	const rel = relative(resolve(home), resolve(cwd));
-	if (outsideHome(rel)) return cwd;
-	return rel ? `~${sep}${rel}` : "~";
+export function parseLimits(headers: Record<string, string>): Limits | undefined {
+	const win = (key: string): Win | undefined => {
+		const used = Number.parseFloat(headers[`anthropic-ratelimit-unified-${key}-utilization`] ?? "");
+		if (!Number.isFinite(used)) return undefined;
+		const reset = Number.parseFloat(headers[`anthropic-ratelimit-unified-${key}-reset`] ?? "");
+		return { pct: used <= 1 ? used * 100 : used, resetsAt: Number.isFinite(reset) ? reset * 1000 : undefined };
+	};
+	const fiveHour = win("5h");
+	const sevenDay = win("7d");
+	return fiveHour || sevenDay ? { fiveHour, sevenDay, provider: "anthropic" } : undefined;
 }
 
-const emptyTotals = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, hit: undefined as number | undefined });
-type Totals = ReturnType<typeof emptyTotals>;
-
-const COUNTED = ["input", "output", "cacheRead", "cacheWrite"] as const;
-const costOf = (usage: any): number => usage.cost?.total ?? 0;
-
-function addUsage(sum: Totals, usage: any) {
-	for (const key of COUNTED) sum[key] += usage[key] ?? 0;
-	sum.cost += costOf(usage);
+/** From disk a window counts only with a reset time: without one nothing says the number is still true. */
+function loadLimits(file: string): Limits {
+	try {
+		const saved: Limits = JSON.parse(readFileSync(file, "utf8"));
+		return { provider: saved.provider, fiveHour: saved.fiveHour?.resetsAt ? saved.fiveHour : undefined, sevenDay: saved.sevenDay?.resetsAt ? saved.sevenDay : undefined };
+	} catch {
+		return {};
+	}
 }
 
-/** Share of the last prompt that came from cache. */
-function hitRate(usage: any): number | undefined {
-	const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
-	return prompt > 0 ? (usage.cacheRead / prompt) * 100 : undefined;
+// ---------- spend ----------
+type Tally = { provider: string; cost: number; tokens: number; model: string; plan: boolean };
+
+// shortcut: Radius "(payg)" and plan-pool labels are internal to Pi, so only subscriptions say "plan"; use a public billing label if Pi adds one.
+function onPlan(registry: any, model: any): boolean {
+	try {
+		if (!model) return false;
+		if (model.provider === "kimi-coding") return true;
+		return registry.isUsingOAuth(model) && registry.getProvider(model.provider)?.auth?.oauth?.isSubscription === true;
+	} catch {
+		return false;
+	}
 }
 
-const messageOf = (entry: any) => (entry.type === "message" ? entry.message : undefined);
-// Only assistant and tool result messages carry usage.
-const usageOf = (entry: any, message: any) => (message ? message.usage : entry.usage);
+export function tallies(ctx: ExtensionContext) {
+	const by = new Map<string, Tally>();
+	let input = 0, cacheRead = 0, cacheWrite = 0, tokens = 0, cost = 0;
+	const current: any = ctx.model;
+	for (const e of ctx.sessionManager.getEntries() as any[]) {
+		const m = e?.type === "message" ? e.message : undefined;
+		const u = m ? m.usage : e?.usage; // compaction and tool results spend too
+		if (!u) continue;
+		const t = u.totalTokens ?? (u.input ?? 0) + (u.output ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
+		tokens += t;
+		input += u.input ?? 0;
+		cacheRead += u.cacheRead ?? 0;
+		cacheWrite += u.cacheWrite ?? 0;
+		if (m?.role !== "assistant") {
+			cost += u.cost?.total ?? 0;
+			continue;
+		}
+		const p = String(m.provider ?? "unknown");
+		const r = by.get(p) ?? { provider: p, cost: 0, tokens: 0, model: "", plan: false };
+		r.tokens += t;
+		r.cost += u.cost?.total ?? 0;
+		r.model = String(m.model ?? r.model);
+		by.set(p, r);
+	}
+	for (const r of by.values()) {
+		const found = (ctx.modelRegistry as any)?.find?.(r.provider, r.model) ?? (current?.provider === r.provider ? current : undefined);
+		r.plan = onPlan(ctx.modelRegistry, found);
+		if (!r.plan) cost += r.cost;
+	}
+	if (current && !by.has(current.provider)) by.set(current.provider, { provider: current.provider, cost: 0, tokens: 0, model: current.id, plan: onPlan(ctx.modelRegistry, current) });
+	const rows = [...by.values()].sort((a, b) => b.tokens - a.tokens);
+	const prompt = input + cacheRead + cacheWrite;
+	return { rows, tokens, cost, cachePct: prompt > 0 ? Math.round((cacheRead / prompt) * 100) : 0, allPlan: rows.length > 0 && rows.every((r) => r.plan) };
+}
+type Spend = ReturnType<typeof tallies>;
 
-function addEntry(sum: Totals, entry: any) {
-	const message = messageOf(entry);
-	const usage = usageOf(entry, message);
-	if (!usage) return;
-	addUsage(sum, usage);
-	if (message?.role === "assistant") sum.hit = hitRate(usage);
+// ---------- state line ----------
+const SILENT = /\b(inactive|unknown)\b|\b(off|idle|disabled)\W*$|\?\W*$/i;
+/** Another extension's status, or "" when it says nothing or repeats a figure the grid already has. */
+export function saying(status: string): string {
+	const text = plain(status);
+	return SILENT.test(text) || /^atlas\b|\b(5h|7d|ctx) \d+%/i.test(text) ? "" : text;
 }
 
-/** Token and cost totals over every session entry, as the built-in footer counts them. */
-export function totalsOf(entries: readonly any[]) {
-	const sum = emptyTotals();
-	for (const entry of entries) addEntry(sum, entry);
-	return sum;
-}
-
-// shortcut: Radius "(payg)" and plan-pool labels are internal to Pi, so only subscriptions are labelled; use a public billing label if Pi adds one.
-const subscriptionPlan = (provider: any): boolean => provider?.auth?.oauth?.isSubscription === true;
-
-const oauthSubscription = (registry: ExtensionContext["modelRegistry"], model: NonNullable<ExtensionContext["model"]>) =>
-	registry.isUsingOAuth(model) && subscriptionPlan(registry.getProvider(model.provider));
-
-function subscription(ctx: ExtensionContext): boolean {
-	const model = ctx.model;
-	if (!model) return false;
-	if (model.provider === "kimi-coding") return true;
-	return oauthSubscription(ctx.modelRegistry, model);
-}
-
-/** Under a virtual model, the physical model that answered last. */
-function routed(ctx: ExtensionContext): string {
-	if ((ctx.model?.api as string | undefined) !== "pi-virtual") return "";
-	const last = ctx.sessionManager
-		.getBranch()
-		.findLast((e: any) => e.type === "message" && e.message.role === "assistant" && !["error", "aborted"].includes(e.message.stopReason)) as any;
-	return last ? ` → ${last.message.model}` : "";
-}
-
-const SGR = "(?:\\x1b\\[[\\d;]*m)*";
-const SEGMENT_PHASE = new RegExp(`(atlas  ${SGR})[a-z][\\w-]*(?: (\\d+/\\d+)|${SGR} · )`);
-
-/** The status entry can open with the gates' phase, and its run-state segment names the todo phase too: keep that one's task count only. */
-export function phaseOnce(status: string): string {
-	if (!/^[a-z-]+(?= \||$)/.test(status)) return status;
-	return status.replace(SEGMENT_PHASE, (_, head, count) => (count ? `${head}tasks ${count}` : head));
-}
-
-function pwdLine(session: ExtensionContext["sessionManager"], branch: string | null): string {
-	const name = session.getSessionName();
-	return `${folder(session.getCwd())}${branch ? ` (${branch})` : ""}${name ? ` • ${name}` : ""}`;
-}
-
-const TOKEN_MARKS = [["↑", "input"], ["↓", "output"], ["R", "cacheRead"], ["W", "cacheWrite"]] as const;
-
-const tokenStats = (t: Totals) => TOKEN_MARKS.flatMap(([mark, key]) => (t[key] ? [`${mark}${tokens(t[key])}`] : []));
-
-const cacheHitStats = (t: Totals) => ((t.cacheRead || t.cacheWrite) && t.hit !== undefined ? [`CH${t.hit.toFixed(1)}%`] : []);
-
-function costStats(cost: number, sub: boolean): string[] {
-	const stats: string[] = [];
-	if (cost || sub) stats.push(`$${cost.toFixed(3)}`);
-	if (sub) stats.push("(sub)");
-	return stats;
-}
-
-type Usage = ReturnType<ExtensionContext["getContextUsage"]>;
-
-const filledPercent = (usage: Usage) => usage?.percent ?? 0;
-
-function percentLabel(usage: Usage): string {
-	if (usage?.percent === null) return "?";
-	return `${filledPercent(usage).toFixed(1)}%`;
-}
-
-const modelWindow = (ctx: ExtensionContext) => ctx.model?.contextWindow ?? 0;
-const contextWindow = (usage: Usage, ctx: ExtensionContext) => usage?.contextWindow ?? modelWindow(ctx);
-
-function contextTone(full: number): string {
-	if (full > 90) return "error";
-	return full > 70 ? "warning" : "dim";
-}
-
-function leftSide({ truncateToWidth }: Tui, theme: Colors, ctx: ExtensionContext, totals: Totals, auto: boolean, width: number): string {
-	const stats = [...tokenStats(totals), ...cacheHitStats(totals), ...costStats(totals.cost, subscription(ctx))];
-	const usage = ctx.getContextUsage();
-	const context = `${percentLabel(usage)}/${tokens(contextWindow(usage, ctx))}${auto ? " (auto)" : ""}`;
-	// Dimmed in separate runs: a colour reset inside an outer dim would cancel it for the rest of the line.
-	const tone = contextTone(filledPercent(usage));
-	let left = [stats.length ? theme.fg("dim", stats.join(" ")) : "", theme.fg(tone, context)].filter(Boolean).join(" ");
-	if (process.env.PI_EXPERIMENTAL === "1") left += ` ${theme.fg("dim", "•")} ${theme.fg("warning", "xp")}`;
-	return truncateToWidth(left, width);
-}
-
-function reasoningLabel(model: ExtensionContext["model"], thinking: string): string {
-	if (!model?.reasoning) return "";
-	return thinking === "off" ? " • thinking off" : ` • ${thinking}`;
-}
-
-const modelLabel = (ctx: ExtensionContext, thinking: string) => `${ctx.model?.id || "no-model"}${reasoningLabel(ctx.model, thinking)}${routed(ctx)}`;
-
-/** The provider goes in front only when there is a choice of providers and it fits. */
-function withProvider({ visibleWidth }: Tui, right: string, model: ExtensionContext["model"], data: Data, room: number): string {
-	if (data.getAvailableProviderCount() > 1 && model && visibleWidth(`(${model.provider}) ${right}`) <= room) return `(${model.provider}) ${right}`;
-	return right;
-}
-
-function statLine(tui: Tui, theme: Colors, left: string, ctx: ExtensionContext, data: Data, thinking: string, width: number): string {
-	const { truncateToWidth, visibleWidth } = tui;
-	const label = modelLabel(ctx, thinking);
-	const room = width - visibleWidth(left) - 2;
-	const named = withProvider(tui, label, ctx.model, data, room);
-	const right = room > 0 ? truncateToWidth(named, room, "") : "";
-	return right ? left + " ".repeat(Math.max(0, width - visibleWidth(left) - visibleWidth(right))) + theme.fg("dim", right) : left;
-}
-
-/** Other extensions' status entries, on one line. */
-function otherStatusLines({ truncateToWidth }: Tui, theme: Colors, statuses: ReadonlyMap<string, string>, width: number): string[] {
-	const others = [...statuses]
-		.filter(([key]) => key !== KEY)
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([, text]) => oneLine(text));
-	return others.length ? [truncateToWidth(others.join(" "), width, theme.fg("dim", "..."))] : [];
-}
-
-let onScreen = false;
-/** True while this footer is the one drawn: another setFooter disposes it without a word. */
-export const footerOnScreen = () => onScreen;
-
-// Only a broken header is worth a cell: "ok" and "unknown" say nothing the owner can act on.
+/** Only a broken header is worth a cell: "ok" and "unknown" say nothing the owner can act on. */
 export function headerAlert(contract: ContractState | undefined): string {
 	const { header, phase } = contract ?? { header: "unknown", phase: "" };
 	if (header === "missing") return "header missing";
@@ -187,77 +162,306 @@ export function headerAlert(contract: ContractState | undefined): string {
 	return "";
 }
 
-// Wrapped, not cut: the gate state and fallow figure sit at the end of the line.
-function atlasLines({ truncateToWidth, wrapTextWithAnsi }: Tui, theme: Colors, status: string | undefined, contract: ContractState | undefined, width: number): string[] {
-	const atlas = phaseOnce(status ?? "").replace("atlas  ", "");
-	const alert = headerAlert(contract);
-	const parts = [alert && theme.fg("warning", alert), oneLine(atlas)].filter(Boolean).join(" | ");
-	return parts ? wrapTextWithAnsi(`${theme.fg("accent", "▌ ATLAS")} ${parts}`, Math.max(1, width)).map((l: string) => truncateToWidth(l, width, "")) : [];
+let onScreen = false;
+/** True while this footer is the one drawn: another setFooter disposes it without a word. */
+export const footerOnScreen = () => onScreen;
+
+const PHASE_INK: Record<string, Ink> = { cyan: "cyan", accent: "purple", warn: "yellow", sub: "soft", blue: "blue", text: "text", ok: "green", bad: "red" };
+
+export interface Facts {
+	startedAt: number;
+	limits: Limits;
+	spend: Spend;
+	effort?: string;
+	changed?: number;
+	phase?: string;
+	agents: number;
+	contract?: ContractState;
+}
+export interface Actions {
+	/** A click target for a slash command; undefined when the command does not exist. */
+	run(command: string): (() => void) | undefined;
+	compact(): void;
 }
 
-export function footerLines(
-	tui: Tui,
-	width: number,
-	ctx: ExtensionContext,
-	data: Data,
-	theme: Colors,
-	extra: { totals: ReturnType<typeof totalsOf>; thinking: string; auto: boolean; contract?: ContractState },
-): string[] {
-	const pwd = pwdLine(ctx.sessionManager, data.getGitBranch());
-	const left = leftSide(tui, theme, ctx, extra.totals, extra.auto, width);
-	const stat = statLine(tui, theme, left, ctx, data, extra.thinking, width);
-	const statuses = data.getExtensionStatuses();
-	return [
-		tui.truncateToWidth(theme.fg("dim", pwd), width, theme.fg("dim", "...")),
-		stat,
-		...otherStatusLines(tui, theme, statuses, width),
-		...atlasLines(tui, theme, statuses.get(KEY), extra.contract, width),
+function heat(f: number): string {
+	const stops = (["green", "yellow", "orange", "red"] as const).map((ink) => [1, 3, 5].map((i) => Number.parseInt(hexOf(ink).slice(i, i + 2), 16)));
+	const x = Math.min(0.9999, Math.max(0, f)) * (stops.length - 1);
+	const i = Math.floor(x);
+	return `#${stops[i]!.map((a, k) => Math.round(a + (stops[i + 1]![k]! - a) * (x - i)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The footer as rows with their click targets. */
+export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data: Data, contract: Contract | undefined, facts: Facts, actions: Actions, cfg: Cfg = loadCfg()): { rows: Row[]; alertShown: boolean } {
+	const { visibleWidth, truncateToWidth } = tui;
+	const vw = (s: string) => visibleWidth(s);
+	const clip = (s: string, w: number) => (vw(s) <= w ? s : w < 1 ? "" : truncateToWidth(s, w, "…").replace(/\x1b\[[0-9;]*m/g, ""));
+	const total = (segments: Segment[]) => segments.reduce((sum, s) => sum + vw(s.text), 0);
+	const gap = " ".repeat(cfg.glyphGap);
+	const inner = Math.max(0, width - 2);
+	const line = (segments: Segment[]) => row([space(2), ...segments], width, vw);
+
+	// line 1
+	const project = clip(plain(basename(ctx.cwd) || ctx.cwd), Math.max(1, Math.min(cfg.cwdWidth, inner - 4)));
+	const model: any = ctx.model;
+	const modelName = plain(String(model?.name || model?.id || "no model")).replace(/^Claude\s+/i, "");
+	const up = Math.max(0, Math.floor((Date.now() - facts.startedAt) / 1000));
+	const first: Segment[] = [
+		{ text: `${IC.dir}${gap}${project}`, ink: "cyan", bold: true, act: actions.run("home") },
+		{ ...space(3), drop: 1 },
+		{ text: `${IC.time} ${span(up)}`, ink: "green", bold: true, act: actions.run("session"), drop: 1 },
+		{ ...space(cfg.lineGap), drop: 2 },
+		{ text: `${IC.model}${gap}${clip(modelName, cfg.modelWidth)}`, ink: "blue", bold: true, act: actions.run("model"), drop: 2 },
 	];
+	if (cfg.showEffort && model?.reasoning && facts.effort) first.push({ text: "  ·  ", ink: "line", drop: 3 }, { text: facts.effort, ink: "purple", bold: true, act: actions.run("thinking"), drop: 3 });
+	const rows = [line(first)];
+
+	// meters: cells, then the detail, give way to a narrow terminal; three rows stay three rows
+	const fixed = vw(IC.ctx) + cfg.glyphGap + 3 + 1 + 4 + 1;
+	const cells = Math.min(cfg.barCells, Math.max(0, inner - fixed));
+	const room = inner - fixed - cells - 2;
+	const detailW = room >= 6 ? Math.min(cfg.detailW, room) : 0;
+	const meterW = fixed + cells + (detailW ? 2 + detailW : 0);
+	const [fill, track] = BAR_STYLES[cfg.barStyle]!;
+	const meter = (icon: string, label: string, pct: number | undefined, detail: string, act: (() => void) | undefined, steps = [50, 75]): Segment[] => {
+		const p = pct === undefined ? undefined : Math.max(0, Math.min(100, Math.round(pct)));
+		const ink: Ink = p === undefined ? "soft" : p <= steps[0]! ? "green" : p <= steps[1]! ? "yellow" : "red";
+		const filled = p ? Math.max(1, Math.round((p / 100) * cells)) : 0;
+		const segments: Segment[] = [
+			{ text: `${icon}${gap}`, ink, act },
+			{ text: `${label.padEnd(3)} `, ink: "soft", act },
+			{ text: (p === undefined ? "--%" : `${p}%`).padStart(4), ink, bold: true, act },
+			{ text: " ", act },
+		];
+		for (let i = 0; i < filled; i++) segments.push({ text: fill, ink: cfg.heat ? heat(i / Math.max(1, cells - 1)) : ink, act });
+		if (cells > filled) segments.push({ text: track.repeat(cells - filled), ink: "line", act });
+		if (detailW && detail) segments.push({ text: `  ${clip(detail, detailW)}`, ink: "soft", act });
+		return segments;
+	};
+	const usage = ctx.getContextUsage();
+	const size = usage?.contextWindow ?? model?.contextWindow ?? 0;
+	const used = usage?.tokens ?? (usage?.percent != null ? (usage.percent * size) / 100 : undefined);
+	const ctxPct = used != null && size > 0 ? (used / size) * 100 : undefined;
+	const limit = (w: Win | undefined, icon: string, label: string, days: boolean) => {
+		// a window whose reset time passed has no number left to show
+		const live = w && !(w.resetsAt && w.resetsAt <= Date.now()) ? w : undefined;
+		const left = live?.resetsAt ? Math.floor((live.resetsAt - Date.now()) / 1000) : 0;
+		const reset = left <= 0 ? "" : !days && left >= 86400 ? `${Math.floor(left / 3600)}h` : span(left);
+		return meter(icon, label, live?.pct, live ? [reset, facts.limits.provider ?? "anthropic"].filter(Boolean).join(" ") : "", actions.run("session"));
+	};
+	const left = [
+		meter(IC.ctx, "ctx", ctxPct, size > 0 ? (used != null ? `${fmtTokens(used)} / ${fmtSize(size)}` : `of ${fmtSize(size)}`) : "", () => actions.compact(), [60, 85]),
+		limit(facts.limits.fiveHour, IC.h5, "5h", false),
+		limit(facts.limits.sevenDay, IC.d7, "7d", true),
+	];
+
+	// spend table
+	const right: Segment[][] = [];
+	const divider = `${" ".repeat(cfg.colGap)}│${" ".repeat(cfg.colGap)}`;
+	const budget = inner - meterW - vw(divider);
+	if (cfg.showRight && width >= 100) {
+		const t = facts.spend;
+		const table = [{ icon: IC.cost, name: "session", cost: t.allPlan ? "plan" : fmtCost(t.cost), tok: fmtTokens(t.tokens), extra: cfg.showCache ? `cache ${t.cachePct}%` : "", plan: t.allPlan, total: true, act: actions.run("session") }];
+		const shown = t.rows.slice(0, cfg.provRows);
+		for (const r of shown) table.push({ icon: IC.prov, name: plain(r.provider), cost: r.plan ? "plan" : fmtCost(r.cost), tok: fmtTokens(r.tokens), extra: plain(shortModel(r.model)), plan: r.plan, total: false, act: actions.run("model") });
+		if (t.rows.length > shown.length) table.push({ icon: IC.prov, name: `+${t.rows.length - shown.length} more`, cost: "", tok: "", extra: "", plan: false, total: false, act: actions.run("session") });
+		const nameW = Math.min(cfg.nameW + 4, Math.max(cfg.nameW, ...table.map((r) => vw(r.name))));
+		const costW = Math.max(7, ...table.map((r) => vw(r.cost)));
+		const tokW = Math.max(7, ...table.map((r) => vw(r.tok)));
+		for (const r of table) {
+			const name = clip(r.name, nameW);
+			const segments: Segment[] = [{ text: `${r.icon}${gap}${name}${" ".repeat(Math.max(0, nameW - vw(name)))}`, ink: r.total ? "text" : "cyan", bold: r.total, act: r.act }];
+			if (r.tok)
+				segments.push(
+					{ text: ` ${" ".repeat(costW - vw(r.cost))}${r.cost}`, ink: r.plan ? "green" : "pink", bold: r.total, act: r.act },
+					{ text: `  ${" ".repeat(tokW - vw(r.tok))}${r.tok} tok`, ink: r.total ? "text" : "soft", act: r.act },
+				);
+			const extra = Math.min(cfg.extraW, budget - total(segments) - 2);
+			if (extra >= 3 && r.extra) segments.push({ text: `  ${clip(r.extra, extra)}`, ink: "soft", act: r.act });
+			right.push(segments);
+		}
+		if (right.some((segments) => total(segments) > budget)) right.length = 0;
+	}
+	for (let i = 0; i < Math.max(left.length, right.length); i++) {
+		const meterRow = left[i] ?? [];
+		const spend = right[i];
+		rows.push(line(spend ? [...meterRow, space(Math.max(0, meterW - total(meterRow))), { text: divider, ink: "line" }, ...spend] : meterRow));
+	}
+
+	// the state line
+	const items: (Segment & { drop: number })[] = [];
+	const branch = data.getGitBranch();
+	const changed = facts.changed ? ` · ${facts.changed} changed` : "";
+	if (branch) items.push({ text: `⎇ ${clip(plain(branch), 32)}${changed}`, ink: "orange", bold: true, act: actions.run("home"), drop: 2 });
+
+	const statuses = data.getExtensionStatuses();
+	const entry = plain(statuses.get(KEY) ?? "");
+	const lead = /^[a-z-]+(?= \||$)/.exec(entry)?.[0]; // statusline.ts opens the entry with the gates' phase
+	const phase = facts.phase || lead || "";
+	const known = contract?.phases.find((p) => p.id === phase);
+	if (phase) items.push({ ...pill(`${known ? `${known.glyph} ` : ""}${phase}`, PHASE_INK[known?.tone ?? ""] ?? "purple", actions.run("atlas-panel")), drop: 1 });
+	if (facts.agents > 0) items.push({ ...pill(`${facts.agents} agent${facts.agents > 1 ? "s" : ""}`, "purple", actions.run("atlas-agents")), drop: 2 });
+	const proof = board().proof;
+	if (proof.state !== "clean") {
+		const unproven = `unproven ${proof.files.length} file${proof.files.length === 1 ? "" : "s"}`;
+		const [word, ink]: [string, Ink] = proof.state === "proven" ? ["proven", "green"] : proof.state === "failed" ? ["failed", "red"] : [unproven, "yellow"];
+		items.push({ ...pill(word, ink, actions.run("proof")), drop: 1 });
+	}
+	const alert = headerAlert(facts.contract);
+	const alertPill = alert ? { ...pill(`ATLAS ${alert}`, "yellow", actions.run("atlas-panel")), drop: 0 } : undefined;
+	if (alertPill) items.push(alertPill);
+	for (const fact of entry.slice(lead?.length ?? 0).split(/ \| | · /).map((f) => f.replace(/^\| /, "").trim())) {
+		// the meters and the agents pill already show these figures
+		if (!fact || /^(5h|7d) \d+%/.test(fact) || (facts.agents > 0 && /^\d+ live$/.test(fact))) continue;
+		const failing = fact.includes("✖");
+		items.push({ text: fact, ink: failing ? "red" : "soft", act: actions.run("atlas-panel"), drop: failing ? 2 : 5 });
+	}
+	for (const [key, text] of [...statuses].sort(([a], [b]) => a.localeCompare(b))) {
+		const said = key === KEY ? "" : saying(text);
+		if (said) items.push({ text: said, ink: "soft", drop: 4 });
+	}
+	const mark: Segment = { text: "⏵⏵ ", ink: "yellow", bold: true };
+	const fits = () => total([mark, ...items]) + 2 * Math.max(0, items.length - 1) <= inner;
+	while (items.length && !fits()) {
+		const worst = Math.max(...items.map((s) => s.drop));
+		items.splice(items.findLastIndex((s) => s.drop === worst), 1);
+	}
+	if (items.length) rows.push(line([]), line([mark, ...items.flatMap((s, i) => (i ? [space(2), s] : [s]))]));
+	return { rows, alertShown: !alert || (!!alertPill && items.includes(alertPill)) };
 }
 
-export function registerFooter(view: View, pi: ExtensionAPI) {
-	view.on("session_start", async (_event, ctx) => {
-		// Imports live here: only Pi itself is sure to resolve these packages, and the adapter must load without them.
-		const helpers = await import("@earendil-works/pi-tui");
-		// shortcut: auto-compaction is read once per session, so a /settings toggle shows on the next one.
-		let auto = true;
+/** Changed paths in the working tree; undefined outside a repository. */
+const gitChanges = (cwd: string): Promise<number | undefined> =>
+	new Promise((resolve) => {
 		try {
-			const { SettingsManager } = await import("@earendil-works/pi-coding-agent");
-			auto = SettingsManager.create(ctx.cwd).getCompactionEnabled();
+			execFile("git", ["--no-optional-locks", "-C", cwd, "status", "--porcelain"], { timeout: 5_000, maxBuffer: 8 << 20 }, (error, out) => resolve(error ? undefined : String(out).split("\n").filter(Boolean).length));
 		} catch {
-			// unreadable settings: Pi's default is on
+			resolve(undefined);
 		}
+	});
+
+export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?: string; countChanges?: typeof gitChanges } = {}) {
+	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_FOOTER")) return;
+	const limitsFile = deps.limitsFile ?? join(homedir(), ".pi/agent/statusline-limits.json");
+	const countChanges = deps.countChanges ?? gitChanges;
+	const contract = loadContract(ROOT);
+	let limits: Limits = {};
+	let startedAt = Date.now();
+	let changed: number | undefined;
+	let phase = "";
+	let session: ExtensionContext | undefined;
+	let redraw = () => {};
+
+	const recount = (ctx: ExtensionContext) => {
+		void countChanges(ctx.cwd).then((n) => {
+			if (session !== ctx) return;
+			changed = n;
+			redraw();
+		});
+	};
+	const readPhase = (ctx: ExtensionContext) => (phase = phaseOf(ctx.cwd, ctx.sessionManager.getSessionId()));
+
+	view.on("after_provider_response", (event) => {
+		const next = parseLimits(event.headers ?? {});
+		if (!next) return;
+		limits = next;
+		try {
+			writeFileSync(limitsFile, JSON.stringify(limits));
+		} catch {
+			// only the cache for the next session is lost
+		}
+		redraw();
+	});
+	view.on("tool_result", (_event, ctx) => void readPhase(ctx));
+	for (const event of ["message_end", "model_select", "thinking_level_select", "tool_execution_start", "tool_execution_end"]) view.on(event, () => redraw());
+	view.on("agent_settled", (_event, ctx) => {
+		session = ctx;
+		readPhase(ctx);
+		recount(ctx);
+		redraw();
+	});
+
+	view.on("session_start", async (_event, ctx) => {
+		// Imported here: only Pi itself is sure to resolve pi-tui, and the adapter must load without it.
+		const tui = await import("@earendil-works/pi-tui");
 		// Loaded apart from the footer: a contract module that fails to load must not take the footer down with it.
-		const contract = await import("./contract.ts").catch(() => undefined);
-		ctx.ui.setFooter((tui, theme, data) => {
-			const off = data.onBranchChange(() => tui.requestRender());
-			// The footer renders on every frame; entries are append-only, so the totals change only when the leaf does.
+		const contractState = await import("./contract.ts").catch(() => undefined);
+		session = ctx;
+		startedAt = Date.now();
+		limits = loadLimits(limitsFile);
+		changed = undefined;
+		readPhase(ctx);
+
+		const actions: Actions = {
+			run(command) {
+				const builtin = ["model", "thinking", "session", "compact"].includes(command);
+				// An unknown slash line would go to the model as a paid message.
+				if (!builtin && !pi.getCommands?.().some((c) => c.name === command)) return undefined;
+				return () => void submitLine(`/${command}`);
+			},
+			compact() {
+				void Promise.resolve(ctx.ui.confirm("Compact the context?", "Older messages become a summary."))
+					.then((yes) => void (yes && submitLine("/compact")))
+					.catch(() => {});
+			},
+		};
+
+		ctx.ui.setFooter((terminal, _theme, data) => {
+			redraw = () => terminal.requestRender();
+			const offBranch = data.onBranchChange(() => {
+				recount(ctx);
+				redraw();
+			});
+			const offBoard = onBoard(() => redraw());
+			// the uptime and reset clocks count minutes; a slow tick keeps them true
+			const timer = setInterval(() => redraw(), 15_000);
+			(timer as { unref?(): void }).unref?.();
+			recount(ctx);
+			let shown: Row[] = [];
+			// The footer renders on every frame; entries are append-only, so spend changes only with the leaf or the model.
 			let key = "";
-			let totals = totalsOf([]);
+			let spend: Spend | undefined;
 			onScreen = false;
 			return {
 				dispose() {
 					onScreen = false;
-					off();
+					clearInterval(timer);
+					offBranch();
+					offBoard();
+					redraw = () => {};
 				},
 				invalidate() {},
 				render(width: number) {
 					try {
-						const next = `${ctx.sessionManager.getSessionId()}:${ctx.sessionManager.getLeafId()}`;
-						if (next !== key) {
-							totals = totalsOf(ctx.sessionManager.getEntries());
+						const next = `${ctx.sessionManager.getSessionId()}:${ctx.sessionManager.getLeafId()}:${ctx.model?.provider}/${ctx.model?.id}`;
+						if (next !== key || !spend) {
+							spend = tallies(ctx);
 							key = next;
 						}
-						const lines = footerLines(helpers, width, ctx, data, theme, { totals, thinking: pi.getThinkingLevel() || "off", auto, contract: contract?.contractState() });
-						onScreen = true;
-						return lines;
+						const facts: Facts = { startedAt, limits, spend, effort: pi.getThinkingLevel(), changed, phase, agents: running().length, contract: contractState?.contractState() };
+						const drawn = footerRows(tui, width, ctx, data, contract, facts, actions);
+						shown = drawn.rows;
+						onScreen = drawn.alertShown;
+						return shown.map((r) => r.line);
 					} catch {
+						shown = [];
 						onScreen = false; // the header warning is not being shown
 						return ["atlas footer: render failed".slice(0, Math.max(0, width))]; // a throwing footer would take the whole TUI down
+					}
+				},
+				handleMouse(event: { type: string; button: string; x: number; y: number }) {
+					if (event.type !== "click" || event.button !== "left") return undefined;
+					try {
+						return shown[event.y]?.click(event.x) ? { handled: true } : undefined;
+					} catch {
+						return undefined;
 					}
 				},
 			};
 		});
 	});
-	view.on("session_shutdown", (_event, ctx) => ctx.ui.setFooter(undefined));
+	view.on("session_shutdown", (_event, ctx) => {
+		session = undefined;
+		ctx.ui.setFooter(undefined);
+	});
 }

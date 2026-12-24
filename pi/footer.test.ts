@@ -1,103 +1,238 @@
-import { expect, mock, test } from "bun:test";
-import { footerLines, phaseOnce, registerFooter, totalsOf } from "./footer";
-import * as helpers from "./tui-stub";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { footerOnScreen, loadCfg, registerFooter, saying } from "./footer.ts";
+import { lendSubmit, resetBoard, setBoard } from "./kit.ts";
+import { track } from "./runs.ts";
+import { atlasFacts, registerStatusline } from "./statusline.ts";
+import * as helpers from "./tui-stub.ts";
 
 const { visibleWidth } = helpers;
-
+// spread: see tui-stub.ts
 mock.module("@earendil-works/pi-tui", () => ({ ...helpers }));
 
-const theme = { fg: (_: string, text: string) => text };
-const usage = { input: 1200, output: 300, cacheRead: 3600, cacheWrite: 200, cost: { total: 0.5 } };
+const dir = mkdtempSync(join(tmpdir(), "footer-"));
+let sent: string[] = [];
+beforeEach(() => {
+	delete process.env.ATLAS_PI_WORKER;
+	process.env.ATLAS_STATUSLINE_CONFIG = join(dir, "no-knobs.json");
+	sent = [];
+	lendSubmit((line) => void sent.push(line));
+	resetBoard();
+});
+afterEach(() => {
+	delete process.env.ATLAS_STATUSLINE_CONFIG;
+	delete process.env.ATLAS_PI_FOOTER;
+	lendSubmit(undefined);
+	resetBoard();
+});
+
+const usage = (cost: number) => ({ input: 1200, output: 300, cacheRead: 3600, cacheWrite: 200, cost: { total: cost } });
 const entries = [
-	{ type: "message", message: { role: "assistant", usage } },
+	{ type: "message", message: { role: "assistant", provider: "anthropic", model: "claude-x-20260101", usage: usage(2) } },
+	{ type: "message", message: { role: "assistant", provider: "openai", model: "gpt-x", usage: usage(0.5) } },
 	{ type: "message", message: { role: "user" } },
-	{ type: "compaction", usage },
+	{ type: "compaction", usage: usage(0.5) },
 ];
-const ctx: any = {
-	cwd: `${process.env.HOME}/code/app`,
-	model: { id: "claude-x", provider: "anthropic", reasoning: true, contextWindow: 200_000 },
-	modelRegistry: { isUsingOAuth: () => true, getProvider: () => ({ auth: { oauth: { isSubscription: true } } }) },
-	getContextUsage: () => ({ percent: 12.34, contextWindow: 200_000 }),
-	sessionManager: {
-		getCwd: () => `${process.env.HOME}/code/app`,
-		getSessionName: () => "port",
-		getSessionId: () => "s1",
-		getLeafId: () => "l1",
-		getEntries: () => entries,
-		getBranch: () => entries,
+const model = { id: "claude-x", name: "Claude X", provider: "anthropic", reasoning: true, contextWindow: 200_000 };
+const baseCtx: any = {
+	cwd: "/x/app",
+	model,
+	modelRegistry: {
+		find: (provider: string, id: string) => ({ provider, id }),
+		isUsingOAuth: (m: any) => m.provider === "anthropic",
+		getProvider: () => ({ auth: { oauth: { isSubscription: true } } }),
 	},
+	getContextUsage: () => ({ tokens: 24_000, contextWindow: 200_000 }),
+	sessionManager: { getSessionId: () => "s1", getLeafId: () => "l1", getEntries: () => entries },
 };
-const data = {
-	getGitBranch: () => "main",
-	getAvailableProviderCount: () => 2,
-	getExtensionStatuses: () =>
-		new Map([
-			["zed", "z\nstatus"],
-			["atlas", "verify | run 1:02, 3 tools | 5h 12% | atlas  \x1b[36mimplement 2/6\x1b[0m · 1 live · gates ✔ | fallow impact: 3"],
-			["abc", "a status"],
-		]),
-	onBranchChange: () => () => {},
-};
-const extra = { totals: totalsOf(entries), thinking: "high", auto: true };
 
-test("keeps everything the built-in footer shows, plus the Atlas line once", () => {
-	const out = Bun.stripANSI(footerLines(helpers, 200, ctx, data, theme, extra).join("\n"));
-	for (const part of ["~/code/app (main) • port", "↑2.4k", "↓600", "R7.2k", "W400", "CH72.0%", "$1.000 (sub)", "12.3%/200k (auto)", "(anthropic) claude-x • high", "a status z status", "▌ ATLAS verify", "gates ✔", "fallow impact: 3"])
-		expect(out).toContain(part);
-	expect(out.match(/atlas/gi)).toHaveLength(1);
-});
-
-test.each([20, 80, 200])("fits %i columns", (width) => {
-	for (const line of footerLines(helpers, width, ctx, data, theme, extra)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
-});
-
-test("sets the footer on start and restores the built-in one on shutdown", async () => {
+type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any };
+async function mount(options: Options = {}) {
 	const handlers: Record<string, any> = {};
+	const limitsFile = join(dir, `limits-${Math.random()}.json`);
+	if (options.limits) writeFileSync(limitsFile, JSON.stringify(options.limits));
+	let factory: any;
 	const set: any[] = [];
-	// The last mock wins and session_start imports pi-tui, so claim it again here.
+	const asked: string[] = [];
+	const pi: any = { getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "proof", "atlas-agents", "atlas-panel"]).map((name) => ({ name })) };
+	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, pi, { limitsFile, countChanges: async () => 3 });
+	const ui = {
+		setFooter: (f: unknown) => (set.push(f), (factory = f)),
+		confirm: async (title: string) => (asked.push(title), options.confirm ?? false),
+	};
+	const ctx = { ...baseCtx, ...options.ctx, ui };
+	// the last mock wins and session_start imports pi-tui, so claim it again here
 	mock.module("@earendil-works/pi-tui", () => ({ ...helpers }));
-	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, { getThinkingLevel: () => "off" } as any);
-	const c = { ...ctx, ui: { setFooter: (f: unknown) => set.push(f) } };
-	await handlers.session_start({}, c);
-	const component = set[0]({ requestRender() {} }, theme, data);
-	expect(component.render(120).join("\n")).toContain("thinking off");
-	handlers.session_shutdown({}, c);
-	expect(set[1]).toBeUndefined();
+	await handlers.session_start({}, ctx);
+	let renders = 0;
+	const data = {
+		getGitBranch: () => (options.branch === undefined ? "main" : options.branch),
+		getExtensionStatuses: () => new Map(options.status ?? []),
+		onBranchChange: () => () => {},
+	};
+	const component = factory({ requestRender: () => void renders++ }, {}, data);
+	await Bun.sleep(0); // the change count lands
+	const lines = (width: number) => component.render(width).map((line: string) => Bun.stripANSI(line)) as string[];
+	const click = (text: string, width = 160) => {
+		const all = lines(width);
+		const y = all.findIndex((line) => line.includes(text));
+		expect(y).toBeGreaterThanOrEqual(0);
+		return component.handleMouse({ type: "click", button: "left", x: visibleWidth(all[y]!.slice(0, all[y]!.indexOf(text))), y });
+	};
+	return { handlers, ctx, set, asked, component, lines, click, limitsFile, renders: () => renders };
+}
+const later = () => Date.now() + 3_700_000;
+
+test("draws the grid: project line, three meters beside the spend, a gap, the state line", async () => {
+	const footer = await mount({ limits: { provider: "anthropic", fiveHour: { pct: 42, resetsAt: later() }, sevenDay: { pct: 90, resetsAt: later() } } });
+	const out = footer.lines(160);
+	expect(out).toHaveLength(6);
+	for (const part of ["app", "X", "high"]) expect(out[0]).toContain(part);
+	expect(out[1]).toMatch(/ctx +12% .*24\.0k \/ 200k.*session +\$1\.00/);
+	expect(out[2]).toMatch(/5h +42% .*1h1m anthropic.*anthropic +plan/);
+	expect(out[3]).toMatch(/7d +90% .*openai +\$0\.50.*gpt-x/);
+	expect(out[4]!.trim()).toBe("");
+	expect(out[5]).toContain("⏵⏵ ⎇ main · 3 changed");
+	footer.handlers.session_shutdown({}, footer.ctx);
 });
 
-test("the status entry names the phase once", () => {
-	const text = "atlas  \x1b[36mimplement 2/6\x1b[0m\x1b[90m · \x1b[0m1 live";
-	expect(Bun.stripANSI(phaseOnce(`verify | ${text}`))).toBe("verify | atlas  tasks 2/6 · 1 live");
-	expect(Bun.stripANSI(phaseOnce("verify | atlas  \x1b[36midle\x1b[0m\x1b[90m · \x1b[0m0 live"))).toBe("verify | atlas  0 live");
-	expect(phaseOnce(text)).toBe(text);
+test.each([20, 40, 60, 69, 100, 160])("at %i columns nothing is wider and three meter rows stay", async (width) => {
+	const footer = await mount({ status: [["atlas", "verify | run 1:02, 3 tools | tasks 2/6 · gates ✔"], ["other", "調査担当🧑‍🚀é-レビュー".repeat(6)]] });
+	setBoard({ proof: { state: "unproven", files: ["a", "b"], check: "" } });
+	const out = footer.lines(width);
+	for (const line of out) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+	if (width >= 60) for (const label of ["ctx", "5h", "7d"]) expect(out.filter((line) => line.includes(label)).length).toBeGreaterThan(0);
+	expect(out.some((line) => line.includes("tok"))).toBe(width >= 100);
 });
 
-test("every line fits with wide characters and emoji in names", () => {
-	const WIDE = "調査担当🧑‍🚀é-レビュー👩‍👩‍👧".repeat(6);
-	const wide: any = {
-		...ctx,
-		model: { ...ctx.model, id: WIDE, provider: WIDE },
-		sessionManager: { ...ctx.sessionManager, getCwd: () => `/x/${WIDE}`, getSessionName: () => WIDE },
-	};
-	const named = { ...data, getGitBranch: () => WIDE, getExtensionStatuses: () => new Map([["a", WIDE], ["atlas", `verify | ${WIDE}`]]) };
-	// tui-stub.ts overshoots by a cell on a wide character; Pi's own helper does not, so cut by measured width here.
-	const truncateToWidth = (text: string, width: number, ellipsis = "...") => {
-		let out = text;
-		for (let n = width - ellipsis.length; visibleWidth(out) > width; n--) out = n > 0 ? Bun.sliceAnsi(text, 0, n) + ellipsis : Bun.sliceAnsi(text, 0, Math.max(0, n + ellipsis.length));
-		return out;
-	};
-	for (const width of [20, 40, 80, 200])
-		for (const line of footerLines({ ...helpers, truncateToWidth }, width, wide, named, theme, { ...extra, contract: { header: "mismatch", phase: WIDE } })) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+test("a limit window shows no number once its reset passed, or with no reset time on disk", async () => {
+	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: Date.now() - 1000 }, sevenDay: { pct: 90 } } });
+	const out = footer.lines(160).join("\n");
+	expect(out).toMatch(/5h +--%/);
+	expect(out).toMatch(/7d +--%/);
+	expect(out).not.toMatch(/42%|90%/);
+});
+
+test("response headers update the meters and the cache file", async () => {
+	const footer = await mount();
+	footer.handlers.after_provider_response({ headers: { "anthropic-ratelimit-unified-5h-utilization": "0.25", "anthropic-ratelimit-unified-5h-reset": String(Math.floor(later() / 1000)) } });
+	expect(footer.lines(160).join("\n")).toMatch(/5h +25%/);
+	expect(JSON.parse(readFileSync(footer.limitsFile, "utf8")).fiveHour.pct).toBe(25);
+	expect(footer.renders()).toBeGreaterThan(0);
+});
+
+test("every segment opens its command", async () => {
+	const stop = track({ id: "1", name: "n", role: "scout", startedAt: Date.now() });
+	setBoard({ proof: { state: "unproven", files: ["a"], check: "" } });
+	const footer = await mount({ status: [["atlas", "verify | 5h 42% 7d 7% | 2 live"]] });
+	try {
+		for (const [text, command] of [
+			["app", "/home"],
+			["X", "/model"],
+			["high", "/thinking"],
+			["session", "/session"],
+			["5h", "/session"],
+			["openai", "/model"],
+			["main", "/home"],
+			["verify", "/atlas-panel"],
+			["1 agent", "/atlas-agents"],
+			["unproven 1 file", "/proof"],
+		] as const) {
+			sent = [];
+			expect(footer.click(text)).toEqual({ handled: true });
+			expect([text, ...sent]).toEqual([text, command]);
+		}
+		expect(footer.lines(160).at(-1)).not.toMatch(/2 live|42%/); // the agents pill and the meters already say them
+	} finally {
+		stop();
+	}
+});
+
+test.each([true, false])("ctx compacts only when confirmed (%p)", async (confirm) => {
+	const footer = await mount({ confirm });
+	footer.click("ctx");
+	await Bun.sleep(0);
+	expect(footer.asked).toEqual(["Compact the context?"]);
+	expect(sent).toEqual(confirm ? ["/compact"] : []);
+});
+
+test("a command that does not exist is never sent, or the model would be paid to read it", async () => {
+	const footer = await mount({ commands: [] });
+	expect(footer.click("main")).toBeUndefined();
+	expect(sent).toEqual([]);
+});
+
+test("proof and statuses: only what says something", async () => {
+	const status: [string, string][] = [["fallow", "fallow impact off"], ["lsp", "LSP Inactive"], ["gates", "gates ?"], ["atl", "atlas  idle"], ["ok", "lint: 3 warnings"]];
+	const footer = await mount({ status });
+	expect(footer.lines(160).join("\n")).not.toMatch(/fallow|LSP|gates|idle|proven|failed/);
+	expect(footer.lines(160).join("\n")).toContain("lint: 3 warnings");
+	setBoard({ proof: { state: "failed", files: [], check: "" } });
+	expect(footer.lines(160).at(-1)).toContain("failed");
+	setBoard({ proof: { state: "proven", files: [], check: "" } });
+	expect(footer.lines(160).at(-1)).toContain("proven");
+	expect(["", "  ", "Sync: idle", "x: unknown", "ctx 40%"].map(saying)).toEqual(["", "", "", "", ""]);
+	expect(saying("2 errors off by one")).toBe("2 errors off by one");
+});
+
+test("with nothing to say there is no blank line and no state line", async () => {
+	const footer = await mount({ branch: null });
+	expect(footer.lines(160)).toHaveLength(4);
+});
+
+test("sets the footer, forgets it on dispose and restores Pi's on shutdown", async () => {
+	const footer = await mount();
+	footer.lines(120);
+	expect(footerOnScreen()).toBe(true);
+	footer.component.dispose();
+	expect(footerOnScreen()).toBe(false);
+	const before = footer.renders();
+	setBoard({ asks: 1 });
+	expect(footer.renders()).toBe(before);
+	footer.handlers.session_shutdown({}, footer.ctx);
+	expect(footer.set.at(-1)).toBeUndefined();
 });
 
 test("a render that throws shows one line naming the footer", async () => {
+	const footer = await mount({ ctx: { getContextUsage: () => { throw new Error("gone"); } } });
+	expect(footer.lines(80)).toEqual(["atlas footer: render failed"]);
+	expect(visibleWidth(footer.lines(10)[0]!)).toBeLessThanOrEqual(10);
+});
+
+test("the knob and a worker process register nothing", () => {
+	const names: string[] = [];
+	const view = { on: (name: string) => void names.push(name) };
+	process.env.ATLAS_PI_FOOTER = "off";
+	registerFooter(view, {} as any);
+	delete process.env.ATLAS_PI_FOOTER;
+	process.env.ATLAS_PI_WORKER = "1";
+	registerFooter(view, {} as any);
+	delete process.env.ATLAS_PI_WORKER;
+	expect(names).toEqual([]);
+});
+
+test("the layout knobs file is the statusline's own", () => {
+	const file = join(dir, "knobs.json");
+	writeFileSync(file, JSON.stringify({ widget: { showRight: false, barStyle: "seg", barCells: 5, nameW: "x" } }));
+	expect(loadCfg(file)).toMatchObject({ showRight: false, barStyle: "seg", barCells: 5, nameW: 10 });
+	expect(loadCfg(join(dir, "none.json")).showRight).toBe(true);
+});
+
+test("the Atlas facts drop what says nothing", () => {
+	expect(atlasFacts("atlas  \x1b[36mimplement 2/6\x1b[0m · 1 live · gates ✔")).toBe("tasks 2/6 · 1 live · gates ✔");
+	expect(atlasFacts("atlas  idle · 0 live · gates ? · verified never")).toBe("");
+});
+
+test("the run clock stops when the agent settles", () => {
 	const handlers: Record<string, any> = {};
-	let factory: any;
-	mock.module("@earendil-works/pi-tui", () => ({ ...helpers }));
-	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, { getThinkingLevel: () => "off" } as any);
-	await handlers.session_start({}, { ...ctx, ui: { setFooter: (f: unknown) => (factory = f) } });
-	const broken = { ...data, getGitBranch: () => { throw new Error("git gone"); } };
-	const component = factory({ requestRender() {} }, theme, broken);
-	expect(component.render(80)).toEqual(["atlas footer: render failed"]);
-	expect(visibleWidth(component.render(10)[0])).toBeLessThanOrEqual(10);
+	const seen: (string | undefined)[] = [];
+	registerStatusline({ on: (name, fn) => void (handlers[name] = fn) });
+	const ctx: any = { cwd: dir, sessionManager: { getSessionId: () => "s1" }, ui: { setStatus: (_: string, text?: string) => seen.push(text) } };
+	handlers.before_agent_start({}, ctx);
+	expect(seen.at(-1)).toContain("run 0:00");
+	handlers.agent_settled({}, ctx);
+	expect(seen.at(-1) ?? "").not.toContain("run ");
+	handlers.session_shutdown?.({}, ctx);
 });
