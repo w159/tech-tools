@@ -325,7 +325,7 @@ def script(name: str, *args: str) -> str:
 
 def brief(scope: str, goal: str, deliverable: str) -> str:
     return (
-        f"SCOPE: {scope}\nTOOLS: read, grep, find, bash.\nGOAL: {goal}\nDELIVERABLE: {deliverable}\n"
+        f"SCOPE: {scope}\nWHY: asked\nTOOLS: read, grep, find, bash.\nGOAL: {goal}\nDELIVERABLE: {deliverable}\n"
         "SUCCESS CRITERIA: the report names what was run.\nOUT OF SCOPE: everything else.\n"
         "STOP CONDITIONS: two failed tries.\nREPORT: STATUS, STEPS, EVIDENCE, DELIVERABLE, NEXT."
     )
@@ -367,7 +367,7 @@ def boot(rig, rows):
     model = Model({"": [text("**ATLAS** | ⛔ blocked | which app.py do you mean?")]})
     rig.run("What does app.py do?", model)
     system = model.system()
-    check(rows, "boot context names the orchestrator loop", "orchestrator posture" in system)
+    check(rows, "boot context names the main loop", "one main loop" in system)
     check(rows, "header rule reaches the model", "| <glyph> <phase> |" in system)
     check(rows, "the whole output style is in force", "Deliver the literal ask" in system and "Corrections stick" in system)
     check(rows, "tool notes for Pi are present", "atlas_agent" in system)
@@ -504,7 +504,7 @@ def dispatch(rig, rows):
             call("read", path=ORCHESTRATE),
             agent("explorer", "look", good),
             call("todo_write", todos=[{"content": "[research] look", "status": "in_progress"}]),
-            agent("planner", "plan-1", "plan it"),
+            agent("verifier", "check-1", "plan it"),
             agent("explorer", "look-1", good),
             text("**ATLAS** | ⛔ blocked | app.py:1 defines add"),
         ],
@@ -517,7 +517,7 @@ def dispatch(rig, rows):
     check(rows, "the worker's prompt carries the channel block", any("CHANNEL" in u for u in model.users("say what app.py")))
 
 
-@scenario("Team routing: writing work is refused in-process and sent to tmux seats running Pi", env={"ATLAS_PHASE_GATE": "off"})
+@scenario("Team routing: writing work is refused in-process and sent to tmux seats running Pi", env={"ATLAS_PHASE_GATE": "off", "ATLAS_MODE": "team"})
 def team_route(rig, rows):
     model = Model({"": [
         call("read", path=ORCHESTRATE),
@@ -549,7 +549,24 @@ def worker_report(rig, rows):
 ORCHESTRATE = os.path.join(ATLAS, "skills", "atlas-orchestrate", "SKILL.md")
 
 
-@scenario("Inline limits: the lead's own shell work and reading stop once it orchestrates")
+@scenario("Main loop: the lead works without a limit, and an agent for work it can do itself is sent back with the method", env={"ATLAS_PHASE_GATE": "off"})
+def main_loop(rig, rows):
+    bare = brief("fix/medium", "fix add().", "a diff of app.py").replace("WHY: asked\n", "")
+    work = Model({"": [
+        call("read", path=ORCHESTRATE),
+        call("todo_write", todos=[{"content": "[implement] fix add", "status": "in_progress"}]),
+        *[bash(f"touch f{i}") for i in range(9)],
+        call("write", path="extra.py", content="X = 1\n"),
+        call("atlas_agent", agent="atlas:implementer", name="fix-add", task=bare),
+        text("**ATLAS** | ⛔ blocked | stopped"),
+    ]})
+    rig.run("refactor every module of this project", work)
+    r = work.results() + [""] * 13
+    check(rows, "nine shell commands and an edit run in the main loop", not any(x.startswith("DENY") for x in r[:12]), r[:12])
+    check(rows, "a bare implementer is sent back with its method", r[12].startswith("LOOP") and "implementer.md" in r[12], r[12])
+
+
+@scenario("Inline limits under ATLAS_MODE=team: the lead's own shell work and reading stop once it orchestrates", env={"ATLAS_MODE": "team"})
 def inline_limit(rig, rows):
     # A lead that opens the orchestration skill is held to it, on Claude Code through the Skill tool.
     work = Model({"": [call("read", path=ORCHESTRATE), *[bash(f"touch f{i}") for i in range(9)], text("**ATLAS** | ⛔ blocked | stopped")]})
@@ -558,7 +575,7 @@ def inline_limit(rig, rows):
     check(rows, "the 7th shell command is refused, the first six run", denied and denied[0] == 7, f"denied at {denied}: {work.results()[-1]}")
 
 
-@scenario("Read limit: a lead that keeps reading is sent to an explorer")
+@scenario("Read limit under ATLAS_MODE=team: a lead that keeps reading is sent to an explorer", env={"ATLAS_MODE": "team"})
 def read_limit(rig, rows):
     for i in range(16):
         rig.write(f"src/m{i}.py", f"X = {i}\n")

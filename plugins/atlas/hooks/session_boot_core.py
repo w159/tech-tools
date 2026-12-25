@@ -19,6 +19,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import atlas_env  # noqa: E402
+import atlas_loop  # noqa: E402
 
 
 # Boot starts these background daemons every SessionStart (default on); say so and name the switches.
@@ -324,6 +325,12 @@ def team_flow_line(harness=""):
         os.path.dirname(os.path.realpath(__file__))
     )
     mux = 'python3 "$S/atlas_mux.py"'
+    if not atlas_loop.team_mode():
+        return (
+            f'Team flow, parallel slices only (in Bash: S="{root}/scripts"): python3 "$S/atlas_todo.py" set \'<json>\' '
+            f"--session <id> ; {mux} spawn-team{harness} --role R --count N --task-file F (a `## member:` heading per "
+            f"slice) ; {mux} wait --team T --max-s 120 (foreground); reap --team T."
+        )
     return (
         f'Team flow (in Bash: S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
         f'<class> <effort> ; python3 "$S/atlas_todo.py" set \'<json>\' --session <id> before the first dispatch ; {mux} spawn-team{harness} --class C --effort E --task "..." ; '
@@ -1645,6 +1652,7 @@ def main():
         if os.environ.get("ATLAS_HARNESS") in ("omp", "pi")  # no ~/.claude outputStyle there
         else read_output_style()
     )
+    team = atlas_loop.team_mode()
     head = ("Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
             "evidence before any done claim. Lead inline: at most one target-code file, to save context. ")
     # Claude Code (forced output style), omp (omp/style.ts) and Pi (pi/style.ts) already carry routing and progress
@@ -1659,9 +1667,20 @@ def main():
     )
     lines = [
         head + "Code change: full team without --role, `## member:` per slice (--role R --count N: one role). "
-        + ("" if styled else routing) +
+        + ("ATLAS_MODE=team: this replaces the reply style's `One loop does the work`; briefs need no WHY line. " if team and styled else "")
+        + routing +
         "No tmux: one atlas:<role> at a time. Multi-step: atlas-orchestrate.",
     ]
+    if not team:
+        lines = [
+            "Atlas: one main loop. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
+            "evidence before any done claim. Do the work yourself in this conversation: read, edit and test here. "
+            "A subagent or tmux team is for independent slices at the same time, bulky disposable output, or when the "
+            "user asks; one atlas:verifier checks finished code. "
+            + ("" if styled else "Routing: a brief for any other atlas role carries a line `WHY: parallel`, `context`, "
+               "`check` or `asked`. ")
+            + "Multi-step: atlas-orchestrate."
+        ]
     if (
         os.environ.get("ATLAS_HARNESS") != "omp"
     ):  # omp/style.ts injects the header rule itself
@@ -1675,7 +1694,10 @@ def main():
                 )
     if os.environ.get("ATLAS_HARNESS") == "pi":  # Pi has no Agent tool: replace the team routing
         lines[0] = (
-            head + "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
+            lines[0] + " Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief)."
+            if not team
+            else head + "ATLAS_MODE=team: this replaces the reply style's `One loop does the work`; briefs need no WHY line. "
+            + "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
             "for independent slices. With tmux, 2 or more slices or any code change get a team (spawn-team below). "
             "Multi-step: atlas-orchestrate."
         )

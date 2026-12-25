@@ -1,11 +1,13 @@
 """Scope resolver: table rows, matrix invariants, omp parity, determinism."""
 
 import json
+import os
 import random
 import re
 import subprocess
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ATLAS = Path(__file__).resolve().parents[1]
@@ -155,9 +157,10 @@ class Resolve(unittest.TestCase):
         sys.path.insert(0, str(ATLAS / "hooks"))
         import dispatch_tripwire_core as dt
 
-        note = dt._scope_problem(
-            {"prompt": "SCOPE: fix/low", "subagent_type": "atlas:verifier"}
-        )
+        with unittest.mock.patch.dict(os.environ, {"ATLAS_MODE": "team"}):
+            note = dt._scope_problem(
+                {"prompt": "SCOPE: fix/low", "subagent_type": "atlas:verifier"}
+            )
         self.assertIn("DENY", note)
         self.assertEqual(
             dt._scope_problem(

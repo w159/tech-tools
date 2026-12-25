@@ -119,7 +119,7 @@ A tool that an agent might call must be:
 
 ## 5. Validation expectation
 
-When the user asks for a multi-step or wide-blast-radius change, use subagents when the task has parallel parts or needs an independent check; one verifier pass is enough for most changes, and add more only when the change carries high risk. Each verifier re-reads files, re-builds where appropriate, and assumes the prior agent over-claimed. A subagent costs a fresh context and its tokens, and it knows only what the brief says. Delegate when the work is separable, would fill this context, or needs an independent check. Lead inline: at most one target-code file and a handful of reads for a lookup. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker.
+When the user asks for a multi-step or wide-blast-radius change, use subagents when the task has parallel parts or needs an independent check; one verifier pass is enough for most changes, and add more only when the change carries high risk. Each verifier re-reads files, re-builds where appropriate, and assumes the prior agent over-claimed. A subagent costs a fresh context and its tokens, and it knows only what the brief says. Do the work in the main loop by default, and delegate when the work is separable, would fill this context, needs an independent check, or the owner asks for a subagent.
 
 ## 6. Memory / continuity
 

@@ -47,7 +47,7 @@ Before anything is committed, confirm the tree is shippable. Run the project gat
 
 When a verifier is dispatched, end the dispatch with the verifier contract line: "Write your verdict (PASS/FAIL plus evidence paths) to `.atlas/.run/findings.json` before returning. A response without a findings.json write is invalid." After the return, re-read `.atlas/.run/findings.json`; an absent or truncated verdict means re-dispatch, not proceed. When the gates ran directly, record their command output as the evidence.
 
-- **FAIL on a gate** - do not commit or ship a red tree. Route the failure through `atlas-debug` (or an `atlas:implementer` fix round) and re-verify. Stop and report if the fix is out of this ship's scope.
+- **FAIL on a gate** - do not commit or ship a red tree. Fix it through `atlas-debug` and re-verify. Stop and report if the fix is out of this ship's scope.
 - **PASS with residuals** - continue; the residuals ride into the Step 4 confirmation ask.
 
 If `git status` shows nothing to commit, report that and stop.

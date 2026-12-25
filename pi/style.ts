@@ -11,8 +11,8 @@ const ATLAS = join(PLUGINS, "atlas");
 const TODO_SECTION = /## The todo list is the progress display\n[\s\S]*?(?=\n## )/;
 const PI_TODO_SECTION = `## The todo list is the progress display
 
-Keep the plan with the \`todo_write\` tool: the whole list on every call, one item per slice, made before the first
-dispatch. Shipping code needs \`[implement] \` and \`[verify] \` item prefixes. The list carries done and left, so do not
+Keep the plan with the \`todo_write\` tool: the whole list on every call, one item per stage, made before the first
+edit. Shipping code needs \`[implement] \` and \`[verify] \` item prefixes. The list carries done and left, so do not
 re-list open items in prose. An item flips to \`completed\` only when verified, not when an agent returns, and a \`done\`
 header needs every item completed. Each call is mirrored to the board the gates read, so do not also run
 \`atlas_todo.py set\`.
@@ -23,9 +23,8 @@ export function piStyle(source: string): string {
 		.replace(/^---\n[\s\S]*?\n---\n/, "")
 		.replace(TODO_SECTION, PI_TODO_SECTION)
 		.replaceAll("${CLAUDE_PLUGIN_ROOT}", ATLAS)
-		.replaceAll("in-process through the Agent tool", "in-process through the `atlas_agent` tool")
 		.replaceAll("`TodoWrite`", "`todo_write`")
-		.replaceAll("atlas_mux.py spawn-team --class", "atlas_mux.py spawn-team --harness pi --class")
+		.replaceAll("atlas_mux.py spawn-team --", "atlas_mux.py spawn-team --harness pi --")
 		.replaceAll("Bash timeout 180000", "bash timeout 180")
 		.replace(/native Read, Grep, Glob, Bash, Write and Edit/, "native read, grep, find, bash, write and edit")
 		.trim();

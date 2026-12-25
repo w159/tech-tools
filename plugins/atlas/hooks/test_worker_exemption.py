@@ -10,6 +10,12 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import _test_isolation  # noqa: F401  (redirects ~/.atlas to a tempdir)
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
+
 HOOK = os.path.join(os.path.dirname(__file__), "dispatch_tripwire.py")
 
 

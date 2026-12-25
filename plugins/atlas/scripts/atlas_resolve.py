@@ -11,6 +11,9 @@ import posixpath
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import atlas_loop  # noqa: E402
+
 MATRIX = Path(__file__).resolve().parents[1] / "contracts" / "scope-matrix.json"
 AGENTS = MATRIX.parents[1] / "agents"
 
@@ -136,13 +139,17 @@ def resolve(task_class, effort, paths=None, routing=None):
         return m if m in tier_allow(s["role"]) else s.get("model") or default_model(s["role"])
 
     team = [{**s, "model": seat_model(s)} for s in cell["team"]]
-    return {
+    out = {
         "task_class": task_class,
         "effort": effort,
         **cell,
         "team": team,
         "file_scope": normalize_paths(paths),
     }
+    if matrix.get("loop") and not atlas_loop.team_mode():
+        # `self`: roles whose work the main loop does; `after`: subagents it calls. `team` is for parallel slices.
+        out["loop"] = atlas_loop.split([s["role"] for s in team], matrix["loop"])
+    return out
 
 
 USAGE = "usage: atlas_resolve.py <class> <effort> [--paths a,b]"

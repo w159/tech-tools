@@ -17,6 +17,12 @@ import omp_runstate  # noqa: E402
 import prompt_optimizer_core as prompt_optimizer  # noqa: E402
 import test_worker_inbox as twi  # noqa: E402
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
+
 PROMPT = "refactor the db module in src/app.py and fix the failing tests"
 
 

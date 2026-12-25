@@ -1,5 +1,23 @@
 # Changelog
 
+## 19.0.0 - 2026-12-25: one main agent loop
+
+### Changed
+- One main agent loop is the default (atlas). The main agent reads, plans, edits, tests and updates docs itself, with no limit on inline work. Nine of the eleven agents (explorer, planner, implementer, test-engineer, runner, db-prober, docs-auditor, docs-curator, completeness-critic) are now methods it loads when a step needs one. `atlas:verifier` stays a separate call after a code change, and `atlas:ui-runtime-tester` stays for pages in a browser. On ten small real-model cases no folded role lost a hidden check; a fix took 57% fewer tokens than the old team flow, a build 52% fewer ([numbers and limits](../../docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md)).
+- Any other subagent needs a reason in its brief (atlas): `WHY: parallel` (starts a tmux team, one seat per slice), `context`, `check` or `asked`. A brief without one is sent back once with the path of the method. Teams, crews and every agent file still work.
+- Stop condition (m) (atlas) asks for a check instead of a dispatch: a green test the gate re-runs, or one `atlas:verifier`. Every other phase gate and Stop condition is unchanged.
+- Same rules on Claude Code, omp and Pi (atlas). omp's own delegation stop runs only in team mode.
+
+### Added
+- `ATLAS_MODE=team` (atlas) brings back the team-first rules of 18.x. `ATLAS_MODE=solo` is the loop plus its lighter test-run credit. Both are on the Command Center Settings page.
+- One note per run when the conversation passes 120,000 tokens (atlas), with what to move out of it; `ATLAS_LOOP_CONTEXT_AT` changes the size, 0 turns it off.
+- `loop` in `contracts/scope-matrix.json` (atlas) holds the verdict and its evidence per role; `atlas_resolve.py` prints `loop.self` and `loop.after`. The methods in `skills/atlas-orchestrate/references/procedures/` are generated from the agent files by `atlas_procedures.py`, and a test fails when they differ.
+
+### Fixed
+- A second task in one session now meets the same checks as the first (atlas, main loop). Before, the phase record stayed at `done`, so code after the first finished task needed no failing test and no verifier. A thanks or a question after `done` still costs nothing.
+- A subagent call that a hook refused no longer counts as the check of a code change at Stop (atlas).
+- `atlas-review` starts its reviewers as `atlas:explorer` seats; it named generic agents, which the dispatch hook refuses.
+
 ## 18.12.0 - 2026-12-23: run scoring
 
 ### Added

@@ -41,7 +41,7 @@ The framing packet has five fields, written to `<run-dir>/pov-scope.md`:
 
 ## 2. Grounding scout (Phase 1)
 
-Dispatch `atlas:explorer` as the scout. It is atlas's
+Do the `atlas:explorer` step here as the scout. It is atlas's
 existing read-only structural agent; the dossier it returns has three sections, and the
 orchestrator persists it to `<run-dir>/grounding-dossier.md` (explorer is read-only and
 returns its dossier as its final report).

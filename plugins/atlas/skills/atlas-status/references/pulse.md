@@ -38,7 +38,7 @@ Read `.atlas/memory/product-pulse-config.md` in the target project if it exists 
 
 ### Phase 1 - Discover real telemetry (never assume config)
 
-Dispatch **one** `atlas:explorer` (read-only) per the dispatch shape in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`. Its discovery patterns, provider lists, and report schema are in `references/pulse/discovery.md` - read that file first and paste its checklist into the dispatch CONTEXT. The explorer greps dependency manifests, SDK imports, env vars, and `track()`/`capture()` callsites; it does NOT trust a config file's claims without a matching wiring signal in the repo.
+Do the `atlas:explorer` step here (read-only) per the dispatch shape in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`. Its discovery patterns, provider lists, and report schema are in `references/pulse/discovery.md` - read that file first and paste its checklist into the dispatch CONTEXT. The explorer greps dependency manifests, SDK imports, env vars, and `track()`/`capture()` callsites; it does NOT trust a config file's claims without a matching wiring signal in the repo.
 
 - **Zero sources found** -> HARD STOP per hard rule 1. State it plainly and end.
 - **Sources found, event names extractable** -> derive primary/value/completion candidates from actual `track()` callsites and confirm them with the user in one message before querying.

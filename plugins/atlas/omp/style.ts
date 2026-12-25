@@ -149,7 +149,7 @@ const CLAUDE_TODO_SECTION = /## The todo list is the progress display\n[\s\S]*?(
 const OMP_TODO_SECTION = `## The todo list is the progress display
 
 Record and update the plan with the \`todo\` tool: make the first \`todo\` call with the first real work, before the
-first dispatch, one item per subagent when the run ships code, and prefix each item with its phase (\`Research:\`,
+first edit, one item per stage when the run ships code, and prefix each item with its phase (\`Research:\`,
 \`Implement:\`, \`Verify:\`, \`Docs:\`) so the tree groups by phase. The list carries done and left: never re-list open
 items in prose. An item flips to \`completed\` only when verified, not when a subagent returns. Atlas mirrors every
 \`todo\` result to the board the gate reads automatically, so in omp do not run \`atlas_todo.py set\` yourself. Carry the

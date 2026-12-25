@@ -4,13 +4,14 @@ Final review runs `atlas:completeness-critic`; handoff goes to `atlas-orchestrat
 
 ## 1. Mandatory review gate - atlas:completeness-critic
 
-**This dispatch is not skippable.** The pre-done gap hunter is `atlas:completeness-critic`. A plan handed off without this review is invalid - not "weaker", invalid.
+**This review is not skippable.** The pre-done gap hunter is `atlas:completeness-critic`. A plan handed off without this review is invalid - not "weaker", invalid.
 
 Before dispatch, replace the `{{TOOLS_BLOCK}}` line (read-only: drop the `Edits:` line) with the matching block from the "Shared TOOLS and NON-INTERACTIVE blocks (inlined at dispatch)" section of `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`; a prompt that still contains a placeholder is malformed.
 
 Dispatch (subagent-kit shape, fork per the subagent-kit reference linked from SKILL.md when `CLAUDE_CODE_FORK_SUBAGENT=1` - the critic judges gaps against everything this session established, which is the point):
 
 ```
+WHY: check
 ROLE: pre-done gap critic over an implementation-ready plan
 GOAL: find every gap in <plan-path> before it is used as an execution contract
 CONTEXT: <plan path>; upstream brainstorm path; the R-### / D-### / A-### IDs it carries;

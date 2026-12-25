@@ -38,7 +38,7 @@ Routing:
 - Pre-release full-app UX sweep, personas, fuzzing, accessibility -> **atlas-ux-test** (a separate run).
 - Single known issue, root-cause fix outside a QA run -> **atlas-debug**.
 
-atlas-ux-test never edits app source itself - repairs happen only through dispatched `atlas:implementer` agents, and every fix is confirmed by an independent `atlas:verifier` that did not see the fix being made. When the user may only want a report, ask which mode, and default to full only when "make it work" is plausibly implied.
+Outside this loop atlas-ux-test does not edit app source. Inside it, every fix is confirmed by an independent `atlas:verifier` that did not see the fix being made. When the user may only want a report, ask which mode, and default to full only when "make it work" is plausibly implied.
 
 ## Phase order
 

@@ -550,7 +550,9 @@ class Gates:
 
     def dispatch_tripwire(self):
         G, sid = "dispatch_tripwire", self.sb.sid
-        tw = lambda p, extra=None: self.hook("dispatch_tripwire.py", p, extra)  # noqa: E731
+        # Every case below pins the delegate-first rules (ATLAS_MODE=team) unless it names the main loop, the default.
+        tw = lambda p, extra=None: self.hook("dispatch_tripwire.py", p, {"ATLAS_MODE": "team", **(extra or {})})  # noqa: E731
+        loop = {"ATLAS_MODE": ""}
         sub_tp = "/h/projects/p/s/subagents/a.jsonl"
         team_off = {"ATLAS_TEAM_GATE": "off"}
 
@@ -587,6 +589,21 @@ class Gates:
         p = self.proj
         s = sid()
         self.orchestrating(s)
+        # Contract (19.0): the main loop edits code itself, and a role it does itself needs a WHY line.
+        sL = sid()
+        self.orchestrating(sL)
+        self.rec(G, "allow: main loop, Edit src/ in orchestrating session", "allow", tw(edit(sL, p + "/src/app.py"), loop))
+        self.rec(G, "deny: main loop, implementer dispatch with no WHY line", "deny", tw(disp(sL, SPEC), loop))
+        self.rec(
+            G, "allow: main loop, implementer dispatch with WHY: context", "allow",
+            tw(disp(sL, SPEC + "\nWHY: context"), {**loop, **team_off}),
+        )
+        sV = sid()
+        self.orchestrating(sV)
+        self.rec(
+            G, "allow: main loop, verifier dispatch with no WHY line", "allow",
+            tw(disp(sV, SPEC, agent="atlas:verifier", name="W2"), {**loop, **team_off}),
+        )
         # Contract (17.28): with tmux on PATH every in-process working dispatch is routed to a tmux team, the
         # FIRST one of a session included, armed or not: a deny with code `team` and the ROUTE text. The team
         # gate off (or no tmux) is the only way a valid one is allowed.

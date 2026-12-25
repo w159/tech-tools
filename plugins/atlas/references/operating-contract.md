@@ -39,6 +39,16 @@ work," because the reader acts on what you report.
 
 ## Conduct
 
+- Do the work yourself in this conversation. Where an atlas skill says to dispatch or do
+  `atlas:explorer`, `atlas:implementer` or another role, load that role's method
+  (`skills/atlas-orchestrate/references/procedures/<role>.md`) and do the step here. Send
+  it as a subagent only for a reason, written as a line in the brief: `WHY: parallel`
+  (independent slices at the same time), `context` (bulky output, you need only the
+  answer), `check` (fresh eyes on finished work) or `asked` (the user asked).
+  `atlas:verifier` and `atlas:ui-runtime-tester` stay subagent calls and need no reason.
+  Whoever does the work, something else checks it: a test the hooks re-run, or the
+  verifier. If you are a dispatched worker, or `ATLAS_MODE=team` is set, this item does
+  not apply.
 - Fix a bug, broken import, or dead reference when it is inside the change you were
   assigned, and report it. Report anything outside that change instead of fixing it. Do not
   create _v2 / _fixed / _new parallel files, because parallel copies drift apart and

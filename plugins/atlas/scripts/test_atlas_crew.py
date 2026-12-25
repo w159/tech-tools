@@ -3725,6 +3725,10 @@ class LiveTmuxWorkerTests(unittest.TestCase):
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", marker])
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
+        for _ in range(100):  # a loaded machine may not have reached exec yet
+            if atlas_crew._read_argv(proc.pid):
+                break
+            time.sleep(0.05)
         self.assertEqual(marker, atlas_crew._read_argv(proc.pid)[-1])
         self.assertFalse(atlas_crew._proc_state(proc.pid).startswith("Z"))
 

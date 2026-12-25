@@ -1,0 +1,94 @@
+[
+ {
+  "version": "dad0a61",
+  "task": "one-line fix, 1 file",
+  "calls": 9,
+  "refused": 0,
+  "refused_calls": [],
+  "files_done": "1/1",
+  "finished": true,
+  "hook_bytes": 646
+ },
+ {
+  "version": "this tree, ATLAS_MODE=team",
+  "task": "one-line fix, 1 file",
+  "calls": 9,
+  "refused": 0,
+  "refused_calls": [],
+  "files_done": "1/1",
+  "finished": true,
+  "hook_bytes": 549
+ },
+ {
+  "version": "this tree",
+  "task": "one-line fix, 1 file",
+  "calls": 9,
+  "refused": 0,
+  "refused_calls": [],
+  "files_done": "1/1",
+  "finished": true,
+  "hook_bytes": 638
+ },
+ {
+  "version": "dad0a61",
+  "task": "change across 5 files",
+  "calls": 37,
+  "refused": 15,
+  "refused_calls": [
+   "read README.md",
+   "read calc.py",
+   "read test_calc.py",
+   "read test_other.py",
+   "read README.md",
+   "read calc.py",
+   "edit calc.py",
+   "write part0.py",
+   "write part1.py",
+   "write part2.py",
+   "write part3.py",
+   "run rm part.tmp",
+   "run python3 -m compileall -q calc.",
+   "dispatch the verifier, no board call",
+   "say done"
+  ],
+  "files_done": "0/5",
+  "finished": false,
+  "hook_bytes": 5335
+ },
+ {
+  "version": "this tree, ATLAS_MODE=team",
+  "task": "change across 5 files",
+  "calls": 37,
+  "refused": 15,
+  "refused_calls": [
+   "read README.md",
+   "read calc.py",
+   "read test_calc.py",
+   "read test_other.py",
+   "read README.md",
+   "read calc.py",
+   "edit calc.py",
+   "write part0.py",
+   "write part1.py",
+   "write part2.py",
+   "write part3.py",
+   "run rm part.tmp",
+   "run python3 -m compileall -q calc.",
+   "dispatch the verifier, no board call",
+   "say done"
+  ],
+  "files_done": "0/5",
+  "finished": false,
+  "hook_bytes": 5223
+ },
+ {
+  "version": "this tree",
+  "task": "change across 5 files",
+  "calls": 37,
+  "refused": 0,
+  "refused_calls": [],
+  "files_done": "5/5",
+  "finished": true,
+  "hook_bytes": 905
+ }
+]

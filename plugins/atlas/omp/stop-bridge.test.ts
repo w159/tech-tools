@@ -14,6 +14,9 @@ import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { type BridgedHook, type HookRunner, HANDLER_BUDGET_MS, claudeLifecyclePayload, loadBridgedHooksFor, parseStopHookOutput, runHook } from "./hook-bridge";
 import { register } from "./index";
 import { type TranscriptCache, MAX_INGEST_PER_EVENT, MAX_STOP_BLOCKS, stopBlockCap, convertTranscript, createTranscriptCache, registerStopBridge, startDetached } from "./stop-bridge";
+import { useTeamMode } from "./test-team-mode";
+
+useTeamMode(); // these tests pin the delegate-first rules; the default loop is in loop-mode.test.ts
 
 type Ctx = { cwd: string; agent: { kind: "main" | "sub" }; sessionManager: { getSessionId(): string; getSessionFile(): string } };
 type Handler = (event: Record<string, unknown>, ctx: Ctx) => unknown;

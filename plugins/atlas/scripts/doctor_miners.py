@@ -10,6 +10,7 @@ import re
 import time
 
 import atlas_db
+import atlas_loop
 
 
 # --- self-improvement: finding miners (PHASE 2 of the /atlas-doctor skill) ----
@@ -227,7 +228,10 @@ def mine_facet_uningested_hardcoded_zero(conn, root):
 def mine_inline_dispatch_ratio(conn, root, threshold=5.0, limit=50):
     """Behavioral check: average inline_ops/dispatches ratio across recent
     orchestrator runs. High = the dispatch discipline is being bypassed
-    ("too small to delegate") rather than fanning out to subagents."""
+    ("too small to delegate") rather than fanning out to subagents. ATLAS_MODE=team only: in the main loop a
+    high ratio is the design."""
+    if not atlas_loop.team_mode():
+        return []
     rows = conn.execute(
         "SELECT m.inline_ops, m.dispatches FROM metrics m "
         "JOIN runs r ON r.id = m.run_id "
@@ -1099,7 +1103,8 @@ def mine_colony_adherence(conn, root, window_days=None, min_sessions=None):
         excess = 0.0
         if native_share is not None and native_share > COLONY_NATIVE_SHARE_MAX:
             excess += native_share - COLONY_NATIVE_SHARE_MAX
-        if delegation_rate is not None and delegation_rate < COLONY_DELEGATION_MIN:
+        # the main loop edits code itself, so only ATLAS_MODE=team holds a lead to a delegation rate
+        if atlas_loop.team_mode() and delegation_rate is not None and delegation_rate < COLONY_DELEGATION_MIN:
             excess += COLONY_DELEGATION_MIN - delegation_rate
         if excess <= 0:
             # Measured and within contract: only a quiet-window note rides in

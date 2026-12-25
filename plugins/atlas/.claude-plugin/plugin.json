@@ -1,7 +1,7 @@
 {
     "name": "atlas",
-    "version": "18.12.0",
-    "description": "Multi-agent coding architect for Claude Code and Codex: plans, delegates to named subagents, verifies with evidence, and blocks 'done' until the evidence exists.",
+    "version": "19.0.0",
+    "description": "Coding agent discipline for Claude Code, Codex, omp and Pi: one main agent does the work, a separate verifier checks it, parallel slices run as tmux teams, and 'done' is blocked until the evidence exists.",
     "author": {
         "name": "w159",
         "url": "https://github.com/w159"

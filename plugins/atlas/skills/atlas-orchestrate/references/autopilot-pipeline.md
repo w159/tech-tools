@@ -33,8 +33,8 @@ artifact bodies, because pasted bodies spend the child's context before it start
 
 ## Step 2 - Execution gate
 
-Hand execution to `atlas-orchestrate`. It owns the dispatch waves (`atlas:implementer`
-for writes, `atlas:verifier` for independent confirmation), the worktree isolation,
+Hand execution to `atlas-orchestrate`. It owns the build loop (edits
+in the main loop, parallel slices as a team, `atlas:verifier` for independent confirmation), the worktree isolation,
 and the evidence capture. This skill does not implement, and does not re-verify what
 orchestrate already verified - it checks that the return is genuinely complete:
 
@@ -82,10 +82,10 @@ Filter the review's findings with BOTH conditions:
    obvious test gap with an obvious home. Anything requiring a decision about how the
    product should behave is NOT mechanical, whatever its severity.
 
-Apply the passing set via bounded `atlas:implementer` dispatches (batch by file,
+Apply the passing set as bounded minimal diffs in the loop (batch by file,
 one wave where independent), each closed by verification of the affected scope.
 
-- **Budget:** default 3 rounds. A round = one implementer dispatch + its
+- **Budget:** default 3 rounds. A round = one batch of fixes + its
   verification. Count rounds even when a round fixes nothing.
 - **On exhaustion with findings remaining:** stop applying. Do not take "just one
   more round." Persist everything unapplied per step 6 and report the budget state.

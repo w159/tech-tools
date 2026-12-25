@@ -17,6 +17,7 @@ for _p in (_SCRIPTS, _HOOKS):  # run directly or imported alone: siblings and sc
 
 from pathlib import Path
 import atlas_env
+import atlas_loop
 from atlas_lazyre import lre
 from docs_drift import find_root
 from tripwire_common import REQUIRED_SPEC_BLOCKS, RESOLVE_CMD, SPAWN_TEAM_CMD, _OWN_SCRIPTS, _PAYLOAD_TUID, _SCOPE_LINE, _norm_agent, _record_fault, _scope_matrix
@@ -196,7 +197,9 @@ def _scope_problem(tinput):
         except ValueError as exc:
             errors.append(f"SCOPE {cls}/{effort} does not resolve: {exc}")
             continue
-        if role in roles or role not in known:
+        # Main loop: the scope names the task, and a role gets here kept or with its WHY line, so it need not be a team seat
+        # (a verifier after implement/low, which has no verifier seat).
+        if role in roles or role not in known or not atlas_loop.team_mode():
             return ""
         off_team.append(
             f"SCOPE {cls}/{effort} resolves to team {roles}; '{role}' is not on it"
@@ -306,13 +309,29 @@ def _is_read_only_role(subagent_type):
 
 
 def _is_working_role(subagent_type):
-    """True for an atlas: (or atlas-) role that is not a closing role."""
+    """True for an atlas: (or atlas-) role that is not a closing role. In loop mode a role the loop calls like a
+    tool (ui-runtime-tester) is not one either: it runs in-process."""
     agent = str(subagent_type or "")
     for prefix in ("atlas:", "atlas-"):
         if agent.startswith(prefix):
             role = agent[len(prefix) :]
-            return bool(role) and role not in CLOSING_ROLES
+            return bool(role) and role not in CLOSING_ROLES and (atlas_loop.team_mode() or not atlas_loop.kept(role))
     return False
+
+
+def _loop_refusal(tinput):
+    """Loop mode: why the main agent should do this dispatch's work itself, "" when the dispatch may go ahead.
+    Covers the folded atlas roles and the types no plugin owns (_foreign_worker)."""
+    if atlas_loop.team_mode():
+        return ""
+    agent = _norm_agent(tinput.get("subagent_type"))
+    if agent.startswith("atlas:"):
+        return atlas_loop.refusal(agent.split(":", 1)[1], tinput.get("prompt"))
+    if not _foreign_worker(agent):
+        return ""
+    role = BUILTIN_ROLE.get(agent.strip().lower(), "")
+    text = atlas_loop.refusal(role.split(":", 1)[-1], tinput.get("prompt"))
+    return f"{text}\nUse {role}, not the built-in type." if text and role else text
 
 
 def _working_seats(tinput, root, session):
@@ -440,7 +459,10 @@ def _team_blocks(tinput):
 
 def _read_only_slices(tinput, root, session, role):
     """Slices of a read-only lookup: the most seats of `role` in any SCOPE line's team, or the session's open
-    `[research]` board plan items, whichever is larger. Fail-open: 1."""
+    `[research]` board plan items, whichever is larger. Fail-open: 1. In loop mode the brief says it: a
+    `WHY: parallel` lookup has two or more, any other one is a single seat."""
+    if not atlas_loop.team_mode():
+        return 2 if atlas_loop.reason(tinput.get("prompt")) == "parallel" else 1
     slices = 1
     try:
         resolve, _classes, _known, (class_alias, effort_alias) = _scope_matrix()
@@ -560,6 +582,10 @@ def _team_note(root, session, tinput, run_key, cwd=None):
         return _in_process_note(tinput, root, session, cwd)
 
     foreign = _foreign_worker(tinput.get("subagent_type"))
+    loop = not atlas_loop.team_mode()
+    why = atlas_loop.reason(tinput.get("prompt")) if loop else ""
+    if foreign and loop and why != "parallel":
+        return False, ""  # the user's own agent type, sent with a reason: a tmux seat could not run it
     if not run_key or not (foreign or _is_working_role(tinput.get("subagent_type"))):
         return False, ""
     off = atlas_env.knob_off("ATLAS_TEAM_GATE")
@@ -621,13 +647,32 @@ def _team_note(root, session, tinput, run_key, cwd=None):
             and cls not in _FULL_TEAM_CLASSES
             and not (scope and scope[2] >= 2)
         )
+        count, members = 1, 0
+        if loop and role.startswith(("atlas:", "atlas-")):
+            # The loop plans, checks and closes: a team is only the seats that do the slices, all of one role.
+            one_seat = True
+            if why == "parallel":
+                members = len(re.findall(r"(?m)^## member:", str(tinput.get("prompt") or "")))
+                count = max(2, members)
         cmd = (
             f'python3 "{_OWN_SCRIPTS / "atlas_mux.py"}" spawn-team'
             + (f" --role {shlex.quote(role.removeprefix('atlas:').removeprefix('atlas-'))}" if one_seat else "")
+            + (f" --count {count}" if count > 1 else "")
             + f" --class {cls} --effort {effort}"
             + (f" --paths {shlex.quote(paths)}" if paths else "")
             + f" --task-file {shlex.quote(str(brief)) if brief else 'T'}"
         )
+        if loop:
+            split = (
+                "First split the task file: one `## member: <slice>` heading per independent slice with its own files, "
+                "and --count set to their number.\n" if why == "parallel" and members < 2 else ""
+            )
+            return True, (
+                "ROUTE - this work goes to a tmux team: run the command below\n"
+                f"  {cmd}\n{split}"
+                f"The task file holds this {role} dispatch's prompt. Then `atlas_mux.py wait --team <id>` and `reap`; "
+                "you plan, check and close. The user asked for a whole team instead: the same command without --role and --count."
+            )
         return True, (
             "ROUTE - this work goes to a tmux team: run the command below\n"
             f"  {cmd}\n"

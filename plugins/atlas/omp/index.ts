@@ -13,7 +13,7 @@
  *    longer arms the deny. `read` / `bash` receive a one-time per-tool
  *    additionalContext nudge that names the actually-reachable replacement
  *    (or stays silent when nothing is reachable). Applies in subagents too.
- * 2. Delegation-at-Stop — if the main thread edited/wrote non-docs files but
+ * 2. Delegation-at-Stop (ATLAS_MODE=team only) — if the main thread edited/wrote non-docs files but
  *    never dispatched a subagent (`task` tool), the session is blocked ONCE at
  *    session_stop with the fix.
  * 3. Task naming — a main-thread `task` dispatch naming atlas subagents while
@@ -64,7 +64,7 @@ import { registerAtlasCoreCommand } from "./core-command";
 import { registerAtlasTuiCommand } from "./tui-command";
 import { type LeanKind, explorationDenyReason, explorationOutsideRoot, explorationTool, kindOfOmpTool, loadNativeTools, resolveTarget } from "./contracts";
 import { createShellEditTracker } from "./delegation";
-import { atlasKnob, atlasStoreEnv, knobOff } from "./knobs";
+import { atlasKnob, atlasStoreEnv, knobOff, teamMode } from "./knobs";
 import { registerHookBridge } from "./hook-bridge";
 import { type RunStateSink, createRunStateSink } from "./run-state";
 import { createTranscriptCache, registerStopBridge, sessionFileOf } from "./stop-bridge";
@@ -679,7 +679,8 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 			if ((process.env.ATLAS_WORKER_NAME ?? "").trim() !== "") return undefined;
 			// session_stop never fires for in-process task/subagent sessions, so past the checks above this is a lead.
 			const edits = nondocsEdits + shellTracker.stop(docsRoot(ctx.cwd)).length;
-			if (edits > 0 && taskCalls === 0) {
+			// One main loop is the default: the bridged Stop gate's (m) asks for a test run or a verifier instead of a dispatch.
+			if (edits > 0 && taskCalls === 0 && teamMode()) {
 				stopBlocked = true;
 				return { decision: "block", reason: STOP_MESSAGE(edits) };
 			}

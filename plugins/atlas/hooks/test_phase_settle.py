@@ -221,8 +221,24 @@ class ChecksStillHold(Session):
         self.red()
         self.plan()
         # record-plan settled to implement, so the raise to high comes after validate passed without the owner
-        reason = self.pre("Agent", {"subagent_type": "atlas:implementer", "prompt": "SCOPE: fix/high\nGOAL: x"})
+        reason = self.pre("Agent", {"subagent_type": "atlas:implementer", "prompt": "SCOPE: fix/high\nWHY: asked\nGOAL: x"})
         self.assertIn("ask the owner", reason)
+
+    def test_a_prompt_routed_to_high_effort_waits_for_the_owner_before_the_first_edit(self):
+        """The main loop makes no high-effort dispatch before its edits, so the route itself raises the run."""
+        import phase_gate
+
+        data = {"session_id": SID, "cwd": str(self.root)}
+        with mock.patch.dict(os.environ, {"ATLAS_MODE": "team"}):
+            phase_gate.plan_hint(data, "Route implement/high")
+        self.assertEqual("medium", atlas_phase.load(self.root, SID)["effort"])
+        self.assertIn("get one go-ahead", phase_gate.plan_hint(data, "Route implement/high"))
+        self.read()
+        self.red()
+        self.plan()
+        self.assertIn("owner approval", self.edit())
+        phase_gate.on_user_prompt({**data, "prompt": "go ahead"}, "go ahead")
+        self.assertEqual("", self.edit())
 
     def test_a_regex_that_backtracks_forever_is_no_match_and_not_a_timeout(self):
         """A hook that outlives its slice allows the call, so the lead's regex must not be able to stall it."""
@@ -274,7 +290,7 @@ class ChecksStillHold(Session):
 
     def test_a_dispatch_without_a_recorded_plan_still_needs_a_board(self):
         self.read()
-        self.assertIn("no board plan", self.pre("Agent", {"subagent_type": "atlas:explorer", "prompt": "SCOPE: audit/low"}))
+        self.assertIn("no board plan", self.pre("Agent", {"subagent_type": "atlas:explorer", "prompt": "SCOPE: audit/low\nWHY: context"}))
 
     def test_an_edit_after_read_only_dispatches_does_not_turn_the_session_into_an_audit(self):
         self.read()

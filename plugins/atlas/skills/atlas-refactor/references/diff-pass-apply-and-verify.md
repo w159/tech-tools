@@ -59,7 +59,9 @@ undoes a settled decision is skipped by definition.
 
 ## Applying via atlas:implementer
 
-Group accepted findings by file and dispatch `atlas:implementer` per the subagent-kit
+Group accepted findings by file and apply one group at a time in this conversation.
+Independent groups large enough for their own context may go to parallel
+`atlas:implementer` seats (`WHY: parallel`) per the subagent-kit
 spec (GOAL / CONTEXT / TOOLS / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP
 CONDITIONS). One dispatch per independent file group; all groups in ONE message when
 independent; `isolation: "worktree"` when groups touch overlapping files. Give each

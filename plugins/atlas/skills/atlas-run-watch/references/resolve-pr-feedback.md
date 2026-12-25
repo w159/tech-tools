@@ -9,7 +9,7 @@ cat "${CLAUDE_PLUGIN_ROOT}/references/operating-contract.md"
 
 If the contract did not load above, read `${CLAUDE_PLUGIN_ROOT}/references/operating-contract.md` and apply it before proceeding.
 
-Resolve PR review feedback. You, as the orchestrator, judge every item centrally, deciding whether each one is legitimate. Then you dispatch `atlas:implementer` subagents, seeded with the fixer prompt in `references/resolve-pr-feedback/fixer-prompt.md`, only for the items you approved for a fix.
+Resolve PR review feedback. You, as the orchestrator, judge every item centrally, deciding whether each one is legitimate. Then you do the `atlas:implementer` step here, item by item, with the fixer prompt in `references/resolve-pr-feedback/fixer-prompt.md`, only for the items you approved for a fix.
 
 Every git-touching action that becomes externally visible to reviewers - `git push`, posting a reply, resolving a thread - requires explicit user confirmation, because each is visible to reviewers and cannot be taken back. This skill commits locally and drafts every reply, then STOPS and presents the full result for review before touching the remote or the PR conversation. This gate holds in every mode and under every caller. Fixes go on the PR's existing head branch; never a new branch or PR (`${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`). Not-for-reviewing-the-code-first note: this skill addresses feedback that already exists; reviewing code before feedback exists is not this skill's job.
 

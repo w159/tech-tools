@@ -1,6 +1,6 @@
 # Fix loop
 
-The repair loop is what makes atlas-ux-test a dogfood run rather than a smoke check - and it is also the boundary the skill polices most carefully. The orchestrator never edits app source; every repair goes through dispatched agents, every fix is confirmed independently, and every fix is bounded.
+The repair loop is what makes atlas-ux-test a dogfood run rather than a smoke check - and it is also the boundary the skill polices most carefully. Every fix is bounded, and an agent that did not make it confirms it.
 
 ## Entry
 
@@ -15,11 +15,11 @@ Before dispatching any fix, pin the fault to a layer. Use the tester's captured 
 - **Data/validation** - edge input not handled, persistence lost.
 - **Environment** - missing env var, unseeded data, stale build. These are not fixes: correct the environment, re-drive, and note it in the report.
 
-If the diagnosis is not obvious within a few minutes of reading, dispatch one `atlas:explorer` with the evidence to localize it. Do not guess-fix.
+If the diagnosis is not obvious within a few minutes of reading, do the `atlas:explorer` step here with the evidence to localize it. Do not guess-fix.
 
-## Step 2 - Dispatch the fix (`atlas:implementer`)
+## Step 2 - Make the fix (the `atlas:implementer` step)
 
-One implementer per fix, subagent-kit template, with the failure attached verbatim:
+One fix at a time, here, with this as your checklist (a brief only for independent fixes, `WHY: parallel`):
 
 ```
 ROLE: atlas:implementer

@@ -75,4 +75,4 @@ line each.
 
 - Dispatch fresh, never as a fork: extraction must not inherit the orchestrator's assumptions about what the feedback "is really about".
 - For multi-source runs (several artifacts, or an `atlas-brainstorm` feed), dispatch one analyst per artifact in one parallel wave, then merge in artifact order and renumber `F1..Fn` before the verifier pass.
-- After the analyst returns, dispatch `atlas:explorer` for source mapping (extensive path) and then `atlas:verifier` for the quote-verification pass - in that order, since the verifier checks the final entries including mappings.
+- After the analyst returns, do the `atlas:explorer` step here for source mapping (extensive path) and then `atlas:verifier` for the quote-verification pass - in that order, since the verifier checks the final entries including mappings.

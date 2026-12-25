@@ -39,7 +39,7 @@ against disk by `plugins/atlas/hooks/test_atlas_contract.py`
 | Axis | Stock agent | With Atlas |
 |---|---|---|
 | Claiming done | "This should work." | `completion_gate.py` blocks the Stop until real command output, a verified finding, drained todos, and current docs exist. |
-| Big tasks | One long inline session | Decomposed into named stages, each dispatched to a role subagent with one failable check (`atlas-orchestrate`, `atlas:planner`). |
+| Big tasks | One long session with no plan | Named stages with one failable check each, worked in one main loop; independent slices run as a parallel team (`atlas-orchestrate`). |
 | Verification | Written by the context that wrote the fix | A fresh, adversarial `atlas:verifier` re-checks against real evidence before the finding is recorded as `verified`. |
 | Your prompt | Sent as typed | Optionally rewritten through a local model for a sharper task (`hooks/prompt_optimizer.py`; opt-in, see [Prerequisites](#prerequisites-and-configuration)). |
 | Memory | Forgotten at session end | Durable lessons saved to `<project>/.atlas/memory/MEMORY.md` at Stop, reloaded at boot (`hooks/memory_capture.py`). |
@@ -241,7 +241,10 @@ it; then continue. ATLAS_MANDATES=off disables it.
 **Dispatch tripwire** (`hooks/dispatch_tripwire.py`, PreToolUse + PostToolUse).
 Denies, all lifted by `ATLAS_TRIPWIRE_HARD=off`:
 
-- Inline-op threshold: after 6 unsanctioned main-thread ops with no dispatch in
+- Main loop (default since 19.0.0): a dispatch of a role the main agent does itself needs a `WHY: parallel`,
+  `context`, `check` or `asked` line; without it the dispatch is sent back once with the path of the method
+  (`LOOP - do this work yourself in this conversation ...`). Edits, commands and reads have no limit.
+- Inline-op threshold (`ATLAS_MODE=team` only): after 6 unsanctioned main-thread ops with no dispatch in
   between, the 7th is denied (`DENY - 6 inline ops since your last dispatch ...`).
   Writes to `docs/` and `.atlas/` do not count. A verification command does not
   count either: a test runner, linter or type check, and `atlas_test.py run` or
@@ -255,7 +258,7 @@ Denies, all lifted by `ATLAS_TRIPWIRE_HARD=off`:
   subagent dispatching another subagent, a dispatch missing the code-nav
   `TOOLS` block, and an `atlas:runner` dispatch without at most 7 numbered
   `STEPS`.
-- Production-edit deny: a main-thread `Write`/`Edit` of target code (anything
+- Production-edit deny (`ATLAS_MODE=team` only): a main-thread `Write`/`Edit` of target code (anything
   outside `docs/` and `.atlas/`) in an orchestration-flagged session is routed
   to `atlas:implementer`. `.claude/settings.json` and `.claude/settings.local.json`
   at the project root are not target code (`atlas_scope.py:187`); the rest of
@@ -286,7 +289,8 @@ which conditions are unmet:
 - (j) this run's git worktrees closed
 - (k) a plan existed on some surface (TodoWrite, board items, or ledger line) before code shipped
 - (l) dated artifacts touched this run use date-first names
-- (m) delegation mandate: at least one `Task`/`Agent` dispatch when main-thread code shipped outside `docs/`
+- (m) unchecked change: code changed in the main thread outside `docs/` needs a green test the gate re-runs, or a
+  subagent dispatch
 - (n) status header: an orchestrating session's final reply starts with `**ATLAS** | <glyph> <phase> | <state>` (plain `ATLAS |` passes too; the header line is the first line, split on `\n` only, that is non-empty after stripping ASCII whitespace)
 - (o) phased todo: when code shipped, the session's board items cover the `implement` and `verify` phases
 - (p) colony channel: with two or more atlas workers dispatched, the board notes or IRC show use: a board note on this run's lead channel authored by a registered (or departed) member that is not a lead, or IRC/`SendMessage` traffic recorded for the run
@@ -581,7 +585,7 @@ retires a user correction. It writes only `.atlas/memory/trials.json`, its lock 
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 95 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 97 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -991,7 +995,7 @@ tech-tools/
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
 |  |  |- hooks/              # 21 hook programs / 30 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 95 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- scripts/            # 97 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator
@@ -1038,7 +1042,7 @@ tech-tools/
 | Symptom | Cause | Fix |
 |---|---|---|
 | Every first tool call is denied with `[atlas gate] REQUIRED once per session: ...` | Recall gate is armed (claude-mem enabled), no claude-mem call this session yet. | Make one claude-mem recall (e.g. a search of prior work). To disable: `ATLAS_MANDATES=off`. |
-| `DENY - 6 inline ops since your last dispatch...` | Tripwire: the orchestrator is doing too much inline work. | Dispatch `atlas:implementer` (edits) or `atlas:explorer` (investigation); `docs/` and `.atlas/` writes don't count. `ATLAS_TRIPWIRE_HARD=off` to lift. |
+| `DENY - 6 inline ops since your last dispatch...` | Tripwire under `ATLAS_MODE=team`: the orchestrator is doing too much inline work. | Dispatch `atlas:implementer` (edits) or `atlas:explorer` (investigation); `docs/` and `.atlas/` writes don't count. `ATLAS_TRIPWIRE_HARD=off` to lift. |
 | Stop blocked listing `(a)`, `(f)`, ... | Completion gate found unmet conditions. | Fix the listed ones: capture evidence to `.atlas/evidence/`, write a verified finding via `scripts/atlas_finding.py`, update `docs/CHANGELOG.md`, drain todos. For (n)/(o)/(p) fix the presentation once. `ATLAS_GATE=off` disables. |
 | Dashboard call returns `403 bad_host`, `403 bad_origin`, `415 unsupported_media_type` or `401 bad_token` | The 10.0.1 request guard rejected a script or proxied call. | Use `http://127.0.0.1:<port>/` or `localhost`; read the token from `~/.atlas/dashboard-<port>.token`; send `X-Atlas-Token` and `Content-Type: application/json` on every mutation. |
 | Browser shows `401 launch_required` at `http://127.0.0.1:<port>/` | The bare URL is not served to anonymous callers. | Open the URL printed by `atlas_dashboard.py launch`. |

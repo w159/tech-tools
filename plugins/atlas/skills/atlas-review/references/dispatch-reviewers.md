@@ -1,6 +1,6 @@
 # Dispatching Reviewers
 
-Phase 4 of `atlas-review`. One bounded Task call per selected persona. Reviewers are generic read-only subagents - not named `atlas:*` agents - seeded with the persona asset path.
+Phase 4 of `atlas-review`. One bounded Task call per selected persona. Reviewers are read-only `atlas:explorer` seats seeded with the persona asset path. Two or more are independent slices: put one `## member: <persona>` heading per reviewer in a task file and start them as one team, `atlas_mux.py spawn-team --role explorer --count N --class audit --effort medium --task-file F`. Without tmux, dispatch them one at a time. The dispatch hook refuses generic agent types.
 
 ## Independence (load-bearing, state it in every dispatch)
 
@@ -25,6 +25,7 @@ Follow the atlas subagent-kit contract exactly. Read-only roles. Model the dispa
 
 ```
 ROLE: <persona name> code reviewer, read-only
+WHY: parallel
 GOAL: <one sentence: review the changeset at scope <base..head> through the <persona> lens and return typed findings>
 CONTEXT:
   - Intent: <the intent paragraph>
@@ -49,7 +50,7 @@ STOP CONDITIONS: diff unavailable at the stated base; scope line no longer match
 
 ## Batching and concurrency
 
-- ~4-6 in flight, spawn all of a batch in ONE message.
+- ~4-6 in flight; a batch is one team.
 - Batch 1: correctness, security, adversarial (highest value, longest runtime). Batch 2: the remaining selected personas.
 - If the roster is only correctness, one dispatch suffices.
 

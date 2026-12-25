@@ -1,5 +1,5 @@
-// discipline.ts — context discipline for the Atlas mod: push heavy inline work to
-// subagents, flag contract drift, and sharpen vague prompts with repo facts.
+// discipline.ts — context discipline for the Atlas mod: say when bulky output fills
+// the main loop's context, flag contract drift, and sharpen vague prompts with repo facts.
 // Every hook is gated by ATLAS_MOD!=off + an interactive session, fails open
 // (a throw never blocks a tool, a prompt or an answer) and only ever adds
 // model-only context or a rate-limited toast; it never rewrites user text.
@@ -29,7 +29,7 @@ export const TOAST_GAP_MS = 30_000;
 const VAGUE_MAX_CHARS = 60;
 const VAGUE_MAX_WORDS = 8;
 
-/** tool -> subagent that should have done the reading/running instead. */
+/** tool -> subagent that can take the next bulky read or run. */
 const ROLE: Record<string, string> = { Read: 'atlas:explorer', Grep: 'atlas:explorer', Glob: 'atlas:explorer', Bash: 'atlas:runner' };
 
 interface Discipline {
@@ -137,7 +137,7 @@ async function countCall($: EngineInterface, tool: string, bytes: number): Promi
   if (!isHeavyCall(tool, bytes)) return;
   const heavy = (await read($, disciplineState)).heavy + 1;
   await patch($, () => ({ heavy, hint: tool }));
-  if (heavy === HEAVY_LIMIT) await toastOnce($, `atlas: ${heavy} heavy inline ${tool} calls — delegate to ${ROLE[tool]}`);
+  if (heavy === HEAVY_LIMIT) await toastOnce($, `atlas: ${heavy} large ${tool} results in this context; a bulky one can go to ${ROLE[tool]}`);
 }
 
 async function meterHeavy($: EngineInterface, e: ToolEvent, result: ToolResult): Promise<void> {
@@ -219,7 +219,7 @@ async function checkHeader($: EngineInterface, answer: string): Promise<void> {
 async function nudgeBigTurn($: EngineInterface, usage: TurnUsage, d: Discipline, role: string): Promise<void> {
   const grew = grewTokens(usage);
   if (grew >= BIG_TURN_TOKENS && d.heavy > 0 && !d.delegated) {
-    await toastOnce($, `atlas: that turn added ${Math.round(grew / 1000)}k tokens inline — dispatch ${role}`);
+    await toastOnce($, `atlas: that turn added ${Math.round(grew / 1000)}k tokens; the next bulky read can go to ${role}`);
   }
 }
 

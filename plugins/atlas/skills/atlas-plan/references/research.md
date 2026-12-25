@@ -43,13 +43,13 @@ If `${CLAUDE_PLUGIN_ROOT}/scripts/atlas_packs.py` exists, consult it. If it does
 
 ## 3. Code grounding
 
-Dispatch `atlas:explorer` (subagent-kit shape: `GOAL`/`DELIVERABLE`/`SUCCESS CRITERIA`/`OUT OF SCOPE`/`STOP CONDITIONS`, ToolSearch-first, read-only) to map the affected surface:
+Do the `atlas:explorer` step here (subagent-kit shape: `GOAL`/`DELIVERABLE`/`SUCCESS CRITERIA`/`OUT OF SCOPE`/`STOP CONDITIONS`, ToolSearch-first, read-only) to map the affected surface:
 
 - Files and modules the units will touch; the established pattern to follow there (with `file:line`).
 - Existing test homes per implementation file (test/spec files that import, reference, or share naming with the target) - the plan's per-unit verification and `atlas-orchestrate`'s evidence strategies (`proof-first | characterization | no-test-exception`) both depend on this.
 - Adjacent error paths and shared contracts (types, schemas, generated clients) that create hidden dependencies between would-be-parallel units.
 
-Lightweight tier may substitute direct targeted reads of 1-2 known files. Never investigate target code in the planning context beyond what a direct read covers at Lightweight - that is what the explorer dispatch is for.
+Lightweight tier may substitute direct targeted reads of 1-2 known files. A map that would read many files and leave you with a short answer is worth a subagent: `WHY: context`.
 
 ## 4. External and open-choice research (tiered)
 

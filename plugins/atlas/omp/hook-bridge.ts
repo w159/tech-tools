@@ -659,6 +659,18 @@ export interface BridgeCtx {
 	model?: { provider?: unknown; id?: unknown };
 	/** omp's widget surface, forwarded to the channel view; absent in tests. */
 	ui?: unknown;
+	/** omp's own count of the tokens in this context; absent in tests and before the first response. */
+	getContextUsage?: () => { tokens?: unknown } | undefined;
+}
+
+/** `context_tokens` for dispatch_tripwire.py's context note: omp session files have no Claude `usage` to read it from. */
+function contextTokens(ctx: BridgeCtx): Record<string, number> {
+	try {
+		const tokens = ctx.getContextUsage?.()?.tokens;
+		return typeof tokens === "number" && Number.isFinite(tokens) ? { context_tokens: Math.round(tokens) } : {};
+	} catch {
+		return {};
+	}
 }
 
 /**
@@ -992,7 +1004,7 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 			const agentId = ctx.agent?.kind === "sub" ? (ctx.agent as { id?: string }).id : undefined;
 			const ended = background.result({ toolName: tool, toolCallId: String(event.toolCallId ?? ""), input: event.input, content: event.content, details: event.details, isError: event.isError === true });
 			const [{ runs }, phase] = await Promise.all([
-				runPerInput("PostToolUse", setup, () => ({ tool_response: toolResponse, is_error: event.isError === true, ...(agentId ? { agent_name: agentId } : {}) }), false, { scripts: notPhase }),
+				runPerInput("PostToolUse", setup, () => ({ tool_response: toolResponse, is_error: event.isError === true, ...contextTokens(ctx as BridgeCtx), ...(agentId ? { agent_name: agentId } : {}) }), false, { scripts: notPhase }),
 				ended && phaseResult(setup, ended, phaseCall(event, ctx as BridgeCtx, sessionFileOf(ctx as BridgeCtx))),
 				withDeadline(ledgerWork, OWNER_PROMPT_TIMEOUT_MS),
 			]);

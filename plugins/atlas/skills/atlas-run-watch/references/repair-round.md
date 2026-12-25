@@ -6,7 +6,7 @@ One genuine CI failure costs at most one round. The round budget (default 3, con
 
 ### 1. Diagnose - `atlas:explorer` (read-only)
 
-Dispatch per the atlas-orchestrate subagent-kit schema. Template:
+Do it here, with the template as your checklist. When the logs are bulky, send it as a brief with `WHY: context`:
 
 ```
 ROLE: atlas:explorer - diagnose a CI failure from its logs
@@ -25,6 +25,8 @@ REPORT BACK (final message only): the findings list, evidence paths, uncertainty
 If the explorer returns multiple unrelated root causes, spend one round per distinct cause (each round still runs the full anatomy below) - but only after it confirms the causes are distinct.
 
 ### 2. Fix - `atlas:implementer`
+
+Edit here, in the PR worktree, with this as your checklist (a brief only for parallel fixes, `WHY: parallel`):
 
 ```
 ROLE: atlas:implementer - apply a minimal CI fix

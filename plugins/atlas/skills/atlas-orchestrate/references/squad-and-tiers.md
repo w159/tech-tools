@@ -6,7 +6,7 @@ Model/effort tiers and squad
 
 ## Model and effort tiers (cost-tiered routing)
 
-**Opus is the orchestrator's tier.** A subagent works from a spec you already wrote, so it runs on
+The main loop runs on the session's model (Opus-tier recommended); the tiers below are for the seats of a parallel team and for `atlas:verifier` and `atlas:ui-runtime-tester`. A subagent works from a spec you already wrote, so it runs on
 the cheapest tier that can do the job. The tier table is `agents/<role>.md` frontmatter
 (`model`, `effort`, `tier_allow`, `effort_allow`), mirrored per seat in `contracts/scope-matrix.json`.
 **Do not pass `model` in the Agent call, because agents pin their own model and the tripwire denies the override.** The resolver
@@ -59,13 +59,13 @@ off-palette value.
 
 ## Your squad
 
-Dispatch when a role's work is needed. Three complementary sets:
+The loop does the work of most roles itself (`contracts/scope-matrix.json` `loop.roles`); these are the seats when a slice runs in parallel. Three complementary sets:
 
 - **Orchestrator companions** (carry this skill's discipline): `atlas:explorer` (read-only mapping), `atlas:implementer` (one bounded change), `atlas:verifier` (adversarial confirmation), `atlas:db-prober` (read-only DB), `atlas:ui-runtime-tester` (live frontend behavior), `atlas:planner` (multi-stage decomposition + stage maps), `atlas:docs-curator` (maintains docs/ SSOT; writes only under `docs/`), `atlas:docs-auditor` (audits docs/ for drift against code), `atlas:completeness-critic` ("what did we miss" gap pass before done).
 - **Atlas meta-skills** (broader-scope orchestration companions): loop mode, `references/loop.md` (loop-library matcher; recurring/iterative work), `atlas-setup` (onboarding, install, connectors, repair), `atlas-audit` (code/security audit swarm; architecture map; atlas self-telemetry from the observability DB), `atlas-ux-test` (UX runtime swarm; app-discovering).
 - **Domain specialists already installed** (route here for depth): `backend-architect`, `frontend-developer`, `security-engineer`, `debugger`, `devops-automator`, `code-reviewer`, `test-engineer`, `test-executor`, `secondary-expert-validator`, `codebase-explorer`. Plus built-ins `Explore`/`Plan`/`general-purpose`.
 
-**Fork a dispatch when the subagent needs this session's history.** `planner`, `completeness-critic`, `docs-curator`, and synthesis dispatches use `subagent_type: "fork"` (it inherits this session's history) - `atlas:verifier` and `atlas:explorer` never fork, because they need fresh, uncontaminated context. See `references/subagent-kit.md`.
+**Fork a dispatch only when the subagent needs this session's history.** `planner`, `completeness-critic`, `docs-curator`, and synthesis dispatches use `subagent_type: "fork"` (it inherits this session's history) - `atlas:verifier` and `atlas:explorer` never fork, because they need fresh, uncontaminated context. See `references/subagent-kit.md`.
 
 `references/capability-routing.md` maps task signals -> the right agent + skill + MCP + model.
 

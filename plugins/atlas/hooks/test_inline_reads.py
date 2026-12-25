@@ -20,6 +20,12 @@ import unittest
 import atlas_db
 from test_dispatch_tripwire import SPEC_BLOCK, TOOLS_BLOCK, run_hook
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
+
 LEAN = "mcp__lean-ctx__"
 EXEC = "mcp__plugin_context-mode_context-mode__ctx_execute"
 

@@ -165,7 +165,7 @@ export function registerAgents(pi: ExtensionAPI) {
 		label: "Atlas agent",
 		description:
 			"Run one atlas, armada, programmer or armada department subagent in its own context and return its final report. " +
-			"Use it wherever a skill says to dispatch a subagent or use the Task/Agent tool; call it several times at once for parallel work. " +
+			"Do the work yourself first: use this where a skill names a subagent or the Task/Agent tool, for a fresh check of finished work, for bulky output you need only the answer of, or several at once for independent slices. " +
 			"A run that was cut off keeps its finished steps: pass its id as `resume` to continue it. " +
 			`Agents: ${names}.`,
 		// Plain JSON Schema: Pi validates it the same as TypeBox output (docs/extensions.md, "Tool parameter schemas").

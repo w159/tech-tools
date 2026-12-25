@@ -129,6 +129,6 @@ test scenarios, verification, definition of done>
 
 A failed check is fixed in the draft (or back in Phase 2 for Complete/Consistent) - never handed off as-is.
 
-## Write via atlas:docs-curator
+## Write it: the atlas:docs-curator step
 
-Per docs-ssot, `docs/` writes belong to `atlas:docs-curator`. Dispatch it (subagent-kit shape, fork per `subagent-kit.md` when `CLAUDE_CODE_FORK_SUBAGENT=1`): ROLE = write the assembled plan artifact verbatim to the target path, creating `docs/plans/` if missing; TOOLS ALLOWED: Read, Glob, Grep, Bash, Edit, Write with writable scope `docs/plans/**` only; DELIVERABLE: the written path + confirmation the section contract is complete. Supply the full assembled artifact verbatim in the prompt. If subagent dispatch is genuinely unavailable on the host, write the file directly and state that in the report.
+Write the file here with the docs-curator method: write the assembled plan artifact verbatim to the target path, creating `docs/plans/` if missing; change only `docs/plans/**`; then read it back and confirm the section contract is complete.

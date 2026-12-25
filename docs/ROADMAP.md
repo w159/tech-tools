@@ -6,6 +6,7 @@ Newest activity on top. Items move from Backlog -> In Progress -> Done.
 
 ## Done
 
+- [done 2026-12-25] atlas 19.0.0: one main agent loop by default; nine roles are methods the main agent loads, the verifier and the browser tester stay subagents, teams start for a stated reason, `ATLAS_MODE=team` keeps the 18.x rules. Evidence: `docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md`.
 - [done 2026-12-23] Atlas phase gates (added 2026-12-21): phase ledger, capture, PreToolUse gate, Stop rule x, status surfaces, docs, integration and the full gate (`scripts/gate.sh full` exit 0), per `docs/plans/2026-12-21-phase-gates.md`. Evidence: `docs/CHANGELOG.md`, Unreleased 2026-12-23. Reference: `docs/architecture/phase-gates.md`. omp coverage done 2026-12-23 (released in 18.10.0; limits: `docs/architecture/phase-gates.md`, On omp).
 - [done 2026-11-16] atlas 17.28.0: simple task inline with no denial (`ATLAS_INLINE_SIMPLE`), every in-process working dispatch routed to a tmux team, role colour on every worker row, completion lines pending until a refused Stop, run-scoped tripwire and routing rows, stale board rows archived, decision model and Ollama plugin settings (`atlas_settings.py`).
 
@@ -314,6 +315,13 @@ Source: `docs/audits/2026-10-26_atlas-state-examination.md`.
 - [planned] `recall_gate` costs 159 ms per tool call: move the marker check ahead of the plugin-dir walk.
 
 ## Backlog
+
+### Follow-ups: one main loop (added 2026-12-25)
+
+- [planned] Repeat the fold cases on long, hard tasks and in a signed-in Claude Code with the Atlas hooks loaded; the 19.0.0 numbers come from small tasks without them.
+- [planned] Measure `atlas:ui-runtime-tester` folded and separate where a browser is available; it was kept unmeasured.
+- [planned] Run the `main-loop` scenario of `atlas_pi_rig.py` in a real Pi and the omp side of `atlas_phase_rig.py` in a real omp.
+- [planned] Check with real sessions whether 120,000 tokens is the right size for the context note (`ATLAS_LOOP_CONTEXT_AT`).
 
 ### Follow-ups: audit fixes (added 2026-10-23)
 

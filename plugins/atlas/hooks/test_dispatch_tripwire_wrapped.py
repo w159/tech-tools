@@ -24,6 +24,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import dispatch_tripwire_core as core  # noqa: E402
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
+
 EXEMPT = [
     "for i in 1 2 3; do gh run watch 123 --exit-status && break; sleep 20; done",
     "sleep 15; gh run list --limit 3",

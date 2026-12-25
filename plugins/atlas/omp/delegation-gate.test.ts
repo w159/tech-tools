@@ -7,6 +7,9 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { register } from "./index";
 import { runCaptureSync } from "./proc";
+import { useTeamMode } from "./test-team-mode";
+
+useTeamMode(); // these tests pin the delegate-first rules; the default loop is in loop-mode.test.ts
 
 // End-to-end through index.ts register(): a main-thread `bash` that rewrites
 // code (sed -i) must trip the session_stop delegation gate exactly like an

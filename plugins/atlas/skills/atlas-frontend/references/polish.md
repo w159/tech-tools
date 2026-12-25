@@ -26,7 +26,7 @@ The user ends the polish loop, every requested fix is reflected in the live feat
 
 1. **Get the live page ready.** Follow `references/live-session.md`: resolve the workspace (branch/worktree safety), resolve the dev-server start tuple (command, cwd, env, port) from the repo's own configuration - never guessed - reach the actual URL, and hand the verified URL to the user, opening a browser if the harness exposes one. A blocker here ends the run with evidence.
 2. **Wait for observations.** Tell the user where the server is running and ask what could be better. They browse; you wait.
-3. **Iterate.** Follow `references/polish-loop.md`: for each requested change, dispatch `atlas:implementer` for one bounded edit, then `atlas:ui-runtime-tester` to re-observe the live page and capture before/after evidence, then show the user and let them accept, reject, or refine. Repeat until they say done.
+3. **Iterate.** Follow `references/polish-loop.md`: for each requested change, do the `atlas:implementer` step here for one bounded edit, then `atlas:ui-runtime-tester` to re-observe the live page and capture before/after evidence, then show the user and let them accept, reject, or refine. Repeat until they say done.
 4. **Verify and close locally.** Run the convergence gate in `references/polish-loop.md`: final observation sweep, one independent `atlas:verifier` over the accepted set stamping `.atlas/.run/findings.json` via `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_finding.py"`, then `atlas-ship` in commit-only mode for the polish changes. Report the commit(s), the still-running server URL, and any residual blocker.
 
 ## Additional references

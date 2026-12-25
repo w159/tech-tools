@@ -389,7 +389,7 @@ class ContractLoopTest(unittest.TestCase):
             capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
         )
         self.assertIn("(m)  candidate", out.stdout)
-        self.assertIn("delegation mandate", out.stdout)
+        self.assertIn("unchecked change", out.stdout)
 
 
 if __name__ == "__main__":

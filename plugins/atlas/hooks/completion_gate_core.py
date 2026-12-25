@@ -512,10 +512,11 @@ def _reason(
         named = f" Triggering files: {files}." if files else ""
         emit(
             "m",
-            "  (m) Delegation mandate: this run shipped non-docs code from the main "
-            "thread with zero Task/Agent dispatches."
+            "  (m) Unchecked change: this run changed non-docs code in the main thread and nothing has "
+            "checked it: no green test run and no subagent."
             + named
-            + "\n  -> Run the project's test command; a green exit clears (m), then retry Stop.",
+            + "\n  -> Run the project's test command; a green exit clears (m), then retry Stop. "
+            "No test can show it: dispatch one atlas:verifier.",
         )
     if solo_delegation_note:
         # ATLAS_MODE=solo: (m) is acknowledged, not failing -- this line rides
@@ -912,6 +913,20 @@ def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
         return ""
 
 
+def _reopen_for_shell_edits(data: dict, root: Path, session: str) -> None:
+    """A new task after `done` whose code was written through the shell met no edit gate: start its ledger here."""
+    import atlas_phase
+
+    if not atlas_phase.waits_for_next_task(atlas_phase.load_checked(str(root), session)[0]):
+        return
+    dirs, exts = _delegation_exempt() or ((), ())
+    since = _shell_dirty_edits(root, session)  # dirty paths that changed since the last Stop this gate allowed
+    if any(_is_delegation_code(p, dirs, exts, root) for p in since):
+        import phase_gate
+
+        phase_gate.reopen_for_next_task(data, str(root), session)
+
+
 def _settle_phase(data: dict, root: Path, session: str) -> None:
     """Move the ledger up to the header's phase through every phase whose artifact exists (atlas_phase.settle),
     so a Stop is refused for a missing artifact and never for a missing `advance` call. Fail-open."""
@@ -921,6 +936,7 @@ def _settle_phase(data: dict, root: Path, session: str) -> None:
             return
         import phase_gate
 
+        _reopen_for_shell_edits(data, root, session)
         phase_gate.catch_up(data, str(root), session, m.group(1).strip().lower())
     except Exception as exc:  # noqa: BLE001 -- a broken ledger library must never block a Stop
         atlas_hook_guard.fault("completion_gate", exc)

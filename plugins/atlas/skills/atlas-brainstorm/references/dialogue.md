@@ -30,7 +30,7 @@ Before any question, check for prior art:
 
 Discovery before questions - never ask what the repo can answer.
 
-**Software, Standard/Deep:** dispatch `atlas:explorer` (read-only) per `plugins/atlas/skills/atlas-orchestrate/references/subagent-kit.md`. Required prompt fields: ROLE, GOAL, CONTEXT, TOOLS (starting with one batched `ToolSearch("select:...")`), NON-INTERACTIVE line, TOOLS ALLOWED (read-only), DELIVERABLE, REPORT BACK. Ask it to return, bounded to the feature area: (a) existing patterns/machinery that constrain or enable this feature, (b) conventions that shape the design, (c) adjacent error paths and integration points, (d) prior art found in `docs/`, `.atlas/findings/INDEX.md`, `docs/lessons/`. One explorer dispatch; do not fan out grounding waves.
+**Software, Standard/Deep:** do the `atlas:explorer` step here (read-only) per `plugins/atlas/skills/atlas-orchestrate/references/subagent-kit.md`. Required prompt fields: ROLE, GOAL, CONTEXT, TOOLS (starting with one batched `ToolSearch("select:...")`), NON-INTERACTIVE line, TOOLS ALLOWED (read-only), DELIVERABLE, REPORT BACK. Ask it to return, bounded to the feature area: (a) existing patterns/machinery that constrain or enable this feature, (b) conventions that shape the design, (c) adjacent error paths and integration points, (d) prior art found in `docs/`, `.atlas/findings/INDEX.md`, `docs/lessons/`. One explorer dispatch; do not fan out grounding waves.
 
 **Software, Lightweight:** a direct targeted read of 1-2 known files substitutes for the dispatch.
 

@@ -35,6 +35,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import atlas_env  # noqa: E402
+import atlas_loop  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from docs_drift import find_root  # noqa: E402
@@ -62,7 +63,7 @@ def __getattr__(name):
 from tripwire_common import (CODEX_DISPATCH_TOOL, DISPATCH_TOOLS, LEAN_CTX_TOKENS, REQUIRED_SPEC_BLOCKS, RESOLVE_CMD, SPAWN_TEAM_CMD, _OWN_SCRIPTS, _PAYLOAD_CWD, _PAYLOAD_TUID, _SCOPE_LINE, _deny, _in_subagent, _is_uri_path, _lean_hits, _norm_agent, _read_json, _record_fault, _scope_matrix, _user_facing_scripts_dir)  # noqa: E402, F401
 from tripwire_agent_naming import (AGENTS_DIR, AUTONAMES_RELPATH, AUTONAME_INFLIGHT_SECS, AUTONAME_MAX, BUILTIN_ROLE, DEFAULT_REPORT_LINE, OMP_AGENTS_DIR, SCRIPTS_DIR, _NAME_STOPWORDS, _PENDING_AUTONAME, _PENDING_REPORT, _PIN_TIER_DEFAULTS, _SAFE_AGENT_NAME, _autoname, _builtin_agent, _effort_override, _expands_pin, _frontmatter_list, _frontmatter_model, _frontmatter_value, _inherited_selector, _model_override, _name_base, _name_missing, _name_state, _omp_pinned_models, _pin_selectors, _record_agent_id, _reserve_name, _resolver_values, _tier_accepted, _tier_hint)  # noqa: E402, F401
 from tripwire_dispatch_spec import _not_simple_note
-from tripwire_dispatch_spec import (BURST_SECS, CLOSING_ROLES, SPEC_DENIES_RELPATH, _BLOCK_LABEL_RE, _CHEAP_MODEL, _CLAUSE_START, _LABEL_SUFFIX, _NEXT_LABEL_LINE_RE, _NUMBERED_RE, _PATHS_LINE, _PROTOCOL_CACHE, _PROTOCOL_FILE, _ROLE_CLASS, _SPEC_HINTS, _advisory, _block_body, _burst_note, _cheap_exploration, _close_dispatch, _default_scope, _dispatch_paths, _is_read_only_role, _is_working_role, _mark_team_launched, _mechanical_tier, _not_simple_note, _omp_harness, _route_brief, _run_key, _runner_steps_problem, _scope_gate, _scope_problem, _scope_suggestion, _simple_task, _spec_advisory_claimed, _spec_skeleton, _team_blocks, _team_note, _foreign_worker, _team_route, _unbounded_dispatch, _working_seats)  # noqa: E402, F401
+from tripwire_dispatch_spec import (BURST_SECS, CLOSING_ROLES, SPEC_DENIES_RELPATH, _BLOCK_LABEL_RE, _CHEAP_MODEL, _CLAUSE_START, _LABEL_SUFFIX, _NEXT_LABEL_LINE_RE, _NUMBERED_RE, _PATHS_LINE, _PROTOCOL_CACHE, _PROTOCOL_FILE, _ROLE_CLASS, _SPEC_HINTS, _advisory, _block_body, _burst_note, _cheap_exploration, _close_dispatch, _default_scope, _dispatch_paths, _is_read_only_role, _is_working_role, _mark_team_launched, _mechanical_tier, _not_simple_note, _omp_harness, _route_brief, _run_key, _runner_steps_problem, _scope_gate, _scope_problem, _scope_suggestion, _simple_task, _spec_advisory_claimed, _spec_skeleton, _team_blocks, _team_note, _foreign_worker, _loop_refusal, _team_route, _unbounded_dispatch, _working_seats)  # noqa: E402, F401
 from tripwire_shell_policy import (NATIVE_TOOLS_PATH, _ATLAS_OR_TEST_RE, _AWK_UNSAFE, _BOOKKEEPING_SCRIPTS, _CLAUSE_WORDS, _EXPLORATION_TOOL, _GH_API_WRITE_FLAGS, _GH_READ_ONLY, _GIT_WRITE_PREFIXES, _HARMLESS_REDIRECT, _INLINE_WRITE_RE, _INTEGRATION_GH, _INTEGRATION_GIT, _INTEGRATION_GIT_DISCARD, _MUX_TEAM_VERBS, _NEUTRAL_WORDS, _QUOTED_RE, _READ_ONLY_BINARIES, _READ_ONLY_GIT, _READ_ONLY_TOOLS, _RUN_OUTPUT_DIRS, _RUN_OUTPUT_READERS, _SCRATCH_REDIRECT, _SED_WRITE_CMD, _SEGMENT_SPLIT, _SHELL_OPS, _SHELL_SUBSTITUTION, _TOOL_WRITE_PREFIXES, _WRITE_TOKENS, _brief_heredoc_only, _every_part_approved, _exploration_deny, _exploration_rewrite, _exploration_segments, _gh_api_read_only, _inline_route, _integration_segment_ok, _is_bookkeeping_call, _is_exploration_shell, _is_integration_call, _is_read_only_bash, _has_inline_write, _is_read_only_call, _is_read_only_segment, _is_shell_tool, _is_wrapped_exempt, _native_tool_contract, _outside_project_only, _pure_python, _reads_run_output, _runs_atlas_or_tests, _targets_outside_root, _team_mux_verb, _unwrap_lean_ctx)  # noqa: E402, F401
 from tripwire_payload import (_DEVICE_ARG_KEYS, _channel_dispatch, _device_args_overwrite, _emit_nudge, _inject_name, _is_deny, _merge_context, _merge_updated_input, _normalize_codex_dispatch)  # noqa: E402, F401
 
@@ -583,6 +584,8 @@ def _role_block(agent, root=None):
         else f'Agent(subagent_type="{agent}", name="<slice>-{role}", description="<3-5 words>", prompt='
     )
     lines = [call] + ([tools] if tools else [])
+    if not atlas_loop.team_mode() and atlas_loop.folded(role):
+        lines.append("WHY: <parallel, context, check or asked>")
     lines.append(_spec_skeleton([b[0] for b in REQUIRED_SPEC_BLOCKS]))
     if role == _mechanical_tier()[0]:
         lines.append(
@@ -663,6 +666,11 @@ def _pre_tool_use(
             conn, atlas_db, session, tool, tinput, code, session_model, armed
         )
 
+    # One main loop: work the main agent can do itself is not dispatched without a stated reason.
+    loop_text = _loop_refusal(tinput or {}) if tool in DISPATCH_TOOLS else ""
+    if loop_text:
+        deny("loop", loop_text)
+        return
     if not armed:
         # The session is armed only on the PostToolUse of its first atlas: dispatch, so that first working
         # dispatch used to run in-process while every later one was routed. An atlas: dispatch is itself
@@ -830,6 +838,8 @@ def _pre_tool_use(
         else:
             _scope_gate(deny, tinput or {}, root, session, _run_key(conn, run_id), cwd)
         return
+    if not atlas_loop.team_mode():
+        return  # the main agent edits, runs and reads as much as the task needs; context size is advised after the call
     # (b) Editing production target code inline is the sharpest violation.
     # A simple task (one seat or effort low, no team this run) is the lead's own work: no inline deny.
     if (
@@ -898,6 +908,66 @@ def _pre_tool_use(
             f"DENY - {count} inline ops since your last dispatch.\n-> "
             + (_inline_route("count") if _run_has_edit(conn, run_id, tool, tinput or {}) else _explorer_route())
         )
+
+
+CONTEXT_AT_DEFAULT = 120000
+_CONTEXT_NOTED = "atlas:context-note"  # events marker: this run was told its context is large
+
+
+def _context_at():
+    """ATLAS_LOOP_CONTEXT_AT: context size in tokens that earns one note per run (default 120000; 0 disables)."""
+    try:
+        return int(os.environ.get("ATLAS_LOOP_CONTEXT_AT", CONTEXT_AT_DEFAULT))
+    except ValueError:
+        return CONTEXT_AT_DEFAULT
+
+
+def _context_tokens(transcript_path):
+    """Tokens the last model request of this transcript carried, 0 when unknown. Reads the file's tail only."""
+    try:
+        with open(str(transcript_path or ""), "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - 262144))
+            lines = fh.read().splitlines()
+    except OSError:
+        return 0
+    for line in reversed(lines):
+        if b'"usage"' not in line:
+            continue
+        try:
+            rec = json.loads(line)
+            usage = rec["message"]["usage"]
+            if rec.get("isSidechain") or not isinstance(usage, dict):
+                continue
+            keys = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+            return sum(int(usage.get(k) or 0) for k in keys)
+        except (ValueError, KeyError, TypeError):
+            continue
+    return 0
+
+
+def _context_note(conn, atlas_db, run_id, session, payload):
+    """Loop mode, once per run: a large context is the measured reason to move bulky reading out of the loop."""
+    limit = _context_at()
+    if limit <= 0 or atlas_loop.team_mode() or _is_worker() or not atlas_db.is_orchestrating(conn, session):
+        return
+    if conn.execute("SELECT 1 FROM events WHERE run_id=? AND tool=? LIMIT 1", (run_id, _CONTEXT_NOTED)).fetchone():
+        return
+    known = payload.get("context_tokens")  # omp's hook bridge passes the harness's own figure
+    size = known if isinstance(known, int) else _context_tokens(payload.get("transcript_path"))
+    if size < limit:
+        return
+    # is_inline_op NULL: neither an op to count nor the 0 dispatch marker that resets the count
+    conn.execute(
+        "INSERT INTO events(run_id,ts,tool,context) VALUES(?,strftime('%s','now'),?,'main')", (run_id, _CONTEXT_NOTED)
+    )
+    conn.commit()
+    note = (
+        f"[atlas] This conversation holds about {round(size / 1000)}k tokens. Keep the edits here, and give the next "
+        "bulky read (long logs, many files) to one atlas:explorer with the line `WHY: context` so only its answer "
+        "comes back. Two or more independent slices left: a tmux team (`WHY: parallel`)."
+    )
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}))
 
 
 def _is_worker():
@@ -981,7 +1051,11 @@ def _footprint_arm(conn, atlas_db, session, cwd):
                 "hookSpecificOutput": {
                     "hookEventName": "PostToolUse",
                     "additionalContext": (
-                        f"[atlas] This session has now edited {len(paths)} distinct code files "
+                        f"[atlas] This session has now edited {len(paths)} distinct code files: multi-file work, "
+                        "so the full Stop checks now apply. Keep going in this loop. Before you stop: a todo list, "
+                        "a green test run, a line in docs/CHANGELOG.md and one atlas:verifier over the finished change."
+                        if not atlas_loop.team_mode()
+                        else f"[atlas] This session has now edited {len(paths)} distinct code files "
                         "inline: that is multi-file work, so the delegation tripwires "
                         "are now armed for this run. Dispatch the remaining work to "
                         "atlas:implementer as a named dispatch (name=<slice>, with the "
@@ -1400,6 +1474,8 @@ def _run(payload):
             # own limit. is_inline_op=0 would be the dispatch marker and reset the count, 1 would count it.
             if not _in_subagent(payload) and not _read_uncounted(tool, tinput):
                 atlas_db.log_event(conn, run_id, tool, "main", atlas_db.READ_OP, path)
+                if armed:
+                    _context_note(conn, atlas_db, run_id, session, payload)
             return
 
         if _is_integration_call(tool, tinput):
@@ -1417,6 +1493,10 @@ def _run(payload):
             and not _in_subagent(payload)
             and _footprint_arm(conn, atlas_db, session, payload.get("cwd"))
         ):
+            return
+        if not atlas_loop.team_mode():
+            if armed:
+                _context_note(conn, atlas_db, run_id, session, payload)
             return
         if tool not in INLINE_TOOLS:
             return  # MultiEdit/NotebookEdit are logged for the footprint only

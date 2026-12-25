@@ -691,8 +691,10 @@ class PlainDirNoAtlasTest(unittest.TestCase):
 
 
 class RouteScopeTest(unittest.TestCase):
+    """The route line under ATLAS_MODE=team; the one-loop line is in test_loop_mode.py."""
+
     def setUp(self):
-        self.env = mock.patch.dict(os.environ, {}, clear=False)
+        self.env = mock.patch.dict(os.environ, {"ATLAS_MODE": "team"}, clear=False)
         self.env.start()
         self.tmp = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.tmp, ".git"))  # scope is only stored in a real project

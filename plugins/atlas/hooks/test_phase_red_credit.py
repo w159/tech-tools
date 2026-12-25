@@ -162,7 +162,7 @@ class HighEffort(Base):
         return roles
 
     def test_high_is_read_from_the_real_call(self):
-        self.assertTrue(self.dispatch("Agent", {"subagent_type": "atlas:planner", "prompt": "SCOPE: audit/high\nx"}))
+        self.assertTrue(self.dispatch("Agent", {"subagent_type": "atlas:planner", "prompt": "SCOPE: audit/high\nWHY: asked\nx"}))
         self.assertTrue(self.dispatch("Bash", {"command": "python3 atlas_mux.py spawn-team --class fix --effort high"}))
         self.assertFalse(self.dispatch("Bash", {"command": "python3 atlas_mux.py spawn-team --class fix --effort medium"}))
         self.assertFalse(self.dispatch("Bash", {"command": "echo 'SCOPE: fix/high'"}))
@@ -180,7 +180,7 @@ class HighEffort(Base):
 
 
 class HighDispatch(Base):
-    HIGH = {"subagent_type": "atlas:implementer", "prompt": "SCOPE: implement/high\nx"}
+    HIGH = {"subagent_type": "atlas:implementer", "prompt": "SCOPE: implement/high\nWHY: asked\nx"}
     TEAM = {"command": "python3 atlas_mux.py spawn-team --class implement --effort high"}
 
     def setUp(self):

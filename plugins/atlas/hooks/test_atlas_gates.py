@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE.parent / "scripts" / "atlas_gates.py"
@@ -192,6 +193,7 @@ class AtlasGatesTest(unittest.TestCase):
         _, doc = _run(self.db, self.root)
         self.assertEqual(self._stop_line(doc), [])
 
+    @mock.patch.dict(os.environ, {"ATLAS_MODE": "team"})
     def test_shape_and_fix_text(self):
         # (c) is scoped to code-shipping runs: record a non-docs write.
         import atlas_db
@@ -330,6 +332,7 @@ class AtlasGatesInProcess(unittest.TestCase):
     def _tripwire(self):
         return {ln["id"]: ln for ln in self.gates.tripwire_group(SESSION)["lines"]}
 
+    @mock.patch.dict(os.environ, {"ATLAS_MODE": "team"})
     def test_inline_limit_default_is_four_and_strict(self):
         self._inline_ops(3)
         self.assertTrue(self._tripwire()["inline"]["ok"])
@@ -339,6 +342,7 @@ class AtlasGatesInProcess(unittest.TestCase):
         self.assertEqual(line["detail"], "4 direct calls since the last dispatch, limit 4")
         self.assertFalse(line["ok"])
 
+    @mock.patch.dict(os.environ, {"ATLAS_MODE": "team"})
     def test_inline_limit_env_override_and_bad_value_fallback(self):
         self._inline_ops(4)
         with self.mock.patch.dict(os.environ, {"ATLAS_TRIPWIRE_THRESHOLD": "5"}):
@@ -415,10 +419,18 @@ class AtlasGatesInProcess(unittest.TestCase):
         """Critique 14: no `Colony channel used`, `Inline ops since last dispatch` or `Orchestration armed` on the tab."""
         self.assertEqual(self.gates._LABELS["p"], "Team channel used")
         line = self._tripwire()
+        self.assertEqual(line["armed"]["label"], "Full Stop checks")
+        with mock.patch.dict(os.environ, {"ATLAS_MODE": "team"}):
+            line = self._tripwire()
         self.assertEqual(line["armed"]["label"], "Team mode")
         self.assertEqual(
             line["inline"]["label"], "Lead hands work to subagents"
         )
+
+    def test_the_main_loop_has_no_inline_limit(self):
+        self._inline_ops(40)
+        line = self._tripwire()["inline"]
+        self.assertEqual((line["ok"], line["detail"]), (True, "40 direct calls since the last dispatch, no limit"))
 
     def test_team_row_is_the_stop_gates_own_team_gate(self):
         """Critique 7 A1: `Team gate` is red exactly when completion_gate._team_gate says Stop blocks on (s), whatever evaluate() lists."""

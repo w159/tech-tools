@@ -91,8 +91,8 @@ row names, only when its trigger applies:
 
 ## Delegating authoring
 
-When authoring exceeds inline scope (multi-file suite, sweep across modules), dispatch a
-`test-engineer` subagent (`plugins/atlas/agents/test-engineer.md`) with the target path,
+Author tests in this conversation. For independent suites that can be written at the same time (a sweep
+across modules), dispatch one `test-engineer` seat per suite (`WHY: parallel`) with the target path,
 the chosen type ids, the exact reference files it must read, and the evidence directory.
 Verify its claimed runs yourself (rerun the commands, check exit codes) before accepting
 them; an unverified claim is not a result.

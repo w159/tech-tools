@@ -76,7 +76,7 @@ When a planning skill hands off a publish (`atlas-plan`, `atlas-orchestrate`), i
 
 1. Read `annotations.md` top to bottom. For each `open` annotation:
    - Actionable now → `docs/ROADMAP.md` row with status (`planned` or `in-progress`) and the annotation id + evidence path.
-   - Corrects durable docs content → dispatch `atlas:docs-curator` (Task, per `subagent-kit.md` schema) scoped to the affected `docs/` files.
+   - Corrects durable docs content → do the `atlas:docs-curator` step here, scoped to the affected `docs/` files.
    - Claims a prior verdict is wrong or a fix incomplete → confirm via `atlas:verifier` in a fresh context before stamping; then:
      ```bash
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_finding.py" \

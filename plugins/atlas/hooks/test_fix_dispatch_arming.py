@@ -26,6 +26,11 @@ import test_dispatch_tripwire as T  # noqa: E402
 
 ROUTE = "ROUTE - this work goes to a tmux team: run the command below"
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
 
 def setUpModule():
     T.setUpModule()

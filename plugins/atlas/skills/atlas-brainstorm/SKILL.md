@@ -31,7 +31,7 @@ For strategy mode, read `${CLAUDE_SKILL_DIR}/references/strategy.md` and follow 
 
 Interview until you and the user share one understanding of the idea:
 
-1. Ask **one hard question per turn**, the one whose answer most changes what you would build. Facts you can look up (code, docs, git history) are your job: dispatch `atlas:explorer` or read them, and ask only for decisions the user owns.
+1. Ask **one hard question per turn**, the one whose answer most changes what you would build. Facts you can look up (code, docs, git history) are your job: do the `atlas:explorer` step here or read them, and ask only for decisions the user owns.
 2. Put **your recommended answer** with every question and word the question so "yes" accepts it.
 3. After each answer, recompute which question is now most load-bearing; settled decisions stay settled unless the user reopens them.
 4. Stop when no branch of the idea is left silently assumed, then state the shared understanding back and wait for the user's confirmation before writing anything.
@@ -70,7 +70,7 @@ Read `references/dialogue.md` sections "Grounding" and "Dialogue rules" in full 
 
 Grounding uses atlas machinery:
 
-- **Software requests:** dispatch `atlas:explorer` (per `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`, ToolSearch-first, read-only) to collect the relevant code surface: existing patterns for this feature area, conventions that constrain the design, adjacent error paths, and any prior art in `docs/`, `.atlas/findings/INDEX.md`, or `docs/lessons/`. Lightweight tiers may substitute a direct targeted read of 1-2 known files.
+- **Software requests:** do the `atlas:explorer` step here (per `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`, ToolSearch-first, read-only) to collect the relevant code surface: existing patterns for this feature area, conventions that constrain the design, adjacent error paths, and any prior art in `docs/`, `.atlas/findings/INDEX.md`, or `docs/lessons/`. Lightweight tiers may substitute a direct targeted read of 1-2 known files.
 - **Compound Packs, conditional:** if `${CLAUDE_PLUGIN_ROOT}/scripts/atlas_packs.py` exists, run it (discover its actual CLI first via `--help`; do not guess flags) to pull any matched rules for this topic, and cite matched rules in dialogue and in the artifact as `(pack: <id>, <path>)`. If the script is absent, skip silently - never mention the absence to the user, never fabricate pack citations.
 
 Then dialogue, broad to narrow, until exit criteria in the reference are met: one blocking question per turn, only questions discovery cannot answer, options-with-"Other" formatting per the atlas-prompt bounded-question pattern, and no second speculative round - whatever is still unknown becomes an explicit assumption.

@@ -31,6 +31,7 @@ plugins/atlas/hooks/test_gate_rerun.py
 plugins/atlas/hooks/test_git_guard.py
 plugins/atlas/hooks/test_hook_hardening.py
 plugins/atlas/hooks/test_hook_perf.py
+plugins/atlas/hooks/test_loop_mode.py
 plugins/atlas/hooks/test_payload_guards.py
 plugins/atlas/hooks/test_prompt_decision.py
 plugins/atlas/hooks/test_prompt_optimizer.py
@@ -94,6 +95,8 @@ tools/atlas-lab/scripts/test_atlas_scorecard.py
 tools/atlas-lab/scripts/test_atlas_scorecard_core.py
 tools/atlas-lab/scripts/test_atlas_trials_bench.py
 tools/atlas-lab/scripts/test_atlas_verifier_eval.py
+tools/atlas-lab/scripts/test_loop_benches.py
+tools/atlas-lab/scripts/test_loop_second_task.py
 tools/atlas-lab/scripts/test_probe_dashboard.py
 
 # ---- bun: plugins/atlas/omp ----
@@ -102,6 +105,7 @@ plugins/atlas/omp/delegation.test.ts
 plugins/atlas/omp/hook-bridge-session.test.ts
 plugins/atlas/omp/hook-bridge.test.ts
 plugins/atlas/omp/hud-paint.test.ts
+plugins/atlas/omp/loop-mode.test.ts
 plugins/atlas/omp/proc.test.ts
 plugins/atlas/omp/stop-bridge.test.ts
 plugins/atlas/omp/usage-statusline.test.ts

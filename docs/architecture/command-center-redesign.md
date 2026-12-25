@@ -448,7 +448,7 @@ Produced by `behavior_state()` (plugins/atlas/scripts/atlas_control.py). Every e
 | Advanced | `ATLAS_LEAD_IDLE_TTL` | shell | number 60-86400 | `7200` | Seconds an idle lead channel with no exit code is kept before it is treated as a crashed session. |
 | Advanced | `ATLAS_LEAN_SHELL` | shell | toggle ('on'/'off') | `on` | `off` stops omp routing bash through lean-ctx. |
 | Advanced | `ATLAS_MANDATES` | hooks | toggle ('on'/'off') | `on` | `off` silences the recall reminder and the one-time commit nudge. |
-| Advanced | `ATLAS_MODE` | hooks | select: team, solo | `team` | `solo` relaxes the completion gate for a single-session run: one executed test command pairs with direct main-thread changes. `team` is the normal gate. |
+| Advanced | `ATLAS_MODE` | hooks | select: loop, team, solo | `loop` | `loop` does the work in the main agent. `team` sends code changes to subagents and tmux teams (the 18.x rules). `solo` is the loop, and one executed test command pairs with direct main-thread changes. |
 | Advanced | `ATLAS_MUX_OMP_CONFIG` | shell | text | `~/.omp/agent/config.yml` | omp config file the colony reads model roles from. |
 | Advanced | `ATLAS_MUX_OMP_EXTENSION` | shell | text | `` | omp extension path passed to colony workers. |
 | Advanced | `ATLAS_PACKS_CACHE_ROOT` | shell | text | `<repo>/.atlas/.run/packs-cache` | Where the packs git cache lives. |

@@ -17,7 +17,7 @@ peer dispatch, and only after Phase 3 is complete.
 | Phase | What | Where |
 |---|---|---|
 | 0. Frame | Fix the decision, options, constraints, and what would change the answer; capture an immutable repo-state digest | `references/verdict-protocol.md` §1-2 (this file does it) |
-| 1. Ground | Dispatch `atlas:explorer` as the grounding scout; it builds the evidence dossier (project grounding + precedent/activity, external evidence via `web_search`/Context7 when the question needs it) | `references/verdict-protocol.md` §2 |
+| 1. Ground | Do the `atlas:explorer` step here as the grounding scout; it builds the evidence dossier (project grounding + precedent/activity, external evidence via `web_search`/Context7 when the question needs it) | `references/verdict-protocol.md` §2 |
 | 2. Floor | Hard gate: no verdict without project-grounding evidence, and without external evidence when relevant | `references/verdict-protocol.md` §3 |
 | 3. Verdict | Form ONE independent atlas verdict - written down BEFORE any peer exists | `references/verdict-protocol.md` §4 |
 | 4. Peers | OPTIONAL, explicit-request only: one or two fresh non-voting peer checks | `references/peer-dispatch.md` |

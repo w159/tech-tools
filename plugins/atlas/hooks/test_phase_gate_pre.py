@@ -165,7 +165,7 @@ class SeatPhaseTests(Base):
     def test_implementer_agent_call_denied_before_implement(self):
         self.ledger("test")
         agent = self.payload("Agent", {"subagent_type": "atlas:implementer", "name": "implementer-1",
-                                       "prompt": "SCOPE: implement/high\nGOAL: x"})
+                                       "prompt": "SCOPE: implement/high\nWHY: asked\nGOAL: x"})
         self.assertDenied(agent, "needs ledger phase `implement`")
         self.ledger("implement")
         self.assertAllowed(agent)
@@ -173,7 +173,7 @@ class SeatPhaseTests(Base):
     def test_explorer_agent_call_allowed_at_research(self):
         self.ledger("research")
         self.assertAllowed(self.payload("Agent", {"subagent_type": "atlas:explorer", "name": "explorer-1",
-                                                  "prompt": "SCOPE: audit/low\nGOAL: x"}))
+                                                  "prompt": "SCOPE: audit/low\nWHY: context\nGOAL: x"}))
 
 
 class ProductEditTests(Base):
@@ -293,8 +293,8 @@ class EmptyBoardTests(Base):
             self.mux("spawn-team --class implement --effort high --task x"),
             self.mux("spawn-team --role explorer --class audit --effort low --task x"),
             self.mux("spawn --name explorer-1 --role explorer --task x"),
-            self.payload("Agent", {"subagent_type": "atlas:explorer", "name": "e", "prompt": "SCOPE: audit/low"}),
-            self.payload("Task", {"subagent_type": "atlas:implementer", "name": "i", "prompt": "SCOPE: implement/low"}),
+            self.payload("Agent", {"subagent_type": "atlas:explorer", "name": "e", "prompt": "SCOPE: audit/low\nWHY: context"}),
+            self.payload("Task", {"subagent_type": "atlas:implementer", "name": "i", "prompt": "SCOPE: implement/low\nWHY: asked"}),
         ]
         for c in cases:
             reason = self.assertDenied(c, "has no board plan")
@@ -318,7 +318,7 @@ class EmptyBoardTests(Base):
         os.mkdir(downloads)
         with mock.patch.dict(os.environ, {"HOME": home}):
             atlas_phase.hook_init(downloads, SID, "audit", "low")
-            agent = self.payload("Agent", {"subagent_type": "atlas:explorer", "name": "e", "prompt": "SCOPE: audit/low"})
+            agent = self.payload("Agent", {"subagent_type": "atlas:explorer", "name": "e", "prompt": "SCOPE: audit/low\nWHY: context"})
             agent["cwd"] = downloads
             self.assertAllowed(agent, env={"HOME": home})
 
@@ -396,7 +396,7 @@ class TamperedLedgerTests(Base):
             self.break_ledger(kind)
             for call in (self.mux("spawn-team --class implement --effort high --task x"),
                          self.mux("spawn --name implementer-1 --role implementer --task x"),
-                         self.payload("Agent", {"subagent_type": "atlas:implementer", "name": "i", "prompt": "SCOPE: implement/low"}),
+                         self.payload("Agent", {"subagent_type": "atlas:implementer", "name": "i", "prompt": "SCOPE: implement/low\nWHY: asked"}),
                          self.edit()):
                 with self.subTest(kind=kind, tool=call["tool_name"]):
                     self.assertDenied(call, TAMPER_TEXT)
@@ -560,7 +560,7 @@ class GateDefectTests(Base):
         self.assertAllowed(call, env={"ATLAS_PHASE_GATE": "off"})
 
     def test_allowed_spawn_is_noted_in_the_ledger(self):
-        self.assertAllowed(self.payload("Agent", {"subagent_type": "atlas:explorer", "prompt": "x"}))
+        self.assertAllowed(self.payload("Agent", {"subagent_type": "atlas:explorer", "prompt": "WHY: context\nx"}))
         self.assertEqual(atlas_phase.load(self.root, SID)["dispatched"], ["explorer"])
 
 

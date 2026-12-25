@@ -74,7 +74,7 @@ _MODEL_KEYS = ("reason", "additionalContext", "permissionDecisionReason")  # sys
 
 def _spec(scope):
     return ("GOAL: x.\nDELIVERABLE: x.\nSUCCESS CRITERIA: x.\nOUT OF SCOPE: x.\nSTOP CONDITIONS: x.\n"
-            f"SCOPE: {scope}\nTOOLS: ToolSearch lean-ctx (ctx_search, ctx_read)\nREPORT: x.")
+            f"SCOPE: {scope}\nWHY: asked\nTOOLS: ToolSearch lean-ctx (ctx_search, ctx_read)\nREPORT: x.")
 
 
 def model_bytes(stdout, prompt_len=0):

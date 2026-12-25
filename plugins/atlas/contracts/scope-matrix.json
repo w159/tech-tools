@@ -1,5 +1,64 @@
 {
  "_doc": "Scope matrix: (task_class, effort) -> team shape. Read by scripts/atlas_resolve.py and omp/resolve.ts. Role effort must equal agents/<role>.md frontmatter; seat model must be in the role's tier_allow (default: frontmatter model; resolver emits it per seat). tools_profile: read | edit | exec. seat (optional label, [a-z0-9-]): a cell may list one role in several specs only when each spec has its own seat label; a labelled seat pins its own model for its worker (atlas_mux spawn-team, claude harness) so two seats of one role can run different tiers.",
+ "loop": {
+  "_doc": "What the main loop does itself (run: loop) and what stays a subagent it calls like a tool (run: subagent). Read by scripts/atlas_loop.py, scripts/atlas_procedures.py, atlas_resolve.py and omp/resolve.ts. Evidence: docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md. Every role keeps its agent file as a seat for parallel teams.",
+  "reasons": {
+   "parallel": "two or more independent slices run at the same time (they go to a tmux team)",
+   "context": "the output is bulky and disposable, and this conversation needs only the answer",
+   "check": "fresh eyes should judge finished work",
+   "asked": "the user asked for a subagent or a team"
+  },
+  "check_roles": [
+   "completeness-critic",
+   "docs-auditor"
+  ],
+  "roles": {
+   "explorer": {
+    "run": "loop",
+    "evidence": "fix case: 9/9 both ways in both runs; no token saving from a separate explorer on a small repo"
+   },
+   "implementer": {
+    "run": "loop",
+    "evidence": "build case: 14/14 both ways; the loop alone used 18-19k tokens against 20-23k"
+   },
+   "planner": {
+    "run": "loop",
+    "evidence": "layers case: 13/13 both ways; 19-20k tokens and 48 s against 40-44k and 98 s"
+   },
+   "runner": {
+    "run": "loop",
+    "evidence": "steps case: 7/7 both ways; 12-14k tokens against 16-17k"
+   },
+   "test-engineer": {
+    "run": "loop",
+    "evidence": "tests case: 13/14 both ways, the same mutant missed; 16-17k tokens against 22-23k"
+   },
+   "db-prober": {
+    "run": "loop",
+    "evidence": "db case: 7/7 both ways; 17k tokens against 21-23k"
+   },
+   "docs-auditor": {
+    "run": "loop",
+    "evidence": "drift case: 16/16 both ways; 14-15k tokens against 17-18k"
+   },
+   "docs-curator": {
+    "run": "loop",
+    "evidence": "docs case: 9/9 both ways; 15k tokens against 17k"
+   },
+   "completeness-critic": {
+    "run": "loop",
+    "evidence": "gaps case: 10/10 both ways; 14-15k tokens against 19-20k"
+   },
+   "verifier": {
+    "run": "subagent",
+    "evidence": "claims case ties at 8/8, so the score does not decide it: kept because Atlas's contract has work judged by an agent that did not write it"
+   },
+   "ui-runtime-tester": {
+    "run": "subagent",
+    "evidence": "not measured (no browser in the test container): kept because page dumps and screenshots are bulky and disposable"
+   }
+  }
+ },
  "effort_aliases": {
   "med": "medium",
   "hi": "high",

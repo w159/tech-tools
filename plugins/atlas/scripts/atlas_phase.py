@@ -23,6 +23,7 @@ import signal
 import sys
 import threading
 import time
+from datetime import datetime
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 for _p in (_HERE, os.path.join(_HERE, "..", "hooks")):
@@ -231,8 +232,48 @@ def hook_note_read(root, sid):
     def fn(doc):
         ev = doc.setdefault("evidence", {})
         ev["reads"] = int(ev.get("reads", 0)) + 1
+        if doc.get("next_task"):
+            doc["next_task"]["reads"] += 1
 
     return update(root, sid, fn)
+
+
+def hook_next_prompt(root, sid):
+    """The owner wrote again after `done`. The ledger stays there, so a thanks or a question costs nothing; the first
+    code change that follows starts it again (hook_reopen)."""
+    def fn(doc):
+        doc["next_task"] = {"at": int(time.time()), "reads": 0}
+
+    return update(root, sid, fn)
+
+
+def hook_reopen(root, sid):
+    """A new task in a session whose last one is done: back to research, with nothing carried over but what the owner
+    said and the lead read since that prompt. The finished task stays on record under `cycles`. Returns the ledger."""
+    def fn(doc):
+        new = doc.pop("next_task")
+        since = new["at"]
+        doc["cycles"] = [*doc.get("cycles", []), {"class": doc["class"], "phases": doc["phases"], "check": doc.get("check"),
+                                                  "closed_by": since}][-5:]
+        for key in ("board", "high_after_grants", "high_unapproved"):
+            doc.pop(key, None)
+        doc.update({"class": "implement", "effort": "medium", "defaulted": True, "path": _path_for("implement"),
+                    "phase": "research", "display": "research", "created_at": since, "phases": {}, "check": None,
+                    "evidence": {"reads": new["reads"]}, "dispatched": [],
+                    "verified": [v for v in doc.get("verified", []) if v.get("at", 0) >= since],
+                    "waivers": [w for w in doc.get("waivers", []) if w.get("at", 0) >= since],
+                    "grants": [g for g in doc.get("grants", []) if g.get("kind") == "go_ahead" or g.get("at", 0) >= since]})
+        if new.get("high"):
+            _raise_high(doc)
+
+    return update(root, sid, fn)
+
+
+def waits_for_next_task(doc):
+    """True when the last task is done, the owner has written since, and the main loop (not a team) does the work."""
+    import atlas_loop
+
+    return bool(doc and doc.get("phase") == "done" and doc.get("next_task")) and not atlas_loop.team_mode()
 
 
 def hook_note_verified(root, sid, finding_id, agent_id, tool_use_id=""):
@@ -302,8 +343,15 @@ def _raise_high(doc):
 
 
 def hook_raise_high(root, sid):
-    """A high-effort dispatch (the gate saw the real call) makes the run explicitly high. Never lowers."""
-    return update(root, sid, _raise_high)
+    """A high-effort dispatch (the gate saw the real call), or in the main loop a prompt routed to high effort, makes the
+    run explicitly high. Never lowers. After `done` it waits for the next task (hook_reopen)."""
+    def fn(doc):
+        if doc.get("phase") == "done" and doc.get("next_task"):
+            doc["next_task"]["high"] = True
+        else:
+            _raise_high(doc)
+
+    return update(root, sid, fn)
 
 
 def hook_high_needs_owner(root, sid):
@@ -422,8 +470,15 @@ def _verified_finding(root, doc=None):
     # Or an in-process atlas:verifier: the hook noted its atlas_finding.py call in this ledger (hook_note_verified,
     # from the host-written agent_type), and the signed verified row carries that id.
     noted = {e.get("id") for e in (doc or {}).get("verified", []) if isinstance(e, dict)}
+    since = (doc or {}).get("created_at", 0) if (doc or {}).get("cycles") else 0  # an earlier task's verdict is not this one's
+
+    def fresh(r):
+        try:
+            return not since or datetime.fromisoformat(str(r.get("verified_at"))).timestamp() >= since
+        except ValueError:
+            return False
     return isinstance(rows, list) and any(
-        isinstance(r, dict) and r.get("status") == "verified" and row_sig_ok(r) and (seat(r) or r.get("id") in noted)
+        isinstance(r, dict) and r.get("status") == "verified" and row_sig_ok(r) and fresh(r) and (seat(r) or r.get("id") in noted)
         for r in rows)
 
 

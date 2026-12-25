@@ -72,7 +72,7 @@ class DelegationProofTest(unittest.TestCase):
 
     def test_no_proof_still_blocks(self):
         out = self.run_m(None)
-        self.assertIn("(m) Delegation mandate", out)
+        self.assertIn("(m) Unchecked change", out)
 
     def test_message_names_no_nonexistent_exit(self):
         self.assertNotIn("delegation exemption", self.run_m(None))

@@ -51,7 +51,7 @@ Offer to revise (tone, length, angle, more variations, another channel). Remind 
 
 ## Phase 5 - Record (only on request)
 
-If the user wants the changelog entry recorded in `docs/CHANGELOG.md`, dispatch `atlas:docs-curator` in a bounded Task call using the dispatch spec shape from `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md` (GOAL / CONTEXT / TOOLS with the batched ToolSearch line / NON-INTERACTIVE line / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS / REPORT BACK), passing the approved draft entry and the current date. The curator owns `docs/CHANGELOG.md` per the docs SSOT; the skill itself never writes it directly. If the user does not ask for recording, stop after Phase 4 - chat output is the default and complete deliverable.
+If the user wants the changelog entry recorded in `docs/CHANGELOG.md`, do the `atlas:docs-curator` step here; if you send it out, use the dispatch spec shape from `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md` (GOAL / CONTEXT / TOOLS with the batched ToolSearch line / NON-INTERACTIVE line / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS / REPORT BACK), passing the approved draft entry and the current date. The curator owns `docs/CHANGELOG.md` per the docs SSOT; the skill itself never writes it directly. If the user does not ask for recording, stop after Phase 4 - chat output is the default and complete deliverable.
 
 VERIFY:
 - Re-read each draft against the evidence from Phase 1: every claim traces to the PR, diff, plan, lesson, or changelog entry; no invented capability.

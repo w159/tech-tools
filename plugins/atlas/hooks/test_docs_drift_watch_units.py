@@ -191,7 +191,7 @@ class MainTest(unittest.TestCase):
         self.assertTrue(
             msg.startswith("[atlas] docs drift: 2 non-docs file(s) changed")
         )
-        self.assertIn("atlas:docs-curator", msg)
+        self.assertIn("procedures/docs-curator.md", msg)
         self.assertEqual(self._streak(), 1)
 
     def test_warns_on_streak_1_5_10_only(self):

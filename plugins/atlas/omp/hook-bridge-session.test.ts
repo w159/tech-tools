@@ -27,6 +27,9 @@ import {
 	taskItems,
 	toolResponseText,
 } from "./hook-bridge";
+import { useTeamMode } from "./test-team-mode";
+
+useTeamMode(); // these tests pin the delegate-first rules; the default loop is in loop-mode.test.ts
 
 type Ctx = { cwd: string; agent: { kind: "main" | "sub" }; sessionManager: { getSessionId(): string } };
 type Handler = (event: Record<string, unknown>, ctx: Ctx) => Promise<Record<string, unknown> | undefined>;

@@ -227,7 +227,7 @@ class MainInProcessTest(unittest.TestCase):
                 _, out = run_main_inprocess({"session_id": "s1", "cwd": self.tmp}, env)
             ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
             self.assertIn(f'S="{want}/scripts"', ctx)
-            self.assertIn('python3 "$S/atlas_resolve.py" <class> <effort>', ctx)
+            self.assertIn('python3 "$S/atlas_todo.py" set', ctx)
             self.assertIn('python3 "$S/atlas_mux.py" spawn-team', ctx)
             self.assertIn('python3 "$S/atlas_mux.py" wait --team T --max-s 120', ctx)
             self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", ctx)
@@ -256,13 +256,13 @@ class MainInProcessTest(unittest.TestCase):
         self.assertEqual(code, 0)
         data = json.loads(out)
         self.assertIn(
-            "Atlas: orchestrator posture",
+            "Atlas: one main loop",
             data["hookSpecificOutput"]["additionalContext"],
         )
         self.assertIn(
             "research -> theory", data["hookSpecificOutput"]["additionalContext"]
         )
-        self.assertIn("atlas:<role>", data["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("one atlas:verifier", data["hookSpecificOutput"]["additionalContext"])
         # All three deps absent -> one consolidated "Setup gap" line naming all three.
         self.assertIn(
             "Setup gap: claude-mem, context-mode, ponytail absent",
@@ -424,7 +424,7 @@ class MainInProcessTest(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertIn(
-            "Atlas: orchestrator posture",
+            "Atlas: one main loop",
             json.loads(out)["hookSpecificOutput"]["additionalContext"],
         )
 
@@ -509,7 +509,7 @@ class MainInProcessTest(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertIn(
-            "Atlas: orchestrator posture",
+            "Atlas: one main loop",
             json.loads(out)["hookSpecificOutput"]["additionalContext"],
         )
 
@@ -524,7 +524,7 @@ class MainInProcessTest(unittest.TestCase):
             code, out = run_main_inprocess("{not valid json", self.env)
         self.assertEqual(code, 0)
         self.assertIn(
-            "Atlas: orchestrator posture",
+            "Atlas: one main loop",
             json.loads(out)["hookSpecificOutput"]["additionalContext"],
         )
 
@@ -540,7 +540,7 @@ class MainInProcessTest(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertIn(
-            "Atlas: orchestrator posture",
+            "Atlas: one main loop",
             json.loads(out)["hookSpecificOutput"]["additionalContext"],
         )
 
@@ -847,7 +847,7 @@ class SubprocessExitCodeTest(unittest.TestCase):
             env=env,
         )
         self.assertEqual(p.returncode, 0)
-        self.assertIn("Atlas: orchestrator posture", p.stdout)
+        self.assertIn("Atlas: one main loop", p.stdout)
 
     def test_subprocess_garbage_stdin_exits_zero(self):
         """Hook must never block boot, even on garbage stdin."""
@@ -1777,14 +1777,14 @@ class OptionalBootTextTest(unittest.TestCase):
         data = self._boot(
             {"atlas_security": self._fake("atlas_security", None, None), "atlas_analytics": self._fake("atlas_analytics", None, None)}
         )
-        self.assertIn("Atlas: orchestrator posture", data["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("Atlas: one main loop", data["hookSpecificOutput"]["additionalContext"])
 
     def test_raising_module_is_fail_open(self):
         def boom(*a):
             raise RuntimeError("down")
 
         data = self._boot({"atlas_security": self._fake("atlas_security", "boot_line", boom)})
-        self.assertIn("Atlas: orchestrator posture", data["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("Atlas: one main loop", data["hookSpecificOutput"]["additionalContext"])
 
     def test_security_line_goes_into_context_only(self):
         seen = []
@@ -1823,7 +1823,7 @@ class OptionalBootTextTest(unittest.TestCase):
         ):
             code, out = run_main_inprocess({"session_id": "s1", "cwd": self.tmp}, self.env)
         self.assertEqual(code, 0)
-        self.assertIn("Atlas: orchestrator posture", out)
+        self.assertIn("Atlas: one main loop", out)
 
 
 class BootCoreSurvivorTests(unittest.TestCase):

@@ -65,7 +65,7 @@ Render the skeleton from SKILL.md. Non-negotiables:
 
 ## `apply:local`
 
-Only on the explicit flag, only after the report is delivered. Follow the SKILL.md protocol exactly: filter to verified `gated_auto|manual` findings owned by `downstream-resolver`, `protected_subject` findings are `manual` regardless of declared class, require a clean pre-review tree, dispatch `atlas:implementer` per fix group with a minimal-diff brief and a named verification command, then one isolated `fix(review): ...` commit. Do not push, because push consent belongs to `atlas-orchestrate`; keep fixes out of the reviewed work's commits and out of the review pass.
+Only on the explicit flag, only after the report is delivered. Follow the SKILL.md protocol exactly: filter to verified `gated_auto|manual` findings owned by `downstream-resolver`, `protected_subject` findings are `manual` regardless of declared class, require a clean pre-review tree, do the `atlas:implementer` step here per fix group with a minimal-diff brief and a named verification command, then one isolated `fix(review): ...` commit. Do not push, because push consent belongs to `atlas-orchestrate`; keep fixes out of the reviewed work's commits and out of the review pass.
 
 ## After the report
 

@@ -44,7 +44,7 @@ Route this to `atlas:verifier`. Its `rejected` verdict sends the item back to a 
 
 ## Completeness critic
 
-A final pass - `atlas:completeness-critic` - that asks one question: **what is missing?**
+A final pass - the completeness-critic method, or `atlas:completeness-critic` with `WHY: check` - that asks one question: **what is missing?**
 
 - claims asserted but never verified;
 - sources cited but not actually read;

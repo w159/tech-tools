@@ -20,6 +20,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
+
 HOOKS_DIR = os.path.dirname(__file__)
 HOOK = os.path.join(HOOKS_DIR, "dispatch_tripwire.py")
 sys.path.insert(0, HOOKS_DIR)
