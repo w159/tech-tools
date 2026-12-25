@@ -27,6 +27,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
+
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dispatch_tripwire.py")
 _LEAVE_REAL_CWD = None
 
@@ -2004,13 +2010,9 @@ class RoutingTextTest(unittest.TestCase):
     def test_one_routing_sentence_on_every_surface(self):
         for rel in (
             "hooks/session_boot_core.py",
-            "output-styles/atlas-orchestrator.md",
-            "skills/atlas-orchestrate/SKILL.md",
             "skills/atlas-orchestrate/references/the-loop.md",
             "skills/atlas-orchestrate/references/laws-and-gates.md",
             "skills/atlas-orchestrate/references/subagent-kit.md",
-            "README.md",
-            "../../CLAUDE.md",
         ):
             self.assertIn(self.ROUTING, self._read(rel), rel)
 
@@ -2024,7 +2026,7 @@ class RoutingTextTest(unittest.TestCase):
     def test_boot_text_names_the_board_step_and_the_tools(self):
         import session_boot_core as boot
 
-        self.assertIn('atlas_todo.py" set \'<json>\' --session <id> before the first dispatch', boot.team_flow_line())
+        self.assertIn('atlas_todo.py" set \'<json>\' --session <id>', boot.team_flow_line())
         self.assertIn("Use lean-ctx (ctx_read/search/shell/patch) and context-mode (ctx_execute) over native", boot.TOOL_PREFERENCE)
         self.assertIn(self.TOOLS, self._read("output-styles/atlas-orchestrator.md"))
 

@@ -68,13 +68,13 @@ Form ONE hypothesis about the bottleneck. It is grounded only if it names:
 - **The change**: the specific lever to pull (e.g. "replace the per-row `SELECT` in `sync_orders` with one batched query").
 - **The expected effect**: direction, a rough magnitude if the attribution supports one, or "unknown magnitude, direction certain" - and what result would falsify it.
 
-If no attribution measurement can locate the bottleneck cheaply, take one first (dispatch `atlas:explorer` for call-path or hotspot mapping when the code is large). If even that cannot produce evidence, the hypothesis would be a guess: say so, and either stop or proceed only with the user's explicit "try it anyway."
+If no attribution measurement can locate the bottleneck cheaply, take one first (do the `atlas:explorer` step here for call-path or hotspot mapping when the code is large). If even that cannot produce evidence, the hypothesis would be a guess: say so, and either stop or proceed only with the user's explicit "try it anyway."
 
 Record the hypothesis in `run.log` before touching code.
 
 ## Phase 3: One experiment
 
-Dispatch `atlas:implementer` via Task (dispatch spec per `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`; name tools; end with the finding-write requirement). The dispatch carries: the exact one change, the mutable file set, the immutable list (measurement harness, evidence dir, everything else), and the constraint that it makes NO other change - no drive-by cleanup, no reformatting, no touching the harness. The implementer runs the project's local gate (tests/build) so the change is at least correct before it is measured.
+Do the `atlas:implementer` step here (its brief, if you send it out: dispatch spec per `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`; name tools; end with the finding-write requirement). Hold to: the exact one change, the mutable file set, the immutable list (measurement harness, evidence dir, everything else), and the constraint that it makes NO other change - no drive-by cleanup, no reformatting, no touching the harness. The implementer runs the project's local gate (tests/build) so the change is at least correct before it is measured.
 
 A change that also alters observable behavior beyond the intended lever (behavioral regression, broken tests) is a failed experiment: report it and revert, do not measure a broken candidate.
 

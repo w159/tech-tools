@@ -21,6 +21,20 @@ AGENTS = PLUGIN / "agents"
 OUT = PLUGIN / "skills" / "atlas-orchestrate" / "references" / "procedures"
 MATRIX = PLUGIN / "contracts" / "scope-matrix.json"
 WORKER_ONLY = ("You do not dispatch", "Tools", "Report back", "Report (", "Communication", "Record the verdict")
+# Worker wording that would mislead the lead: (pattern, replacement), applied in order.
+FOR_THE_LEAD = (
+    (r"(?ms)^- \*\*Worktree dispatch\.\*\*.*?(?=^- |^\*\*|^## |\Z)", ""),
+    (r"(?m)^1\. Read your dispatch once\. Find the STEPS block and the REPORT block\.$",
+     "1. Write the steps down first, numbered, each with the check that shows it worked."),
+    (r"(?m)^4\. After the last step, send the report in the exact format below\.$",
+     "4. After the last step, state the result with the command and output that show it."),
+    (r"(?m)^- Follow the TOOLS line of your dispatch.*\n", ""),
+    (r"Do not dispatch other agents; the tripwire denies it\.", ""),
+    (r"\byour dispatch\b", "the task"),
+    (r"\bthe brief\b", "the task"),
+    (r"[ \t]+$", ""),
+    (r"\n+\*\*Before you move on", "\n\n**Before you move on"),
+)
 HEAD = (
     "<!-- Generated from agents/{role}.md by scripts/atlas_procedures.py write. Edit the agent, not this file. -->\n"
     "# {title}\n\n"
@@ -41,10 +55,15 @@ def procedure(role):
     kept = ["## " + p.strip() for p in parts if not p.startswith(WORKER_ONLY)]
     text = "\n\n".join(kept)
     text = re.sub(r"(?m)^Finishing work: ", "**Before you move on:** ", text)
+    for pattern, new in FOR_THE_LEAD:
+        text = re.sub(pattern, new, text, flags=re.M)
     return HEAD.format(role=role, title=role.replace("-", " ").capitalize() + " procedure") + "\n" + text + "\n"
 
 
 def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        print("usage: atlas_procedures.py show <role> | write | check\n" + __doc__)
+        return 0
     if len(argv) == 2 and argv[0] == "show":
         try:
             sys.stdout.write(procedure(argv[1]))

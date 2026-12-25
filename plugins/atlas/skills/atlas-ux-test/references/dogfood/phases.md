@@ -63,7 +63,7 @@ Update the report after every scenario - checkpoint, not a final write.
 
 ## Phase 6 - Fix loop
 
-Policy, dispatch templates, escalation, and the regression-test requirement: `references/dogfood/fix-loop.md`. Summary: diagnose -> dispatch `atlas:implementer` (bounded fix + regression test) -> fresh `atlas:verifier` confirms -> re-drive the scenario with a fresh tester -> mark `Fixed` only when the re-drive is green with evidence. Budget `--fix-budget` attempts per scenario (default 2); over budget, or a fix needing a product decision -> `Blocked (human decision)` + Decisions for a human.
+Policy, dispatch templates, escalation, and the regression-test requirement: `references/dogfood/fix-loop.md`. Summary: diagnose -> do the `atlas:implementer` step here (bounded fix + regression test) -> fresh `atlas:verifier` confirms -> re-drive the scenario with a fresh tester -> mark `Fixed` only when the re-drive is green with evidence. Budget `--fix-budget` attempts per scenario (default 2); over budget, or a fix needing a product decision -> `Blocked (human decision)` + Decisions for a human.
 
 ## Phase 7 - Report
 

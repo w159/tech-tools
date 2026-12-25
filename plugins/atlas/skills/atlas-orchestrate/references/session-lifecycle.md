@@ -98,7 +98,7 @@ While the work runs, each task lives as a ROADMAP.md item moving through its sta
 
 ## END - curate before the session is complete
 
-Before the session is considered finished, dispatch an `atlas:docs-curator` subagent to
+Before the session is considered finished, use the docs-curator method (`procedures/docs-curator.md`) to
 bring docs/ current:
 
 1. **Update the durable record.** The curator updates the durable subfolders, `README.md`,

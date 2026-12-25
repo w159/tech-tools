@@ -2,7 +2,7 @@
 
 Discovery runs FIRST, before any data entry, and has two jobs: regenerate the coverage
 matrices from live frontend source, and probe the REAL client contract so the swarm later
-grades the surface the client actually reads. It is dispatched as an atlas:explorer subagent
+grades the surface the client actually reads. It is the explorer step of the main loop
 with references/roles/cartographer.md as the prompt prefix.
 
 Why phase 0 exists: the previous run wrote a value to a backend table, read it back, saw

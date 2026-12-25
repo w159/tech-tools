@@ -4,6 +4,7 @@
  */
 import * as nodePath from "node:path";
 import { readFileSync } from "node:fs";
+import { teamMode } from "./knobs";
 import { pluginRoot } from "./plugin-path";
 
 /** Sorted, de-duplicated, posix-normalized, no leading "./" (matches python normalize_paths). */
@@ -31,5 +32,9 @@ export function resolve(taskClass: string, effort: string, paths?: string[]): Re
 	const cell = classes[taskClass][effort];
 	if (!cell) throw new Error(`unknown effort '${effort}'`);
 	const team = ((cell as { team: { role: string; model?: string }[] }).team).map(s => ({ ...s, model: s.model || defaultModel(s.role) }));
-	return { task_class: taskClass, effort, ...cell, team, file_scope: normalizePaths(paths) };
+	const roles = matrix.loop?.roles as Record<string, { run: string }> | undefined;
+	const seen = [...new Set(team.map(s => s.role))];
+	// `self`: roles whose work the main loop does; `after`: subagents it calls. `team` is for parallel slices.
+	const loop = roles && !teamMode() ? { loop: { self: seen.filter(r => roles[r]?.run === "loop"), after: seen.filter(r => roles[r]?.run !== "loop") } } : {};
+	return { task_class: taskClass, effort, ...cell, team, file_scope: normalizePaths(paths), ...loop };
 }

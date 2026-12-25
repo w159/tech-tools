@@ -70,9 +70,9 @@ Synthesize: <what the orchestrator keeps and how it ranks it>
   from the repo, the manifest, the failing command), say so; only
   genuinely unknowable values (a target URL, an interval preference, a
   budget) are asked.
-- The `Steps` section is the ordered procedure. Name the agent that
-  runs each step in an atlas session (route edits to
-  `atlas:implementer`, confirmation to `atlas:verifier`).
+- The `Steps` section is the ordered procedure. Say which
+  steps the main loop does (edits included) and which go to a
+  subagent (confirmation to `atlas:verifier`).
 - The `Stop condition` is mandatory. No loop ships without one.
 - Keep only the template section that matches the cadence. Delete the
   other two.

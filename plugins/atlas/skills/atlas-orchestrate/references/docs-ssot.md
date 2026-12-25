@@ -168,7 +168,7 @@ the re-exclusion block comes last and wins.
 | `.gitignore` | `atlas-setup` skill (gitignore mode) / `atlas:docs-curator` maintenance | Kept zero-trust and current as new tracked paths appear. |
 
 Hard boundaries:
-- The orchestrator never edits target source code, because implementers author it and a separate verifier checks it.
+- Whoever writes target source code, the main agent or a parallel worker, does not grade it: a separate verifier or a re-run test checks it.
 - `atlas:docs-curator` is write-capable but confined to `docs/`, `.atlas/` durable
   subfolders, the root entry files, and `.gitignore`: it never touches source.
 - `atlas:docs-auditor` is **read-only**; it independently audits `docs/`, the `.atlas/`

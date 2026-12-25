@@ -17,10 +17,10 @@ Laws, decision gate, visible plan, steering
 
 ## The laws (procedural - each has a threshold and a counter)
 
-1. **Lead inline is limited: at most one target-code file and a handful of reads for a lookup**, so the lead context stays free for decisions and integration. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker: discovery, code edits, bulk testing and durable docs/ writes. **Simple task** (`_simple_task`: one working seat or effort `low`, no team or crew launched in this run, edits touch at most one target-code file, `ATLAS_INLINE_SIMPLE` not `off`): the lead does it inline with no deny and no STOP nudge. `ATLAS_MODE=solo` is the explicit opt-in for small direct changes. The Stop gate still wants a code change delegated or tested. The implementer runs its slice's tests; the lead runs the final gate once.
-2. **One message, many agents.** Independent stages dispatch in a *single* message so they run concurrently (~4-6 in flight) - this is the default, not an optimization. Sequential, one-per-message dispatch is reserved for a *real* data/ordering dependency (a stage genuinely needs an earlier stage's output); manufacturing that dependency to avoid fan-out is a violation. **Writers share one tree as a team:** when a wave holds more than one writer, run it as a crew (`atlas_crew.py run`): each writer leases disjoint files, peers talk on the run's IRC channel, and a file moves between them live with `irc give` / `irc claim`, never by branch or merge. Worktrees and branches are not the default and not required for parallel writers. Read-only agents fan out freely without isolation. As each returns, verify before spawning its dependents (see law 5 and the per-stage gate in step 3).
+1. **One loop does the work.** The main agent reads, edits, runs and documents in this conversation, with no limit on inline work, because it already holds the context a subagent would have to rebuild. A method for each kind of step is in `references/procedures/<role>.md`. A brief for a role the loop does itself carries `WHY: parallel`, `context`, `check` or `asked` (meanings: `contracts/scope-matrix.json` `loop.reasons`); without that line the dispatch hook sends it back once with the method's path. `atlas:verifier` and `atlas:ui-runtime-tester` need no reason: they are the calls that earn a fresh context. `ATLAS_MODE=team` restores the delegate-first rules (`references/team-mode.md`).
+2. **Parallel only when slices are independent.** Slices that share no files, no contract and no lockfile, and that are each worth a fresh context, run at the same time as a tmux team (`atlas_mux.py spawn-team --role R --count N --task-file F`) or, for one file per worker from a spec, as a crew (`atlas_crew.py run`). A stage that needs an earlier stage's output is the next step of the loop, not a slice. **Writers share one tree:** each writer leases disjoint files, peers talk on the run's IRC channel, and a file moves between them live with `irc give` / `irc claim`, never by branch or merge. Worktrees and branches are not the default and not required for parallel writers. As each worker returns, verify before anything that depends on it.
 3. **Evidence is correct observed behavior on the failing case, not mere occurrence.** Reproduce the **red state first** (the actual failing input/customer/row - for a "some X fail" bug, more than one case), then show that *same* case green after. A `file:line`, a diff, "a command ran," or "a file downloaded" proves *occurrence*, not *correctness* - capture the before->after that proves the originally-failing case is now right. **For new behavior with no prior bug, the red state is the requirement unmet:** exercise the exact spec'd condition and show *both* the positive and the **negative** case (e.g. an active filter exports only matching rows *and* excludes the rest) - "it downloaded" is not proof of "the *filtered* view."
-4. **Docs before edits.** Before any subagent asserts how a library/framework/SDK behaves or edits against its API, it pulls version-correct docs via `context7` (Microsoft -> `microsoft-docs`; OpenAI/Anthropic SDKs -> their skills) and cites the snippet.
+4. **Docs before edits.** Before anyone asserts how a library/framework/SDK behaves or edits against its API, they pull version-correct docs via `context7` (Microsoft -> `microsoft-docs`; OpenAI/Anthropic SDKs -> their skills) and cite the snippet.
 5. **A different agent verifies with independent judgment.** Every change that will ship is confirmed by a *separate* `atlas:verifier` (or specialist) in a *fresh* context. Independence of *identity* is not enough - independence of *judgment* is required: give the verifier the **user's original symptom verbatim** (never your narrowed restatement - "some customers," not "customer #4012"), not the author's command or the expected answer, and have it **derive its own check** and **reproduce the original failing case**. A verifier you primed with "confirm it works," or handed the author's exact happy-path command, is a rubber stamp. The author never grades its own work, and *you* never grade it either, because both of you share the assumptions the check must test. **A model that would skip verification will also pass its own introspection - so verification is never self-attested.** No "consequential enough" threshold - if it ships, it gets an independent verifier. For a claim a test can express, the independent check is mechanical and needs no extra agent: the crew supervisor re-runs the global check itself, and the completion gate re-runs the session's last plain test command at Stop (`hooks/gate_rerun.py`); the author's own report counts for nothing in either.
 6. **Gate writes - and gate completion.** Subagents may freely **run and read** (start dev servers, hit routes, drive the browser, run the suite, issue read-only DB queries). Stop for explicit approval before any of these actions: committing, running a migration, deleting files, installing a dependency, changing `.env*` files, `git push`, or a change to more than one deployed service. Completion is gated too - see "Definition of done."
 7. **Scaffold per-root, never the workspace root.** Detect the *project root* and the *codebase roots* inside it; artifacts live under those (`docs/` per root), never in a parent holding multiple unrelated projects. See `references/scaffolding.md`.
@@ -33,24 +33,17 @@ Laws, decision gate, visible plan, steering
 ## The decision gate (mechanical - run this FIRST, every task)
 
 Answer three yes/no questions before any other action:
-1. More than one stage?
-2. More than one surface (frontend/backend/db/config)?
-3. Whole-repo or audit-scale?
+1. More than one stage? Write the stage map and the todo list first (`references/procedures/planner.md`), then work it here.
+2. Two or more slices that share no files, each big enough to be worth a fresh context? Run those as a team or crew.
+3. Whole-repo or audit-scale? The sweep is bulky output: split it into independent slices with `WHY: parallel`, or one `WHY: context` lookup, and judge the findings here.
 
-If ANY is yes: your first move is to author a Workflow (see
-`references/workflow-template.md`) OR dispatch a parallel wave in ONE message.
-Unless the task is simple (see law 1) you may not proceed inline. This is a checklist, not a judgment call - the
-`dispatch_tripwire.py` hook advises at 4 inline ops (`ATLAS_TRIPWIRE_THRESHOLD`) and, in orchestration
-sessions, DENIES the 7th unsanctioned inline op since the last dispatch (reads of `.atlas/.run/board` and `.atlas/.run/briefs` with read-only commands, edits under `docs/` and `.atlas/`, and bookkeeping do not count; a shell call running `atlas_mux.py spawn-team` or `atlas_crew.py run` resets that count; lead integration commands neither count nor reset it: `git add`, `commit`, `merge`, `push`, `switch`, `branch`, `fetch`, `pull`, `tag`, `git worktree list|prune|remove`, `atlas_git.py`, `gh run list|view|watch`, `gh release list|view`; `git checkout`, apply, restore, reset, rm, mv, clean, stash, rebase, cherry-pick, revert, redirects and heredocs still count), or any `Edit`/`Write`/
-`NotebookEdit` to non-docs paths (escape: `ATLAS_TRIPWIRE_HARD=off`), regardless. `docs/` and `.atlas/`
-writes and URI writes (`agent://`, `xd://`) are not counted. A simple task (law 1) is exempt from all three, and so is a run under `ATLAS_MODE=solo`.
+All no: just do it here. The hook puts no limit on inline work. Once per run, when this conversation passes
+`ATLAS_LOOP_CONTEXT_AT` tokens (default 120000, 0 disables), it says so: that is the measured moment to move the next
+bulky read out of the loop.
 
 An unflagged session is armed from its footprint: once the main thread has edited 3 distinct code
 files in a run (`ATLAS_FOOTPRINT_FILES`, 0 disables; docs, `.atlas/`, URI and temp writes exempt)
-the tripwires arm and the lead is told once.
-
-If ALL are no (a single trivial single-surface change): inline is allowed within law 1's
-limit; anything more goes to `atlas:explorer` or `atlas:implementer`.
+the full Stop checks apply and the lead is told once.
 
 
 ## The visible plan (TodoWrite, or the LEDGER fallback)
@@ -65,7 +58,7 @@ output style has the format).
 - **Create it at plan time.** The moment the stage map exists (loop step 1), write
   one todo per stage, in dependency order, phrased as the deliverable ("auth
   callback returns 302 on expired token"), not the activity ("look at auth").
-- **One `in_progress` at a time**, flipped when you dispatch that stage - not when
+- **One `in_progress` at a time**, flipped when you start that stage - not when
   you think about it.
 - **`completed` means verified**, not "the implementer returned." A stage whose
   `findings.json` entry is `pending` or `rejected` stays `in_progress`.
@@ -98,7 +91,7 @@ The `completion_gate.py` Stop hook (full list in `references/hooks-automation.md
 - **(n) Status header.** The final reply opens with the header from the output style; the pattern is `headerFirstLinePattern` in `contracts/operating-contract.json` and the parsing rules are in `references/hooks-automation.md` (n). Kill switch `ATLAS_GATE_HEADER=off`.
 - **(o) Phased todo.** When this run shipped non-docs code, the session's todo/board items cover every phase in `requiredTodoPhasesWhenCodeShipped` (`implement`, `verify`); an item's phase is its `phase` field or a `[<phase>] ` content prefix. Kill switch `ATLAS_GATE_PHASES=off`.
 - **(p) Colony channel.** When this session's tmux team records and crew runs hold two or more members, the channel shows use: a board note on a team's channel or a crew IRC line, written by one of those members and not by a lead, at or after the run start. A crew counts only when its `run.json` `lead_session` equals the session id; a crew with an empty `lead_session` belongs to no session. A lead's own note, another lead's channel, a non-member's note, the lead's SendMessage traffic and in-process dispatches do not count. Does not apply to a team or crew worker session. Kill switch `ATLAS_GATE_COLONY=off`.
-- **(s) Team gate** (a full team without `--role` is the default for 2 or more slices or any code change). Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Read-only roles are explorer and db-prober; closing roles are planner, verifier, completeness-critic, docs-curator and docs-auditor. The Stop check itself. When the run made two or more in-process working-role dispatches (any agent type except the closing roles planner, verifier, completeness-critic, docs-curator, docs-auditor) and the session has no team or crew record, the Stop blocks once per session and names the count and the `atlas_mux.py spawn-team` command. Skipped when tmux is not on PATH and in team or crew worker sessions. `ATLAS_TEAM_GATE=off` turns the block into a stderr advisory; `ATLAS_GATE_COLONY=off` skips it.
+- **(s) Team gate.** Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Read-only roles are explorer and db-prober; closing roles are planner, verifier, completeness-critic, docs-curator and docs-auditor. The Stop check itself. When the run made two or more in-process working-role dispatches (any agent type except the closing roles planner, verifier, completeness-critic, docs-curator, docs-auditor) and the session has no team or crew record, the Stop blocks once per session and names the count and the `atlas_mux.py spawn-team` command. In the main loop `ui-runtime-tester` is called in-process and does not count. Skipped when tmux is not on PATH and in team or crew worker sessions. `ATLAS_TEAM_GATE=off` turns the block into a stderr advisory; `ATLAS_GATE_COLONY=off` skips it.
 - **(r) Done claim.** A reply whose header phase is `done` is blocked while a dispatched agent is running or a todo is open (TodoWrite, board or LEDGER), even when no code shipped. Any other phase is unaffected. Kill switch `ATLAS_GATE_DONE=off`.
 
 Related switches: `ATLAS_GATE=off` disables the whole gate; `ATLAS_GATE_REPORT=off` disables the `worker_report_gate.py` SubagentStop check that every `atlas:*` worker's final message is the `REPORT:` container.
@@ -113,7 +106,7 @@ The header displays the ledger phase and cannot move it. Hooks and `atlas_phase.
 | theory -> test | theory record, stage map with checks, named runnable check (`record-plan` writes all three and the validate reason) |
 | test -> validate | captured red run of the named check |
 | validate -> implement | owner `validate: approve`, or `record-validate` against the red failure |
-| implement -> verify | every edit seat reported and the check green after the red run |
+| implement -> verify | the edits are in, every edit seat (if any) reported, and the check green after the red run |
 | verify -> docs | verified finding in `findings.json` from a non-author |
 | docs -> done | Stop rules a through w |
 

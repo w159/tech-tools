@@ -133,15 +133,15 @@ helper" is too big; prefer "find which script under the project tests X and
 run it" or a one-file typo-level fix they confirm). Keep it inside the loop
 and narrate the mechanics against real paths:
 
-1. **Research** - the orchestrator states the task in its own words, loads
+1. **Research** - the main agent states the task in its own words, loads
    tools once, orients with lean-ctx, and recalls memory (contract step 1,
    Research, in `operating-contract.md`). The status header
    shows 🔍 research.
-2. **Dispatch** - the orchestrator writes a dispatch with the six blocks
-   (Step 2) to one specialist, e.g. `atlas:explorer` for a read-only answer or
-   `atlas:implementer` for a bounded edit. One dispatch, one GOAL.
-3. **Result + verify** - the subagent returns the fixed REPORT container; the
-   orchestrator runs the check, captures the output, and - if this run wrote
+2. **Build** - the main agent does the work itself: reads, edits and runs the
+   tests here. It writes a brief with the six blocks (Step 2) only for an
+   independent slice, bulky output, a fresh check, or because the user asked.
+3. **Result + verify** - a subagent, when there is one, returns the fixed REPORT
+   container; the main agent runs the check, captures the output, and - if this run wrote
    code - records the verdict with
    `${CLAUDE_PLUGIN_ROOT}/scripts/atlas_finding.py` so a `verified` row lands in
    `.atlas/.run/findings.json` (conditions (b) and (g)).

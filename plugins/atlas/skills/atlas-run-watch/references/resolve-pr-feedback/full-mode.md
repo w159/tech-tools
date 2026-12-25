@@ -112,11 +112,11 @@ If the fix-list is empty (all verdicts are reply/needs-human), skip steps 4-6 an
 
 ## 4. Fix (fix-list only)
 
-Dispatch implementers **only** for fix-list items.
+Fix **only** fix-list items.
 
-### Dispatch
+### How
 
-Read `references/resolve-pr-feedback/fixer-prompt.md` and spawn one `atlas:implementer` per fix-list item, using the dispatch spec from `atlas-orchestrate/references/subagent-kit.md` (GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS). The implementer only implements: the validity judgment is already done, so it implements and returns; it does not re-judge whether the fix is worthwhile.
+Read `references/resolve-pr-feedback/fixer-prompt.md` and work the fix-list here one item at a time, with that prompt as your own instructions: re-read each file before editing it, and stop to re-evaluate if a fix reveals a contradiction (the `blocked` handling applies). Several independent items large enough for their own context may go out together instead (`WHY: parallel`), using the dispatch spec from `atlas-orchestrate/references/subagent-kit.md` (GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS). The implementer only implements: the validity judgment is already done, so it implements and returns; it does not re-judge whether the fix is worthwhile.
 
 Each implementer receives:
 - The feedback_id (thread ID or comment ID) and feedback type.
@@ -126,8 +126,6 @@ Each implementer receives:
 - The PR number.
 
 For `pr_comment` / `review_body` fix-list items (no file/line), the implementer identifies the relevant files from the comment text and the PR diff (`pr://<N>/diff`).
-
-**No subagent capability - apply the fixes yourself, sequentially.** When the harness exposes no way to dispatch (or a dispatch fails), work the fix-list in this context one item at a time, using the fixer prompt as your own instructions and producing the same per-item result. This is a supported path, not a shortfall to report as lost coverage. Keep the dispatch path's discipline: one item at a time, re-read each file before editing it, and stop to re-evaluate if implementing reveals a contradiction (the `blocked` handling applies unchanged).
 
 ### Implementer return format
 

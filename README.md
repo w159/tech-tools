@@ -4,17 +4,17 @@
 
 # Atlas
 
-**Atlas makes Claude Code verify its own work: it delegates to named subagents and blocks "done" until there is evidence.**
+**Atlas makes Claude Code verify its own work: one main agent does the job, a separate verifier checks it, and "done" is blocked until there is evidence.**
 
 ![Atlas README hero banner](img/readme-hero-banner.png)
 
 </div>
 
-Current versions: atlas 18.12.0, armada 3.0.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.0.0, armada 3.0.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
-- **A fixed work loop.** The operating contract asks for research, test, implement, verify. Hooks check that the phase markers, a plan, evidence and a verified finding exist; they do not judge how good the research or the tests were. A lead session hands work to named role subagents (explorer, implementer, verifier and others) that share one todo board.
+- **A fixed work loop.** The operating contract asks for research, test, implement, verify. Hooks check that the phase markers, a plan, evidence and a verified finding exist; they do not judge how good the research or the tests were. The main agent does the work in one conversation; a separate verifier checks each code change, and independent slices can run as a parallel tmux team that shares one todo board.
 - **A gate on "done".** A Stop hook blocks a session's stop while an evidence file, a verified finding backed by a hook-written dispatch or team-member record (or a test-runner command that matches a passing one from this session), current docs or drained todos are missing, or, with `ATLAS_DONE_CLAIM=block`, while a done claim contradicts this turn's own tool results (by default the done-claim check only records findings, because no finding kind has enough real positives to block on; held-out: 0 false blocks on 156 genuine claims). It checks 20 conditions, (a) to (s) and (v); it cannot tell whether the evidence is good; `ATLAS_GATE=off` turns the whole gate off, and a few conditions also have their own switch.
 - **Memory and self-tuning.** Each session starts with a claude-mem recall, a local dashboard shows runs and gates, and a doctor mines session telemetry into rule changes that you approve.
 
@@ -23,7 +23,7 @@ Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in 
 | Skills | 27 (2 manual) | `plugins/atlas/skills/` |
 | Role agents (`atlas:*`) | 11 | `plugins/atlas/agents/` |
 | Hooks | 21 programs, 28 bindings, 10 lifecycle events | `plugins/atlas/hooks/hooks.json` |
-| Scripts | 92 non-test Python files | `plugins/atlas/scripts/` |
+| Scripts | 97 non-test Python files | `plugins/atlas/scripts/` |
 | MCP connectors | 11, each off until credentials exist | `plugins/armada/.mcp.json` (shipped by the optional armada plugin) |
 | omp agents | 11, generated | `plugins/atlas/omp/agents/` |
 
@@ -175,8 +175,8 @@ each pane headed by its role, with tool and peer chips.
 ![A three-member tmux team tiled in one window, each pane headed by its role](img/showcase/live-team-tiles.png)
 
 **Gates in the transcript.** A dispatch that breaks a rule is refused with the
-command that fixes it. Here an in-process implementer dispatch is refused by the
-hook with the `ROUTE - this work goes to a tmux team` message; no agent row is
+command that fixes it. The picture is from the team-first mode (`ATLAS_MODE=team`), the default before 19.0.0: an
+in-process implementer dispatch is refused by the hook with the `ROUTE - this work goes to a tmux team` message; no agent row is
 created: the empty SUBAGENTS box reads `idle` and the TEAM row reads `TEAM  idle`; the status strip reads idle plus live info (for example `◌ idle · up 12m ▸ details`). The screenshot below predates this change and shows the older empty text (`agents appear here`).
 The TODO rows are the lead's plan, not agents, and stay queued.
 
@@ -210,19 +210,28 @@ ATLAS | <glyph> done 1/1 | omp advisor gate fixed and its tests pass, not yet ru
 `done` is terminal. It is allowed only when every deliverable exists, nothing
 is still running, no question is pending, and no advisor item is open.
 
-### 2. The lead delegates, workers do the work
+### 2. One main agent does the work
 
-The lead classifies the task and resolves its team from one scope matrix:
+Since Atlas 19.0.0 the main agent reads, plans, edits, tests and updates the docs itself. It loads the written method for
+a step when it needs one, and calls a subagent for four reasons only: independent slices to run in parallel, bulky output
+that would fill the conversation, a fresh check of finished work, or because you asked. After a code change it calls one
+verifier that did not see how the work was done.
+
+On the same small tasks this kept every hidden check the older team flow passed, with about half the tokens
+([measurements and limits](docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md)).
+
+The split comes from one scope matrix:
 
 ```text
 $ python3 plugins/atlas/scripts/atlas_resolve.py implement medium --paths plugins/atlas/omp/advisor.ts
 {"effort": "medium", "task_class": "implement", "isolation": "shared", "max_parallel": 3,
+ "loop": {"self": ["implementer"], "after": ["verifier"]},
  "team": [{"count": 2, "role": "implementer"}, {"count": 1, "role": "verifier"}]}
 ```
 
-Then it dispatches named workers. Each dispatch carries a `SCOPE:`, a `TOOLS:`
-block, a `GOAL:`, a `DELIVERABLE:`, success criteria, what is out of scope, and
-when to stop. A dispatch missing any of them is denied before it runs:
+`self` is done in the conversation, `after` is called when it is finished, and `team` is used only for parallel slices.
+Each brief carries a `SCOPE:`, a `TOOLS:` block, a `GOAL:`, a `DELIVERABLE:`, success criteria, what is out of scope, and
+when to stop. A brief missing any of them is denied before it runs:
 
 ```text
 DENY - this Agent dispatch to atlas:implementer is unbounded: missing GOAL:, DELIVERABLE:.
@@ -398,7 +407,8 @@ Every guard has an off switch. Set it in your shell or in
 | `ATLAS_DASHBOARD=on` | start the dashboard at session start (off by default) |
 | `ATLAS_ADVISOR_GATE=off` | omp advisor gate off |
 | `ATLAS_HINDSIGHT=on\|off` | Hindsight recall and session-end save on or off for this session, over `~/.atlas/hindsight.json` |
-| `ATLAS_MODE=solo` | small direct changes on the main thread are acknowledged instead of forced into a dispatch |
+| `ATLAS_MODE=team` | back to the team-first rules of 18.x: code changes go to subagents and tmux teams |
+| `ATLAS_MODE=solo` | the main loop, and a green test run also stands in for the verifier on small changes |
 | `ATLAS_MOD=off` | Claude Code in-terminal mod off |
 | `ATLAS_HUD=off` | hide the TODO and SUBAGENTS boxes |
 | `ATLAS_BAND_RICH=1` | tall band with the phase rail |
@@ -423,6 +433,8 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 | Audits | [docs/audits/](docs/audits/) |
 
 ## Releases
+
+Atlas 19.0.0 does the work in one main agent loop instead of a team of subagents. Nine of the eleven agents became methods the main agent follows itself; the verifier and the browser tester are still separate. Teams run for parallel slices or when you ask, and `ATLAS_MODE=team` brings the old rules back ([measurements, verdict per agent and limits](docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md)).
 
 Atlas 18.11.0 and Armada 2.9.0 make both work fully in the Pi coding agent: the same gates, headers, agents, teams and connectors as in Claude Code, agents that continue after a crash (Pi Durable), and [billion-context](https://github.com/ranxianglei/billion-context) for long sessions ([results](docs/audits/2026-12-23_pi-parity.md)).
 

@@ -8,7 +8,7 @@
 - 3. Independent-unit bounded parallel waves
 - 4. Per-unit evidence receipts
 
-Load from atlas-orchestrate when a Dispatch step will send work to `atlas:implementer` - especially multi-unit plans, resumed runs, and parallel implementer waves. The four disciplines here (idempotency, evidence strategy, bounded parallel waves, evidence receipts) are adapted from CE's `ce-work` implementation loop and execution strategy, ported onto atlas's existing dispatch and findings mechanisms. CE's external-CLI transport does NOT port: atlas dispatches `atlas:implementer` subagents, never a named external binary. The host-ownership principles do port (see §3 close).
+Load from atlas-orchestrate for a code change of more than one unit, in the loop or in parallel seats - especially multi-unit plans, resumed runs, and parallel implementer waves. The four disciplines here (idempotency, evidence strategy, bounded parallel waves, evidence receipts) are adapted from CE's `ce-work` implementation loop and execution strategy, ported onto atlas's existing dispatch and findings mechanisms. CE's external-CLI transport does NOT port: atlas dispatches `atlas:implementer` subagents, never a named external binary. The host-ownership principles do port (see §3 close).
 
 ## The unit is the atom
 
@@ -16,19 +16,19 @@ A stage in the stage map is one verifiable artifact with one failable check; it 
 
 ## 1. Idempotency: check before you redo
 
-Before dispatching a unit to `atlas:implementer` - **mandatory when resuming an interrupted run**, cheap enough to always do:
+Before starting a unit - **mandatory when resuming an interrupted run**, cheap enough to always do:
 
 1. Read the unit's acceptance criterion (its failable check) from the stage map.
-2. Determine whether the criterion **already holds** on the current tree: run the check, or verify the expected capability exists at the expected files. A repository-derived criterion (files, tests, behavior observable from the checkout) is decided from the tree, in your context or a cheap `atlas:explorer` dispatch - never from memory of a previous session.
-3. **Already satisfied and matching intent** - likely shipped by a prior session or an earlier partial run: dispatch nothing to redo it. Record the check (findings entry with the observed result, or a note on the stage), mark the unit complete, move on. Do not silently reimplement; do not let "it's probably done" skip the check either - the check IS the evidence.
-4. **Partially satisfied**: dispatch only the remaining slice, and say in the dispatch prompt exactly which part already holds so the implementer does not redo it.
+2. Determine whether the criterion **already holds** on the current tree: run the check, or verify the expected capability exists at the expected files. A repository-derived criterion (files, tests, behavior observable from the checkout) is decided from the tree, in your context - never from memory of a previous session.
+3. **Already satisfied and matching intent** - likely shipped by a prior session or an earlier partial run: do not redo it. Record the check (findings entry with the observed result, or a note on the stage), mark the unit complete, move on. Do not silently reimplement; do not let "it's probably done" skip the check either - the check IS the evidence.
+4. **Partially satisfied**: do only the remaining part, and write down which part already holds so nobody redoes it.
 5. **Out-of-repo criteria** (a DNS record, a console setting, live-system rows, a deployed flag) have no git-derived completion signal: decide from the observed state of the deliverable, never from a clean tree or a tracker write. Re-execute only when observably unsatisfied and re-applying is safe or the user authorized it; otherwise ask (`DECISION NEEDED:` at the top of the reply, numbered options, default named, then end the turn) or block the unit.
 
-## 2. Name the evidence strategy per unit - in the dispatch prompt
+## 2. Name the evidence strategy per unit - before the edit
 
-Before any behavior-bearing dispatch, decide the evidence strategy and state it explicitly in the dispatch prompt. The choice is the orchestrator's, not the implementer's guess:
+Before any behavior-bearing edit, decide the evidence strategy and write it down (in the todo item, or in the brief of a parallel seat). It is a choice, not something to work out afterwards:
 
-| Strategy | When | Dispatch instruction |
+| Strategy | When | What to do |
 |---|---|---|
 | `proof-first` | The desired behavior is knowable up front: a known contract, a reproduced bug, a specified feature | Write/strengthen the test FIRST, run it, observe the expected **red failure for the right reason**, then implement, then observe green. Never write test and implementation in the same step; never over-implement past the behavior slice. |
 | `characterization` | Refactoring or touching **poorly-specified legacy code** where current behavior is the only spec | Capture current behavior in a passing test FIRST (the characterization baseline), verify it passes unchanged, then refactor; the baseline stays green unless the plan explicitly changes that behavior. |

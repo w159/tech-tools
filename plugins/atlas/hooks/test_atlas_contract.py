@@ -524,8 +524,8 @@ class GateRulesContract(unittest.TestCase):
     def test_gate_and_gates_tab_read_the_contract_not_a_copy(self):
         for rel in ("hooks/completion_gate_core.py", "scripts/atlas_gates.py"):
             src = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
-            self.assertNotIn('"m": "delegation mandate"', src, rel)
-            self.assertNotIn('"m": "Code changes delegated"', src, rel)
+            self.assertNotIn('"m": "unchecked change"', src, rel)
+            self.assertNotIn('"m": "Code change checked"', src, rel)
 
 
 class HeaderFirstLinePatternContract(unittest.TestCase):
@@ -661,29 +661,33 @@ class OutputStyleContract(unittest.TestCase):
         for path in (PLUGIN_ROOT / "hooks" / "session_boot_core.py", OUTPUT_STYLE):
             self.assertIn("--count", path.read_text(encoding="utf-8"), path.name)
 
-    def test_lead_surfaces_state_full_teams_in_process_readonly_and_wait_progress(self):
-        """Owner decision 2026-12-21 undid 17.54.0: a full team without --role is the
-        default for 2+ slices or a code change, read-only and closing roles run
-        in-process through the Agent tool, and each wait return gets one progress line."""
+    def test_lead_surfaces_state_one_loop_the_reasons_and_wait_progress(self):
+        """Owner decision 2026-12-24 (one main agent loop) replaced the full-team default of 2026-12-21: the lead does
+        the work, a subagent needs a stated reason, one verifier checks the change, and a team still reports progress."""
+        import atlas_loop
+
         boot = (HOOKS_DIR / "session_boot_core.py").read_text(encoding="utf-8")
         skill = PLUGIN_ROOT / "skills" / "atlas-orchestrate" / "SKILL.md"
         claude = REPO_ROOT / "CLAUDE.md"
-        for name, body in (
+        surfaces = [
             ("style", OUTPUT_STYLE.read_text(encoding="utf-8")),
             ("SKILL.md", skill.read_text(encoding="utf-8")),
-            ("boot", boot),
-            ("CLAUDE.md", claude.read_text(encoding="utf-8")),
-        ):
+            ("boot", boot.replace('"\n            "', "")),
+            ("contract", (PLUGIN_ROOT / "references" / "operating-contract.md").read_text(encoding="utf-8")),
+        ]
+        if claude.is_file():
+            surfaces.append(("CLAUDE.md", claude.read_text(encoding="utf-8")))
+        for name, body in surfaces:
             flat = " ".join(body.split())
-            self.assertRegex(flat, r"full team without .?--role.?", name)
-            self.assertIn("2 or more slices", flat, name)
-            self.assertIn("run in-process", flat, name)
-            self.assertIn("Agent tool", flat, name)
+            self.assertIn("Do the work yourself in this conversation", flat, name)
+            self.assertIn("atlas:verifier", flat, name)
+            self.assertIn("WHY:", flat, name)
+            for reason in atlas_loop.spec()["reasons"]:
+                self.assertIn(reason, flat, f"{name} does not name the reason {reason!r}")
+            if name == "contract":
+                continue  # shared with workers: no team commands
             self.assertIn("seats reported", flat, name)
             self.assertRegex(flat, r"each time `(atlas_mux\.py )?wait` returns", name)
-            self.assertNotIn("no `atlas:*` Agent calls", flat, name)
-            self.assertNotIn("every atlas role is a seat", flat.lower(), name)
-            self.assertNotIn("every role is a background tmux seat", flat.lower(), name)
 
     def test_style_file_is_plain_ascii(self):
         """The file must obey the ASCII rule it declares (phase glyphs excepted)."""
@@ -1780,7 +1784,7 @@ class ReadOnlyAgentsDoNotWriteContract(unittest.TestCase):
 
 
 class RightSizedDelegationContract(unittest.TestCase):
-    """Always delegate, but do not send a squad after a one-file change."""
+    """The loop does the work; a subagent is one call with a reason, never a squad for a one-file change."""
 
     def test_a_test_run_can_pair_an_implementer(self):
         """Condition (g) must accept a deterministic test, not only a verifier
@@ -1801,12 +1805,11 @@ class RightSizedDelegationContract(unittest.TestCase):
             text,
         )
 
-    def test_small_change_still_gets_a_subagent(self):
-        """Right-sizing must never be read as 'do it inline'."""
+    def test_doing_it_yourself_never_means_grading_it_yourself(self):
+        """One main loop must not be read as 'skip the independent check'."""
         text = OrchestrationContract()._body()
-        self.assertIn(
-            "a one-line change is still an `atlas:implementer` dispatch", text
-        )
+        self.assertIn("Doing the work yourself never means grading it yourself", text)
+        self.assertIn("Call `atlas:verifier` once over the finished change", text)
 
     def test_deny_tier_excludes_the_orchestrator_sanctioned_writes(self):
         """The gate orders docs//.atlas/ writes at closeout. Counting them
@@ -1951,7 +1954,7 @@ class SimpleTaskAndApprovalText(unittest.TestCase):
         return " ".join(path.read_text(encoding="utf-8").split())
 
     def test_simple_task_is_defined_once_and_matches_the_hook(self):
-        laws = self._read(self.ORCH / "references" / "laws-and-gates.md")
+        laws = self._read(self.ORCH / "references" / "team-mode.md")
         self.assertIn("edits touch at most one target-code file", laws)
         self.assertEqual(laws.count("one working seat or effort `low`"), 1)
         surfaces = sorted(self.ORCH.rglob("*.md")) + [REPO_ROOT / "CLAUDE.md"]
@@ -1959,7 +1962,7 @@ class SimpleTaskAndApprovalText(unittest.TestCase):
             text = self._read(path)
             for gone in ("never licenses", "does not widen", "not widen that limit"):
                 self.assertNotIn(gone, text, path.name)
-            if path.name != "laws-and-gates.md":
+            if path.name != "team-mode.md":
                 self.assertNotIn("one working seat or effort `low`", text, path.name)
 
     def test_approval_is_not_asked_per_wave(self):
@@ -1969,7 +1972,7 @@ class SimpleTaskAndApprovalText(unittest.TestCase):
         self.assertIn("High effort asks once", skill)
 
     def test_who_runs_tests(self):
-        laws = self._read(self.ORCH / "references" / "laws-and-gates.md")
+        laws = self._read(self.ORCH / "references" / "team-mode.md")
         self.assertIn("The implementer runs its slice's tests; the lead runs the final gate once.", laws)
 
     def test_stale_warnings_are_checked_not_obeyed(self):

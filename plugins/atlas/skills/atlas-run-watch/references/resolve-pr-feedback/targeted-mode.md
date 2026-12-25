@@ -50,7 +50,7 @@ Apply full-mode Step 8's completion check before judgment: check separately whet
 
 **Then act on the verdict:**
 
-- **`fixed` / `fixed-differently`** - read `references/resolve-pr-feedback/fixer-prompt.md` and dispatch a single `atlas:implementer` with the fixer prompt to implement it. Pass the file/location fields (resolved location or anchor if outdated), the comment text, and your note on what to change and why it's valid. The implementer only implements; it does not re-judge. **When the harness exposes no way to dispatch (or the dispatch fails), apply the fix yourself in this context**, using that same prompt as your own instructions - the fix implements a change this step already approved (see full-mode Step 4).
+- **`fixed` / `fixed-differently`** - read `references/resolve-pr-feedback/fixer-prompt.md` and apply the fix yourself in this context, using that prompt as your own instructions: the file/location fields (resolved location or anchor if outdated), the comment text, and your note on what to change and why it's valid. The fix implements a change this step already approved (see full-mode Step 4).
 - **`replied` / `not-addressing` / `declined`** - no subagent. Compose the reply text per the rubric and proceed to the gate.
 - **`needs-human`** - compose `decision_context`, run the rubric's "Adjudicate before escalating" step (a judgment-bound item may come back as one of the verdicts above), and for what remains compose the natural-sounding reply per the rubric. The thread stays open.
 

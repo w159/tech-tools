@@ -50,8 +50,8 @@ A stage's dependents do not start until that stage is `verified`. The mark comes
 
 ```
 Stage N completes -> independent verifier runs Stage N's failable check in a fresh context
-    verified -> dependents of Stage N may now dispatch
-    rejected -> Stage N BLOCKS its dependents; re-implement (fresh implementer, failure attached) and re-verify first
+    verified -> dependents of Stage N may now start
+    rejected -> Stage N BLOCKS its dependents; fix it with the failure in view and re-verify first
 ```
 
 This is the Verify step (`SKILL.md` step 3) applied per stage, not only at end-of-session. A `rejected` stage is a hard stop for everything downstream of it: do not run a dependent against an unverified or rejected predecessor, even to "save a round trip." Three failed verify cycles on the same stage -> mark `needs-human`, defer it, and proceed only with stages that do not depend on it.
@@ -61,16 +61,16 @@ This is the Verify step (`SKILL.md` step 3) applied per stage, not only at end-o
 One schema only: one object per finding, written by `scripts/atlas_finding.py`, documented in `scaffolding.md` ("findings.json schema"). Use the stage id as `--id` (S1, S2). Do not hand-write a `{"stages": [...]}` file.
 
 **Rules:**
-- Every stage that shipped code (implementer dispatch) has a paired `verifier` dispatch and a `status` of `verified` or `rejected` before its dependents start.
+- Every stage that shipped code has a paired test run or `verifier` dispatch and a `status` of `verified` or `rejected` before its dependents start.
 - A stage with no `verified` entry (status `open` or absent) blocks its dependents, with no exceptions.
 - The completion gate's condition (g) (verifier coverage) reads `unpaired_implementer_dispatches` from the DB; `findings.json` is the human-readable mirror that lets you track coverage during the run, not just at the end.
 - Update `findings.json` after every verify step, not at the end of the session.
 
 ## Delegation decision
 
-Independent stages are the default fan-out unit: when two or more stages are genuinely independent - no shared state, no ordering dependency, neither needs the other's output - they are dispatched in a *single message* so they run concurrently (~4-6 in flight). Single-message concurrent dispatch is the default; sequential, one-stage-per-message dispatch is reserved for a *real* data/ordering dependency where a stage needs an earlier stage's output. Do not invent a dependency to serialize work that could run in parallel.
+Stages run in order in the main loop. Delegate one only for a reason (`WHY: parallel`, `context`, `check`, `asked`; `subagent-kit.md`). Two or more stages that are genuinely independent - no shared state, no ordering dependency, neither needs the other's output - and each big enough to be worth a fresh context may run at the same time as a team (~4-6 in flight).
 
-The independence test still governs what counts as a separate stage: do not split a single coherent thought across subagents just to "use parallelism." Over-fan-out fragments a line of reasoning into pieces no one holds, and the orchestrator pays to reassemble them. One coherent investigation belongs in one agent.
+The independence test still governs what counts as a separate stage: do not split a single coherent thought across subagents just to "use parallelism," and do not split by job title (explorer, planner, implementer over the same files). Over-fan-out fragments a line of reasoning into pieces no one holds, and the orchestrator pays to reassemble them. One coherent investigation belongs in one agent.
 
 "Genuinely independent" is a precondition you confirm, not a feeling. Before dispatching any parallel wave, run a CONFLICT-CHECK: for each subagent in the wave, list its expected write/touch set (the files or paths it will create or modify) and any ordering need (whether it consumes another agent's output). Then compare the sets across the wave. If two agents would write the same file or path, or one needs another's output, they are not independent for that wave, so either:
 
@@ -90,7 +90,7 @@ When you do delegate, every subagent gets a 4-part brief:
 
 ## Standing-consent orchestration mode
 
-While the atlas-orchestrate skill is active, fan out when the work has independent parts or needs an independent check. A simple task (`laws-and-gates.md` law 1) is done inline. A subagent costs a fresh context and its tokens, and it knows only what the brief says. Delegate when the work is separable, would fill this context, or needs an independent check. Do a single lookup or a one-line answer yourself.
+While the atlas-orchestrate skill is active you may start a team for independent parts without asking first. A subagent costs a fresh context and its tokens, and it knows only what the brief says, so everything else stays in this loop.
 
 - The user can say **"mode off"** to revert to per-task confirmation (ask before each fan-out).
 - Saying **"mode on"** - or re-invoking the skill - restores standing consent.
@@ -119,14 +119,14 @@ Re-read it before any continuation - after a pause, a handoff, or a context comp
 
 ## Right-size the wave before you dispatch
 
-In a run with two or more working seats, the work is delegated and the orchestrator does not do it itself. That is not the
-same as every task getting a squad. Match the shape of the work:
+Match the shape of the work:
 
-| Shape of the work | Dispatch |
+| Shape of the work | What to do |
 |---|---|
-| One bounded change in one place, with a gate that can prove it (a test, a lint, a typecheck) | ONE `atlas:implementer`. It runs the gate itself; you record the result as a `verified` finding. No verifier dispatch. |
-| A change whose correctness a test cannot express (runtime behavior, a data claim, a security property) | `atlas:implementer`, then an independent `atlas:verifier` in a fresh context. |
-| Multi-surface, multi-stage, or whole-codebase work | Waves: parallel implementers per stage, each closed by an independent verify step. |
+| One bounded change in one place, with a gate that can prove it (a test, a lint, a typecheck) | Edit it here, run the gate, record the result as a `verified` finding. |
+| A change whose correctness a test cannot express (runtime behavior, a data claim, a security property) | Edit it here, then one independent `atlas:verifier` in a fresh context. |
+| Multi-stage work | The stages in order here, each closed by its check. |
+| Independent slices, each worth a fresh context | One team (`WHY: parallel`), closed by an independent verify step. |
 
 The verifier dispatch is the expensive tier and it is not the default. A deterministic
 test run cannot hallucinate, cannot be captured by a hook, and returns in seconds; a
@@ -135,5 +135,4 @@ a `verified` entry written into `.atlas/.run/findings.json` DURING this run pair
 implementer exactly like an `atlas:verifier` dispatch does. Reach for the verifier when
 no test can express the check, and say in one line why.
 
-Work inline when one lookup answers the question and no edit is needed, or when the simple-task rule (`laws-and-gates.md` law 1) applies (`ATLAS_MODE=solo` is the explicit opt-in). Outside those cases a one-line change is still an `atlas:implementer` dispatch. The point of delegation is keeping the
-orchestrator's context clean, and that argument is strongest on changes where the reading-and-editing noise dwarfs the diff.
+Under `ATLAS_MODE=team` the old sizing applies: `team-mode.md`.

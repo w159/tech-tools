@@ -162,3 +162,24 @@ def enter_real_project_cwd():
         shutil.rmtree(d, ignore_errors=True)
 
     return _leave
+
+
+def _team_mode():
+    """ATLAS_MODE=team for one module: the tests of the rules that send work to subagents and teams (the default
+    before Atlas 19). The default, one main loop, is tested in hooks/test_loop_mode.py."""
+    before = os.environ.get("ATLAS_MODE")
+    os.environ["ATLAS_MODE"] = "team"
+    yield
+    if before is None:
+        os.environ.pop("ATLAS_MODE", None)
+    else:
+        os.environ["ATLAS_MODE"] = before
+
+
+try:
+    import pytest
+
+    # opt in: `from _test_isolation import team_mode` and `pytestmark = pytest.mark.usefixtures("team_mode")`
+    team_mode = pytest.fixture(scope="module", name="team_mode")(_team_mode)
+except ImportError:
+    team_mode = None

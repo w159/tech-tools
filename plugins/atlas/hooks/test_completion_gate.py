@@ -593,7 +593,7 @@ class GateBlockSnippetTest(unittest.TestCase):
     def test_single_condition_is_named(self):
         self.assertEqual(
             completion_gate._gate_block_snippet(["m"]),
-            "conditions: m (delegation mandate)",
+            "conditions: m (unchecked change)",
         )
 
     def test_multiple_conditions_keep_the_letters_and_all_names(self):
@@ -2407,14 +2407,14 @@ class ShellEditDelegationTest(unittest.TestCase):
             check=True,
         )
         (self.root / "src/calc.py.bak").unlink()
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
         atlas_db.log_event(self.conn, self.rid, "Task", "main", 0)
         self.assertEqual(self.gate(), "")
 
     def test_new_untracked_code_after_snapshot_blocks(self):
         self.snapshot()
         self.put("src/extra.py", "x = 1\n")
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
     def test_pre_dirty_file_left_untouched_is_not_counted(self):
         self.put("src/calc.py", "def add(a, b):\n    return a + b  # dirty at start\n")
@@ -2426,7 +2426,7 @@ class ShellEditDelegationTest(unittest.TestCase):
         self.put("src/wip.py", "x = 1\n")
         self.snapshot()
         self.put("src/wip.py", "x = 2\n")
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
     def test_docs_markdown_and_atlas_changes_are_not_counted(self):
         self.snapshot()
@@ -2439,7 +2439,7 @@ class ShellEditDelegationTest(unittest.TestCase):
     def test_mdx_is_code(self):
         self.snapshot()
         self.put("notes.mdx", "m\n")
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
     def test_no_snapshot_fails_open(self):
         self.put("src/calc.py", "def add(a, b):\n    return a + b\n")
@@ -2474,7 +2474,7 @@ class ShellEditDelegationTest(unittest.TestCase):
         self.snapshot()
         self.put("src/extra.py", "x = 1\n")
         self._other_session_write("src/unrelated.py")
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
     def test_non_git_project_fails_open(self):
         with tempfile.TemporaryDirectory() as plain:
@@ -2506,7 +2506,7 @@ class ShellEditDelegationTest(unittest.TestCase):
 
     def test_lowercase_task_event_counts_as_dispatch(self):
         self._dirty_code()
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
         atlas_db.log_event(self.conn, self.rid, "task", "main", 0)
         self.assertEqual(self.gate(), "")
 
@@ -2550,12 +2550,26 @@ class ShellEditDelegationTest(unittest.TestCase):
         )
         self.assertEqual(self.gate(transcript_path=t), "")
 
+    def test_a_refused_dispatch_is_not_a_check(self):
+        """The hook sends a dispatch back (LOOP) and the lead edits here instead: that call never ran."""
+        self._dirty_code()
+        for call, result in (
+            ({"type": "tool_use", "id": "x", "name": "Agent", "input": {}},
+             {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "is_error": True, "content": "LOOP"}]}),
+            ({"type": "toolCall", "id": "x", "name": "task", "arguments": {}},
+             {"role": "toolResult", "toolCallId": "x", "isError": True, "content": []}),
+        ):
+            t = self._transcript(call)
+            with open(t, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "user", "timestamp": datetime.now(timezone.utc).isoformat(), "message": result}) + "\n")
+            self.assertIn("(m) Unchecked change", self.gate(transcript_path=t))
+
     def test_non_dispatch_transcript_tool_still_blocks(self):
         self._dirty_code()
         t = self._transcript(
             {"type": "toolCall", "id": "x", "name": "bash", "arguments": {}}
         )
-        self.assertIn("(m) Delegation mandate", self.gate(transcript_path=t))
+        self.assertIn("(m) Unchecked change", self.gate(transcript_path=t))
 
     def _earlier_run_dispatch(self):
         """Close run 1 with a Task dispatch, then open a later run (new prompt)."""
@@ -2585,7 +2599,7 @@ class ShellEditDelegationTest(unittest.TestCase):
         atlas_db.log_event(
             self.conn, later, "Edit", "main", 0, str(self.root / "src/extra.py")
         )
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
 
 class DocsConditionsScopedToCodeTest(GateOrchestrationTest):
@@ -4413,7 +4427,7 @@ class DelegationMandateTest(unittest.TestCase):
 
     def test_unarmed_code_write_blocks_and_dispatch_clears_m(self):
         self.write()
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
         atlas_db.log_event(self.conn, self.rid, "Task", "main", 0)
         self.assertEqual(self.gate(), "")
 
@@ -4421,9 +4435,9 @@ class DelegationMandateTest(unittest.TestCase):
         """An unflagged run's (m) is re-checked on the stop_hook_active
         continuation and ends at ATLAS_GATE_BLOCK_LOOP like every letter."""
         self.write()
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
         for _ in range(2):  # BLOCK_LOOP_LIMIT default is 3
-            self.assertIn("(m) Delegation mandate", self.gate(stop_hook_active=True))
+            self.assertIn("(m) Unchecked change", self.gate(stop_hook_active=True))
         doc = json.loads(self.gate(stop_hook_active=True))
         self.assertNotIn("decision", doc)
         self.assertIn("gave up", doc["systemMessage"])
@@ -4444,7 +4458,7 @@ class DelegationMandateTest(unittest.TestCase):
         )
         self.conn.commit()
         reason = json.loads(self.gate())["reason"]
-        self.assertIn("(m) Delegation mandate", reason)
+        self.assertIn("(m) Unchecked change", reason)
         self.assertEqual(reason.count("app.py"), 1, reason)
 
     def test_dispatch_table_and_tool_call_dispatch_clear_m(self):
@@ -4483,12 +4497,12 @@ class DelegationMandateTest(unittest.TestCase):
     def test_transcript_dispatch_before_run_start_does_not_clear_m(self):
         self.write()
         old = self._transcript(timestamp="2000-01-01T00:00:00+00:00")
-        self.assertIn("(m) Delegation mandate", self.gate(transcript_path=old))
+        self.assertIn("(m) Unchecked change", self.gate(transcript_path=old))
 
     def test_transcript_dispatch_without_timestamp_does_not_clear_m(self):
         self.write()
         undated = self._transcript()
-        self.assertIn("(m) Delegation mandate", self.gate(transcript_path=undated))
+        self.assertIn("(m) Unchecked change", self.gate(transcript_path=undated))
 
     def test_shared_exemption_cases_match_contract(self):
         """contracts/native-tools.json delegationExemptCases are asserted by both
@@ -4514,7 +4528,7 @@ class DelegationMandateTest(unittest.TestCase):
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(self.root / "hookstate" / "gate-loop-mandate")
                 self.write(path)
-                self.assertIn("(m) Delegation mandate", self.gate())
+                self.assertIn("(m) Unchecked change", self.gate())
 
     def test_docs_and_metadata_only_writes_are_silent(self):
         for path in ("docs/CHANGELOG.md", ".atlas/run.json", "README.md"):
@@ -4575,7 +4589,7 @@ class DelegationMandateTest(unittest.TestCase):
     def test_real_code_write_next_to_uri_writes_still_blocks(self):
         self.write("agent://Foo")
         self.write("src/app.py")
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
 
 class GateHelperPinsTest(unittest.TestCase):
@@ -4725,7 +4739,7 @@ class SoloModeDelegationTest(unittest.TestCase):
     def test_solo_six_code_writes_still_block(self):
         for i in range(1, 7):
             self.write(f"src/app{i}.py")
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
     def test_solo_mode_is_case_insensitive(self):
         self.env["ATLAS_MODE"] = "SOLO"
@@ -4742,7 +4756,7 @@ class SoloModeDelegationTest(unittest.TestCase):
     def test_env_unset_keeps_delegation_block(self):
         self.env.pop("ATLAS_MODE", None)
         self.write()
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
 
 class SoloModeSurfaceTest(unittest.TestCase):
@@ -4783,7 +4797,7 @@ class SoloModeSurfaceTest(unittest.TestCase):
             "verifier still required for shipped work",
             r.stdout,
         )
-        self.assertNotIn("(m) Delegation mandate", r.stdout)
+        self.assertNotIn("(m) Unchecked change", r.stdout)
 
 
 class ContractVisibilityTest(unittest.TestCase):
@@ -5996,7 +6010,7 @@ class DelegationReasonPathTest(unittest.TestCase):
 
     def test_m_clause_without_paths_still_renders(self):
         msg = _reason(False, False, False, missing_delegation=True)
-        self.assertIn("(m) Delegation mandate", msg)
+        self.assertIn("(m) Unchecked change", msg)
 
 
 class DocsEmptyWordingTest(unittest.TestCase):
@@ -6469,7 +6483,7 @@ class StopGateArmingTest(unittest.TestCase):
         self.start()
         self.snapshot()
         self.sed_edit()
-        self.assertIn("(m) Delegation mandate", self.gate())
+        self.assertIn("(m) Unchecked change", self.gate())
 
     def _accept_run_by_proof(self):
         """Run 1: a shell edit the gate's own green re-run proof clears, then a
@@ -6551,7 +6565,7 @@ class StopGateArmingTest(unittest.TestCase):
         self.snapshot()
         self.sed_edit()
         out = self.gate()
-        self.assertIn("(m) main-thread code writes with no dispatch", out)
+        self.assertIn("(m) dispatch one atlas:verifier", out)
         for frag in (
             "CHANGELOG.md is empty",
             "ROADMAP.md is empty",
@@ -6570,7 +6584,7 @@ class StopGateArmingTest(unittest.TestCase):
         atlas_db.log_event(self.conn, self.rid, "Task", "main", 0)
         out = self.gate()
         self.assertIn("CHANGELOG.md is empty", out)
-        self.assertNotIn("(m) Delegation mandate", out)
+        self.assertNotIn("(m) Unchecked change", out)
 
     def test_shell_docs_edit_does_not_demand_cde(self):
         self.repo(docs=True)
@@ -6597,7 +6611,7 @@ class StopGateArmingTest(unittest.TestCase):
         )
         self.conn.commit()
         out = self.gate()
-        self.assertIn("(m) Delegation mandate", out)
+        self.assertIn("(m) Unchecked change", out)
         self.assertNotIn("FAIL-OPEN", out)
 
 

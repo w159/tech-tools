@@ -96,6 +96,16 @@ Full detail: `plugins/atlas/skills/atlas-orchestrate/references/subagent-kit.md`
 contract) and `references/laws-and-gates.md` (session and Stop gates).
 
 - **First call** each session: one claude-mem search (advisory on Claude Code).
+- **One main loop is the default.** Do the work yourself in this conversation: read, plan, edit, test and update docs here;
+  inline edits and shell work have no limit. When a step needs a method, load
+  `plugins/atlas/skills/atlas-orchestrate/references/procedures/<role>.md`. After a code change, one `atlas:verifier`
+  (fresh context, the user's symptom) judges it where a test cannot.
+- **Any other subagent needs a reason**, as a line in its brief: `WHY: parallel` (independent slices at the same time),
+  `context` (bulky output, only the answer matters), `check` (completeness-critic, docs-auditor) or `asked` (the owner
+  asked). Parallel slices are one tmux team: `python3 plugins/atlas/scripts/atlas_mux.py spawn-team --class C --effort E
+  --role R --count N --task-file F` (brief under `.atlas/.run/briefs/`, a `## member:` heading per slice). Without tmux,
+  one in-process `atlas:*` worker at a time. Never run two writers on the same files. `ATLAS_MODE=team` restores the
+  full-team default of 18.x (`skills/atlas-orchestrate/references/team-mode.md`).
 - **Dispatch prompt** for any `atlas:*` agent, each label at the start of a line:
   `SCOPE: <class>/<effort>` (exactly one; classes implement, fix, verify, audit, docs, db,
   ui-test, test; efforts low, medium, high; check the team with
@@ -103,31 +113,17 @@ contract) and `references/laws-and-gates.md` (session and Stop gates).
   `TOOLS: ToolSearch lean-ctx (ctx_compose, ctx_search, ctx_read); context-mode for noisy output.`,
   one single-sentence `GOAL:`, then `DELIVERABLE:`, `SUCCESS CRITERIA:`, `OUT OF SCOPE:`,
   `STOP CONDITIONS:`, `REPORT:`. `atlas:runner` also needs numbered `STEPS:` (at most 7).
-  Never pass a `model` param. No built-in agent types (`general-purpose`, `Explore` are
+  A role the loop does itself also needs its `WHY:` line (above). Never pass a `model` param. No built-in agent types (`general-purpose`, `Explore` are
   denied). Two concerns are two dispatches. Every dispatch carries an `atlas:`-prefixed
   `agent`, a non-empty `name` and the `SCOPE:` line; check all three before sending.
-- **Full teams are the default**: with tmux on PATH, work of 2 or more slices or any code change
-  (implement, fix, db, test, ui-test) goes to the full team, a full team without `--role`:
-  `python3 plugins/atlas/scripts/atlas_mux.py spawn-team --class C --effort E --task-file F`
-  (brief under `.atlas/.run/briefs/`; a `## member:` heading per independent slice). `--role R` is
-  one bounded seat (`--role R --count N` for N same-role slices). Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool.
-  Working roles go to tmux and the hook denies them in the Agent
-  tool, naming the command. Without tmux, one bounded in-process `atlas:*` worker at a time is the
-  fallback. Never run two writers on the same files.
-- **Waiting and replies**: run `atlas_mux.py wait --team T --max-s 120` as a foreground Bash call
+- **Waiting on a team, and replies**: run `atlas_mux.py wait --team T --max-s 120` as a foreground Bash call
   (timeout 180000), repeat until the team finishes, read a `report:` path only when the wait summary shows a failure or lacks a detail, then `reap --team T`.
   Do not end the turn to wait or use an empty reply (a Monitor on `wait` is for when there is other
   work). One line before the first tool call, one header-only line at each phase change, one line each time `wait` returns (header, `2/5 seats reported`, each seat plainly: `implementer-2 running pytest, 3m`), then one full reply when
   complete, blocked or needing a decision; a user message mid-run gets one or two lines and the work continues.
-- **Inline work**: at most one target-code file and a handful of reads for a lookup; anything more
-  goes to a worker. The lead's own tools are for briefs, bookkeeping (`atlas_todo.py`,
-  `atlas_finding.py`, `atlas_resolve.py`), `docs/` and `.atlas/` edits, the final test run and
-  integration commands. Other inline shell work is denied at the 7th op since the last dispatch,
-  and read-only work (reads, searches, read-only shell) at the 13th (`ATLAS_INLINE_READ_LIMIT`).
-  A simple task (`laws-and-gates.md` law 1) is done inline.
 - **Before done** (the Stop gate checks these): reply opens with
   `**ATLAS** | <glyph> <phase> | <state>`; `docs/CHANGELOG.md` records any non-docs change;
-  ROADMAP and README are present; each implementer dispatch is covered by a real test run
+  ROADMAP and README are present; shipped code is covered by a real test run
   and a `verified` finding (`plugins/atlas/scripts/atlas_finding.py`); every todo is completed
   or dropped (close advisor items with `atlas_todo.py complete --id <id> --evidence "<proof>"`,
   then re-run `list`); at done the lead runs `python3 plugins/atlas/scripts/atlas_git.py finish`, which merges

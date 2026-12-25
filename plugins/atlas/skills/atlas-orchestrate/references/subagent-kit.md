@@ -19,10 +19,12 @@ How to dispatch a subagent so it stays small, focused, and returns only what you
 
 ## When delegation is worth it
 
-A subagent costs a fresh context and its tokens, and it knows only what the brief says. Delegate when the work is separable, would fill this context, or needs an independent check. Lead inline: at most one target-code file and a handful of reads for a lookup. Reading across files, log or data analysis, a second target file or any multi-step change goes to a worker.
+The main loop does the work. A subagent costs a fresh context and its tokens, knows only what the brief says, and has to rebuild what you already hold. On the ten cases measured for Atlas 19, no agent role scored better as a separate subagent, and nearly all cost more (`contracts/scope-matrix.json` `loop.roles`).
 
-- Worth it: parallel independent slices, work that would fill the lead's context, and a fresh-context check.
-- Not worth it: one lookup, a one-line fix under the simple-task rule (`laws-and-gates.md` law 1), or a question an open file answers.
+- Worth it, as a `WHY:` line in the brief: `parallel` (independent slices at the same time), `context` (bulky output, you need only the answer), `check` (fresh eyes on finished work; completeness-critic, docs-auditor), `asked` (the user asked). `atlas:verifier` and `atlas:ui-runtime-tester` need no reason.
+- Not worth it: a lookup, an edit, a plan or a docs update that the next step needs anyway.
+
+`ATLAS_MODE=team` drops the `WHY:` rule and sends every working role to a team: `team-mode.md`.
 
 **How to brief:** the brief is the only context the subagent has, so give the goal, the target paths, what is already ruled out and the exact deliverable.
 
@@ -36,8 +38,9 @@ This shape is enforced, not advised: the dispatch tripwire DENIES an `atlas:*` d
 
 - A name (code `name`): `DENY - this <tool> dispatch to <agent> carries no `name`.` The lead does not need to pass one: the hook names an unnamed dispatch itself (`_name_missing`, `_inject_name`) unless `ATLAS_AUTONAME=off`, which turns the miss into this deny.
 - `TOOLS:` block naming `ToolSearch` and a code-nav token (code `toolkit`, `_toolkit_gap`). The gate demands it only when lean-ctx is loadable: the `lean-ctx` binary is on PATH and an MCP server for it is defined and not disabled for the project (`_lean_ctx_reachable`, `_lean_ctx_loadable`); an enabled-list name with no definition, or a disabled server, counts as not loadable. Otherwise a `TOOLS:` line naming native Grep, Glob, Read passes. Shared rule: name the code-navigation tools the harness provides.
+- `WHY: parallel | context | check | asked` line (code `loop`, `atlas_loop.refusal`): a folded role, or a user-level or built-in type, without a reason that applies is sent back once: `LOOP - do this work yourself in this conversation`, with the path of the role's method. Not in `ATLAS_MODE=team`.
 - `SCOPE: <class>/<effort>` line (code `scope`, `_SCOPE_LINE`): `DENY - this dispatch to <agent> has no `SCOPE: <class>/<effort>` line.`
-- Any foreign-type dispatch, or a working-role `atlas:*` dispatch (implementer, test-engineer, runner, ui-runtime-tester), with tmux on PATH (code `team`, `_team_note`): denied as `ROUTE - this work goes to a tmux team`, with the `atlas_mux.py spawn-team` command (full team without `--role` for a code change or 2 or more slices, `--role R` for one bounded seat) and the prompt saved as its task file. Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). With tmux a read-only or closing dispatch is denied while another in-process atlas dispatch is open, and a read-only one (explorer, db-prober) when its lookup has 2 or more slices. No tmux, omp or `ATLAS_TEAM_GATE=off`: the 2nd in-process working-role dispatch of a run whose scope has 2+ working seats gets an advisory.
+- Any foreign-type dispatch, or a working-role `atlas:*` dispatch (implementer, test-engineer, runner; ui-runtime-tester only in team mode), with tmux on PATH (code `team`, `_team_note`): denied as `ROUTE - this work goes to a tmux team`, with the `atlas_mux.py spawn-team` command (`--role R --count N` for `WHY: parallel`, `--role R` for one `WHY: context` seat, the full team for `WHY: asked` and in team mode) and the prompt saved as its task file. Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). With tmux a read-only or closing dispatch is denied while another in-process atlas dispatch is open, and a read-only one (explorer, db-prober) when its lookup has 2 or more slices. No tmux, omp or `ATLAS_TEAM_GATE=off`: the 2nd in-process working-role dispatch of a run whose scope has 2+ working seats gets an advisory.
 - `GOAL:`, `DELIVERABLE:`/`DELIVERABLES:`/`DELIVERABLE(S):`, `SUCCESS CRITERIA:`, `OUT OF SCOPE:`, `STOP CONDITIONS:`, `REPORT:` (code `spec`, `REQUIRED_SPEC_BLOCKS`): `DENY - this <tool> dispatch to <agent> is unbounded: missing <labels>.` A missing `REPORT:` alone is injected, not denied; the first spec offense per session is an advisory.
 - A single `GOAL:` (code `multi_goal`): `DENY - this <tool> dispatch carries N GOAL: blocks.`
 - `atlas:runner` only: numbered `STEPS:` (code `steps`): `DENY - an atlas:runner dispatch must carry numbered STEPS:`.
@@ -49,6 +52,7 @@ This shape is enforced, not advised: the dispatch tripwire DENIES an `atlas:*` d
 ROLE: <one line, which specialist this is>
 GOAL: <one sentence, measurable>
 SCOPE: <class>/<effort>
+WHY: <parallel | context | check | asked> (not for verifier and ui-runtime-tester)
 CONTEXT: <only what it cannot derive itself: key paths, the inventory line, prior finding ids>
 TOOLS: ToolSearch lean-ctx (ctx_search, ctx_read, ctx_compose); context-mode for noisy output.
   Load step: ToolSearch first, ONE batched call, before any Read/Grep/Bash - paste it verbatim
@@ -140,7 +144,7 @@ For domain depth, route instead to the installed specialists (`backend-architect
 
 A fork inherits the full conversation history, the parent's system prompt, tools, and model. Its first request reuses the parent's prompt cache. It requires `CLAUDE_CODE_FORK_SUBAGENT=1` (set globally on this machine). Fork is not a frontmatter field on an agent `.md` file - there is no such agent definition; `fork` is chosen at dispatch time, per call, by passing it as the `subagent_type`. A fork cannot spawn further forks.
 
-Route by whether the dispatch's value comes from everything already said this session:
+A fork is for `WHY: parallel` or `context` work that needs this session's history; planning, gap passes and docs normally happen in the loop itself. Route by whether the dispatch's value comes from everything already said this session:
 
 | Dispatch | Fork? | Why |
 |---|---|---|
@@ -177,12 +181,12 @@ Match field names across a wave so results stack. For a verification dispatch, a
 
 ## Parallelism & integration
 
-- **Default flow:** classify, `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b`, then `atlas_mux.py spawn-team --class C --effort E --paths a,b --task "..."` (omp: `atlas_team`), or one bounded seat with `--role <role> --task-file F` (`--role R --count N` for N same-role slices); a full team without `--role` is the default for 2 or more slices or any code change, with a `## member:` heading per independent slice (one seat after another only when the next seat needs the previous seat's result); `atlas_mux.py wait --team T --max-s 120` in the foreground (Bash timeout 180000) until finished, sending one line per return (header, `2/5 seats reported`, each seat plainly: `implementer-2 running pytest, 3m`), read each `report:` path, `atlas_mux.py reap --team T`. Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Working roles run in-process only without tmux: one at a time, with `SCOPE: <class>/<effort>` and its role on that team, or the tripwire denies it (`ATLAS_SCOPE_GATE=off` = advisory).
+- **Default flow for parallel slices:** classify, `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b`, then `atlas_mux.py spawn-team --role R --count N --task-file F` (omp: `atlas_team`) with a `## member:` heading per independent slice; you plan, check and close. A full matrix team (`--class C --effort E --paths a,b --task "..."`, no `--role`) is for `ATLAS_MODE=team` or when the user asks for one. A slice that needs another slice's result is not a slice: do it in the loop; `atlas_mux.py wait --team T --max-s 120` in the foreground (Bash timeout 180000) until finished, sending one line per return (header, `2/5 seats reported`, each seat plainly: `implementer-2 running pytest, 3m`), read each `report:` path, `atlas_mux.py reap --team T`. Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Working roles run in-process only without tmux: one at a time, with `SCOPE: <class>/<effort>` and its role on that team, or the tripwire denies it (`ATLAS_SCOPE_GATE=off` = advisory).
 - Worktree worker lifecycle: workers commit their own work in their worktree before exit. `atlas_mux.py reap` auto-commits any leftovers, then merges the branch back (clean lead tree) or applies the worker diff on top of the lead tree with --3way (dirty lead tree, snapshot base), and deletes the worktree and branch. A real conflict keeps the worktree and branch and is reported with the files; unmerged work is never force-removed. Session boot also starts a detached `atlas_mux.py reap-stale --root <repo>` (kill switches `ATLAS_GIT_GUARD=off`, `ATLAS_GIT_AUTOCLEAN=off`) that reaps teams whose lead session died.
 - **In flight:** the resolved `max_parallel`. As a team is reaped, read its board, then spawn dependents.
 - **Independent vs related:** only parallelize truly independent jobs. Related failures (one fix may resolve several) go to one agent first.
 - **CONFLICT-CHECK before every wave (required):** for each agent in the wave, list its expected write/touch set (files/paths it will create or modify) and any ordering need (whether it consumes another agent's output). If two agents would write the same file or one needs another's output, they are not independent for that wave - either give the colliding agents the dispatch-time `isolation: "worktree"` option (a dispatch-time Agent option, not agent-file frontmatter) so their edits land in isolated worktrees, OR serialize just those agents while still fanning out the rest. Read-only agents have no write set and pass automatically. See `multi-stage-planning.md` for the full precondition.
-- **Integrate:** after a wave, check for conflicting edits, run the affected gate, then mark findings. A verifier's `rejected` sends the item back to a *fresh* implementer with the failure attached: three failed attempts -> mark `needs-human`, defer, move on.
+- **Integrate:** after a wave, check for conflicting edits, run the affected gate, then mark findings. A verifier's `rejected` sends the item back to the loop, or to a *fresh* seat in a parallel wave, with the failure attached: three failed attempts -> mark `needs-human`, defer, move on.
 
 ## Claim before work (shared todo board)
 

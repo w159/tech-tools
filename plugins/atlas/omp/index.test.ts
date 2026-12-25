@@ -16,6 +16,9 @@ import extension, {
 	register,
 } from "./index";
 import { frontmatterModelFor, isInheritedSelector } from "./atlas-agents";
+import { useTeamMode } from "./test-team-mode";
+
+useTeamMode(); // these tests pin the delegate-first rules; the default loop is in loop-mode.test.ts
 
 type Context = {
 	cwd: string;

@@ -1,13 +1,13 @@
 # Atlas
 
 Atlas is a Claude Code plugin that runs coding work under a written operating
-contract. One agent does the work, a verifier from the same model family in a fresh
-context re-checks it (its claim-evidence rule is measured in
+contract. One main agent does the work in one conversation, and a verifier from the same
+model family in a fresh context re-checks it (its claim-evidence rule is measured in
 [2026-11-15_atlas-verifier-seeded-eval.md](../../docs/audits/2026-11-15_atlas-verifier-seeded-eval.md)),
 and a Stop hook blocks a "done" claim while no evidence file or independently
 verified finding exists, or while the claim contradicts this turn's own tool
-results. Parallel work runs as tmux workers outside your
-session, so your context window holds reports instead of raw output.
+results. Independent slices of work run as tmux workers outside your
+session, so your context window holds their reports instead of raw output.
 
 |            |                                                                                                                      |
 | ---------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -103,7 +103,7 @@ it Atlas falls back to `claude --bg` workers.
    when a check warns, and `N problem(s) need attention` when a check fails.
    `--fix` repairs what the check finds.
 
-5. Optional: preview the team Atlas would launch for a task, without starting it:
+5. Optional: preview a parallel team for a task with independent slices, without starting it:
 
    ```bash
    python3 "$ATLAS/scripts/atlas_mux.py" spawn-team \
@@ -143,9 +143,9 @@ separate install: `claude plugin install armada@tech-tools`
    v
  research -> theory -> test -> validate -> implement -> verify -> done
                                              |            |
-                                atlas:implementer     atlas:verifier
-                                (edit tools, leased   (no write tools, fresh
-                                 files, one tree)      context, refutes)
+                                the main agent, in    atlas:verifier
+                                this conversation     (no write tools, fresh
+                                                       context, refutes)
                                              |            |
                                              +---- findings.json verdict
                                                           |
@@ -171,6 +171,37 @@ reason the test fails; a refused edit or stop lists everything still missing at 
 A scripted one-line fix takes 13 model requests, was 16
 ([audit](../../docs/audits/2026-12-23_small-fix-requests.md)). A stage marked
 `owner_choice` waits for your `validate: approve`; before 18.9.0 the mark had no effect.
+
+### One main loop
+
+Since 19.0.0 the main agent does the work itself: it reads, plans, edits, tests and updates the docs in this
+conversation, and loads the method for a step (`skills/atlas-orchestrate/references/procedures/<role>.md`, generated from
+the agent files) when it needs one. Before, the hooks refused its edits after the first file and sent every code change
+to a subagent team.
+
+| Work | Where it runs |
+|---|---|
+| explorer, planner, implementer, test-engineer, runner, db-prober, docs-auditor, docs-curator, completeness-critic | the main loop |
+| `atlas:verifier` | one call after a code change: work is judged by an agent that did not write it |
+| `atlas:ui-runtime-tester` | a call when there is a page to drive |
+
+Any other subagent needs a reason, as a line in its brief. The dispatch hook sends a brief without one back once, with the
+path of the method:
+
+| Line | When | What runs |
+|---|---|---|
+| `WHY: parallel` | independent slices at the same time | a tmux team, one seat per slice |
+| `WHY: context` | bulky output, you need only the answer | one subagent |
+| `WHY: check` | fresh eyes on finished work | completeness-critic or docs-auditor |
+| `WHY: asked` | you asked for subagents or a team | what you asked for |
+
+When the conversation passes 120,000 tokens (`ATLAS_LOOP_CONTEXT_AT`) a note says so once, because that is when moving the
+next bulky read out pays off. `ATLAS_MODE=team` brings back the team-first rules of 18.x; crews and teams work in both.
+
+Measured on ten small cases with hidden checks, two real-model runs each: no folded case lost a check. The old
+three-agent flow for a fix used 83,000 tokens and 220 s; the loop plus verifier used 36,000 and 45 s, both 9 of 9.
+Method, every number and the limits:
+[2026-12-25_atlas-19.0.0-single-loop](../../docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md).
 
 ## The operating contract
 
@@ -369,7 +400,7 @@ blocks, it names the letters:
 | a      | no `.atlas/evidence` artifact                    | j      | worktrees left open                        |
 | b      | no verified finding backed by a hook record      | k      | no plan (todo list) was made               |
 | c      | CHANGELOG present but empty (absent: advisory)   | l      | dated docs not named `<YYYY-MM-DD>_<slug>` |
-| d      | ROADMAP present but empty (absent: advisory)     | m      | code shipped with zero subagent dispatches |
+| d      | ROADMAP present but empty (absent: advisory)     | m      | code changed here, no green test re-run and no subagent dispatch |
 | e      | README present but empty (absent: advisory)      | n      | status header missing                      |
 | f      | docs drift (no CHANGELOG entry for shipped code) | o      | required phases missing                    |
 | g      | implementer work not independently verified      | p      | colony channel unused                      |
@@ -457,7 +488,7 @@ The pattern appears at several levels:
 
 | Where             | How the models are set against each other                                                                                                                                                                                                                                                                                                                                                          |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every code change | `atlas:implementer` makes the change. `atlas:verifier` runs in a fresh context, has Write, Edit and Agent removed (`disallowedTools` in `agents/verifier.md`), re-opens the cited lines, re-runs the tests and returns confirm or refute. The verdict is written with `scripts/atlas_finding.py --status verified\|rejected\|needs-evidence`. Gate conditions (b) and (g) block "done" without it. |
+| Every code change | The main agent (or a parallel worker) makes the change. `atlas:verifier` runs in a fresh context, has Write, Edit and Agent removed (`disallowedTools` in `agents/verifier.md`), re-opens the cited lines, re-runs the tests and returns confirm or refute. The verdict is written with `scripts/atlas_finding.py --status verified\|rejected\|needs-evidence`. Gate conditions (b) and (g) block "done" without it. |
 | Before "done"     | `atlas:completeness-critic` hunts unverified claims, unread sources and unmet requirements, and refutes "done" on a load-bearing gap.                                                                                                                                                                                                                                                              |
 | Reviews           | `atlas-review` selects reviewer personas by risk from 13 lenses, one of them `adversarial`, and verifies P0/P1 findings before the verdict.                                                                                                                                                                                                                                                        |
 | Fan-out review    | The `fan-out-adversarial-verify` loop (`skills/atlas-orchestrate/references/loops/`) runs one reviewer per lens in parallel, then a separate verifier per finding that is given the symptom, never the reviewer's conclusion.                                                                                                                                                                                        |
@@ -472,24 +503,23 @@ another subagent.
 
 ## Context offload to tmux workers
 
-A long task run inline fills the main context window with file reads and tool
-output. Atlas moves that work out in two shapes: a crew for a parallel build,
-and a team for read-only work. When the prompt optimizer arms a session it
-names the resolved team and the next command. With tmux on PATH the dispatch
-tripwire routes every in-process working-role dispatch (`dispatch_denied:team`),
-the first one and a one-seat or `low` scope included, also before the session
-is armed; the text holds a ready `atlas_mux.py spawn-team --class C --effort E` command
-(the full matrix team, no `--role`) and saves the prompt as its `--task-file`
-under `.atlas/.run/briefs/`. A full team is the default for 2 or more slices and
-for any code change (classes implement, fix, db, test, ui-test); `--role R` is
-for one bounded seat of one working role, and `--role R --count N` for N slices
-of the same role.
+A long task fills the main context window with file reads and tool output. Atlas moves work out in two shapes when the
+slices are independent: a crew for a parallel build, and a team for other parallel slices. The main agent decides, with
+`WHY: parallel` in the brief; an in-process brief with that line is answered with a ready
+`atlas_mux.py spawn-team --class C --effort E --role R --count N` command, the prompt saved as its `--task-file` under
+`.atlas/.run/briefs/`, and one seat per `## member:` heading. One bulky lookup goes to one subagent with `WHY: context`.
+
+Under `ATLAS_MODE=team` (the default before 19.0.0) the tripwire routes every in-process working-role dispatch
+(`dispatch_denied:team`), the first one and a one-seat or `low` scope included, also before the session is armed. A full
+team without `--role` is then the default for 2 or more slices and for any code change (classes implement, fix, db, test,
+ui-test); `--role R` is for one bounded seat of one working role, and `--role R --count N` for N slices of the same role.
 Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor).
+
 Each time `atlas_mux.py wait`
 returns, the lead sends one line, the status header, what each running seat is doing
 (`implementer-2 running pytest, 3m`) and the tally that `wait`
-prints as `progress: k/m seats reported, running: <names>`. A simple task (one working seat or effort `low`, no team launched) is
-the lead's own inline work and is not denied (`ATLAS_INLINE_SIMPLE=off` gates it).
+prints as `progress: k/m seats reported, running: <names>`. In team mode a simple task (one working seat or effort `low`,
+no team launched) is the lead's own inline work and is not denied (`ATLAS_INLINE_SIMPLE=off` gates it).
 Without tmux, under omp or with `ATLAS_TEAM_GATE=off` the 2nd in-process
 working-role dispatch of a run whose scope has 2+ working seats gets an advisory.
 Completion gate (s) blocks once when a run ends with 2+ in-process working-role
@@ -806,15 +836,16 @@ judgment:
    blocked (Wilson95 [0, 0.04582]) and the one gold positive was missed (recall
    0 of 1). Audit:
    [2026-11-18_atlas-round6.md](../../docs/audits/2026-11-18_atlas-round6.md).
-2. Which team, at what cost. `scripts/atlas_resolve.py <class> <effort>` reads
-   `contracts/scope-matrix.json` and returns the roles, counts, model tier,
-   effort and isolation for the task. It is deterministic: the same input gives
+2. What the main loop does, which subagents it calls, and at what cost.
+   `scripts/atlas_resolve.py <class> <effort>` reads `contracts/scope-matrix.json` and returns `loop.self` (done in the
+   main loop), `loop.after` (called afterwards) and, for parallel slices, the team: roles, counts, model tier, effort and
+   isolation. It is deterministic: the same input gives
    the same team. Example:
 
    ```
    $ python3 scripts/atlas_resolve.py build medium --paths src/a.py
    {"effort": "medium", "file_scope": ["src/a.py"], "isolation": "shared",
-    "max_parallel": 3, "task_class": "implement", "team": [
+    "loop": {"after": ["verifier"], "self": ["implementer"]}, "max_parallel": 3, "task_class": "implement", "team": [
      {"count": 2, "effort": "medium", "model": "sonnet", "role": "implementer", "tools_profile": "edit"},
      {"count": 1, "effort": "medium", "model": "sonnet", "role": "verifier", "tools_profile": "exec"}]}
    ```
@@ -1608,6 +1639,8 @@ switches:
 | Variable                                                       | Default                  | Effect                                                        |
 | -------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------- |
 | `ATLAS_GATE`                                                   | on                       | `off` disables the completion gate                            |
+| `ATLAS_MODE`                                                   | `loop`                   | `team` restores the team-first rules of 18.x, `solo` adds lighter test-run credit for small direct changes |
+| `ATLAS_LOOP_CONTEXT_AT`                                        | 120000                   | Conversation size in tokens at which the loop is told once to move bulky reads out; 0 turns it off |
 | `ATLAS_GATE_HEADER`, `ATLAS_GATE_PHASES`, `ATLAS_GATE_COLONY`  | on                       | Turn off gate conditions n, o, p individually (p also skips s) |
 | `ATLAS_WT_GATE`                                                | on                       | `off` disables condition (q)                                  |
 | `ATLAS_TEAM_GATE`                                              | on                       | `off` turns `dispatch_denied:team` and gate (s) into advisories |

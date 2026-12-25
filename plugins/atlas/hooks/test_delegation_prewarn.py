@@ -18,7 +18,7 @@ def run(path, sid, tp="/x/session.jsonl", env=None, tool="Edit", cwd=None):
 class T(unittest.TestCase):
     def test_warn_once(self):
         sid = uuid.uuid4().hex
-        self.assertIn("(m) delegation mandate", run("plugins/a.py", sid))
+        self.assertIn("(m) check wants proof", run("plugins/a.py", sid))
         self.assertEqual(run("plugins/b.py", sid), "")
 
     def test_message_names_the_test_rerun_as_the_cheap_path(self):
@@ -129,7 +129,7 @@ class MainTest(unittest.TestCase):
             r = subprocess.run([sys.executable, HOOK], input=raw, capture_output=True, text=True,
                                env={**os.environ, "TMPDIR": td})
             self.assertEqual(r.returncode, 0)
-            self.assertIn("(m) delegation mandate", r.stdout)
+            self.assertIn("(m) check wants proof", r.stdout)
             self.assertTrue(os.path.exists(os.path.join(td, "atlas-delegation-prewarn-" + sid)))
 
     def test_main_returns_zero_on_each_path(self):

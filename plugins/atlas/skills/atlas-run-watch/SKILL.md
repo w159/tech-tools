@@ -7,6 +7,8 @@ allowed-tools: Read, Glob, Grep, Bash, Edit, Write
 
 # atlas-run-watch - provider-agnostic long-run watcher
 
+**Who runs this:** Do the work yourself in this conversation. Where an atlas skill says to dispatch `atlas:explorer`, `atlas:implementer` or another role, load that role's method (`skills/atlas-orchestrate/references/procedures/<role>.md`) and do the step here. Send it as a subagent only for a reason, written as a line in the brief: `WHY: parallel` (independent slices at the same time), `context` (bulky output, you need only the answer), `check` (fresh eyes on finished work) or `asked` (the user asked). `atlas:verifier` and `atlas:ui-runtime-tester` stay subagent calls and need no reason. Whoever does the work, something else checks it: a test the hooks re-run, or the verifier.
+
 Two target families share one tick loop, one ledger and one classification rule set.
 
 | Target | Behavior on genuine failure | Detail |

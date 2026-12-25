@@ -388,7 +388,8 @@ def _missing_delegation(session_id: str, transcript_path: str = "", root=None) -
                     return True
             if conn.execute(
                 "SELECT 1 FROM tool_calls WHERE session_id=? AND ts>=? "
-                "AND is_sidechain=0 AND LOWER(tool_name) IN ('task','agent') LIMIT 1",
+                "AND is_sidechain=0 AND LOWER(tool_name) IN ('task','agent') "
+                f"AND {atlas_db.TOOK_EFFECT} LIMIT 1",
                 (session_id, since),
             ).fetchone():
                 return True
@@ -400,6 +401,7 @@ def _missing_delegation(session_id: str, transcript_path: str = "", root=None) -
             if _times or not transcript_path:
                 return _times[1:]
             _times.append(None)  # sentinel: scanned, so an empty result is not re-scanned
+            calls, refused = [], set()  # a dispatch a hook refused never ran, so it checked nothing
             try:
                 with open(transcript_path, encoding="utf-8", errors="replace") as fh:
                     for line in fh:
@@ -414,14 +416,17 @@ def _missing_delegation(session_id: str, transcript_path: str = "", root=None) -
                             continue
                         msg = rec.get("message")
                         content = (msg.get("content") if isinstance(msg, dict) else None) or []
-                        # Claude: type tool_use; omp: type toolCall (same `name` field).
-                        if isinstance(content, list) and any(
-                            isinstance(b, dict)
-                            and b.get("type") in {"tool_use", "toolCall"}
-                            and str(b.get("name") or "").lower() in {"task", "agent"}
-                            for b in content
-                        ):
-                            _times.append(when)
+                        if isinstance(msg, dict) and msg.get("role") == "toolResult" and msg.get("isError"):
+                            refused.add(msg.get("toolCallId"))  # omp
+                        for b in content if isinstance(content, list) else ():
+                            if not isinstance(b, dict):
+                                continue
+                            # Claude: type tool_use; omp: type toolCall (same `name` field).
+                            if b.get("type") in {"tool_use", "toolCall"} and str(b.get("name") or "").lower() in {"task", "agent"}:
+                                calls.append((b.get("id"), when))
+                            elif b.get("type") == "tool_result" and b.get("is_error"):
+                                refused.add(b.get("tool_use_id"))
+                _times.extend(when for cid, when in calls if cid is None or cid not in refused)
             except OSError:
                 _times.clear()  # unreadable: leave the outer fail-open to decide, rescan next call
                 raise

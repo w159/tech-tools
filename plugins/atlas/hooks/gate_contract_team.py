@@ -477,8 +477,13 @@ def _role_name(agent_type) -> str:
 
 
 def _is_working_role(agent_type) -> bool:
+    import atlas_loop
+
     role = _role_name(agent_type)
-    return bool(role) and role not in CLOSING_ROLES
+    if not role or role in CLOSING_ROLES:
+        return False
+    # loop mode calls ui-runtime-tester in-process like a tool; dispatch_tripwire mirrors this
+    return atlas_loop.team_mode() or not atlas_loop.kept(role)
 
 
 def _team_records(root, session_id: str, started: float | None = None) -> list:

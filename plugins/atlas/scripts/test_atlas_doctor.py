@@ -2076,6 +2076,7 @@ class AtlasDoctorMiningTest(unittest.TestCase):
         found = atlas_doctor.mine_facet_uningested_hardcoded_zero(self.conn, self.root)
         self.assertEqual(found[0]["metric_value"], 1)
 
+    @mock.patch.dict(os.environ, {"ATLAS_MODE": "team"})  # the main loop has no such ratio
     def test_inline_dispatch_ratio_miner(self):
         rid = atlas_db.start_run(self.conn, self.pid, "s1")
         atlas_db.finalize_run(self.conn, rid)
@@ -2861,6 +2862,7 @@ class RemeasureVerdictTest(unittest.TestCase):
         self.assertEqual(updated[0]["verdict"], "improved")
         self.assertGreater(updated[0]["remeasured_value"], 0.7)
 
+    @mock.patch.dict(os.environ, {"ATLAS_MODE": "team"})  # the main loop has no such ratio
     def test_inline_dispatch_ratio_survives_null_inline_ops(self):
         for sid, io in (("n", None), ("v", 30)):
             rid = atlas_db.start_run(self.conn, self.pid, sid)

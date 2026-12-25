@@ -45,6 +45,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import atlas_env  # noqa: E402
 atlas_env.apply_store_env()
+import atlas_loop  # noqa: E402
 from docs_drift import docs_drift, find_root, git_changed_paths  # noqa: E402
 
 WARN_EVERY = 5
@@ -187,8 +188,13 @@ def main() -> int:
             count = _nondocs_count(changed)
             msg = (
                 "[atlas] docs drift: %d non-docs file(s) changed with no docs/ "
-                "update in the diff yet. Dispatch atlas:docs-curator before "
-                "Stop -- do not wait for the completion gate to catch this." % count
+                "update in the diff yet. " % count
+                + (
+                    "Dispatch atlas:docs-curator before Stop -- do not wait for the completion gate to catch this."
+                    if atlas_loop.team_mode()
+                    else "Once the change passes its test, update docs/ and docs/CHANGELOG.md here "
+                    f"(method: {atlas_loop.PLUGIN / atlas_loop.PROCEDURES / 'docs-curator.md'})."
+                )
             )
             print(
                 json.dumps(

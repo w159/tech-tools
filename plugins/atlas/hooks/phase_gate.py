@@ -335,6 +335,8 @@ def _harvest(data):
             atlas_phase.hook_note_uncredited(root, sid, "a later run of the check may have passed; run the check again")
         return
     call, block, at = last
+    if at is not None and doc.get("cycles") and at + 1 < doc.get("created_at", 0):
+        return  # the last task's red run
     if at is None or at + 1 <= _newest_test_edit(root):  # transcript stamps may be whole seconds
         import atlas_phase
 
@@ -355,6 +357,20 @@ def catch_up(data, root, sid, need):
         _harvest(data)
         doc = atlas_phase.settle(root, sid, need)
     return doc
+
+
+_RECORDS_PLAN = re.compile(r"\b(?:record-plan|record-theory|record-stages|name-check)\b")
+
+
+def reopen_for_next_task(data, root, sid):
+    """Start the ledger again when this session's last task is done and the owner has asked for something since.
+    Called where the new task first changes code or records its plan. True when it did."""
+    import atlas_phase
+
+    if data.get("agent_id") or data.get("agent_type") or not atlas_phase.waits_for_next_task(atlas_phase.load_checked(root, sid)[0]):
+        return False
+    atlas_phase.hook_reopen(root, sid)
+    return True
 
 
 def _runs_phase_cli(data):
@@ -477,6 +493,8 @@ def _pre(data):
         if status == "ok" and data.get("recall_route") is False:  # omp names its live tools: there is no claude-mem search to ask for
             atlas_phase.hook_note_no_recall(sid)
         if _runs_phase_cli(data):  # before `advance` reads the ledger
+            if status == "ok" and _RECORDS_PLAN.search(str((data.get("tool_input") or {}).get("command") or "")):
+                reopen_for_next_task(data, root, sid)
             _harvest(data)
     except Exception as exc:  # noqa: BLE001 -- a capture bug must not skip the gate below
         _fault(exc)
@@ -579,6 +597,8 @@ def on_user_prompt(data, prompt):
         doc = atlas_phase.hook_init(root, sid)
         if doc.get("defaulted") and doc.get("effort") == "high":  # an older version's default, not a classification
             atlas_phase.update(root, sid, lambda d: d.update(effort="medium"))
+        if doc.get("phase") == "done":
+            atlas_phase.hook_next_prompt(root, sid)
         first = next((ln for ln in prompt.splitlines() if ln.strip()), "").rstrip()
         if first.lstrip().startswith("/"):
             return notice
@@ -617,21 +637,30 @@ def _omp_first_prompt(data):
 def plan_hint(data, nudge):
     """For a prompt just routed to a class that edits code: the one call that opens the first edit, so the
     lead does not learn it from a refused edit. "" when there is no ledger or the plan is recorded."""
-    m = re.search(r"\bRoute ([a-z-]+)/", nudge or "")
+    m = re.search(r"\bRoute ([a-z-]+)/([a-z]+)", nudge or "")
     if not m or _skipped():
         return ""
+    import atlas_loop
     import atlas_phase
 
     live = _live_ledger(data) or _omp_first_prompt(data)
     if live is None:
         return ""
     root, sid, doc = live
-    if "implement" not in atlas_phase._path_for(m.group(1)) or doc.get("phase") not in ("research", "theory") \
-            or (doc.get("check") or {}).get("cmd"):
+    high = ""
+    if m.group(2) == "high" and "implement" in atlas_phase._path_for(m.group(1)) and not atlas_loop.team_mode():
+        # In team mode the high-effort dispatch itself raises the run; the main loop has none before its edits.
+        if not os.path.exists(atlas_phase.ledger_path(root, sid)):  # omp's first prompt
+            atlas_phase.hook_init(root, sid)
+        atlas_phase.hook_raise_high(root, sid)
+        high = " This is high-effort work: show the owner the plan and get one go-ahead before the first edit."
+    new_task = atlas_phase.waits_for_next_task(doc)
+    if "implement" not in atlas_phase._path_for(m.group(1)) or not new_task and (
+            doc.get("phase") not in ("research", "theory") or (doc.get("check") or {}).get("cmd")):
         return ""
     return ("[atlas] phase gate: before the first code edit or edit seat, read the code, run the failing check alone "
             "in Bash, then record the plan in one call: " + atlas_phase._plan_cmd(sid)
-            + ". The phases then move by themselves; `advance` calls are not needed.")
+            + ". The phases then move by themselves; `advance` calls are not needed." + high)
 
 
 def main():

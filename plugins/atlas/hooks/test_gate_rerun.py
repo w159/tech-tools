@@ -880,9 +880,9 @@ class GateWiringTest(GateOrchestrationTest):
             env = dict(self.env, ATLAS_GATE_HEADER="off", ATLAS_GATE_DONE="off")
             return _run_gate({"session_id": "sess-chat", "cwd": self.tmp, "transcript_path": transcript}, env)
 
-        self.assertIn("(m) Delegation mandate", run("").stdout)  # nothing ran: (m) still blocks
+        self.assertIn("(m) Unchecked change", run("").stdout)  # nothing ran: (m) still blocks
         r = run(self._transcript())
-        self.assertNotIn("(m) Delegation mandate", r.stdout, r.stdout)
+        self.assertNotIn("(m) Unchecked change", r.stdout, r.stdout)
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, ".atlas", ".run", "gate-proof.json")))
 
     def test_green_swift_test_from_a_subdirectory_clears_m(self):
@@ -911,7 +911,7 @@ class GateWiringTest(GateOrchestrationTest):
         env = dict(self.env, ATLAS_GATE_HEADER="off", ATLAS_GATE_DONE="off",
                    PATH=bindir + os.pathsep + os.environ["PATH"])
         r = _run_gate({"session_id": "sess-chat", "cwd": self.tmp, "transcript_path": transcript}, env)
-        self.assertNotIn("(m) Delegation mandate", r.stdout, r.stdout)
+        self.assertNotIn("(m) Unchecked change", r.stdout, r.stdout)
 
     def test_red_rerun_keeps_m_in_a_non_orchestrating_session(self):
         self._shared_setup(FAILING)
@@ -923,7 +923,7 @@ class GateWiringTest(GateOrchestrationTest):
         c.close()
         env = dict(self.env, ATLAS_GATE_HEADER="off", ATLAS_GATE_DONE="off")
         r = _run_gate({"session_id": "sess-chat", "cwd": self.tmp, "transcript_path": self._transcript()}, env)
-        self.assertIn("(m) Delegation mandate", r.stdout)
+        self.assertIn("(m) Unchecked change", r.stdout)
         self.assertFalse(os.path.isfile(os.path.join(self.tmp, ".atlas", ".run", "gate-proof.json")))
 
     def test_red_rerun_blocks_with_gate_output(self):

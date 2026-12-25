@@ -52,7 +52,7 @@ Read `${CLAUDE_SKILL_DIR}/references/diff-pass-apply-and-verify.md` and apply it
 
 ## Step 4 - Apply via atlas:implementer
 
-Group accepted findings by file and dispatch `atlas:implementer` - one dispatch per independent file group, all groups in ONE message when independent, `isolation: "worktree"` only when groups truly collide on the same files (capped by `max_worktrees`, `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`) (per subagent-kit's conflict-check). Each implementer receives its files' exact findings (location, evidence, fix, autofix class) and edits only inside the mutation boundary. The orchestrator does not edit target code directly; implementers make every edit. Done when every accepted finding is applied or reverted.
+Group accepted findings by file and do the `atlas:implementer` step here, one group at a time; independent groups large enough for their own context go out together with `WHY: parallel`, `isolation: "worktree"` only when groups truly collide on the same files (capped by `max_worktrees`, `${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`) (per subagent-kit's conflict-check). Each group carries its files' exact findings (location, evidence, fix, autofix class) and edits only inside the mutation boundary. Done when every accepted finding is applied or reverted.
 
 ## Step 5 - Verify via atlas:verifier (gate re-run)
 

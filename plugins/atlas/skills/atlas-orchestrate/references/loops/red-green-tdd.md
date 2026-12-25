@@ -32,4 +32,4 @@ Every assertion in `requirement` has a passing test and the full suite is green 
 /loop Take the next uncovered assertion of <requirement>. Write a failing test, run <test_command>, confirm it fails for the right reason; then make the minimal change in <source_target> to pass it and confirm no prior test regressed; then refactor with the suite green. If assertions remain, continue; when all are covered and green, stop and print the final test summary.
 ```
 
-Omit the interval to self-pace. In an atlas session route the edits to `atlas:implementer` and the final confirmation to `atlas:verifier` rather than editing inline.
+Omit the interval to self-pace. In an atlas session edit in the loop and send the final confirmation to `atlas:verifier`.
