@@ -87,6 +87,8 @@ What the critics still dislike, and is left as it is:
 - A new session in the same window: `/new` in Pi and omp was right. In Claude Code the new card vanished after `/clear` and `/resume`, and
   after `/resume` it read the records of the session before. Both are fixed and have a test; the test double had kept state that the real program wipes.
 - A run that the Stop gate gave up on was recorded as accepted, so the next session showed `accepted`. The gate is fixed and has a test.
+- The count of open checks lagged by up to 8 seconds while a turn ran, so the programs could differ for a moment. It is read again after 3
+  seconds now (a reading takes 0.06 seconds); at the same moment of the same scene all three show `5 to meet before done`.
 
 ## Loops
 

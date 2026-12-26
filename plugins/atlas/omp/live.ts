@@ -13,7 +13,7 @@ import { boardRoot } from "./board-root";
 import { pluginRoot, pluginScript } from "./plugin-path";
 
 const POLL_MS = 1000;
-const GATES_MS = 8000;
+const GATES_MS = 3000;
 
 export interface LiveOptions {
 	cwd: string;

@@ -13,7 +13,7 @@ import { boardRoot } from './root';
 const frameState = atom({ plugin: 'atlas', key: 'frame' } as const, 0);
 
 const POLL_MS = 1000;
-const GATES_MS = 8000;
+const GATES_MS = 3000;
 /** A lead that waited for workers which are gone is at rest after this long without a wake-up. */
 const WAKE_MS = 15_000;
 
