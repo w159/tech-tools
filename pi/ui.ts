@@ -1,22 +1,22 @@
-// The atlas mods on Pi: the omp modules, handed Pi's API. Everything draws in the TUI only;
-// print, JSON and RPC modes (and worker processes) stay silent.
+// The Atlas panels on Pi: one card above the prompt that says what is happening, opens into a board of five tabs, and
+// quiet one-line rows for Atlas's own tools in the transcript. They draw in the TUI only; print, JSON and RPC modes
+// (and worker processes) stay silent. The drawing is plugins/atlas/mod/ui, the data plugins/atlas/omp/live.ts.
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { registerChannelView } from "../plugins/atlas/omp/channel-view.ts";
+import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import { type Tab, TABS } from "../plugins/atlas/mod/ui/board.ts";
 import { registerAtlasCoreCommand } from "../plugins/atlas/omp/core-command.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
+import { LiveSession } from "../plugins/atlas/omp/live.ts";
 import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
+import { fetchFallowSegment } from "../plugins/atlas/omp/status-segments.ts";
 import { registerTeamTool, type TypeBuilder } from "../plugins/atlas/omp/team-tool.ts";
-import { registerTodoFallback } from "../plugins/atlas/omp/todo-fallback.ts";
 import { registerAtlasTuiCommand } from "../plugins/atlas/omp/tui-command.ts";
 import { registerHeader } from "./header.ts";
-import { registerStatusline } from "./statusline.ts";
+import { contextOf, lookOf, Panel, type PanelState } from "./panel.ts";
+import { goalOfBrief, registerRows, textOf } from "./rows.ts";
+import { limitsOf, statusOf } from "./statusline.ts";
 
-/** Pi pads a widget line by one cell each side and keeps at most 10 lines. */
-const widgetWidth = () => Math.max(1, Math.min(120, (process.stdout.columns || 120) - 2));
-/** The team panel stops fitting its own lines below this, so it hides. */
-const PANEL_MIN = 20;
-const WIDGET_ROWS = 10;
+const CARD = "atlas";
 
 // team-tool.ts builds its schema with typebox's `Type`. Plain JSON Schema is the same thing and needs no import.
 const OPTIONAL = Symbol("optional");
@@ -31,12 +31,6 @@ const Type: TypeBuilder = {
 };
 
 const inTui = (ctx: ExtensionContext) => ctx.mode === "tui";
-
-/** omp modules tell the lead from a subagent by ctx.agent.kind; on Pi a TUI session is always the lead. */
-function lead(ctx: ExtensionContext) {
-	return { cwd: ctx.cwd, hasUI: true, agent: { kind: "main" }, sessionManager: ctx.sessionManager, ui: ctx.ui };
-}
-
 function mod(name: string, register: () => unknown) {
 	try {
 		register();
@@ -45,41 +39,141 @@ function mod(name: string, register: () => unknown) {
 	}
 }
 
-export function registerUi(pi: ExtensionAPI) {
-	if (process.env.ATLAS_PI_WORKER) return;
-	const on = pi.on.bind(pi) as (event: string, handler: (event: any, ctx: ExtensionContext) => unknown) => void;
-	// A mod's handler runs in the TUI only, and its failure never reaches Pi.
-	const view = (adapt: (ctx: ExtensionContext) => unknown) => ({
-		on(event: string, handler: (event: any, ctx: any) => unknown) {
-			on(event, async (e, ctx) => {
-				if (!inTui(ctx)) return;
-				try {
-					await handler(e, adapt(ctx));
-				} catch {
-					// cosmetic only
-				}
+/** The session's live data and the card that draws it. */
+class Session {
+	live: LiveSession | undefined;
+	ctx: ExtensionContext | undefined;
+	readonly state: PanelState = { folded: false, tab: undefined, scroll: 0 };
+	#render: (() => void) | undefined;
+	readonly #card = !knobOff("ATLAS_CARD");
+	readonly #line = !knobOff("ATLAS_STATUSLINE");
+
+	open(ctx: ExtensionContext) {
+		this.close();
+		this.ctx = ctx;
+		const live = new LiveSession({ cwd: ctx.cwd, session: ctx.sessionManager.getSessionId(), context: contextOf(ctx), changed: () => this.#changed() });
+		this.live = live;
+		Object.assign(this.state, { tab: undefined, scroll: 0 });
+		if (this.#card)
+			ctx.ui.setWidget(CARD, (tui, theme) => {
+				this.#render = () => tui.requestRender();
+				return new Panel({ tui, theme, live, state: this.state, look: lookOf(), env: process.env });
 			});
+		void fetchFallowSegment("fallow", ctx.cwd).then((line) => line && live.extra([{ label: "Fallow", value: line.replace(/^fallow impact:?\s*/, "") }]));
+		this.#changed();
+	}
+	/** Pi's footer gets a line of its own only where the card is switched off. */
+	#changed() {
+		try {
+			if (this.#card) this.#render?.();
+			else if (this.#line && this.live) this.ctx?.ui.setStatus(CARD, statusOf(this.live.view()) || undefined);
+		} catch {
+			// the UI is gone: cosmetic only
+		}
+	}
+	close() {
+		this.live?.dispose();
+		this.live = this.#render = undefined;
+		try {
+			this.ctx?.ui.setWidget(CARD, undefined);
+			this.ctx?.ui.setStatus(CARD, undefined);
+		} catch {
+			// the UI is gone: cosmetic only
+		}
+		this.ctx = undefined;
+	}
+}
+
+function follow(pi: ExtensionAPI, session: Session) {
+	const on = pi.on.bind(pi) as (event: string, handler: (event: any, ctx: ExtensionContext) => unknown) => void;
+	// A panel's handler runs in the TUI only, and its failure never reaches Pi.
+	const see = (event: string, handler: (event: any, live: LiveSession, ctx: ExtensionContext) => void) =>
+		on(event, (e, ctx) => {
+			if (!inTui(ctx)) return;
+			try {
+				if (event === "session_start" || !session.live) session.open(ctx);
+				handler(e, session.live!, ctx);
+			} catch {
+				// cosmetic only
+			}
+		});
+	const inputs = new Map<string, unknown>();
+	let failure: string | undefined;
+
+	see("session_start", () => {});
+	see("input", (e, live) => {
+		if (e.source !== "extension") live.prompt(String(e.text ?? ""));
+	});
+	see("agent_start", (_e, live) => {
+		failure = undefined;
+		live.start();
+	});
+	see("tool_execution_start", (e, live) => {
+		inputs.set(e.toolCallId, e.args);
+		live.tool(e.toolCallId, e.toolName, e.args);
+		if (e.toolName === "atlas_agent") live.agent(e.toolCallId, { name: String(e.args?.name || e.args?.agent || "agent").replace(/^\w+:/, ""), role: String(e.args?.agent ?? "").replace(/^\w+:/, "") || undefined, goal: goalOfBrief(e.args?.task) });
+	});
+	see("tool_execution_update", (e, live) => {
+		const now = e.partialResult?.details?.now;
+		if (e.toolName === "atlas_agent" && now) live.agent(e.toolCallId, { ...now });
+	});
+	see("tool_execution_end", (e, live) => {
+		const failed = e.isError === true;
+		const text = textOf(e.result?.content);
+		live.toolEnd(e.toolCallId, e.toolName, inputs.get(e.toolCallId), failed, text);
+		if (e.toolName === "atlas_agent") live.agent(e.toolCallId, { state: failed ? "failed" : "done", endedAt: Date.now() });
+		inputs.delete(e.toolCallId);
+	});
+	see("after_provider_response", (e, live) => {
+		const limits = limitsOf(e.headers ?? {});
+		if (limits.length) live.limits(limits);
+	});
+	see("model_select", (_e, live) => live.limits([])); // another provider has other limits
+	see("message_end", (e, live) => {
+		if (e.message?.role !== "assistant") return;
+		failure = e.message.stopReason === "error" ? String(e.message.errorMessage || "The provider returned an error") : undefined;
+		live.reply(textOf(e.message.content));
+	});
+	see("agent_end", (_e, live) => live.check());
+	see("agent_settled", (e, live) => live.end({ aborted: e.aborted === true, ...(failure ? { error: failure } : {}) }));
+	on("session_shutdown", () => session.close());
+}
+
+/** `/atlas` opens the board with the keyboard on it; `/atlas plan` opens that tab, `/atlas hide` folds the card. */
+function registerBoard(pi: ExtensionAPI, session: Session) {
+	pi.registerCommand("atlas", {
+		description: "Open the Atlas board: overview, plan, agents, checks, activity. `/atlas hide` folds the card, `/atlas show` brings it back. Esc closes the board.",
+		getArgumentCompletions: (prefix) => [...TABS, "hide", "show"].filter((t) => t.startsWith(prefix.trim())).map((value) => ({ value, label: value })),
+		handler: async (args, ctx) => {
+			if (!inTui(ctx)) return;
+			if (!session.live) session.open(ctx);
+			const word = args.trim().toLowerCase();
+			if (word === "hide" || word === "show") {
+				Object.assign(session.state, { folded: word === "hide", tab: undefined });
+				session.live!.refresh();
+				return;
+			}
+			const own: PanelState = { folded: false, tab: TABS.includes(word as Tab) ? (word as Tab) : "overview", scroll: 0 };
+			// the card and the board say the same thing, so only one of them is on screen
+			const folded = session.state.folded;
+			Object.assign(session.state, { folded: true, tab: undefined });
+			try {
+				await ctx.ui.custom<void>((tui, theme, _keys, done) => new Panel({ tui, theme, live: session.live!, state: own, look: lookOf(), env: process.env, close: () => done() }));
+			} finally {
+				session.state.folded = folded;
+				session.live?.refresh();
+			}
 		},
 	});
-	const tuiOnly = view((ctx) => ctx);
-	const asLead = view(lead);
+}
 
-	if (!knobOff("ATLAS_STATUSLINE")) mod("status line", () => registerStatusline(tuiOnly));
-	mod("header", () => registerHeader(pi, fileURLToPath(new URL("..", import.meta.url))));
-	mod("todo widget", () => {
-		// Pi has no native todo tool, so the board widget is the only todo list: show it from the session start.
-		const early = {
-			on(event: string, handler: (event: any, ctx: any) => unknown) {
-				asLead.on(event, handler);
-				if (event === "before_agent_start") asLead.on("session_start", handler);
-			},
-		};
-		registerTodoFallback(early as any, { width: widgetWidth, maxRows: WIDGET_ROWS });
-	});
-	let channel: ReturnType<typeof registerChannelView> | undefined;
-	mod("team panel", () => {
-		channel = registerChannelView(asLead as any, { columns: () => Math.min(122, process.stdout.columns || 122), minWidth: PANEL_MIN });
-	});
+export function registerUi(pi: ExtensionAPI) {
+	if (process.env.ATLAS_PI_WORKER) return;
+	const session = new Session();
+	mod("the card", () => follow(pi, session));
+	mod("/atlas", () => registerBoard(pi, session));
+	mod("transcript rows", () => registerRows(pi));
+	mod("header", () => registerHeader(pi, fileURLToPath(new URL("..", import.meta.url)), process.env, () => session.ctx?.ui.theme?.appearance));
 	mod("atlas_team", () => {
 		const host = {
 			typebox: { Type },
@@ -91,7 +185,7 @@ export function registerUi(pi: ExtensionAPI) {
 				});
 			},
 		};
-		registerTeamTool(host, pluginRoot(), undefined, process.env, channel?.open, "pi");
+		registerTeamTool(host, pluginRoot(), undefined, process.env, (_ui, info) => session.live?.expect(info.members, info.reaped), "pi");
 	});
 	mod("/atlas-core", () => registerAtlasCoreCommand(pi as any));
 	mod("/atlas-tui", () =>

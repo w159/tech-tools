@@ -17,7 +17,7 @@ describe('D9 done glyph', () => {
     expect(contractGlyph('✅')).toBe(DONE_GLYPH);
   });
   test('D9: no mod or omp renderer hardcodes the done mark outside theme.ts', () => {
-    const files = [...sources(join(import.meta.dir, '..', 'mod'), /theme\.ts$|test_helpers|done-glyph\.test/), ...sources(import.meta.dir, /^$/)];
+    const files = [...sources(join(import.meta.dir, '..', 'mod'), /theme\.ts$|ui\/marks\.ts$|test_helpers|done-glyph\.test/), ...sources(import.meta.dir, /^$/)];
     const bad = files.filter((p) => /(['"`])✓\1/.test(readFileSync(p, 'utf8')));
     expect(bad.map((p) => p.replace(`${join(import.meta.dir, '..')}/`, ''))).toEqual([]);
   });

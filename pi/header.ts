@@ -64,11 +64,16 @@ export function registerHeader(
 	pi: { registerMarkdownTransformer(fn: (markdown: string, ctx: { messageType: string }) => string, options?: { messageTypes?: string[] }): void },
 	root: string,
 	env: Record<string, string | undefined> = process.env,
+	/** What Pi's theme is made for, when it knows; ATLAS_THEME still wins. */
+	appearance: () => "dark" | "light" | undefined = () => undefined,
 ) {
 	// Pi before the Markdown transformer API: no header paint
 	if ((env.ATLAS_HEADER ?? "").toLowerCase() === "off" || env.NO_COLOR || typeof pi.registerMarkdownTransformer !== "function") return;
 	const contract = loadContract(root);
 	if (!contract) return;
-	const theme = themeOf(env);
-	pi.registerMarkdownTransformer((markdown) => paintHeader(markdown, contract, theme), { messageTypes: ["assistant"] });
+	const theme = () => {
+		const own = env.ATLAS_THEME ? undefined : appearance();
+		return own ? (own === "light" ? "latte" : "mocha") : themeOf(env);
+	};
+	pi.registerMarkdownTransformer((markdown) => paintHeader(markdown, contract, theme()), { messageTypes: ["assistant"] });
 }

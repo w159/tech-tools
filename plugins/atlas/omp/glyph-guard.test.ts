@@ -31,6 +31,7 @@ const OWNED = [
 
 /** Known debt in files this work does not own: the count of non-comment marks today. Tighten when a file is cleaned. */
 const DEBT: Record<string, number> = {
+  'mod/ui/marks.ts': 2, // the one table of marks of the panels, with their ASCII twins
   'mod/design/theme.ts': 2, // DONE_GLYPH and fitText's ellipsis: omp/done-glyph.test.ts pins DONE_GLYPH to the check mark
   'mod/design/roles.ts': 2,
   'mod/data/channels.ts': 1,
