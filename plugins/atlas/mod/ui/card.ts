@@ -80,8 +80,9 @@ const LABEL = 9;
 /** Scores as columns: the earlier ones quiet, the newest lit. */
 export const trend = (q: readonly number[], width: number): Line => {
   const s = spark(q, width, 0, 100);
-  return [run(s.slice(0, -1), 'faint'), run(s.slice(-1), 'accent')];
+  return [run(s.slice(0, -1), 'faint'), run(s.slice(-1), scoreTone(q.at(-1)!))];
 };
+const scoreTone = (n: number): Tone => (n >= 85 ? 'ok' : n >= 60 ? 'text' : 'warn');
 const quality = (runs: readonly RunRecord[]): number[] => runs.flatMap((r) => (r.score === undefined ? [] : [r.score]));
 
 export function testsVital(v: View): Vital {
@@ -118,8 +119,8 @@ export function qualityVital(v: View, width = 8): Vital | undefined {
   if (!q.length || ['failed', 'stopped', 'waiting'].includes(v.status)) return undefined;
   const last = q.at(-1)!;
   // The score of this work exists once it is judged; until then the figure is the one before it, and says so.
-  const old = v.status !== 'ready' && v.startedAt !== undefined && (v.runs.at(-1)?.at ?? 0) < v.startedAt;
-  return { label: old ? 'Last run' : 'Quality', value: [bold(`${last}`, old ? 'sub' : last >= 85 ? 'ok' : last >= 60 ? 'text' : 'warn'), run(' of 100', 'faint'), ...(q.length > 1 && !old ? [gap(2), ...trend(q, width)] : [])], act: OPEN };
+  const old = live(v) || v.status !== 'ready' && v.startedAt !== undefined && (v.runs.at(-1)?.at ?? 0) < v.startedAt;
+  return { label: old ? 'Last run' : 'Quality', value: [bold(`${last}`, old ? 'sub' : scoreTone(last)), run(' of 100', 'faint'), ...(q.length > 1 && !old ? [gap(2), ...trend(q, width)] : [])], act: OPEN };
 }
 export function lastRunVital(v: View): Vital {
   const r = v.runs.at(-1);
@@ -191,7 +192,7 @@ function titleLine(v: View, cols: number, folded: boolean, ui: Ui): Line {
 const problemLine = (p: View['problems'][number], cols: number, tone: Tone): Line => {
   // The title is whole wherever it fits; what to do about it takes the rest.
   const head = clip(p.title, p.fix ? Math.max(14, Math.min(p.title.length, Math.floor(cols * 0.7))) : cols - 2);
-  return fit([bold(`${M.warn} `, tone), run(head, 'text'), ...(p.fix ? [gap(2), run(p.fix, 'sub')] : [])], cols);
+  return fit([bold(`${M.warn} `, tone), bold(head, 'text'), ...(p.fix ? [gap(2), run(p.fix, 'sub')] : [])], cols);
 };
 
 /** What the lead does now, with the running totals. */
@@ -240,7 +241,8 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   if (phases.length && room > 1) put([phases]);
   if (room >= 5) put([[]]);
 
-  const vit = some([testsVital(v), gatesVital(v), workVital(v), contextVital(v), limitsVital(v), qualityVital(v), costVital(v)]);
+  // Work that is over is judged by its score; while it runs, the room that is left matters more.
+  const vit = some([testsVital(v), gatesVital(v), workVital(v), ...(live(v) ? [contextVital(v), limitsVital(v), qualityVital(v)] : [qualityVital(v), contextVital(v), limitsVital(v)]), costVital(v)]);
   const wide = inner >= 92;
   const side = wide ? Math.min(40, Math.max(30, Math.floor(inner * 0.32))) : 0;
   const main = wide ? inner - side - 4 : inner;

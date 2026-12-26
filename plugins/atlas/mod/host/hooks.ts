@@ -25,6 +25,7 @@ const PANE_OPEN = { id: PANE, title: 'Atlas', columns: 64, rows: 22, focus: true
 /** How the person left the card and the board: kept through /clear, gone with the process. */
 const panel: { hidden: boolean; folded: boolean; tab: Tab; scroll: number; others: number } = { hidden: false, folded: false, tab: 'overview', scroll: 0, others: 0 };
 let commandsOn = false;
+let failure: string | undefined; // the provider's words for the error that ended the turn
 let asked: string | undefined; // what the person typed, until its turn starts
 
 const told = new Set<string>();
@@ -133,6 +134,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
     const session = await here($);
     if (session && e.agentId === undefined) {
       loopTurn(e.turnId, e.text);
+      failure = undefined;
       if (asked !== undefined) session.prompt(asked);
       asked = undefined;
       session.start();
@@ -150,12 +152,22 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
       afterAnswer($, e.usage);
     }
     else {
-      const how = e.reason === 'aborted' ? { aborted: true } : { error: e.answer || (e.reason === 'refusal' ? 'The model refused to answer' : 'The turn ended with an error') };
+      const how = e.reason === 'aborted' ? { aborted: true } : { error: failure || e.answer || (e.reason === 'refusal' ? 'The model refused to answer' : 'The turn ended with an error') };
       session.end(how);
       loopSettled(how);
     }
     if (e.agentId !== undefined) feed.names.delete(e.agentId);
     void refresh($).then(() => notify($, sound()));
+    return next(e);
+  });
+  // The error itself comes here, before or after the turn's own end.
+  on('classic.StopFailure', async ($, e, next) => {
+    failure = e.error_details || e.last_assistant_message || undefined;
+    const session = await here($);
+    if (session && failure) {
+      session.reason(failure);
+      void refresh($);
+    }
     return next(e);
   });
   // The Stop gate reads the work: the card says `checking` until it answers, then the turn is over or goes on.

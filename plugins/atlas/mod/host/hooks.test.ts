@@ -78,6 +78,12 @@ describe('the card', () => {
     await l.prompt('fix it');
     await l.fire('turn.complete', { reason: 'error', answer: 'API Error: 529 {"error":{"message":"Overloaded"}}' });
     expect(await l.text()).toContain('Overloaded');
+    // the turn's end may come without the provider's words: they come with the failure itself, before or after it
+    for (const order of [['turn.complete', 'classic.StopFailure'], ['classic.StopFailure', 'turn.complete']]) {
+      await l.prompt('once more');
+      for (const event of order) await l.fire(event, event === 'turn.complete' ? { reason: 'error' } : { error: 'invalid_request', last_assistant_message: 'API Error: 400 The request is too large for this model' });
+      expect(await l.text()).toContain('400: The request is too large');
+    }
     await l.prompt('again');
     await l.fire('turn.complete', { reason: 'aborted' });
     expect(await l.text()).toContain('stopped');

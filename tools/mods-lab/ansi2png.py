@@ -18,6 +18,9 @@ FG, BG = DARK
 BASE16 = [(30, 30, 46), (243, 139, 168), (166, 227, 161), (249, 226, 175), (137, 180, 250), (245, 194, 231),
           (148, 226, 213), (186, 194, 222), (88, 91, 112), (243, 139, 168), (166, 227, 161), (249, 226, 175),
           (137, 180, 250), (245, 194, 231), (148, 226, 213), (205, 214, 244)]
+LIGHT16 = [(92, 95, 119), (210, 15, 57), (64, 160, 43), (223, 142, 29), (30, 102, 245), (234, 118, 203),
+           (23, 146, 153), (110, 114, 135), (108, 111, 133), (210, 15, 57), (64, 160, 43), (223, 142, 29),
+           (30, 102, 245), (234, 118, 203), (23, 146, 153), (76, 79, 105)]
 FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"]
 EMOJI = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"  # bitmaps of one size, 109
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
@@ -122,6 +125,8 @@ def main():
     ap.add_argument("--scale", type=float, default=1)
     a = ap.parse_args()
     FG, BG = LIGHT if a.light else DARK
+    if a.light:
+        BASE16[:] = LIGHT16
     lines = open(a.src, encoding="utf-8", errors="replace").read().rstrip("\n").split("\n")
     size = round(15 * a.scale)
     font, bold = (ImageFont.truetype(f, size) for f in FONTS)

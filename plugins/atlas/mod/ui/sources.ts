@@ -53,7 +53,7 @@ export function errorOf(text: string): string {
   const message = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)?.[1]?.replace(/\\(.)/g, '$1');
   const code = /\b([45]\d\d)\b/.exec(text)?.[1];
   // omp adds the error's type and the file it kept the request in
-  const bare = text.replace(/\s*\braw-http-request=\S+/g, '').replace(/\s*\(type=[\w.-]+\)/g, '').replace(/^\s*([45]\d\d)\s+(?=\S)/, '$1: ');
+  const bare = text.replace(/\s*\braw-http-request=\S+/g, '').replace(/\s*\(type=[\w.-]+\)/g, '').replace(/^\s*(?:API Error:\s*)?([45]\d\d)\s+(?=\S)/, '$1: ');
   return plain(message ? `${code ? `${code}: ` : ''}${message}` : bare).slice(0, 300) || 'The turn ended with an error';
 }
 

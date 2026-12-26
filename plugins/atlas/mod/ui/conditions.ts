@@ -19,7 +19,7 @@ export const CONDITIONS: Readonly<Record<string, Condition>> = {
   o: { name: 'required phases missing', title: 'The plan has no implement or verify step', fix: 'Add both to the plan' },
   p: { name: 'colony channel unused', title: 'The team never used its channel', fix: 'Have the workers report there' },
   q: { name: 'unmerged worker branches', title: "A worker's branch is not merged", fix: 'Merge it or drop it' },
-  r: { name: 'done claimed with running agents or open todos', title: 'The reply says done with work still open', fix: 'Finish it, or say what is left' },
+  r: { name: 'done claimed with running agents or open todos', title: 'It says done with work still open', fix: 'Finish it, or say what is left' },
   s: { name: 'in-process workers without a tmux team', title: 'Agents ran outside a team', fix: 'Send parallel work to a team' },
   t: { name: 'test ratchet', title: 'Fewer tests pass than before', fix: 'Repair the tests that broke' },
   w: { name: 'running team unwatched', title: 'Nobody watches the running team', fix: 'Wait for the team, then read its result' },

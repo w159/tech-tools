@@ -193,6 +193,12 @@ export class Session {
 		for (const t of this.#tools) t.endedAt ??= this.#endedAt;
 		this.touched();
 	}
+	/** The words of the error, where the host brings them after the end of the turn. */
+	reason(text: string): void {
+		if (this.#error === undefined || this.live) return;
+		this.#error = errorOf(text);
+		this.touched();
+	}
 	limits(next: { label: string; percent: number }[]): void {
 		this.#limits = next;
 	}
