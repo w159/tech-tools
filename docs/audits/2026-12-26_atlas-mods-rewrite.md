@@ -127,6 +127,12 @@ loop with that check. The task: three entries in a notes file.
 A script stands in for the model. This shows what the loop catches and costs, not how often a real model stops early.
 It says nothing about quality beyond the check: a loop is as good as the command it was given.
 
+## Test runs
+
+- `scripts/gate.sh full`: every step passes; `mcp-tsc` did not run (the connector servers' packages are not installed here, and this change does not touch them).
+- `tools/atlas-lab/scripts/atlas_pi_rig.py`, the real Pi against every gate: 132 of 139 checks pass. The other seven need `billion-context` and
+  Falcon's library, which are not installed here; the same seven fail on 18.12.0 on this machine.
+
 ## Not tested
 
 - Jerry's Mac, a signed-in session, a real model, and the Code tab of the desktop app.
