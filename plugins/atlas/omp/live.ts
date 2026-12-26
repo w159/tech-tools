@@ -11,7 +11,7 @@ import { ownPlan, planPhase } from "../mod/data/todos";
 import type { CoreModel } from "../mod/data/core";
 import { openGateCount, parseGates } from "../mod/host/gates";
 import { type AgentIn, type BoardRow, type GateGroup, type Raw, type ToolEvent, type View, doingOf, viewOf } from "../mod/ui/model";
-import { fileId, goalOf, headerPhase, isCheck, isCode, ledgerOf, phaseFrom, questionOf, runsOf, sentBackOf } from "../mod/ui/sources";
+import { denialOf, errorOf, fileId, goalOf, headerPhase, isCode, ledgerOf, phaseFrom, proofOf, questionOf, runsOf, sentBackOf } from "../mod/ui/sources";
 import { boardRoot } from "./board-root";
 import { createCoreSource } from "./core-source";
 import { type Member, type Note, type RunFiles, laneTool, laneToolOf, sessionMembers, sessionNotes } from "./lanes";
@@ -180,11 +180,11 @@ export class LiveSession {
 		this.#tools = [...this.#tools, { id, tool, ...(target ? { target } : {}), at: this.#now() }].slice(-KEEP_TOOLS);
 		this.#o.changed?.();
 	}
-	/** `text` is the output of a failed call: a refusal of Atlas says so in its own words. */
+	/** `text` is the call's output: a refusal of Atlas says so in its own words. */
 	toolEnd(id: string, name: string, input: unknown, failed: boolean, text = ""): void {
 		const row = this.#tools.find((t) => t.id === id);
 		const at = this.#now();
-		const denied = failed ? /\[atlas\]\s*([\s\S]{4,400})/i.exec(text)?.[1] : undefined;
+		const denied = failed ? denialOf(text) : undefined;
 		if (row) Object.assign(row, { endedAt: at, ...(failed ? { error: true } : {}), ...(denied ? { denied } : {}) });
 		const args = (input ?? {}) as Record<string, unknown>;
 		if (!failed) for (const path of editedPaths(name, args)) {
@@ -192,7 +192,7 @@ export class LiveSession {
 			if (isCode(path)) this.#codeAt = at;
 		}
 		const command = typeof args.command === "string" ? args.command : "";
-		if (command && !denied && isCheck(command)) this.#proof = { state: failed ? "red" : "green", label: command.split("\n")[0]!.slice(0, 80), at };
+		if (command && !denied) this.#proof = proofOf(command, failed, text, at) ?? this.#proof;
 		this.#gatesDue = true;
 		this.#touch();
 	}
@@ -214,7 +214,7 @@ export class LiveSession {
 		if (!this.live) return;
 		this.#working = this.#checking = false;
 		this.#endedAt = this.#now();
-		this.#error = how.error;
+		this.#error = how.error === undefined ? undefined : errorOf(how.error);
 		this.#aborted = how.aborted === true;
 		for (const t of this.#tools) t.endedAt ??= this.#endedAt;
 		this.#read();

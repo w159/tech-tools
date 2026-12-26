@@ -8,7 +8,7 @@ import { LATTE, type Line, MOCHA, type Ui } from './line';
 import { allowed } from './marks';
 import { planRows, type Raw, viewOf } from './model';
 import { NOW, SAMPLES } from './samples';
-import { goalOf, headerPhase, isCheck, isCode, ledgerOf, phaseFrom, questionOf, runsOf, sentBackOf } from './sources';
+import { denialOf, errorOf, goalOf, headerPhase, isCheck, isCode, ledgerOf, phaseFrom, proofOf, questionOf, runsOf, sentBackOf } from './sources';
 import { ago, amount, clock, plain, sentence } from './words';
 
 const ui = (o: Partial<Ui> = {}): Ui => ({ p: MOCHA, color: true, motion: true, mouse: true, tick: 1200, ...o });
@@ -32,7 +32,7 @@ describe('every state fits every screen', () => {
           for (const l of lines) expect(width(l)).toBe(cols);
         }
         for (const tab of TABS) {
-          const b = board(viewOf(raw), { cols, rows: 20, tab, scroll: 0, close: true }, ui(look));
+          const b = board(viewOf(raw), { cols, rows: 20, tab, scroll: 0, close: true, fill: true }, ui(look));
           expect(b.lines).toHaveLength(20);
           for (const l of b.lines) expect(width(l)).toBe(cols);
         }
@@ -67,7 +67,7 @@ describe('what the card says', () => {
   });
   test('a refused Stop names each open check and its fix', () => {
     const text = draw(SAMPLES.blocked!);
-    for (const part of ['Not finished: 2 checks still open', 'Docs drift', "Add this run's change to docs/CHANGELOG.md", 'Todos still open']) expect(text).toContain(part);
+    for (const part of ['Not finished: 2 checks still open', 'The docs do not mention this change', "Add this run's change to", 'Plan steps are still open']) expect(text).toContain(part);
   });
   test('a turn that ends with open steps is paused, not done', () => {
     expect(viewOf({ ...SAMPLES.working!, working: false, endedAt: NOW }).status).toBe('stopped');
@@ -172,7 +172,23 @@ describe('reading what Atlas wrote', () => {
     const text = JSON.stringify({ sessions: { a: { blocked: true, letters: ['f'], why: ['(f) docs drift; write it down'], at: 50 }, b: { blocked: false, letters: [], at: 50 } } });
     expect(sentBackOf(text, 'a')).toEqual(['(f) docs drift; write it down']);
     expect(sentBackOf(text, 'a', 60_000)).toBeUndefined();
-    expect(sentBackOf(text, 'b')).toBeUndefined();
+    expect(sentBackOf(text, 'b')).toEqual([]);
+    expect(sentBackOf(text, 'c')).toBeUndefined();
+  });
+  test('a Stop the gate gave up on is still open, not accepted', () => {
+    const text = JSON.stringify({ sessions: { a: { blocked: false, letters: [], open: ['header ahead of ledger'], at: 50 } } });
+    expect(sentBackOf(text, 'a')).toEqual(['header ahead of ledger']);
+    expect(viewOf(at({ startedAt: 1, endedAt: 2, sentBack: ['header ahead of ledger'] })).status).toBe('blocked');
+    expect(viewOf(at({ startedAt: 1, endedAt: 2, sentBack: [] })).gates.accepted).toBe(true);
+  });
+  test('an error without its JSON', () => {
+    expect(errorOf('401: {"type":"authentication_error","message":"The API key is not valid any more"}')).toBe('401: The API key is not valid any more');
+    expect(errorOf('fetch failed')).toBe('fetch failed');
+  });
+  test('a refusal of Atlas in plain words, and no other failure', () => {
+    expect(denialOf('DENY (phase gate) - editing product code (/x/app.py) needs ledger phase `implement`; at `theory`. Supply it')).toBe('Edits open at implement; this work is at theory');
+    expect(denialOf('[atlas] git push --force is refused. Ask first.')).toBe('git push --force is refused.');
+    expect(denialOf('Traceback: boom')).toBeUndefined();
   });
   test('the ledger: its phase, and the check that proves the work', () => {
     expect(ledgerOf('{"phase":"docs"}')).toEqual({ phase: 'verify' });
@@ -182,6 +198,7 @@ describe('reading what Atlas wrote', () => {
   test('one phase: the ledger, then the reply header, then the plan', () => {
     expect(phaseFrom('test', 'done', 'implement')).toEqual({ phase: 'test', phaseHeld: true, stuck: false });
     expect(phaseFrom(undefined, 'blocked', 'implement')).toEqual({ phase: 'implement', phaseHeld: false, stuck: true });
+    expect(phaseFrom(undefined, 'done', 'verify').phase).toBe('verify');
     expect(headerPhase('**ATLAS** | 🔧 implement 2/5 | two left')).toBe('implement');
     expect(headerPhase('ATLAS is done')).toBeUndefined();
   });
@@ -197,8 +214,19 @@ describe('reading what Atlas wrote', () => {
   });
   test('checks and code', () => {
     for (const c of ['pytest -q', 'cd x && bun test ./a.ts', 'npm run test:unit', 'python3 -m unittest -q', 'cargo test', 'tsc --noEmit']) expect(isCheck(c)).toBe(true);
-    for (const c of ['ls tests', 'git status', 'cat latest.txt']) expect(isCheck(c)).toBe(false);
+    for (const c of ['ls tests', 'git status', 'cat latest.txt', "python3 scripts/atlas_finding.py --reproduction 'pytest -q'", 'make install']) expect(isCheck(c)).toBe(false);
     expect([isCode('src/a.ts'), isCode('docs/CHANGELOG.md'), isCode('README.md')]).toEqual([true, false, false]);
+  });
+  test('a run proves only what its exit code or its counts say', () => {
+    const state = (...a: [string, boolean, string]) => proofOf(...a, 1)?.state;
+    expect(state('pytest -q', false, '')).toBe('green');
+    expect(state('pytest -q', true, '')).toBe('red');
+    expect(state('pytest -q | tail -3', false, '2 failed, 5 passed in 0.1s')).toBe('red');
+    expect(state('pytest -q | tail -3', false, '7 passed in 0.1s')).toBe('green');
+    expect(state('pytest -q | tail -3', false, 'see log')).toBeUndefined();
+    expect(state('bun test; echo done', false, 'done')).toBeUndefined();
+    expect(state('cd app && TZ=UTC npm run test:unit', false, '')).toBe('green');
+    expect(state('ls', false, '3 passed')).toBeUndefined();
   });
   test('plan rows leave out bookkeeping, and a step nobody works on is not running', () => {
     const rows = [{ content: '[implement] do **it**.', status: 'in_progress' }, { content: 'x', origin: 'dispatch' }, { content: ' ' }];

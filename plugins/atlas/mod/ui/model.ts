@@ -2,6 +2,7 @@
 // can see, `viewOf` turns it into a `View`, and card.ts and board.ts draw the View. No host API and no Node in here, so
 // the three can not disagree on a number or a word.
 import type { CoreModel } from '../data/core';
+import { conditionNamed, CONDITIONS } from './conditions';
 import { plain, sentence } from './words';
 
 export const PHASES = ['research', 'theory', 'test', 'validate', 'implement', 'verify', 'done'] as const;
@@ -68,7 +69,7 @@ export interface Raw {
   files: number;
   /** The named check of the phase ledger, or the newest test run seen. */
   proof?: { /** stale: it passed, and code changed after that. */ state: 'red' | 'green' | 'stale'; label?: string; at?: number };
-  /** The conditions the last Stop was refused for, in the gate's words. */
+  /** The conditions the last Stop was refused for, in the gate's words; [] when the gate let it through. */
   sentBack?: readonly string[];
   gates?: readonly GateGroup[];
   runs: readonly RunRecord[];
@@ -115,7 +116,7 @@ export interface View {
   toolCount: number;
   files: number;
   proof?: Raw['proof'];
-  gates: { total: number; open: Problem[]; known: boolean };
+  gates: { total: number; open: Problem[]; known: boolean; /** The Stop gate let this turn end. */ accepted: boolean };
   gateGroups: readonly GateGroup[];
   runs: readonly RunRecord[];
   context?: Raw['context'];
@@ -180,15 +181,24 @@ const agentRow = (a: AgentIn, now: number): AgentRow => {
 };
 const AGENT_ORDER = { failed: 0, waiting: 1, running: 2, queued: 3, done: 4 } as const;
 
+/** What to do about a gate line, without the name of the problem in front of it. */
+export const fixOf = (l: GateLine): string => problemOf(l.fix ?? l.detail ?? '').fix ?? sentence(plain(l.fix ?? l.detail ?? ''));
+
+/** A failing line says what is wrong; the gate's own label (`Evidence captured`) says what would be right. */
+export const gateTitle = (g: GateGroup, l: GateLine): string => (g.id === 'completion' ? CONDITIONS[l.id]?.title : undefined) ?? l.label;
+
 /** The checks that are open now: a failing line of any gate, as a person says it. */
 function openChecks(groups: readonly GateGroup[]): Problem[] {
-  return groups.flatMap((g) => g.lines.filter((l) => !l.ok && !l.error && !HARNESS.has(l.id)).map((l) => ({ title: l.label, ...(l.fix || l.detail ? { fix: plain(l.fix ?? l.detail!) } : {}) })));
+  return groups.flatMap((g) => g.lines.filter((l) => !l.ok && !l.error && !HARNESS.has(l.id)).map((l) => ({ title: gateTitle(g, l), ...(l.fix || l.detail ? { fix: fixOf(l) } : {}) })));
 }
 
 /** `docs drift; add this run's change to docs/CHANGELOG.md` is a name and what to do about it. */
 export function problemOf(text: string): Problem {
   const clean = plain(text.replace(/^\s*\(?[a-z]\)\s*/i, '').replace(/^still open:\s*/i, ''));
+  const letter = /^\s*\(([a-z])\)\s/i.exec(text)?.[1]?.toLowerCase();
   const [head = '', ...rest] = clean.split(/;\s+/);
+  const known = conditionNamed(head) ?? (letter ? CONDITIONS[letter] : undefined);
+  if (known) return { title: known.title, ...(rest.length ? { fix: sentence(rest.join('; ')) } : known.fix ? { fix: known.fix } : {}) };
   return rest.length ? { title: sentence(head), fix: sentence(rest.join('; ')) } : { title: sentence(clean) };
 }
 
@@ -240,9 +250,9 @@ export function viewOf(raw: Raw): View {
   const open = openChecks(groups);
   // While work runs, unmet conditions are simply work to do. They are problems once the gate has sent the turn back.
   const denied = [...raw.tools].reverse().find((t) => t.denied);
-  const deniedNow = live && denied !== undefined && raw.tools.indexOf(denied) >= raw.tools.length - 2;
+  const deniedNow = live && denied !== undefined && raw.tools.length - raw.tools.indexOf(denied) <= 4 && !raw.tools.slice(raw.tools.indexOf(denied)).some((t) => t.tool === denied.tool && t.endedAt !== undefined && !t.error);
   const problems = raw.sentBack?.length ? raw.sentBack.map(problemOf) : deniedNow ? [{ title: `Atlas held back ${denied.tool}${denied.target ? ` ${denied.target}` : ''}`, fix: sentence(plain(denied.denied!)) }] : !live && (status === 'blocked' || status === 'stopped') ? open : [];
-  const phase = status === 'done' && plan.length ? 'done' : raw.phase === 'docs' ? 'verify' : raw.phase;
+  const phase = status === 'done' && plan.length && !raw.phaseHeld ? 'done' : raw.phase === 'docs' ? 'verify' : raw.phase;
   const phaseAt = PHASES.indexOf(phase as PhaseName);
   const running = [...raw.tools].reverse().find((t) => t.endedAt === undefined);
   const last = raw.tools.at(-1);
@@ -268,7 +278,7 @@ export function viewOf(raw: Raw): View {
     toolCount: raw.toolCount,
     files: raw.files,
     ...(raw.proof ? { proof: raw.proof } : {}),
-    gates: { total: groups.length, open, known: groups.length > 0 && !groups.every((g) => g.lines.some((l) => l.error)) },
+    gates: { total: groups.length, open, known: groups.length > 0 && !groups.every((g) => g.lines.some((l) => l.error)), accepted: !live && raw.sentBack !== undefined && raw.sentBack.length === 0 },
     gateGroups: groups,
     runs: raw.runs,
     ...(raw.context ? { context: raw.context } : {}),

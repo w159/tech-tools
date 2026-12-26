@@ -22,10 +22,10 @@ export function registerRows(pi: ExtensionAPI) {
 		const text = textOf(message.content);
 		const [head, ...items] = refusal(text);
 		return new Lines(theme, (cols, _ui) => {
-			const rows: Line[] = [[bold(`${M.warn} `, "warn"), bold(head!)]];
+			const rows: Line[] = wrapTo(head!, cols - 2).map((l, i) => [i ? gap(2) : bold(`${M.warn} `, "warn"), bold(l)]);
 			for (const item of items) {
 				const p = problemOf(item);
-				rows.push([gap(2), run(`${M.next} `, "warn"), run(clip(p.title, cols - 4))]);
+				rows.push(...wrapTo(p.title, cols - 4).map((l, i): Line => [gap(2), i ? gap(2) : run(`${M.next} `, "warn"), run(l)]));
 				if (p.fix && options.expanded) rows.push(...wrapTo(p.fix, cols - 4).map((l): Line => [gap(4), run(l, "sub")]));
 			}
 			if (options.expanded) rows.push([], ...text.split("\n").flatMap((l) => wrapTo(l, cols - 2)).map((l): Line => [gap(2), run(l, "faint")]));
@@ -48,8 +48,14 @@ const wrapTo = (text: string, cols: number): string[] => {
 /** The gate's refusal as a sentence and its open conditions. */
 export function refusal(text: string): [string, ...string[]] {
 	const items = text.split("\n").filter((l) => /^\s*(?:[-*]\s*)?\([a-z]\)/i.test(l) || /still open:/i.test(l)).flatMap((l) => l.replace(/^.*?still open:\s*/i, "").split(/\s(?=\([a-z]\)\s)/i));
-	const clean = items.map((l) => l.replace(/^\s*[-*]\s*/, "").trim()).filter((l) => l && !/^conditions:/i.test(l));
-	return clean.length ? [`Atlas sent the work back: ${clean.length} ${clean.length === 1 ? "check" : "checks"} still open`, ...clean] : [plain(text.split("\n")[0] ?? "Atlas sent the work back").slice(0, 200)];
+	const open = items.map((l) => l.replace(/^\s*[-*]\s*/, "").trim()).filter((l) => l && !/^conditions:/i.test(l));
+	// `BLOCK (x) - the header says done but ... (missing: ...)`: one condition with its own words
+	const one = open.length ? undefined : /BLOCK\s*\([a-z]\)\s*-\s*([^\n]+)/.exec(text)?.[1];
+	if (one) {
+		const [what = "", missing] = one.split(/\s*\(missing:\s*/);
+		open.push(missing ? `${what.replace(/;/g, ",")}; missing: ${missing.replace(/\)+\.?.*$/, "")}` : what);
+	}
+	return open.length ? [`Atlas sent the work back: ${open.length} ${open.length === 1 ? "check" : "checks"} still open`, ...open] : [plain(text.split("\n")[0] ?? "") || "Atlas sent the work back"];
 }
 
 /** Renderers of `todo_write` (style.ts) and `atlas_agent` (agents.ts): one quiet row instead of raw JSON. */

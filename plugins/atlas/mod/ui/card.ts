@@ -93,9 +93,11 @@ export function testsVital(v: View): Vital {
   return { label: 'Tests', value, act: 'open:checks' };
 }
 export function gatesVital(v: View): Vital {
-  const n = v.gates.open.length;
-  const value: Line = !v.gates.known ? [run('no gate has run', 'faint')]
+  // Blocked, the figure is the one in the headline: what the gate itself named.
+  const n = v.status === 'blocked' && v.problems.length ? v.problems.length : v.gates.open.length;
+  const value: Line = !v.gates.known && v.status !== 'blocked' ? [run('no gate has run', 'faint')]
     : n === 0 ? [bold(M.done, 'ok'), run(' all clear', 'text')]
+    : v.status === 'done' && v.gates.accepted ? [bold(M.done, 'ok'), run(' accepted', 'text'), run(`  ${n} open`, 'faint')]
     : live(v) || v.status === 'ready' ? [run(`${n} to meet`, 'text'), run(' before done', 'faint')] : [bold(M.warn, 'warn'), run(` ${n} open`, 'text')];
   return { label: 'Checks', value, act: 'open:checks' };
 }
@@ -182,7 +184,8 @@ function titleLine(v: View, cols: number, folded: boolean, ui: Ui): Line {
 }
 
 const problemLine = (p: View['problems'][number], cols: number, tone: Tone): Line => {
-  const head = clip(p.title, Math.max(14, Math.floor(cols * (p.fix ? 0.45 : 1)) - 2));
+  // The title is whole wherever it fits; what to do about it takes the rest.
+  const head = clip(p.title, p.fix ? Math.max(14, Math.min(p.title.length, Math.floor(cols * 0.7))) : cols - 2);
   return fit([bold(`${M.warn} `, tone), run(head, 'text'), ...(p.fix ? [gap(2), run(p.fix, 'sub')] : [])], cols);
 };
 

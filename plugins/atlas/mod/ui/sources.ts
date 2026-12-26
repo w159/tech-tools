@@ -30,12 +30,30 @@ export function runsOf(text: string | undefined, keep = 24): RunRecord[] {
   }).slice(-keep);
 }
 
-/** `.atlas/.run/stop-verdict.json`: why the last Stop of this session was refused; undefined when it was allowed. */
+/** `.atlas/.run/stop-verdict.json`: why the last Stop of this session was refused: [] when the gate let it through, undefined when no Stop was judged since `since`. */
 export function sentBackOf(text: string | undefined, session: string, since = 0): string[] | undefined {
   const v = record(record(parse(text).sessions)[session]);
-  if (v.blocked !== true || (num(v.at) ?? 0) * 1000 < since) return undefined;
-  const why = (Array.isArray(v.why) && v.why.length ? v.why : Array.isArray(v.letters) ? v.letters.map((l) => `check ${String(l)} is still open`) : []).map(String);
-  return why.length ? why : undefined;
+  if ((num(v.at) ?? 0) * 1000 < since || typeof v.blocked !== 'boolean') return undefined;
+  const words = (x: unknown): string[] => (Array.isArray(x) ? x.map(String).filter(Boolean) : []);
+  // `open` stays after the gate gave up: let through is not accepted.
+  const still = [words(v.why), words(v.open), words(v.letters).map((l) => `check ${l}`)].find((w) => w.length) ?? [];
+  return v.blocked || words(v.open).length ? still : [];
+}
+
+/** A provider's error without its JSON: `401: The API key is not valid any more`. */
+export function errorOf(text: string): string {
+  const message = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)?.[1]?.replace(/\\(.)/g, '$1');
+  const code = /\b([45]\d\d)\b/.exec(text)?.[1];
+  return plain(message ? `${code ? `${code}: ` : ''}${message}` : text).slice(0, 300) || 'The turn ended with an error';
+}
+
+/** The words of an Atlas refusal: `[atlas] ...` or `DENY (phase gate) - ...`. Undefined for any other failure. */
+export function denialOf(output: string): string | undefined {
+  const m = /(?:^|\n)\s*(?:DENY\s*\([^)]*\)\s*-\s*|\[atlas\]\s*(?:DENY\s*[-:]?\s*)?)([\s\S]{4,600})/.exec(output);
+  if (!m) return undefined;
+  const phase = /needs ledger phase `?(\w+)`?; at `?(\w+)`?/.exec(m[1]!);
+  if (phase) return `Edits open at ${phase[1]}; this work is at ${phase[2]}`;
+  return plain(m[1]!.split(/\n\n|(?<=[.!])\s/)[0]!);
 }
 
 /** `.atlas/.run/phase/<session>.json`: the phase the gates hold this session to, and the check that proves the work. */
@@ -52,7 +70,9 @@ export function ledgerOf(text: string | undefined): { phase?: string; proof?: Ra
 
 /** One phase for every panel: what the gates hold, else what the lead's reply header said, else the plan's own. */
 export const phaseFrom = (ledger: string | undefined, header: string | undefined, plan: string | undefined): Pick<Raw, 'phase' | 'phaseHeld' | 'stuck'> => {
-  const phase = ledger ?? (header === 'blocked' ? undefined : header) ?? plan;
+  // `done` over a plan with open steps is a claim, not a phase.
+  const said = header === 'blocked' || (header === 'done' && plan !== undefined && plan !== 'done') ? undefined : header;
+  const phase = ledger ?? said ?? plan;
   return { ...(phase ? { phase } : {}), phaseHeld: ledger !== undefined, stuck: header === 'blocked' };
 };
 
@@ -74,8 +94,24 @@ export function questionOf(reply: string): string | undefined {
   return asks.at(-1) ?? 'Atlas waits for your answer';
 }
 
-/** A command that runs tests, type checks or a build: its exit code is the proof the panel shows. */
-export const isCheck = (command: string): boolean => /(?:^|[\s;&|/])(?:pytest|py\.test|unittest|vitest|jest|mocha|ava|tox|nox|rspec|phpunit|ctest|gradlew?|mvn|tsc|(?:bun|deno|cargo|go|npm|pnpm|yarn|dotnet|swift|mix|make|just|rake|zig)\s+(?:run\s+|exec\s+)?(?:test|check|t\b|tests\b)[\w:.-]*)/.test(command);
+const RUNNER = /^(?:(?:\w+=\S*|time|timeout\s+\S+|npx|bunx|uvx?(?:\s+run)?|poetry\s+run|pipenv\s+run|sudo|env)\s+)*(?:\S*\/)?(?:python[\d.]*\s+(?:-(?!m\b)\S+\s+)*-m\s+)?(?:(?:pytest|py\.test|unittest|vitest|jest|mocha|ava|tox|nox|rspec|phpunit|ctest|tsc)(?=\s|$)|(?:gradlew?|mvn|bun|deno|cargo|go|npm|pnpm|yarn|dotnet|swift|mix|make|just|rake|zig)\s+(?:-\S+\s+)*(?:run\s+|exec\s+)?(?:test|tests|check|verify|typecheck|t)(?:[:.-]\S*)?(?=\s|$))/;
+/** The last part of `command` that runs tests, a type check or a build check; undefined when none does. */
+const checkPart = (command: string): string | undefined => command.split(/&&|\|\||;|\n/).map((p) => p.trim().replace(/^\(|\)$/g, '')).filter((p) => RUNNER.test(p)).at(-1);
+export const isCheck = (command: string): boolean => checkPart(command) !== undefined;
+/**
+ * What one shell call proves. The exit code decides, except where it belongs to something else (`pytest | tail`, a part
+ * after the check): then the counts in the output do, and without counts it proves nothing.
+ */
+export function proofOf(command: string, failed: boolean, output: string, at: number): Raw['proof'] {
+  const part = checkPart(command);
+  if (!part) return undefined;
+  const label = plain(part).slice(0, 80);
+  const bad = /\b[1-9]\d* (?:failed|failures?|errors?|failing)\b|^FAILED\b|\bfailures?=[1-9]/im.test(output);
+  const good = /\b[1-9]\d* (?:passed|pass|passing)\b|^OK\b|^ok\b/m.test(output);
+  const last = !/\|(?!\|)/.test(part) && command.trim().endsWith(part);
+  if (bad || (failed && last)) return { state: 'red', label, at };
+  return good || (last && !failed) ? { state: 'green', label, at } : undefined;
+}
 /** Docs and notes never make a passing test old. */
 export const isCode = (path: string): boolean => !/(?:^|\/)(?:docs?|\.atlas)\/|\.(?:md|mdx|txt|rst|adoc|json5?l?|lock|svg|png)$/i.test(path);
 

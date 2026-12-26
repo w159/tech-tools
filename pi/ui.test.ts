@@ -291,12 +291,13 @@ test("Atlas's own rows are one quiet line, whole when expanded", () => {
 test("a refusal reads as a sentence and its open checks", () => {
 	const raw = "[atlas] completion-gate: not done yet. Still open:\n(f) docs drift; add a line to docs/CHANGELOG.md\n(i) todos still open; finish them\nconditions: f,i (docs drift, open todos)";
 	expect(refusal(raw)).toEqual(["Atlas sent the work back: 2 checks still open", "(f) docs drift; add a line to docs/CHANGELOG.md", "(i) todos still open; finish them"]);
+	expect(refusal("[atlas] BLOCK (x) - the header says `done` but the phase ledger is at `verify` (missing: a verified finding). Run it")[1]).toBe("the header says `done` but the phase ledger is at `verify`; missing: a verified finding");
 	expect(refusal("Something else is wrong")).toEqual(["Something else is wrong"]);
 	const h = host();
 	registerUi(h.pi);
 	const message = { content: raw };
 	const small = Bun.stripANSI(h.renderers["atlas-stop"](message, { expanded: false }, theme).render(90).join("\n"));
-	expect(small).toContain("Docs drift");
+	expect(small).toContain("The docs do not mention this change");
 	expect(small).not.toContain("Add a line");
 	expect(Bun.stripANSI(h.renderers["atlas-stop"](message, { expanded: true }, theme).render(90).join("\n"))).toContain("Add a line to docs/CHANGELOG.md");
 });

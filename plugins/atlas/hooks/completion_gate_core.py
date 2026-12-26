@@ -975,8 +975,8 @@ def _write_stop_verdict(
     session: str, cwd: Path, letters: list, why: list | None = None
 ) -> None:
     """Record this session's last Stop verdict in <root>/.atlas/.run/stop-verdict.json
-    ({"sessions": {sid: {blocked, letters, at, why?}}}, newest 20 kept; `why`: the
-    refusal in plain words when the gate knows them). Only into an existing
+    ({"sessions": {sid: {blocked, letters, at, why?, open?}}}, newest 20 kept; `why`: the
+    refusal in plain words when the gate knows them; `open`: the names of what is still open). Only into an existing
     .atlas/.run (an atlas project); fail-open: observability never wedges Stop."""
     if not session:
         return
@@ -998,6 +998,10 @@ def _write_stop_verdict(
         }
         if why and letters:
             sessions[session]["why"] = list(why)
+        # What is still open in words, also after the loop cap let the Stop through: the panels must not call that accepted.
+        still_open = list(letters) or _STOP.get("conceded")
+        if still_open:
+            sessions[session]["open"] = [_CONDITION_NAMES.get(x, x) for x in still_open]
         keep = sorted(
             sessions.items(), key=lambda kv: (kv[1] or {}).get("at", 0), reverse=True
         )[:20]

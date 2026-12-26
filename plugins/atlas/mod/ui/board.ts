@@ -3,13 +3,13 @@
 import { agentLine, contextVital, limitsVital, live, mark, planLine, statusText, STATUS_TONE, testsVital, trend } from './card';
 import { bar, bold, cells, chip, clip, ends, fit, gap, type Line, link, rule, run, type Tone, type Ui, wrap } from './line';
 import { M } from './marks';
-import { PHASES, type View } from './model';
+import { fixOf, gateTitle, PHASES, type View } from './model';
 import { ago, amount, clock } from './words';
 
 export const TABS = ['overview', 'plan', 'agents', 'checks', 'activity'] as const;
 export type Tab = (typeof TABS)[number];
 const NAME: Record<Tab, string> = { overview: 'Overview', plan: 'Plan', agents: 'Agents', checks: 'Checks', activity: 'Activity' };
-export interface BoardSize { cols: number; rows: number; tab: Tab; /** First body row shown. */ scroll: number; /** Draw a Close chip. */ close?: boolean }
+export interface BoardSize { cols: number; rows: number; tab: Tab; /** First body row shown. */ scroll: number; /** Draw a Close chip. */ close?: boolean; /** Take every row, also the ones the tab does not need (a pane, a full screen). */ fill?: boolean }
 export interface Board { lines: Line[]; /** The scroll that was drawn, clamped to the content. */ scroll: number; /** Rows of content below the fold. */ below: number }
 
 const head = (label: string, note: Line, cols: number): Line => ends([bold(label, 'sub')], note, cols);
@@ -105,14 +105,14 @@ function agentsTab(v: View, cols: number, ui: Ui): Line[] {
 function checksTab(v: View, cols: number): Line[] {
   const out: Line[] = [];
   const open = v.gates.open;
-  out.push(head('Before Atlas calls it done', [open.length ? bold(`${open.length} open`, live(v) || v.status === 'ready' ? 'text' : 'warn') : run(v.gates.known ? 'all met' : 'not read yet', v.gates.known ? 'ok' : 'faint')], cols));
+  out.push(head('Before Atlas calls it done', [...(v.status === 'done' && v.gates.accepted ? [run('accepted  ', 'ok')] : []), open.length ? bold(`${open.length} open`, live(v) || v.status === 'ready' || v.gates.accepted ? 'text' : 'warn') : run(v.gates.known ? 'all met' : 'not read yet', v.gates.known ? 'ok' : 'faint')], cols));
   if (!v.gates.known) out.push(empty('The gates report after the first turn in a project that uses Atlas.'));
   for (const g of v.gateGroups) {
     const lines = g.lines.filter((l) => l.id !== 'stop-verdict');
     const bad = lines.filter((l) => !l.ok);
     for (const l of bad) {
-      out.push([bold(l.error ? '? ' : `${M.warn} `, l.error ? 'faint' : 'warn'), run(l.label, 'text')]);
-      if (l.fix ?? l.detail) out.push(...para(l.fix ?? l.detail!, cols, 'sub'));
+      out.push([bold(l.error ? '? ' : `${M.warn} `, l.error ? 'faint' : 'warn'), run(gateTitle(g, l), 'text')]);
+      if (l.fix ?? l.detail) out.push(...para(fixOf(l), cols, 'sub'));
     }
     const ok = lines.length - bad.length;
     if (ok) out.push(ends([run(bad.length ? `${M.past} ` : `${M.done} `, bad.length ? 'faint' : 'ok'), run(g.title, bad.length ? 'sub' : 'text')], [run(`${ok} of ${lines.length} met`, 'faint')], cols));
@@ -145,7 +145,7 @@ function activityTab(v: View, cols: number): Line[] {
 
 const BODY: Record<Tab, (v: View, cols: number, ui: Ui) => Line[]> = { overview, plan: planTab, agents: agentsTab, checks: checksTab, activity: activityTab };
 export const contentOf = (v: View, tab: Tab, cols: number, ui: Ui): Line[] => BODY[tab](v, cols, ui);
-const count = (v: View, tab: Tab): number => (tab === 'plan' ? v.plan.length - v.planDone : tab === 'agents' ? v.agents.filter((a) => a.state === 'running').length : tab === 'checks' && !live(v) && v.status !== 'ready' ? v.gates.open.length : 0);
+const count = (v: View, tab: Tab): number => (tab === 'plan' ? v.plan.length - v.planDone : tab === 'agents' ? v.agents.filter((a) => a.state === 'running').length : tab === 'checks' && !live(v) && v.status !== 'ready' && !v.gates.accepted ? v.gates.open.length : 0);
 
 function tabLine(v: View, active: Tab, cols: number, ui: Ui): Line {
   for (const short of [false, true]) {
@@ -180,6 +180,6 @@ export function board(v: View, size: BoardSize, ui: Ui): Board {
   const shown = all.slice(scroll, scroll + room);
   if (cut) shown[shown.length - 1] = link([run(`${all.length - scroll - room + 1} more lines below`, ui.mouse ? 'accent' : 'faint')], 'scroll:down', ui);
   const lines = [...top, ...shown.map(at)];
-  while (lines.length < size.rows) lines.push(at([]));
+  while (size.fill && lines.length < size.rows) lines.push(at([]));
   return { lines: lines.slice(0, size.rows), scroll, below: most - scroll };
 }
