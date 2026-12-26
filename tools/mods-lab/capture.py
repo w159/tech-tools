@@ -98,7 +98,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send("application/json", b'{"input_tokens": 1200}')
         tools = [t.get("name") or (t.get("function") or {}).get("name") for t in body.get("tools") or []]
         main = bool(tools) and any(str(t).lower() in ("bash", "read") for t in tools)
-        step = self.server.step(body) if main else {"text": "Voucher rounding"}
+        guess = "<composer-prediction>" in json.dumps((body.get("messages") or [""])[-1])  # omp asks what the person types next
+        step = {"text": "NO_PREDICTION"} if guess else self.server.step(body) if main else {"text": "Voucher rounding"}
         if step.get("mark"):
             self.server.marks.setdefault(step["mark"], time.time())
         time.sleep(step.get("sleep", 0.2))
