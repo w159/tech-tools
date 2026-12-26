@@ -1087,7 +1087,10 @@ def _quality_ratchet_blocked(data: dict, root: Path, session: str, continuation:
 
 def _quality_accept(data: dict, root: Path, session: str) -> str:
     """The quality loop on an accepted Stop: record the row, raise the baseline
-    on a green final run, and return the one terminal line ("" when unscored)."""
+    on a green final run, and return the one terminal line ("" when unscored).
+    A Stop let through with a condition still open is not one: main() records it."""
+    if _STOP.get("conceded"):
+        return ""
     _STOP["quality_done"] = True
     with contextlib.suppress(Exception):
         import atlas_quality

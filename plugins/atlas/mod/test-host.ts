@@ -104,6 +104,7 @@ export async function lab(o: { env?: Record<string, string>; files?: Record<stri
     const out = hooks.get(key)!($, e, next);
     const value = await out;
     await settle();
+    if (key === 'session.end') cells.clear(); // the host wipes a session's state with the session
     return value;
   };
   /** Let what a hook left running come to rest. */

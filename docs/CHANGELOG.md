@@ -17,6 +17,7 @@
 
 ### Fixed
 - False states in the panels, and the omp Stop gate that did not hold the run after one it had let go (atlas).
+- A run let go with conditions still open no longer counts as accepted in the run history (atlas, `hooks/completion_gate_core.py`).
 
 ## atlas 18.12.0, armada 3.0.0, marketplace 6.13.0 - 2026-12-23: agent evals; ThreatLocker connector removed
 

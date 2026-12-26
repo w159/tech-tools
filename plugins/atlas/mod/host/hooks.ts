@@ -26,6 +26,7 @@ const PANE_OPEN = { id: PANE, title: 'Atlas', columns: 64, rows: 22, focus: true
 const panel: { hidden: boolean; folded: boolean; tab: Tab; scroll: number; others: number } = { hidden: false, folded: false, tab: 'overview', scroll: 0, others: 0 };
 let commandsOn = false;
 let failure: string | undefined; // the provider's words for the error that ended the turn
+let over = false; // the session ended in this window; the next one starts in it
 let asked: string | undefined; // what the person typed, until its turn starts
 
 const told = new Set<string>();
@@ -39,14 +40,15 @@ function report($: EngineInterface, message: string, key: UsageKey): void {
 }
 
 /** Start (or start over) the session, unless ATLAS_MOD=off. */
-async function begin($: EngineInterface, cwd: string, interactive: boolean): Promise<void> {
+async function begin($: EngineInterface, cwd: string, interactive: boolean, session?: string): Promise<void> {
+  over = false;
   try {
     if ((await $.env.get('ATLAS_MOD').catch(() => undefined)) === 'off') return stop();
     told.clear();
     resetNotices();
     asked = undefined;
     await update($, interactiveState, () => interactive);
-    await boot($, cwd, interactive);
+    await boot($, cwd, interactive, session);
     await openLoop($);
     if ((await $.env.get('ATLAS_CARD').catch(() => undefined)) === 'off') panel.hidden = true;
     if (!interactive || commandsOn) return;
@@ -109,14 +111,16 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
     await begin($, e.cwd, e.isInteractive);
     return next(e);
   });
-  // A /clear ends the session (`session.end`) and starts the next with no `session.start` of its own.
+  // A /clear or a /resume ends the session (`session.end`) and starts the next with no `session.start` of its own. It also
+  // wipes the session's state, so whether someone is watching comes from the feed, and `$.session.id()` still names the last one.
   on('classic.SessionStart', async ($, e, next) => {
-    if (e.source === 'clear') await begin($, e.cwd, await read($, interactiveState));
+    if (over) await begin($, e.cwd, feed.interactive, e.session_id);
     return next(e);
   });
   on('session.end', async (_$, e, next) => {
     await closeLoop();
     stop();
+    over = true;
     return next(e);
   });
 
@@ -271,7 +275,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
     }
     if (word && !TABS.includes(word as Tab)) return { text: `usage: /atlas [${TABS.join('|')}|hide|show]` };
     await openBoard($, (word || 'overview') as Tab);
-    return { text: '' };
+    return { text: 'The board is open. Esc closes it.' };
   });
   on('command.run', { command: LOOP }, async ($, e) => ({ text: await loopCommand($, e.args) }));
   on('command.run', { command: 'atlas-core' }, async ($) => {

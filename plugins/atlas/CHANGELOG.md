@@ -18,6 +18,7 @@
 ### Fixed
 - Pi and omp said `idle` while the lead worked; Claude Code said `done` when the Stop gate had refused the work and when the lead asked a question.
 - omp: a new prompt starts the Stop gate's count again. After a run that was let go with open conditions, the next one was not held.
+- A run that the Stop gate let go with conditions still open was recorded as accepted and got a score line. It is recorded as left open.
 
 ## 18.12.0 - 2026-12-23: run scoring
 

@@ -270,6 +270,7 @@ function headlineOf(raw: Raw, status: Status, plan: PlanRow[], problems: Problem
 }
 /** What gets it going again. A loop that ended says so in its own line. */
 function nextOf(raw: Raw, status: Status): string | undefined {
+  if (shownLoop(raw)?.status === 'paused') return undefined; // its own line has the way back in
   const e = raw.error ?? '';
   if (status === 'failed') {
     return /too (?:large|long|many tokens)|context (?:length|window)/i.test(e) ? 'Compact the session or pick another model, then send it again.'

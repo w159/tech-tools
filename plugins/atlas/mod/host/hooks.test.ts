@@ -190,6 +190,17 @@ describe('what the person presses', () => {
     expect(rows[1]).toContain('Ready');
     await l.press(await l.card(), 'More');
   });
+  test('/resume brings the card back in the session it opens, and a compaction starts nothing over', async () => {
+    const l = await lab();
+    await l.fire('session.end', { reason: 'resume' });
+    await l.fire('classic.SessionStart', { source: 'resume', cwd: ROOT, session_id: 'back-again' });
+    expect(rowsText(await l.card()).join(' ')).toContain('Ready');
+    await l.wait(2000);
+    expect(l.seen.runs.filter((r) => r[1]!.endsWith('atlas_gates.py')).at(-1)).toContain('back-again');
+    await l.prompt('fix the rounding');
+    await l.fire('classic.SessionStart', { source: 'compact', cwd: ROOT });
+    expect(rowsText(await l.card()).join(' ')).toContain('Fix the rounding');
+  });
 });
 
 describe('the commands', () => {

@@ -6,6 +6,7 @@ Pictures of the Atlas panels taken in the real programs, and a blind comparison 
 |---|---|
 | `capture.py` | Runs Pi, omp or Claude Code in tmux with a throwaway home and project, plays the model's part from a script and saves each scene as `.ansi`, `.txt` and `.png` |
 | `loops.py` | Drives `/atlas-loop` in the real programs through 12 cases (met, capped, stuck, held at a gate, stopped, Esc, crash and resume, timed, question, no check given, refused check, failed turn) and judges each by the state file and by what the model was asked |
+| `loop_compare.py` | Gives one scripted worker the same task with and without a loop and prints whether the check passes, the model requests, the data sent and the time |
 | `ansi2png.py` | Renders a `tmux capture-pane -e` dump to PNG with Pillow |
 | `preview.ts` | Prints the card and the board for the sample states without any program: `bun tools/mods-lab/preview.ts` |
 | `critic-prompt.md` | What a critic model gets: two unnamed sets of pictures of the same scenes |

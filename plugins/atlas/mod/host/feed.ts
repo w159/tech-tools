@@ -107,10 +107,10 @@ async function lookOf($: EngineInterface): Promise<Omit<Ui, 'tick'>> {
 }
 const lightOf = (theme = '', fgbg = ''): boolean => (/^(latte|light|mocha|dark)$/i.test(theme) ? /^(latte|light)$/i.test(theme) : /;(7|15)$/.test(fgbg));
 
-/** Start the picture of this session; the old one, if any, is dropped. */
-export async function boot($: EngineInterface, cwd: string, interactive: boolean): Promise<void> {
+/** Start the picture of this session; the old one, if any, is dropped. `session` where the host still answers with the last one's id. */
+export async function boot($: EngineInterface, cwd: string, interactive: boolean, session?: string): Promise<void> {
   stop();
-  const [id, root, lead, worker, look, now] = await Promise.all([$.session.id(), rootOf($, cwd), $.env.get('ATLAS_LEAD_NAME'), $.env.get('ATLAS_WORKER_NAME'), lookOf($), $.clock.now()]);
+  const [id, root, lead, worker, look, now] = await Promise.all([session ?? $.session.id(), rootOf($, cwd), $.env.get('ATLAS_LEAD_NAME'), $.env.get('ATLAS_WORKER_NAME'), lookOf($), $.clock.now()]);
   Object.assign(feed, { id, interactive, look, files: new Mirror(), names: new Map(), context: undefined, gatesAt: 0, gatesDue: false, now });
   feed.session = new Session({ root, session: id, lead: leadName(id, { ATLAS_LEAD_NAME: lead, ATLAS_WORKER_NAME: worker }), files: feed.files, plugin: $.plugin.root.replace(/\/+$/, ''), now: () => feed.now, context: () => feed.context });
   await refresh($);

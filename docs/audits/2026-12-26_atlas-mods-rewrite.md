@@ -80,13 +80,21 @@ What the critics still dislike, and is left as it is:
 - `1 to meet before done` does not name the check. It opens the list on a click.
 - A refused edit shows as one amber line while the work goes on, and does not change the badge.
 
+## Other checks in the real programs
+
+- Sizes 60x20, 80x24, 120x40 and 170x48, a resize while it runs, light and dark, `NO_COLOR`, clicks on every button, the keyboard board
+  in Pi and omp, another plugin's rows beside the card, `ATLAS_MOD=off` and `ATLAS_CARD=off`: right in every picture.
+- A new session in the same window: `/new` in Pi and omp was right. In Claude Code the new card vanished after `/clear` and `/resume`, and
+  after `/resume` it read the records of the session before. Both are fixed and have a test; the test double had kept state that the real program wipes.
+- A run that the Stop gate gave up on was recorded as accepted, so the next session showed `accepted`. The gate is fixed and has a test.
+
 ## Loops
 
 Twelve cases per program, judged by the loop's state file and by the requests that reached the model
 (`tools/mods-lab/loops.py`): done after three rounds, out of rounds, stuck, held by the Stop gate, stopped, Esc and resume, the
 program killed in the middle of a round and resumed, timed, a question from the lead, no check given, a check that would write, a failed turn.
 
-LOOPRESULTS
+Result on 2026-12-26: Pi 12 of 12, omp 12 of 12, Claude Code 12 of 12, each in one run.
 
 ![The loop on Pi, second round](img/2026-12-26-mods/pi-loop-round.png)
 
@@ -97,12 +105,22 @@ LOOPRESULTS
 `tools/mods-lab/loop_compare.py` plays the same scripted worker twice, once from a plain request that names the check and once in a
 loop with that check. The task: three entries in a notes file.
 
-LOOPTABLE
+| Worker | | Check passes | Model requests | Sent, Pi | Sent, omp | Sent, Claude Code | Ended |
+|---|---|---|---|---|---|---|---|
+| Adds one entry a turn and says what is left | plain | no | 2 | 69 kB | 117 kB | 171 kB | the turn ended |
+| | loop | **yes** | 6 | 214 kB | 360 kB | 487 kB | the check passes after 3 rounds |
+| Writes two entries and says they are written | plain | no | 2 | 69 kB | 117 kB | 171 kB | the turn ended |
+| | loop | **yes** | 4 | 141 kB | 238 kB | 309 kB | the check passes after 2 rounds |
+| Right the first time | plain | yes | 2 | 69 kB | 117 kB | 171 kB | the turn ended |
+| | loop | yes | 2 | 70 kB | 118 kB | 135 kB | the check passes after 1 round |
+| Finds no way | plain | no | 1 | 34 kB | 58 kB | 85 kB | the turn ended |
+| | loop | no | 2 | 70 kB | 119 kB | 98 kB | 2 rounds in a row changed nothing |
 
 - The loop finished the two jobs that a plain request left unfinished: one where the worker said so, one where it claimed to be done.
 - It cost more there: 2 to 3 times the model requests and the data sent. A person who types "go on" would cause the same requests.
 - Where the worker is right the first time, a loop adds the check and nothing else.
 - Where the task cannot be done, a loop makes one extra attempt and then says that nothing changed.
+- omp also asks the model to guess the person's next message after every turn. Those requests are not counted.
 
 A script stands in for the model. This shows what the loop catches and costs, not how often a real model stops early.
 It says nothing about quality beyond the check: a loop is as good as the command it was given.
