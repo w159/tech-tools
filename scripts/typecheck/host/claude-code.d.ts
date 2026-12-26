@@ -45,6 +45,7 @@ export interface EngineInterface {
 	process: { run(command: string[], options?: Loose): Promise<ProcessResult> };
 	prompt: { suggest(...args: Loose[]): Promise<Loose> };
 	session: {
+		cwd(): Promise<string>;
 		id(): Promise<string>;
 		measure(...args: Loose[]): Promise<Loose>;
 		messages(options?: { agentId?: string }): Promise<Loose[]>;

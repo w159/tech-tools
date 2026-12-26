@@ -1,20 +1,20 @@
 /**
  * `/atlas-core`: the four Atlas pillars (contract, verdicts, offload, route) as plain text, from a fresh read of
- * <root>/.atlas/.run. The text is coreReport() from mod/view/band/core-row.ts, so it matches the Claude mod's /atlas-core.
+ * <root>/.atlas/.run. The text is mod/ui/core-report.ts, so it matches the Claude mod's /atlas-core.
  */
 import { statSync } from "node:fs";
 import * as nodePath from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { coreReport } from "../mod/view/band/core-row";
-import { hasCore } from "../mod/data/core";
-import { openGateCount, parseGates } from "../mod/host/gates";
-import { type CoreSource, createCoreSource } from "./core-source";
-import { spawnText } from "./mission-panel";
-import { pluginScript } from "./plugin-path";
+import { hasCore } from "../mod/ui/core";
+import { coreReport } from "../mod/ui/core-report";
+import { coreOf } from "../mod/ui/core-source";
+import { openGateCount, readGates } from "../mod/ui/gates";
+import { DiskFiles, spawnText } from "./live";
+import { pluginRoot, pluginScript } from "./plugin-path";
 import { gatesArmed } from "./scope";
 
 export interface CoreCommandDeps {
-	source?: CoreSource;
+	source?: typeof coreOf;
 	/** Open gate count for `root`; default runs atlas_gates.py (armed projects only). */
 	openGates?: (root: string, cwd: string) => Promise<number>;
 	/** Board root for `cwd`; default: nearest ancestor with docs/ (index.ts docsRoot), else cwd. */
@@ -38,14 +38,14 @@ function docsRootOr(cwd: string): string {
 async function gateCount(root: string, cwd: string): Promise<number> {
 	if (!gatesArmed(cwd)) return 0;
 	try {
-		return openGateCount(parseGates(await spawnText(["python3", pluginScript("atlas_gates.py"), "--session", "-", "--root", root, "--json"])));
+		return openGateCount(readGates(await spawnText(["python3", pluginScript("atlas_gates.py"), "--session", "-", "--root", root, "--json"])));
 	} catch {
 		return 0;
 	}
 }
 
 export function registerAtlasCoreCommand(pi: Pick<ExtensionAPI, "registerCommand">, deps: CoreCommandDeps = {}): void {
-	const source = deps.source ?? createCoreSource();
+	const source = deps.source ?? coreOf;
 	const openGates = deps.openGates ?? gateCount;
 	const rootOf = deps.rootOf ?? docsRootOr;
 	pi.registerCommand("atlas-core", {
@@ -53,7 +53,7 @@ export function registerAtlasCoreCommand(pi: Pick<ExtensionAPI, "registerCommand
 		handler: async (_args, ctx) => {
 			try {
 				const root = rootOf(ctx.cwd);
-				const model = source.build(root, { openGates: await openGates(root, ctx.cwd) });
+				const model = source(new DiskFiles(), root, pluginRoot(), { openGates: await openGates(root, ctx.cwd) });
 				ctx.ui.notify(coreReport(hasCore(model) ? model : null), "info");
 			} catch (error) {
 				ctx.ui.notify(`/atlas-core: ${error instanceof Error ? error.message : String(error)}`, "warning");

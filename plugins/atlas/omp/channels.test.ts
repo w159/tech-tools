@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync 
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { defaultRun, leadName, openLeadChannel, reviseForChannel, sanitizeName } from "./channels";
+import { leadName, sanitizeName } from "../mod/ui/workers";
+import { defaultRun, openLeadChannel, reviseForChannel } from "./channels";
 import { registerWorkerReport } from "./worker-report";
 
 process.env.ATLAS_HOME = mkdtempSync(join(tmpdir(), "channels-test-home-"));
@@ -27,13 +28,13 @@ test("leadName: env wins, else lead-<session short id>, sanitised", () => {
 	expect(sanitizeName("a b/c")).toBe("a_b_c");
 });
 
-test("an item that already carries a CHANNEL block (model copied a prior brief) still opens the live view", () => {
+test("an item that already carries a CHANNEL block (model copied a prior brief) still reaches the panel, with what each worker is for", () => {
 	const cwd = repo();
-	const opened: string[][] = [];
-	const input = { tasks: [{ agent: "task", name: "Beta", task: "do\n\nCHANNEL: stale" }] };
-	const revised = reviseForChannel(input, { cwd, sessionId: "sess123456", env: {}, onOpen: i => opened.push(i.members) });
+	const sent: unknown[] = [];
+	const input = { tasks: [{ agent: "task", name: "Beta", task: "do\n\nCHANNEL: stale" }, { agent: "atlas:explorer", name: "Eta", task: "SCOPE: audit/low\nGOAL: find the callers\nCHANNEL: stale" }] };
+	const revised = reviseForChannel(input, { cwd, sessionId: "sess123456", env: {}, onSent: (workers) => sent.push(workers) });
 	expect(revised).toBeUndefined();
-	expect(opened).toEqual([["Beta"]]);
+	expect(sent).toEqual([[{ name: "Beta", role: "task", goal: "do" }, { name: "Eta", role: "explorer", goal: "find the callers" }]]);
 });
 
 test("dispatch opens <main>/<lead>, registers members, injects the CHANNEL block per item", () => {
@@ -174,11 +175,9 @@ test("a named-agent dispatch todo is origin=dispatch and its id is injected as B
 test("openLeadChannel: SessionStart opens the lead's channel with zero members, reusing the dispatch lead name", () => {
 	const cwd = repo();
 	mkdirSync(join(cwd, ".atlas", ".run"), { recursive: true }); // 12.5.12+: session-start channel needs an existing board
-	const opened: Array<{ channel: string; members: string[]; cwd: string }> = [];
-	const chan = openLeadChannel({ cwd, sessionId: "sess123456", env: {}, onOpen: i => opened.push({ channel: i.channel, members: i.members, cwd: i.cwd }) });
+	const chan = openLeadChannel({ cwd, sessionId: "sess123456", env: {} });
 	const want = `${basename(cwd)}@feature/x/lead-sess12`;
 	expect(chan).toBe(want);
-	expect(opened).toEqual([{ channel: want, members: [], cwd }]);
 	// lead seat only: zero members registered, so the colony shows before any dispatch
 	const sub = todo("channels", "--root", cwd).channels[0].children[0] as { name: string; members: { name: string }[] };
 	expect(sub.name).toBe(want);

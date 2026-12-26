@@ -1,7 +1,7 @@
 ---
 name: atlas-doctor
-description: "Mines atlas telemetry and applies accepted fixes to atlas itself. Use when asked for an atlas health check, atlas doctor, is atlas working, missing atlas band or HUD, to apply atlas findings, remeasure the baseline, or before changing an atlas skill, hook or agent."
-when_to_use: "atlas doctor, atlas health check, is atlas working, atlas band or HUD missing, atlas self-improve, remeasure baseline, apply atlas findings, stale lesson citations"
+description: "Mines atlas telemetry and applies accepted fixes to atlas itself. Use when asked for an atlas health check, atlas doctor, is atlas working, missing atlas card or panel, to apply atlas findings, remeasure the baseline, or before changing an atlas skill, hook or agent."
+when_to_use: "atlas doctor, atlas health check, is atlas working, atlas card or panel missing, atlas self-improve, remeasure baseline, apply atlas findings, stale lesson citations"
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write, AskUserQuestion
 argument-hint: (no args; run periodically or after a heavy session)
 ---
@@ -228,15 +228,14 @@ destination is inside its own source.
 
 ## Display checks
 
-`atlas_doctor.py` also answers "why do I not see the TODO tree, Subagents block,
-mission control band or status line?". These rows are WARN severity (user
+`atlas_doctor.py` also answers "why do I not see the Atlas card or the status line?". These rows are WARN severity (user
 configuration, not plugin damage), run in every mode, and are repaired by
 `--fix` where the repair is safe. The settings file is
 `$CLAUDE_CONFIG_DIR/settings.json` (default `~/.claude/settings.json`).
 
 Check ids (concern and `--fix` behavior per id in `references/display-checks.md`; read it
 when one of them is WARN): `display-todo-tools`, `display-mod`, `display-todo-mirror`,
-`display-statusline`, `display-harness`, `display-omp-todo`, `display-hud`,
+`display-statusline`, `display-harness`, `display-omp-todo`, `display-card`,
 `display-renderer`. Install-level WARN/FAIL ids `source-checkout-stale` (read-only, never auto-fixed) and `operating-contract` are covered in the same reference. `analytics-delivery` (WARN only, no `--fix`) reports
 usage analytics that is on and has not delivered for 7 days or more.
 

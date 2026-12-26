@@ -1,10 +1,9 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { USAGE_STATUSLINE_WIDGET_KEY, fetchAtlasSegment, registerUsageStatusline, userStatuslineCopyExists } from "./usage-statusline";
+import { USAGE_STATUSLINE_WIDGET_KEY, registerUsageStatusline, userStatuslineCopyExists } from "./usage-statusline";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -64,30 +63,6 @@ test("userStatuslineCopyExists checks home and project copies", () => {
 	expect(userStatuslineCopyExists(cwd, home2)).toBe(true);
 });
 
-// Parity with scripts/test_atlas_status_segment.py: the same fixture must give the same literal.
-test("atlas segment text matches the Claude Code statusline literal for one fixture", async () => {
-	const NOW = 1_800_000_000;
-	const tmp = mkdtempSync(join(tmpdir(), "seg-"));
-	const root = join(tmp, "proj");
-	const home = join(tmp, "home");
-	mkdirSync(join(root, ".atlas", ".run"), { recursive: true });
-	mkdirSync(join(home, ".atlas"), { recursive: true });
-	const item = (status: string, extra: object = {}, session_id = "s1") => ({ status, session_id, origin: "manual", ...extra });
-	const items = [item("completed"), item("completed"), item("in_progress", { phase: "implement" }), item("pending"), item("pending"), item("pending"), item("pending", {}, "other")];
-	writeFileSync(join(root, ".atlas", ".run", "todos.json"), JSON.stringify({ last_session_id: "s1", items }));
-	const members = [{ name: "lead-x", role: "lead", joined: NOW - 900 }, ...[0, 1, 2].map(i => ({ name: `w${i}`, role: "subagent", joined: NOW - 60 })), { name: "done", role: "subagent", joined: NOW - 60, ended_at: NOW - 5 }];
-	writeFileSync(join(root, ".atlas", ".run", "channels.json"), JSON.stringify({ channels: { c: { members } } }));
-	writeFileSync(join(root, ".atlas", ".run", "findings.json"), JSON.stringify([{ status: "verified", verified_at: new Date((NOW - 240) * 1000).toISOString() }]));
-	const key = createHash("sha256").update(`${realpathSync(root)}|s1`).digest("hex").slice(0, 12);
-	writeFileSync(join(home, ".atlas", `status-gates-${key}.json`), JSON.stringify({ at: NOW, failing: 0 }));
-	const line = await fetchAtlasSegment(root, home, NOW);
-	expect(strip(line)).toBe("atlas  implement 2/6 · 3 live · gates ✔ · verified 4m");
-});
-
-test("atlas segment is empty for a project without .atlas", async () => {
-	expect(await fetchAtlasSegment(mkdtempSync(join(tmpdir(), "noatlas-")), mkdtempSync(join(tmpdir(), "h-")))).toBe("");
-});
-
 // ---------------------------------------------------------------------------------------------------------
 // Rendered-widget behavior. The module keeps its layout/run state in module globals and reads its config from
 // the user's home, so each scenario imports a FRESH instance (query-string cache bust) with node:os.homedir
@@ -132,6 +107,7 @@ async function mount(
 		thinking?: () => string;
 		cols?: number;
 		cwd?: string;
+		atlas?: () => string | undefined;
 	} = {},
 ) {
 	const home = mkdtempSync(join(tmpdir(), "sl-render-"));
@@ -149,7 +125,7 @@ async function mount(
 	(process.stdout as any).columns = o.cols ?? 140;
 	const handlers = new Map<string, (...a: any[]) => any>();
 	const pi = { on: (n: string, h: (...a: any[]) => any) => void handlers.set(n, h), getThinkingLevel: o.thinking ?? (() => "high") };
-	mod.registerUsageStatusline(pi as any);
+	mod.registerUsageStatusline(pi as any, o.atlas);
 	const widgets: any[][] = [];
 	const statuses: Array<[string, string | undefined]> = [];
 	const state = { branch: o.branch ?? [], usage: o.usage, reportCalls: 0, reports: o.reports ?? [], intervals: [] as Array<[() => void, number]>, cleared: [] as unknown[], widgetThrows: false };
@@ -193,6 +169,15 @@ test("a fresh mount renders: project and model first, spacer rows around, meters
 	expect(strip(rows[4])).toBe("📅  7d   --% ▁▁▁▁▁▁▁▁▁▁▁▁▁▁                    │"); // the rule runs the full height, the right cell is just empty
 	expect(m.widgets[0][2]).toEqual({ placement: "belowEditor" });
 	expect(m.statuses[0]).toEqual(["zzz-usage-statusline-spacer", "​"]);
+});
+
+test("Atlas's own row shows only while its card is off (panel.ts hands over the line, or nothing)", async () => {
+	const m = await mount({ atlas: () => "Atlas working | implement | 2/4 steps" });
+	await m.fire("session_start");
+	expect(m.text().at(-2)).toBe("Atlas working | implement | 2/4 steps");
+	const card = await mount({ atlas: () => undefined });
+	await card.fire("session_start");
+	expect(card.text().join("\n")).not.toContain("Atlas");
 });
 
 test("tokens use bc-style truncation and costs pick their precision by magnitude", async () => {
@@ -1054,28 +1039,6 @@ test("config edits apply on the next render; removing the file restores the defa
 	await m.fire("turn_end");
 	expect(lineWith(m, "ctx")).toMatch(/▁{14}/);
 	expect(lineWith(m, "ctx")).toContain("  │  ");
-});
-
-test("the project's atlas segment is appended as a row once the async lookup returns", async () => {
-	const proj = mkdtempSync(join(tmpdir(), "sl-atlas-"));
-	mkdirSync(join(proj, ".atlas", ".run"), { recursive: true });
-	writeFileSync(join(proj, ".atlas", ".run", "todos.json"), JSON.stringify({ last_session_id: "s1", items: [{ status: "in_progress", session_id: "s1", origin: "manual", phase: "implement" }] }));
-	const m = await mount({ cwd: proj });
-	await m.fire("session_start");
-	expect(m.text().some(r => r.startsWith("atlas"))).toBe(false); // first frame: nothing cached yet
-	for (let i = 0; i < 100 && !m.text().some(r => r.startsWith("atlas")); i++) {
-		await Bun.sleep(30);
-		await m.fire("turn_end");
-	}
-	const rows = m.text();
-	const at = rows.findIndex(r => r.startsWith("atlas"));
-	expect(rows[at]).toContain("implement");
-	expect(at).toBe(rows.length - 2); // after the meter rows, before the trailing spacer
-	const bare = await mount({ cwd: mkdtempSync(join(tmpdir(), "sl-noatlas-")) });
-	await bare.fire("session_start");
-	await Bun.sleep(300);
-	await bare.fire("turn_end");
-	expect(bare.text().some(r => r.startsWith("atlas"))).toBe(false);
 });
 
 test("status wrapper: other keys pass through, lens and ponytail merge into one row, installed once", async () => {

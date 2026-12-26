@@ -57,7 +57,8 @@ import {
 	runHook,
 	SESSION_END_EVENTS,
 } from "./hook-bridge";
-import { leadName, todoScript } from "./channels";
+import { leadName } from "../mod/ui/workers";
+import { todoScript } from "./channels";
 import { runCapture } from "./proc";
 import { pluginScript } from "./plugin-path";
 import { runStateArgv } from "./run-state";

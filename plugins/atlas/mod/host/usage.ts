@@ -1,4 +1,4 @@
-// usage.ts - local usage counters for the Atlas mod (pane opens, the four commands, failures).
+// usage.ts - local usage counters for the Atlas mod (details opened, two commands, failures).
 // Counts live in this process and are written as immutable delta files, one per flush,
 // <analytics>/mod/<sessionId>-<seq>-<rand>.json holding {"v":2,"counts":{...}} for the counts since this
 // process's previous file. The Python analytics client folds each file once and deletes it, so nothing is
@@ -6,13 +6,10 @@
 import type { EngineInterface } from 'claude-code';
 
 export const USAGE_KEYS = [
-	'mod.open.dock',
 	'mod.open.ondemand',
-	'mod.open.board',
 	'mod.command.atlas-core',
 	'mod.command.atlas-todo',
 	'mod.error.boot',
-	'mod.error.rebuild',
 	'mod.error.fault',
 	'mod.error.other',
 ] as const;

@@ -67,63 +67,37 @@ test("tool shells out through the injected runner and returns its JSON", async (
 	expect(calls[0].slice(2)).toEqual(["reap", "--team", "t1"]);
 });
 
-test("spawn mounts the channel widget with the team's channel and members; wait re-mounts from the team record before blocking", async () => {
-	const root = mkdtempSync(join(tmpdir(), "team-tool-"));
-	mkdirSync(join(root, ".atlas", ".run", "teams"), { recursive: true });
-	writeFileSync(join(root, ".atlas", ".run", "teams", "t1.json"), JSON.stringify({ team_id: "t1", channel: "c@main/lead", members: [{ name: "audit-1" }, { name: "audit-2" }] }));
-	const { tools, pi } = fakePi();
-	const opened: any[] = [];
-	const order: string[] = [];
-	const ui = { setWidget: () => {} };
-	const spawnOut = '{"ok": true, "team_id": "t1", "channel": "c@main/lead", "members": [{"name": "audit-1", "ok": true}, {"name": "audit-2", "ok": true}]}\n';
-	const run = async (argv: string[]) => (order.push(argv[2]), { code: 0, stdout: argv[2] === "spawn-team" ? spawnOut : '{"ok": true}' });
-	registerTeamTool(pi, ROOT, run, {}, (u, info) => (order.push("open"), opened.push({ u, info })));
-	const call = (params: object) => tools[0].execute("id", params, undefined, undefined, { cwd: root, ui });
+const TEAM = { team_id: "t1", channel: "c@main/lead", members: [{ name: "audit-1" }, { name: "audit-2" }] };
+const BOTH = [{ name: "audit-1" }, { name: "audit-2" }];
 
-	await call({ action: "spawn", class: "audit", effort: "medium", task: "t" });
-	expect(opened[0].u).toBe(ui);
-	expect(opened[0].info).toMatchObject({ channel: "c@main/lead", members: ["audit-1", "audit-2"], cwd: root });
-	order.length = 0;
-	await call({ action: "wait", team: "t1" });
-	expect(order).toEqual(["open", "wait"]);
-	expect(opened[1].info).toMatchObject({ channel: "c@main/lead", members: ["audit-1", "audit-2"] });
-	order.length = 0;
-	await call({ action: "reap", team: "t1" });
-	expect(order).toEqual(["reap"]);
-	await call({ action: "wait", team: "../x" }); // bad id: no open, no throw
-	expect(opened).toHaveLength(2);
+test("the panel hears who was sent off: after a spawn, before a wait blocks, and as reaped after a reap", async () => {
+	const order: string[] = [];
+	const r = rig({ order, stdout: JSON.stringify({ ok: true, ...TEAM, members: TEAM.members.map((m) => ({ ...m, ok: true })) }), before: (argv, record) => argv[2] === "reap" && record("archive", "t1", TEAM) });
+	r.record("", "t1", TEAM);
+	await r.call({ action: "spawn", class: "audit", effort: "medium", task: "t" });
+	await r.call({ action: "wait", team: "t1" });
+	await r.call({ action: "reap", team: "t1" });
+	expect(order).toEqual(["spawn-team", "sent", "sent", "wait", "reap", "sent"]);
+	expect(r.sent).toEqual([{ workers: BOTH, reaped: false }, { workers: BOTH, reaped: false }, { workers: BOTH, reaped: true }]);
 });
 
-test("reap re-mounts the widget from the archived team record, flagged reaped, so the idle panel shows", async () => {
-	const root = mkdtempSync(join(tmpdir(), "team-tool-"));
-	const arch = join(root, ".atlas", ".run", "teams", "archive");
-	mkdirSync(arch, { recursive: true });
-	const { tools, pi } = fakePi();
-	const opened: any[] = [];
-	const order: string[] = [];
-	const run = async (argv: string[]) => {
-		order.push(argv[2]);
-		writeFileSync(join(arch, "t1.json"), JSON.stringify({ team_id: "t1", channel: "c@main/lead", members: [{ name: "audit-1" }, { name: "audit-2" }] })); // reap archives
-		return { code: 0, stdout: '{"ok": true}' };
-	};
-	registerTeamTool(pi, ROOT, run, {}, (_u, info) => (order.push("open"), opened.push(info)));
-	await tools[0].execute("id", { action: "reap", team: "t1" }, undefined, undefined, { cwd: root, ui: { setWidget: () => {} } });
-	expect(order).toEqual(["reap", "open"]);
-	expect(opened[0]).toMatchObject({ channel: "c@main/lead", members: ["audit-1", "audit-2"], reaped: true });
-});
-
-/** Registers the tool with a recording runner and widget; returns helpers. */
-function rig(opts: { env?: Record<string, string | undefined>; stdout?: string; root?: string } = {}) {
+/** Registers the tool with a recording runner and panel; returns helpers. */
+function rig(opts: { env?: Record<string, string | undefined>; stdout?: string; root?: string; order?: string[]; before?: (argv: string[], record: (sub: string, id: string, rec: object) => void) => unknown } = {}) {
 	const root = opts.root ?? mkdtempSync(join(tmpdir(), "team-tool-"));
 	mkdirSync(join(root, ".atlas", ".run", "teams", "archive"), { recursive: true });
 	const { tools, pi } = fakePi();
 	const runs: Array<{ argv: string[]; cwd: string; ms: number }> = [];
-	const opened: any[] = [];
-	registerTeamTool(pi, ROOT, async (argv, cwd, ms) => (runs.push({ argv, cwd, ms }), { code: 0, stdout: opts.stdout ?? '{"ok": true}' }), opts.env ?? {}, (u, info) => void opened.push({ u, info }));
-	const ui = { setWidget: () => {} };
-	const call = (params: object, ctx: object = { cwd: root, ui }) => tools[0].execute("id", params, undefined, undefined, ctx);
+	const sent: Array<{ workers: { name: string }[]; reaped?: boolean }> = [];
 	const record = (sub: string, id: string, rec: object) => writeFileSync(join(root, ".atlas", ".run", "teams", sub, `${id}.json`), JSON.stringify(rec));
-	return { root, tools, runs, opened, call, record, ui };
+	const run = async (argv: string[], cwd: string, ms: number) => {
+		opts.order?.push(argv[2]!);
+		opts.before?.(argv, record);
+		runs.push({ argv, cwd, ms });
+		return { code: 0, stdout: opts.stdout ?? '{"ok": true}' };
+	};
+	registerTeamTool(pi, ROOT, run, opts.env ?? {}, (workers, reaped) => (opts.order?.push("sent"), void sent.push({ workers, reaped })));
+	const call = (params: object, ctx: object = { cwd: root }) => tools[0].execute("id", params, undefined, undefined, ctx);
+	return { root, tools, runs, sent, call, record };
 }
 
 test("--timeout is passed for wait only, including a 0 timeout, and never for reap or when unset", () => {
@@ -163,78 +137,68 @@ test("a missing required field rejects the call before any process runs", async 
 	expect(r.runs).toHaveLength(0);
 });
 
-test("spawn widget lists only members that started; a failed or nameless member is left out", async () => {
+test("the panel hears only of members that started; a failed or nameless member is left out", async () => {
 	const out = JSON.stringify({ ok: true, channel: "c@main/lead", members: [{ name: "a", ok: true }, { name: "b", ok: false }, { name: "c" }, { ok: true }, { name: 7, ok: true }] });
 	const r = rig({ stdout: `noise line\n${out}\n` });
 	await r.call({ action: "spawn", class: "audit", effort: "low", task: "t" });
-	expect(r.opened).toHaveLength(1);
-	expect(r.opened[0].info.members).toEqual(["a", "c"]);
-	expect(r.opened[0].info.channel).toBe("c@main/lead");
-	expect(r.opened[0].info).not.toHaveProperty("reaped"); // only reap flags the idle panel
+	expect(r.sent).toEqual([{ workers: [{ name: "a" }, { name: "c" }], reaped: false }]);
 });
 
-test("spawn opens nothing when no member started, the channel is missing, the output is not JSON, or there is no ui", async () => {
+test("a spawn that started nobody, or whose output is not JSON, tells the panel nothing", async () => {
 	for (const stdout of [
 		JSON.stringify({ channel: "c", members: [{ name: "a", ok: false }] }),
-		JSON.stringify({ members: [{ name: "a", ok: true }] }),
-		JSON.stringify({ channel: 5, members: [{ name: "a", ok: true }] }),
 		JSON.stringify({ channel: "c", members: "nope" }),
 		"not json",
 		"",
 	]) {
 		const r = rig({ stdout });
 		await r.call({ action: "spawn", class: "audit", effort: "low", task: "t" });
-		expect(r.opened).toHaveLength(0);
+		expect(r.sent).toHaveLength(0);
 	}
-	const noUi = rig({ stdout: JSON.stringify({ channel: "c", members: [{ name: "a", ok: true }] }) });
-	await noUi.call({ action: "spawn", class: "audit", effort: "low", task: "t" }, { cwd: noUi.root });
-	expect(noUi.opened).toHaveLength(0);
 });
 
-test("a throwing onOpen never breaks the tool result", async () => {
+test("a throwing panel never breaks the tool result", async () => {
 	const { tools, pi } = fakePi();
 	registerTeamTool(pi, ROOT, async () => ({ code: 0, stdout: JSON.stringify({ channel: "c", members: [{ name: "a" }] }) }), {}, () => {
 		throw new Error("ui gone");
 	});
-	const res = await tools[0].execute("id", { action: "spawn", class: "audit", effort: "low", task: "t" }, undefined, undefined, { cwd: "/w", ui: {} });
+	const res = await tools[0].execute("id", { action: "spawn", class: "audit", effort: "low", task: "t" }, undefined, undefined, { cwd: "/w" });
 	expect(JSON.parse(res.content[0].text).channel).toBe("c");
 });
 
-test("wait re-mount carries cwd and session id and no reaped flag; an unsafe or absent team id never reads a file", async () => {
+test("an unsafe or absent team id never reads a file", async () => {
 	const r = rig();
 	r.record("", "t1", { channel: "c1", members: [{ name: "m1" }] });
 	r.record("", "x", { channel: "stolen", members: [{ name: "evil" }] }); // reachable only through a "../x" traversal from teams/archive
 	r.record("", "undefined", { channel: "undef", members: [{ name: "u" }] }); // what a missing team id would stringify to
-	await r.call({ action: "wait", team: "t1" }, { cwd: r.root, ui: r.ui, sessionManager: { getSessionId: () => "sess-9" } });
-	expect(r.opened).toHaveLength(1);
-	expect(r.opened[0].info).toEqual({ channel: "c1", members: ["m1"], cwd: r.root, sessionId: "sess-9" });
+	await r.call({ action: "wait", team: "t1" }, { cwd: r.root });
+	expect(r.sent).toEqual([{ workers: [{ name: "m1" }], reaped: false }]);
 	await r.call({ action: "wait", team: "../x" });
 	await r.call({ action: "wait", team: "a/b" });
 	await r.call({ action: "wait", team: "x".repeat(65) });
 	await expect(r.call({ action: "wait" })).rejects.toThrow("team is required");
 	await r.call({ action: "reap", team: "../x" });
-	expect(r.opened).toHaveLength(1);
+	expect(r.sent).toHaveLength(1);
 });
 
-test("a team record that is corrupt or names no started member opens nothing", async () => {
+test("a team record that is corrupt or names no started member tells the panel nothing", async () => {
 	const r = rig();
 	writeFileSync(join(r.root, ".atlas", ".run", "teams", "bad.json"), "{not json");
 	r.record("", "empty", { channel: "c", members: [] });
 	await r.call({ action: "wait", team: "bad" });
 	await r.call({ action: "wait", team: "empty" });
 	await r.call({ action: "wait", team: "missing" });
-	expect(r.opened).toHaveLength(0);
+	expect(r.sent).toHaveLength(0);
 });
 
 test("ATLAS_PROJECT_ROOT, when set, locates the team records instead of the session cwd", async () => {
 	const proj = mkdtempSync(join(tmpdir(), "team-proj-"));
 	const r = rig({ env: { ATLAS_PROJECT_ROOT: proj } });
 	mkdirSync(join(proj, ".atlas", ".run", "teams"), { recursive: true });
-	writeFileSync(join(proj, ".atlas", ".run", "teams", "t1.json"), JSON.stringify({ channel: "proj-chan", members: [{ name: "m" }] }));
-	r.record("", "t1", { channel: "cwd-chan", members: [{ name: "m" }] });
+	writeFileSync(join(proj, ".atlas", ".run", "teams", "t1.json"), JSON.stringify({ channel: "c", members: [{ name: "theirs" }] }));
+	r.record("", "t1", { channel: "c", members: [{ name: "ours" }] });
 	await r.call({ action: "wait", team: "t1" });
-	expect(r.opened[0].info.channel).toBe("proj-chan");
-	expect(r.opened[0].info.cwd).toBe(r.root); // the widget still reports the session cwd
+	expect(r.sent[0]!.workers).toEqual([{ name: "theirs" }]);
 });
 
 test("a non-string session id is dropped rather than forwarded", async () => {

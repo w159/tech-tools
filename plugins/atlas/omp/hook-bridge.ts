@@ -41,7 +41,6 @@ import { ATLAS_AGENT_TARGETABLE } from "./atlas-agents";
 import { pluginRoot, staleSessionNotice } from "./plugin-path";
 import { openLeadChannel } from "./channels";
 import { recordFault, taskItems } from "./fault-log";
-import type { WidgetUi } from "./channel-view";
 import { type CallOutcome, OWNER_PROMPT_COMMAND, PHASE_SCRIPT, backgroundRuns, callFields, callerFields, contentText, failureFields, ownerPrompt } from "./phase-bridge";
 import { runCapture } from "./proc";
 
@@ -736,8 +735,6 @@ export interface BridgeDeps {
 	staleNotice?(): string | undefined;
 	/** False when no claude-mem search is callable now, so the research phase must not ask for one. Undefined: unknown. */
 	recallRoute?(): boolean | undefined;
-	/** Called once the SessionStart lead channel is open (the live channel view subscribes). */
-	onChannelOpen?(ui: WidgetUi, info: { channel: string; members: string[]; cwd: string; sessionId?: string }): void;
 }
 
 export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDeps = {}): void {
@@ -767,7 +764,7 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 		if (off() || channelOpened || ctx?.agent?.kind !== "main") return;
 		channelOpened = true;
 		try {
-			openLeadChannel({ cwd: ctx.cwd, sessionId: sessionIdOf(ctx), env: deps.env ?? process.env, run: deps.channelRun, onOpen: info => deps.onChannelOpen?.(ctx.ui, info) });
+			openLeadChannel({ cwd: ctx.cwd, sessionId: sessionIdOf(ctx), env: deps.env ?? process.env, run: deps.channelRun });
 		} catch (error) {
 			recordFault("channels", String(error), "ChannelOpen", ctx?.cwd);
 		}

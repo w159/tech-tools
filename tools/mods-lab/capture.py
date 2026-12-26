@@ -13,6 +13,7 @@ scene's last picture and takes one more. Each picture is <scene-state>-<size>.an
 """
 import argparse
 import concurrent.futures
+import glob
 import http.server
 import json
 import os
@@ -44,7 +45,7 @@ class Model(http.server.ThreadingHTTPServer):
 
     def __init__(self, steps, agents):
         super().__init__(("127.0.0.1", 0), Handler)
-        self.steps, self.agents, self.marks = steps, agents, {}
+        self.steps, self.agents, self.marks, self.proj = steps, agents, {}, ""
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def handle_error(self, request, client_address):
@@ -58,7 +59,12 @@ class Model(http.server.ThreadingHTTPServer):
         messages = [m for m in body.get("messages") or [] if m.get("role") in ("user", "assistant")]
         first = json.dumps(next((m for m in messages if m["role"] == "user"), {}))
         script = next((s for key, s in self.agents.items() if key in first), self.steps)
-        return script[min(sum(m["role"] == "assistant" for m in messages), len(script) - 1)]
+        step = script[min(sum(m["role"] == "assistant" for m in messages), len(script) - 1)]
+        if "@SESSION@" not in json.dumps(step):
+            return step
+        # omp picks its own session id; Atlas has written it as the name of the phase ledger by now
+        found = sorted(glob.glob(os.path.join(self.proj, ".atlas", ".run", "phase", "*.json")), key=os.path.getmtime)
+        return json.loads(json.dumps(step).replace("@SESSION@", os.path.basename(found[-1])[:-5] if found else "none"))
 
     def wait(self, mark, timeout):
         end = time.time() + timeout
@@ -165,7 +171,7 @@ class Tools:
         if self.h == "claude":
             return self.call("Agent", {"subagent_type": f"atlas:{role}", "name": name, "description": name, "prompt": task})
         if self.h == "omp":
-            return self.call("task", {"agent": role, "name": name, "task": task})
+            return self.call("task", {"agent": role, "name": name, "task": re.sub("TOOLS: .*", "TOOLS: use lean-ctx via its bash tool commands; noisy output via context-mode ctx_execute", task)})
         return self.call("atlas_agent", {"agent": f"atlas:{role}", "name": name, "task": task})
 
     def script(self, name, *args):
@@ -250,15 +256,18 @@ def launch(a, root, proj, model, session):
         write(f"{agent}/models.json", {"providers": {"lab": {"baseUrl": f"{model.url}/v1", "api": "openai-completions", "apiKey": "lab-fake-key", "models": [spec]}}})
         return [a.bin, "--model", f"lab/{MODEL}", "--session-id", session], env
     if a.harness == "omp":
+        shutil.copytree(f"{atlas}/omp/agents", f"{home}/.omp/agent/agents")  # as `omp plugin install` would offer them
         write(f"{home}/.omp/agent/models.yml", {"providers": {"lab": {"baseUrl": f"{model.url}/v1", "api": "openai-completions", "apiKey": "lab-fake-key", "models": [spec]}}})
-        write(f"{home}/.omp/agent/config.yml", {"tui": {"mouse": a.mouse}, **({"theme": {"dark": "light"}} if a.theme == "light" else {})})
+        write(f"{home}/.omp/agent/config.yml", {"setupVersion": 3, "startup": {"setupWizard": False}, "tui": {"mouse": a.mouse}, **({"theme": {"dark": "light"}} if a.theme == "light" else {})})
         return [a.bin, "--no-extensions", "-e", f"{atlas}/omp/index.ts", "--model", f"lab/{MODEL}", "--no-title", "--auto-approve", "--cwd", proj], base
     key = "sk-ant-api03-" + "fake" * 8 + "0" * 10
-    write(f"{home}/.claude.json", {"hasCompletedOnboarding": True, "theme": a.theme, "autoUpdates": False, "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
+    write(f"{home}/.claude.json", {"hasCompletedOnboarding": True, "theme": a.theme, "autoUpdates": False, "lspRecommendationDisabled": True, "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
                                   "projects": {os.path.realpath(proj): {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}}})
     env = {**base, "ANTHROPIC_API_KEY": key, "ANTHROPIC_BASE_URL": model.url, "DISABLE_AUTOUPDATER": "1", "ATLAS_THEME": "latte" if a.theme == "light" else "mocha"}
     dirs = [x for d in [atlas, *a.also] for x in ("--plugin-dir", d)]
-    return [a.bin, *dirs, "--session-id", session, "--allowedTools", "Bash", "Read", "Edit", "Write", "Agent"], env
+    return [a.bin, *dirs, "--session-id", session, "--debug-file", os.path.join(root, "debug.log"),
+            # the script's own calls are allowed by name; the automatic checker needs the real service
+            "--permission-mode", "manual", "--allowedTools", "Bash", "Read", "Edit", "Write", "Agent"], env
 
 
 class Screen:
@@ -289,7 +298,7 @@ class Screen:
 
     def shot(self, name):
         path = os.path.join(self.out, f"{name}-{self.size}")
-        for ext, data in ((".ansi", self.tmux("capture-pane", "-t", "s", "-e", "-p")), (".txt", self.text())):
+        for ext, data in ((".ansi", self.tmux("capture-pane", "-t", "s", "-e", "-N", "-p")), (".txt", self.text())):
             with open(path + ext, "w", encoding="utf-8") as f:
                 f.write(data)
         light = ["--light"] if self.a.theme == "light" else []
@@ -321,8 +330,9 @@ def run(a, scene, size):
     try:
         session = str(uuid.uuid4())
         proj = project(root, history=scene != "fresh")
-        steps, agent = scenes(Tools(a.harness, os.path.join(a.repo, "plugins", "atlas"), "$ATLAS_LAB_SESSION" if a.harness == "omp" else session))[scene]
+        steps, agent = scenes(Tools(a.harness, os.path.join(a.repo, "plugins", "atlas"), "@SESSION@" if a.harness == "omp" else session))[scene]
         model = Model(steps, agent)
+        model.proj = proj
         argv, env = launch(a, root, proj, model, session)
         env.update(dict(e.split("=", 1) for e in a.env))
         screen = Screen(a, a.out, size, argv, env, proj)

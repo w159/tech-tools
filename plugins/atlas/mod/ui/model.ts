@@ -1,7 +1,7 @@
 // The one picture of a session that every Atlas panel draws: Pi, omp and Claude Code each fill a `Raw` from what they
 // can see, `viewOf` turns it into a `View`, and card.ts and board.ts draw the View. No host API and no Node in here, so
 // the three can not disagree on a number or a word.
-import type { CoreModel } from '../data/core';
+import type { CoreModel } from './core';
 import { conditionNamed, CONDITIONS } from './conditions';
 import { plain, sentence } from './words';
 
@@ -34,6 +34,8 @@ export interface AgentIn {
   endedAt?: number;
   calls?: number;
   model?: string;
+  /** The class and effort of its brief. */
+  scope?: string;
 }
 export interface GateLine { id: string; label: string; ok: boolean; detail?: string; fix?: string; error?: boolean }
 export interface GateGroup { id: string; title: string; lines: GateLine[] }
@@ -50,6 +52,8 @@ export interface Raw {
   working: boolean;
   /** The turn ended and the Stop verdict is not read yet. */
   checking?: boolean;
+  /** The lead is at rest until a worker it sent off comes back. */
+  awaiting?: boolean;
   startedAt?: number;
   endedAt?: number;
   /** The provider or the harness ended the turn with an error. */
@@ -187,9 +191,12 @@ export const fixOf = (l: GateLine): string => problemOf(l.fix ?? l.detail ?? '')
 /** A failing line says what is wrong; the gate's own label (`Evidence captured`) says what would be right. */
 export const gateTitle = (g: GateGroup, l: GateLine): string => (g.id === 'completion' ? CONDITIONS[l.id]?.title : undefined) ?? l.label;
 
+/** Groups that count what already happened (a refused dispatch, a native call): the board lists them, but there is
+ * nothing left in them to meet before the turn is done. */
+const RECORDS = new Set(['tripwire', 'routing']);
 /** The checks that are open now: a failing line of any gate, as a person says it. */
 function openChecks(groups: readonly GateGroup[]): Problem[] {
-  return groups.flatMap((g) => g.lines.filter((l) => !l.ok && !l.error && !HARNESS.has(l.id)).map((l) => ({ title: gateTitle(g, l), ...(l.fix || l.detail ? { fix: fixOf(l) } : {}) })));
+  return groups.filter((g) => !RECORDS.has(g.id)).flatMap((g) => g.lines.filter((l) => !l.ok && !l.error && !HARNESS.has(l.id)).map((l) => ({ title: gateTitle(g, l), ...(l.fix || l.detail ? { fix: fixOf(l) } : {}) })));
 }
 
 /** `docs drift; add this run's change to docs/CHANGELOG.md` is a name and what to do about it. */
@@ -208,6 +215,11 @@ export const doingOf = (t: Pick<ToolEvent, 'tool' | 'target'>): string => {
   const word = /^(read|ctx_read|notebookread)$/.test(name) ? 'Reading' : /^(edit|write|multiedit|ast_edit|notebookedit)$/.test(name) ? 'Editing' : /^(bash|shell|ctx_shell|ctx_execute)$/.test(name) ? 'Running' : /(grep|find|glob|search|ls)$/.test(name) ? 'Searching' : /team$/.test(name) ? 'Waiting for the team' : /(agent|task)$/.test(name) ? 'Waiting for' : /^todo/.test(name) ? 'Updating the plan' : `Using ${t.tool}`;
   if (word === 'Waiting for') return `Waiting for ${t.target ?? 'an agent'}`;
   return t.target && !/plan$|team$/.test(word) ? `${word} ${t.target}` : word;
+};
+
+const waitingFor = (agents: readonly AgentIn[]): string => {
+  const out = agents.filter((a) => a.state === 'running' || a.state === 'queued');
+  return `Waiting for ${out.length === 1 ? out[0]!.name : `${out.length} agents`}`;
 };
 
 const plural = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -273,7 +285,7 @@ export function viewOf(raw: Raw): View {
     planDone,
     agents: raw.agents.map((a) => agentRow(a, raw.now)).sort((a, b) => AGENT_ORDER[a.state] - AGENT_ORDER[b.state]),
     problems,
-    ...(live && raw.checking ? { doing: 'Reading the evidence' } : live && running ? { doing: doingOf(running) } : live ? { doing: last && raw.now - (last.endedAt ?? last.at) < 1500 ? doingOf(last) : 'Thinking' } : {}),
+    ...(live && raw.checking ? { doing: 'Reading the evidence' } : live && running ? { doing: doingOf(running) } : live && raw.awaiting ? { doing: waitingFor(raw.agents) } : live ? { doing: last && raw.now - (last.endedAt ?? last.at) < 1500 ? doingOf(last) : 'Thinking' } : {}),
     tools: raw.tools,
     toolCount: raw.toolCount,
     files: raw.files,

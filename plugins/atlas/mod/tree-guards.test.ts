@@ -1,116 +1,56 @@
-// Whole-tree guards over every non-test source under mod/, found by walking the tree and keyed by basename so they hold wherever a file lives.
-// Each scan is paired with a floor on the number of files it saw: a guard that scans an empty or shrunken tree must fail, not pass.
-//   M4  band-frame.ts and status-frame.ts are not a runtime import cycle.
-//   M5  no hex colour literal outside the token file (atlas-ui.ts) and the files that own another palette.
-//   M6  no value import of a name its source module exports only as a type (the host loader does not erase them).
-//   M2  only look.ts (and the token file that defines it) reads the theme from the environment.
+// Guards over every source file of the mod, found by walking the tree. Each is paired with a floor on what it saw: a guard
+// that scans an empty tree must fail, not pass.
 import { expect, test } from 'claude-code/testing';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { MOD_ROOT, modPath, modSources } from './fixtures/source-tree';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 
-/** Floor on the non-test sources the walk sees (95 without `.d.ts` files, 98 with, when the guards were written). */
-const MIN_SOURCES = 90;
-/** Floor on the sources M5 scans after the own-palette files are set aside (81 when the guards were written). */
-const MIN_HEX_SCANNED = 75;
+const ROOT = import.meta.dir;
+const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
+const sources = walk(ROOT).filter((f) => /\.ts$/.test(f) && !/\.(?:test|d)\.ts$/.test(f) && !/test-(?:shim|preload|host)\.ts$/.test(f));
+const name = (f: string): string => relative(ROOT, f);
+const textOf = (f: string): string => readFileSync(f, 'utf8');
 
-const baseOf = (f: string): string => f.slice(f.lastIndexOf('/') + 1);
+/** What a file imports at run time: `import type` and lists of only `type` names are erased. */
+function edges(f: string): string[] {
+  return [...textOf(f).matchAll(/^(?:import|export)\s+(?!type\b)(?:([^;]*?)\s+from\s+)?'(\.[^']*)'/gm)]
+    .filter((m) => (m[1] ?? 'all').replace(/[{}]/g, '').split(',').some((s) => s.trim() && !s.trim().startsWith('type ')))
+    .map((m) => `${resolve(dirname(f), m[2]!)}.ts`);
+}
 
-/** The runtime (value) edges of one source file: `import type` and all-`type` specifier lists are erased, `export ... from` stays. */
-const runtimeEdges = (rel: string, all: readonly string[]): string[] => {
-  const src = readFileSync(join(MOD_ROOT, rel), 'utf8');
-  const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
-  const out: string[] = [];
-  const add = (spec: string): void => {
-    const base = join('/', dir, spec).slice(1);
-    for (const ext of ['.ts', '.tsx', '/index.ts', '/index.tsx']) if (all.includes(base + ext)) return void out.push(base + ext);
-  };
-  for (const m of src.matchAll(/^import\s+(?!type\b)([^;]*?)\s+from\s+'(\.[^']*)'/gm)) {
-    const names = m[1]!.replace(/[{}]/g, '').split(',').map((s) => s.trim()).filter(Boolean);
-    if (names.some((n) => !n.startsWith('type '))) add(m[2]!);
-  }
-  for (const m of src.matchAll(/^export\s+(?!type\b)(?:\{[^}]*\}|\*)\s+from\s+'(\.[^']*)'/gm)) add(m[1]!);
-  return out;
-};
-
-test('the source walk sees the whole tree (floor)', () => {
-  expect(modSources().length).toBeGreaterThanOrEqual(MIN_SOURCES);
-  expect(modSources({ dts: true }).length).toBeGreaterThanOrEqual(MIN_SOURCES);
+test('the walk sees the mod', () => {
+  expect(sources.length).toBeGreaterThan(20);
+  expect(sources.flatMap(edges).length).toBeGreaterThan(40);
 });
 
-test('M4: band-frame.ts and status-frame.ts are not a runtime import cycle', () => {
-  const all = modSources();
-  const band = modPath('band-frame.ts');
-  const status = modPath('status-frame.ts');
-  expect(all).toContain(band);
-  expect(all).toContain(status);
-  const reaches = (from: string, to: string): boolean => {
-    const seen = new Set<string>();
-    const walk = (f: string): boolean => runtimeEdges(f, all).some((n) => n === to || (!seen.has(n) && (seen.add(n), walk(n))));
-    return walk(from);
+test('no import cycle, and the shared core (ui/) imports nothing of a host', () => {
+  const state = new Map<string, 'open' | 'done'>();
+  const cycles: string[] = [];
+  const visit = (f: string, trail: string[]): void => {
+    if (state.get(f) === 'open') return void cycles.push([...trail, f].map(name).join(' > '));
+    if (state.has(f)) return;
+    state.set(f, 'open');
+    for (const next of edges(f)) visit(next, [...trail, f]);
+    state.set(f, 'done');
   };
-  expect([reaches(band, status), reaches(status, band)]).not.toEqual([true, true]);
-  expect(reaches(band, band)).toBe(false);
+  for (const f of sources) visit(f, []);
+  expect(cycles).toEqual([]);
+  const core = sources.filter((f) => name(f).startsWith('ui/'));
+  expect(core.length).toBeGreaterThan(15);
+  expect(core.filter((f) => /from\s+['"](?:claude-code|node:|bun|@|\.\.\/host)/.test(textOf(f))).map(name)).toEqual([]);
 });
 
-test('M5: no hex colour literal outside the token file (atlas-ui.ts) and the files that own another palette', () => {
-  const OWN_PALETTE = (f: string): boolean => baseOf(f) === 'atlas-ui.ts' || f === 'ui/line.ts' || f === 'contract.ts' || f === 'data/personas.ts' || f.startsWith('sprites/') || f === 'view/hud/chomp-art.ts' || f.startsWith('fixtures/') || /golden-(fixture|cases)\.ts$/.test(f);
-  const scanned = modSources().filter((x) => !OWN_PALETTE(x));
-  expect(scanned.length).toBeGreaterThanOrEqual(MIN_HEX_SCANNED);
-  expect(scanned).toContain(modPath('theme.ts'));
+test('one palette (line.ts, and the header hues) and one set of marks (marks.ts)', () => {
+  const code = (f: string): string => textOf(f).split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*)/.test(l)).join('\n');
+  expect(sources.filter((f) => !/ui\/(?:line|header)\.ts$/.test(f) && /['"`]#[0-9a-fA-F]{6}\b/.test(code(f))).map(name)).toEqual([]);
+  expect(sources.filter((f) => !/ui\/marks\.ts$|contract-pattern\.ts$/.test(f) && /['"`][◆✓●○◐✗▲◇■━▌]['"`]/.test(code(f))).map(name)).toEqual([]);
+});
+
+test('no value import of a name its file exports only as a type: the host loader does not erase it', () => {
   const stray: string[] = [];
-  for (const f of scanned) {
-    for (const m of readFileSync(join(MOD_ROOT, f), 'utf8').matchAll(/#[0-9a-fA-F]{6}\b/g)) stray.push(`${f}: ${m[0]}`);
+  for (const f of sources) for (const m of textOf(f).matchAll(/^import\s+(?!type\b)\{([^}]*)\}\s+from\s+'(\.[^']*)'/gm)) {
+    const from = textOf(`${resolve(dirname(f), m[2]!)}.ts`);
+    for (const word of m[1]!.split(',').map((s) => s.trim()).filter((s) => s && !s.startsWith('type ')).map((s) => s.split(/\s+as\s+/)[0]!))
+      if (new RegExp(`export\\s+(?:type|interface)\\s+${word}\\b`).test(from) && !new RegExp(`export\\s+(?:const|let|function|async function|class)\\s+${word}\\b`).test(from)) stray.push(`${name(f)}: ${word}`);
   }
   expect(stray).toEqual([]);
-});
-
-test('M2: only look.ts (and the token file that defines it) reads the theme from the environment', () => {
-  const sources = modSources({ dts: true });
-  expect(sources.length).toBeGreaterThanOrEqual(MIN_SOURCES);
-  expect(sources).toContain(modPath('look.ts'));
-  const stray: string[] = [];
-  for (const f of sources) {
-    if (baseOf(f) === 'look.ts' || baseOf(f) === 'atlas-ui.ts') continue;
-    const src = readFileSync(join(MOD_ROOT, f), 'utf8');
-    if (/\buiFromEnv\b/.test(src)) stray.push(`${f}: uiFromEnv`);
-    if (/hostEnv\(\)\s*\.\s*(ATLAS_|NO_COLOR|COLORTERM|COLORFGBG|LC_|LANG\b|TERM\b)/.test(src)) stray.push(`${f}: hostEnv() read`);
-  }
-  expect(stray).toEqual([]);
-});
-
-const VALUE_IMPORT = /^import\s+(?!type\b)\{([^}]*)\}\s+from\s+'(\.[^']*)'/gm;
-
-function resolveImport(all: string[], rel: string, spec: string): string | undefined {
-  const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
-  const base = join('/', dir, spec).slice(1);
-  return ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((e) => base + e).find((c) => all.includes(c));
-}
-
-// Local names a `{ a, b as c, type D }` clause imports as values (inline `type` entries dropped).
-function valueNames(clause: string): string[] {
-  const entries = clause.split(',').map((s) => s.trim()).filter((s) => s && !s.startsWith('type '));
-  return entries.map((raw) => raw.split(/\s+as\s+/)[0]!);
-}
-
-function isTypeOnlyExport(tsrc: string, name: string): boolean {
-  const isType = new RegExp(`export\\s+(?:type|interface)\\s+${name}\\b|export\\s+type\\s*\\{[^}]*\\b${name}\\b[^}]*\\}`).test(tsrc);
-  const isValue = new RegExp(`export\\s+(?:declare\\s+)?(?:const|let|var|function|class|enum|abstract\\s+class)\\s+${name}\\b|export\\s*\\{[^}]*\\b${name}\\b[^}]*\\}`).test(tsrc);
-  return isType && !isValue;
-}
-
-function strayInImport(all: string[], rel: string, m: RegExpMatchArray): string[] {
-  const target = resolveImport(all, rel, m[2]!);
-  const tsrc = target ? readFileSync(join(MOD_ROOT, target), 'utf8') : '';
-  return valueNames(m[1]!).filter((name) => target && isTypeOnlyExport(tsrc, name)).map((name) => `${rel}: ${name} (type-only in ${target})`);
-}
-
-function typeOnlyValueImports(all: string[], rel: string): string[] {
-  const src = readFileSync(join(MOD_ROOT, rel), 'utf8');
-  return [...src.matchAll(VALUE_IMPORT)].flatMap((m) => strayInImport(all, rel, m));
-}
-
-test('M6: no value import of a name its source module exports only as a type', () => {
-  const all = modSources();
-  expect(all.flatMap((rel) => typeOnlyValueImports(all, rel))).toEqual([]);
 });

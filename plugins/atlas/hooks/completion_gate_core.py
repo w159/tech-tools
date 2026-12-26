@@ -855,7 +855,7 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict[s
     }
 
 
-# The Stop verdict of this invocation, written for the band (mod/data/runstate.ts reads it through
+# The Stop verdict of this invocation, written for the card (mod/ui/gates.ts reads it through
 # atlas_gates.py): `letters` is the gate letters that refused the stop, [] when it was allowed.
 _STOP: dict = {}
 

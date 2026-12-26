@@ -98,17 +98,16 @@ tools/atlas-lab/scripts/test_probe_dashboard.py
 
 # ---- bun: plugins/atlas/omp ----
 plugins/atlas/omp/channels.test.ts
+plugins/atlas/omp/delegation-gate.test.ts
 plugins/atlas/omp/delegation.test.ts
 plugins/atlas/omp/hook-bridge-session.test.ts
 plugins/atlas/omp/hook-bridge.test.ts
-plugins/atlas/omp/hud-paint.test.ts
 plugins/atlas/omp/proc.test.ts
 plugins/atlas/omp/stop-bridge.test.ts
 plugins/atlas/omp/usage-statusline.test.ts
 
 # ---- bun: plugins/atlas/mod ----
-plugins/atlas/mod/host/pulse-wiring.test.ts
-plugins/atlas/mod/view/hud/hud-surface.test.ts
+plugins/atlas/mod/ui/ui.test.ts
 
 # ---- bun: plugins/atlas/scripts ----
 plugins/atlas/scripts/dashboard_ui/js/app.test.js

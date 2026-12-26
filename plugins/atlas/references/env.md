@@ -220,19 +220,16 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_TERM_TUI_CMD` | built-in TUI | shell command | Test hook: overrides the dashboard terminal TUI command (scripts/atlas_dash_term.py:352). |
 | `ATLAS_TUI_BRIDGE` | unset | 1 | Set by the dashboard terminal for the TUI it launches (scripts/atlas_dash_term.py:473). |
 
-## HUD and mod
+## Card and board
 
 | Name | Default | Values | Effect |
 |---|---|---|---|
-| `ATLAS_ASCII` | off | 1 | Plain ASCII glyphs in the mod (mod/design/look.ts:30). |
-| `ATLAS_BAND_RICH` | off | 1 | Tall band with the phase rail (mod/design/look.ts:33). |
-| `ATLAS_HUD` | on | off | Hides the TODO and SUBAGENTS boxes (mod/host/hooks.ts:375). |
-| `ATLAS_HUD_AGENTS` | chart | table | table swaps the SUBAGENTS chart view for the table (mod/host/hooks.ts:373). |
-| `ATLAS_MOD` | on | off | Claude Code in-terminal mod (mod/host/hooks.ts:105, scripts/atlas_doctor.py:1078). |
-| `ATLAS_REDUCED_MOTION` | off | 1 | Disables mod animation (mod/host/frame.ts:66). |
+| `ATLAS_ASCII` | off | 1 | Plain ASCII glyphs in the mod (mod/ui/marks.ts). |
+| `ATLAS_CARD` | on | off | Starts with the card above the prompt hidden; `/atlas show` brings it back (mod/host/hooks.ts, omp/panel.ts). |
+| `ATLAS_MOD` | on | off | The mod in Claude Code: off draws nothing (mod/host/hooks.ts, scripts/doctor_display_checks.py). |
+| `ATLAS_REDUCED_MOTION` | off | 1 | No spinner and no moving light in the panels (mod/ui/marks.ts). |
 | `ATLAS_STATUSLINE_CONFIG` | ~/.atlas/statusline.json | file path | Statusline config file (scripts/atlas_statusline.py:205). |
-| `ATLAS_TEAM_DEBUG` | off | 1 | Writes the team trace the mod keeps (mod/host/team-trace.ts:24). |
-| `ATLAS_THEME` | auto | light, dark, auto | Mod color theme (mod/design/look.ts:30). |
+| `ATLAS_THEME` | auto | light, dark, auto | Colours of the panels; unset, Pi and omp follow their own theme and Claude Code follows COLORFGBG (mod/host/feed.ts, omp/live-panel.ts, pi/header.ts). |
 
 ## omp
 

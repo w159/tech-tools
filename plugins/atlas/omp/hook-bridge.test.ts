@@ -766,7 +766,6 @@ test("an unreadable hooks.json still fails open but records ONE StaleInstall fau
 test("session_start opens the lead's channel once, with zero members, before any dispatch", () => {
 	const boot = hookScript("chan_boot.py", context("SessionStart", "booted"));
 	const channelArgv: string[][] = [];
-	const opened: Array<{ channel: string; members: string[]; cwd: string; sessionId?: string }> = [];
 	const channelRun = (argv: string[]) => {
 		channelArgv.push(argv);
 		return JSON.stringify({ channel: { name: "proj@main/lead-s-1" }, briefs: {} });
@@ -775,11 +774,10 @@ test("session_start opens the lead's channel once, with zero members, before any
 		writeConfig({ SessionStart: [{ hooks: [{ command: `python3 "${boot}"` }] }] }, ["chan_boot.py"]),
 		{},
 		recordingRunner,
-		{ channelRun, onChannelOpen: (_ui, info) => opened.push(info) },
+		{ channelRun },
 	);
 	handlers.session_start?.({}, ctx("main"));
 	expect(channelArgv).toEqual([["python3", expect.any(String), "channel-open", "--root", dir, "--lead", "lead-s-1", "--members", "", "--only-project"]]);
-	expect(opened).toEqual([{ channel: "proj@main/lead-s-1", members: [], cwd: dir, sessionId: "s-1" }]);
 	// once per session: turns and session_switch do not re-open, but a NEW session_start
 	// (reset) opens that session's own channel (fresh session id → its own lead channel)
 	handlers.session_switch?.({}, ctx("main"));

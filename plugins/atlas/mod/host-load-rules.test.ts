@@ -208,7 +208,7 @@ function sources(dir: string, deep: boolean): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) return deep && name !== 'fixtures' && name !== 'node_modules' ? sources(p, deep) : [];
-    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !name.endsWith('.d.ts') ? [p] : [];
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !name.endsWith('.d.ts') && !name.startsWith('test-') ? [p] : [];
   });
 }
 
@@ -258,7 +258,7 @@ describe('host load rule 2: $ is passed only to a top-level function of the same
   });
   test('every file reachable from mod/register.ts has no .json import and no dynamic import()', () => {
     const files = reachable(join(ROOT, 'mod', 'register.ts'));
-    expect(files.length).toBeGreaterThan(30);
+    expect(files.length).toBeGreaterThan(20);
     expect(files.flatMap((f) => hostImportViolations(f, readFileSync(f, 'utf8')))).toEqual([]);
   });
   test('rule 5: every $.env.get / $.env.set first argument is a quoted literal', () => {

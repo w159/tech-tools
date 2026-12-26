@@ -1,6 +1,6 @@
 // The shared panels: every state at every size keeps its width and its height, says the truth, and hides nothing by accident.
 import { describe, expect, test } from 'claude-code/testing';
-import { textWidth } from '../design/theme';
+import { textWidth } from './width';
 import { actionAt, paint, to256 } from './ansi';
 import { board, TABS } from './board';
 import { card, FOLD, OPEN } from './card';

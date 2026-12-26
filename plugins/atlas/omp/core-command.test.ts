@@ -5,17 +5,17 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { coreReport } from "../mod/view/band/core-row";
-import { coreModel } from "../mod/data/core";
-import type { CoreSource } from "./core-source";
-import * as realPanel from "./mission-panel";
+import { coreModel } from "../mod/ui/core";
+import { coreReport } from "../mod/ui/core-report";
+import type { coreOf } from "../mod/ui/core-source";
+import * as realLive from "./live";
 
-// gateCount spawns python3 through mission-panel's spawnText; swap just that export (everything else stays real) so the
+// gateCount spawns python3 through live.ts's spawnText; swap just that export (everything else stays real) so the
 // gate transport is observable without running atlas_gates.py. Default is the real spawner, so other test files are unaffected.
 let spawnImpl: ((argv: string[]) => Promise<string>) | undefined;
 // (snapshot first: the namespace object is live and points at the mock once it is installed)
-const real = { ...realPanel };
-mock.module("./mission-panel", () => ({ ...real, spawnText: (argv: string[]) => (spawnImpl ?? real.spawnText)(argv) }));
+const real = { ...realLive };
+mock.module("./live", () => ({ ...real, spawnText: (argv: string[]) => (spawnImpl ?? real.spawnText)(argv) }));
 const { registerAtlasCoreCommand } = await import("./core-command");
 
 let tmp: string;
@@ -47,7 +47,7 @@ const run = async (cwd: string, deps: Parameters<typeof registerAtlasCoreCommand
 /** A source that records what build() was asked for. */
 const spySource = () => {
 	const calls: Array<{ root: string; openGates: number | undefined }> = [];
-	const source: CoreSource = { build: (root, opts) => (calls.push({ root, openGates: opts?.openGates }), coreModel({ findings: "", teams: [], logs: {}, reports: [], matrix: "", todos: [], header: { ok: 0, total: 0 }, openGates: opts?.openGates ?? 0 })) };
+	const source: typeof coreOf = (_files, root, _plugin, opts) => (calls.push({ root, openGates: opts?.openGates }), coreModel({ findings: "", teams: [], logs: {}, reports: [], matrix: "", todos: [], header: { ok: 0, total: 0 }, openGates: opts?.openGates ?? 0 }));
 	return { calls, source };
 };
 const TWO_OPEN = JSON.stringify({ groups: [{ id: "completion", title: "Gates", lines: [{ id: "a", label: "a", ok: false }, { id: "b", label: "b", ok: false }, { id: "c", label: "c", ok: true }] }] });
@@ -118,8 +118,8 @@ test("with no deps it builds a real source over <root>/.atlas/.run and reports t
 });
 
 test("a build failure surfaces as a warning with the error text", async () => {
-	const notes = await run(tmp, { source: { build: () => { throw new Error("boom"); } }, openGates: async () => 0, rootOf: (c) => c });
+	const notes = await run(tmp, { source: () => { throw new Error("boom"); }, openGates: async () => 0, rootOf: (c) => c });
 	expect(notes).toEqual([{ message: "/atlas-core: boom", level: "warning" }]);
-	const notes2 = await run(tmp, { source: { build: () => { throw "plain"; } }, openGates: async () => 0, rootOf: (c) => c });
+	const notes2 = await run(tmp, { source: () => { throw "plain"; }, openGates: async () => 0, rootOf: (c) => c });
 	expect(notes2[0]).toEqual({ message: "/atlas-core: plain", level: "warning" });
 });

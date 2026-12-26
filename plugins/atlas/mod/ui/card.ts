@@ -203,14 +203,15 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   const inner = cols - 2 * pad;
   const at = (line: Line): Line => (pad ? [gap(pad), ...fit(line, inner), gap(pad)] : fit(line, inner));
   const folded = size.folded === true || size.rows < 4;
-  const top = at(titleLine(v, inner, folded, ui));
+  const whole = at(titleLine(v, inner, folded, ui));
+  // An error or a question is there to be read whole: what the title would cut goes on its own lines, under a title that fits.
+  const cut = !folded && size.rows > 3 && (v.status === 'failed' || v.status === 'waiting') && !whole.some((r) => r.t === v.headline);
+  const top = cut ? at(titleLine({ ...v, headline: v.status === 'failed' ? 'The run stopped on an error' : 'A question for you' }, inner, folded, ui)) : whole;
   const tone = v.status === 'blocked' || v.status === 'stopped' ? 'warn' : v.status === 'failed' ? 'bad' : v.status === 'done' ? 'ok' : undefined;
   const line = rule(cols, v.status === 'ready' ? undefined : v.status === 'failed' ? 1 : v.progress ?? (v.status === 'done' ? 1 : 0), ui, tone, live(v));
   if (folded) return size.rows >= 2 ? [line, top] : [top];
 
   const out: Line[] = [line, top];
-  // An error or a question is there to be read whole: what the title cuts goes on its own lines.
-  const cut = (v.status === 'failed' || v.status === 'waiting') && !top.some((r) => r.t === v.headline);
   let room = size.rows - 2;
   const phases = v.status === 'ready' ? [] : phaseLine(v, inner, ui);
   const put = (rows: Line[]): void => { for (const r of rows) if (room > 0) { out.push(at(r)); room -= 1; } };

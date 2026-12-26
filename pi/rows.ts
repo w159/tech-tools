@@ -5,16 +5,12 @@ import { agentLine, planLine } from "../plugins/atlas/mod/ui/card.ts";
 import { bold, clip, ends, gap, type Line, run } from "../plugins/atlas/mod/ui/line.ts";
 import { M } from "../plugins/atlas/mod/ui/marks.ts";
 import { type BoardRow, planRows, problemOf } from "../plugins/atlas/mod/ui/model.ts";
+import { goalOfBrief } from "../plugins/atlas/mod/ui/sources.ts";
 import { plain } from "../plugins/atlas/mod/ui/words.ts";
 import { Lines } from "./panel.ts";
 
 export const textOf = (content: unknown): string =>
 	typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
-
-export const goalOfBrief = (task: unknown): string | undefined => {
-	const text = String(task ?? "");
-	return plain(/^\W*GOAL:?\W*(.+)$/m.exec(text)?.[1] ?? text.split("\n").find((l) => l.trim()) ?? "").slice(0, 120) || undefined;
-};
 
 /** Atlas's own rows in the transcript: what was refused and why, and how the plan moved. */
 export function registerRows(pi: ExtensionAPI) {

@@ -1,8 +1,16 @@
 // What Atlas writes on disk, and what a prompt or a reply says, as the parts of a `Raw`. Text in, values out: Pi and omp
 // read the files with Node, Claude Code through its own file API, and all three parse them here. Pure; bad text is empty.
-import { asksUser } from '../data/runstate';
 import type { Raw, RunRecord } from './model';
 import { plain } from './words';
+
+/** What a dispatched worker is for: the GOAL line of its brief, or its first line. */
+export const goalOfBrief = (brief: unknown): string | undefined => {
+  const text = String(brief ?? '');
+  return plain(/^\W*GOAL:?\W*(.+)$/m.exec(text)?.[1] ?? text.split('\n').find((l) => l.trim()) ?? '').slice(0, 120) || undefined;
+};
+
+/** `implement/medium` of a brief's SCOPE line. */
+export const scopeOfBrief = (brief: unknown): string | undefined => /^\W*SCOPE:\W*([\w-]+\/\w+)/m.exec(String(brief ?? ''))?.[1];
 
 type Fields = Record<string, unknown>;
 const record = (v: unknown): Fields => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Fields) : {});
@@ -86,6 +94,18 @@ export function goalOf(prompt: string, before?: string): string | undefined {
   const first = /^.{12,}?[.!?](?=\s+\S)/u.exec(line)?.[0] ?? line;
   return first.slice(0, 200);
 }
+
+/** A reply that waits on the person says so in words (`Waiting on your decision`, `Choose one:`). Plain statements of progress never match. */
+const ASKS: readonly RegExp[] = [
+  /\bwaiting (?:on|for) (?:your|you\b|the user)/i,
+  /\bawaiting your\b/i,
+  /\bneeds? your (?:decision|input|call|approval|go-ahead|answer)\b/i,
+  /^\s*choose one\b/im,
+  /\b(?:which|what) (?:do|would) you (?:want|prefer|like)\b/i,
+  /\bsay so and i(?:'|’)ll\b/i,
+  /\bblocked on you\b/i,
+];
+const asksUser = (text: string): boolean => ASKS.some((re) => re.test(text));
 
 /** The question a reply ends on, when the reply waits for the person. */
 export function questionOf(reply: string): string | undefined {

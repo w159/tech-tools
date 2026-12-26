@@ -1,6 +1,6 @@
 // Colour and line primitives of the Atlas panels. A line is a list of runs; a run names a tone, not a colour, so one
 // layout paints on any theme. Hosts give a Palette (Pi from its live theme) or take MOCHA / LATTE. Pure.
-import { textWidth } from '../design/theme';
+import { textWidth } from './width';
 import { COLUMNS, M, SPIN } from './marks';
 
 export type Hex = string;

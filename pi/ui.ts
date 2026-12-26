@@ -1,20 +1,21 @@
 // The Atlas panels on Pi: one card above the prompt that says what is happening, opens into a board of five tabs, and
 // quiet one-line rows for Atlas's own tools in the transcript. They draw in the TUI only; print, JSON and RPC modes
 // (and worker processes) stay silent. The drawing is plugins/atlas/mod/ui, the data plugins/atlas/omp/live.ts.
-import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { type Tab, TABS } from "../plugins/atlas/mod/ui/board.ts";
+import { goalOfBrief } from "../plugins/atlas/mod/ui/sources.ts";
 import { registerAtlasCoreCommand } from "../plugins/atlas/omp/core-command.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { LiveSession } from "../plugins/atlas/omp/live.ts";
+import { newState, type PanelState, statusOf } from "../plugins/atlas/omp/live-panel.ts";
 import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
 import { fetchFallowSegment } from "../plugins/atlas/omp/status-segments.ts";
 import { registerTeamTool, type TypeBuilder } from "../plugins/atlas/omp/team-tool.ts";
 import { registerAtlasTuiCommand } from "../plugins/atlas/omp/tui-command.ts";
 import { registerHeader } from "./header.ts";
-import { contextOf, lookOf, Panel, type PanelState } from "./panel.ts";
-import { goalOfBrief, registerRows, textOf } from "./rows.ts";
-import { limitsOf, statusOf } from "./statusline.ts";
+import { contextOf, lookOf, Panel } from "./panel.ts";
+import { registerRows, textOf } from "./rows.ts";
+import { limitsOf } from "./limits.ts";
 
 const CARD = "atlas";
 
@@ -43,7 +44,7 @@ function mod(name: string, register: () => unknown) {
 class Session {
 	live: LiveSession | undefined;
 	ctx: ExtensionContext | undefined;
-	readonly state: PanelState = { folded: false, tab: undefined, scroll: 0 };
+	readonly state = newState();
 	#render: (() => void) | undefined;
 	readonly #card = !knobOff("ATLAS_CARD");
 	readonly #line = !knobOff("ATLAS_STATUSLINE");
@@ -153,7 +154,7 @@ function registerBoard(pi: ExtensionAPI, session: Session) {
 				session.live!.refresh();
 				return;
 			}
-			const own: PanelState = { folded: false, tab: TABS.includes(word as Tab) ? (word as Tab) : "overview", scroll: 0 };
+			const own: PanelState = { ...newState(), tab: TABS.includes(word as Tab) ? (word as Tab) : "overview" };
 			// the card and the board say the same thing, so only one of them is on screen
 			const folded = session.state.folded;
 			Object.assign(session.state, { folded: true, tab: undefined });
@@ -173,7 +174,7 @@ export function registerUi(pi: ExtensionAPI) {
 	mod("the card", () => follow(pi, session));
 	mod("/atlas", () => registerBoard(pi, session));
 	mod("transcript rows", () => registerRows(pi));
-	mod("header", () => registerHeader(pi, fileURLToPath(new URL("..", import.meta.url)), process.env, () => session.ctx?.ui.theme?.appearance));
+	mod("header", () => registerHeader(pi, process.env, () => session.ctx?.ui.theme?.appearance));
 	mod("atlas_team", () => {
 		const host = {
 			typebox: { Type },
@@ -185,7 +186,7 @@ export function registerUi(pi: ExtensionAPI) {
 				});
 			},
 		};
-		registerTeamTool(host, pluginRoot(), undefined, process.env, (_ui, info) => session.live?.expect(info.members, info.reaped), "pi");
+		registerTeamTool(host, pluginRoot(), undefined, process.env, (workers, reaped) => session.live?.expect(workers, reaped), "pi");
 	});
 	mod("/atlas-core", () => registerAtlasCoreCommand(pi as any));
 	mod("/atlas-tui", () =>
