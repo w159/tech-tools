@@ -118,8 +118,9 @@ class Case:
         if not ok:
             self.wrong.append(f"not {what}")
 
-    def shot(self, name):
-        self.screen.still(6)
+    def shot(self, name, now=False):
+        if not now:
+            self.screen.still(6)
         self.made.append(self.screen.shot(f"loop-{name}"))
 
     def quiet(self, secs=5):
@@ -154,7 +155,7 @@ def met(c):
     c.screen.say(f"/atlas-loop --until '{UNTIL}' {TASK}")
     if c.until("in round 2", lambda d: d.get("round") == 2 and d.get("status") == "running"):
         time.sleep(1.5)
-        c.shot("round")
+        c.shot("round", now=True)
     c.ends("met")
     c.shot("met")
     c.once(3)

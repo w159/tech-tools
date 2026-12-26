@@ -187,6 +187,12 @@ describe('reading what Atlas wrote', () => {
     ] as [Partial<Raw>, string][]) for (const t of [todos, []]) expect(draw(at({ todos: t, startedAt: 100, endedAt: 600, ...raw }))).toContain(said);
     expect(viewOf(at({ todos, startedAt: 100, endedAt: 600, question: 'Which one?' })).next).toBeUndefined();
   });
+  test('tests matter once code changed, not for a page of docs', () => {
+    const over = { startedAt: 100, endedAt: 600, files: 1, todos: SAMPLES.done!.todos };
+    expect(draw(at({ ...over, code: true }))).toContain('not run');
+    expect(draw(at(over))).toContain('no code changed');
+    expect(draw(at({ ...over, todos: [] }))).not.toContain('Tests');
+  });
   test('a score from before this work is called the last run, and what the gate let pass is not called open', () => {
     const runs = [{ at: 500, secs: 9, ok: true, files: 1, score: 100 }];
     const shown = (o: Partial<Raw>): string => draw(at({ runs, ...o }));

@@ -88,7 +88,7 @@ const quality = (runs: readonly RunRecord[]): number[] => runs.flatMap((r) => (r
 export function testsVital(v: View): Vital {
   const p = v.proof;
   const early = v.phaseAt >= 0 && v.phaseAt < 4; // a failing test before the change is the plan, not a problem
-  const value: Line = !p ? [run(v.files && !live(v) ? 'not run' : 'none yet', v.files && !live(v) ? 'warn' : 'faint')]
+  const value: Line = !p ? [v.code && !live(v) ? run('not run', 'warn') : run(v.files && !live(v) ? 'no code changed' : 'none yet', 'faint')]
     : p.state === 'green' ? [bold(M.done, 'ok'), run(' passing', 'text')]
     : p.state === 'stale' ? [bold(M.ask, live(v) ? 'info' : 'warn'), run(' code changed since', 'text')]
     : early ? [bold(M.done, 'ok'), run(' fails first, as it should', 'text')] : [bold(M.bad, 'bad'), run(live(v) ? ' failing, fix under way' : ' failing', 'text')];
@@ -229,7 +229,7 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
     if (cut && room > 1) put(wrap(v.headline, inner, Math.min(3, room - 1)).map((t): Line => [run(t, 'text')]));
     if (phases.length && v.status !== 'done') put([phases]);
     if (v.next) put([[run(v.next, 'info')]]);
-    const shown = v.status === 'ready' && !v.runs.length ? some([gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]) : some([v.status === 'ready' ? lastRunVital(v) : v.files || v.proof ? testsVital(v) : undefined, workVital(v), qualityVital(v), gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]);
+    const shown = v.status === 'ready' && !v.runs.length ? some([gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]) : some([v.status === 'ready' ? lastRunVital(v) : v.code || v.proof ? testsVital(v) : undefined, workVital(v), qualityVital(v), gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]);
     if (v.status === 'ready' && !v.runs.length) put(wrap('Say what you want built or fixed. Atlas plans it, tests it and shows the proof.', inner, 2).map((t): Line => [run(t, 'sub')]));
     const rows = tiles(shown, inner, ui);
     if (room >= 3 && rows.length) put([[]]);

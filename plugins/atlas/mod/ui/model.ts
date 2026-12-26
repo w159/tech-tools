@@ -72,6 +72,8 @@ export interface Raw {
   tools: readonly ToolEvent[];
   toolCount: number;
   files: number;
+  /** One of them is code, so tests matter. */
+  code?: boolean;
   /** The named check of the phase ledger, or the newest test run seen. */
   proof?: { /** stale: it passed, and code changed after that. */ state: 'red' | 'green' | 'stale'; label?: string; at?: number };
   /** The conditions the last Stop was refused for, in the gate's words; [] when the gate let it through. */
@@ -124,6 +126,8 @@ export interface View {
   tools: readonly ToolEvent[];
   toolCount: number;
   files: number;
+  /** One of them is code, so tests matter. */
+  code?: boolean;
   proof?: Raw['proof'];
   gates: { total: number; open: Problem[]; known: boolean; /** The Stop gate let this turn end. */ accepted: boolean };
   gateGroups: readonly GateGroup[];
@@ -317,6 +321,7 @@ export function viewOf(raw: Raw): View {
     tools: raw.tools,
     toolCount: raw.toolCount,
     files: raw.files,
+    code: raw.code === true,
     ...(raw.proof ? { proof: raw.proof } : {}),
     gates: { total: groups.length, open, known: groups.length > 0 && !groups.every((g) => g.lines.some((l) => l.error)), accepted: !live && raw.sentBack !== undefined && raw.sentBack.length === 0 },
     gateGroups: groups,

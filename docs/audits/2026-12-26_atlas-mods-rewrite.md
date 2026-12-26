@@ -53,3 +53,71 @@ What this does not show: how a real model behaves, a signed-in session, macOS, a
 | omp | working, 14 tools in | `atlas idle`, `0 live`; the box broke its right edge at 120 columns | the lead was fixing the code |
 | omp | after a run that was let go | the next run was never held | the gate's count was not reset |
 
+## Blind comparison
+
+Critic models got both sets of eight pictures per program as "X" and "Y", in random order, with the paths in the pictures
+made neutral, and [this prompt](../../tools/mods-lab/critic-prompt.md). Scores are the average of eight questions, 1 to 10.
+
+| Program | Round 1, old | Round 1, new | Round 2, old | Round 2, new |
+|---|---|---|---|---|
+| Pi | 3.3 and 3.3 | 7.0 and 7.1 | 3.0 | 7.4 |
+| omp | 2.4 | 7.0 | 2.9 | 7.1 |
+| Claude Code | 3.4 | 6.4 | 3.0 | 7.9 |
+
+All seven critics preferred the new panels. One critic per cell is a small sample, the critics are models and not people, and one of
+them noted that it had seen the repository's CLAUDE.md, so it was not fully blind.
+
+Round 1 led to these changes: a blocked, failed or stopped card says how to go on; the line on top takes the colour of how the
+turn ended; reasons are no longer cut; a score of an earlier run is called `Last run`; a condition that the gate did not need
+is not called open. Two of the Claude Code pictures of round 1 showed a false `Ready`: the mod's files were edited
+while the program ran, Claude Code reloaded the mod and the new copy had not seen the turn. The same scenes without an
+edit were right in every later run.
+
+What the critics still dislike, and is left as it is:
+
+- The seven phases and the plan steps are two trackers of one job. Both are real: the phases are what the gates enforce, the steps are the lead's own.
+- `theory` and `validate` need explaining. They are Atlas's own phase names, in every header and gate message.
+- `1 to meet before done` does not name the check. It opens the list on a click.
+- A refused edit shows as one amber line while the work goes on, and does not change the badge.
+
+## Loops
+
+Twelve cases per program, judged by the loop's state file and by the requests that reached the model
+(`tools/mods-lab/loops.py`): done after three rounds, out of rounds, stuck, held by the Stop gate, stopped, Esc and resume, the
+program killed in the middle of a round and resumed, timed, a question from the lead, no check given, a check that would write, a failed turn.
+
+LOOPRESULTS
+
+![The loop on Pi, second round](img/2026-12-26-mods/pi-loop-round.png)
+
+![Done after three rounds](img/2026-12-26-mods/pi-loop-met.png)
+
+### The same task with and without a loop
+
+`tools/mods-lab/loop_compare.py` plays the same scripted worker twice, once from a plain request that names the check and once in a
+loop with that check. The task: three entries in a notes file.
+
+LOOPTABLE
+
+- The loop finished the two jobs that a plain request left unfinished: one where the worker said so, one where it claimed to be done.
+- It cost more there: 2 to 3 times the model requests and the data sent. A person who types "go on" would cause the same requests.
+- Where the worker is right the first time, a loop adds the check and nothing else.
+- Where the task cannot be done, a loop makes one extra attempt and then says that nothing changed.
+
+A script stands in for the model. This shows what the loop catches and costs, not how often a real model stops early.
+It says nothing about quality beyond the check: a loop is as good as the command it was given.
+
+## Not tested
+
+- Jerry's Mac, a signed-in session, a real model, and the Code tab of the desktop app.
+- The live mod gate (`atlas_mod_gate.py --live`): `claude plugin test` refuses here because mods are turned off for it by policy. Claude Code
+  itself, started as a separate program, did load and run the mod in every picture above.
+- omp loses the Enter key for some seconds after its start on an overloaded machine, with and without Atlas; on a free one it does not.
+
+## Merging with the open 19.0.0 branch
+
+A trial merge with `feature/single-agent-loop-fskvy8` (b848feb) had no conflict in program logic. Eleven files conflict in text: version
+numbers, changelogs, the README release line, counts in the reference, one skill line, the list of slow tests, and comments and toasts
+in `mod/host/discipline.ts`, where this branch's wording already says what 19.0.0 wants. Resolved in a copy as 19.1.0 and marketplace 6.15.0,
+the mod, omp loop, loop engine, loop mode and contract tests passed. The loop engine is called `atlas_rounds.py` because 19.0.0 has an
+`atlas_loop.py` of its own.

@@ -328,6 +328,7 @@ export class Session {
 			tools: this.#tools,
 			toolCount: this.#toolCount,
 			files: this.#edited.size,
+			code: [...this.#edited].some(isCode),
 			...(proof ? { proof } : {}),
 			...(this.#sentBack ? { sentBack: this.#sentBack } : {}),
 			...(this.#gates ? { gates: this.#gates } : {}),
