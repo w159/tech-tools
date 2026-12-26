@@ -77,7 +77,9 @@ let freshSeq = 0;
 let clock: number | undefined;
 Date.now = () => clock ?? realNow();
 
+process.stdout.setMaxListeners(0);
 afterEach(() => {
+	process.stdout.removeAllListeners("resize"); // every mount is a module of its own
 	clock = undefined;
 	(process.stdout as any).columns = realCols;
 	process.env.PATH = realPath;
@@ -169,6 +171,23 @@ test("a fresh mount renders: project and model first, spacer rows around, meters
 	expect(strip(rows[4])).toBe("📅  7d   --% ▁▁▁▁▁▁▁▁▁▁▁▁▁▁                    │"); // the rule runs the full height, the right cell is just empty
 	expect(m.widgets[0][2]).toEqual({ placement: "belowEditor" });
 	expect(m.statuses[0]).toEqual(["zzz-usage-statusline-spacer", "​"]);
+});
+
+test("a resize at rest lays the rows out again", async () => {
+	const m = await mount({ usage: { tokens: 513_300, contextWindow: 1_000_000, percent: 51 }, branch: [asst({ input: 1000, output: 200, cacheRead: 500, totalTokens: 1700, cost: { total: 0.5 } })] });
+	await m.fire("session_start");
+	const was = Object.getOwnPropertyDescriptor(process.stdout, "columns");
+	try {
+		Object.defineProperty(process.stdout, "columns", { value: 60, configurable: true });
+		process.stdout.emit("resize");
+		expect(Math.max(...m.last().map((r: string) => Bun.stringWidth(strip(r))))).toBeLessThan(60);
+	} finally {
+		if (was) Object.defineProperty(process.stdout, "columns", was);
+		else delete (process.stdout as any).columns;
+	}
+	const before = process.stdout.listenerCount("resize");
+	await m.fire("session_shutdown");
+	expect(process.stdout.listenerCount("resize")).toBe(before - 1);
 });
 
 test("Atlas's own row shows only while its card is off (panel.ts hands over the line, or nothing)", async () => {

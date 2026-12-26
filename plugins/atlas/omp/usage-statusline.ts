@@ -1046,6 +1046,11 @@ function mergeStatusRow(ctx: ExtensionContext): void {
 /** Sub-sessions (task subagents, team workers) never run the statusline timer: only the lead draws it. */
 const isSubSession = (ctx: ExtensionContext): boolean => (ctx as { agent?: { kind?: string } }).agent?.kind === "sub";
 
+/** Rows are laid out for one width: at rest nothing else would lay them out again after a resize. */
+const relayout = (): void => {
+	if (latest && !isSubSession(latest)) render(latest);
+};
+
 export function registerUsageStatusline(pi: ExtensionAPI, atlas: () => string | undefined = () => undefined): void {
 	api = pi;
 	atlasLine = atlas;
@@ -1068,6 +1073,8 @@ export function registerUsageStatusline(pi: ExtensionAPI, atlas: () => string | 
 			refreshFallow(latest, false);
 		}, RENDER_MS);
 	};
+
+	process.stdout.off("resize", relayout).on("resize", relayout); // once, however often this is registered
 
 	const resetRuns = () => {
 		spanStart = 0;
@@ -1099,6 +1106,7 @@ export function registerUsageStatusline(pi: ExtensionAPI, atlas: () => string | 
 
 	pi.on("session_shutdown", (_event, ctx) => {
 		stopTick();
+		process.stdout.off("resize", relayout);
 		try {
 			ctx.ui.setStatus(BELOW_SPACER_KEY, undefined);
 		} catch {
