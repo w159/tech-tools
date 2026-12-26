@@ -1,7 +1,7 @@
 // The full Atlas view: five tabs over the same View the card draws. Pi shows it as an overlay, omp full screen, Claude
 // Code in its side pane. Pure.
-import { agentLine, contextVital, limitsVital, live, mark, planLine, statusText, STATUS_TONE, testsVital, trend } from './card';
-import { bar, bold, cells, chip, clip, ends, fit, gap, type Line, link, rule, run, type Tone, type Ui, wrap } from './line';
+import { agentLine, contextVital, limitsVital, live, mark, planLine, statusText, STATUS_TONE, testsVital, topLine, trend } from './card';
+import { bar, bold, cells, chip, clip, ends, fit, gap, type Line, link, run, type Tone, type Ui, wrap } from './line';
 import { loopSection } from './loop';
 import { M } from './marks';
 import { fixOf, gateTitle, PHASES, type View } from './model';
@@ -170,10 +170,9 @@ export function board(v: View, size: BoardSize, ui: Ui): Board {
   const pad = 1;
   const inner = Math.max(8, size.cols - 2 * pad);
   const at = (l: Line): Line => [gap(pad), ...fit(l, inner), gap(pad)];
-  const tone: Tone | undefined = v.status === 'done' ? 'ok' : v.status === 'failed' ? 'bad' : v.status === 'blocked' || v.status === 'stopped' ? 'warn' : undefined;
   const right: Line = [...statusText(v, ui), ...(size.close && ui.mouse ? [gap(2), chip('Close', 'close', ui)] : [])];
   const top: Line[] = [
-    rule(size.cols, v.status === 'ready' ? undefined : v.status === 'failed' ? 1 : v.progress ?? 0, ui, tone, live(v)),
+    topLine(v, size.cols, ui),
     at(ends([{ ...mark(ui), act: undefined }, gap(2), bold(v.headline)], right, inner)),
     at([]),
     at(tabLine(v, size.tab, inner, ui)),

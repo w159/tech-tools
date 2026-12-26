@@ -189,6 +189,13 @@ function titleLine(v: View, cols: number, folded: boolean, ui: Ui): Line {
   return fit(head, cols);
 }
 
+/** The line over the card and the board: the share of the plan that is done. Once the turn is over the whole line takes the
+ * colour of how it ended: seen from across the room, it says whose turn it is. */
+export function topLine(v: View, cols: number, ui: Ui): Line {
+  const over = !live(v) && v.status !== 'ready' && v.status !== 'between';
+  return rule(cols, v.status === 'ready' ? undefined : over ? 1 : v.progress ?? 0, ui, over ? STATUS_TONE[v.status] : undefined, live(v));
+}
+
 const problemLine = (p: View['problems'][number], cols: number, tone: Tone): Line => {
   // The title is whole wherever it fits; what to do about it takes the rest.
   const head = clip(p.title, p.fix ? Math.max(14, Math.min(p.title.length, Math.floor(cols * 0.7))) : cols - 2);
@@ -213,9 +220,7 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   // An error or a question is there to be read whole: what the title would cut goes on its own lines, under a title that fits.
   const cut = !folded && size.rows > 3 && (v.status === 'failed' || v.status === 'waiting') && !whole.some((r) => r.t === v.headline);
   const top = cut ? at(titleLine({ ...v, headline: v.status === 'failed' ? 'The run stopped on an error' : 'A question for you' }, inner, folded, ui)) : whole;
-  // Once the turn is over the whole line takes the colour of how it ended: seen from across the room, it says whose turn it is.
-  const over = !live(v) && v.status !== 'ready' && v.status !== 'between';
-  const line = rule(cols, v.status === 'ready' ? undefined : over ? 1 : v.progress ?? 0, ui, over ? STATUS_TONE[v.status] : undefined, live(v));
+  const line = topLine(v, cols, ui);
   if (folded) return size.rows >= 2 ? [line, top] : [top];
 
   const out: Line[] = [line, top];
