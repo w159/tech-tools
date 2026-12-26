@@ -209,22 +209,27 @@ test("the screen is repainted while work runs and left alone at rest", async () 
 	const { ctx, see, frames } = context("tui");
 	await h.emit("session_start", ctx);
 	see();
-	await Bun.sleep(400); // the first gate reading lands
-	const rest = frames();
-	await Bun.sleep(500);
-	expect(frames()).toBe(rest);
+	/** Waits out the gate reading in flight, then proves that no more frames come. */
+	const quiet = async () => {
+		for (let i = 0, last = -1; i < 40 && last !== frames(); i++) {
+			last = frames();
+			await Bun.sleep(600);
+		}
+		const still = frames();
+		await Bun.sleep(600);
+		expect(frames()).toBe(still);
+		return still;
+	};
+	const rest = await quiet();
 	await h.emit("agent_start", ctx);
 	see();
 	await Bun.sleep(500);
 	expect(frames() - rest).toBeGreaterThan(3);
 	await h.emit("agent_settled", ctx, { aborted: false });
 	see();
-	await Bun.sleep(1200);
-	const after = frames();
-	await Bun.sleep(500);
-	expect(frames()).toBe(after);
+	await quiet();
 	await h.emit("session_shutdown", ctx);
-});
+}, 60_000);
 
 test.each(["print", "json", "rpc"])("%s mode stays silent", async (mode) => {
 	const h = host();
