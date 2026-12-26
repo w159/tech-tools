@@ -288,7 +288,7 @@ def _asks(c, n, k):
 def _setup(c, n, k):
     if n:
         return writes()(c, n, k)
-    return c.t.bash(f"python3 {c.t.atlas}/scripts/atlas_loop.py start --root {c.proj} --session {c.session} --until '{UNTIL}' '{TASK}'") if k == 0 else {"text": HEAD + "the loop has its check"}
+    return c.t.bash(f"python3 {c.t.atlas}/scripts/atlas_rounds.py start --root {c.proj} --session {c.session} --until '{UNTIL}' '{TASK}'") if k == 0 else {"text": HEAD + "the loop has its check"}
 
 
 CASES = {

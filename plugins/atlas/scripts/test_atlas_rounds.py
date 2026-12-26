@@ -1,4 +1,4 @@
-"""atlas_loop.py: rounds until a command proves the task done. Real files, real checks, a clock of its own."""
+"""atlas_rounds.py: rounds until a command proves the task done. Real files, real checks, a clock of its own."""
 import json
 import os
 import subprocess
@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import _test_isolation  # noqa: F401,E402
-import atlas_loop as al  # noqa: E402
+import atlas_rounds as al  # noqa: E402
 
 SID = "s-1"
 T0 = 1_800_000_000.0
@@ -114,6 +114,16 @@ class GoalTest(Base):
         began = time.time()
         self.assertIn("no answer", self.step()["loop"]["why"])
         self.assertLess(time.time() - began, 5)
+
+    def test_a_loop_that_ends_with_only_the_gate_open_says_so(self):
+        self.start()
+        self.step()
+        self.write("done")
+        for _ in range(3):
+            self.verdict(blocked=False, open=["Docs updated for code changes"], at=self.now + 1)
+            self.step("ok")
+        self.assertEqual(self.loop()["status"], "stuck")
+        self.assertIn("The check passes, but Atlas's own checks", self.loop()["why"])
 
     def test_a_passing_check_is_not_enough_while_the_stop_gate_is_open(self):
         self.start()
@@ -242,6 +252,14 @@ class TimedTest(Base):
     def test_a_poll_may_stay_quiet_longer_than_a_goal(self):
         self.assertEqual((self.start(every="5m")["stall"], self.loop()["max"]), (al.STALL_TIMED, al.MAX_TIMED))
 
+    def test_a_watch_that_finds_nothing_new_goes_on(self):
+        self.start(every="5m", until="", max=al.STALL_TIMED + 4)
+        self.step()
+        for _ in range(al.STALL_TIMED + 2):  # nothing changes, round after round
+            self.assertEqual(self.step("ok")["do"], "wait")
+            self.now += 300
+            self.assertEqual(self.step()["do"], "round")
+
     def test_without_a_check_the_cap_ends_it(self):
         self.start(every="5m", until="", max=1)
         self.assertNotIn("exits 0", self.step()["prompt"])
@@ -283,7 +301,7 @@ class WordsTest(Base):
         self.assertIsNone(self.loop())
 
     def test_the_command_line(self):
-        run = lambda *a: subprocess.run([sys.executable, os.path.join(HERE, "atlas_loop.py"), *a, "--root", str(self.root), "--session", SID], capture_output=True, text=True)  # noqa: E731
+        run = lambda *a: subprocess.run([sys.executable, os.path.join(HERE, "atlas_rounds.py"), *a, "--root", str(self.root), "--session", SID], capture_output=True, text=True)  # noqa: E731
         self.assertEqual(run("start", "--until", "false", "--max", "1", "do", "it").returncode, 0)
         self.assertEqual(json.loads(run("step", "--runner", "r").stdout)["do"], "round")
         self.assertEqual(json.loads(run("step", "--runner", "r", "--ended", "ok").stdout)["loop"]["status"], "capped")

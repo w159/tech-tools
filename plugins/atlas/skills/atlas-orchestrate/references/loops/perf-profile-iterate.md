@@ -26,10 +26,10 @@ Profile the workload, fix the single biggest hotspot, re-profile, repeat - until
 
 The metric reaches `target`, or the profile shows no further hotspot worth the change cost (diminishing returns, documented).
 
-## Template (self-paced /loop)
+## Template
 
 ```
-/loop Run <workload> under <profiler>, record the metric and the top hotspot with evidence. Make the single change the profile points at, re-profile, and confirm both that the metric improved and that <regression_guard> still passes. If the metric is at <target>, stop and print the before/after; otherwise continue with the next hotspot.
+/atlas-loop --until '<command that exits 0 when <target> is reached and <regression_guard> passes>' Run <workload> under <profiler> and record the metric and the top hotspot with evidence. Make the single change the profile points at, re-profile, and confirm that the metric improved and that <regression_guard> still passes.
 ```
 
-Omit the interval to self-pace. Each iteration must show a measured before/after, not a claimed speedup - reading a diff is not evidence of faster.
+Each iteration must show a measured before/after, not a claimed speedup - reading a diff is not evidence of faster.

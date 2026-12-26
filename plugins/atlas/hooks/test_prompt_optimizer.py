@@ -324,11 +324,11 @@ class RunViaApiTest(unittest.TestCase):
 
 class LoopPromptTest(unittest.TestCase):
     def test_a_round_gets_its_brief_and_is_neither_rewritten_nor_routed(self):
-        import atlas_loop
+        import atlas_rounds
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ATLAS_PROMPT_OPTIMIZER": "always"}):
-            loop = atlas_loop.start(tmp, "s1", {"task": "fix the failing tests in cart.py", "until": "test -f done"})
-            atlas_loop.step(tmp, "s1", "r")
+            loop = atlas_rounds.start(tmp, "s1", {"task": "fix the failing tests in cart.py", "until": "test -f done"})
+            atlas_rounds.step(tmp, "s1", "r")
             line = f"Atlas loop, round 1 of {loop['max']}: {loop['task']}"
             for harness, session, sees in (("", "s1", True), ("", "other", False), ("omp", "s1", False)):
                 out = io.StringIO()

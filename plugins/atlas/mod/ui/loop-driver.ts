@@ -1,4 +1,4 @@
-// The host's side of a loop, the same for Pi, omp and Claude Code. scripts/atlas_loop.py decides every step (which round,
+// The host's side of a loop, the same for Pi, omp and Claude Code. scripts/atlas_rounds.py decides every step (which round,
 // whether the check passes, when to stop) and keeps the state; this reports how a turn ended, sends the round the script
 // hands out, and waits out the interval of a timed loop. A round is a message of Atlas, never words of the person, so
 // nothing in it counts as their approval. No host API here.
@@ -6,7 +6,7 @@ import { questionOf } from './sources';
 
 export const LOOP = 'atlas-loop';
 export const LOOP_HELP = "Work in rounds until a command proves it done: /atlas-loop --until 'bun test' fix the failing tests, or /atlas-loop every 5m --until '<check>' <task>. pause, resume, stop; nothing for the state";
-/** The check may take nine and a half minutes (atlas_loop.py CHECK_TIMEOUT); Claude Code ends any command at ten. */
+/** The check may take nine and a half minutes (atlas_rounds.py CHECK_TIMEOUT); Claude Code ends any command at ten. */
 export const STEP_TIMEOUT_MS = 600_000;
 /** A round that was sent reaches the model within this time, or the loop pauses and says so. */
 const START_MS = 30_000;
@@ -18,7 +18,7 @@ interface Answer { error?: string; say?: string; ask?: string; loop?: State | nu
 export interface Round { task: string; n?: number; max?: number }
 type Send = (text: string) => unknown;
 export interface LoopHost {
-  /** Runs atlas_loop.py for this session with these arguments; its output. */
+  /** Runs atlas_rounds.py for this session with these arguments; its output. */
   run(verb: string, args: string[]): Promise<string>;
   /** The session has a state file. Without one there is no loop, and no end of a turn costs a process. */
   any(): boolean | Promise<boolean>;

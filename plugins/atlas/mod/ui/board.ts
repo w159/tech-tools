@@ -20,6 +20,7 @@ const para = (text: string, cols: number, tone: Tone, max = 3, indent = 2): Line
 
 function overview(v: View, cols: number, ui: Ui): Line[] {
   const out: Line[] = v.loop ? [...loopSection(v.loop, v.now, cols, ui), []] : [];
+  if (v.next) out.push([run(v.next, 'info')], []);
   if (v.problems.length) {
     out.push(head('What is left', [], cols));
     for (const p of v.problems) {
@@ -106,12 +107,17 @@ function agentsTab(v: View, cols: number, ui: Ui): Line[] {
 function checksTab(v: View, cols: number): Line[] {
   const out: Line[] = [];
   const open = v.gates.open;
-  out.push(head('Before Atlas calls it done', [...(v.status === 'done' && v.gates.accepted ? [run('accepted  ', 'ok')] : []), open.length ? bold(`${open.length} open`, live(v) || v.status === 'ready' || v.gates.accepted ? 'text' : 'warn') : run(v.gates.known ? 'all met' : 'not read yet', v.gates.known ? 'ok' : 'faint')], cols));
+  const fine = v.status === 'done' && v.gates.accepted;
+  out.push(head('Before Atlas calls it done', [fine ? run('accepted', 'ok') : open.length ? bold(`${open.length} open`, live(v) || v.status === 'ready' ? 'text' : 'warn') : run(v.gates.known ? 'all met' : 'not read yet', v.gates.known ? 'ok' : 'faint')], cols));
   if (!v.gates.known) out.push(empty('The gates report after the first turn in a project that uses Atlas.'));
   for (const g of v.gateGroups) {
     const lines = g.lines.filter((l) => l.id !== 'stop-verdict');
     const bad = lines.filter((l) => !l.ok);
     for (const l of bad) {
+      if (fine && !l.error) {
+        out.push(ends([run(`${M.next} `, 'faint'), run(gateTitle(g, l), 'sub')], [run('not needed this time', 'faint')], cols));
+        continue;
+      }
       out.push([bold(l.error ? '? ' : `${M.warn} `, l.error ? 'faint' : 'warn'), run(gateTitle(g, l), 'text')]);
       if (l.fix ?? l.detail) out.push(...para(fixOf(l), cols, 'sub'));
     }

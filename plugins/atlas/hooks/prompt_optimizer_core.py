@@ -1330,7 +1330,7 @@ def _is_harness_event(prompt: str) -> bool:
 
 
 def is_loop_prompt(prompt: str) -> bool:
-    """True for a prompt that scripts/atlas_loop.py wrote. It is a turn of its own, measured and taught like any
+    """True for a prompt that scripts/atlas_rounds.py wrote. It is a turn of its own, measured and taught like any
     other, but never the owner's words: it grants nothing, picks no new route and is not rewritten."""
     return prompt.lstrip().startswith("Atlas loop")
 
@@ -1666,11 +1666,11 @@ def main() -> int:
     frames = []
     if is_loop_prompt(prompt) and os.environ.get("ATLAS_HARNESS") not in ("omp", "pi"):  # those two send it themselves
         try:
-            import atlas_loop
+            import atlas_rounds
 
-            frames.append(atlas_loop.brief(data.get("cwd"), str(data.get("session_id") or ""), prompt) or "")
+            frames.append(atlas_rounds.brief(data.get("cwd"), str(data.get("session_id") or ""), prompt) or "")
         except Exception as exc:  # noqa: BLE001
-            atlas_hook_guard.fault("atlas_loop", exc)
+            atlas_hook_guard.fault("atlas_rounds", exc)
     if optimized:
         frames.append(optimizer_framing(optimized))
     if nudge:

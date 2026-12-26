@@ -19,7 +19,7 @@ BASE16 = [(30, 30, 46), (243, 139, 168), (166, 227, 161), (249, 226, 175), (137,
           (148, 226, 213), (186, 194, 222), (88, 91, 112), (243, 139, 168), (166, 227, 161), (249, 226, 175),
           (137, 180, 250), (245, 194, 231), (148, 226, 213), (205, 214, 244)]
 FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"]
-EMOJI = "/usr/share/fonts/truetype/freefont/FreeSans.ttf"
+EMOJI = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"  # bitmaps of one size, 109
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
 OTHER = re.compile(r"\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|[\ufe00-\ufe0f]")
 
@@ -125,7 +125,7 @@ def main():
     lines = open(a.src, encoding="utf-8", errors="replace").read().rstrip("\n").split("\n")
     size = round(15 * a.scale)
     font, bold = (ImageFont.truetype(f, size) for f in FONTS)
-    wide = ImageFont.truetype(EMOJI, size) if os.path.exists(EMOJI) else font
+    emoji = ImageFont.truetype(EMOJI, 109) if os.path.exists(EMOJI) else None
     cw = round(font.getlength("M"))
     ch = int(size * 1.25)
     img = Image.new("RGB", (cw * a.cols + 16, ch * len(lines) + 16), BG)
@@ -154,8 +154,13 @@ def main():
                 x, y = 8 + col * cw, 8 + r * ch
                 if bg:
                     d.rectangle([x, y, x + cw * w - 1, y + ch - 1], fill=bg)
-                if c != " " and not shape(d, c, x, y, cw, ch, fg, a.scale):
-                    d.text((x, y + 1), c, font=wide if w == 2 else bold if st.get("bold") else font, fill=fg)
+                if w == 2 and emoji and emoji.getmask(c, mode="RGBA").getbbox():
+                    pic = Image.new("RGBA", (136, 128))
+                    ImageDraw.Draw(pic).text((0, 0), c, font=emoji, embedded_color=True)
+                    pic = pic.resize((cw * 2, round(cw * 2 * 128 / 136)))
+                    img.paste(pic, (x, y + (ch - pic.height) // 2), pic)
+                elif not (c == " " or "\ue000" <= c <= "\uf8ff" or c >= "\U000f0000") and not shape(d, c, x, y, cw, ch, fg, a.scale):
+                    d.text((x, y + 1), c, font=bold if st.get("bold") else font, fill=fg)
                 if st.get("under"):
                     d.line((x, y + ch - 2, x + cw * w, y + ch - 2), fill=fg)
                 col += w

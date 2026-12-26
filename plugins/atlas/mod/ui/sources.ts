@@ -52,7 +52,9 @@ export function sentBackOf(text: string | undefined, session: string, since = 0)
 export function errorOf(text: string): string {
   const message = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)?.[1]?.replace(/\\(.)/g, '$1');
   const code = /\b([45]\d\d)\b/.exec(text)?.[1];
-  return plain(message ? `${code ? `${code}: ` : ''}${message}` : text).slice(0, 300) || 'The turn ended with an error';
+  // omp adds the error's type and the file it kept the request in
+  const bare = text.replace(/\s*\braw-http-request=\S+/g, '').replace(/\s*\(type=[\w.-]+\)/g, '').replace(/^\s*([45]\d\d)\s+(?=\S)/, '$1: ');
+  return plain(message ? `${code ? `${code}: ` : ''}${message}` : bare).slice(0, 300) || 'The turn ended with an error';
 }
 
 /** The words of an Atlas refusal: `[atlas] ...` or `DENY (phase gate) - ...`. Undefined for any other failure. */
@@ -60,7 +62,7 @@ export function denialOf(output: string): string | undefined {
   const m = /(?:^|\n)\s*(?:DENY\s*\([^)]*\)\s*-\s*|\[atlas\]\s*(?:DENY\s*[-:]?\s*)?)([\s\S]{4,600})/.exec(output);
   if (!m) return undefined;
   const phase = /needs ledger phase `?(\w+)`?; at `?(\w+)`?/.exec(m[1]!);
-  if (phase) return `Edits open at ${phase[1]}; this work is at ${phase[2]}`;
+  if (phase) return phase[1] !== 'implement' ? `Opens at ${phase[1]}; this work is at ${phase[2]}` : phase[2] === 'validate' ? 'Edits wait for the plan to be checked' : 'Edits wait for a failing test';
   return plain(m[1]!.split(/\n\n|(?<=[.!])\s/)[0]!);
 }
 

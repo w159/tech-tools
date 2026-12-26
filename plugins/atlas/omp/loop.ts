@@ -1,4 +1,4 @@
-/** The loop driver (mod/ui/loop-driver.ts) on Node, for Pi and omp: it runs scripts/atlas_loop.py and waits with timers. */
+/** The loop driver (mod/ui/loop-driver.ts) on Node, for Pi and omp: it runs scripts/atlas_rounds.py and waits with timers. */
 import { existsSync } from "node:fs";
 import { LoopDriver, type LoopHost, STEP_TIMEOUT_MS } from "../mod/ui/loop-driver";
 import { fileId } from "../mod/ui/sources";
@@ -13,7 +13,7 @@ export function nodeLoop({ cwd, session, ...host }: NodeLoop): LoopDriver {
 	const file = `${boardRoot(cwd, process.env)}/.atlas/.run/loops/${fileId(session)}.json`;
 	return new LoopDriver({
 		...host,
-		run: async (verb, args) => (await runCapture(["python3", pluginScript("atlas_loop.py"), verb, "--root", cwd, "--session", session, ...args], { timeoutMs: STEP_TIMEOUT_MS })).stdout,
+		run: async (verb, args) => (await runCapture(["python3", pluginScript("atlas_rounds.py"), verb, "--root", cwd, "--session", session, ...args], { timeoutMs: STEP_TIMEOUT_MS })).stdout,
 		any: () => existsSync(file),
 		now: Date.now,
 		after: (ms, then) => {

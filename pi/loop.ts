@@ -1,5 +1,5 @@
 // Atlas loops on Pi, which has none of its own: /atlas-loop and the turns of its rounds. What happens next is decided by
-// plugins/atlas/scripts/atlas_loop.py; a round reaches the model as a message of Atlas, never as the owner's words.
+// plugins/atlas/scripts/atlas_rounds.py; a round reaches the model as a message of Atlas, never as the owner's words.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { LOOP, LOOP_HELP, type LoopDriver, loopWords, nodeLoop } from "../plugins/atlas/omp/loop.ts";
 import { textOf } from "./rows.ts";

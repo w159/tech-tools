@@ -6,6 +6,7 @@
 | `mod/host/` | Claude Code's part: its events, files, timers, drawing and commands | `mod/host/*.test.ts` on the in-memory host of `mod/test-host.ts` |
 | `omp/panel.ts`, `omp/live*.ts` | omp's part, and what it shares with Pi | `omp/panel.test.ts`, `omp/live.test.ts` |
 | `pi/` (repo root) | Pi's part | `pi/ui.test.ts`, `pi/header.test.ts` |
+| `scripts/atlas_rounds.py`, `mod/ui/loop-driver.ts` | loops: what happens next, and carrying it out | `scripts/test_atlas_rounds.py`, `mod/ui/loop-driver.test.ts`, `omp/loops.test.ts` |
 
 ## Run
 
@@ -34,7 +35,7 @@ test('the card says what is asked for', async () => {
 ## In the real programs
 
 `tools/mods-lab/capture.py` runs Pi, omp and Claude Code in tmux with a scripted model and takes pictures of the same
-scenes, clicks included. Use it for anything a person would see. See `tools/mods-lab/README.md`.
+scenes, clicks included; `tools/mods-lab/loops.py` runs a loop there through every way it can end. Use them for anything a person would see. See `tools/mods-lab/README.md`.
 
 `python3 plugins/atlas/scripts/atlas_mod_gate.py --live` loads the mod in Claude Code's own test kit
 (`claude plugin test` on a trimmed temp copy). It needs a Claude Code where mods are allowed. That kit forbids `node:` and

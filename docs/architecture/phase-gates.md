@@ -149,7 +149,7 @@ Not covered on omp:
 ## Status surfaces
 
 - `scripts/atlas_gates.py` adds a `phases` group with one line for each phase up to the current one, a `tamper` flag and the next fix command.
-- The mod reads the ledger independently of `todos.json`, so the header phase shows with zero todos (`mod/data/ledger.ts`, `mod/data/snapshot.ts`, source `ledger`).
+- The mod reads the ledger independently of `todos.json`, so the header phase shows with zero todos (`ledgerOf` in `mod/ui/sources.ts`).
 - The orchestrator style and the SessionStart boot text each say the header phase is read from the ledger and `atlas_phase.py status` shows what is missing.
 
 ## Self-improvement guard

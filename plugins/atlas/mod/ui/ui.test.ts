@@ -1,6 +1,7 @@
 // The shared panels: every state at every size keeps its width and its height, says the truth, and hides nothing by accident.
 import { describe, expect, test } from 'claude-code/testing';
 import { textWidth } from './width';
+import { CONDITIONS } from './conditions';
 import { actionAt, paint, to256 } from './ansi';
 import { board, TABS } from './board';
 import { card, FOLD, OPEN } from './card';
@@ -175,6 +176,28 @@ describe('reading what Atlas wrote', () => {
     expect(sentBackOf(text, 'b')).toEqual([]);
     expect(sentBackOf(text, 'c')).toBeUndefined();
   });
+  test('what a condition says and what to do about it stay readable beside the figures', () => {
+    for (const c of Object.values(CONDITIONS)) expect(textWidth(`${c.title}  ${c.fix ?? ''}`)).toBeLessThanOrEqual(74);
+  });
+  test('a turn that ended with something left says how to go on', () => {
+    const todos = SAMPLES.working!.todos;
+    for (const [raw, said] of [
+      [{ sentBack: ['header ahead of ledger'] }, 'Say "go on"'], [{ aborted: true }, 'Say "go on"'], [{ error: '400: The request is too large' }, 'Compact the session'],
+      [{ error: '401: bad key' }, 'Sign in'], [{ error: '529: Overloaded' }, 'Wait a little'], [{ error: 'fetch failed' }, 'Nothing runs now'],
+    ] as [Partial<Raw>, string][]) for (const t of [todos, []]) expect(draw(at({ todos: t, startedAt: 100, endedAt: 600, ...raw }))).toContain(said);
+    expect(viewOf(at({ todos, startedAt: 100, endedAt: 600, question: 'Which one?' })).next).toBeUndefined();
+  });
+  test('a score from before this work is called the last run, and what the gate let pass is not called open', () => {
+    const runs = [{ at: 500, secs: 9, ok: true, files: 1, score: 100 }];
+    const shown = (o: Partial<Raw>): string => draw(at({ runs, ...o }));
+    expect(shown({ startedAt: 1000 })).toContain('Last run');
+    expect(shown({ startedAt: 100, endedAt: 600, sentBack: [] })).toContain('Quality');
+    expect(shown({ startedAt: 100, endedAt: 600, error: 'no' })).not.toContain('of 100');
+    const gate = { id: 'g', title: 'Completion gate', lines: [{ id: 'a', label: 'a', ok: false }] };
+    const done = viewOf(at({ startedAt: 100, endedAt: 600, sentBack: [], gates: [gate] } as Partial<Raw>));
+    expect(words(card(done, { cols: 120, rows: 12 }, ui()))).toContain('accepted');
+    expect(words(board(done, { cols: 80, rows: 30, tab: 'checks', scroll: 0 }, ui()).lines)).toContain('not needed this time');
+  });
   test('a Stop the gate gave up on is still open, not accepted', () => {
     const text = JSON.stringify({ sessions: { a: { blocked: false, letters: [], open: ['header ahead of ledger'], at: 50 } } });
     expect(sentBackOf(text, 'a')).toEqual(['header ahead of ledger']);
@@ -183,10 +206,11 @@ describe('reading what Atlas wrote', () => {
   });
   test('an error without its JSON', () => {
     expect(errorOf('401: {"type":"authentication_error","message":"The API key is not valid any more"}')).toBe('401: The API key is not valid any more');
+    expect(errorOf('400 The request is too large (type=invalid_request) \nraw-http-request=/home/me/.omp/logs/1.json')).toBe('400: The request is too large');
     expect(errorOf('fetch failed')).toBe('fetch failed');
   });
   test('a refusal of Atlas in plain words, and no other failure', () => {
-    expect(denialOf('DENY (phase gate) - editing product code (/x/app.py) needs ledger phase `implement`; at `theory`. Supply it')).toBe('Edits open at implement; this work is at theory');
+    expect(denialOf('DENY (phase gate) - editing product code (/x/app.py) needs ledger phase `implement`; at `theory`. Supply it')).toBe('Edits wait for a failing test');
     expect(denialOf('[atlas] git push --force is refused. Ask first.')).toBe('git push --force is refused.');
     expect(denialOf('Traceback: boom')).toBeUndefined();
   });

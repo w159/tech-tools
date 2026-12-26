@@ -1,9 +1,12 @@
 """The panels name every condition of the completion gate (mod/ui/conditions.ts), under the gate's own letters and names."""
 import re
+import sys
 import unittest
 from pathlib import Path
 
-import completion_gate_core as core
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import _test_isolation  # noqa: F401,E402
+import completion_gate_core as core  # noqa: E402
 
 TABLE = Path(__file__).resolve().parent.parent / "mod" / "ui" / "conditions.ts"
 

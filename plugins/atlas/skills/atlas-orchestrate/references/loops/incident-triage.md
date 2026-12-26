@@ -26,10 +26,10 @@ Poll a live incident source on a timer and re-triage as the situation changes. I
 
 State matches `resolved_definition` (alert cleared, error rate back to baseline, incident closed), or an operator stops the loop.
 
-## Template (interval /loop)
+## Template
 
 ```
-/loop <poll_interval> Read current incident state from <source>, classify it with <triage_rules>, log the timestamp + class + what changed since the last tick + recommended action. Mutating or paging actions stop for approval first. When state matches <resolved_definition>, report resolution and stop.
+/atlas-loop every <poll_interval> --until '<command that exits 0 when <resolved_definition> holds>' Read the incident state from <source>, classify it with <triage_rules>, log the timestamp, the class, what changed since the last round and the recommended action. A mutating or paging action ends the turn with a question first.
 ```
 
 Pick `poll_interval` from incident tempo: tight (30-60s) while active, looser (5-15m) while monitoring. Mutating remediations gate before firing.

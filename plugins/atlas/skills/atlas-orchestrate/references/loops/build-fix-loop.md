@@ -26,10 +26,10 @@ Watch a failing or flaky build, diagnose each failure as it surfaces, apply the 
 
 The build passes cleanly end to end (`green_definition`), held over at least one clean run; or a failure is blocked on a decision and reported.
 
-## Template (interval /loop)
+## Template
 
 ```
-/loop 5m Run <build_command> (or read the latest from <log_source>). If green, stop and report a clean build. If red, extract the first real failure, localize it with file:line evidence, distinguish a real break from infra flakiness, apply the bounded fix, and let the next tick re-run. If blocked on a decision, stop and report.
+/atlas-loop every 5m --until '<build_command>' Read the latest failure of <build_command> (or <log_source>). Extract the first real failure, localize it with file:line evidence, tell a real break from infra flakiness, and apply the bounded fix. If it is blocked on a decision, end with the question.
 ```
 
 Pick the interval from build duration (do not poll faster than a build takes). The fix step writes - gate before committing or pushing in a protected branch.

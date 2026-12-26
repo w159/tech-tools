@@ -1,5 +1,23 @@
 # Changelog
 
+## atlas 18.13.0, marketplace 6.14.0 - 2026-12-26: the terminal panels rewritten for Pi, omp and Claude Code; loops
+
+### Added
+- Loops by goal and by time (`/atlas-loop`) in Pi, omp and Claude Code (atlas). Rules and states: [atlas-mod.md](architecture/atlas-mod.md#loops).
+- Card and board on Pi (atlas).
+- `tools/mods-lab/` (maintainer only): `capture.py` plays the same scenes in the three real programs with a scripted model and takes pictures, `loops.py` drives a loop through 12 endings, `loop_compare.py` runs one task with and without a loop.
+
+### Changed
+- One shared core for the panels (atlas, `mod/ui/`), thin host parts, and the old mod, HUD, side pane and omp widget deleted. Evidence with before and after pictures: [audit](audits/2026-12-26_atlas-mods-rewrite.md).
+- `docs/architecture/atlas-mod.md` rewritten for the new design.
+
+### Removed
+- `ATLAS_HUD`, `ATLAS_HUD_AGENTS`, `ATLAS_BAND_RICH`, `ATLAS_TEAM_DEBUG` (atlas).
+- 15 pictures of the old panels that no page used any more.
+
+### Fixed
+- False states in the panels, and the omp Stop gate that did not hold the run after one it had let go (atlas).
+
 ## atlas 18.12.0, armada 3.0.0, marketplace 6.13.0 - 2026-12-23: agent evals; ThreatLocker connector removed
 
 ### Added

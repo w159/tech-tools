@@ -1,5 +1,24 @@
 # Changelog
 
+## 18.13.0 - 2026-12-26: one card and one board in Pi, omp and Claude Code, and loops
+
+### Added
+- Loops by goal and by time: `/atlas-loop --until '<command>' <task>` and `/atlas-loop every 5m ...` in Pi, omp and Claude Code, on one engine (`scripts/atlas_rounds.py`). Atlas runs the check itself after each round. A loop ends when the check passes and the Stop gate has nothing open, when its rounds or its time are used up, when two rounds in a row change nothing, or on `stop`; it pauses on Esc, a question, a failed turn and a closed session, and a round is never sent twice. A round counts as Atlas's message, never as the owner's, so it approves nothing. Failures that a loop fixed feed the lessons.
+- Card and board on Pi, which had only a todo box and a footer line: [README](README.md#card-and-board).
+- `/atlas [overview|plan|agents|checks|activity|hide|show]` in all three programs, `ATLAS_CARD=off`, `ATLAS_LOOP_CHECK_S`.
+
+### Changed
+- The terminal panels are rewritten on one shared core (`mod/ui/`). One card above the prompt says in words what is going on (ready, working, checking, your question, not finished and why, failed, stopped, done) and opens into a board of five tabs. The band, the HUD, the lanes, the side pane and the omp widget are gone, with their code. Every figure comes from one picture of the session, so the three programs and both panels agree.
+- Gates speak plain sentences in the panels; their letters no longer show.
+- Loop skills and references use `/atlas-loop` in place of a hand-written `/loop` line.
+
+### Removed
+- `ATLAS_HUD`, `ATLAS_HUD_AGENTS`, `ATLAS_BAND_RICH` and `ATLAS_TEAM_DEBUG`, with what they switched. The Command Center setting `display-hud` is now `display-card` (`ATLAS_CARD`).
+
+### Fixed
+- Pi and omp said `idle` while the lead worked; Claude Code said `done` when the Stop gate had refused the work and when the lead asked a question.
+- omp: a new prompt starts the Stop gate's count again. After a run that was let go with open conditions, the next one was not held.
+
 ## 18.12.0 - 2026-12-23: run scoring
 
 ### Added

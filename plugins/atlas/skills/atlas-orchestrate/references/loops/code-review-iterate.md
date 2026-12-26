@@ -26,10 +26,10 @@ Drive a pull request through review rounds until it is approved and mergeable. E
 
 The PR is approved with green CI and ready to merge (`merge_definition`), or it is blocked on a reviewer/decision and reported.
 
-## Template (self-paced /loop)
+## Template
 
 ```
-/loop Read the latest review comments and CI status for <pr_ref> from <feedback_source>. Address every actionable comment (change it or reply why not), run the project gate locally, then push and re-request review. If approved with green CI, stop (gate before merge). If new feedback arrived, continue with the next round; if blocked on a reviewer, stop and report.
+/atlas-loop every 10m --until '<command that exits 0 when <pr_ref> is approved and its CI is green>' Read the latest review comments and CI status for <pr_ref> from <feedback_source>. Address every actionable comment (change it or reply why not) and run the project gate locally. End with a question before anything is pushed.
 ```
 
-Omit the interval to self-pace each round. Pushing writes and merge is the final gate - stop for approval before merging.
+Pushing writes and merge is the final gate - stop for approval before merging.

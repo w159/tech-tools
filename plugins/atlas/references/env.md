@@ -278,6 +278,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | Name | Default | Values | Effect |
 |---|---|---|---|
 | `ATLAS_CONTRACT_LEARN` | on | off, 0, false, no | Contract-block lessons are learned (scripts/atlas_lessons.py:434). |
+| `ATLAS_LOOP_CHECK_S` | 570 | seconds | How long the check of a loop may run before the loop counts it as broken (scripts/atlas_rounds.py). |
 | `ATLAS_CREW_LEARN` | on | off, 0, false, no | Crew-run lessons are learned and fed back (scripts/atlas_lessons.py:65). |
 | `ATLAS_DB_RETENTION_DAYS` | unset | days | Telemetry row retention; unset keeps rows (scripts/atlas_db.py:365). |
 | `ATLAS_MAINT` | on | off disables | Session-start maintenance pass (hooks/session_boot_core.py:1133). |

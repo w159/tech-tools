@@ -22,7 +22,7 @@ export async function openLoop($: EngineInterface): Promise<void> {
   if (!session || !feed.interactive) return;
   const [id, cwd] = [feed.id, await $.session.cwd()];
   driver = new LoopDriver({
-    run: async (verb, args) => (await $.process.run(['python3', `${$.plugin.root}/scripts/atlas_loop.py`, verb, '--root', cwd, '--session', id, ...args], { timeoutMs: STEP_TIMEOUT_MS })).stdout,
+    run: async (verb, args) => (await $.process.run(['python3', `${$.plugin.root}/scripts/atlas_rounds.py`, verb, '--root', cwd, '--session', id, ...args], { timeoutMs: STEP_TIMEOUT_MS })).stdout,
     any: () => $.fs.exists(`${session.root}/.atlas/.run/loops/${fileId(id)}.json`).catch(() => false),
     after: (ms, then) => $.clock.after(ms, then),
     now: () => $.clock.now(),

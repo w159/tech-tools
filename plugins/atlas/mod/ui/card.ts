@@ -98,8 +98,8 @@ export function gatesVital(v: View): Vital {
   const n = v.status === 'blocked' && v.problems.length ? v.problems.length : v.gates.open.length;
   const value: Line = !v.gates.known && v.status !== 'blocked' ? [run('no gate has run', 'faint')]
     : n === 0 ? [bold(M.done, 'ok'), run(' all clear', 'text')]
-    : v.status === 'done' && v.gates.accepted ? [bold(M.done, 'ok'), run(' accepted', 'text'), run(`  ${n} open`, 'faint')]
-    : live(v) || v.status === 'ready' ? [run(`${n} to meet`, 'text'), run(' before done', 'faint')] : [bold(M.warn, 'warn'), run(` ${n} open`, 'text')];
+    : v.status === 'done' && v.gates.accepted ? [bold(M.done, 'ok'), run(' accepted', 'text')]
+    : live(v) || ['ready', 'waiting', 'failed'].includes(v.status) ? [run(`${n} to meet`, 'text'), run(' before done', 'faint')] : [bold(M.warn, 'warn'), run(` ${n} open`, 'text')];
   return { label: 'Checks', value, act: 'open:checks' };
 }
 export function contextVital(v: View, width = 10): Vital | undefined {
@@ -114,9 +114,12 @@ export function limitsVital(v: View): Vital | undefined {
 }
 export function qualityVital(v: View, width = 8): Vital | undefined {
   const q = quality(v.runs);
-  if (!q.length) return undefined;
+  // A turn that failed, was stopped or asks something was not judged as finished work: no score belongs to it.
+  if (!q.length || ['failed', 'stopped', 'waiting'].includes(v.status)) return undefined;
   const last = q.at(-1)!;
-  return { label: 'Quality', value: [bold(`${last}`, last >= 85 ? 'ok' : last >= 60 ? 'text' : 'warn'), run(' of 100', 'faint'), ...(q.length > 1 ? [gap(2), ...trend(q, width)] : [])], act: OPEN };
+  // The score of this work exists once it is judged; until then the figure is the one before it, and says so.
+  const old = v.status !== 'ready' && v.startedAt !== undefined && (v.runs.at(-1)?.at ?? 0) < v.startedAt;
+  return { label: old ? 'Last run' : 'Quality', value: [bold(`${last}`, old ? 'sub' : last >= 85 ? 'ok' : last >= 60 ? 'text' : 'warn'), run(' of 100', 'faint'), ...(q.length > 1 && !old ? [gap(2), ...trend(q, width)] : [])], act: OPEN };
 }
 export function lastRunVital(v: View): Vital {
   const r = v.runs.at(-1);
@@ -175,6 +178,7 @@ function titleLine(v: View, cols: number, folded: boolean, ui: Ui): Line {
   const head: Line = [mark(ui), gap(2), headline];
   // Narrow, the headline keeps its room: first the place goes, then the chips.
   for (const right of [join(place, [...count, ...state], act), join([...count, ...state], act), join(state, act.slice(-1)), state]) {
+    if (cells(right)) right.unshift(gap(2));
     if (cells(right) === 0 || cols - cells(right) - 1 >= Math.min(cells(head), 11 + Math.max(18, Math.floor(cols * 0.32)))) {
       // What it was about follows only where enough of it can be read.
       const spare = cols - cells(right) - cells(head) - 3;
@@ -208,8 +212,9 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   // An error or a question is there to be read whole: what the title would cut goes on its own lines, under a title that fits.
   const cut = !folded && size.rows > 3 && (v.status === 'failed' || v.status === 'waiting') && !whole.some((r) => r.t === v.headline);
   const top = cut ? at(titleLine({ ...v, headline: v.status === 'failed' ? 'The run stopped on an error' : 'A question for you' }, inner, folded, ui)) : whole;
-  const tone = v.status === 'blocked' || v.status === 'stopped' ? 'warn' : v.status === 'failed' ? 'bad' : v.status === 'done' ? 'ok' : undefined;
-  const line = rule(cols, v.status === 'ready' ? undefined : v.status === 'failed' ? 1 : v.progress ?? (v.status === 'done' ? 1 : 0), ui, tone, live(v));
+  // Once the turn is over the whole line takes the colour of how it ended: seen from across the room, it says whose turn it is.
+  const over = !live(v) && v.status !== 'ready' && v.status !== 'between';
+  const line = rule(cols, v.status === 'ready' ? undefined : over ? 1 : v.progress ?? 0, ui, over ? STATUS_TONE[v.status] : undefined, live(v));
   if (folded) return size.rows >= 2 ? [line, top] : [top];
 
   const out: Line[] = [line, top];
@@ -222,6 +227,7 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   if (v.status === 'ready' || (!v.plan.length && !v.agents.length && !v.problems.length && !live(v))) {
     if (cut && room > 1) put(wrap(v.headline, inner, Math.min(3, room - 1)).map((t): Line => [run(t, 'text')]));
     if (phases.length && v.status !== 'done') put([phases]);
+    if (v.next) put([[run(v.next, 'info')]]);
     const shown = v.status === 'ready' && !v.runs.length ? some([gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]) : some([v.status === 'ready' ? lastRunVital(v) : v.files || v.proof ? testsVital(v) : undefined, workVital(v), qualityVital(v), gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]);
     if (v.status === 'ready' && !v.runs.length) put(wrap('Say what you want built or fixed. Atlas plans it, tests it and shows the proof.', inner, 2).map((t): Line => [run(t, 'sub')]));
     const rows = tiles(shown, inner, ui);
@@ -238,7 +244,7 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   const wide = inner >= 92;
   const side = wide ? Math.min(40, Math.max(30, Math.floor(inner * 0.32))) : 0;
   const main = wide ? inner - side - 4 : inner;
-  const showDoing = live(v) && room >= 2;
+  const showDoing = (live(v) && room >= 2) || (v.next !== undefined && room >= 3);
   const vitalsBelow = !wide && room >= 4;
   let left = room - (showDoing ? 1 : 0) - (vitalsBelow ? 1 : 0);
   const body: Line[] = [];
@@ -260,7 +266,7 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
     for (const a of agents.slice(0, kept)) body.push(link(agentLine(a, main, ui), 'open:agents', ui));
     if (agents.length > kept && agentRoom > 1) body.push(more(agents.length - kept, 'agents', 'open:agents', ui));
   }
-  if (showDoing) body.push(activityLine(v, main));
+  if (showDoing) body.push(v.next && !live(v) ? [run(v.next, 'info')] : activityLine(v, main));
   if (wide) put(beside(body, vit.slice(0, Math.max(body.length, Math.min(room, 4))).map((x) => vitalLine(x, ui)), main, 4, inner));
   else {
     put(body);

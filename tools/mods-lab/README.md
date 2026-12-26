@@ -5,6 +5,7 @@ Pictures of the Atlas panels taken in the real programs, and a blind comparison 
 | File | What it does |
 |---|---|
 | `capture.py` | Runs Pi, omp or Claude Code in tmux with a throwaway home and project, plays the model's part from a script and saves each scene as `.ansi`, `.txt` and `.png` |
+| `loops.py` | Drives `/atlas-loop` in the real programs through 12 cases (met, capped, stuck, held at a gate, stopped, Esc, crash and resume, timed, question, no check given, refused check, failed turn) and judges each by the state file and by what the model was asked |
 | `ansi2png.py` | Renders a `tmux capture-pane -e` dump to PNG with Pillow |
 | `preview.ts` | Prints the card and the board for the sample states without any program: `bun tools/mods-lab/preview.ts` |
 | `critic-prompt.md` | What a critic model gets: two unnamed sets of pictures of the same scenes |
@@ -13,6 +14,7 @@ Pictures of the Atlas panels taken in the real programs, and a blind comparison 
 python3 tools/mods-lab/capture.py --harness pi --out /tmp/pi --size 120x40 --scene rest --scene work
 python3 tools/mods-lab/capture.py --harness claude --out /tmp/cc --scene work --click Details --click Checks
 python3 tools/mods-lab/capture.py --harness omp --repo /tmp/older-checkout --out /tmp/omp-before
+python3 tools/mods-lab/loops.py --harness pi --out /tmp/loops --case met --case crash
 ```
 
 `--help` lists the scenes and switches (light theme, environment, resize, another plugin beside Atlas, no mouse). The

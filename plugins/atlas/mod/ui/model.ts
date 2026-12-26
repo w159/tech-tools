@@ -105,6 +105,7 @@ export interface View {
   step?: string;
   /** The word beside the clock. */
   word: string;
+  startedAt?: number;
   secs?: number;
   /** 0..1 of the plan that is finished; undefined without a plan. */
   progress?: number;
@@ -116,6 +117,8 @@ export interface View {
   planDone: number;
   agents: AgentRow[];
   problems: Problem[];
+  /** What the person can do, once the turn ended with something left. */
+  next?: string;
   /** What the lead does this second. */
   doing?: string;
   tools: readonly ToolEvent[];
@@ -261,6 +264,16 @@ function headlineOf(raw: Raw, status: Status, plan: PlanRow[], problems: Problem
     case 'done': return plan.length ? `Finished ${plan.length === 1 ? 'the step' : `all ${plan.length} steps`}` : 'Finished';
   }
 }
+/** What gets it going again. A loop that ended says so in its own line. */
+function nextOf(raw: Raw, status: Status): string | undefined {
+  const e = raw.error ?? '';
+  if (status === 'failed') {
+    return /too (?:large|long|many tokens)|context (?:length|window)/i.test(e) ? 'Compact the session or pick another model, then send it again.'
+      : /\b40[13]\b|api key|unauthori|credential|sign in|log ?in/i.test(e) ? 'Sign in or set a valid key, then send it again.'
+      : /\b(?:429|5\d\d)\b|overload|rate.?limit|timed? ?out/i.test(e) ? 'Wait a little, then send it again.' : 'Nothing runs now. Send it again to retry.';
+  }
+  return status === 'blocked' || (status === 'stopped' && !loopShort(shownLoop(raw))) ? 'Nothing runs now. Say "go on" to finish it.' : undefined;
+}
 const WORDS: Record<Status, string> = { ready: '', between: 'next round', working: 'working', checking: 'checking', waiting: 'your turn', blocked: 'blocked', failed: 'failed', stopped: 'stopped', done: 'done' };
 
 export function viewOf(raw: Raw): View {
@@ -288,7 +301,9 @@ export function viewOf(raw: Raw): View {
     headline: headlineOf(raw, status, plan, problems),
     ...(raw.goal && !live && status !== 'ready' && status !== 'between' ? { about: sentence(plain(raw.goal)) } : {}),
     ...(step && raw.goal ? { step } : {}),
+    ...(nextOf(raw, status) ? { next: nextOf(raw, status)! } : {}),
     word: status === 'between' ? `next in ${clock(untilNext(raw.loop, raw.now)!)}` : WORDS[status],
+    ...(raw.startedAt === undefined ? {} : { startedAt: raw.startedAt }),
     ...(from !== undefined ? { secs: Math.max(0, Math.floor(((live ? raw.now : raw.endedAt ?? raw.now) - from) / 1000)) } : {}),
     ...(plan.length ? { progress: planDone / plan.length } : {}),
     ...(phaseAt >= 0 ? { phase: PHASES[phaseAt] } : {}),

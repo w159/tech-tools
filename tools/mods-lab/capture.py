@@ -202,7 +202,7 @@ def scenes(t):
         "blocked": ([*look, t.write("notes.py", "x = 1\n"), {"text": "**ATLAS** | \U0001f3c1 done | fixed", "mark": "blocked"}], agent),
         "agent": ([*look, t.agent(), {"text": "**ATLAS** | \U0001f50d research | one place rounds", "mark": "after"}], agent),
         "ask": ([*look, {"text": "**ATLAS** | \u26d4 blocked | one choice is yours\n\nRefunds round per line today. Which do you want, one rounding for refunds too, or refunds left as they are?", "mark": "ask"}], agent),
-        "failed": ([*look, {"http": 401, "error": "The API key is not valid any more", "mark": "failed"}], agent),
+        "failed": ([*look, {"http": 400, "error": "The request is too large for this model", "mark": "failed"}], agent),
         "rest": ([], agent),
         "fresh": ([], agent),
     }
@@ -258,7 +258,7 @@ def launch(a, root, proj, model, session):
     if a.harness == "omp":
         shutil.copytree(f"{atlas}/omp/agents", f"{home}/.omp/agent/agents")  # as `omp plugin install` would offer them
         write(f"{home}/.omp/agent/models.yml", {"providers": {"lab": {"baseUrl": f"{model.url}/v1", "api": "openai-completions", "apiKey": "lab-fake-key", "models": [spec]}}})
-        write(f"{home}/.omp/agent/config.yml", {"setupVersion": 3, "startup": {"setupWizard": False}, "tui": {"mouse": a.mouse}, **({"theme": {"dark": "light"}} if a.theme == "light" else {})})
+        write(f"{home}/.omp/agent/config.yml", {"setupVersion": 3, "startup": {"setupWizard": False}, "tui": {"mouse": a.mouse}, "symbolPreset": "unicode", **({"theme": {"dark": "light"}} if a.theme == "light" else {})})
         return [a.bin, "--no-extensions", "-e", f"{atlas}/omp/index.ts", "--model", f"lab/{MODEL}", "--no-title", "--auto-approve", "--cwd", proj], base
     key = "sk-ant-api03-" + "fake" * 8 + "0" * 10
     write(f"{home}/.claude.json", {"hasCompletedOnboarding": True, "theme": a.theme, "autoUpdates": False, "lspRecommendationDisabled": True, "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
@@ -308,7 +308,14 @@ class Screen:
     def say(self, prompt):
         self.tmux("send-keys", "-t", "s", "-l", prompt)
         time.sleep(1)  # omp under load drops an Enter that comes with the text
-        self.tmux("send-keys", "-t", "s", "Enter")
+        head = prompt.split("\n")[0][:30]
+        typed = next((n for n, line in enumerate(self.text().splitlines()) if head in line), None)
+        for _ in range(3):
+            self.tmux("send-keys", "-t", "s", "Enter")
+            time.sleep(2)
+            lines = self.text().splitlines()
+            if typed is None or len(lines) <= typed or head not in lines[typed]:
+                return
 
     def click(self, label):
         for y, line in enumerate(self.text().splitlines()):

@@ -35,7 +35,7 @@ Default is the loop below. On a trigger word, read and follow the mode reference
 
 - **Autopilot** ("autopilot"): `references/autopilot.md`: no push without consent.
 - **Crew** ("crew", one worker per file): `references/crew.md`.
-- **Loop** ("loop until", every N minutes, sweep a backlog): `references/loop.md`; one job or PR: `atlas-run-watch`.
+- **Loop** ("loop until", every N minutes, sweep a backlog; `/atlas-loop`): `references/loop.md`; one job or PR: `atlas-run-watch`.
 
 ## Docs/ SSOT (gate-enforced)
 

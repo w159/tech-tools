@@ -5,7 +5,7 @@ pi install git:github.com/w159/tech-tools      # or a local checkout path
 ```
 
 Needs Node 22.19 or newer (as Pi does), Python 3 for the gates, and tmux for teams. The root `package.json`
-loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.11.0.
+loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.12.0.
 
 | Part | What Pi gets |
 |---|---|
@@ -16,7 +16,8 @@ loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.11.0.
 | `context.ts` | billion-context for long sessions ([below](#long-sessions)). |
 | `connectors.ts`, `connect.ts` | Armada's connectors and `/armada-config`. |
 | `routing.ts` | The output cap of workers and the lean-ctx shell route, shared with omp. |
-| `ui.ts`, `statusline.ts` | The mods below, shared with omp (`plugins/atlas/omp/`). |
+| `ui.ts`, `panel.ts`, `rows.ts`, `header.ts` | The card, the board and the transcript rows [below](#card-and-board). |
+| `loop.ts` | `/atlas-loop` ([below](#loops)). |
 
 ## Durable agents
 
@@ -53,30 +54,54 @@ connector restarts in the same session.
 
 `ATLAS_PI_CONNECTORS=all|none|a,b` overrides which start.
 
-## Mods
+## Card and board
 
-| Mod | What it shows on Pi |
+![The Atlas card on Pi while it works](../img/showcase/pi-work.png)
+
+One card above the prompt, in the colours of your Pi theme. It says what is going on: your request, the phases, the
+plan with the current step lit, the agents that run, and the tests, checks, context and quality at a glance. When it is
+your turn it shows the question; when Atlas sends the work back it names what is open.
+
+| Command or click | What it does |
 |---|---|
-| Status line | One entry in Pi's footer: phase, running time and tool count, Atlas run state, fallow impact, and how much of an Anthropic subscription's 5-hour and 7-day limits is used. |
-| Todo widget (HUD) | This session's Atlas board above the editor, 10 rows at most. |
-| Team panel | The mission panel above the editor while an `atlas_team` team runs. |
-| `atlas_team` | Tool to spawn, wait on, resume and reap a tmux team; workers default to the `pi` harness. |
-| `/atlas-core` | Contract, verdicts, offload and route for the project. |
-| `/atlas-tui` | Hands the terminal to the Atlas Command Center TUI; `q` returns to Pi. |
+| `/atlas`, `Details` | Opens the board: overview, plan, agents, checks, activity. Arrow keys and Tab move, Esc closes |
+| `/atlas plan` | Opens that tab |
+| `Less`, `/atlas hide`, `/atlas show` | Folds the card to one line and brings it back |
+| `/atlas-core` | Contract, verdicts, offload and routes of the project |
+| `/atlas-tui` | Hands the terminal to the Command Center; `q` returns to Pi |
 
-The mods draw in the interactive TUI only. Print, JSON and RPC modes stay silent, except that `/atlas-core` answers in RPC. A mod that fails to load is reported and skipped; hooks, agents and connectors still register.
+The buttons answer to the mouse in Pi's full-screen mode; elsewhere the card names the commands. In the transcript the
+lead's header line has the colour of its phase, and a refusal, the todo list, an agent and a loop's round are one quiet
+row each (ctrl+o shows all of it). The panels draw in the interactive TUI only. One that fails to load is reported and
+skipped; hooks, agents and connectors still register.
 
-The todo widget fits the terminal width; the team panel hides below 22 columns.
+`ATLAS_CARD=off` puts one line in Pi's footer instead, `ATLAS_STATUSLINE=off` leaves that out too. Light and dark, plain
+ASCII, `NO_COLOR` and reduced motion: [Atlas README](../plugins/atlas/README.md#terminal-variables).
+
+## Loops
+
+![A loop on Pi in its second round](../img/showcase/pi-loop.png)
+
+Pi has no loop of its own. `/atlas-loop` works in rounds until a command proves the task done:
+
+```text
+/atlas-loop --until 'npm test' fix the failing tests
+/atlas-loop every 10m --until 'gh run view 123 --exit-status' look at the build and fix what broke
+/atlas-loop pause | resume | stop
+```
+
+It stops by itself when the check passes, the rounds or the time are used up, or two rounds changed nothing, and it
+pauses on Esc, on a question, on an error and when Pi closes. Every round passes the same gates as a message you type,
+and is never taken for your approval. Options and rules: [Atlas README](../plugins/atlas/README.md#loops).
+
+`atlas_team` spawns, waits on, resumes and reaps a tmux team; its workers default to the `pi` harness.
 
 Hooks: context added for a message sent while the model works arrives with the next tool result, else at the end of the turn, once. A `spawn-team` command in hook text is rewritten to carry `--harness pi`.
-
-Switches, same as on omp: `ATLAS_STATUSLINE=off` (status line), `ATLAS_CHANNELS=off` (team panel), `ATLAS_REDUCED_MOTION=1` or `NO_COLOR` (no animation: the todo spinner holds one glyph; elapsed times still update).
 
 ## Not on Pi
 
 - omp's advisor gate: Pi has no advisor, as Claude Code has none.
-- Claude Code's own mods (the band and side pane). Pi has the widgets above.
-- The team panel for a single `atlas_agent`; that agent shows its progress in its own tool row.
+- `/atlas-todo` and `/atlas-msg`, which only Claude Code has.
 
 ## Checking it
 

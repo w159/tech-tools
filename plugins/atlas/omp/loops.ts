@@ -1,6 +1,6 @@
 /**
  * Atlas loops on omp: /atlas-loop and the turns of its rounds, on the engine all three hosts share (loop.ts,
- * scripts/atlas_loop.py). omp's own /loop and /goal stay as they are, and only one kind runs at a time. A round goes out
+ * scripts/atlas_rounds.py). omp's own /loop and /goal stay as they are, and only one kind runs at a time. A round goes out
  * as an agent message of one line, with the full brief behind it, so it gets Atlas's context like any prompt but is never
  * taken for the owner's words. Main sessions with a terminal only.
  */

@@ -1,4 +1,4 @@
-// The loop of a session (scripts/atlas_loop.py runs it and writes the file) as the panels show it: what proves the task
+// The loop of a session (scripts/atlas_rounds.py runs it and writes the file) as the panels show it: what proves the task
 // done, which round, what the last check said, when the next one comes, and the way to pause or stop it. Pure.
 import { bold, cells, chip, clip, ends, gap, type Line, run, type Run, spinner, type Tone, type Ui, wrap } from './line';
 import type { Round } from './loop-driver';

@@ -26,10 +26,10 @@ Build a feature or fix one requirement at a time, test-first. Each iteration: wr
 
 Every assertion in `requirement` has a passing test and the full suite is green (`done_definition`).
 
-## Template (self-paced /loop)
+## Template
 
 ```
-/loop Take the next uncovered assertion of <requirement>. Write a failing test, run <test_command>, confirm it fails for the right reason; then make the minimal change in <source_target> to pass it and confirm no prior test regressed; then refactor with the suite green. If assertions remain, continue; when all are covered and green, stop and print the final test summary.
+/atlas-loop --until '<test_command>' Take the next uncovered assertion of <requirement>. Write a failing test, run <test_command>, confirm it fails for the right reason; then make the minimal change in <source_target> to pass it and confirm no prior test regressed; then refactor with the suite green.
 ```
 
-Omit the interval to self-pace. In an atlas session route the edits to `atlas:implementer` and the final confirmation to `atlas:verifier` rather than editing inline.
+In an atlas session route the edits to `atlas:implementer` and the final confirmation to `atlas:verifier` rather than editing inline.

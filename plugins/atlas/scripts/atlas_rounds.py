@@ -266,7 +266,8 @@ def start(root, sid, spec: dict, now=None, cwd=None) -> dict:
         return _save(root, {
             "v": 1, "id": f"L{int(now)}", "session": sid, "cwd": str(cwd or root), "task": task, "until": until or None, "every": every,
             "max": _number(spec.get("max") or (MAX_TIMED if every else MAX_ROUNDS), "max", MAX_LIMIT), "for": limit,
-            "stall": _number(spec.get("stall") or (STALL_TIMED if every else STALL), "stall", MAX_LIMIT),
+            # a watch that proves nothing may find nothing new for as long as it was given
+            "stall": _number(spec.get("stall") or (STALL if not every else STALL_TIMED if until else MAX_LIMIT), "stall", MAX_LIMIT),
             "agent": re.sub(r"^atlas:", "", str(spec.get("agent") or "")) or None, "status": "waiting", "why": None,
             "round": 0, "rounds": [], "started": now, "next_at": now, "runner": None, "rev": 0,
         })
@@ -354,12 +355,12 @@ def step(root, sid, runner: str, ended: str | None = None, note: str = "", now=N
             return none(_close(root, loop, "stuck", check["broken"][0].upper() + check["broken"][1:], at))
         if check and check["exit"]:
             _learn(root, loop, check)
-        if (loop.get("same") or 0) >= loop["stall"]:
-            return none(_close(root, loop, "stuck", f"{loop['same']} rounds in a row changed nothing", at))
-        if loop["round"] >= loop["max"]:
-            return none(_close(root, loop, "capped", f"All {loop['max']} rounds are used", at))
-        if loop["for"] and at - loop["started"] >= loop["for"]:
-            return none(_close(root, loop, "capped", f"The {words(loop['for'])} given to it are over", at))
+        end = ("stuck", f"{loop['same']} rounds in a row changed nothing") if (loop.get("same") or 0) >= loop["stall"] \
+            else ("capped", f"All {loop['max']} rounds are used") if loop["round"] >= loop["max"] \
+            else ("capped", f"The {words(loop['for'])} given to it are over") if loop["for"] and at - loop["started"] >= loop["for"] else None
+        if end:
+            passes = "The check passes, but Atlas's own checks before done stayed open. " if check and check["exit"] == 0 else ""
+            return none(_close(root, loop, end[0], passes + end[1], at))
         due = loop["rounds"][-1]["start"] + loop["every"] if loop["every"] and loop["rounds"] else at
         if opened and due > at:
             loop.update(status="waiting", next_at=due)
@@ -428,7 +429,7 @@ def say(root, sid, raw: str, cwd=None) -> dict:
         raise LoopError(USAGE)
     if not spec.get("until") and not (spec.get("every") and (spec.get("max") or spec.get("for"))):
         given = "".join(f" --{k} {spec[k]}" for k in ("every", "max", "for", "stall", "agent") if spec.get(k))
-        cmd = f'python3 "{os.path.join(HERE, "atlas_loop.py")}" start --root "{cwd or root}" --session {sid}{given} --until \'<check>\' "<task>"'
+        cmd = f'python3 "{os.path.join(HERE, "atlas_rounds.py")}" start --root "{cwd or root}" --session {sid}{given} --until \'<check>\' "<task>"'
         return {"say": "Working out what proves it is done.", "ask": (
             f"Atlas loop, to set up. The person wants this done in a loop: {spec['task']}\n\nWork out the one command that exits 0 only when it is really done "
             f"(the project's own tests or a command that measures it; it may only look, never write). Run it once: it must fail now. Then start the loop with\n\n{cmd}\n\n"
@@ -438,7 +439,7 @@ def say(root, sid, raw: str, cwd=None) -> dict:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="atlas_loop.py", description=__doc__.split("\n\n")[0], epilog=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="atlas_rounds.py", description=__doc__.split("\n\n")[0], epilog=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("verb", choices=("say", "start", "step", "open", "pause", "resume", "stop", "show"))
     ap.add_argument("text", nargs="*")
     for flag in ("--root", "--session", "--runner", "--note", "--why", "--until", "--every", "--max", "--for", "--stall", "--agent"):

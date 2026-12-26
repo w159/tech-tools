@@ -240,7 +240,7 @@ describe('loops', () => {
     const l = await lab({ files: { [file]: JSON.stringify(state({ status: 'waiting', round: 0, rounds: [] })) }, loop: (verb) => (verb === 'say' ? { say: 'Loop started', loop: state({ status: 'waiting' }) } : verb === 'step' ? { do: 'round', prompt: brief(1), loop: state({}) } : {}) });
     expect((await l.fire('command.run|atlas-loop', { args: "--until 'bun test' fix the tests" })).text).toBe('Loop started');
     await l.settle();
-    expect(l.seen.runs.find((r) => r[2] === 'say')).toEqual(['python3', '/plugins/atlas/scripts/atlas_loop.py', 'say', '--root', ROOT, '--session', SID, '--', "--until 'bun test' fix the tests"]);
+    expect(l.seen.runs.find((r) => r[2] === 'say')).toEqual(['python3', '/plugins/atlas/scripts/atlas_rounds.py', 'say', '--root', ROOT, '--session', SID, '--', "--until 'bun test' fix the tests"]);
     expect(l.seen.sent).toEqual([{ text: 'Atlas loop, round 1 of 10: fix the tests' }]);
     l.files.set(file, JSON.stringify(state({})));
     await l.fire('turn.start', { text: l.seen.sent[0]!.text, turnId: 't7' });
@@ -274,6 +274,6 @@ describe('loops', () => {
     const l = await lab();
     await l.prompt('x');
     await l.answer('done');
-    expect(l.seen.runs.filter((r) => r[1]!.endsWith('atlas_loop.py'))).toEqual([]);
+    expect(l.seen.runs.filter((r) => r[1]!.endsWith('atlas_rounds.py'))).toEqual([]);
   });
 });

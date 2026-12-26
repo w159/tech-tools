@@ -581,7 +581,7 @@ retires a user correction. It writes only `.atlas/memory/trials.json`, its lock 
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 95 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 96 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -607,6 +607,7 @@ them. The table lists the main entry points, not every module.
 | `atlas_dash_insights.py` | Dashboard v2 routes: overview, health, activity, improve, prefs. |
 | `atlas_control.py` | Dashboard control plane: behavior knobs, ecosystem inventory, connector writes (allowlisted keys only). |
 | `atlas_mux.py` | Colony workers, on by default (`ATLAS_MUX=off` disables); tmux teams (fallback claude-bg), `ATLAS_COLONY_TRANSPORT=tmux|claude-bg` (see [below](#colony-mode-mux)). |
+| `atlas_rounds.py` | Loops by goal and by time (`/atlas-loop`): starts, checks, counts, pauses, resumes and ends them; `show` prints the one of a session. |
 | `atlas_launch.py` | Starts one agent session as a detached tmux window; used by the dashboard and `atlas_mux`. |
 | `atlas_context_optimizer.py` | Disables unused skills/agents to cut token cost. |
 | `atlas_packs.py` | Resolves Compound Packs declared in `.claude/atlas.local.md`. |
@@ -991,7 +992,7 @@ tech-tools/
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
 |  |  |- hooks/              # 21 hook programs / 30 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 95 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- scripts/            # 96 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator

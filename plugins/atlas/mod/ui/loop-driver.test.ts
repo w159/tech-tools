@@ -1,4 +1,4 @@
-// The host's side of a loop against a scripted atlas_loop.py: what it asks, what it sends, when it waits and when it stops.
+// The host's side of a loop against a scripted atlas_rounds.py: what it asks, what it sends, when it waits and when it stops.
 import { describe, expect, test } from 'claude-code/testing';
 import { headOf, LoopDriver, roundOf } from './loop-driver';
 

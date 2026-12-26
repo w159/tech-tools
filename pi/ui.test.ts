@@ -121,7 +121,7 @@ test("a provider error and an abort say so", async () => {
 	await h.emit("agent_start", ctx);
 	await h.emit("message_end", ctx, { message: { role: "assistant", stopReason: "error", errorMessage: "529 overloaded", content: [] } });
 	await h.emit("agent_settled", ctx, { aborted: false });
-	expect(see()).toMatch(/529 overloaded.*✗ failed/);
+	expect(see()).toMatch(/529: overloaded.*✗ failed/);
 	await h.emit("agent_start", ctx);
 	await h.emit("agent_settled", ctx, { aborted: true });
 	expect(see()).toContain("Stopped by you");
