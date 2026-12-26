@@ -81,9 +81,11 @@ const click = (component: any, cols: number, word: string) => {
 test("registers the commands, the team tool and the transcript row of a refusal", () => {
 	const h = host();
 	registerUi(h.pi);
-	expect(Object.keys(h.commands).sort()).toEqual(["atlas", "atlas-core", "atlas-tui"]);
+	expect(Object.keys(h.commands).sort()).toEqual(["atlas", "atlas-core", "atlas-loop", "atlas-tui"]);
 	expect(h.tools.map((t) => t.name)).toEqual(["atlas_team"]);
-	expect(Object.keys(h.renderers)).toEqual(["atlas-stop"]);
+	expect(Object.keys(h.renderers)).toEqual(["atlas-loop", "atlas-stop"]);
+	const row = h.renderers["atlas-loop"]({ content: "Atlas loop, round 2 of 10.\n\nTask: fix the tests\n\nThe rest" }, { expanded: false }, theme).render(80);
+	expect(row.map((l: string) => Bun.stripANSI(l).trim())).toEqual(["○ Loop round 2 of 10  fix the tests"]);
 });
 
 test("the card follows a turn from ready to finished", async () => {
@@ -266,7 +268,7 @@ test("ATLAS_CARD=off leaves one footer entry, and ATLAS_STATUSLINE=off not even 
 test("one part failing to register leaves the others", () => {
 	const h = host("atlas-core");
 	registerUi(h.pi);
-	expect(Object.keys(h.commands).sort()).toEqual(["atlas", "atlas-tui"]);
+	expect(Object.keys(h.commands).sort()).toEqual(["atlas", "atlas-loop", "atlas-tui"]);
 	expect(h.tools).toHaveLength(1);
 });
 

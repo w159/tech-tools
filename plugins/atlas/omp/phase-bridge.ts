@@ -101,11 +101,15 @@ export function backgroundRuns(limit = 64) {
 /**
  * The owner's own words in a message, or undefined when omp, an extension or another agent wrote it (the test omp
  * itself uses for a user-authored task). A skill the owner invoked reads as a slash command: it opens a ledger and
- * never approves anything.
+ * never approves anything. A round of an Atlas loop is not the owner's either; it opens the ledger the same way, and
+ * phase_gate.py takes no approval from it.
  */
 export function ownerPrompt(message: unknown): string | undefined {
 	const m = record(message);
-	if (m.role === "user") return m.synthetic === true || m.attribution === "agent" ? undefined : contentText(m.content);
+	if (m.role === "user") {
+		const text = contentText(m.content);
+		return m.synthetic === true || (m.attribution === "agent" && !text.startsWith("Atlas loop")) ? undefined : text;
+	}
 	return m.role === "custom" && m.attribution === "user" ? "/skill" : undefined;
 }
 

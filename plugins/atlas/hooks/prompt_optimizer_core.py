@@ -1329,6 +1329,12 @@ def _is_harness_event(prompt: str) -> bool:
     return "<agent-message from=" in head
 
 
+def is_loop_prompt(prompt: str) -> bool:
+    """True for a prompt that scripts/atlas_loop.py wrote. It is a turn of its own, measured and taught like any
+    other, but never the owner's words: it grants nothing, picks no new route and is not rewritten."""
+    return prompt.lstrip().startswith("Atlas loop")
+
+
 def arm_orchestration(data: dict, prompt: str, conn=None) -> str | None:
     """Arm via _arm_orchestration. A prompt that does not arm keeps the stored
     scope: a short follow-up ("ok") must not lose it. A new scope replaces it
@@ -1627,7 +1633,7 @@ def main() -> int:
     # and self-guards so a DB failure can never block the prompt.
     conn = _open_run_db()  # one connection per hook run, shared by the arm and the boundary mark
     try:
-        nudge = arm_orchestration(data, prompt, conn)
+        nudge = None if is_loop_prompt(prompt) else arm_orchestration(data, prompt, conn)
         _mark_prompt_boundary(data, conn)
     finally:
         if conn is not None:
@@ -1645,7 +1651,7 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         atlas_hook_guard.fault("phase_gate", exc)
 
-    do_it, body = should_optimize(prompt)
+    do_it, body = (False, prompt) if is_loop_prompt(prompt) else should_optimize(prompt)
     optimized = None
     if do_it:
         optimized = run_optimizer(build_optimizer_prompt(body))
@@ -1658,6 +1664,13 @@ def main() -> int:
     # One emission point: combine the optimizer spec (if any) and the engine nudge
     # (if armed) into a single additionalContext block.
     frames = []
+    if is_loop_prompt(prompt) and os.environ.get("ATLAS_HARNESS") not in ("omp", "pi"):  # those two send it themselves
+        try:
+            import atlas_loop
+
+            frames.append(atlas_loop.brief(data.get("cwd"), str(data.get("session_id") or ""), prompt) or "")
+        except Exception as exc:  # noqa: BLE001
+            atlas_hook_guard.fault("atlas_loop", exc)
     if optimized:
         frames.append(optimizer_framing(optimized))
     if nudge:
@@ -1673,7 +1686,7 @@ def main() -> int:
     recalled = hindsight_recall(data, body if do_it else prompt)
     if recalled:
         frames.append(recalled)
-    notice = " | ".join(x for x in (_contract_notice(learned), quality.get("system") or "") if x)
+    notice = "" if is_loop_prompt(prompt) else " | ".join(x for x in (_contract_notice(learned), quality.get("system") or "") if x)
     if frames or notice:
         emit_context(*frames, system_message=notice)
     if optimized:

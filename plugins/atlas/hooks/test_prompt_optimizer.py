@@ -322,6 +322,24 @@ class RunViaApiTest(unittest.TestCase):
             self.assertIsNone(po.run_via_api("p", "m", 10.0))
 
 
+class LoopPromptTest(unittest.TestCase):
+    def test_a_round_gets_its_brief_and_is_neither_rewritten_nor_routed(self):
+        import atlas_loop
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ATLAS_PROMPT_OPTIMIZER": "always"}):
+            loop = atlas_loop.start(tmp, "s1", {"task": "fix the failing tests in cart.py", "until": "test -f done"})
+            atlas_loop.step(tmp, "s1", "r")
+            line = f"Atlas loop, round 1 of {loop['max']}: {loop['task']}"
+            for harness, session, sees in (("", "s1", True), ("", "other", False), ("omp", "s1", False)):
+                out = io.StringIO()
+                with mock.patch.dict(os.environ, {"ATLAS_HARNESS": harness}), mock.patch("sys.stdin", _stdin({"prompt": line, "session_id": session, "cwd": tmp})), \
+                        mock.patch("sys.stdout", out), mock.patch.object(po, "run_optimizer") as rewritten, mock.patch.object(po, "arm_orchestration") as routed:
+                    self.assertEqual(po.main(), 0)
+                rewritten.assert_not_called()
+                routed.assert_not_called()
+                self.assertEqual("The loop ends when this command exits 0" in out.getvalue(), sees, (harness, session))
+
+
 class RunOptimizerTest(unittest.TestCase):
     def setUp(self):
         self.env = mock.patch.dict(os.environ, {}, clear=False)

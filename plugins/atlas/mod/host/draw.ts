@@ -20,7 +20,8 @@ function text(els: ClientElements, r: Run, ui: Ui, scope?: string): RenderElemen
 
 export interface DrawOptions {
   ui: Ui;
-  press(action: string): void;
+  /** Awaited by the host: what it submits counts as the person's act only until this is done. */
+  press(action: string): unknown;
   /** The desktop app: a native button sits around a block, so the text of one stands in a Box. */
   desktop?: boolean;
 }
@@ -36,7 +37,7 @@ function row(els: ClientElements, line: Line, at: number, o: DrawOptions): Rende
     else {
       const key = `${at}.${kids.length}.${act}`.slice(0, 64);
       const texts = runs.map((r) => text(els, r, o.ui, key));
-      kids.push(els.Button({ key, plain: true, onPress: () => o.press(act), children: o.desktop ? [els.Box({ flexDirection: 'row', children: texts })] : texts }));
+      kids.push(els.Button({ key, plain: true, onPress: async () => void (await o.press(act)), children: o.desktop ? [els.Box({ flexDirection: 'row', children: texts })] : texts }));
     }
     i = j;
   }

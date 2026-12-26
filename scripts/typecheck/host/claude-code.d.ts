@@ -43,7 +43,8 @@ export interface EngineInterface {
 	};
 	plugin: { root: string };
 	process: { run(command: string[], options?: Loose): Promise<ProcessResult> };
-	prompt: { suggest(...args: Loose[]): Promise<Loose> };
+	prompt: { suggest(...args: Loose[]): Promise<Loose>; submit(...args: Loose[]): Promise<Loose> };
+	turn: { abort(...args: Loose[]): Promise<Loose> };
 	session: {
 		cwd(): Promise<string>;
 		id(): Promise<string>;

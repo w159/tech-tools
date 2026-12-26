@@ -580,7 +580,7 @@ def on_user_prompt(data, prompt):
         if doc.get("defaulted") and doc.get("effort") == "high":  # an older version's default, not a classification
             atlas_phase.update(root, sid, lambda d: d.update(effort="medium"))
         first = next((ln for ln in prompt.splitlines() if ln.strip()), "").rstrip()
-        if first.lstrip().startswith("/"):
+        if first.lstrip().startswith("/") or prompt_optimizer_core.is_loop_prompt(prompt):
             return notice
         sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
         explicit = _APPROVE.match(first)

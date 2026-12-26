@@ -2,6 +2,7 @@
 // Code in its side pane. Pure.
 import { agentLine, contextVital, limitsVital, live, mark, planLine, statusText, STATUS_TONE, testsVital, trend } from './card';
 import { bar, bold, cells, chip, clip, ends, fit, gap, type Line, link, rule, run, type Tone, type Ui, wrap } from './line';
+import { loopSection } from './loop';
 import { M } from './marks';
 import { fixOf, gateTitle, PHASES, type View } from './model';
 import { ago, amount, clock } from './words';
@@ -18,7 +19,7 @@ const pair = (label: string, value: Line): Line => [run(label.padEnd(11), 'faint
 const para = (text: string, cols: number, tone: Tone, max = 3, indent = 2): Line[] => wrap(text, cols - indent, max).map((t) => [gap(indent), run(t, tone)]);
 
 function overview(v: View, cols: number, ui: Ui): Line[] {
-  const out: Line[] = [];
+  const out: Line[] = v.loop ? [...loopSection(v.loop, v.now, cols, ui), []] : [];
   if (v.problems.length) {
     out.push(head('What is left', [], cols));
     for (const p of v.problems) {

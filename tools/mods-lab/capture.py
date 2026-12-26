@@ -307,7 +307,7 @@ class Screen:
 
     def say(self, prompt):
         self.tmux("send-keys", "-t", "s", "-l", prompt)
-        time.sleep(0.4)
+        time.sleep(1)  # omp under load drops an Enter that comes with the text
         self.tmux("send-keys", "-t", "s", "Enter")
 
     def click(self, label):
@@ -380,8 +380,8 @@ def run(a, scene, size):
             shutil.rmtree(root, ignore_errors=True)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def parser(doc):
+    ap = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--harness", choices=("pi", "omp", "claude"), required=True)
     ap.add_argument("--bin", help="the program; default: the one on PATH")
     ap.add_argument("--repo", default=os.path.dirname(os.path.dirname(HERE)))
@@ -397,10 +397,18 @@ def main():
     ap.add_argument("--no-mouse", dest="mouse", action="store_false", help="omp: leave tui.mouse off, as it ships")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--jobs", type=int, default=4)
-    a = ap.parse_args()
+    return ap
+
+
+def settle(a):
     a.bin = os.path.abspath(a.bin or shutil.which(a.harness) or a.harness)
     a.repo, a.out = os.path.abspath(a.repo), os.path.abspath(a.out)
     os.makedirs(a.out, exist_ok=True)
+    return a
+
+
+def main():
+    a = settle(parser(__doc__).parse_args())
     jobs = [(scene, size) for size in a.size or ["120x40"] for scene in a.scene or ["fresh", "rest", "work", "held", "blocked", "agent", "ask", "failed"]]
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
         for made in [f.result() for f in [pool.submit(run, a, *job) for job in jobs]]:

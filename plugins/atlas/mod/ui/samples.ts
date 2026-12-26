@@ -1,4 +1,5 @@
 // The states a person meets, as Raw input: tests, the preview tool and the critics' pictures all draw these.
+import type { Loop } from './loop';
 import type { Raw } from './model';
 
 export const NOW = 1_798_310_549_000;
@@ -17,6 +18,10 @@ const tools = (...xs: [string, string, number, boolean?][]) => xs.map(([tool, ta
 const failing = { ...base, gates: [{ id: 'completion', title: 'Completion gate', lines: [{ id: 'f', label: 'Docs updated for code changes', ok: false, fix: "docs drift; add this run's change to docs/CHANGELOG.md" }, { id: 'i', label: 'Todos drained', ok: false, detail: '2 open' }, { id: 'a', label: 'Evidence captured', ok: true }] }, base.gates![1]!] };
 
 const goal = 'order totals are off by a cent when a cart has a percentage voucher, fix it';
+const loop = (over: Partial<Loop>): Loop => ({
+  task: 'fix the rounding of voucher orders', status: 'running', until: 'python -m pytest -q', round: 1, max: 10, checking: false, last: { exit: 1, said: '2 failed, 14 passed' },
+  rounds: [{ n: 1, start: NOW - 400 * s, end: NOW - 260 * s, exit: 1, said: '3 failed, 13 passed' }, { n: 2, start: NOW - 258 * s, end: NOW - 40 * s, exit: 1, said: '2 failed, 14 passed' }, ...(over.status === 'running' ? [{ n: 3, start: NOW - 38 * s }] : [])], ...over,
+});
 export const SAMPLES: Record<string, Raw> = {
   fresh: base,
   idle: { ...base, runs: history, limits: [{ label: '5h', percent: 42 }, { label: '7d', percent: 7 }] },
@@ -31,4 +36,9 @@ export const SAMPLES: Record<string, Raw> = {
   failed: { ...failing, runs: history, goal, startedAt: NOW - 95 * s, endedAt: NOW - 4 * s, phase: 'implement', phaseHeld: true, todos: plan(2), toolCount: 12, files: 1, proof: { state: 'red' }, error: 'The provider refused the request: 529 overloaded. Send the message again to go on', context: { percent: 33, window: 200_000 } },
   done: { ...base, runs: [...history, run(0, 252, 100)], goal, startedAt: NOW - 260 * s, endedAt: NOW - 8 * s, phase: 'done', phaseHeld: true, todos: plan(6), toolCount: 44, files: 4, proof: { state: 'green' }, context: { percent: 46, window: 200_000 }, limits: [{ label: '5h', percent: 44 }, { label: '7d', percent: 8 }] },
   answered: { ...base, runs: history, goal: 'what does cart.py do?', startedAt: NOW - 14 * s, endedAt: NOW - 3 * s, toolCount: 2, context: { percent: 7, window: 200_000 } },
+  loop: { ...failing, runs: history, working: true, goal: 'fix the rounding of voucher orders', startedAt: NOW - 38 * s, phase: 'implement', phaseHeld: true, todos: plan(2), tools: tools(['edit', 'cart.py', 2, true]), toolCount: 5, files: 1, proof: { state: 'red' }, context: { percent: 24, window: 200_000 }, loop: loop({ status: 'running', round: 3 }) },
+  between: { ...base, runs: history, goal: 'check the deploy', startedAt: NOW - 70 * s, endedAt: NOW - 40 * s, toolCount: 3, context: { percent: 9, window: 200_000 }, loop: loop({ status: 'waiting', task: 'check the deploy and fix what is red', until: 'curl -fsS https://shop.test/health', next: NOW + 252 * s, last: { exit: 22, said: 'The requested URL returned error: 503' }, max: 50 }) },
+  looppaused: { ...failing, runs: history, goal: 'fix the rounding of voucher orders', startedAt: NOW - 90 * s, endedAt: NOW - 5 * s, aborted: true, phase: 'implement', phaseHeld: true, todos: plan(2), toolCount: 6, files: 1, loop: loop({ status: 'paused', why: 'You stopped round 3', round: 3 }) },
+  loopstuck: { ...failing, runs: history, goal: 'fix the rounding of voucher orders', startedAt: NOW - 200 * s, endedAt: NOW - 5 * s, phase: 'implement', phaseHeld: true, todos: plan(3), toolCount: 11, files: 1, proof: { state: 'red' }, loop: loop({ status: 'stuck', why: '2 rounds in a row changed nothing', round: 4, ended: NOW - 4 * s }) },
+  loopdone: { ...base, runs: [...history, run(0, 252, 100)], goal: 'fix the rounding of voucher orders', startedAt: NOW - 260 * s, endedAt: NOW - 8 * s, phase: 'done', phaseHeld: true, todos: plan(6), toolCount: 24, files: 2, proof: { state: 'green' }, sentBack: [], context: { percent: 31, window: 200_000 }, loop: loop({ status: 'met', why: 'The check passes after 3 rounds', round: 3, ended: NOW - 7 * s, last: { exit: 0, said: 'passes' } }) },
 };

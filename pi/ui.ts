@@ -4,6 +4,7 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { type Tab, TABS } from "../plugins/atlas/mod/ui/board.ts";
 import { goalOfBrief } from "../plugins/atlas/mod/ui/sources.ts";
+import { LOOP, roundOf } from "../plugins/atlas/mod/ui/loop-driver.ts";
 import { registerAtlasCoreCommand } from "../plugins/atlas/omp/core-command.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { LiveSession } from "../plugins/atlas/omp/live.ts";
@@ -13,6 +14,7 @@ import { fetchFallowSegment } from "../plugins/atlas/omp/status-segments.ts";
 import { registerTeamTool, type TypeBuilder } from "../plugins/atlas/omp/team-tool.ts";
 import { registerAtlasTuiCommand } from "../plugins/atlas/omp/tui-command.ts";
 import { registerHeader } from "./header.ts";
+import { Loops } from "./loop.ts";
 import { contextOf, lookOf, Panel } from "./panel.ts";
 import { registerRows, textOf } from "./rows.ts";
 import { limitsOf } from "./limits.ts";
@@ -45,6 +47,7 @@ class Session {
 	live: LiveSession | undefined;
 	ctx: ExtensionContext | undefined;
 	readonly state = newState();
+	loops: Loops | undefined;
 	#render: (() => void) | undefined;
 	readonly #card = !knobOff("ATLAS_CARD");
 	readonly #line = !knobOff("ATLAS_STATUSLINE");
@@ -58,7 +61,7 @@ class Session {
 		if (this.#card)
 			ctx.ui.setWidget(CARD, (tui, theme) => {
 				this.#render = () => tui.requestRender();
-				return new Panel({ tui, theme, live, state: this.state, look: lookOf(), env: process.env });
+				return new Panel({ tui, theme, live, state: this.state, look: lookOf(), env: process.env, loop: (verb) => void this.loops?.say(verb) });
 			});
 		void fetchFallowSegment("fallow", ctx.cwd).then((line) => line && live.extra([{ label: "Fallow", value: line.replace(/^fallow impact:?\s*/, "") }]));
 		this.#changed();
@@ -105,6 +108,9 @@ function follow(pi: ExtensionAPI, session: Session) {
 	see("input", (e, live) => {
 		if (e.source !== "extension") live.prompt(String(e.text ?? ""));
 	});
+	see("before_agent_start", (e, live) => {
+		if (e.messageType === "custom" && e.message?.customType === LOOP) live.prompt(roundOf(textOf(e.message.content))?.task ?? "");
+	});
 	see("agent_start", (_e, live) => {
 		failure = undefined;
 		live.start();
@@ -144,7 +150,7 @@ function follow(pi: ExtensionAPI, session: Session) {
 function registerBoard(pi: ExtensionAPI, session: Session) {
 	pi.registerCommand("atlas", {
 		description: "Open the Atlas board: overview, plan, agents, checks, activity. `/atlas hide` folds the card, `/atlas show` brings it back. Esc closes the board.",
-		getArgumentCompletions: (prefix) => [...TABS, "hide", "show"].filter((t) => t.startsWith(prefix.trim())).map((value) => ({ value, label: value })),
+		getArgumentCompletions: (prefix) => [...TABS, "hide", "show"].filter((t) => t !== prefix && t.startsWith(prefix.trim())).map((value) => ({ value, label: value })),
 		handler: async (args, ctx) => {
 			if (!inTui(ctx)) return;
 			if (!session.live) session.open(ctx);
@@ -159,7 +165,7 @@ function registerBoard(pi: ExtensionAPI, session: Session) {
 			const folded = session.state.folded;
 			Object.assign(session.state, { folded: true, tab: undefined });
 			try {
-				await ctx.ui.custom<void>((tui, theme, _keys, done) => new Panel({ tui, theme, live: session.live!, state: own, look: lookOf(), env: process.env, close: () => done() }));
+				await ctx.ui.custom<void>((tui, theme, _keys, done) => new Panel({ tui, theme, live: session.live!, state: own, look: lookOf(), env: process.env, close: () => done(), loop: (verb) => void session.loops?.say(verb) }));
 			} finally {
 				session.state.folded = folded;
 				session.live?.refresh();
@@ -172,6 +178,7 @@ export function registerUi(pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER) return;
 	const session = new Session();
 	mod("the card", () => follow(pi, session));
+	mod("loops", () => (session.loops = new Loops(pi, () => session.live?.refresh())));
 	mod("/atlas", () => registerBoard(pi, session));
 	mod("transcript rows", () => registerRows(pi));
 	mod("header", () => registerHeader(pi, process.env, () => session.ctx?.ui.theme?.appearance));

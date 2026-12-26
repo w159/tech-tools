@@ -311,6 +311,21 @@ test("a passing Stop resets the streak; session_start and session_switch reset i
 	}
 });
 
+test("the next prompt gets the gate back after a run it was let go with", async () => {
+	const handlers: Record<string, Handler[]> = {};
+	registerStopBridge({ on: (name: string, fn: Handler) => (handlers[name] ??= []).push(fn) } as unknown as Pick<ExtensionAPI, "on">, {
+		hooks: [hook("completion_gate.py")],
+		run: async () => block("same"),
+		cache: { convertFresh: async () => "/t.jsonl", forToolHook: async () => "" },
+		env: {},
+	});
+	const ctx: Ctx = { cwd: dir, agent: { kind: "main" }, sessionManager: { getSessionId: () => "s", getSessionFile: () => "f" } };
+	const stop = async () => ((await handlers.session_stop[0]({ session_id: "s", session_file: "f" }, ctx)) as { decision?: string } | undefined)?.decision;
+	expect([await stop(), await stop(), await stop(), await stop()]).toEqual(["block", "block", "block", undefined]);
+	for (const fn of handlers.before_agent_start) await fn({}, ctx);
+	expect(await stop()).toBe("block");
+});
+
 test("stop_hook_active with a repeated reason never blocks; a different reason does", async () => {
 	const reasons = ["same", "same", "other"];
 	let i = 0;

@@ -34,7 +34,7 @@ export const find = (n: unknown, type: string): Node[] => {
   return node?.props ? [...(node.type === type ? [node] : []), ...find(node.props.children, type)] : [];
 };
 
-export async function lab(o: { env?: Record<string, string>; files?: Record<string, string>; options?: PluginOptions; interactive?: boolean } = {}) {
+export async function lab(o: { env?: Record<string, string>; files?: Record<string, string>; options?: PluginOptions; interactive?: boolean; /** What atlas_loop.py answers to a verb. */ loop?: (verb: string, args: string[]) => unknown } = {}) {
   stop();
   resetUsageForTest();
   const files = new Map(Object.entries({ [`${ROOT}/.atlas/.run/x`]: '', [`${ROOT}/.git/HEAD`]: 'ref: refs/heads/main\n', ...o.files }));
@@ -42,7 +42,7 @@ export async function lab(o: { env?: Record<string, string>; files?: Record<stri
   const cells = new Map<string, { value: unknown; version: number }>();
   const timers: Timer[] = [];
   const clock = { t: 1_800_000_000_000 };
-  const seen = { toasts: [] as string[], opened: [] as any[], closed: [] as any[], suggested: [] as string[], played: [] as string[], runs: [] as string[][], commands: [] as string[], redraws: 0 };
+  const seen = { toasts: [] as string[], opened: [] as any[], closed: [] as any[], suggested: [] as string[], played: [] as string[], runs: [] as string[][], commands: [] as string[], sent: [] as { text: string; consent?: string }[], aborted: [] as string[], redraws: 0 };
   let agents: { id: string; status: string }[] = [];
   let gates = '';
   const timer = (every: boolean) => (ms: number, fn: () => void) => {
@@ -59,8 +59,9 @@ export async function lab(o: { env?: Record<string, string>; files?: Record<stri
     session: { id: async () => SID, cwd: async () => ROOT },
     agent: { list: async () => agents },
     audio: { play: async (a: { asset: string }) => void seen.played.push(a.asset) },
-    prompt: { suggest: async (s: { text: string }) => void seen.suggested.push(s.text) },
-    process: { run: async (argv: string[]) => (seen.runs.push(argv), { exitCode: 0, stdout: argv[1]!.endsWith('atlas_gates.py') ? gates : '', stderr: '' }) },
+    prompt: { suggest: async (s: { text: string }) => void seen.suggested.push(s.text), submit: async (s: { text: string; consent?: string }) => (seen.sent.push(s), { text: s.text }) },
+    turn: { abort: async (a: { turnId: string }) => void seen.aborted.push(a.turnId) },
+    process: { run: async (argv: string[]) => (seen.runs.push(argv), { exitCode: 0, stdout: argv[1]!.endsWith('atlas_gates.py') ? gates : argv[1]!.endsWith('atlas_loop.py') ? JSON.stringify(o.loop?.(argv[2]!, argv.slice(7)) ?? {}) : '', stderr: '' }) },
     command: { register: async (c: { name: string }) => void seen.commands.push(c.name) },
     state: {
       get: async (r: { key: string }) => cells.get(r.key) ?? { value: undefined, version: 0 },
@@ -128,7 +129,7 @@ export async function lab(o: { env?: Record<string, string>; files?: Record<stri
   };
   const prompt = async (text: string): Promise<any> => {
     const sent = await fire('prompt.submit', { text, origin: { kind: 'composer' } });
-    await fire('turn.start', {});
+    await fire('turn.start', { text, turnId: 't1' });
     return sent;
   };
   const answer = async (text: string, stopAnswer: unknown = undefined): Promise<any> => {

@@ -19,7 +19,7 @@
  *
  * Self-limits, because omp does not cap what a bridged Stop hook may refuse:
  *   - at most MAX_STOP_BLOCKS consecutive blocks per session; the streak resets on
- *     session_start / session_switch and whenever a Stop passes;
+ *     session_start / session_switch, at a new prompt and whenever a Stop passes;
  *   - when omp reports stop_hook_active (it already continued on a block), a block
  *     that repeats the previous reason is dropped.
  *
@@ -463,6 +463,11 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 	};
 	pi.on("session_start", reset);
 	pi.on("session_switch", reset);
+	// What an earlier run was let go with does not disarm the gate for the next one. A continuation is no new prompt.
+	pi.on("before_agent_start", (_event, ctx) => {
+		const state = stops.get(sessionIdOf(ctx as BridgeCtx) ?? "");
+		if (state) Object.assign(state, { streak: 0, lastReason: undefined });
+	});
 
 	pi.on("session_stop", async (event, ctx) => {
 		try {

@@ -15,7 +15,7 @@ describe('the card', () => {
     expect(text).toContain('on main');
     expect(l.running()).toBe(0);
     expect(l.twice).toEqual([]);
-    expect(l.seen.commands).toEqual(['atlas', 'atlas-core', 'atlas-todo', 'atlas-msg']);
+    expect(l.seen.commands).toEqual(['atlas', 'atlas-loop', 'atlas-core', 'atlas-todo', 'atlas-msg']);
   });
 
   test('follows a turn: working, checking, over; the timers stop with it', async () => {
@@ -229,4 +229,51 @@ test('a fault of the mod is told once and counted', async () => {
   await l.fire('ui.fault', fault);
   await l.fire('ui.fault', fault);
   expect(l.seen.toasts.filter((t) => t.includes('boom'))).toHaveLength(1);
+});
+
+describe('loops', () => {
+  const file = `${RUN}/loops/${SID}.json`;
+  const state = (o: object) => ({ v: 1, task: 'fix the tests', until: 'bun test', status: 'running', round: 1, max: 10, rounds: [{ n: 1, start: 1_800_000_000, end: null }], ...o });
+  const brief = (n: number) => `Atlas loop, round ${n} of 10.\n\nTask: fix the tests\n\nThe loop ends when this command exits 0`;
+
+  test('/atlas-loop sends a round as the plugin, one line of it; the next follows its Stop; Stop loop ends the turn', async () => {
+    const l = await lab({ files: { [file]: JSON.stringify(state({ status: 'waiting', round: 0, rounds: [] })) }, loop: (verb) => (verb === 'say' ? { say: 'Loop started', loop: state({ status: 'waiting' }) } : verb === 'step' ? { do: 'round', prompt: brief(1), loop: state({}) } : {}) });
+    expect((await l.fire('command.run|atlas-loop', { args: "--until 'bun test' fix the tests" })).text).toBe('Loop started');
+    await l.settle();
+    expect(l.seen.runs.find((r) => r[2] === 'say')).toEqual(['python3', '/plugins/atlas/scripts/atlas_loop.py', 'say', '--root', ROOT, '--session', SID, '--', "--until 'bun test' fix the tests"]);
+    expect(l.seen.sent).toEqual([{ text: 'Atlas loop, round 1 of 10: fix the tests' }]);
+    l.files.set(file, JSON.stringify(state({})));
+    await l.fire('turn.start', { text: l.seen.sent[0]!.text, turnId: 't7' });
+    const text = await l.text();
+    expect(text).toMatch(/Fix the tests.*working/);
+    expect(text).toMatch(/Loop {2}round 1 of 10.*Pause.*Stop loop/);
+    await l.press(await l.card(), 'Stop loop');
+    expect(l.seen.aborted).toEqual(['t7']);
+  });
+  test('a resume counts as the act of the person who pressed it', async () => {
+    const l = await lab({ files: { [file]: JSON.stringify(state({ status: 'paused', why: 'You stopped round 1' })) }, loop: (verb) => (verb === 'say' ? { say: 'The loop goes on.', loop: state({ status: 'waiting' }) } : verb === 'step' ? { do: 'round', prompt: brief(2), loop: state({ round: 2 }) } : {}) });
+    expect(await l.text()).toContain('You stopped round 1');
+    await l.press(await l.card(), 'Resume');
+    expect(l.seen.sent).toHaveLength(1);
+    expect(l.seen.sent[0]!.consent).toBeTruthy();
+  });
+  test('Esc, an error and a question reach the script; the end of the session pauses the loop', async () => {
+    const l = await lab({ files: { [file]: JSON.stringify(state({})) } });
+    const ended = () => l.seen.runs.filter((r) => r[2] === 'step').map((r) => r.slice(r.indexOf('--ended') + 1).join(' '));
+    await l.prompt('x');
+    await l.fire('turn.complete', { reason: 'aborted' });
+    await l.prompt('x');
+    await l.fire('turn.complete', { reason: 'error', answer: '529 Overloaded' });
+    await l.prompt('x');
+    await l.fire('classic.Stop', { last_assistant_message: 'Which one do you want, A or B?' }, () => undefined);
+    expect(ended()).toEqual(['aborted', 'error --note 529 Overloaded', 'asked']);
+    await l.fire('session.end', {});
+    expect(l.seen.runs.at(-1)!.slice(2, 3)).toEqual(['pause']);
+  });
+  test('without a loop no turn costs a process', async () => {
+    const l = await lab();
+    await l.prompt('x');
+    await l.answer('done');
+    expect(l.seen.runs.filter((r) => r[1]!.endsWith('atlas_loop.py'))).toEqual([]);
+  });
 });

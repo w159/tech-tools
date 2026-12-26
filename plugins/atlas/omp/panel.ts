@@ -13,6 +13,7 @@ import { allowed } from "../mod/ui/marks";
 import type { OnSent } from "./channels";
 import { knobOff } from "./knobs";
 import { LiveSession } from "./live";
+import { roundOf } from "./loop";
 import { LivePanel, newState, type PanelState, statusOf, themed } from "./live-panel";
 import { fetchFallowSegment } from "./status-segments";
 
@@ -52,7 +53,7 @@ export function mouseOn(settings: unknown): boolean {
 	}
 }
 
-interface DrawOptions { nodes: Nodes; live: LiveSession; state: PanelState; env: Env; mouse: () => boolean; close?: () => void }
+interface DrawOptions { nodes: Nodes; live: LiveSession; state: PanelState; env: Env; mouse: () => boolean; close?: () => void; loop?: (verb: string) => void }
 
 /** One panel as omp draws it: a canvas node with the pointer, or a rows object where the host has no nodes. */
 export function drawn(host: Host, theme: Theme, o: DrawOptions) {
@@ -62,7 +63,7 @@ export function drawn(host: Host, theme: Theme, o: DrawOptions) {
 		if (revision) revision.set(revision.peek() + 1);
 		else host.requestRender();
 	};
-	const panel = new LivePanel({ live: o.live, state: o.state, repaint, ...(o.close ? { close: o.close, full: true } : {}) });
+	const panel = new LivePanel({ live: o.live, state: o.state, repaint, ...(o.close ? { close: o.close, full: true } : {}), ...(o.loop ? { loop: o.loop } : {}) });
 	const look = allowed(o.env);
 	let palette: Palette | undefined;
 	const render = (width: number): string[] => {
@@ -114,11 +115,14 @@ const textOf = (message: unknown): string => {
 export interface Panel {
 	/** Workers were sent off, or reaped. */
 	sent: OnSent;
+	/** The files changed: read them again. */
+	refresh(): void;
 	/** The line for the usage statusline; undefined while the card says it. */
 	line(): string | undefined;
 }
 
-export function registerPanel(pi: Pick<ExtensionAPI, "on">, deps: { env?: Env; live?: (o: ConstructorParameters<typeof LiveSession>[0]) => LiveSession; nodes?: Nodes } = {}): Panel {
+export function registerPanel(pi: Pick<ExtensionAPI, "on">, deps: { env?: Env; live?: (o: ConstructorParameters<typeof LiveSession>[0]) => LiveSession; nodes?: Nodes; loop?: (verb: string) => void } = {}): Panel {
+	const { loop } = deps;
 	const nodes = deps.nodes ?? (tui as unknown as Nodes);
 	const env = deps.env ?? process.env;
 	const card = !knobOff("ATLAS_CARD", env);
@@ -175,7 +179,7 @@ export function registerPanel(pi: Pick<ExtensionAPI, "on">, deps: { env?: Env; l
 		if (card)
 			ctx.ui.setWidget(CARD, (host: Host, theme: Theme) => {
 				widget?.dispose();
-				widget = drawn(host, theme, { nodes, live: opened, state, env, mouse });
+				widget = drawn(host, theme, { nodes, live: opened, state, env, mouse, ...(loop ? { loop } : {}) });
 				return widget.view;
 			});
 		void fetchFallowSegment("fallow", ctx.cwd).then((line) => line && live === opened && opened.extra([{ label: "Fallow", value: line.replace(/^fallow impact:?\s*/, "") }]));
@@ -197,7 +201,7 @@ export function registerPanel(pi: Pick<ExtensionAPI, "on">, deps: { env?: Env; l
 	see("session_switch", () => {});
 	see("before_agent_start", (e, now) => {
 		failure = undefined;
-		if (e.reason !== "revive" && e.prompt) now.prompt(String(e.prompt));
+		if (e.reason !== "revive" && e.prompt) now.prompt(roundOf(String(e.prompt))?.task ?? String(e.prompt));
 	});
 	see("agent_start", (_e, now) => now.start());
 	see("tool_execution_start", (e, now) => {
@@ -228,7 +232,7 @@ export function registerPanel(pi: Pick<ExtensionAPI, "on">, deps: { env?: Env; l
 
 	(pi as Partial<ExtensionAPI>).registerCommand?.("atlas", {
 		description: "Open the Atlas board: overview, plan, agents, checks, activity. `/atlas hide` folds the card, `/atlas show` brings it back. Esc closes the board.",
-		getArgumentCompletions: (prefix: string) => [...TABS, "hide", "show"].filter((t) => t.startsWith(prefix.trim())).map((value) => ({ value, label: value })),
+		getArgumentCompletions: (prefix: string) => [...TABS, "hide", "show"].filter((t) => t !== prefix && t.startsWith(prefix.trim())).map((value) => ({ value, label: value })),
 		handler: async (args: string, raw: unknown) => {
 			const ctx = raw as Ctx;
 			const now = of(ctx);
@@ -246,7 +250,7 @@ export function registerPanel(pi: Pick<ExtensionAPI, "on">, deps: { env?: Env; l
 			try {
 				await ctx.ui.custom(
 					(host, theme, _keys, done) => {
-						full = widget = drawn(host, theme, { nodes, live: now, state: own, env, mouse: () => true, close: () => done() });
+						full = widget = drawn(host, theme, { nodes, live: now, state: own, env, mouse: () => true, close: () => done(), ...(loop ? { loop } : {}) });
 						return full.view;
 					},
 					{ overlay: true, fullscreen: true, mouse: "any" },
@@ -263,6 +267,7 @@ export function registerPanel(pi: Pick<ExtensionAPI, "on">, deps: { env?: Env; l
 		sent: (workers, reaped) => {
 			if (!knobOff("ATLAS_CHANNELS", env)) live?.expect(workers, reaped);
 		},
+		refresh: () => live?.refresh(),
 		line: () => (card || !live ? undefined : statusOf(live.view()) || undefined),
 	};
 }

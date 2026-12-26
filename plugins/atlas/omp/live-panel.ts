@@ -23,6 +23,8 @@ export interface LivePanelOptions {
 	repaint(): void;
 	/** Set for the board that has the keyboard: how it closes. */
 	close?(): void;
+	/** Pause, resume or stop the loop. */
+	loop?(verb: string): void;
 	/** The board covers the screen instead of standing above the prompt. */
 	full?: boolean;
 }
@@ -70,7 +72,8 @@ export class LivePanel {
 		else if (action === "close") {
 			state.tab = undefined;
 			close?.();
-		} else if (action === "scroll:down") state.scroll += 8;
+		} else if (action.startsWith("loop:")) this.o.loop?.(action.slice(5));
+		else if (action === "scroll:down") state.scroll += 8;
 		else {
 			const tab = /^(?:open|tab):(.+)$/.exec(action)?.[1] as Tab | undefined;
 			if (tab && TABS.includes(tab)) Object.assign(state, { tab, scroll: 0 });

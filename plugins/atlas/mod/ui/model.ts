@@ -3,13 +3,14 @@
 // the three can not disagree on a number or a word.
 import type { CoreModel } from './core';
 import { conditionNamed, CONDITIONS } from './conditions';
-import { plain, sentence } from './words';
+import { type Loop, loopLive, loopShort, untilNext } from './loop';
+import { clock, plain, sentence } from './words';
 
 export const PHASES = ['research', 'theory', 'test', 'validate', 'implement', 'verify', 'done'] as const;
 export type PhaseName = (typeof PHASES)[number];
 
-/** ready: nothing asked yet. checking: the turn ended and the Stop gate is still reading it. */
-export type Status = 'ready' | 'working' | 'checking' | 'waiting' | 'blocked' | 'failed' | 'stopped' | 'done';
+/** ready: nothing asked yet. checking: the turn ended and the Stop gate is still reading it. between: a timed loop waits for its next round. */
+export type Status = 'ready' | 'between' | 'working' | 'checking' | 'waiting' | 'blocked' | 'failed' | 'stopped' | 'done';
 export type RowState = 'done' | 'now' | 'next' | 'failed' | 'held';
 
 export interface BoardRow {
@@ -83,6 +84,7 @@ export interface Raw {
   cost?: number;
   notes?: readonly NoteIn[];
   core?: CoreModel | null;
+  loop?: Loop;
   project?: string;
   branch?: string;
   version?: string;
@@ -128,6 +130,8 @@ export interface View {
   cost?: number;
   notes: readonly NoteIn[];
   core?: CoreModel | null;
+  /** Shown until the person asks for something else. */
+  loop?: Loop;
   project?: string;
   branch?: string;
   version?: string;
@@ -224,15 +228,20 @@ const waitingFor = (agents: readonly AgentIn[]): string => {
 
 const plural = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`;
 
+/** The session's loop until the person moves on to something else after its end. */
+const shownLoop = ({ loop, startedAt }: Raw): Loop | undefined => (loop?.ended !== undefined && startedAt !== undefined && loop.ended < startedAt ? undefined : loop);
+
 function statusOf(raw: Raw, plan: PlanRow[]): Status {
   if (raw.working) return raw.checking ? 'checking' : 'working';
-  if (raw.checking) return 'checking';
+  if (raw.checking || (loopLive(raw.loop) && raw.loop!.checking)) return 'checking';
+  if (loopLive(raw.loop)) return untilNext(raw.loop, raw.now) === undefined ? 'checking' : 'between';
   if (raw.error) return 'failed';
   if (raw.aborted) return 'stopped';
   if (raw.startedAt === undefined) return 'ready';
   if (raw.sentBack?.length) return 'blocked';
   if (raw.question) return 'waiting';
   if (raw.stuck) return 'blocked';
+  if (loopShort(shownLoop(raw))) return 'stopped';
   // A turn that left plan rows open did not finish the job, whatever the reply says.
   return plan.some((p) => p.state !== 'done') ? 'stopped' : 'done';
 }
@@ -242,22 +251,26 @@ function headlineOf(raw: Raw, status: Status, plan: PlanRow[], problems: Problem
   const now = plan.find((p) => p.state === 'now') ?? open[0];
   switch (status) {
     case 'ready': return 'Ready';
-    case 'checking': return 'Checking the work';
+    case 'between': return sentence(plain(raw.loop!.task));
+    case 'checking': return raw.loop?.checking ? 'Checking whether it is done' : 'Checking the work';
     case 'working': return raw.goal ? sentence(plain(raw.goal)) : now?.text ?? (raw.toolCount ? 'Working on it' : 'Reading your request');
     case 'waiting': return raw.question ? sentence(plain(raw.question)) : 'Waiting for you';
     case 'failed': return sentence(plain(raw.error ?? 'The turn ended with an error'));
     case 'blocked': return problems.length ? `Not finished: ${plural(problems.length, 'check')} still open` : 'Blocked';
-    case 'stopped': return raw.aborted ? 'Stopped by you' : open.length ? `Paused with ${plural(open.length, 'step')} left` : 'Stopped';
+    case 'stopped': return raw.aborted ? 'Stopped by you' : loopShort(shownLoop(raw)) ? 'Not done yet' : open.length ? `Paused with ${plural(open.length, 'step')} left` : 'Stopped';
     case 'done': return plan.length ? `Finished ${plan.length === 1 ? 'the step' : `all ${plan.length} steps`}` : 'Finished';
   }
 }
-const WORDS: Record<Status, string> = { ready: '', working: 'working', checking: 'checking', waiting: 'your turn', blocked: 'blocked', failed: 'failed', stopped: 'stopped', done: 'done' };
+const WORDS: Record<Status, string> = { ready: '', between: 'next round', working: 'working', checking: 'checking', waiting: 'your turn', blocked: 'blocked', failed: 'failed', stopped: 'stopped', done: 'done' };
 
 export function viewOf(raw: Raw): View {
   const live = raw.working || raw.checking === true;
   const plan = planRows(raw.todos, live, raw.now);
   const planDone = plan.filter((p) => p.state === 'done').length;
   const status = statusOf(raw, plan);
+  const loop = shownLoop(raw);
+  // a finished loop took all its rounds, not only the last one
+  const from = status === 'done' && loop?.ended !== undefined ? loop.started ?? raw.startedAt : raw.startedAt;
   const groups = raw.gates ?? [];
   const open = openChecks(groups);
   // While work runs, unmet conditions are simply work to do. They are problems once the gate has sent the turn back.
@@ -273,10 +286,10 @@ export function viewOf(raw: Raw): View {
     now: raw.now,
     status,
     headline: headlineOf(raw, status, plan, problems),
-    ...(raw.goal && !live && status !== 'ready' ? { about: sentence(plain(raw.goal)) } : {}),
+    ...(raw.goal && !live && status !== 'ready' && status !== 'between' ? { about: sentence(plain(raw.goal)) } : {}),
     ...(step && raw.goal ? { step } : {}),
-    word: WORDS[status],
-    ...(raw.startedAt !== undefined ? { secs: Math.max(0, Math.floor(((live ? raw.now : raw.endedAt ?? raw.now) - raw.startedAt) / 1000)) } : {}),
+    word: status === 'between' ? `next in ${clock(untilNext(raw.loop, raw.now)!)}` : WORDS[status],
+    ...(from !== undefined ? { secs: Math.max(0, Math.floor(((live ? raw.now : raw.endedAt ?? raw.now) - from) / 1000)) } : {}),
     ...(plan.length ? { progress: planDone / plan.length } : {}),
     ...(phaseAt >= 0 ? { phase: PHASES[phaseAt] } : {}),
     phaseAt,
@@ -298,6 +311,7 @@ export function viewOf(raw: Raw): View {
     ...(raw.cost !== undefined ? { cost: raw.cost } : {}),
     notes: raw.notes ?? [],
     core: raw.core ?? null,
+    ...(loop ? { loop } : {}),
     ...(raw.project ? { project: raw.project } : {}),
     ...(raw.branch ? { branch: raw.branch } : {}),
     ...(raw.version ? { version: raw.version } : {}),

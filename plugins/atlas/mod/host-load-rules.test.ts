@@ -47,6 +47,15 @@ function codeOnly(src: string): string {
 
 const KEYWORDS = new Set(['if', 'while', 'for', 'switch', 'catch', 'return', 'await', 'typeof', 'void', 'new', 'yield', 'throw']);
 
+/** Past an import the host follows `$` only into a function declaration, never into a const that holds one (2.1.358). */
+function isConst(module: string, name: string): boolean {
+  try {
+    return new RegExp(`^export\\s+const\\s+${name}\\b`, 'm').test(readFileSync(`${module}.ts`, 'utf8'));
+  } catch {
+    return false; // a module this test made up
+  }
+}
+
 /** Every place `$` is passed as an argument to something the host will not follow, as `file:line  callee($)  why`. */
 export function hostLoadViolations(file: string, source: string): string[] {
   const code = codeOnly(source);
@@ -67,7 +76,8 @@ export function hostLoadViolations(file: string, source: string): string[] {
     if (def) allowed.add(def[1]!);
     for (const named of clause.match(/\{([^}]*)\}/)?.[1]?.split(',') ?? []) {
       const nm = named.trim().replace(/^type\s+/, '');
-      if (nm && !/^type\b/.test(named.trim())) allowed.add(nm.split(/\s+as\s+/).pop()!.trim());
+      if (!nm || /^type\b/.test(named.trim()) || (!host && isConst(resolve(dirname(file), spec), nm.split(/\s+as\s+/)[0]!.trim()))) continue;
+      allowed.add(nm.split(/\s+as\s+/).pop()!.trim());
     }
   }
   const found: string[] = [];

@@ -1,5 +1,5 @@
-// Atlas's rows in Claude Code's transcript: the lead's header line in its phase colour, and one quiet row for a worker the
-// lead sent off. Everything else is the host's own drawing, and so is any row this file can not make sense of.
+// Atlas's rows in Claude Code's transcript: the lead's header line in its phase colour, and one quiet row for a worker
+// the lead sent off. Everything else is the host's own drawing, and so is any row this file can not make sense of.
 import type { On } from 'claude-code';
 import { agentLine } from '../ui/card';
 import { headerLine, headerOf, shownHeader } from '../ui/header';

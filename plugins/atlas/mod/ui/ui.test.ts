@@ -211,6 +211,7 @@ describe('reading what Atlas wrote', () => {
   test('a question is one only when the reply waits for the person', () => {
     expect(questionOf('Done. All tests pass.')).toBeUndefined();
     expect(questionOf('Two ways to do it.\n\nWhich do you want, A or B?')).toBe('Which do you want, A or B?');
+    expect(questionOf('One choice is yours.\n\nWhich version is this for, 2.1 or 3.0?')).toBe('Which version is this for, 2.1 or 3.0?');
   });
   test('checks and code', () => {
     for (const c of ['pytest -q', 'cd x && bun test ./a.ts', 'npm run test:unit', 'python3 -m unittest -q', 'cargo test', 'tsc --noEmit']) expect(isCheck(c)).toBe(true);

@@ -1,6 +1,7 @@
 // The Atlas card above the prompt. One layout for Pi, omp and Claude Code, from one line to nine, by what the screen
 // has room for. It leads with what is happening in words; plan and vitals follow; empty never looks broken. Pure.
 import { bar, beside, bold, cells, chip, clip, ends, fit, gap, type Line, link, loadTone, rule, run, type Run, spark, spinner, type Tone, type Ui, wrap } from './line';
+import { loopLine, loopOpen } from './loop';
 import { M } from './marks';
 import { type AgentRow, PHASES, type PlanRow, type RunRecord, type View } from './model';
 import { ago, amount, clock } from './words';
@@ -9,8 +10,8 @@ export interface CardSize { cols: number; /** Most rows the card may take. */ ro
 export const OPEN = 'open:overview';
 export const FOLD = 'fold';
 
-export const STATUS_TONE: Record<View['status'], Tone> = { ready: 'accent', working: 'accent', checking: 'accent', waiting: 'info', blocked: 'warn', failed: 'bad', stopped: 'warn', done: 'ok' };
-const STATUS_MARK: Record<View['status'], string> = { ready: M.brand, working: '', checking: '', waiting: M.ask, blocked: M.warn, failed: M.bad, stopped: M.stop, done: M.done };
+export const STATUS_TONE: Record<View['status'], Tone> = { ready: 'accent', between: 'accent', working: 'accent', checking: 'accent', waiting: 'info', blocked: 'warn', failed: 'bad', stopped: 'warn', done: 'ok' };
+const STATUS_MARK: Record<View['status'], string> = { ready: M.brand, between: M.next, working: '', checking: '', waiting: M.ask, blocked: M.warn, failed: M.bad, stopped: M.stop, done: M.done };
 export const live = (v: Pick<View, 'status'>): boolean => v.status === 'working' || v.status === 'checking';
 
 export const mark = (ui: Ui): Run => (ui.mouse ? { t: ` ${M.brand} ATLAS `, fg: 'ink', bg: 'accent', b: true, act: FOLD } : { t: ` ${M.brand} ATLAS `, fg: 'ink', bg: 'accent', b: true });
@@ -168,7 +169,7 @@ function titleLine(v: View, cols: number, folded: boolean, ui: Ui): Line {
   const place: Line = v.status === 'ready' && v.project ? [run(v.project, 'sub'), ...(v.branch ? [run(` on ${v.branch}`, 'faint')] : [])] : [];
   const state = statusText(v, ui);
   const act = actions(v, folded, cols, ui);
-  const count: Line = folded && v.plan.length ? [run(`${v.planDone}/${v.plan.length}  `, 'sub')] : [];
+  const count: Line = folded && v.loop && loopOpen(v.loop) ? [run(`loop ${v.loop.round}/${v.loop.max}  `, 'sub')] : folded && v.plan.length ? [run(`${v.planDone}/${v.plan.length}  `, 'sub')] : [];
   const join = (...xs: Line[]): Line => xs.filter((x) => x.length).flatMap((x, i) => (i ? [gap(2), ...x] : x));
   const headline = bold(folded && live(v) && v.step ? v.step : v.headline, v.status === 'failed' ? 'bad' : 'text');
   const head: Line = [mark(ui), gap(2), headline];
@@ -215,6 +216,8 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   let room = size.rows - 2;
   const phases = v.status === 'ready' ? [] : phaseLine(v, inner, ui);
   const put = (rows: Line[]): void => { for (const r of rows) if (room > 0) { out.push(at(r)); room -= 1; } };
+
+  if (v.loop && room > 1) put([loopLine(v.loop, v.now, inner, ui)]);
 
   if (v.status === 'ready' || (!v.plan.length && !v.agents.length && !v.problems.length && !live(v))) {
     if (cut && room > 1) put(wrap(v.headline, inner, Math.min(3, room - 1)).map((t): Line => [run(t, 'text')]));

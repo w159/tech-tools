@@ -56,6 +56,7 @@ import * as nodePath from "node:path";
 import { registerAgentGuard } from "./agent-guard";
 import { phaseFromName } from "../mod/ui/workers";
 import { registerLaneToolRecorder } from "./lanes";
+import { registerLoops } from "./loops";
 import { registerPanel } from "./panel";
 import { ATLAS_AGENT_TARGETABLE, frontmatterModelFor, isInheritedSelector, modelPatternsFor, roleFor } from "./atlas-agents";
 import { defaultAdvisorDeps, registerAdvisorGate } from "./advisor";
@@ -775,7 +776,8 @@ export default function atlasOmpExtension(pi: ExtensionAPI): void {
 	// disallowedTools of atlas agents, which omp does not enforce itself (omp/agent-guard.ts).
 	registerAgentGuard(pi);
 	// The Atlas card above the editor and the /atlas board.
-	const panel = registerPanel(pi);
+	const panel = registerPanel(pi, { loop: verb => void loops.say(verb) });
+	const loops = registerLoops(pi, panel.refresh);
 	registerWorkerReport(pi, { onSent: panel.sent });
 	// Team workers and task subs write their current tool; the panel's agents read it (lanes.ts laneTool).
 	registerLaneToolRecorder(pi);

@@ -41,6 +41,8 @@ export interface PanelOptions {
 	env: Env;
 	/** Set for the board that has the keyboard: how it closes. */
 	close?: () => void;
+	/** Pause, resume or stop the loop. */
+	loop?: (verb: string) => void;
 }
 
 export class Panel implements Component {
@@ -50,7 +52,7 @@ export class Panel implements Component {
 
 	constructor(options: PanelOptions) {
 		this.#o = options;
-		this.#panel = new LivePanel({ live: options.live, state: options.state, repaint: () => options.tui.requestRender(), ...(options.close ? { close: options.close } : {}) });
+		this.#panel = new LivePanel({ live: options.live, state: options.state, repaint: () => options.tui.requestRender(), ...(options.close ? { close: options.close } : {}), ...(options.loop ? { loop: options.loop } : {}) });
 	}
 
 	#ui(): Ui {

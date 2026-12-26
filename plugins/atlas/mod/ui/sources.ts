@@ -110,7 +110,7 @@ const asksUser = (text: string): boolean => ASKS.some((re) => re.test(text));
 /** The question a reply ends on, when the reply waits for the person. */
 export function questionOf(reply: string): string | undefined {
   if (!asksUser(reply) && !/\?["'*_)\s]*$/.test(reply)) return undefined;
-  const asks = reply.split('\n').flatMap((l) => plain(l.replace(/^\s*(?:[-*>#]+|\d+[.)])\s*/, '')).match(/[^.!?]*[^\s.!?][^.!?]*\?/g) ?? []).map((q) => q.trim());
+  const asks = reply.split('\n').flatMap((l) => plain(l.replace(/^\s*(?:[-*>#]+|\d+[.)])\s*/, '')).split(/(?<=[.!?])\s+/)).filter((s) => /\w.*\?/.test(s)).map((s) => s.slice(0, s.lastIndexOf('?') + 1).trim());
   return asks.at(-1) ?? 'Atlas waits for your answer';
 }
 

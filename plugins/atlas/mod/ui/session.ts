@@ -6,6 +6,7 @@ import type { CoreModel } from './core';
 import { coreOf } from './core-source';
 import { openGateCount } from './gates';
 import { ownPlan, planPhase } from './plan';
+import { type Loop, loopLive, loopOf } from './loop';
 import { type AgentIn, type BoardRow, doingOf, type GateGroup, type Raw, type ToolEvent, type View, viewOf } from './model';
 import { denialOf, errorOf, fileId, goalOf, headerPhase, isCode, ledgerOf, phaseFrom, proofOf, questionOf, runsOf, sentBackOf } from './sources';
 import { laneCalls, laneTool, laneToolOf, leadChannel, type Member, type Note, type RunFiles, sessionMembers, sessionNotes } from './workers';
@@ -67,6 +68,7 @@ export class Session {
 	/** Per turn: its last reply opened with the header; undefined while it has none. */
 	#replies: (boolean | undefined)[] = [];
 	#branch: string | undefined;
+	#loop: Loop | undefined;
 
 	constructor(options: SessionOptions) {
 		this.o = options;
@@ -82,9 +84,12 @@ export class Session {
 	}
 	/** Something on screen moves without an event of the host: a turn, or a worker that outlives it. */
 	get moving(): boolean {
-		return this.live || this.agentsRunning;
+		return this.live || this.agentsRunning || loopLive(this.#loop);
 	}
 
+	get loop(): Loop | undefined {
+		return this.#loop;
+	}
 	/** The channel the lead and its workers talk on. */
 	get channel(): string | undefined {
 		return leadChannel(this.o.files, `${this.root}/.atlas/.run`, this.o.lead);
@@ -244,6 +249,7 @@ export class Session {
 		this.#sentBack = this.#startedAt === undefined ? undefined : sentBackOf(files.text(`${run}/stop-verdict.json`), session, this.#since - 1000);
 		this.#runs = runsOf(files.text(`${this.root}/.atlas/memory/quality.json`));
 		this.#branch = /^ref: refs\/heads\/(.+)$/m.exec(files.text(`${this.root}/.git/HEAD`))?.[1]?.trim();
+		this.#loop = session ? loopOf(files.text(`${run}/loops/${fileId(session)}.json`)) : undefined;
 		if (session) {
 			this.#foldLanes(sessionMembers(files, run, lead), run);
 			this.#notes = sessionNotes(files, run, lead);
@@ -325,6 +331,7 @@ export class Session {
 			...(this.#cost !== undefined ? { cost: this.#cost } : {}),
 			notes: this.#notes.map((n) => ({ from: n.owner ?? "?", ...(n.to ? { to: n.to } : {}), text: n.text ?? "", at: (n.ts ?? 0) * 1000 })),
 			core: withCore ? this.#coreModel() : null,
+			...(this.#loop ? { loop: this.#loop } : {}),
 			extra: this.#extra,
 			project: this.root.split("/").pop() || this.root,
 			...(this.#branch ? { branch: this.#branch } : {}),

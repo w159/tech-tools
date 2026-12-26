@@ -6,10 +6,12 @@ import { card, FOLD } from '../ui/card';
 import { hasCore } from '../ui/core';
 import { coreReport } from '../ui/core-report';
 import { coreOf } from '../ui/core-source';
+import { LOOP, LOOP_HELP } from '../ui/loop-driver';
 import { goalOfBrief, scopeOfBrief } from '../ui/sources';
 import { afterAnswer, noteRole, registerDiscipline, submitPrompt } from './discipline';
 import { drawLines, rowsOf } from './draw';
 import { boot, feed, gatesNow, here, keep, redraw, refresh, stop } from './feed';
+import { closeLoop, loopCommand, loopSettled, loopTurn, openLoop } from './loop';
 import { notify, resetNotices } from './notify';
 import { registerTranscript } from './transcript';
 import { noteUsage, type UsageKey } from './usage';
@@ -44,10 +46,12 @@ async function begin($: EngineInterface, cwd: string, interactive: boolean): Pro
     asked = undefined;
     await update($, interactiveState, () => interactive);
     await boot($, cwd, interactive);
+    await openLoop($);
     if ((await $.env.get('ATLAS_CARD').catch(() => undefined)) === 'off') panel.hidden = true;
     if (!interactive || commandsOn) return;
     commandsOn = true;
     await $.command.register({ name: 'atlas', description: 'Open the Atlas board: overview, plan, agents, checks, activity; hide or show the card', argumentHint: '[tab|hide|show]' });
+    await $.command.register({ name: LOOP, description: LOOP_HELP, argumentHint: "[every 5m] [--until '<check>'] <task> | pause | resume | stop" });
     await $.command.register({ name: 'atlas-core', description: 'Show the Atlas core: contract, verdicts, offload, routes' });
     await $.command.register({ name: 'atlas-todo', description: 'Add a todo to the board', argumentHint: '<text>' });
     await $.command.register({ name: 'atlas-msg', description: 'Message a team member directly', argumentHint: '<member> <text>' });
@@ -71,6 +75,7 @@ async function press($: EngineInterface, action: string): Promise<void> {
     if (action.startsWith('open:')) return openBoard($, tab);
     Object.assign(panel, { tab, scroll: 0 });
   } else if (action === FOLD) panel.folded = !panel.folded;
+  else if (action.startsWith('loop:')) $.ui.toast(await loopCommand($, action.slice(5)), { timeoutMs: 4000 });
   else if (action === 'scroll:down') panel.scroll += 8;
   else if (action === 'close') {
     feed.boardOpen = false;
@@ -78,8 +83,8 @@ async function press($: EngineInterface, action: string): Promise<void> {
   }
   await refresh($);
 }
-function pressed($: EngineInterface, action: string): void {
-  press($, action).catch((err: unknown) => report($, `atlas: ${String(err)}`, 'mod.error.other'));
+function pressed($: EngineInterface, action: string): Promise<void> {
+  return press($, action).catch((err: unknown) => report($, `atlas: ${String(err)}`, 'mod.error.other'));
 }
 
 /** Run one of the todo script's commands on this project; its first error line, or `ok`. */
@@ -108,7 +113,8 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
     if (e.source === 'clear') await begin($, e.cwd, await read($, interactiveState));
     return next(e);
   });
-  on('session.end', (_$, e, next) => {
+  on('session.end', async (_$, e, next) => {
+    await closeLoop();
     stop();
     return next(e);
   });
@@ -126,6 +132,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
   on('turn.start', async ($, e, next) => {
     const session = await here($);
     if (session && e.agentId === undefined) {
+      loopTurn(e.turnId, e.text);
       if (asked !== undefined) session.prompt(asked);
       asked = undefined;
       session.start();
@@ -142,7 +149,11 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
       session.reply(e.answer ?? '');
       afterAnswer($, e.usage);
     }
-    else session.end(e.reason === 'aborted' ? { aborted: true } : { error: e.answer || (e.reason === 'refusal' ? 'The model refused to answer' : 'The turn ended with an error') });
+    else {
+      const how = e.reason === 'aborted' ? { aborted: true } : { error: e.answer || (e.reason === 'refusal' ? 'The model refused to answer' : 'The turn ended with an error') };
+      session.end(how);
+      loopSettled(how);
+    }
     if (e.agentId !== undefined) feed.names.delete(e.agentId);
     void refresh($).then(() => notify($, sound()));
     return next(e);
@@ -158,7 +169,10 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
     gatesNow();
     if (typeof answer?.block === 'string') session.start();
     else if (session.agentsRunning) session.wait();
-    else session.end();
+    else {
+      session.end();
+      loopSettled({ reply: e.last_assistant_message ?? '' });
+    }
     await refresh($);
     notify($, sound());
     return answer;
@@ -247,6 +261,7 @@ export async function register(on: On, options: PluginOptions): Promise<void> {
     await openBoard($, (word || 'overview') as Tab);
     return { text: '' };
   });
+  on('command.run', { command: LOOP }, async ($, e) => ({ text: await loopCommand($, e.args) }));
   on('command.run', { command: 'atlas-core' }, async ($) => {
     void noteUsage($, 'mod.command.atlas-core');
     const session = await here($);
