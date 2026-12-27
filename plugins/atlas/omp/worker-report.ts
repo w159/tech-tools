@@ -14,10 +14,9 @@ import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import * as nodePath from "node:path";
 
-import type { ChannelOpenInfo, WidgetUi } from "./channel-view";
 import { ATLAS_AGENT_TARGETABLE } from "./atlas-agents";
 import { knobOff } from "./knobs";
-import { type ChannelRunner, reviseForChannel } from "./channels";
+import { type ChannelRunner, type OnSent, reviseForChannel } from "./channels";
 import { recordFault, taskItems } from "./hook-bridge";
 import { pluginRoot } from "./plugin-path";
 
@@ -27,8 +26,8 @@ export interface WorkerReportDeps {
 	contractPath?: string;
 	/** Test seam for the atlas_todo.py channel-open call (omp/channels.ts). */
 	channelRun?: ChannelRunner;
-	/** The lead dispatched subagents into a channel (omp/channel-view.ts paints the live view from this). */
-	onChannelOpen?: (ui: WidgetUi, info: ChannelOpenInfo) => void;
+	/** The lead sent workers off (panel.ts shows them). */
+	onSent?: OnSent;
 }
 
 const schemaCache = new Map<string, Record<string, unknown>>();
@@ -113,7 +112,7 @@ function reviseForEvent(event: { toolName: string; input: unknown }, deps: Worke
 	return schema ? reviseTaskInput(event.input as Record<string, unknown>, schema) : undefined;
 }
 
-type TaskCtx = { cwd?: string; ui?: WidgetUi; agent?: { kind?: string }; sessionManager?: { getSessionId?: () => unknown } };
+type TaskCtx = { cwd?: string; agent?: { kind?: string }; sessionManager?: { getSessionId?: () => unknown } };
 
 /**
  * Registers the `task` dispatch handler (report schema, then the lead's CHANNEL block: omp applies only the last
@@ -133,9 +132,7 @@ export function registerWorkerReport(pi: Pick<ExtensionAPI, "on">, deps: WorkerR
 			const c = ctx as TaskCtx | undefined;
 			if (event.toolName === "task" && current && c?.cwd && c.agent?.kind !== "sub") {
 				const sid = c.sessionManager?.getSessionId?.();
-				const ui = c.ui;
-				const onOpen = ui && deps.onChannelOpen ? (info: ChannelOpenInfo) => deps.onChannelOpen?.(ui, info) : undefined;
-				const chan = reviseForChannel(current, { cwd: c.cwd, sessionId: typeof sid === "string" ? sid : undefined, env: deps.env, run: deps.channelRun, onOpen });
+				const chan = reviseForChannel(current, { cwd: c.cwd, sessionId: typeof sid === "string" ? sid : undefined, env: deps.env, run: deps.channelRun, onSent: deps.onSent });
 				if (chan) revised = chan;
 			}
 		} catch (error) {

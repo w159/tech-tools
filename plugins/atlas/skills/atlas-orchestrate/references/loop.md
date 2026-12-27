@@ -19,11 +19,30 @@ adding a loop to `loops/` or when a task's cadence is not obvious.
 
 | Cadence | Who repeats it | How you instantiate it |
 |---|---|---|
-| **interval** | A timer | Hand to the built-in `/loop` skill: `/loop <interval> <prompt-or-slash-command>`. The interval is a duration like `5m`, `30s`, `2h`. |
-| **self-paced** | The model decides when to go again | Hand to `/loop` with **no interval** so the model self-paces between iterations until the stop condition is met. |
+| **interval** | A timer | An Atlas loop with `every`: `/atlas-loop every 5m --until '<check>' <task>`. It runs in Claude Code, omp and Pi. |
+| **self-paced** | The check, after every round | An Atlas loop without an interval: `/atlas-loop --until '<check>' <task>`. The next round starts as soon as the last one ended without passing. |
 | **fan-out** | Parallel subagents, once or per wave | Run as a Workflow: dispatch N independent subagents in one message, then an adversarial `atlas:verifier` pass. No timer; the "loop" is the wave plus its verification, repeated until the queue is drained. |
 
 When in doubt: a *time-driven* poll or recurring check is **interval**; an *until-converged* refine is **self-paced**; a *breadth-first sweep* of independent items is **fan-out**.
+
+## Atlas loops
+
+`scripts/atlas_rounds.py` keeps one loop per session, the same in Claude Code, omp and Pi, and the card shows it. The person types `/atlas-loop ...`; you start one yourself with
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_rounds.py" start --until '<check>' [--every 5m] [--max 10] [--for 2h] [--agent <role>] "<task>"
+```
+
+and end your turn. Atlas sends each round as a turn of its own.
+
+- **The check decides, never your word.** `--until` is a command that exits 0 only when the task is done. The script runs it after each round, and the Stop gate must have nothing open. It may look, never write: anything the git rules refuse is refused here.
+- **It always ends**: met, out of rounds (`--max`, 10; 50 with an interval) or time (`--for`), or stuck (`--stall`, rounds in a row that changed neither the files nor the check: 2, or 12 with an interval; a watch without a check has none). It pauses when a turn is stopped, fails or ends on a question, and when the session closes; `/atlas-loop resume` goes on.
+- **It approves nothing.** A round passes every gate an ordinary turn passes, and a push, merge or migration still needs the owner's own message.
+- A timed loop with nothing to prove (a watch) needs `--max` or `--for` in place of `--until`.
+- `--agent <role>` gives each round to one fresh worker, for long loops whose context would fill this session.
+- A check that failed and later passed is kept as a lesson (`atlas_lessons.py`).
+
+Claude Code and omp have a `/loop` and a `/goal` of their own. Use those only when the user names them: they judge by the transcript or a command alone, know no Stop gate and are not shared between tools. omp runs one kind at a time.
 
 ## How you run
 
@@ -32,7 +51,7 @@ When in doubt: a *time-driven* poll or recurring check is **interval**; an *unti
 3. **Present the top 1-3 candidates**, each with a one-line rationale stating why it fits and what cadence it runs on. If exactly one is an obvious fit, lead with it and name the runner-up only if it is close.
 4. **Confirm the pick** (a single line is fine), then **read that one loop file** for its full steps and template.
 5. **Instantiate it.** Collect the loop's declared `inputs` from the user or the environment (ask only for what you cannot discover). Then:
-   - **interval / self-paced** -> fill the loop's ready-to-paste `/loop` line with the resolved inputs and hand it off.
+   - **interval / self-paced** -> fill the loop file's `/atlas-loop` line with the resolved inputs, start it with `atlas_rounds.py start` and end your turn.
    - **fan-out** -> fill the loop's Workflow shape (the per-subagent spec and the verifier pass) and dispatch the first wave.
 6. **State the stop condition** before the loop starts running. Every loop must know when it is done (a met condition, a drained queue, a green check, or an explicit iteration cap). A loop with no stop condition is a defect.
 
@@ -46,7 +65,7 @@ If this skill is invoked with **no task** (bare invocation, or "what loops do yo
 - **Interval choice is deliberate.** Pick the cadence interval from the task tempo, not a default. A deploy poll is minutes; a backlog sweep that hammers an API needs a longer gap or rate awareness. State the interval and why.
 - **Fan-out stays bounded.** Cap concurrent subagents (~4-6 in flight) and close a wave with a test run where a test can express the check, and with an independent verifier where none can, before spawning dependents. For parallel items reuse the atlas squad (`atlas:explorer`, `atlas:implementer`, `atlas:verifier`, etc.) rather than generic agents when the work is code.
 - **Destructive loops gate.** If the chosen loop writes files, runs a migration, pushes, opens a PR, sends a message, or writes to a shared system, surface the blast radius and stop for approval before the first mutating iteration. Read-only loops (status polls, discovery sweeps) may run freely.
-- **Hand off cleanly to `/loop`.** For interval and self-paced loops your deliverable is the exact `/loop ...` line the user (or the session) runs. Do not simulate the timer yourself; `/loop` owns the cadence.
+- **Do not simulate the timer or the rounds yourself.** Once the loop has started, end your turn: Atlas owns the cadence. In a run that ends with its turn (`-p`, print mode) no loop can run: work in the current turn up to the stop condition or a cap, and say so.
 
 ## Composing and extending
 

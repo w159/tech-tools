@@ -856,7 +856,7 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict[s
     }
 
 
-# The Stop verdict of this invocation, written for the band (mod/data/runstate.ts reads it through
+# The Stop verdict of this invocation, written for the card (mod/ui/gates.ts reads it through
 # atlas_gates.py): `letters` is the gate letters that refused the stop, [] when it was allowed.
 _STOP: dict = {}
 
@@ -991,8 +991,8 @@ def _write_stop_verdict(
     session: str, cwd: Path, letters: list, why: list | None = None
 ) -> None:
     """Record this session's last Stop verdict in <root>/.atlas/.run/stop-verdict.json
-    ({"sessions": {sid: {blocked, letters, at, why?}}}, newest 20 kept; `why`: the
-    refusal in plain words when the gate knows them). Only into an existing
+    ({"sessions": {sid: {blocked, letters, at, why?, open?}}}, newest 20 kept; `why`: the
+    refusal in plain words when the gate knows them; `open`: the names of what is still open). Only into an existing
     .atlas/.run (an atlas project); fail-open: observability never wedges Stop."""
     if not session:
         return
@@ -1014,6 +1014,10 @@ def _write_stop_verdict(
         }
         if why and letters:
             sessions[session]["why"] = list(why)
+        # What is still open in words, also after the loop cap let the Stop through: the panels must not call that accepted.
+        still_open = list(letters) or _STOP.get("conceded")
+        if still_open:
+            sessions[session]["open"] = [_CONDITION_NAMES.get(x, x) for x in still_open]
         keep = sorted(
             sessions.items(), key=lambda kv: (kv[1] or {}).get("at", 0), reverse=True
         )[:20]
@@ -1099,7 +1103,10 @@ def _quality_ratchet_blocked(data: dict, root: Path, session: str, continuation:
 
 def _quality_accept(data: dict, root: Path, session: str) -> str:
     """The quality loop on an accepted Stop: record the row, raise the baseline
-    on a green final run, and return the one terminal line ("" when unscored)."""
+    on a green final run, and return the one terminal line ("" when unscored).
+    A Stop let through with a condition still open is not one: main() records it."""
+    if _STOP.get("conceded"):
+        return ""
     _STOP["quality_done"] = True
     with contextlib.suppress(Exception):
         import atlas_quality

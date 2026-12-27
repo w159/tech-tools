@@ -4,6 +4,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { LOOP } from "../plugins/atlas/omp/loop.ts";
 import { unfinishedRuns } from "./agents.ts";
 import { claudeCall, claudeError, claudePrompt, filledIn, NAMES, PLUGINS, readJson, skillRead } from "./claude-shape.ts";
 import { pruneTranscripts, Transcript, TYPED, type Typed } from "./transcript.ts";
@@ -167,6 +168,11 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS) {
 
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (event.messageType === "user") sentBack = 0;
+		// A loop's round is a turn of its own like a typed one, but is never recorded as the owner's words.
+		else if (event.message.customType === LOOP) {
+			sentBack = 0;
+			asked.push(...contexts(await fire("UserPromptSubmit", ctx, { prompt: String(event.message.content) })));
+		}
 		const text = [...boot, ...asked.splice(0)].join("\n");
 		// sections, not a returned systemPrompt: Pi patches only what changed (docs/extensions.md)
 		if (text) event.systemPromptOptions.sections.atlas_hooks = text;

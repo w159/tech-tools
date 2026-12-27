@@ -181,6 +181,14 @@ Branch `worker/w3-polish` is in flight for the first four; none is verified yet.
   Decision needed: move to `reference/` at repo root, or keep in docs/ as reference material.
   These carry their own nested .git dirs and are not project documentation.
 
+### Atlas 18.13.0 follow-ups (added 2026-12-26)
+
+Shipped in `plugins/atlas/CHANGELOG.md` (18.13.0); audit: `docs/audits/2026-12-26_atlas-mods-rewrite.md`. The rewrite deleted the band, HUD, lanes, side pane and omp widget, so open items about them in the 17.x and 18.x sections below no longer apply.
+
+- [planned] Look at the card and the board on Jerry's Mac: Pi in full-screen mode with a real theme, and the Code tab of the desktop app. Verified so far in a Linux terminal with a scripted model.
+- [planned] `python3 plugins/atlas/scripts/atlas_mod_gate.py --live --require-live` on a machine that allows mods in `claude plugin test`; it reads `NOT RUN` in a cloud session.
+- [planned] Run `/atlas-loop` with a real model on real work and compare rounds, time and cost with the same task without a loop.
+
 ### Atlas 18.0.0 follow-ups (added 2026-12-15)
 
 - [done 2026-12-16; python3.14 -m pytest test_atlas_trials.py test_lesson_trials_wiring.py -q -> passed] Per-lesson targeted outcomes: credit a lesson against the outcome it is about (for example a test-ratchet lesson against ratchet blocks) instead of the one clean flag for the whole session.

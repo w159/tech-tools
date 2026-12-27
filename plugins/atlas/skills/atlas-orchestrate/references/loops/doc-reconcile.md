@@ -26,10 +26,10 @@ Walk the docs back into sync with the code after work landed. Each iteration pic
 
 Every `doc_target` is current against `change_set` with no remaining drift (`done_definition`).
 
-## Template (self-paced /loop)
+## Template
 
 ```
-/loop Pick the next drifted doc in <doc_targets>. Diff its claims against <change_set>, then update it so every claim traces to a real file or commit (CHANGELOG entries for landed work, completed ROADMAP items moved, stale architecture notes refreshed). Re-diff to confirm no remaining drift in that target. If drifted targets remain, continue; when all are current, stop and summarize.
+/atlas-loop --until '<command that exits 0 when no drift is left, such as the docs drift check>' Pick the next drifted doc in <doc_targets>. Diff its claims against <change_set>, then update it so every claim traces to a real file or commit (CHANGELOG entries for landed work, completed ROADMAP items moved, stale architecture notes refreshed). Re-diff to confirm that target.
 ```
 
-Omit the interval to self-pace. In an atlas session, durable docs/ writes go to `atlas:docs-curator` and the drift check to `atlas:docs-auditor`.
+In an atlas session, durable docs/ writes go to `atlas:docs-curator` and the drift check to `atlas:docs-auditor`.

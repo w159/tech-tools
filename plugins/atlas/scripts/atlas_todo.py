@@ -313,9 +313,9 @@ def open_items(board: dict, session_id: Optional[str]) -> List[dict]:
 
 
 def plan_evidence(board: dict, session_id: Optional[str]) -> Tuple[int, int]:
-    """(done rows carrying evidence, done rows) over the plan the mod counts (mod/data/todos.ts
+    """(done rows carrying evidence, done rows) over the plan the mod counts (mod/ui/plan.ts
     planBasis): this session's own rows (stamped with it or with none), no dispatch rows, advisor
-    notes, stubs or still-open carried rows. The `Evidence captured` gates row and the core tab's
+    notes, stubs or still-open carried rows. The `Evidence captured` gates row and /atlas-core's
     `evidence n of m` both state this."""
     done = [
         i

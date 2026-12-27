@@ -36,7 +36,7 @@ EXTRA_GATE_PATHS = [
     "plugins/atlas/scripts/atlas_gates.py",
     "plugins/atlas/scripts/atlas_selffix.py",
     "plugins/atlas/scripts/atlas_quality.py",
-    "plugins/atlas/mod/data/ledger.ts",
+    "plugins/atlas/mod/ui/sources.ts",
 ]
 PLAIN_PATH ="plugins/atlas/scripts/atlas_other.py"
 

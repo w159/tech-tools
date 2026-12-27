@@ -54,8 +54,10 @@ import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { readFileSync, statSync } from "node:fs";
 import * as nodePath from "node:path";
 import { registerAgentGuard } from "./agent-guard";
-import { phaseFromName, registerChannelView, registerLaneToolRecorder } from "./channel-view";
-import { registerTodoFallback } from "./todo-fallback";
+import { phaseFromName } from "../mod/ui/workers";
+import { registerLaneToolRecorder } from "./lanes";
+import { registerLoops } from "./loops";
+import { registerPanel } from "./panel";
 import { ATLAS_AGENT_TARGETABLE, frontmatterModelFor, isInheritedSelector, modelPatternsFor, roleFor } from "./atlas-agents";
 import { defaultAdvisorDeps, registerAdvisorGate } from "./advisor";
 import { registerTeamTool } from "./team-tool";
@@ -768,26 +770,22 @@ export default function atlasOmpExtension(pi: ExtensionAPI): void {
 		},
 		onToolAllowed: info => runState.onToolAllowed(info),
 		onToolResult: info => runState.onToolResult(info),
-		// SessionStart lead-channel open mounts the same live colony view dispatches use.
-		// Lazy closure: channelView is created just below; the callback only fires at turn start.
-		onChannelOpen: (ui, info) => channelView.open(ui, info),
 	});
 	// Registered before the advisor and delegation gates: omp takes the first `block` across handlers.
 	registerStopBridge(pi, { cache: transcripts });
 	registerWorkerBudget(pi);
 	// disallowedTools of atlas agents, which omp does not enforce itself (omp/agent-guard.ts).
 	registerAgentGuard(pi);
-	// Live channel view above the editor while task subagents run (omp's irc:relay card lasts 10s and hides lead<->child).
-	const channelView = registerChannelView(pi);
-	// TODO tree for a lead that plans on the board but never calls omp's `todo` tool (todo-fallback.ts).
-	registerTodoFallback(pi);
-	registerWorkerReport(pi, { onChannelOpen: channelView.open });
-	// Team workers and task subs write their current tool; the lead's lanes read it (channel-view.ts laneTool).
+	// The Atlas card above the editor and the /atlas board.
+	const panel = registerPanel(pi, { loop: verb => void loops.say(verb) });
+	const loops = registerLoops(pi, panel.refresh);
+	registerWorkerReport(pi, { onSent: panel.sent });
+	// Team workers and task subs write their current tool; the panel's agents read it (lanes.ts laneTool).
 	registerLaneToolRecorder(pi);
 	registerAdvisorGate(pi, defaultAdvisorDeps());
-	registerTeamTool(pi, pluginRoot(), undefined, process.env, channelView.open);
+	registerTeamTool(pi, pluginRoot(), undefined, process.env, panel.sent);
 	// Skip when the user keeps their own copy: two copies would race on one widget key.
-	if (!knobOff("ATLAS_STATUSLINE") && !userStatuslineCopyExists(process.cwd())) registerUsageStatusline(pi);
+	if (!knobOff("ATLAS_STATUSLINE") && !userStatuslineCopyExists(process.cwd())) registerUsageStatusline(pi, panel.line);
 	// /atlas-tui: hand the terminal to the curses TUI while omp's renderer is paused.
 	registerAtlasTuiCommand(pi);
 	// /atlas-core: the four-pillar report (same text as the Claude mod).

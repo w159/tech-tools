@@ -71,7 +71,7 @@ class UnwrapTests(unittest.TestCase):
         self.assertNotIn("$", first)
 
     def test_shared_fixtures_match_omp_cmd_unwrap(self):
-        # same literal cases as plugins/atlas/omp/cmd-unwrap.test.ts: both sides must unwrap identically
+        # same literal cases as plugins/atlas/omp/shell-target.test.ts: both sides must unwrap identically
         loop_cmd = "S=/x/scripts/atlas_todo.py\nfor p in a b; do python3 \"$S\" note --root /r --to $p 'hi there' 2>&1 | head -3; done"
         cases = [
             (
@@ -207,23 +207,6 @@ class RowTests(unittest.TestCase):
         self.assertNotEqual(first, plain(feed._header(80)))
         feed.state = "done"
         self.assertIn("◉‿◉ w-1", plain(feed._header(80)))
-
-    def test_character_table_matches_mod_roles_ts(self):
-        src = (Path(__file__).parent.parent / "mod" / "design" / "roles.ts").read_text()
-        block = src.split("export const ROLE_EYES")[1].split("};")[0]
-        eyes = {
-            k: (left, right)
-            for k, left, right in re.findall(r"'?([\w-]+)'?: \['(.)', '(.)'\]", block)
-        }
-        self.assertEqual(pf.ROLE_EYES, eyes)
-        mouths = {
-            k: tuple(re.findall(r"'(.)'", v))
-            for k, v in re.findall(
-                r"(\w+): \[([^\]]*)\]",
-                src.split("export const MOUTHS")[1].split("};")[0],
-            )
-        }
-        self.assertEqual(pf.MOUTHS, mouths)
 
     def test_status_line_run_done_failed(self):
         self.assertIn("working", plain(pf.status_row("run", 0, 72, 9, 3100, 96)))

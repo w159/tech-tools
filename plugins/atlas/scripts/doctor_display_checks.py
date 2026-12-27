@@ -1,4 +1,4 @@
-"""Display and settings checks: statusline, todo capture, HUD, renderer, and their --fix.
+"""Display and settings checks: statusline, todo capture, card, renderer, and their --fix.
 
 Split out of atlas_doctor.py; behavior unchanged. Names owned by atlas_doctor.py (and any
 name tests patch there) are read through `ad` at call time so patches keep working.
@@ -16,14 +16,14 @@ from doctor_history import _project_dir
 from doctor_plugin_checks import _matcher_covers, check_omp_bridge
 
 
-# --- display checks: why Atlas's TODO tree, Subagents block, band and status line are missing ---
+# --- display checks: why the Atlas card or status line is missing ---
 DISPLAY_TODO_ENV = "CLAUDE_CODE_ENABLE_TODO_TOOLS"
 
 
 DISPLAY_TASKS_ENV = "CLAUDE_CODE_ENABLE_TASKS"
 
 
-DISPLAY_SWITCHES = ("ATLAS_MOD", "ATLAS_HUD")
+DISPLAY_SWITCHES = ("ATLAS_MOD", "ATLAS_CARD")
 
 
 DISPLAY_MOD_MODULE = "../mod/register.ts"
@@ -329,16 +329,16 @@ def _omp_set_todo_true(path):
 
 
 
-def _hud_off_files(settings_path, project_dir):
-    """Claude Code settings files whose env sets ATLAS_HUD to exactly 'off': [(path, value)].
-    mod/register.ts hides the HUD only on that exact string (case-sensitive, untrimmed)."""
+def _card_off_files(settings_path, project_dir):
+    """Claude Code settings files whose env sets ATLAS_CARD to exactly 'off': [(path, value)].
+    The mod hides its card only on that exact string (case-sensitive, untrimmed)."""
     paths = [settings_path]
     if project_dir:
         paths += [os.path.join(project_dir, ".claude", n) for n in ("settings.json", "settings.local.json")]
     out = []
     for fp in dict.fromkeys(os.path.abspath(x) for x in paths):
         data, err = _read_settings(fp)
-        val = _settings_env(data).get("ATLAS_HUD") if data else None
+        val = _settings_env(data).get("ATLAS_CARD") if data else None
         if val == "off":
             out.append((fp, val))
     return out
@@ -346,7 +346,7 @@ def _hud_off_files(settings_path, project_dir):
 
 
 
-HUD_MIN_ROWS = 30
+CARD_MIN_ROWS = 30
 
 
 
@@ -405,8 +405,7 @@ def _renderer_state(settings_path, proj, env):
 
 def display_checks(settings_path=None, env=None, plugin_root=None, plugin_name="atlas", version=None,
                    project_dir=None, omp_agent_dir=None, term_rows=None, atlas_home=None):
-    """Checks that explain a missing TODO tree, Subagents block, mission control band or
-    status line. Every row is warn severity (these are user configuration, not plugin damage) except an unreadable
+    """Checks that explain a missing Atlas card or status line. Every row is warn severity (these are user configuration, not plugin damage) except an unreadable
     settings.json, which is fail: every other display check is blind without it and --fix cannot repair it.
     Injectable paths/env keep tests off the real ~/.claude. Returns [{check, ok, detail, severity}]."""
     env = os.environ if env is None else env
@@ -423,7 +422,7 @@ def display_checks(settings_path=None, env=None, plugin_root=None, plugin_name="
     senv = _settings_env(data) if data is not None else {}
 
     # 1. legacy TodoWrite on every model: TODO_TOOLS=1 alone selects the Task tools, whose checklist
-    # Claude Code draws and re-expands above the prompt, squeezing the Atlas TODO tree and band
+    # Claude Code draws and re-expands above the prompt, squeezing the Atlas card
     want = f'"env": {{"{DISPLAY_TODO_ENV}": "1", "{DISPLAY_TASKS_ENV}": "0"}}'
     if err:
         add("display-todo-tools", False, f"{err}; fix the JSON by hand (--fix will not touch it), then set {want}",
@@ -436,14 +435,14 @@ def display_checks(settings_path=None, env=None, plugin_root=None, plugin_name="
             missing.append(f"{DISPLAY_TODO_ENV} is not 1 (the TodoWrite tool is absent on models Claude Code does not list)")
         if str(tasks).strip() != "0":
             missing.append(f"{DISPLAY_TASKS_ENV} is not 0 (the Task tools make Claude Code draw and re-expand its own "
-                           "checklist above the prompt, squeezing the Atlas TODO tree and band to about 6 rows)")
+                           "checklist above the prompt, squeezing the Atlas card)")
         add("display-todo-tools", not missing, (
             "; ".join(missing) + f". `atlas_doctor.py --fix` writes {want} into {path}" if missing
             else f"{DISPLAY_TODO_ENV}=1 and {DISPLAY_TASKS_ENV}=0 (TodoWrite on every model, no Claude Code checklist; "
                  "needs Claude Code 2.1.233+)"))
     if not err and not rows[-1]["ok"]:
         rows[-1]["detail"] += (". Why it matters: without both, Claude Code draws its own checklist above the prompt, "
-                               "which takes the rows Atlas needs for the Subagents block")
+                               "which takes the rows the Atlas card needs")
 
     # 2. the mod module that draws the band, plus its kill switches
     hooks_file = os.path.join(root, "hooks", "hooks.json")
@@ -458,10 +457,10 @@ def display_checks(settings_path=None, env=None, plugin_root=None, plugin_name="
         problems.append(f"cannot read {hooks_file}: {e}")
     for name in DISPLAY_SWITCHES:
         val = _display_value(name, senv, env)
-        if val == "off":  # mod/register.ts hides on exactly 'off' (ATLAS_MOD :726, ATLAS_HUD :842)
+        if val == "off":  # mod/host/hooks.ts hides on exactly 'off'
             problems.append(f"{name}={val} switches the display off (your choice); to undo, remove it from "
                             f"{path} \"env\" and your shell profile")
-    add("display-mod", not problems, "; ".join(problems) or f"{DISPLAY_MOD_MODULE} registered; ATLAS_MOD/ATLAS_HUD not off")
+    add("display-mod", not problems, "; ".join(problems) or f"{DISPLAY_MOD_MODULE} registered; ATLAS_MOD/ATLAS_CARD not off")
 
     # 3. board mirror wiring
     tools = _todo_capture_tools(root)
@@ -524,16 +523,16 @@ def display_checks(settings_path=None, env=None, plugin_root=None, plugin_name="
             add("display-omp-todo", True, "todo.enabled is not false in " + ", ".join(files)
                 if vals else "todo.enabled unset (defaults to true)")
 
-    # 6. Claude Code HUD kill switch, plus an INFO line when the terminal is too short for it
-    hud = ad._hud_off_files(path, proj)
+    # 6. the card's switch, plus an INFO line when the terminal is too short for it
+    hud = ad._card_off_files(path, proj)
     short = _terminal_rows(term_rows)
-    note = (f"; INFO: terminal is {short} rows (< {HUD_MIN_ROWS}); Claude Code caps the area above the prompt at "
-            "half the terminal, so the HUD collapses. Enlarge the window") if short is not None and short < HUD_MIN_ROWS else ""
+    note = (f"; INFO: terminal is {short} rows (< {CARD_MIN_ROWS}); Claude Code caps the area above the prompt at "
+            "half the terminal, so the Atlas card shows fewer rows. Enlarge the window") if short is not None and short < CARD_MIN_ROWS else ""
     if hud:
-        add("display-hud", False, "; ".join(f"ATLAS_HUD={v} in {fp}" for fp, v in hud) + " hides the TODO tree and "
-            "Subagents block together. `atlas_doctor.py --fix` removes the key" + note)
+        add("display-card", False, "; ".join(f"ATLAS_CARD={v} in {fp}" for fp, v in hud) + " hides the Atlas card (`/atlas show` "
+            "brings it back for one session). `atlas_doctor.py --fix` removes the key" + note)
     else:
-        add("display-hud", True, "ATLAS_HUD not off in Claude Code settings" + note)
+        add("display-card", True, "ATLAS_CARD not off in Claude Code settings" + note)
 
     # 8. Claude Code fullscreen renderer: supported (the sidebar needs it). Reported, never changed.
     mode, layer, why = _renderer_state(path, proj, env)
@@ -594,7 +593,7 @@ def fix_display(settings_path=None, env=None, plugin_root=None, project_dir=None
                 atlas_home=None):
     """--fix only: merge the TodoWrite env vars (TODO_TOOLS=1, TASKS=0) and, when unset or dead, the Atlas statusLine into
     the user settings.json with one atomic write. Never edits unreadable JSON, never overwrites a
-    foreign statusLine, removes ATLAS_HUD=off from Claude Code settings env, sets omp todo.enabled true, never touches ATLAS_MOD. Returns a list of lines."""
+    foreign statusLine, removes ATLAS_CARD=off from Claude Code settings env, sets omp todo.enabled true, never touches ATLAS_MOD. Returns a list of lines."""
     env = os.environ if env is None else env
     root = _display_plugin_root(plugin_root)
     path = settings_path or _claude_settings_path()
@@ -622,15 +621,15 @@ def fix_display(settings_path=None, env=None, plugin_root=None, project_dir=None
                 notes.append(f"set todo.enabled true in {fp}")
         except Exception as e:
             notes.append(f"SKIP {fp}: {e}")
-    for fp, val in ad._hud_off_files(path, proj):
+    for fp, val in ad._card_off_files(path, proj):
         try:
             hd = ad._load_json(fp)
             pre_write(fp)
-            hd["env"].pop("ATLAS_HUD", None)
+            hd["env"].pop("ATLAS_CARD", None)
             if not hd["env"]:
                 hd.pop("env")
             _atomic_write_json(fp, hd)
-            notes.append(f"removed env.ATLAS_HUD={val} from {fp}")
+            notes.append(f"removed env.ATLAS_CARD={val} from {fp}")
         except Exception as e:
             notes.append(f"SKIP {fp}: {e}")
     data, err = _read_settings(path)

@@ -4,9 +4,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { doingOf } from "../plugins/atlas/mod/ui/model.ts";
 import { type Agent, loadAgents, reportStatus } from "./agents-defs.ts";
 import { workerEnv } from "./context.ts";
 import { agentModel } from "./models.ts";
+import { agentRow } from "./rows.ts";
 import { briefOf, createRun, findRuns, nodeBin, type Run, saveRun, WORKER } from "./runs.ts";
 
 const DEFAULT_TIMEOUT_S = 15 * 60;
@@ -60,7 +62,7 @@ interface Outcome {
 interface Watch {
 	signal?: AbortSignal;
 	/** One line on what the worker does now, for the tool row. */
-	progress: (line: string) => void;
+	progress: (line: string, now: { calls: number; doing: string }) => void;
 	usage: (message: { provider: string; model: string; usage: unknown }) => void;
 }
 
@@ -88,7 +90,7 @@ function runChild(invocation: { command: string; args: string[] }, cwd: string, 
 			if (event.type === "tool_execution_start") {
 				const args = event.args ?? {};
 				const subject = String(args.path ?? args.command ?? args.pattern ?? args.query ?? "").split("\n")[0]!.slice(0, 80);
-				watch.progress(`${++tools} tool calls; now ${event.toolName} ${subject}`.trimEnd());
+				watch.progress(`${++tools} tool calls; now ${event.toolName} ${subject}`.trimEnd(), { calls: tools, doing: doingOf({ tool: event.toolName, target: subject }) });
 			}
 			// the runner's own last line: the stored report of a run that had already finished comes only here
 			if (event.type === "atlas_run_end") {
@@ -161,6 +163,7 @@ export function registerAgents(pi: ExtensionAPI) {
 	const names = [...agents].map(([name, agent]) => `${basename(agent.root)}:${name}`).join(", ");
 
 	pi.registerTool({
+		...(agentRow as object),
 		name: "atlas_agent",
 		label: "Atlas agent",
 		description:
@@ -203,7 +206,8 @@ export function registerAgents(pi: ExtensionAPI) {
 			const command = runCommand(run, childArgs(agent, join(run.dir, "agent.md"), ctx.model));
 			const watch: Watch = {
 				signal,
-				progress: (line) => onUpdate?.({ content: [{ type: "text", text: `${label}: ${line}` }], details: { run: run.id } }),
+				// `now` is what the panels show; its name is the one the channel lists this worker by
+				progress: (line, now) => onUpdate?.({ content: [{ type: "text", text: `${label}: ${line}` }], details: { run: run.id, now: { name: env.ATLAS_PI_NAME || label, ...now } } }),
 				usage: (message) => {
 					try {
 						pi.appendUsage({ kind: "subagent", provider: message.provider, model: message.model, usage: message.usage as any, note: name });

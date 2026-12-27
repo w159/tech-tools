@@ -2,15 +2,15 @@
 """Release gate: load the Atlas mod's hooks module the way a Claude Code session does.
 
 A hooks module that throws at import time (a top-level throw, a broken import) is
-dropped by the host and the band never renders; the unit suite does not catch it
+dropped by the host and the card never renders; the unit suite does not catch it
 because the tests import modules one at a time. This gate:
 
   a. every hooks.json "modules" entry exists (a malformed hooks.json is a FAIL);
   b. smoke: bundles each entry with bun (fails on a broken import or syntax error);
   c. smoke: imports the bundle in a fresh process against a hand-written
      'claude-code' stub, calls the module's register(on, options) with a recording
-     fake host, fails unless it registers handlers, then renders the band for a
-     fixture snapshot and fails on empty output. The stub is NOT the host and has
+     fake host, fails unless it registers handlers, then renders the card for a
+     sample session and fails on empty output. The stub is NOT the host and has
      accepted code the host rejects, so b and c are smoke checks only;
   d. with --live, loads the modules in the real host: a trimmed temp copy of the
      plugin (hooks.json, mod/, contracts/, omp/, types/; every test file removed)
@@ -61,23 +61,19 @@ export const update = async ($, target, change) => {
 
 PROBE = """\
 import * as mod from {entry};
-import {{ bandTree }} from {band};
-import {{ busySnap, NOW }} from {fixture};
-import {{ liveWorkers }} from {live};
+import {{ card }} from {card};
+import {{ MOCHA }} from {line};
+import {{ viewOf }} from {model};
+import {{ SAMPLES }} from {samples};
 
 if (typeof mod.register !== 'function') throw new Error('module exports no register(on, options) function');
 const events = [];
 const on = (...a) => {{ events.push(String(a[0])); }};
 await mod.register(on, {{}});
 if (events.length === 0) throw new Error('register() ran but registered no handlers');
-const mk = (kind) => (props) => ({{ kind, props }});
-const els = {{ Box: mk('Box'), Text: mk('Text') }};
-const snapshot = busySnap();
-const node = bandTree(els, {{ snapshot, live: liveWorkers(snapshot, NOW), gates: [], columns: 160, tick: 3, maxRows: 12,
-  ui: {{ theme: 'mocha', ascii: false, color: 'truecolor' }} }});
-const txt = (n) => typeof n === 'string' ? n : Array.isArray(n) ? n.map(txt).join('') : n && n.props ? txt(n.props.children) : '';
-const rows = (node.props.children || []).map(txt).filter((r) => r.trim() !== '');
-if (rows.length === 0) throw new Error('band rendered no text');
+const lines = card(viewOf(SAMPLES.working), {{ cols: 160, rows: 12 }}, {{ p: MOCHA, color: true, motion: true, tick: 0, mouse: true }});
+const rows = lines.map((l) => l.map((r) => r.t).join('')).filter((r) => /[a-z]/i.test(r));
+if (rows.length === 0) throw new Error('the card rendered no text');
 console.log(JSON.stringify({{ handlers: events.length, rows: rows.length, first: rows[0].trim().slice(0, 80) }}));
 """
 
@@ -92,7 +88,7 @@ const CONTRACT = JSON.stringify({
 });
 
 // Booting the real hooks module is what makes the host compile and check it; a test body without ($, on) never loads it.
-test('atlas mod: the hooks module loads in the host and the band renders', async ($, on) => {
+test('atlas mod: the hooks module loads in the host and the card renders', async ($, on) => {
   mock.clock(on);
   mock.env(on, { ATLAS_PROJECT_ROOT: '/repo' });
   on('session.id', async () => ({ value: 'abcdef-0000' }) as never);
@@ -252,15 +248,14 @@ def gate(root: Path, live: bool, require_live: bool = False) -> int:
             if rc != 0:
                 continue
             moddir = entry.parent
-            need = [moddir / "view" / "band" / "band.tsx", moddir / "live_fixture.ts", moddir / "data" / "live.ts"]
-            gone = [str(p) for p in need if not p.is_file()]
+            need = {n: moddir / "ui" / n for n in ("card", "line", "model", "samples")}
+            gone = [f"{p}.ts" for p in need.values() if not p.with_suffix(".ts").is_file()]
             if gone:
-                report(results, f"smoke load+render {entry.name}", FAIL, f"band fixtures missing: {', '.join(gone)}")
+                report(results, f"smoke load+render {entry.name}", FAIL, f"card sources missing: {', '.join(gone)}")
                 continue
             probe_src = tmp / f"probe.{i}.ts"
             q = lambda p: json.dumps(str(p))  # noqa: E731
-            probe_src.write_text(PROBE.format(entry=q(entry), band=q(moddir / "view" / "band" / "band"),
-                                              fixture=q(moddir / "live_fixture"), live=q(moddir / "data" / "live")))
+            probe_src.write_text(PROBE.format(entry=q(entry), **{n: q(p) for n, p in need.items()}))
             probe_js = tmp / f"probe.{i}.js"
             rc, txt = run([bun, "build", str(probe_src), "--target=node", *ext, "--outfile", str(probe_js)], cwd=root)
             if rc != 0:

@@ -6700,6 +6700,27 @@ class QualityRatchetGateTest(unittest.TestCase):
         atlas_quality.rebaseline(self.root)
         self.assertNotIn('"decision"', self.gate())
 
+    @unittest.skipIf(
+        _test_isolation.HOME_UNDER_SCRATCH, _test_isolation.HOME_UNDER_SCRATCH_REASON
+    )
+    def test_a_stop_the_gate_gave_up_on_is_not_recorded_as_accepted(self):
+        import atlas_quality
+
+        self.repo()
+        self.start()
+        self._prompt()
+        self._pytest("6 passed in 0.03s\n")
+        self.gate()
+        self.assertTrue(atlas_quality.load(self.root)["runs"][-1]["accepted"])
+        self._prompt()
+        self._pytest("4 passed in 0.03s\n")
+        self.env["ATLAS_GATE_BLOCK_LOOP"] = "1"
+        self.assertIn('"decision": "block"', self.gate())
+        out = self.gate()
+        self.assertIn("gave up", out)
+        self.assertNotIn("atlas quality: this run", out)
+        self.assertFalse(atlas_quality.load(self.root)["runs"][-1]["accepted"])
+
 
 class RoadmapReconciledStatusTest(unittest.TestCase):
     """(h) parses the ROADMAP Status column / checklist items, not exact strings."""

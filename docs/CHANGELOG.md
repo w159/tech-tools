@@ -1,6 +1,6 @@
 # Changelog
 
-## atlas 19.0.0, marketplace 6.14.0 - 2026-12-25: one main agent loop
+## atlas 19.0.0, marketplace 6.15.0 - 2026-12-26: one main agent loop
 
 ### Changed
 - One main agent loop is the default (atlas). The main agent reads, plans, edits, tests and updates docs itself, with no limit on inline work. Nine of the eleven agents (explorer, planner, implementer, test-engineer, runner, db-prober, docs-auditor, docs-curator, completeness-critic) are now methods it loads when a step needs one. `atlas:verifier` stays a separate call after a code change, and `atlas:ui-runtime-tester` stays for pages in a browser. On ten small real-model cases no folded role lost a hidden check; a fix took 57% fewer tokens than the old team flow, a build 52% fewer ([numbers and limits](audits/2026-12-25_atlas-19.0.0-single-loop/README.md)).
@@ -19,6 +19,25 @@
 - A subagent call that a hook refused no longer counts as the check of a code change at Stop (atlas).
 - `atlas-review` starts its reviewers as `atlas:explorer` seats; it named generic agents, which the dispatch hook refuses.
 - Three history bench tests that passed only on macOS (maintainer only).
+
+## atlas 18.13.0, marketplace 6.14.0 - 2026-12-26: the terminal panels rewritten for Pi, omp and Claude Code; loops
+
+### Added
+- Loops by goal and by time (`/atlas-loop`) in Pi, omp and Claude Code (atlas). Rules and states: [atlas-mod.md](architecture/atlas-mod.md#loops).
+- Card and board on Pi (atlas).
+- `tools/mods-lab/` (maintainer only): `capture.py` plays the same scenes in the three real programs with a scripted model and takes pictures, `loops.py` drives a loop through 12 endings, `loop_compare.py` runs one task with and without a loop.
+
+### Changed
+- One shared core for the panels (atlas, `mod/ui/`), thin host parts, and the old mod, HUD, side pane and omp widget deleted. Evidence with before and after pictures: [audit](audits/2026-12-26_atlas-mods-rewrite.md).
+- `docs/architecture/atlas-mod.md` rewritten for the new design.
+
+### Removed
+- `ATLAS_HUD`, `ATLAS_HUD_AGENTS`, `ATLAS_BAND_RICH`, `ATLAS_TEAM_DEBUG` (atlas).
+- 15 pictures of the old panels that no page used any more.
+
+### Fixed
+- False states in the panels, and the omp Stop gate that did not hold the run after one it had let go (atlas).
+- A run let go with conditions still open no longer counts as accepted in the run history (atlas, `hooks/completion_gate_core.py`).
 
 ## atlas 18.12.0, armada 3.0.0, marketplace 6.13.0 - 2026-12-23: agent evals; ThreatLocker connector removed
 

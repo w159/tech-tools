@@ -257,76 +257,6 @@ def load_cfg() -> dict[str, Any]:
     )
 
 
-# ---------- HUD row budget ----------
-
-HUD_STATE_FILE = os.path.join(".atlas", ".run", "hud-state.json")
-ROWS_FILE = os.path.join(".atlas", ".run", "statusline-rows.json")
-HUD_FRESH_S = 15
-# No refreshInterval: a timed refresh costs a python start per open session per tick even at rest. The numbers
-# change on assistant messages, which Claude Code refreshes on; a compact switch lands on the next one.
-
-
-def _hud_root(cwd):
-    """Project root the hooks and the mod write .atlas under (atlas_paths.project_root:
-    nearest .git first, else nearest .atlas), not the nearest ancestor holding a stray .atlas."""
-    return atlas_paths.project_root(str(cwd))
-
-
-def write_rows(cwd, rows, full_rows, now=None, billing=None):
-    """Publishes {ts, rows, fullRows} to .atlas/.run/statusline-rows.json so the mod can size
-    its starved decision against the rows the FULL grid would take from the same slot. Atomic,
-    fail soft, silent."""
-    try:
-        if not cwd:
-            return
-        root = _hud_root(cwd)
-        if not os.path.isdir(os.path.join(root, ".atlas", ".run")):
-            return
-        path = os.path.join(root, ROWS_FILE)
-        tmp = "%s.%d.tmp" % (path, os.getpid())
-        ts = int((time.time() if now is None else now) * 1000)
-        with open(tmp, "w", encoding="utf-8") as f:
-            doc: dict[str, Any] = {
-                "ts": ts,
-                "rows": int(rows),
-                "fullRows": int(full_rows),
-            }
-            # billing: the mod shows the host's dollar estimate only for "api" (a
-            # per-token bill); a plan login is not charged per token.
-            if billing in ("plan", "api"):
-                doc["billing"] = billing
-            json.dump(doc, f)
-        os.replace(tmp, path)
-    except Exception:
-        pass
-
-
-def hud_starved(cwd, now=None):
-    """True when the mod's hud-state.json (fresher than 15 s) says the HUD above the
-    prompt could not get its wanted rows even with this line at full height, so this line
-    must shrink to one row. Uses the published `starved` flag (older mods: shown < wanted).
-    False when missing, stale, malformed or not starved."""
-    try:
-        if not cwd:
-            return False
-        root = _hud_root(cwd)
-        with open(os.path.join(root, HUD_STATE_FILE), encoding="utf-8") as f:
-            doc = json.load(f)
-        ts, wanted, shown = doc.get("ts"), doc.get("wanted"), doc.get("shown")
-        for v in (ts, wanted, shown):
-            if not isinstance(v, (int, float)) or isinstance(v, bool):
-                return False
-        now_ms = (time.time() if now is None else now) * 1000
-        if not (0 <= now_ms - ts < HUD_FRESH_S * 1000):
-            return False
-        flag = doc.get("starved")
-        if isinstance(flag, bool):
-            return flag
-        return shown < wanted
-    except Exception:
-        return False
-
-
 # ---------- render ----------
 
 
@@ -615,14 +545,7 @@ def render(data, width, home):
         else:
             rows.append(left[i].rstrip())
     rows = [clip(r, row_cols) if vw(r) > row_cols else r for r in rows]
-    full = rows
-    if hud_starved(str(cwd)):
-        out = [clip("%s%s \u00b7 ctx %d%%%s" % (first, DIM, ctx_pct, R), row_cols)]
-    else:
-        out = full
-    # rate_limits arrive only for a plan login: anything else is billed per token
-    write_rows(str(cwd), len(out), len(full), billing="plan" if rl is not None else "api")
-    return out
+    return rows
 
 
 # ---------- install / uninstall ----------

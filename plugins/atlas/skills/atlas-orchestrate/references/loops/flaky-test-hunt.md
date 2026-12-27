@@ -26,10 +26,10 @@ Re-run a suspect test over and over to make an intermittent failure show itself,
 
 A failure is captured with reproducing conditions (`flake_definition` met), or `run_count` consecutive clean runs complete.
 
-## Template (interval /loop)
+## Template
 
 ```
-/loop 30s Run <test_target> once. If it fails, capture <capture_on_fail> (seed, order, timing, env, full output) and stop - report the failure rate and the captured conditions. If it passes, increment the clean streak; after <run_count> consecutive passes, stop and report it stable across N runs.
+/atlas-loop every 30s --max <run_count> --stall <run_count> --until '! <test_target>' Look at the last run of <test_target>. Note its seed, order, timing and environment.
 ```
 
 Use a short interval (10-60s) so timing varies between runs. Read-only - test runs do not write, so no gate needed unless the suite has side effects.

@@ -4,6 +4,7 @@ test_dispatch_tripwire.py and the other `team_mode` modules cover."""
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -213,6 +214,27 @@ class TripwireLoopTest(unittest.TestCase):
             self.assertNotIn('"deny"', lookup)
             ui = self.dispatch("atlas:ui-runtime-tester", "SCOPE: ui-test/medium\n" + SPEC, env=env, tool_use_id="t2")
             self.assertNotIn("spawn-team", ui)
+
+    def test_a_loop_round_for_a_worker_names_the_reason_the_hook_asks_for(self):
+        import atlas_rounds
+
+        loop = {"max": 3, "task": "fix cart.py", "until": "true", "rounds": [], "agent": "implementer"}
+        line = re.search(r"`(WHY: \w+)`", atlas_rounds._prompt(loop, 1, None, [])).group(1)
+        self.assertIn("LOOP - ", self.dispatch("atlas:implementer", "SCOPE: implement/low\n" + SPEC, tool_use_id="r1"))
+        self.assertNotIn("LOOP - ", self.dispatch("atlas:implementer", "SCOPE: implement/low\n" + line + "\n" + SPEC, tool_use_id="r2"))
+
+    def test_a_round_after_done_meets_the_gates_again(self):
+        import atlas_phase
+        import phase_gate
+
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, ".atlas").mkdir()
+            atlas_phase.hook_init(tmp, "s")
+            atlas_phase.update(tmp, "s", lambda d: d.update(phase="done"))
+            phase_gate.on_user_prompt({"session_id": "s", "cwd": tmp}, "Atlas loop, round 2 of 3: go ahead and fix cart.py")
+            doc = atlas_phase.load_checked(tmp, "s")[0]
+            self.assertTrue(atlas_phase.waits_for_next_task(doc))
+            self.assertEqual(doc.get("grants", []), [])
 
     def transcript(self, tokens):
         path = os.path.join(self.tmp, "t.jsonl")

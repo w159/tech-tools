@@ -464,7 +464,7 @@ def _is_test(rel: str) -> bool:
 
 
 FIXTURE_SUFFIXES = ("_fixture", "-fixture", ".golden-cases", ".golden-fixture", "-golden")
-FIXTURE_STEMS = {"test_helpers", "test-shim", "bun-preload"}
+FIXTURE_STEMS = {"test_helpers", "test-shim", "test-host", "bun-preload"}
 
 
 def _is_fixture(rel: str) -> bool:
@@ -490,7 +490,7 @@ def auto_plan(root: Path, max_tests: int = 2) -> list[dict]:
             if Path(fn).suffix == ".py" or Path(fn).suffix in TS_EXT:
                 files.append(rel)
     tests = [f for f in files if _is_test(f) and not Path(f).name.startswith("_test_") and
-             Path(f).name != "conftest.py" and "-preload" not in f and "test-shim" not in f and
+             Path(f).name != "conftest.py" and "-preload" not in f and "test-shim" not in f and "test-host" not in f and
              "test-isolation" not in f and "test-omp-stubs" not in f and "test-dom-baseline" not in f]
     texts = {t: (root / t).read_text(encoding="utf-8", errors="replace") for t in tests}
     spec = re.compile(r"""(?:from\s+|import\s*\(?\s*|require\s*\(\s*)['"](\.{1,2}/[^'"]+)['"]""")

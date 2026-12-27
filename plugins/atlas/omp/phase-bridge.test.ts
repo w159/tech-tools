@@ -52,6 +52,7 @@ test("ownerPrompt: only words the owner wrote", () => {
 	expect(ownerPrompt({ role: "user", content: "yes" })).toBe("yes");
 	expect(ownerPrompt({ role: "user", content: "yes", synthetic: true })).toBeUndefined();
 	expect(ownerPrompt({ role: "user", content: "yes", attribution: "agent" })).toBeUndefined();
+	expect(ownerPrompt({ role: "user", content: "Atlas loop, round 1 of 3: x", attribution: "agent" })).toBe("Atlas loop, round 1 of 3: x");
 	expect(ownerPrompt({ role: "assistant", content: "yes" })).toBeUndefined();
 	expect(ownerPrompt({ role: "custom", content: "yes, go ahead", attribution: "user" })).toBe("/skill");
 	expect(ownerPrompt({ role: "custom", content: "yes" })).toBeUndefined();

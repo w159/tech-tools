@@ -1,27 +1,23 @@
 # mods-lab
 
-Tools for capturing the Atlas mods from a real Claude Code session and scoring them beside btop and htop.
-They work in a container that is not signed in to Claude: `fake_api.py` stands in for the Messages API.
+Pictures of the Atlas panels taken in the real programs, and a blind comparison of two sets of them.
 
 | File | What it does |
 |---|---|
-| `fake_api.py` | Local stand-in for the Anthropic Messages API: canned answers, one `ls` tool call per prompt |
-| `capture.py` | Runs Claude Code with the plugin in tmux at a given width; saves idle, working, done and post-click frames |
+| `capture.py` | Runs Pi, omp or Claude Code in tmux with a throwaway home and project, plays the model's part from a script and saves each scene as `.ansi`, `.txt` and `.png` |
+| `loops.py` | Drives `/atlas-loop` in the real programs through 12 cases (met, capped, stuck, held at a gate, stopped, Esc, crash and resume, timed, question, no check given, refused check, failed turn) and judges each by the state file and by what the model was asked |
+| `loop_compare.py` | Gives one scripted worker the same task with and without a loop and prints whether the check passes, the model requests, the data sent and the time |
 | `ansi2png.py` | Renders a `tmux capture-pane -e` dump to PNG with Pillow |
-| `calibrate.sh` | Captures btop and htop at 150 and 110 columns as the critics' yardstick |
-| `critic-prompt.md` | The prompt each critic model gets; placeholders in braces are filled per run |
-
-## Run
+| `preview.ts` | Prints the card and the board for the sample states without any program: `bun tools/mods-lab/preview.ts` |
+| `critic-prompt.md` | What a critic model gets: two unnamed sets of pictures of the same scenes |
 
 ```bash
-python3 tools/mods-lab/capture.py --plugin-dir "$PWD/plugins/atlas" --out /tmp/mods/x-150 --cols 150 \
-  --prompt "list the files in the current directory" --click health --click gates
-python3 tools/mods-lab/ansi2png.py /tmp/mods/x-150/idle-0.ansi /tmp/mods/x-150-idle.png --cols 150
-bash tools/mods-lab/calibrate.sh /tmp/mods/cal
+python3 tools/mods-lab/capture.py --harness pi --out /tmp/pi --size 120x40 --scene rest --scene work
+python3 tools/mods-lab/capture.py --harness claude --out /tmp/cc --scene work --click Details --click Checks
+python3 tools/mods-lab/capture.py --harness omp --repo /tmp/older-checkout --out /tmp/omp-before
+python3 tools/mods-lab/loops.py --harness pi --out /tmp/loops --case met --case crash
 ```
 
-With-history view: run `capture.py` twice with the same `--project` folder; the second run sees the first run's history.
-
-Scoring: give `critic-prompt.md`, with its placeholders filled, to four critic models (opus, sonnet, fable, haiku)
-and read the `PAIR:` line each one writes. A change counts as a gain only when the mean moves by more than the
-critics' spread.
+`--help` lists the scenes and switches (light theme, environment, resize, another plugin beside Atlas, no mouse). The
+programs, the hooks, the tools and the files are real; only the model is a script on 127.0.0.1, so no key is needed and
+every run shows the same work.

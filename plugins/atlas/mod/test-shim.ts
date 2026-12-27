@@ -10,7 +10,7 @@
 //     read is one $.state.get, update reads, applies the change and writes with ifVersion, retrying on a miss.
 //   - A test whose body takes arguments (`test(name, async ($, on) => ...)`) is handed the host engine and the hook
 //     chain by the real kit; nothing here can fake that faithfully, so such tests are registered as skipped under
-//     bun and run only under `claude plugin test`. At the time of writing that is mod/host/register-sidebar.test.ts.
+//     bun and run only under `claude plugin test`; scripts/atlas_mod_gate.py --live runs two of that kind.
 //   - `mock` (clock/env/session of the host engine) is not shimmed: it throws if a skipped-by-design test reached it.
 import * as bunTest from "bun:test";
 import { plugin } from "bun";
@@ -22,8 +22,7 @@ type TestBody = (...args: unknown[]) => unknown;
 function hostAwareTest(name: string, a: unknown, b?: unknown) {
 	const body = (typeof a === "function" ? a : b) as TestBody;
 	if (body.length > 0) return bunTest.test.skip(name, () => {});
-	// State 38: the SUBAGENTS table notes each worker's TIME and CALLS cells for the finish cards (data/live workerFacts); a test starts with none left over from an earlier test's table.
-	return bunTest.test(name, () => { try { (require("./data/live") as { resetWorkerFacts: () => void }).resetWorkerFacts(); } catch { /* not loadable yet */ } try { (require("./view/hud/hud") as { resetFirstDone: () => void }).resetFirstDone(); } catch { /* not loadable yet */ } return (body as () => unknown)(); });
+	return bunTest.test(name, body as () => unknown);
 }
 
 const hostOnly = (what: string) => () => {

@@ -600,7 +600,7 @@ def on_user_prompt(data, prompt):
         if doc.get("phase") == "done":
             atlas_phase.hook_next_prompt(root, sid)
         first = next((ln for ln in prompt.splitlines() if ln.strip()), "").rstrip()
-        if first.lstrip().startswith("/"):
+        if first.lstrip().startswith("/") or prompt_optimizer_core.is_loop_prompt(prompt):
             return notice
         sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
         explicit = _APPROVE.match(first)

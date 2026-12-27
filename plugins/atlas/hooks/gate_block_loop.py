@@ -97,6 +97,7 @@ def _note_loop_allowed(count: int, failed: list) -> None:
             "times in a row on the same open conditions and allowed this Stop "
             f"with them still open: {snippet}."
         )
+        core._STOP["conceded"] = sorted({*core._STOP.get("conceded", []), *failed})
         prior = core._STOP.get("gave_up")
         core._STOP["gave_up"] = prior + " " + msg if prior else msg
 

@@ -2041,7 +2041,7 @@ class DeniedToolFallbackContract(unittest.TestCase):
 
     def test_loop_library_names_an_in_turn_fallback(self):
         text = self._read("skills/atlas-orchestrate/references/loop-library.md")
-        self.assertTrue("ScheduleWakeup" in text or "cannot schedule" in text)
+        self.assertIn("Where no loop can run", text)
         self.assertIn("in the current turn", text)
         self.assertIn("Never claim a timer", text)
 
@@ -2379,22 +2379,15 @@ class DisplayChecksContract(unittest.TestCase):
 
 
 class ModTypesContractSync(unittest.TestCase):
-    """types/index.d.ts must stay self-contained, so it carries a copy of the snapshot types in mod/contract.ts."""
+    """types/index.d.ts declares the mod's slots in `$.state` for other plugins: exactly the atoms its files define."""
 
-    BEGIN = "// ---- BEGIN shared snapshot types"
-    END = "// ---- END shared snapshot types ----"
-
-    def _block(self, rel: str) -> str:
-        text = (PLUGIN_ROOT / rel).read_text("utf-8")
-        self.assertEqual(text.count(self.BEGIN), 1, f"{rel}: expected one BEGIN marker")
-        self.assertEqual(text.count(self.END), 1, f"{rel}: expected one END marker")
-        start = text.index("\n", text.index(self.BEGIN)) + 1
-        return text[start : text.index(self.END)].strip()
-
-    def test_shared_snapshot_block_identical(self):
-        a, b = self._block("mod/contract.ts"), self._block("types/index.d.ts")
-        self.assertTrue(a, "shared block is empty")
-        self.assertEqual(a, b, "mod/contract.ts and types/index.d.ts shared snapshot blocks drifted; edit both")
+    def test_declared_slots_are_the_atoms_of_the_mod(self):
+        declared = re.search(r"\batlas: \{(.*?)\n\t\t\};", (PLUGIN_ROOT / "types" / "index.d.ts").read_text("utf-8"), re.S)
+        slots = set(re.findall(r"^\s*(\w+): ", declared.group(1), re.M))
+        atoms = {k for p in (PLUGIN_ROOT / "mod" / "host").glob("*.ts") if not p.name.endswith(".test.ts")
+                 for k in re.findall(r"plugin: 'atlas', key: '(\w+)'", p.read_text("utf-8"))}
+        self.assertTrue(atoms)
+        self.assertEqual(slots, atoms)
 
 
 class SkillTriggerPhrasing(unittest.TestCase):
@@ -2568,14 +2561,13 @@ class HeaderCorpusContract(unittest.TestCase):
 
     def test_phase_table_has_fixed_case_label_and_distinct_known_tone(self) -> None:
         phases = json.loads((PLUGIN_ROOT / "contracts" / "operating-contract.json").read_text(encoding="utf-8"))["phases"]
-        ui = (PLUGIN_ROOT / "mod" / "design" / "atlas-ui.ts").read_text(encoding="utf-8")
-        token_def = re.search(r"export type Token = ([^;]+);", ui)
-        assert token_def is not None
-        tokens = set(re.findall(r"'(\w+)'", token_def.group(1)))
+        ui = (PLUGIN_ROOT / "mod" / "ui" / "header.ts").read_text(encoding="utf-8")
+        dark, light = (set(re.findall(r"(\w+): '#", re.search(rf"^  {name}: \{{(.*)\}},$", ui, re.M).group(1))) for name in ("dark", "light"))
+        self.assertEqual(dark, light)
         for p in phases:
             with self.subTest(phase=p["id"]):
                 self.assertEqual(p["label"], p["label"].lower())
-                self.assertIn(p["tone"], tokens)
+                self.assertIn(p["tone"], dark)
         self.assertEqual(len({p["tone"] for p in phases}), len(phases))
 
     def test_phase_table_has_one_single_cell_glyph_per_phase(self) -> None:

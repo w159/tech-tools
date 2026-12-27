@@ -32,7 +32,7 @@ session, so your context window holds their reports instead of raw output.
 - [Skills](#skills)
 - [Agents](#agents)
 - [Hooks](#hooks)
-- [Command Center, statusline and in-terminal mod](#command-center-statusline-and-in-terminal-mod)
+- [Command Center, statusline, card and loops](#command-center-statusline-card-and-loops)
 - [Pi, omp and codex](#pi-omp-and-codex)
 - [Self-improvement and telemetry](#self-improvement-and-telemetry)
 - [Telemetry](#telemetry)
@@ -322,12 +322,7 @@ It never edits gates, never writes skills, commands or agents, and never
 retires a user correction. It writes only `.atlas/memory/trials.json`, its lock file and
 `.atlas/.run/trials/`. Any engine error falls back to injecting every lesson.
 
-### TEAM debug trace
-
-Every `ATLAS_*` variable is listed in [references/env.md](references/env.md). `ATLAS_TEAM_DEBUG=1` turns on
-a trace of every step that fills the sidebar status tab's TEAM section (arm, sleep, mux
-poll, agent list, squad, pane render). It rewrites the last 500 lines to
-`.atlas/.run/team-debug.jsonl`, skipping an event whose fields did not change. Unset by default.
+Every `ATLAS_*` variable is listed in [references/env.md](references/env.md).
 
 ### Global Claude settings check (17.48.0)
 
@@ -353,9 +348,8 @@ idempotent; `--dry-run` shows the change without writing. `atlas_doctor.py --fix
 silences it.
 
 When a tool is denied, skills use a fallback: AskUserQuestion denied puts
-`DECISION NEEDED:` at the top of the reply and ends the turn; ScheduleWakeup or
-Cron denied (or no `/loop`) means iterating in the turn or handing you the
-`/loop` line; disableWorkflows means a tmux team (`spawn-team`); SendMessage
+`DECISION NEEDED:` at the top of the reply and ends the turn; where no
+[loop](#loops) can run (a `-p` run) the lead iterates in the turn; disableWorkflows means a tmux team (`spawn-team`); SendMessage
 denied means a board note plus the final report.
 
 ### The contract as a guardrail loop (17.47.0)
@@ -1041,7 +1035,7 @@ its `references/`.
 | ------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Engine  | atlas-orchestrate         | Runs multi-step or whole-codebase work through subagents with independent verification; feature mode builds one feature across UI, API and data |
 | Engine  | atlas-orchestrate autopilot           | Consent-gated pipeline: runs a ready plan, simplifies, reviews, fixes under a budget, stops at the local commit                                 |
-| Engine  | atlas-orchestrate loop                | Matches a recurring or iterative task to a library loop (interval via `/loop`, or a parallel fan-out verify)                                    |
+| Engine  | atlas-orchestrate loop                | Matches a recurring or iterative task to a library loop (an [Atlas loop](#loops), or a parallel fan-out verify)                                  |
 | Plan    | atlas-brainstorm          | Asks one hard question at a time until requirements are clear; writes a requirements-only plan or a product strategy                            |
 | Plan    | atlas-plan                | Writes an implementation-ready plan to `docs/plans/` with numbered units and a verification contract                                            |
 | Plan    | atlas-prompt              | Rewrites a rough prompt into a right-sized one; an independent judge model checks that every goal and limit survived                            |
@@ -1154,7 +1148,7 @@ none was written. For installs outside the plugin system,
 `scripts/install_hooks.py` wires the hooks into settings. It skips hooks the plugin
 already wires, so they do not run twice; `--list` marks those `[w]`.
 
-## Command Center, statusline and in-terminal mod
+## Command Center, statusline, card and loops
 
 Command Center. A local web dashboard on `http://127.0.0.1:7421/`. It is off
 by default; set `ATLAS_DASHBOARD=on` to start it at session start, or run:
@@ -1184,316 +1178,114 @@ python3 "$ATLAS/scripts/atlas_statusline.py" uninstall
 
 `install` saves your previous `statusLine` and `uninstall` restores it.
 
-### In-terminal mod
+### Card and board
 
-`mod/register.ts` (the entry; it calls `register` in `mod/host/hooks.ts`), wired by the `modules` entry in `hooks/hooks.json`, draws four
-things in Claude Code: a band above the prompt, the TODO and SUBAGENTS HUD under
-it, a side panel with a tab strip, and cards in the transcript. The band's `open` chip opens
-and focuses the panel, and its `close` chip closes it. `ATLAS_MOD=off` disables the whole mod. Gate readings come
-from `scripts/atlas_gates.py --session <id> --root <repo> --json`, which shares
-its evaluation with the Stop hook. Detail:
-[docs/architecture/atlas-mod.md](../../docs/architecture/atlas-mod.md). The
-blocks below were rendered by running the mod's own layout code at the widths
-named, not typed by hand; a spinner shows its first frame. In a colour terminal
-each segment, row and rule also carries a fill or a colour that plain text cannot
-show.
+One card stands above the prompt in Claude Code, omp and Pi, drawn by one shared core (`mod/ui/`), so all three show the
+same figures in the same words. `mod/host/` connects it to Claude Code, `omp/panel.ts` to omp and `pi/panel.ts` to Pi.
 
-The pictures in this section are real screenshots of this build. Claude Code (and omp
-for the widget) ran the plugin in a tmux pane on a scratch project named `demo`;
-`tmux capture-pane` took the screen and headless Chrome turned it into PNG. Each
-picture is cropped above the status line.
+![The card on Pi while Atlas works: the request, the phases, the plan, tests, checks, context and quality](../../img/showcase/pi-work.png)
 
-**One clock and one glyph key.** A single 100 ms frame loop (`FRAME_MS` in
-`mod/view/band/band-motion.ts`, armed by `armFrameLoop` in `mod/host/frame.ts`) advances one spinner index: at
-most 10 redraws a second, the host's cap. The band, the HUD and the side panel
-all read that index (`sharedSpinFrame`, `withSpinFrame`), so every spinner on
-screen shows the same frame. One glyph set turns on it: the band, the TODO and
-SUBAGENTS rows and titles, the side panel, the board and the dispatch cards all
-draw the four circle quarters `◐◓◑◒` (`SPIN_FRAMES` in `mod/design/atlas-ui.ts`); ASCII
-mode draws `|/-\`. The capture scorer reads a row's state from these marks.
-`ATLAS_REDUCED_MOTION` and `NO_COLOR` stop the row transitions; the spinner still
-steps.
+**What the card says.** Its first line is what you asked for and how it stands; under it come the phases, the plan with
+the current step lit, and a few figures. It takes a third of the screen at most and gets shorter with it, down to one line.
 
-| Glyph | Meaning | Glyph | Meaning |
-| ----- | ------- | ----- | ------- |
-| `◐ ◓ ◑ ◒` | running, on every surface (`\| / - \` in ASCII mode) | `✗` | failed |
-| `✓` | done | `○` | queued |
-| `▲` | blocked, it needs you | `◉` | waiting |
-| `△` | a gate warning | | |
+| State | First line |
+|---|---|
+| At rest | `Ready`, with the last run, its quality score, the checks and the context |
+| Working | Your request and the clock; below, what it does now |
+| Checking | `Checking the work`, while the Stop gate reads the evidence |
+| Your turn | The question itself |
+| Blocked | `Not finished: 2 checks still open`, each with what to do |
+| Failed, stopped | The error in words, or `Stopped by you` |
+| Done | `Finished all 4 steps`, the time it took, the tests and the files |
 
-The row marks are `STATE_GLYPHS` in `mod/design/atlas-ui.ts`.
+Work under way that a gate held back is named with its reason. Agents get a line each with what they do now. A step
+that is still open keeps a finished turn from reading as done.
 
-**The band.** The band is one row above the prompt: the `◆ ATLAS` pill, then slots
-joined by a thin divider (`mod/view/band/band-frame.ts`):
+**The board.** `Details` or `/atlas` opens it, `/atlas plan` opens that tab.
 
-```
-STATE (phase word, n/m, bar)  |  gates pill  |  tool rate  [ | hook p50 | ctx ]
-```
+![The board on Pi: the overview tab with the run, the plan and the checks](../../img/showcase/pi-board.png)
 
-The state slot reads a spinner, the phase word, `n/m` and a segmented bar while a
-run is on (`research 1/6`), its outcome and how far it got after it (`△ stopped at research`, or `done` when every
-phase ran; it reads `checking` until the post-turn gate read lands), and `idle up 1:26` at rest. The gates pill reads
-`✗ 1 denied ›` in red, `◇ 4 gates armed ›` before a run, and opens the gates tab. The event rate is `events` with a
-per-minute figure (`6/min`, trailing 60 s) and a spark from the one series the columns and the pane also draw. Wider
-terminals add the hook median. The `▾ health` chip opens the health columns under the band. Every figure is fixed width, so
-the dividers do not move when digits change. A three-segment form (state, `todo n/m`,
-worker counts) is drawn by omp's widget.
+| Tab | Shows |
+|---|---|
+| Overview | The loop, the open problems, the plan, the figures and the recent runs |
+| Plan | Every step with its owner and time |
+| Agents | Every agent and team member with what it does, its calls and its time |
+| Checks | Every gate with what it still needs |
+| Activity | The latest tool calls, refused ones with the reason, and the notes on the team channel |
 
-![Three explorers running: the band, the TODO box with two rows shown and the rest folded, the SUBAGENTS box titled 3 running, and the status tab](img/showcase/live-band-running.png)
+| | Claude Code | omp | Pi |
+|---|---|---|---|
+| Open the board | `Details`, `/atlas` | `Details`, `/atlas` | `Details`, `/atlas` |
+| Fold the card | `Less`, or the `ATLAS` mark | the same | the same |
+| Hide and show | `/atlas hide`, `/atlas show` | the same: folds it | the same: folds it |
+| Pointer | always | with omp's `tui.mouse` on (off as omp ships it) | in Pi's full-screen mode |
+| Where the board stands | beside the transcript, above the prompt when narrow | full screen | over the prompt |
 
-![The same run finished: run card, band done, TODO and SUBAGENTS boxes all done, status tab](img/showcase/live-band-done.png)
+Everything that lights up under the pointer can be clicked. Without a pointer the card names the command instead.
+The board that `/atlas` opens on omp and Pi takes the arrow keys, Tab and Esc.
 
-The state reads one of four words (`runStateOf` in
-`mod/view/band/mission-layout.ts`): `working`, `done`, `blocked` or `idle`.
+**Looks.** Pi and omp lend their theme's colours; Claude Code gets a dark or a light set. Without colour (`NO_COLOR`), in
+plain ASCII (`ATLAS_ASCII=1`) and with reduced motion the same card stays readable. Timers run only while something
+moves, and a panel of another plugin keeps its rows: the card gives way.
 
-Rules the band follows:
+**In the transcript** the lead's header line is drawn in the colour of its phase, and an agent the lead sends off is one
+quiet row. Pi also shows a refusal of the Stop gate as a sentence with its open conditions, and the todo tool as one row.
 
-- **Working** is shown whenever the host reports its turn is on, a worker runs or a
-  plan row is running, until the host reports the turn over. The run clock starts
-  at your prompt, never steps back, and ends when the host reports the turn idle
-  (`stepRun`, `mod/view/band/band-motion.ts`). A closed run has one total, set when
-  it closed and never raised after (`closedTotal`): the band, the run card and the
-  side panel print that same figure.
-- **Done** shows the run total, frozen, for 30 seconds after the run ends. It then
-  settles to `idle` (`IDLE_AFTER_SECS`).
-- **Blocked** reads `▲ blocked` when the Stop hook refused (or a dispatch row Stop
-  will refuse on is still open), and when workers failed. A run that ends with a
-  failed worker or a refused stop reads blocked from the end of the run until a new
-  run starts, never `idle` (`failedOpen` in `runStateOf`).
-- **Width.** Below the full form the meter goes first, then `todo`, then the
-  counts shrink to bare figures, then the state word goes and the clock stays. The
-  host draws its own `[-]` handle at the right end of the row.
+`/atlas-core` prints the contract, verdicts, offload and routes. In Claude Code, `/atlas-todo` adds a todo and `/atlas-msg`
+writes to a team member. How it is built: [docs/architecture/atlas-mod.md](../../docs/architecture/atlas-mod.md). How it
+is tested, also in the real programs: [mod/TESTING.md](mod/TESTING.md).
 
-With no colour (`NO_COLOR`) or in ASCII mode there are no fills. `ATLAS_BAND_RICH=1`
-draws a taller form when the slot has at least three rows, with a phase rail
-(`richBand`).
+### Loops
 
-**Missing figures.** A figure that is not a plain value is drawn one of three ways, defined once in
-`mod/data/datastate.ts`: `no data yet` when nothing has been read or recorded, `read failed` when the read
-itself failed (in a table cell, a dash and `err`), and an age such as `stale 3m` (cell `~3m`) when data is older
-than its refresh interval. It replaces the old `unknown` in the facts line, the routing rows and note toasts.
-Worker counts come from one tally (`mod/data/tally.ts`), so the band, the HUD and the panel agree, and a
-`thinking` worker counts as running on all three.
+`/atlas-loop` works on a task in rounds until a command proves it done. It is a different thing from the
+[one main loop](#one-main-loop): that is who does the work in a turn, this repeats turns. The same engine
+(`scripts/atlas_rounds.py`) and the same state serve Claude Code, omp and Pi.
 
-**Idle health.** An idle session shows what is healthy, with history, instead of an
-empty band (`mod/data/idle-health.ts`, figures from `mod/data/metrics.ts`). The
-band is built from fixed-width slots, so the separators do not move between idle,
-working and done. Its gates chip opens the gates tab and its health chip toggles the
-HEALTH card above the prompt (`BAND_GATES_KEY` and the chip keys in
-`mod/view/band/band-frame.ts`). The captures below show the side panel docked at rest at both 150 and 110 columns;
-the two-row idle strip (`mod/view/hud/strip-frame.ts`) appears only when the host
-does not dock the pane.
+![A loop on Pi in its second round, with the check it works toward and the buttons to pause and stop it](../../img/showcase/pi-loop.png)
 
-The health card and the health tab draw the same sections from the same figures
-(`mod/view/hud/status-frame.ts`, `mod/view/panel/health-tab.ts`), so the band, the
-card and the panel print one number. History is kept in `.atlas/.run/history.json`
-(project runtime state, written atomically, never under `plugins/`): the last 50
-runs and the last 64 latency samples per hook. A returning project therefore shows
-its last run, run count and median at idle; a missing or corrupt file is an empty
-history.
-
-![Idle session at 150 columns with the side panel docked](img/showcase/live-idle-150.png)
-
-![The same idle session at 110 columns](img/showcase/live-idle-110.png)
-
-The mods were scored against btop and htop by four Claude models in paired runs; Atlas
-reached a mean of 5.33 in a fresh session and 5.75 with history, btop 7.75, so the
-target of 8 was not met ([audit](../../docs/audits/2026-11-15_atlas-mods-expert-rounds.md)).
-Round 5 (18.8.0) was scored with a new harness against Atlas 18.5.1: 4.30 to 5.58 in a fresh
-session and 4.40 to 5.58 with history, btop about 7.9 ([audit](../../docs/audits/2026-12-22_atlas-mods-round5.md)).
-Rounds 6 to 10 on the same branch let Atlas share the band with Ponytail without cutting its row, draw on the
-desktop app, calm the band into one row of live figures with expandable columns, and make every number read the
-same in the band, the columns and the pane: 5.90 fresh and 6.20 with history (main 4.30 and 4.40, btop about 8.0);
-against Ponytail's panel 6.23 (round 5: 4.45), Ponytail 7.35.
-
-**Clickable controls, no key hints.** Every control is drawn to look clickable:
-tabs are chips on a raised tile with one cell between them, on the band and in the panel (the lit tab is filled), toggles use `▸` closed and `▾` open, and
-the message input is labelled `✎ to lead`. No surface prints key hints; the
-`r: status ...` rows, the band's `ctrl+x tab`, the tab hotkeys and the
-`Enter sends` placeholder were removed because the keys do not work in Claude
-Code. Click a chip to switch tabs and a `▸` row to expand it.
-
-**TODO and SUBAGENTS.** `mod/view/hud/hud.ts` and `mod/view/hud/hud-surface.ts` draw the HUD under
-the band as closed rounded boxes with one blank row between them. The slot above
-the prompt is exactly the rows drawn: the band row, then the HUD rows, with no
-spacer rows above or below (`composeFixed` in `mod/view/band/slot.ts`). The HUD takes every
-row of the slot's budget the band leaves and folds when the plan is longer, so a
-host clip eats HUD rows and never the band. 17.15.0 padded the slot to the whole
-budget with blank rows under the HUD; that left an empty gap between the mod and
-the prompt and is removed.
-`ATLAS_HUD=off` (exactly that value) hides both blocks.
-
-*TODO.* The title carries the done count and a segmented bar (`2/5 · ×1`, the
-`×1` counting failed items). The columns are `ITEM`, `STATE`, `OWNER` and `TIME`,
-with a state glyph before each item (`○` queued, `◐` running, `✓` done, `✗`
-failed). A queued row shows `-` in the owner and time cells. An item owned by the
-lead, or by no worker, reads `running` while the lead's turn is on and the plan has
-started, and `waiting` if the turn stopped; it is never `queued` once work on it
-began. When the slot has fewer rows than the plan, the rows that do not fit are
-counted on one dim summary row inside the box, by state (`● 2 done  ◇ 1 queued`
-in the code's own wording, `mod/view/hud/hud-surface.ts`). Failed rows hide last,
-so a failure is never folded into the done count.
-
-*SUBAGENTS.* A table with the columns `AGENT`, `ROLE`, `STATE`, `NOW / RESULT` and
-`TIME`, one row per agent in dispatch order. `STATE` is a spinner and `running`,
-`✓ done` or `✗ failed`. `NOW / RESULT` is the worker's last tool action
-(`read alpha.py`) while it works and its result after (`stopped` for a failed
-worker). `TIME` is measured from the worker's start on the band's clock and freezes
-when the worker ends. The title carries the same tally as the band (`3 running`,
-`✗ 1 failed  ✓ 2 done`).
-
-The band and boxes above show three workers running, then the same run done.
-In the running capture the TODO box folds its extra rows into one summary row
-and the SUBAGENTS box shows only its title (`3 running`); the agent rows are in the
-status tab's TEAM section. An in-process subagent is one row: the host row and the
-channel member are joined by agent id, then name. An `Agent` call that a PreToolUse
-hook refuses (the `ROUTE - this work goes to a tmux team` message) leaves no row, card
-or count (`isHookRefusal`, `mod/input/routing.ts`).
-
-The selected row is a full-width bar (xterm 236) with the `▸ ` cursor kept. A done
-plan row whose worker was killed reads `closed · worker killed` in the error
-colour. The TODO block needs the legacy `TodoWrite` tool: set
-`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (TodoWrite on every model) and
-`CLAUDE_CODE_ENABLE_TASKS=0` (without it Claude Code uses TaskCreate and
-TaskUpdate and draws its own checklist above the prompt, re-expanding it on every
-update, which squeezes the Atlas blocks to about 6 rows). Claude Code's fullscreen
-renderer gives everything under the transcript (prompt, status line, mode line,
-agent list) one slot capped at half the terminal, and a status line command is
-told no row budget. The mod writes `.atlas/.run/hud-state.json`
-(`{ts, maxRows, wanted, shown, fullscreen, starved}`, `wanted` being the rows the
-HUD would draw unrestricted). Since 17.15.1 `starved` is always `false`: the mod
-never asks the status line to shrink, and a plan longer than the slot folds
-inside the HUD. The status line prints its full grid whenever it is configured;
-`atlas_statusline.py` still prints one row (folder, timer, model, `· ctx N%`)
-when it reads a fresh file with `starved` set, which only an older mod writes.
-`atlas_statusline.py install` and
-`atlas_doctor.py --fix` write the statusLine entry with no `refreshInterval` (other
-keys are kept; `--fix` removes an atlas-written one): a timed refresh starts a python
-process per open session even at rest, so the line refreshes on assistant messages and
-the compact switch lands on the next one. `atlas_doctor.py` reports this
-and the other display settings as `display-` checks (`display-hud` flags
-`ATLAS_HUD=off`; `display-omp-todo` flags `todo.enabled=false` in omp settings),
-and `atlas_doctor.py --fix` sets both env flags and the status line, removes
-`ATLAS_HUD=off` and sets omp `todo.enabled` true. On omp the lead records the plan
-with omp's own `todo` tool; when it never calls it, the extension draws a fallback
-TODO tree from the board until the first native todo result.
-
-**The side panel.** The panel is a ribbon (`◆ ATLAS`, `project · branch`, the version
-flush right), a tab strip of clickable chips with the lit tab filled, and one view
-under it. The strip names four tabs, in this order (`PANEL_TABS` in
-`mod/view/panel/panel-tabs.ts`): `health`, `status`, `gates` and `channel`. Team
-content lives in status and the core figures in health. `gates` carries its denial
-count and `channel` its unread count as badges. A tab answers a click only; no key
-hint is printed. The panel draws the snapshot as it is, with no hold: the Stop
-verdict is read on every frame beat, and the phase is never `done` while a dispatch
-row is open or a worker runs (`currentPhase` in `mod/data/todos.ts`).
-
-- **health** (`mod/view/panel/health-tab.ts`): SESSION with its state word, the
-  context bar (`27%  339k / 1M`), hook p50 and p95, tools per minute, denials and
-  the age of the last one, then RUNS (the run count, median and p90, a bar chart
-  with failed runs in red) and the last run times.
-- **status** (`mod/view/panel/status-tab.ts`): PHASE with the run's state word and
-  the rail `research theory test validate implement verify`, PLAN with the plan rows
-  and their times, TEAM with one row per agent (role, last action, time), and
-  SESSION (uptime, branch, last run, release).
-- **gates** (`mod/view/panel/gates-tab.ts`): GATES with passed and denied counts and
-  a mark per gate, DENIED with a card per denied gate (the rule, the reason and the
-  fix command), and a TIMELINE with one tick per gate check.
-- **channel** (`mod/view/panel/channel-chat.ts`): the channel name and who is
-  online, the posts and dispatch notes with their times, and at the bottom a
-  composer with recipient chips (`@lead`, one chip per agent).
-
-The health, gates and channel tabs of the finished run:
-
-![Health tab: session, context, hook latency, tool rate, denials and the RUNS chart](img/showcase/live-tab-health.png)
-
-![Gates tab: each gate with a pass mark, and the denial count](img/showcase/live-tab-gates.png)
-
-![Channel tab: the lead's channel with the workers' posts and finish notes, and the composer](img/showcase/live-tab-channel.png)
-
-**The board.** The board is no tab of the strip. The `toggleTodos` handler opens it
-(`openBoard` in `mod/host/handlers.ts`), and its model is
-`mod/view/board/board-model.ts`: one row per plan item with state and owner, and a
-timeline with one lane per agent. A failed worker reads `failed` on every view. A
-dispatch row that a plan row owns folds into that plan row.
-
-**Transcript cards.** Cards are one row each, `min(56, cols - 4)` cells wide and
-never wrapped (`finishRow` in `mod/view/transcript/cards.tsx`). Each starts with a bar
-`▌` that is 141 for its first moments and 245 afterwards, then the dim brand mark.
-A worker's finish card shows the state glyph and word, the worker name and, flush
-right, the run time and call count from the worker's SUBAGENTS row (`-` where the
-count is unknown). The run card is placed once per clean run and reads `done`,
-the plan count and worker count, and the band's run time. A blocked card is
-placed once per blocked spell, with a 203 bar, in the band's own words (`blocked · stop refused`).
-
-
-A placed card is never removed, replaced or rewritten. The mod, the Stop gate and
-the missing-header toast read the header the same way: the first line, after
-splitting on newline only, that is non-empty once ASCII whitespace is stripped
-(`firstHeaderLine` in `mod/contract-pattern.ts`, `parse_status_header` in
-`hooks/completion_gate_core.py`). Each of the eight phases has its own colour
-(`PHASE_TABLE` in `mod/contract-pattern.ts`, from `phases[]` in the contract). The lead's `ATLAS | ...`
-header line is rewritten for the screen by the classic `MessageDisplay` hook to
-`phase n/m · state` in lower case (`displayLine` in
-`mod/view/transcript/leadheader.ts`); the stored message and the Stop gate keep the
-contract form. Session start says `atlas mod: not confirmed active (<reason>)` when
-the surface cannot show the mod (cloud session, SDK or headless entry point, unknown
-entry point), and `atlas_doctor.py` prints the same reason as a warn-only `mod-surface`
-line; whether the host actually fires the mod's handlers cannot be observed from a hook,
-so a confirmed surface means assumed, not proven (`mod_surface_status` in
-`hooks/session_boot_core.py`). When `contracts/operating-contract.json` cannot be read,
-session start gives the header template and says the phase glyph table is unavailable
-(use the phase names) instead of dropping it silently. A turn footer is frozen at its first draw and prints the band's
-run clock (`run 4:12`, `durationTree` in `mod/view/transcript/restyle.tsx`). Worker
-cards are drawn only on omp, where a running worker is a 44-cell box
-(`cardLines` and `CARD_W` in `mod/view/panel/panel-layout.ts`, painted by `omp/panel-view.ts`):
-
-```
-┌─ ◆ running implementer-band ────── opus ─┐
-│ last  read runs.ts:17                    │
-│ steps ▰▰▰▰▱▱▱▱ 4 of 9 · 44%              │
-│                                          │
-│ ctx   ▰▰▰▰▰▱▱▱ 62%                       │
-└──────────────────────────────────────────┘
+```text
+/atlas-loop --until 'bun test' fix the failing tests
+/atlas-loop every 5m --until 'gh run view 123 --exit-status' look at the build and fix what broke
+/atlas-loop every 30m --for 4h summarize what changed in the queue
+/atlas-loop fix the flaky login test          # Atlas works out the check first
+/atlas-loop                                   # how it stands; also pause, resume, stop
 ```
 
-**Palette.** The mod draws with accent 141, ok 114, warn 179, error 203, the pill
-97 and a short list of neutrals. `mod/palette.test.ts` fails on any
-other literal colour in a non-test file under `mod/` or `omp/`, apart from the
-Mocha and Latte token sets, white, the contract persona colours and the sprites.
-On a 256-colour terminal the host maps each hex to the nearest xterm index, and
-every surface is limited to `PALETTE_INDICES` in `mod/surface_indices.ts`.
+| Option | Default | Effect |
+|---|---|---|
+| `--until '<command>'` | | The loop is done when this exits 0. It may look, never write: the git rules judge it |
+| `every 5m` | | Time between the starts of two rounds; without it a round follows as soon as the last one ended |
+| `--max N` | 10, timed 50 | Most rounds |
+| `--for 2h` | | Most time; a pause does not count |
+| `--stall N` | 2, timed 12 | Rounds in a row that may change neither the files nor the check. A watch without a check has no such limit |
+| `--agent <role>` | | Gives every round to one fresh worker, which keeps a long loop out of this session's context |
 
-**Motion.** A row that turns done holds its first state for one 200 ms beat
-(`DONE_HOLD_MS`, `mod/motion/motion.ts`), then eases over up to four more
-200 ms beats (`MOTION_STEP_MS`, `MAX_BEATS` in `mod/motion/motion.ts`). The motion timer runs at 100 ms
-(`MOTION_FRAME_MS`), at most 10 redraws a second.
+- **Proof.** Atlas runs the command itself after each round. It must pass, and the Stop gate must have nothing open.
+- **It ends**: done, out of rounds or time, stuck, or stopped by you. The card then says which and why.
+- **It pauses** when you stop a turn, when a turn fails, when the reply asks you something and when the session closes.
+  Nothing runs while it is paused. After a crash it comes back paused; a round that was cut off is not sent again, and the
+  next one is told to look at what is already there.
+- **It approves nothing.** A round is sent as Atlas, not as you: every gate holds as in any turn, and a commit, push or
+  migration still needs your own message.
+- **It teaches.** A check that failed and later passed goes to the [lessons](#lesson-trials-1800) later runs are given.
 
-**Host load rules.** The mod loads in the host only if its files keep the host's
-rules, among them that the hook context `$` is never assigned, stored, returned or
-spread (rule 3) and that mod code imports no `.json` file and calls no dynamic
-`import()` (rule 4). `mod/host-load-rules.test.ts` checks them, and
-`test_mod_never_stores_the_host_context` in `hooks/test_atlas_contract.py` pins
-the same invariant in the contract suite.
+Claude Code's and omp's own `/loop` and `/goal` stay as they are. Atlas has its own because Pi has none, because those
+judge by the transcript or by a command alone, and because they share no state. omp runs one kind at a time.
+State: `.atlas/.run/loops/<session>.json`; ended loops: `.atlas/.run/loops.jsonl`.
 
 ### Terminal variables
 
-These are read by the mod (`mod/design/atlas-ui.ts`, `mod/motion/motion.ts`, `mod/design/look.ts`,
-`mod/host/hooks.ts`, `mod/host/poll.ts`) and by the omp extension (`omp/`). Unset means the default.
-
 | Variable | Default | Effect |
 | -------- | ------- | ------ |
-| `ATLAS_MOD` | on | `off` makes every mod handler a pass-through (`mod/host/hooks.ts`, `mod/view/transcript/restyle.tsx`) |
-| `ATLAS_HUD` | on | `off` hides the TODO and SUBAGENTS blocks (`mod/host/hooks.ts`) |
-| `ATLAS_BAND_RICH` | off | `1` draws the tall band when the rows allow (`mod/view/band/band.tsx`, `mod/design/look.ts`) |
-| `ATLAS_THEME` | auto | `latte` or `light`, `mocha` or `dark`; otherwise `COLORFGBG` (background 7 or 15 is light), else mocha (`themeName`, `mod/design/atlas-ui.ts`) |
-| `ATLAS_ASCII` | off | Set and not `0` or `false` forces ASCII marks; unset, ASCII is used when `LC_ALL`, `LC_CTYPE` or `LANG` is set and is not UTF-8 (`asciiMode`, `mod/design/atlas-ui.ts`) |
-| `NO_COLOR` | unset | Any non-empty value turns colour off and also stops row transitions (`colorMode`, `mod/design/atlas-ui.ts`; `reducedMotion`, `mod/motion/motion.ts`) |
-| `COLORTERM` | unset | `truecolor` or `24bit` selects 24-bit colour; with `TERM` containing `256` and `COLORTERM` unset the mod uses the 256-colour palette; otherwise truecolor (`mod/design/atlas-ui.ts`) |
-| `ATLAS_REDUCED_MOTION` | off | `1`, `true`, `yes` or `on` draws the resting render only: no state-change fade and no reveal of a new row; the spinner still steps (`mod/motion/motion.ts`) |
-| `ATLAS_PROJECT_ROOT` | unset | A project root that contains `.atlas`; it wins over the search. Unset, the mod walks up from the working directory to the nearest `.git` or `.atlas` (`mod/data/root.ts`) |
-| `ATLAS_HOME`, `ATLAS_DB` | `~/.atlas`, `<home>/atlas.db` | Where the mod looks for the gate database (`mod/host/poll.ts`) |
-| `ATLAS_STATUSLINE` | on | omp only: `off` skips the usage statusline (`omp/index.ts`) |
+| `ATLAS_MOD` | on | `off`: no card, board or loops in Claude Code |
+| `ATLAS_CARD` | on | `off` starts with the card hidden; on omp and Pi one line in the status line stands in for it |
+| `ATLAS_THEME` | auto | `light` or `dark`; unset, omp and Pi follow their theme and Claude Code follows `COLORFGBG` |
+| `ATLAS_ASCII` | off | `1` draws plain ASCII; it is also used where the locale is not UTF-8 |
+| `NO_COLOR` | unset | Any value: no colour and no motion |
+| `ATLAS_REDUCED_MOTION` | off | `1`: no spinner and no moving light |
+| `ATLAS_LOOP_CHECK_S` | 570 | Seconds the check of a loop may run |
+| `ATLAS_PROJECT_ROOT` | unset | The project whose `.atlas` is read; it wins over the search |
+| `ATLAS_STATUSLINE` | on | `off` leaves out the usage status line on omp and Atlas's entry in Pi's footer |
 | `ATLAS_ADVISOR_GATE` | on | omp only: `off` disables the advisor gate (`omp/advisor.ts`) |
 
 The omp advisor gate (`omp/advisor.ts`) turns every advisor note, of any severity,
@@ -1716,17 +1508,17 @@ atlas/
 |                                MCP server name lists
 |-- references/                  operating-contract.md and shared references
 |-- output-styles/               atlas-orchestrator.md (force-for-plugin)
-|-- mod/                         Claude Code in-terminal mod (register.ts entry; host/, data/,
-|                                design/, view/{band,hud,panel,board,transcript}/, motion/, input/)
+|-- mod/                         card and board: ui/ is shared by all hosts, host/ is
+|                                Claude Code's part (register.ts is its entry)
 |-- omp/                         omp extension package
 `-- package.json                 omp extension entry for marketplace installs
 ```
 
 ### Release gate: mod load
 
-`scripts/atlas_mod_gate.py` loads the mod's hooks module (every `hooks.json` `"modules"` entry) the way a session does and fails unless the band renders. A malformed `hooks.json` is a `FAIL hooks-json` with the parse error.
+`scripts/atlas_mod_gate.py` loads the mod's hooks module (every `hooks.json` `"modules"` entry) the way a session does and fails unless the card renders. A malformed `hooks.json` is a `FAIL hooks-json` with the parse error.
 
-- **Smoke checks (offline, labelled `smoke` in the output).** It checks that the entries exist, bundles each with bun, imports the bundle against a hand-written `claude-code` stub, calls `register(on, options)` on a recording host (it must register handlers), and renders the band for a fixture snapshot (no empty output). The stub is not the host and has accepted code the host rejects, so a smoke PASS is not a load proof.
+- **Smoke checks (offline, labelled `smoke` in the output).** It checks that the entries exist, bundles each with bun, imports the bundle against a hand-written `claude-code` stub, calls `register(on, options)` on a recording host (it must register handlers), and renders the card for a sample state (no empty output). The stub is not the host and has accepted code the host rejects, so a smoke PASS is not a load proof.
 - **Live check (authoritative).** `--live` boots the modules in the real host through `claude plugin test`, on a trimmed temp copy under an isolated `HOME` and `CLAUDE_CONFIG_DIR`, with one probe beside every module in `hooks.json`. The host refuses code the offline load accepts (for example `$.env.get(<variable>)`). It passes only when the CLI exits 0, prints no `HooksError` or `(fail)`, and reports at least one pass per probe.
 - **`--require-live`** (implies `--live`) makes a live check that could not run (CLI missing, cannot spawn, timeout) a FAIL. Without it that case is a SKIP and exits 0. CI and the release job always pass it. `claude plugin test` needs no login and no network, so a failed run is never read as "not runnable here".
 

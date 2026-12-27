@@ -1,6 +1,6 @@
 # Changelog
 
-## 19.0.0 - 2026-12-25: one main agent loop
+## 19.0.0 - 2026-12-26: one main agent loop
 
 ### Changed
 - One main agent loop is the default (atlas). The main agent reads, plans, edits, tests and updates docs itself, with no limit on inline work. Nine of the eleven agents (explorer, planner, implementer, test-engineer, runner, db-prober, docs-auditor, docs-curator, completeness-critic) are now methods it loads when a step needs one. `atlas:verifier` stays a separate call after a code change, and `atlas:ui-runtime-tester` stays for pages in a browser. On ten small real-model cases no folded role lost a hidden check; a fix took 57% fewer tokens than the old team flow, a build 52% fewer ([numbers and limits](../../docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md)).
@@ -17,6 +17,26 @@
 - A second task in one session now meets the same checks as the first (atlas, main loop). Before, the phase record stayed at `done`, so code after the first finished task needed no failing test and no verifier. A thanks or a question after `done` still costs nothing.
 - A subagent call that a hook refused no longer counts as the check of a code change at Stop (atlas).
 - `atlas-review` starts its reviewers as `atlas:explorer` seats; it named generic agents, which the dispatch hook refuses.
+
+## 18.13.0 - 2026-12-26: one card and one board in Pi, omp and Claude Code, and loops
+
+### Added
+- Loops by goal and by time: `/atlas-loop --until '<command>' <task>` and `/atlas-loop every 5m ...` in Pi, omp and Claude Code, on one engine (`scripts/atlas_rounds.py`). Atlas runs the check itself after each round. A loop ends when the check passes and the Stop gate has nothing open, when its rounds or its time are used up, when two rounds in a row change nothing, or on `stop`; it pauses on Esc, a question, a failed turn and a closed session, and a round is never sent twice. A round counts as Atlas's message, never as the owner's, so it approves nothing. Failures that a loop fixed feed the lessons.
+- Card and board on Pi, which had only a todo box and a footer line: [README](README.md#card-and-board).
+- `/atlas [overview|plan|agents|checks|activity|hide|show]` in all three programs, `ATLAS_CARD=off`, `ATLAS_LOOP_CHECK_S`.
+
+### Changed
+- The terminal panels are rewritten on one shared core (`mod/ui/`). One card above the prompt says in words what is going on (ready, working, checking, your question, not finished and why, failed, stopped, done) and opens into a board of five tabs. The band, the HUD, the lanes, the side pane and the omp widget are gone, with their code. Every figure comes from one picture of the session, so the three programs and both panels agree.
+- Gates speak plain sentences in the panels; their letters no longer show.
+- Loop skills and references use `/atlas-loop` in place of a hand-written `/loop` line.
+
+### Removed
+- `ATLAS_HUD`, `ATLAS_HUD_AGENTS`, `ATLAS_BAND_RICH` and `ATLAS_TEAM_DEBUG`, with what they switched. The Command Center setting `display-hud` is now `display-card` (`ATLAS_CARD`).
+
+### Fixed
+- Pi and omp said `idle` while the lead worked; Claude Code said `done` when the Stop gate had refused the work and when the lead asked a question.
+- omp: a new prompt starts the Stop gate's count again. After a run that was let go with open conditions, the next one was not held.
+- A run that the Stop gate let go with conditions still open was recorded as accepted and got a score line. It is recorded as left open.
 
 ## 18.12.0 - 2026-12-23: run scoring
 

@@ -23,8 +23,8 @@ the repetition.
 
 | Cadence | Who repeats it | How you instantiate it |
 |---|---|---|
-| **interval** | A timer | Hand to the built-in `/loop` skill: `/loop <interval> <prompt-or-slash-command>`. The interval is a duration like `5m`, `30s`, `2h`. If `/loop` cannot schedule (ScheduleWakeup denied), iterate in the current turn to the stop condition or a cap. |
-| **self-paced** | The model decides when to go again | Hand to `/loop` with no interval so the model self-paces between iterations until the stop condition is met. |
+| **interval** | A timer | An Atlas loop with `every`: `/atlas-loop every 5m --until '<check>' <task>`. It runs in Claude Code, omp and Pi. |
+| **self-paced** | The check, after every round | An Atlas loop without an interval: `/atlas-loop --until '<check>' <task>`. The next round starts as soon as the last one ended without passing. |
 | **fan-out** | Parallel subagents, once or per wave | Run as a Workflow: dispatch N independent subagents in one message, then an adversarial `atlas:verifier` pass. No timer; the loop is the wave plus its verification, repeated until the queue is drained. Workflow tool absent (`disableWorkflows`): same shape as a tmux team (`atlas_mux.py spawn-team`, `wait`, `reap`) or `atlas_crew.py run`. |
 
 ## How to pick a cadence
@@ -111,11 +111,10 @@ what the second consumes. The chain is data dependency, not ceremony.
   (status polls, discovery sweeps) may run freely.
 - **State the stop condition.** Every loop must know when it is done.
   A loop with no stop condition is a defect.
-- **Hand off cleanly to `/loop`.** For interval and self-paced loops
-  the deliverable is the exact `/loop ...` line the user (or the
-  session) runs. Do not simulate the timer yourself; `/loop` owns the
-  cadence.
-- **When `/loop` cannot schedule.** If ScheduleWakeup/CronCreate are denied or
-  `/loop` is unavailable (`disableBundledSkills`), run the iterations in the
-  current turn up to the stop condition or an explicit cap, or give the user the
-  exact `/loop ...` line to run once allowed. Never claim a timer was set.
+- **Hand off to the Atlas loop.** For interval and self-paced loops
+  start it with `atlas_rounds.py start` (`references/loop.md`, "Atlas
+  loops") and end your turn. Do not simulate the timer yourself.
+- **Where no loop can run** (a `-p` or print run, or Claude Code with
+  `ATLAS_MOD=off`), run the iterations in the current turn up to the stop
+  condition or an explicit cap, or give the user the exact `/atlas-loop ...`
+  line to run. Never claim a timer was set.

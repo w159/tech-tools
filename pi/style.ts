@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { PLUGINS } from "./claude-shape.ts";
+import { todoRow } from "./rows.ts";
 
 const ATLAS = join(PLUGINS, "atlas");
 /** Written for Claude, where TodoWrite may be missing. On Pi `todo_write` (below) always exists. */
@@ -33,6 +34,7 @@ export function piStyle(source: string): string {
 /** Claude's TodoWrite for Pi, which has no todo tool. The PostToolUse hook (todo_capture.py) writes the board. */
 function registerTodo(pi: ExtensionAPI) {
 	pi.registerTool({
+		...(todoRow as object),
 		name: "todo_write",
 		label: "Todo list",
 		description:
