@@ -3329,6 +3329,9 @@ class SupervisorFailureTests(unittest.TestCase):
                     proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     self.fail("the dead worker's claude is still running")
+                end = time.time() + 3  # the group's kill reaches the child on its own schedule, not with the parent's exit
+                while atlas_crew._pid_alive(child) and time.time() < end:
+                    time.sleep(0.02)
                 self.assertFalse(atlas_crew._pid_alive(child), "claude's child is still running")
             finally:
                 self._reap_claude(proc, child)
