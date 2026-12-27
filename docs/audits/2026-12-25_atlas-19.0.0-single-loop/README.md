@@ -94,6 +94,21 @@ say the same for parallel work: on 16 independent modules a crew took 26% of the
 
 Decision models are unchanged: they still classify the prompt and size a team.
 
+## Merged with 18.13.0 (2026-12-27)
+
+18.13.0 (the card, the board, `/atlas-loop`) reached main first, so 19.0.0 was merged onto it and tested again.
+
+| Check | Result |
+|---|---|
+| Every Python and bun test file | pass; one crew test raced its own process kill once and now waits for it |
+| Hook replay | the same as before the merge: 0 refusals and 5 of 5 files, against 15 and 0 of 5 on 18.12.0 |
+| `/atlas-loop` in the real programs, scripted model | Pi 1.12.0, omp 19.8.14 and Claude Code 2.1.358: 12 of 12 cases each |
+| Work, blocked and held scenes in the same programs | all reached |
+| Pi rig | 134 of 142. Seven need billion-context and Falcon's library, which are not installed there. The eighth was a rig step that sent a verifier too early; it was corrected and checked against the hooks, not run again in Pi |
+
+Two mismatches between the releases were fixed in the merge: a loop round given to a worker (`--agent`) now names the
+reason the dispatch hook asks for, and the card uses the gate's new name for condition (m).
+
 ## Limits
 
 - Small tasks, two runs per arm. Eight of ten cases score full marks in every arm, so these runs can show that folding
@@ -105,7 +120,8 @@ Decision models are unchanged: they still classify the prompt and size a team.
 - The real-model runs used the agents' instructions without the Atlas hooks. The hook side was tested by replay. A signed-in
   Claude Code with Atlas loaded was not available.
 - omp and Pi were tested with their real adapters on the real hooks and no model (`omp/loop-mode.test.ts`,
-  `pi/loop-mode.test.ts`). The omp and Pi programs were not installed in the container, so no live session was run.
+  `pi/loop-mode.test.ts`). The programs themselves ran only on the
+  merged tree, with a scripted model (table above).
 - The implementer row compares the main agent alone with one implementer alone. With the verifier call that follows, the
   loop used 41,690 / 43,334 tokens (table above).
 
