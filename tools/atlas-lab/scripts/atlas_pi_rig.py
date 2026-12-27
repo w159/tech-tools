@@ -499,12 +499,12 @@ def dispatch(rig, rows):
     agent = lambda who, name, task: call("atlas_agent", agent=f"atlas:{who}", name=name, task=task)
     model = Model({
         "say what app.py": [call("read", path="app.py"), text(REPORT.format("app.py:1 defines add"))],
-        "Task: plan it": [text(REPORT.format("a loose brief ran"))],
+        "Task: WHY: context\nplan it": [text(REPORT.format("a loose brief ran"))],
         "": [
             call("read", path=ORCHESTRATE),
             agent("explorer", "look", good),
             call("todo_write", todos=[{"content": "[research] look", "status": "in_progress"}]),
-            agent("verifier", "check-1", "plan it"),
+            agent("planner", "plan-1", "WHY: context\nplan it"),
             agent("explorer", "look-1", good),
             text("**ATLAS** | ⛔ blocked | app.py:1 defines add"),
         ],
