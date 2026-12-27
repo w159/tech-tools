@@ -1,5 +1,12 @@
 # Changelog
 
+## atlas 19.0.1, marketplace 6.15.1 - 2026-12-26: the Stop gate stays on in omp
+
+### Fixed
+- omp after a refused Stop (atlas): omp's own retry was taken for a new prompt, so it opened a run that was not marked as orchestrating, and from the second try on the Stop gate checked only the phase header and delegation. The retry now goes on with the same run, and all conditions stay on. The run history shows one run with all its refusals where it showed one per retry, and the prompt hooks no longer run on the refusal's text.
+- omp's advisor gate (atlas) counted its three refusals anew at each retry, so an open advisor item could be refused without end. The count now starts again only at a new prompt.
+- The Stop bridge (atlas) lets go after 8 refusals in a row for one prompt, the limit Claude Code has. The gate's own limit per condition (`ATLAS_GATE_BLOCK_LOOP`) comes first.
+
 ## atlas 19.0.0, marketplace 6.15.0 - 2026-12-26: one main agent loop
 
 ### Changed

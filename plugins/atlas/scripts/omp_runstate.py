@@ -66,7 +66,9 @@ def _connect():
 def cmd_begin(args) -> dict:
     """Create the run row for this session if none is open. Idempotent: the same
     guard session_boot uses (`current_run_id is None`), plus the empty-session-id
-    refusal that stops a phantom run keyed by ''."""
+    refusal that stops a phantom run keyed by ''. With `--continues` (omp goes on by itself after a
+    refused Stop) the run that the Stop closed is opened again: a new row would not be flagged as
+    orchestrating, and the Stop gate would check almost nothing from there on."""
     if not args.session_id:
         return {"ok": False, "error": "empty session id"}
     atlas_db, conn = _connect()
@@ -77,6 +79,8 @@ def cmd_begin(args) -> dict:
             return {"ok": False, "error": "non-project cwd"}
         rid = atlas_db.current_run_id(conn, args.session_id)
         created = False
+        if rid is None and args.continues:
+            rid = atlas_db.reopen_run(conn, args.session_id)
         if rid is None:
             rid = atlas_db.start_run(conn, pid, args.session_id)
             created = True
@@ -205,6 +209,8 @@ def main(argv=None) -> int:
         p = sub.add_parser(name)
         p.add_argument("--session-id", default="")
         p.add_argument("--cwd", default=os.getcwd())
+        if name == "begin":
+            p.add_argument("--continues", action="store_true")
         if name == "arm":
             p.add_argument("--agent-type", default=None)
             p.add_argument("--model", default=None)

@@ -73,6 +73,9 @@ test("begin is invoked again on a later turn after a Stop finalized the run; ses
 	await flush();
 	expect(calls.map(sub)).toEqual(["begin", "snapshot", "begin", "begin"]);
 	expect(calls[3]).toEqual(["python3", script, "begin", "--session-id", "s-1", "--cwd", "/p"]);
+	s.onTurnStart({ ...turn, continues: true }); // omp goes on after a refused Stop
+	await flush();
+	expect(calls[4]!.at(-1)).toBe("--continues");
 });
 
 test("a turn start begins even without a prior session start (resumed session)", async () => {

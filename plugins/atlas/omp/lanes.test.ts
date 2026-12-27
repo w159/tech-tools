@@ -98,9 +98,9 @@ test("a sub's agent_end (omp parks a finished task worker; yield may never fire)
 	registerStopBridge({ on: (name: string, h: Handler) => void (handlers[name] ??= []).push(h) } as unknown as Parameters<typeof registerStopBridge>[0], { env: {} });
 	// omp 18.10 ids are `<Name>-<n>` (live: "ProbeFin-5"), not only `<n>-<Name>`; the python resolver strips neither the "-n" suffix
 	const sub = { cwd: repo, agent: { kind: "sub", id: "Alpha-5" }, sessionManager: { getSessionId: () => "s", getSessionFile: () => "" } };
-	await handlers.agent_end[0]({}, { ...sub, agent: { kind: "main", id: "Main" } }); // lead's agent_end: ignored
+	await handlers.agent_end.at(-1)!({}, { ...sub, agent: { kind: "main", id: "Main" } }); // lead's agent_end: ignored
 	expect(finished(repo).size).toBe(0);
-	await handlers.agent_end[0]({}, sub);
+	await handlers.agent_end.at(-1)!({}, sub);
 	expect([...finished(repo)]).toEqual(["Alpha"]);
 });
 

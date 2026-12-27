@@ -7,7 +7,7 @@
  *
  *   SessionStart     — first main-session before_agent_start; its
  *                      additionalContext is appended to every main prompt
- *   UserPromptSubmit — each main-session before_agent_start (prompt text)
+ *   UserPromptSubmit — each main-session before_agent_start that a prompt caused (prompt text)
  *   PreToolUse       — tool_call (main and subagents, as in Claude Code);
  *                      permissionDecision "deny" blocks the call
  *   PostToolUse      — tool_result; additionalContext / block reason is
@@ -40,6 +40,7 @@ import { resolveTarget } from "./contracts";
 import { ATLAS_AGENT_TARGETABLE } from "./atlas-agents";
 import { pluginRoot, staleSessionNotice } from "./plugin-path";
 import { openLeadChannel } from "./channels";
+import { continuations } from "./continuation";
 import { recordFault, taskItems } from "./fault-log";
 import { type CallOutcome, OWNER_PROMPT_COMMAND, PHASE_SCRIPT, backgroundRuns, callFields, callerFields, contentText, failureFields, ownerPrompt } from "./phase-bridge";
 import { runCapture } from "./proc";
@@ -853,6 +854,8 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 		}
 	};
 
+	const goesOn = continuations(pi);
+	let promptText = "";
 	pi.on("before_agent_start", async (event, ctx) => {
 		try {
 			if (ctx.agent.kind !== "main" || off()) return undefined;
@@ -872,7 +875,8 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 				noticesShown = true;
 				showNotices(ctx, notices);
 			}
-			const promptText = join(await runAll("UserPromptSubmit", undefined, { ...common, hook_event_name: "UserPromptSubmit", prompt: event.prompt ?? "" }, deadline));
+			// omp's own continuation (a refused Stop) is no prompt of the person: as in Claude Code the hooks do not run, and the prompt's text stays
+			if (!goesOn()) promptText = join(await runAll("UserPromptSubmit", undefined, { ...common, hook_event_name: "UserPromptSubmit", prompt: event.prompt ?? "" }, deadline));
 			const additions: string[] = [];
 			if (startText && !base.some(e => typeof e === "string" && e.includes(SESSION_MARKER))) additions.push(`${SESSION_MARKER}\n${startText}`);
 			if (promptText) additions.push(promptText);

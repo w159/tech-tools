@@ -127,6 +127,19 @@ loop with that check. The task: three entries in a notes file.
 A script stands in for the model. This shows what the loop catches and costs, not how often a real model stops early.
 It says nothing about quality beyond the check: a loop is as good as the command it was given.
 
+## Found after the release: omp's Stop gate (fixed in 19.0.1)
+
+In the scene "Sent back" the omp card shows one open check where Pi and Claude Code show two. The card was right: omp's gate held only
+one. omp fires `before_agent_start` for its own retry after a refusal, Atlas opened a new run there, and a new run is not marked as
+orchestrating. The fault is older than this rewrite. In real omp 19.8.14 with the scripted worker that keeps saying `done`:
+
+| | 18.13.0 | 19.0.1 | Pi and Claude Code |
+|---|---|---|---|
+| Refused for open steps | 1 time | 3 times | 3 times |
+| Refused for missing proof | 3 times | 3 times | 3 times |
+| Open checks on the card | 1 | 2 | 2 |
+| Score of the run | 50 | 30 | 30 |
+
 ## Test runs
 
 - `scripts/gate.sh full`: every step passes; `mcp-tsc` did not run (the connector servers' packages are not installed here, and this change does not touch them).

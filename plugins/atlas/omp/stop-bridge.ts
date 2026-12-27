@@ -17,11 +17,9 @@
  *                            session_before_compact: registering a handler for that
  *                            event disables omp's async compaction.
  *
- * Self-limits, because omp does not cap what a bridged Stop hook may refuse:
- *   - at most MAX_STOP_BLOCKS consecutive blocks per session; the streak resets on
- *     session_start / session_switch, at a new prompt and whenever a Stop passes;
- *   - when omp reports stop_hook_active (it already continued on a block), a block
- *     that repeats the previous reason is dropped.
+ * The gate itself ends a chain of refusals (ATLAS_GATE_BLOCK_LOOP, per open condition). Because omp does not cap
+ * what a bridged Stop hook may refuse, at most HOST_STOP_BLOCKS refusals in a row pass, Claude Code's own limit;
+ * the count starts again on session_start / session_switch, at a new prompt and whenever a Stop passes.
  *
  * Composition with the native session_stop gates (delegation gate in index.ts,
  * advisor gate in advisor.ts): this handler registers first and omp takes the
@@ -58,6 +56,7 @@ import {
 	SESSION_END_EVENTS,
 } from "./hook-bridge";
 import { leadName } from "../mod/ui/workers";
+import { continuations } from "./continuation";
 import { todoScript } from "./channels";
 import { runCapture } from "./proc";
 import { pluginScript } from "./plugin-path";
@@ -66,6 +65,8 @@ import { runStateArgv } from "./run-state";
 /** Resolved at call time so an `omp plugin upgrade atlas` mid-session is picked up (plugin-path). */
 const transcriptScript = (): string => pluginScript("omp_transcript.py");
 export const MAX_STOP_BLOCKS = 3;
+/** Refusals in a row that pass to omp for one prompt, whatever the hooks say. */
+export const HOST_STOP_BLOCKS = 8;
 /** The block cap: ATLAS_GATE_BLOCK_LOOP clamped to 1-7, else MAX_STOP_BLOCKS; same rule as hooks/completion_gate_core.py `_block_loop_limit`. */
 export function stopBlockCap(env: Record<string, string | undefined> = process.env): number {
 	const raw = env.ATLAS_GATE_BLOCK_LOOP;
@@ -233,7 +234,6 @@ export interface StopBridgeDeps {
 
 interface StopState {
 	streak: number;
-	lastReason?: string;
 	/** Last non-blocking Stop-hook context delivered, and how many were: a nudge speaks once per distinct text, a bounded number of times. */
 	lastContext?: string;
 	contextCount: number;
@@ -464,9 +464,10 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 	pi.on("session_start", reset);
 	pi.on("session_switch", reset);
 	// What an earlier run was let go with does not disarm the gate for the next one. A continuation is no new prompt.
+	const goesOn = continuations(pi);
 	pi.on("before_agent_start", (_event, ctx) => {
 		const state = stops.get(sessionIdOf(ctx as BridgeCtx) ?? "");
-		if (state) Object.assign(state, { streak: 0, lastReason: undefined });
+		if (state && !goesOn()) state.streak = 0;
 	});
 
 	pi.on("session_stop", async (event, ctx) => {
@@ -522,7 +523,6 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 			stops.set(sessionId, state);
 			if (blockReason === undefined) {
 				state.streak = 0; // a passing Stop ends the streak
-				state.lastReason = undefined;
 				// A non-blocking hook that spoke (nudge.py) is delivered as a continuation with its context, which costs the
 				// session one more turn: so only once per distinct text, never while omp is already continuing a block
 				// (stop_hook_active), and never past the same MAX_STOP_BLOCKS cap.
@@ -532,9 +532,7 @@ export function registerStopBridge(pi: Pick<ExtensionAPI, "on">, deps: StopBridg
 				state.contextCount += 1;
 				return { continue: true as const, additionalContext: context };
 			}
-			const repeated = stopHookActive && state.lastReason === blockReason;
-			state.lastReason = blockReason;
-			if (repeated || state.streak >= stopBlockCap(env())) return undefined; // never wedge the session
+			if (state.streak >= HOST_STOP_BLOCKS) return undefined; // never wedge the session
 			state.streak += 1;
 			return { decision: "block" as const, reason: blockReason };
 		} catch (error) {

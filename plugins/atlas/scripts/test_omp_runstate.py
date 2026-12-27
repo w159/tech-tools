@@ -101,6 +101,19 @@ class RunstateTest(unittest.TestCase):
             self.query("SELECT COUNT(*) FROM runs WHERE session_id=?", self.SID), [(2,)]
         )
 
+    def test_a_continuation_goes_on_with_the_run_that_stop_closed(self):
+        """A refused Stop has closed the run. A fresh row would not be flagged as orchestrating,
+        and the Stop gate would check almost nothing for the rest of the turn."""
+        first = self.run_cli("arm")
+        conn = atlas_db.connect()
+        atlas_db.finalize_run(conn, first["run_id"])
+        again = self.run_cli("begin", "--continues")
+        self.assertEqual((again["run_id"], again["created"]), (first["run_id"], False))
+        self.assertEqual(atlas_db.current_run_id(conn, self.SID), first["run_id"])
+        self.assertTrue(atlas_db.is_orchestrating(conn, self.SID))
+        conn.close()
+        self.assertTrue(self.run_cli("begin", "--continues", sid="s-new")["created"])
+
     def test_empty_session_id_never_creates_a_phantom_run(self):
         res = self.run_cli("begin", sid="")
         self.assertFalse(res["ok"])
@@ -382,6 +395,7 @@ class InProcess(unittest.TestCase):
             tool="Edit",
             path=None,
             dispatch=None,
+            continues=False,
         )
         base.update(kw)
         return argparse.Namespace(**base)

@@ -65,6 +65,7 @@ import { registerUsageStatusline, userStatuslineCopyExists } from "./usage-statu
 import { registerAtlasCoreCommand } from "./core-command";
 import { registerAtlasTuiCommand } from "./tui-command";
 import { type LeanKind, explorationDenyReason, explorationOutsideRoot, explorationTool, kindOfOmpTool, loadNativeTools, resolveTarget } from "./contracts";
+import { continuations } from "./continuation";
 import { createShellEditTracker } from "./delegation";
 import { atlasKnob, atlasStoreEnv, knobOff, teamMode } from "./knobs";
 import { registerHookBridge } from "./hook-bridge";
@@ -521,10 +522,11 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 	pi.on("session_switch", start);
 	// Per main turn: a Stop finalizes the run, and a continued/resumed session never fires session_start again, so
 	// re-run the create-if-absent `begin` here or the DB gates (current_run_id) see no open run.
+	const goesOn = continuations(pi);
 	pi.on("before_agent_start", (_event, ctx) => {
 		try {
 			if (ctx.agent.kind === "sub") return undefined;
-			deps.runState?.onTurnStart({ cwd: docsRoot(ctx.cwd) ?? ctx.cwd, sessionId: sessionIdOf(ctx) ?? "", kind: ctx.agent.kind });
+			deps.runState?.onTurnStart({ cwd: docsRoot(ctx.cwd) ?? ctx.cwd, sessionId: sessionIdOf(ctx) ?? "", kind: ctx.agent.kind, continues: goesOn() });
 		} catch {
 			// fail open: run-state is telemetry
 		}

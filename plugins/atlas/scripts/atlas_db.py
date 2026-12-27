@@ -572,6 +572,15 @@ def run_used_worktrees(conn, session_id):
     return bool(row and row[0])
 
 
+def reopen_run(conn, session_id):
+    """Open the session's last run again, for a turn that goes on after a refused Stop. Its id, or None without a run."""
+    rid = latest_run_id(conn, session_id)
+    if rid is not None:
+        conn.execute("UPDATE runs SET ended_at=NULL WHERE id=?", (rid,))
+        conn.commit()
+    return rid
+
+
 def is_orchestrating(conn, session_id):
     """True when this session's current-or-latest run is flagged orchestrating."""
     rid = current_run_id(conn, session_id) or latest_run_id(conn, session_id)

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { type BridgedHook, type HookRunner, HANDLER_BUDGET_MS, claudeLifecyclePayload, loadBridgedHooksFor, parseStopHookOutput, runHook } from "./hook-bridge";
 import { register } from "./index";
-import { type TranscriptCache, MAX_INGEST_PER_EVENT, MAX_STOP_BLOCKS, stopBlockCap, convertTranscript, createTranscriptCache, registerStopBridge, startDetached } from "./stop-bridge";
+import { type TranscriptCache, MAX_INGEST_PER_EVENT, HOST_STOP_BLOCKS, MAX_STOP_BLOCKS, stopBlockCap, convertTranscript, createTranscriptCache, registerStopBridge, startDetached } from "./stop-bridge";
 import { useTeamMode } from "./test-team-mode";
 
 useTeamMode(); // these tests pin the delegate-first rules; the default loop is in loop-mode.test.ts
@@ -255,95 +255,58 @@ test("the first blocking hook's reason wins", async () => {
 	expect((await h.stop()) as { reason: string }).toMatchObject({ reason: "gate" });
 });
 
-test("a repeating blocker is stopped at MAX_STOP_BLOCKS even when stop_hook_active is never reported", async () => {
+test("a hook that never lets go is let go after HOST_STOP_BLOCKS refusals", async () => {
 	const h = harness({ stdout: { "completion_gate.py": block("still open") } });
 	const verdicts: (string | undefined)[] = [];
-	for (let i = 0; i < MAX_STOP_BLOCKS + 2; i++) verdicts.push(((await h.stop()) as { decision?: string } | undefined)?.decision);
-	expect(verdicts).toEqual(["block", "block", "block", undefined, undefined]);
+	for (let i = 0; i < HOST_STOP_BLOCKS + 2; i++) verdicts.push(((await h.stop({ stop_hook_active: i > 0 })) as { decision?: string } | undefined)?.decision);
+	expect(verdicts).toEqual([...Array(HOST_STOP_BLOCKS).fill("block"), undefined, undefined]);
 });
 
-test("ATLAS_GATE_BLOCK_LOOP sets the block cap with the Python bounds (1-7, default 3)", async () => {
+test("ATLAS_GATE_BLOCK_LOOP sets the block cap with the Python bounds (1-7, default 3)", () => {
 	const cases: Array<[string | undefined, number]> = [[undefined, 3], ["", 3], ["abc", 3], ["2.5", 3], ["0", 1], ["-4", 1], ["1", 1], [" 5 ", 5], ["7", 7], ["99", 7]];
 	for (const [raw, want] of cases) expect(stopBlockCap({ ATLAS_GATE_BLOCK_LOOP: raw }), String(raw)).toBe(want);
-	const h = harness({ stdout: { "completion_gate.py": block("still open") }, env: { ATLAS_GATE_BLOCK_LOOP: "5" } });
-	const verdicts: (string | undefined)[] = [];
-	for (let i = 0; i < 7; i++) verdicts.push(((await h.stop()) as { decision?: string } | undefined)?.decision);
-	expect(verdicts).toEqual(["block", "block", "block", "block", "block", undefined, undefined]);
 });
 
-test("streak cap counts distinct-reason blocks and the 4th passes", async () => {
-	let n = 0;
-	const log: string[] = [];
+/** The bridge with one Stop hook, its events, and the verdict of a Stop. */
+function bridge(run: () => string) {
 	const handlers: Record<string, Handler[]> = {};
 	registerStopBridge({ on: (name: string, fn: Handler) => (handlers[name] ??= []).push(fn) } as unknown as Pick<ExtensionAPI, "on">, {
 		hooks: [hook("completion_gate.py")],
-		run: async () => block(`reason ${n++}`),
-		cache: { convertFresh: async () => "/t.jsonl", forToolHook: async () => "" } satisfies TranscriptCache,
+		run: async () => run(),
+		cache: { convertFresh: async () => "/t.jsonl", forToolHook: async () => "" },
 		env: {},
 	});
 	const ctx: Ctx = { cwd: dir, agent: { kind: "main" }, sessionManager: { getSessionId: () => "s", getSessionFile: () => "f" } };
-	const stop = () => handlers.session_stop[0]({ session_id: "s", session_file: "f", stop_hook_active: false }, ctx);
-	const out = [await stop(), await stop(), await stop(), await stop(), await stop()];
-	expect(out.map(o => (o as { decision?: string } | undefined)?.decision)).toEqual(["block", "block", "block", undefined, undefined]);
-	void log;
-});
+	const emit = async (name: string, event: object = {}) => {
+		for (const fn of handlers[name] ?? []) await fn(event, ctx);
+	};
+	const stops = async (n: number) => {
+		let blocked = 0;
+		for (let i = 0; i < n; i++) if (((await handlers.session_stop![0]!({ session_id: "s", session_file: "f" }, ctx)) as { decision?: string } | undefined)?.decision === "block") blocked++;
+		return blocked;
+	};
+	return { emit, stops };
+}
 
-test("a passing Stop resets the streak; session_start and session_switch reset it too", async () => {
+test("the count starts again after a Stop that passes, in a new session and at a new prompt, not at omp's own continuation", async () => {
 	let blocking = true;
-	let n = 0;
-	const handlers: Record<string, Handler[]> = {};
-	registerStopBridge({ on: (name: string, fn: Handler) => (handlers[name] ??= []).push(fn) } as unknown as Pick<ExtensionAPI, "on">, {
-		hooks: [hook("completion_gate.py")],
-		run: async () => (blocking ? block(`r${n++}`) : ""),
-		cache: { convertFresh: async () => "/t.jsonl", forToolHook: async () => "" },
-		env: {},
-	});
-	const ctx: Ctx = { cwd: dir, agent: { kind: "main" }, sessionManager: { getSessionId: () => "s", getSessionFile: () => "f" } };
-	const stop = async () => ((await handlers.session_stop[0]({ session_id: "s", session_file: "f" }, ctx)) as { decision?: string } | undefined)?.decision;
-	expect([await stop(), await stop()]).toEqual(["block", "block"]);
+	const b = bridge(() => (blocking ? block("open") : ""));
+	const all = HOST_STOP_BLOCKS + 2;
+	expect(await b.stops(all)).toBe(HOST_STOP_BLOCKS);
 	blocking = false;
-	expect(await stop()).toBeUndefined(); // pass resets
+	expect(await b.stops(1)).toBe(0);
 	blocking = true;
-	expect([await stop(), await stop(), await stop(), await stop()]).toEqual(["block", "block", "block", undefined]); // full allowance again
+	expect(await b.stops(all)).toBe(HOST_STOP_BLOCKS);
 	for (const event of ["session_start", "session_switch"]) {
-		for (const fn of handlers[event]) await fn({}, ctx);
-		expect(await stop()).toBe("block");
-		expect(await stop()).toBe("block");
-		expect(await stop()).toBe("block");
-		expect(await stop()).toBeUndefined();
+		await b.emit(event);
+		expect(await b.stops(all)).toBe(HOST_STOP_BLOCKS);
 	}
-});
-
-test("the next prompt gets the gate back after a run it was let go with", async () => {
-	const handlers: Record<string, Handler[]> = {};
-	registerStopBridge({ on: (name: string, fn: Handler) => (handlers[name] ??= []).push(fn) } as unknown as Pick<ExtensionAPI, "on">, {
-		hooks: [hook("completion_gate.py")],
-		run: async () => block("same"),
-		cache: { convertFresh: async () => "/t.jsonl", forToolHook: async () => "" },
-		env: {},
-	});
-	const ctx: Ctx = { cwd: dir, agent: { kind: "main" }, sessionManager: { getSessionId: () => "s", getSessionFile: () => "f" } };
-	const stop = async () => ((await handlers.session_stop[0]({ session_id: "s", session_file: "f" }, ctx)) as { decision?: string } | undefined)?.decision;
-	expect([await stop(), await stop(), await stop(), await stop()]).toEqual(["block", "block", "block", undefined]);
-	for (const fn of handlers.before_agent_start) await fn({}, ctx);
-	expect(await stop()).toBe("block");
-});
-
-test("stop_hook_active with a repeated reason never blocks; a different reason does", async () => {
-	const reasons = ["same", "same", "other"];
-	let i = 0;
-	const handlers: Record<string, Handler[]> = {};
-	registerStopBridge({ on: (name: string, fn: Handler) => (handlers[name] ??= []).push(fn) } as unknown as Pick<ExtensionAPI, "on">, {
-		hooks: [hook("completion_gate.py")],
-		run: async () => block(reasons[i++]),
-		cache: { convertFresh: async () => "/t.jsonl", forToolHook: async () => "" },
-		env: {},
-	});
-	const ctx: Ctx = { cwd: dir, agent: { kind: "main" }, sessionManager: { getSessionId: () => "s", getSessionFile: () => "f" } };
-	const stop = async (active: boolean) => (await handlers.session_stop[0]({ session_id: "s", session_file: "f", stop_hook_active: active }, ctx)) as { reason?: string } | undefined;
-	expect(await stop(false)).toEqual({ decision: "block", reason: "same" });
-	expect(await stop(true)).toBeUndefined(); // omp already continued on "same"; it repeats
-	expect((await stop(true))?.reason).toBe("other");
+	await b.emit("agent_end", { willContinue: true });
+	await b.emit("before_agent_start");
+	expect(await b.stops(1)).toBe(0);
+	await b.emit("agent_end", {});
+	await b.emit("before_agent_start");
+	expect(await b.stops(1)).toBe(1);
 });
 
 test("Stop is main-only and the kill switches stand down", async () => {
@@ -1045,13 +1008,13 @@ function subBridge() {
 test("a finished sub is marked finished once; an id the registry does not know is retried without its -<n> suffix", async () => {
 	await withFakePython('{"member": null}', async calls => {
 		const { handlers, sub } = subBridge();
-		await handlers.agent_end[0]({ messages: [{ role: "assistant", content: "all done" }] }, sub("Probe-5"));
+		await handlers.agent_end.at(-1)!({ messages: [{ role: "assistant", content: "all done" }] }, sub("Probe-5"));
 		const lines = calls();
 		expect(lines).toHaveLength(2);
 		expect(lines[0]).toContain("member-finish");
 		expect(lines[0]).toContain("--agent Probe-5 --exit 0 --message all done");
 		expect(lines[1]).toContain("--agent Probe --exit 0 --message all done");
-		await handlers.agent_end[0]({ messages: [] }, sub("Probe-5")); // already marked: no further calls
+		await handlers.agent_end.at(-1)!({ messages: [] }, sub("Probe-5")); // already marked: no further calls
 		expect(calls()).toHaveLength(2);
 	});
 });
@@ -1059,13 +1022,13 @@ test("a finished sub is marked finished once; an id the registry does not know i
 test("no retry when the registry matched the member, when the id has no numeric suffix, or when the member field is not null", async () => {
 	await withFakePython('{"member": {"name": "x"}}', async calls => {
 		const { handlers, sub } = subBridge();
-		await handlers.agent_end[0]({ messages: [] }, sub("Found-2"));
+		await handlers.agent_end.at(-1)!({ messages: [] }, sub("Found-2"));
 		expect(calls()).toHaveLength(1);
 	});
 	await withFakePython('{"member": null}', async calls => {
 		const { handlers, sub } = subBridge();
-		await handlers.agent_end[0]({ messages: [] }, sub("Plain"));
-		await handlers.agent_end[0]({ messages: [] }, sub("12"));
+		await handlers.agent_end.at(-1)!({ messages: [] }, sub("Plain"));
+		await handlers.agent_end.at(-1)!({ messages: [] }, sub("12"));
 		expect(calls()).toHaveLength(2); // one call each: neither id has a "-<n>" suffix to strip
 		expect(calls()[0]).not.toContain("--message"); // an empty report sends no --message
 	});

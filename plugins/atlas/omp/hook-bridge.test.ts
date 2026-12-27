@@ -179,6 +179,11 @@ test("SessionStart runs once; its context and per-prompt context reach the main 
 	await handlers.before_agent_start({ prompt: "next", systemPrompt: ["base"] }, ctx());
 	expect(logOf("boot.py").length).toBe(1);
 	expect(logOf("opt.py").map(p => p.prompt)).toEqual(["fix the bug", "next"]);
+	// omp goes on after a refused Stop: no new prompt, and the text of the last one stays
+	await handlers.agent_end({ willContinue: true }, ctx());
+	const on = await handlers.before_agent_start({ prompt: "the refusal", systemPrompt: ["base"] }, ctx());
+	expect(logOf("opt.py").length).toBe(2);
+	expect(on?.systemPrompt).toEqual(["base", `${SESSION_MARKER}\nAtlas: one main loop`, "optimized brief"]);
 	expect(await handlers.before_agent_start({ prompt: "x", systemPrompt: ["base"] }, ctx("sub"))).toBeUndefined();
 });
 
