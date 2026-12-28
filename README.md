@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 19.0.1, armada 3.0.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.1.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -383,6 +383,8 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 | Audits | [docs/audits/](docs/audits/) |
 
 ## Releases
+
+Atlas 19.1.0 gives Pi its own screens (command deck, home, proof, moves, agents screen), one footer and prompt box, and a todo list that counts an item done only with evidence. See [pi/README.md](pi/README.md).
 
 Atlas 19.0.1 fixes omp: after a refused `done`, the Stop gate keeps checking everything until the work is finished or its limit is reached, as in Pi and Claude Code.
 

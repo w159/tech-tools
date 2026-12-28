@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 19.1.0 - 2026-12-28: the Pi UI
 
 ### Added
 - Atlas terminal UI on Pi (atlas): an Atlas footer, cards for Stop gate refusals and agent calls, and the phase in the working row and title. Each has an `ATLAS_PI_FOOTER`, `ATLAS_PI_CARDS` or `ATLAS_PI_WORKING` off switch.

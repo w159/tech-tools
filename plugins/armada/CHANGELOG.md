@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.0.1 - 2026-12-28
 
 - Security, dependency bumps for open Dependabot alerts: `cross-spawn` 7.0.6 to 7.1.2 (Windows command and argument injection) and `hono` 4.13.19 to 4.13.28 in the 11 MCP server lockfiles, `vite` to 8.4.6 (dev only), and `semver` 7.8.5 to 7.8.6 and 6.3.1 to 6.3.2. `cross-spawn` is also updated in `mcp_node/node-spanning` and `telemetry/server`. The auvik and codemode bundles are rebuilt; the other bundles' bytes are unchanged.
 - Known open: `koa` stays at 3.2.1 in `mcp_servers/mcp-gateway`. No release fixes GHSA-hmmp-q352-cg4j: 3.3.1 still accepts the malformed Host headers, and taking it would close the alert without a fix.

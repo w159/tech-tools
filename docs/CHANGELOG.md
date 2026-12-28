@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## atlas 19.1.0, armada 3.0.1, marketplace 6.16.0 - 2026-12-28: the Pi UI, and security updates
 
 ### Security
 - Dependency bumps for the open Dependabot alerts on vite, cross-spawn, hono and semver (armada, MCP clients, telemetry server). The koa alert on the MCP gateway stays open: no release fixes it yet. Details in `plugins/armada/CHANGELOG.md`.
