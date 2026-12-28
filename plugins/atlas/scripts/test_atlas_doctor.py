@@ -1278,6 +1278,25 @@ class AtlasDoctorTest(_SandboxTest):
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 open(p, "w").close()
 
+    def test_pi_install_version_is_compared(self):
+        agent = os.path.join(self.tmp, "pi-agent")
+        with mock.patch.dict(os.environ, {"PI_CODING_AGENT_DIR": agent}):
+            self.assertTrue(self._checks()["pi-install"]["ok"])  # no Pi: n/a
+            manifest = os.path.join(
+                agent, "git", "github.com", "w159", "tech-tools", "plugins", "atlas", ".claude-plugin", "plugin.json"
+            )
+            write_json(manifest, {"name": "atlas", "version": "1.0.0"})
+            c = self._checks()["pi-install"]
+            self.assertFalse(c["ok"])
+            self.assertEqual(c["severity"], "warn")
+            self.assertIn("Pi runs 1.0.0 but this plugin is 2.3.0", c["detail"])
+            self.assertIn("pi update git:github.com/w159/tech-tools", c["detail"])
+            write_json(manifest, {"name": "atlas", "version": "2.3.0"})
+            self.assertTrue(self._checks()["pi-install"]["ok"])
+            with open(manifest, "w") as fh:
+                fh.write("{")
+            self.assertIn("cannot read", self._checks()["pi-install"]["detail"])
+
     def test_omp_bridge_na_without_omp(self):
         self.assertTrue(self._checks()["omp-bridge"]["ok"])
 
@@ -2269,6 +2288,15 @@ class AtlasDoctorMiningTest(unittest.TestCase):
                 (f"{prefix}{i}",),
             )
         self.conn.commit()
+
+    def test_friction_skips_a_session_run_in_a_temp_folder(self):
+        """Lab runs keep their transcript under ~/.claude; only their cwd shows they are fixtures."""
+        self._real_sessions()
+        atlas_db.upsert_session_log(self.conn, "lab", cwd="/private/tmp/spd/a",
+                                    transcript_path="/home/u/.claude/projects/-private-tmp-spd-a/x.jsonl")
+        for _ in range(4):
+            atlas_db.record_friction(self.conn, "lab", "user_correction")
+        self.assertEqual([], atlas_doctor.mine_recurring_friction(self.conn, self.root, min_count=3))
 
     def test_recurring_friction_miner(self):
         self._real_sessions()

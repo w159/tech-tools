@@ -45,6 +45,7 @@ _REASON_CLASSES = frozenset(
     ("protected", "cap", "pr", "branch", "worktree", "force", "unread", "other")
 )
 _COMMITTERS = {"commit", "merge", "cherry-pick", "revert", "am"}
+_MOVERS = {"checkout", "switch", "symbolic-ref"}
 _NO_COMMIT_FLAGS = {
     "--abort",
     "--quit",
@@ -247,12 +248,156 @@ def _note_branch(root, name: str, payload: dict, g) -> None:
     g.note_created(root, name, whose, session=str(payload.get("session_id") or ""))
 
 
+_CD = lre(r"""\s*cd\s+(?P<dir>'[^']+'|"[^"$`\\]+"|[^\s'"$`\\~*?\[{;&|()<>-][^\s'"$`\\*?\[{;&|()<>]*)[ \t]*(?:&&|;|\n)(?P<rest>.*)""", re.S)
+# what can move or redirect git again after that cd: another cd, a sourced file, git's own dir options
+_MOVES = lre(r"\b(?:cd|chdir|pushd|popd|eval|source|env|sudo|GIT_\w+)\b|--(?:git-dir|work-tree)|(?:^|[\s;&|(])\.\s")
+
+
+def _cd_bases(command: str, cwd: str, g) -> list:
+    """The folders a git command in this line may run in: the hook's cwd, or the one a leading `cd <dir>` names.
+    Only a plain cd into an existing repo counts. Where the shell may still move it, the hook's cwd is judged."""
+    m = _CD.match(command)
+    target = m and _resolve_cwd(cwd, m.group("dir").strip("'\""))
+    if not target or not os.path.isdir(target):
+        return [cwd]
+    try:
+        g.repo_root(target)
+    except g.GitError:
+        return [cwd]
+    rest = m.group("rest")
+    plain = re.sub(r"[\"'\\]", "", rest)
+    if _MOVES.search(plain) or re.search(r"(?<![&>])&(?![&>])", plain):
+        return [cwd]
+    # an expansion (`-m "$(cat ...)"`) can hide a move: both folders must allow it
+    return [cwd, target] if re.search(r"[$`]", rest) else [target]
+
+
+_UNREAD = "$?"  # a branch name only the running shell knows: `git switch $B`
+# text the parser reads out of order, or that may run more than once
+_NESTED = lre(r"\b(?:\w*sh\s+-\w*c|eval|xargs|for|while|until|lean-ctx)\b|-exec|\(\)")
+
+
+class _Landed:
+    """The branches that switches and new worktrees in one command may put its later commits on."""
+
+    def __init__(self, command: str, g):
+        bare = re.sub(r"\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"", "''", command, flags=re.S)
+        self.g, self.command = g, command
+        self.nested = bool(_NESTED.search(bare))
+        # joined only by &&, each step ran: the last switch decides. Else one may have failed, so each one counts.
+        self.sure = not self.nested and not re.search(r"\|\||;|(?<![&>])&(?![&>])|\n", bare.strip())
+        self.moves: dict = {}  # work tree -> the branches it moved to, in order
+        self.added: list = []  # (repo, folder, branch) of each `worktree add`
+
+    def _tree(self, here: str) -> str:
+        p = self.g.git(here, "rev-parse", "--show-toplevel", check=False)
+        return p.stdout.strip() if p.returncode == 0 else here
+
+    def _exists(self, here: str, name: str) -> bool:
+        """A local branch, or a remote one that git makes a local branch of."""
+        refs = self.g.git(here, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", check=False)
+        return any(r == "refs/heads/" + name or r.startswith("refs/remotes/") and r.split("/", 3)[3:] == [name]
+                   for r in refs.stdout.split())
+
+    def note(self, args: list, here: str) -> None:
+        try:
+            root = str(self.g.repo_root(here))
+        except self.g.GitError:
+            return
+        sub, words = args[0], []
+        rest = iter(args[1:])
+        for a in rest:
+            if ">" in a or "<" in a:  # a redirect and its target
+                next(rest, None)
+                if words and words[-1].isdigit():
+                    words.pop()
+            elif a in ("--conflict", "--reason"):
+                next(rest, None)
+            else:
+                words.append(a)
+        if words[-1:] == ["--"]:  # `checkout main --` still names a branch
+            words.pop()
+        names = [w for w in words if w == "-" or not w.startswith("-")]
+        unread = any(c in n for n in names for c in "$`") or not names and "`" in self.command
+        detach = "--detach" in words or "-d" in words
+        if sub == "worktree":
+            names = names[1:]  # after "add"
+            if names and not detach:
+                branch = _new_branch(args) or (names[1] if len(names) > 1 else os.path.basename(names[0].rstrip("/")))
+                self.added.append((root, _resolve_cwd(here, names[0]),
+                                   _UNREAD if set(branch) & set("$`") else branch))
+            return
+        if sub == "symbolic-ref":
+            if len(names) != 2 or names[0] != "HEAD":
+                return
+            to = _UNREAD if unread else names[1].removeprefix("refs/heads/")
+        elif _new_branch(args):
+            to = _new_branch(args) or ""
+            forced = "-B" in words or "-C" in words or any(w.startswith("--force-create") for w in words)
+            if set(to) & set("$`"):
+                to = _UNREAD
+            elif not forced and self._exists(here, to):
+                return  # git refuses to create it, so nothing moves
+        elif "--" in words or len(names) > 1:
+            return  # a file checkout moves nothing
+        elif unread:
+            to = _UNREAD
+        elif detach:
+            to = ""
+        elif not names:
+            return
+        else:
+            to = names[0]
+        moves = self.moves.setdefault(self._tree(here), [])
+        if to in ("-", "@{-1}"):
+            if len(moves) > 1:
+                to = moves[-2]
+            elif moves:
+                to = self.g.current_branch(here) or ""
+            else:
+                back = self.g.git(here, "rev-parse", "--abbrev-ref", "@{-1}", check=False)
+                to = back.stdout.strip() if back.returncode == 0 else ""
+        elif to.startswith("@{-"):
+            to = _UNREAD
+        elif to and to != _UNREAD and sub != "symbolic-ref" and not _new_branch(args) and not self._exists(here, to):
+            return  # a file, a tag or a typo
+        moves.append(to)
+
+    def branches(self, here: str) -> list:
+        """Where a commit in `here` may land, besides the branch it is on now."""
+        moves = self.moves.get(self._tree(here), []) if os.path.isdir(here) else []
+        # after `worktree add`, a later cd or -C may be in the new folder
+        return [b for b in dict.fromkeys((moves[-1:] if self.sure else moves) + [w[2] for w in self.added]) if b]
+
+    def new_tree_repo(self, here: str) -> str | None:
+        """The repo of a worktree this command is still to make, when `here` is inside it."""
+        return next((r for r, d, _ in self.added if os.path.join(here, "").startswith(os.path.join(d, ""))), None)
+
+    def check(self, root, action: str, branch: str, pol) -> dict:
+        if branch != _UNREAD:
+            return self.g.check_action(root, action, branch=branch, target=branch, policy=pol)
+        v = self.g.check_action(root, action, branch=self.g.default_branch(root), policy=pol)
+        if v["decision"] == "allow":
+            return v
+        return dict(v, reason="atlas git policy: this switches to a branch only the shell can name, which may be a "
+                    "protected one. Run the switch as its own command, then the %s." % action)
+
+
 def _bash_verdicts(command: str, cwd: str, g, payload: dict) -> list:
+    import itertools
+
     import bash_advisor as ba
 
-    out = []
-    for args, chdir in ba._git_invocations(command):
+    out, landed = [], _Landed(command, g)
+    steps = list(itertools.product(_cd_bases(command, cwd, g), ba._git_invocations(command)))
+    if landed.nested:
+        for base, (args, chdir) in steps:
+            if args[0] in _MOVERS or args[:2] == ["worktree", "add"]:
+                landed.note(args, _resolve_cwd(base, chdir))
+    for base, (args, chdir) in steps:
         sub = args[0]
+        if not landed.nested and (sub in _MOVERS or args[:2] == ["worktree", "add"]):
+            landed.note(args, _resolve_cwd(base, chdir))
         if sub not in _COMMITTERS and sub not in (
             "push",
             "checkout",
@@ -266,17 +411,23 @@ def _bash_verdicts(command: str, cwd: str, g, payload: dict) -> list:
         ):
             if not (sub == "worktree" and args[1:2] == ["add"]):
                 continue
-        here = _resolve_cwd(cwd, chdir)
+        here = _resolve_cwd(base, chdir)
         try:
             root = g.repo_root(here)
         except g.GitError:
-            continue
+            root = landed.new_tree_repo(here)
+            if root is None:
+                continue
+            here = root
         pol = g.load_policy(root)
         if sub in _COMMITTERS:
             if any(a in _NO_COMMIT_FLAGS for a in args[1:]):
                 continue
             br = g.current_branch(here)
             v = g.check_action(root, "commit", branch=br, policy=pol)
+            for b in landed.branches(here):
+                if v["decision"] == "allow":
+                    v = landed.check(root, "commit", b, pol)
             out.append(dict(v, verb="merge") if sub == "merge" else v)
         elif sub == "push":
             cur = g.current_branch(here)
@@ -296,6 +447,8 @@ def _bash_verdicts(command: str, cwd: str, g, payload: dict) -> list:
                     else None
                 )
             targets, force, delete, every = _push_targets(args[1:], cur, up)
+            for b in landed.branches(here):
+                targets += _push_targets(args[1:], b, b)[0]
             if every:
                 targets += [
                     b
@@ -310,6 +463,9 @@ def _bash_verdicts(command: str, cwd: str, g, payload: dict) -> list:
                     )
                 ]
             for t in dict.fromkeys(targets):
+                if t == _UNREAD:
+                    out.append(landed.check(root, "push", t, pol))
+                    continue
                 why = g.is_protected(root, t, pol)
                 if why and (force or delete) and pol["on_protected"] != "allow":
                     out.append(
@@ -329,6 +485,13 @@ def _bash_verdicts(command: str, cwd: str, g, payload: dict) -> list:
             name = _new_branch(args)
             if sub == "worktree" and args[1:2] == ["add"]:
                 v = g.check_action(root, "worktree", policy=pol)
+                if v["decision"] != "allow":
+                    out.append(v)
+                    continue
+            if name and g._ref_exists(root, g._full(name)) and (
+                    {"-B", "-C"} & set(args) or any(a.startswith("--force") for a in args)
+                    or sub == "branch" and "-f" in args):
+                v = g.check_action(root, "commit", branch=name, policy=pol)  # it moves that branch, as a commit does
                 if v["decision"] != "allow":
                     out.append(v)
                     continue

@@ -39,7 +39,8 @@ class _Home(unittest.TestCase):
         os.makedirs(self.cwd)
 
     def env(self, **extra):
-        env = {k: v for k, v in os.environ.items() if k not in _AUTOMATION}
+        env = {k: v for k, v in os.environ.items() if k not in _AUTOMATION
+               and not k.startswith(("PI_", "OMP", "CODEX_")) and k != "PLUGIN_ROOT"}  # the harness this suite runs in
         env.update(
             HOME=self.home,
             ATLAS_HOME=os.path.join(self.home, ".atlas"),

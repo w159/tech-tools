@@ -122,7 +122,7 @@ export function createFsStore(dir) {
 /**
  * Vercel Blob backend: private blobs at submissions/<week>/<nonce>.json, no random suffix,
  * allowOverwrite false. The package is imported lazily so tests and local runs do not need it.
- * @param {string} [token] defaults to BLOB_READ_WRITE_TOKEN via the SDK
+ * @param {string} [token] without one the SDK uses BLOB_STORE_ID and Vercel's OIDC token
  * @returns {Store}
  */
 export function createBlobStore(token) {
@@ -220,13 +220,25 @@ export function createBlobStore(token) {
 }
 
 /**
- * BLOB_READ_WRITE_TOKEN present -> Blob, else filesystem under TELEMETRY_DATA_DIR.
+ * Every call fails. Local disk is never a silent default: on Vercel its reads look like an empty
+ * week and its writes are lost. Not a throw in createStore, so handlers answer 500 and log why.
+ * @returns {Store}
+ */
+function createMissingStore() {
+  const fail = async () => {
+    throw new Error("no storage configured: connect a Vercel Blob store or set TELEMETRY_DATA_DIR");
+  };
+  return { has: fail, get: fail, put: fail, list: fail, del: fail, probe: fail };
+}
+
+/**
+ * A connected Blob store (BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID), else the TELEMETRY_DATA_DIR folder.
  * @param {Record<string, string | undefined>} [env]
  * @returns {Store}
  */
 export function createStore(env = process.env) {
-  if (env.BLOB_READ_WRITE_TOKEN) return createBlobStore(env.BLOB_READ_WRITE_TOKEN);
-  return createFsStore(env.TELEMETRY_DATA_DIR || join(process.cwd(), ".data"));
+  if (env.BLOB_READ_WRITE_TOKEN || env.BLOB_STORE_ID) return createBlobStore(env.BLOB_READ_WRITE_TOKEN);
+  return env.TELEMETRY_DATA_DIR ? createFsStore(env.TELEMETRY_DATA_DIR) : createMissingStore();
 }
 
 /** FS version token: a hash of the stored text, so any rewrite with different content changes it. */

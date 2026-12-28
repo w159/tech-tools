@@ -30,6 +30,18 @@ test("fs store rejects path-like ids", async () => {
   await assert.rejects(store.put("2026-W44", "../../etc/passwd", "{}"), /invalid nonce/);
 });
 
+test("a store connected with BLOB_STORE_ID alone uses Blob", async () => {
+  // Vercel connects a store with BLOB_STORE_ID and a short-lived OIDC token; the SDK resolves both.
+  const blob = createStore({ BLOB_STORE_ID: "store_x" });
+  await assert.rejects(blob.probe(), (err) => !/no storage configured/.test(String(err)));
+});
+
+test("no storage configured fails reads and writes instead of using local disk", async () => {
+  const store = createStore({});
+  for (const call of [store.list("2026-W44"), store.probe(), store.has("2026-W44", randomUUID())])
+    await assert.rejects(call, /no storage configured/);
+});
+
 test("backend choice follows BLOB_READ_WRITE_TOKEN", async () => {
   const dir = await mkdtemp(join(tmpdir(), "atlas-tel-"));
   try {

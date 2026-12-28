@@ -71,6 +71,9 @@ def home(tmp_path, monkeypatch):
         *REAL_AUTOMATION_VARS,
     ):
         monkeypatch.delenv(v, raising=False)
+    for v in list(os.environ):  # the harness this suite itself runs in
+        if v.startswith(("PI_", "OMP", "CODEX_")) or v == "PLUGIN_ROOT":
+            monkeypatch.delenv(v)
     monkeypatch.setattr(A, "AUTOMATION_VARS", ())  # tests of the guard restore it
     monkeypatch.setattr(A, "_now", lambda: NOW)
     A._reset()
@@ -650,6 +653,8 @@ def test_schema_covers_hook_events_scope_matrix_and_gate_letters():
         assert A.valid_key(f"gate.{letter}.block")
     for h in ("claude", "omp", "codex", "unknown"):
         assert A.valid_key(f"session.{h}")
+    assert A.valid_key("session.pi")
+    assert A.detect_harness(env={"ATLAS_HARNESS": "pi", "PI_CODING_AGENT": "1"}) == "pi"
 
 
 def test_every_dispatch_deny_code_is_a_valid_counter_and_nothing_else_is():

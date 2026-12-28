@@ -178,7 +178,7 @@ class ProtectedBranchTests(GuardBase):
         cases = {
             "git -C %s commit -m x" % repo: outside,
             'sh -c "git commit -m x"': repo,
-            "cd /tmp && git commit -m x": repo,  # cd is not tracked: the hook's cwd decides
+            "cd /tmp && git commit -m x": repo,  # not a repo: the hook's cwd decides
             "git add -A && git commit -m x": repo,
             "git merge feat/x": repo,
             "git cherry-pick abc": repo,
@@ -186,6 +186,79 @@ class ProtectedBranchTests(GuardBase):
         for cmd, cwd in cases.items():
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.kind(bash(cmd, cwd)), "deny")
+
+    def test_a_leading_cd_into_another_repo_decides(self):
+        main, feature = make_repo(), make_repo()
+        sh(feature, "git", "switch", "-q", "feat/x")
+        for sep in (" && ", "; ", "\n"):
+            with self.subTest(sep=sep):
+                self.assertIsNone(self.kind(bash(f"cd {feature}{sep}git commit -m x", main)))
+                self.assertEqual(self.kind(bash(f"cd '{main}'{sep}git commit -m x", feature)), "deny")
+
+    def test_a_cd_before_an_expansion_judges_both_repos(self):
+        main, feature = make_repo(), make_repo()
+        sh(feature, "git", "switch", "-q", "feat/x")
+        cmd = 'cd %s && git commit -m "$(cat m.txt)"'
+        self.assertEqual(self.kind(bash(cmd % main, feature)), "deny")
+        self.assertEqual(self.kind(bash(cmd % feature, main)), "deny")
+        self.assertIsNone(self.kind(bash(cmd % feature, feature)))
+
+    def test_a_switch_earlier_in_the_command_counts(self):
+        repo = make_repo()
+        sh(repo, "git", "switch", "-q", "feat/x")
+        (repo / "sub").mkdir()
+        for cmd, want in (
+            ("git switch main && git commit -m x", "deny"),
+            ("git checkout -q main; git commit -m x", "deny"),
+            ("git switch main && git push", "deny"),
+            ("git switch main && git pull && git switch feat/x && git commit -m x", None),
+            ("git switch main && git checkout f.txt && git commit -m x", "deny"),
+            ("git checkout main -- f.txt && git commit -m x", None),
+            ("git switch main && git status", None),
+            ("git switch main >/dev/null 2>&1 && git commit -m x", "deny"),
+            ("git checkout main -- && git commit -m x", "deny"),
+            ("git switch - && git commit -m x", "deny"),
+            ("git checkout @{-1} && git commit -m x", "deny"),
+            ("git switch main && git switch - && git commit -m x", None),
+            ("git switch --conflict merge main && git commit -m x", "deny"),
+            ("git switch -C main && git commit -m x", "deny"),
+            ("git switch main && git switch -c new && git commit -m x", None),
+            ("git switch -C main", "deny"),
+            ("git checkout -B main feat/x", "deny"),
+            ("git branch -f main HEAD", "deny"),
+            ("git switch -C feat/x", None),
+            ("git switch main; git switch -c feat/x; git commit -m x", "deny"),
+            ("git switch main || git switch feat/x; git commit -m x", "deny"),
+            ("git switch main && bash -c 'git commit -m x'", "deny"),
+            ("git -C sub switch main && git commit -m x", "deny"),
+            ("git symbolic-ref HEAD refs/heads/main && git commit -m x", "deny"),
+            ("B=main; git switch $B && git commit -m x", "deny"),
+            ("git switch `cat b` && git push", "deny"),
+            ("git switch $B && git push origin feat/x", None),
+            ("git worktree add ../w main && git -C ../w commit -m x", "deny"),
+            ("git worktree add ../w main && cd ../w && git commit -m x", "deny"),
+            ("git worktree add ../w -b new && cd ../w && git commit -m x", None),
+            ("git commit -m 'a; b' ; git switch main", None),
+            ("git switch main && git switch feat/x && git commit -m 'a; b'", None),
+        ):
+            with self.subTest(cmd):
+                self.assertEqual(self.kind(bash(cmd, repo)), want)
+
+    def test_a_cd_that_may_not_hold_for_the_commit_changes_nothing(self):
+        main, feature = make_repo(), make_repo()
+        sh(feature, "git", "switch", "-q", "feat/x")
+        for cmd in (
+            "cd %s && cd - && git commit -m x",
+            "cd %s && c\"\"d - && git commit -m x",
+            "cd %s && true & git commit -m x",
+            "(cd %s && true); git commit -m x",
+            "cd %s | git commit -m x",
+            "cd %s/missing; git commit -m x",
+            "cd %s && GIT_DIR=/r/.git git commit -m x",
+            "D=%s; cd $D && git commit -m x",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.kind(bash(cmd % feature, main)), "deny")
 
     def test_commit_control_flags_are_not_commits(self):
         repo = make_repo()

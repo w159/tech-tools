@@ -28,6 +28,7 @@
         "claude",
         "omp",
         "codex",
+        "pi",
         "unknown"
       ]
     },
@@ -296,7 +297,7 @@
       "patterns": [
         "session.{harness}"
       ],
-      "purpose": "Denominator and harness mix: how many sessions ran under Claude Code, omp and Codex, so every other counter can be read as a rate per session and parity work goes to the harness people actually use."
+      "purpose": "Denominator and harness mix: how many sessions ran under Claude Code, omp, Codex and Pi, so every other counter can be read as a rate per session and parity work goes to the harness people actually use."
     },
     "hook": {
       "patterns": [

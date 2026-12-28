@@ -92,6 +92,25 @@ class StandardsNudgeTest(unittest.TestCase):
         self.assertIn("Every row has an icon.", fenced)
         self.assertIn("Decision log", msg.split("</recalled-memory>")[1])  # tail stays outside
 
+    def test_double_star_matches_no_folder_and_star_stays_in_one(self):
+        import atlas_paths
+
+        for rel, glob, want in (
+            ("src/a.css", "src/**/*.css", True),
+            ("src/x/y/a.css", "src/**/*.css", True),
+            ("a.css", "**/*.css", True),
+            ("src/x/y", "src/**", True),
+            ("a/b/x/c", "a/**/b/**/c", True),
+            ("src/a.css", "./src/*.css", True),
+            ("src/x/a.css", "src/*.css", False),
+            ("other/src/a.css", "src/**/*.css", False),
+            ("src/axcss", "src/*.css", False),
+            ("v1/x.py", "v[0-9]/?.py", True),
+            ("v1/x.py", "v[!0-9]/?.py", False),
+            ("app/[id/x.py", "app/[id/x.py", True),
+        ):
+            self.assertEqual(atlas_paths.glob_match(rel, glob), want, (rel, glob))
+
     def test_unquoted_block_item_matches(self):
         self.assertIn("tables.md", _fire(self.root, "src/components/a/OrderTable.tsx"))
 

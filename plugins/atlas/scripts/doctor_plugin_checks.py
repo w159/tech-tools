@@ -6,6 +6,7 @@ name tests patch there) are read through `ad` at call time so patches keep worki
 """
 
 import ast
+import glob
 import json
 import os
 import re
@@ -897,6 +898,31 @@ def check_omp_bridge(plugin_name, version):
             "then restart omp sessions (running sessions keep the old code)"
         ), "warn"
     return True, f"omp bridge {reg.get('version')} at {ip}", "info"
+
+
+
+
+def check_pi_install(plugin_name, version):
+    """(ok, detail, severity): does Pi's own git install carry this version? Pi updates it
+    apart from Claude Code, so it can stay behind unseen."""
+    base = os.path.join(os.environ.get("PI_CODING_AGENT_DIR") or os.path.expanduser("~/.pi/agent"), "git")
+    tail = os.path.join("plugins", plugin_name, ".claude-plugin", "plugin.json")
+    behind = []
+    found = glob.glob(os.path.join(glob.escape(base), "*", "*", "*", tail))
+    for path in found:
+        try:
+            has = ad._load_json(path)["version"]
+        except Exception as e:
+            return False, f"cannot read {path}: {e}", "warn"
+        if version and has != version:
+            source = os.path.relpath(path, base).replace(os.sep, "/").split("/plugins/")[0]
+            behind.append(
+                f"Pi runs {has} but this plugin is {version}. If Pi is behind: "
+                f"pi update git:{source}, then restart Pi"
+            )
+    if behind:
+        return False, "; ".join(behind), "warn"
+    return True, f"Pi install {version}" if found else f"{plugin_name} not installed in Pi (n/a)", "info"
 
 
 

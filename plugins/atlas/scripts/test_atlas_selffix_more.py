@@ -1632,7 +1632,7 @@ class Scheduler(unittest.TestCase):
         err = io.StringIO()
         with mock.patch.object(sf.sys, "stderr", err):
             _, tick, write = self.run_loop({"enabled": True, "interval_min": 5}, 0, tick_effect=RuntimeError("boom"))
-        self.assertEqual(err.getvalue(), "[atlas-selffix] tick failed: boom\n")
+        self.assertRegex(err.getvalue(), r"\A\[atlas-selffix\] tick failed: Traceback [^\n]*\n(?:  [^\n]*\n)+RuntimeError: boom\n\Z")
         write.assert_called_once()
         self.assertEqual(list(write.call_args.args[0]), ["last_tick"])
 

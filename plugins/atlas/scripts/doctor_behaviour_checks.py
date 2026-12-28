@@ -14,7 +14,7 @@ import time
 
 import atlas_db
 from doctor_entry import ad
-from doctor_plugin_checks import check_omp_bridge, omp_orphan_dirs
+from doctor_plugin_checks import check_omp_bridge, check_pi_install, omp_orphan_dirs
 
 
 DRIFT_GLOBS = (
@@ -406,6 +406,8 @@ def behaviour_checks(add, plugin_name, version, now=None):
     # B3: omp bridge
     ok, detail, sev = check_omp_bridge(plugin_name, version)
     add("omp-bridge", ok, detail, severity=sev)
+    ok, detail, sev = check_pi_install(plugin_name, version)
+    add("pi-install", ok, detail, severity=sev)
     orphans = omp_orphan_dirs(plugin_name)
     add(
         "omp-orphan-cache",

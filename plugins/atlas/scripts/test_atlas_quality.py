@@ -91,6 +91,12 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(Q.parse_counts("--- PASS: TestA\n--- FAIL: TestB\nFAIL\tx/y\t0.1s\n"),
                          {"passed": 1, "failed": 1})
 
+    def test_bun(self):
+        run = "a.test.ts:\n(pass) one [1.00ms]\n\n %d pass\n 38 filtered out\n %d fail\n%s 2 expect() calls\nRan 2 tests across 1 file. [183.00ms]\n"
+        self.assertEqual(Q.parse_counts(run % (2, 0, "")), {"passed": 2, "failed": 0})
+        self.assertEqual(Q.parse_counts(run % (5, 1, "")), {"passed": 5, "failed": 1})
+        self.assertEqual(Q.parse_counts(run % (5, 0, " 1 error\n")), {"passed": 5, "failed": 1})
+
     def test_no_summary(self):
         self.assertIsNone(Q.parse_counts("hello world\n"))
 

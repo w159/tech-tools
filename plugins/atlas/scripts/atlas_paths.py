@@ -14,7 +14,23 @@ from __future__ import annotations
 
 import os
 
-__all__ = ["project_root", "sanitize", "worktree_main_root"]
+__all__ = ["glob_match", "project_root", "sanitize", "worktree_main_root"]
+
+
+def glob_match(rel, glob):
+    """PurePath.full_match for every Python version (it is 3.13+): `**` is any number
+    of folders, none included, and `*` stays inside one."""
+    from fnmatch import fnmatchcase
+    from pathlib import PurePosixPath
+
+    def match(parts, pats):
+        if not pats:
+            return not parts
+        if pats[0] == "**":
+            return any(match(parts[i:], pats[1:]) for i in range(len(parts) + 1))
+        return bool(parts) and fnmatchcase(parts[0], pats[0]) and match(parts[1:], pats[1:])
+
+    return match(PurePosixPath(rel).parts, PurePosixPath(glob).parts)
 
 
 def _marketplace_root(d):

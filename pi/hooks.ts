@@ -3,7 +3,9 @@
 // docs/extensions.md (https://unpkg.com/@earendil-works/pi-coding-agent@1.11.0/).
 import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { recordFault } from "../plugins/atlas/omp/fault-log.ts";
 import { LOOP } from "../plugins/atlas/omp/loop.ts";
 import { unfinishedRuns } from "./agents.ts";
 import { leadEnded, leadStarted } from "./child.ts";
@@ -45,14 +47,42 @@ interface Output {
 	updated?: Record<string, unknown>;
 }
 
+/** Claude's Stop payload names the jobs still running. On Pi they are the bg_run tasks, which
+ * pi-background-tasks records as one JSON file each, in a folder per session and Pi process. */
+function backgroundTasks(ctx: ExtensionContext) {
+	const dir = join(ctx.cwd, ".pi", "tasks", `${ctx.sessionManager.getSessionId().replace(/[^a-zA-Z0-9_.-]+/g, "-")}-${process.pid}`);
+	let files: string[];
+	try {
+		files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+	} catch {
+		return []; // no job was started
+	}
+	return files.flatMap((file) => {
+		try {
+			const task = readJson(join(dir, file));
+			if (task.status !== "running") return [];
+			if (task.pid) process.kill(task.pid, 0); // throws when the process is gone
+			return [{ id: task.id, type: task.isAgent ? "subagent" : "shell", status: "running", description: task.name }];
+		} catch {
+			return [];
+		}
+	});
+}
+
 /** The hooks print the team command as Claude runs it; a Pi lead's workers must be Pi. */
 const forPi = (text?: string) => text?.replace(/(atlas_mux\.py["']? spawn-team)(?! --harness)/g, "$1 --harness pi");
 
-/** Runs one hook. A crash, timeout or unreadable output allows; only an explicit decision stops anything. */
+/** Runs one hook. A crash, timeout or unreadable output allows and leaves a row in the fault log the doctor reads;
+ * only an explicit decision stops anything. */
 function run({ root, command, timeout = 60 }: Hook, payload: Record<string, unknown> & { cwd: string }) {
 	return new Promise<Output>((done) => {
 		let stdout = "";
 		let stderr = "";
+		let timedOut = false;
+		const broken = (type: string, error: string) => {
+			if (!timedOut) recordFault(command.replaceAll(/["']|\$\{?CLAUDE_PLUGIN_ROOT\}?\//g, ""), error, type, payload.cwd);
+			done({});
+		};
 		// detached: a timeout must kill the shell's whole process group, or a child keeps the pipe open
 		const child = spawn(command, {
 			shell: true,
@@ -64,17 +94,19 @@ function run({ root, command, timeout = 60 }: Hook, payload: Record<string, unkn
 			try {
 				process.kill(-child.pid!, "SIGKILL");
 			} catch {}
-			done({});
+			broken("HookTimeout", `no answer in ${timeout} s`);
+			timedOut = true; // the killed child closes too
 		}, timeout * 1000);
 		child.stdout.on("data", (chunk) => (stdout += chunk));
 		child.stderr.on("data", (chunk) => (stderr += chunk));
 		child.stdin.on("error", () => {});
-		child.on("error", () => done({}));
+		child.on("error", (error) => broken("HookStart", String(error)));
 		child.on("close", (code) => {
 			clearTimeout(timer);
 			// Exit 2 is Claude's block signal. Python also exits 2 when it cannot open the script: a crash.
 			if (code === 2 && stderr.trim() && !stderr.includes("can't open file")) return done({ deny: stderr.trim(), block: stderr.trim() });
-			if (code !== 0) return done({});
+			if (code !== 0) return broken("HookExit", `exit ${code}: ${stderr.trim().slice(-400)}`);
+			if (!stdout.trim()) return done({});
 			try {
 				const out = JSON.parse(stdout);
 				const specific = out.hookSpecificOutput ?? {};
@@ -90,7 +122,7 @@ function run({ root, command, timeout = 60 }: Hook, payload: Record<string, unkn
 					updated: specific.updatedInput,
 				});
 			} catch {
-				done({});
+				broken("HookOutput", `unreadable output: ${stdout.trim().slice(0, 200)}`);
 			}
 		});
 		child.stdin.end(JSON.stringify(payload));
@@ -305,6 +337,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 		const blocks = last && Array.isArray(last.content) ? last.content : [];
 		const outputs = await fire(worker ? "SubagentStop" : "Stop", ctx, {
 			stop_hook_active: sentBack > 0,
+			background_tasks: backgroundTasks(ctx),
 			last_assistant_message: blocks.map((c) => (c.type === "text" ? c.text : "")).join("\n").trim(),
 		});
 		const reason = outputs.find((o) => o.block)?.block;

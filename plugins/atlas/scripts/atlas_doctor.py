@@ -124,6 +124,7 @@ from doctor_plugin_checks import (  # noqa: F401, E402
     check_omp_model_roles,
     check_orchestration_wiring,
     check_output_style,
+    check_pi_install,
     count_assets,
     find_stale_assets,
     fix_command,

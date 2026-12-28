@@ -255,7 +255,11 @@ def _spawn_roles(data):
     import atlas_resolve
 
     cls = flags.get("--class")
-    roles = [t["role"] for t in atlas_resolve.resolve(cls, flags.get("--effort"))["team"]]
+    try:
+        team = atlas_resolve.resolve(cls or "", flags.get("--effort") or "")["team"]
+    except ValueError:
+        return [], None  # atlas_mux refuses the same missing or unknown class or effort: no seat starts
+    roles = [t["role"] for t in team]
     # ruling 11.5: the team's own verifier is held by atlas_mux until the workers exit, so it does not
     # raise the need; a verify-only team (`--class verify`) is the direct verifier spawn of rule D.
     return [r for r in roles if r not in _VERIFIER_ROLES] or roles, cls

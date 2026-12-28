@@ -3194,6 +3194,7 @@
   "session.claude",
   "session.codex",
   "session.omp",
+  "session.pi",
   "session.unknown",
   "skill.atlas-audit",
   "skill.atlas-autopilot",

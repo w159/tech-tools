@@ -106,7 +106,7 @@ The header displays the ledger phase and cannot move it. Hooks and `atlas_phase.
 | theory -> test | theory record, stage map with checks, named runnable check (`record-plan` writes all three and the validate reason) |
 | test -> validate | captured red run of the named check |
 | validate -> implement | owner `validate: approve`, or `record-validate` against the red failure |
-| implement -> verify | the edits are in, every edit seat (if any) reported, and the check green after the red run |
+| implement -> verify | the edits are in, every edit seat (if any) reported, and the check green after the red run (a check named at implement gets its red run there) |
 | verify -> docs | verified finding in `findings.json` from a non-author |
 | docs -> done | Stop rules a through w |
 

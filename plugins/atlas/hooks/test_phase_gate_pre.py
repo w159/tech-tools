@@ -123,6 +123,12 @@ class ReplayTests(Base):
 
 
 class SeatPhaseTests(Base):
+    def test_a_team_call_the_mux_itself_refuses_starts_no_seat(self):
+        for args in ("spawn-team --task-file x.md", "spawn-team --class implement --task x",
+                     "spawn-team --class release --effort high --task x"):
+            with self.subTest(args):
+                self.assertEqual(([], None), phase_gate_pre._spawn_roles(self.mux(args)))
+
     def setUp(self):
         super().setUp()
         self.board()

@@ -72,6 +72,8 @@ _UNITTEST_FAILED = re.compile(r"^FAILED \(([^)]*)\)", re.M)
 _JEST = re.compile(r"^\s*Tests:\s+(.*?\d+ total)", re.M)
 _VITEST = re.compile(r"^\s*Tests\s+(.*?)\((\d+)\)\s*$", re.M)
 _CARGO = re.compile(r"test result: \w+\. (\d+) passed; (\d+) failed")
+_BUN_RAN = re.compile(r"^Ran \d+ tests? across \d+ files?\.", re.M)
+_BUN_COUNT = re.compile(r"^ *(\d+) (pass|fail|error)s?$", re.M)
 _EXIT = re.compile(r"^\s*Exit code (\d+)")
 
 
@@ -111,6 +113,10 @@ def parse_counts(output: str) -> dict | None:
             if f:
                 bad = sum(int(n) for n in re.findall(r"(?:failures|errors)=(\d+)", f.group(1)))
             return {"passed": max(0, ran - bad), "failed": bad}
+        if _BUN_RAN.search(text):
+            got = {k: int(n) for n, k in _BUN_COUNT.findall(text)}
+            if "pass" in got:
+                return {"passed": got["pass"], "failed": got.get("fail", 0) + got.get("error", 0)}
         # pytest: the last line that carries counts and a duration
         for line in reversed(text.splitlines()):
             if _PYTEST_TAIL.search(line):

@@ -8,12 +8,11 @@ a subagent gets its own copy even after the lead saw it. Never denies; any error
 exits 0 with no output (fail-open). Stdlib only, no yaml.
 """
 
-import fnmatch
 import json
 import os
 import re
 import sys
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
@@ -68,14 +67,6 @@ def _parse(text: str):
     return _globs(m.group(1)), (rule.group(1).strip() if rule else "")
 
 
-def _match(rel: str, glob: str) -> bool:
-    p = PurePosixPath(rel)
-    if hasattr(p, "full_match"):
-        return p.full_match(glob)
-    # ponytail: fnmatch's '*' also crosses '/', so pre-3.13 over-matches; fine for advice
-    return fnmatch.fnmatch(rel, glob)
-
-
 def _target(data, root: Path):
     ti = data.get("tool_input") or {}
     fp = ti.get("file_path") or ti.get("path")
@@ -109,7 +100,7 @@ def main() -> int:
             globs, rule = _parse(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             continue
-        if not any(_match(rel, g) for g in globs):
+        if not any(atlas_paths.glob_match(rel, g) for g in globs):
             continue
         key = f"{agent}|{path.name}"
         with atlas_hook_guard._locked(sid):

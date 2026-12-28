@@ -145,7 +145,7 @@ def mine_gate_block_silences_capture(conn, root):
     a fresh nonzero means chronicle_facet is not running for those Stops
     (plugin absent, ATLAS_CHRONICLE off, or the circuit breaker)."""
     window = f"-{RECENT_WINDOW_DAYS} days"
-    tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
+    tmp_sql, tmp_args = atlas_db.lab_sessions_sql()
     # Not capture holes: transcripts under the OS temp dir (test fixtures) and
     # sessions with no user prompt (omp bridge copies, subagent and empty
     # transcripts; 452 of the 489 missing rows in 14 days). chronicle_facet
@@ -387,7 +387,7 @@ def mine_tool_error_rate(
     since, until = _window_bounds(window_days)
     # The user's own failing code, calls that recovered (claude-mem falling back
     # when Chroma is down) and MCP server outages are not defects of the tool.
-    tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
+    tmp_sql, tmp_args = atlas_db.lab_sessions_sql()
     excluded = {}
     err_sessions = {}
     for kind, tgt, tool, snip, sid, n in conn.execute(
@@ -542,7 +542,7 @@ def gate_block_spike(conn, now=None):
     # ponytail: one 24h window for gate_block only, no per-category windows
     # or auto-tuning; add them if a second category needs it
     now = time.time() if now is None else now
-    tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
+    tmp_sql, tmp_args = atlas_db.lab_sessions_sql()
 
     def count(lo, hi):
         return conn.execute(
@@ -574,7 +574,7 @@ def mine_recurring_friction(conn, root, min_count=3):
     had. Recent recurrence is the actionable signal; history stays in the DB.
     """
     w_start, w_end = _window_bounds()
-    tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
+    tmp_sql, tmp_args = atlas_db.lab_sessions_sql()
     rows = conn.execute(
         "SELECT category, COUNT(*) AS n FROM friction_events "
         "WHERE ts >= ? AND ts < ? "
@@ -648,7 +648,7 @@ def mine_gate_block_spike(
     daily average over the preceding 14 days (and reach `min_count`) gets a
     finding whose proposed action is human review. This miner reads
     friction_events and writes nothing else: it never edits gate config."""
-    tmp_sql, tmp_args = atlas_db.tmp_sessions_sql()
+    tmp_sql, tmp_args = atlas_db.lab_sessions_sql()
     rows = conn.execute(
         "SELECT category, "
         "SUM(ts > strftime('%s','now','-1 day')) AS recent, "

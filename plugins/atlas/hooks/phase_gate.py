@@ -205,7 +205,9 @@ def _red(data, root, sid, doc, phases=("test",)):
     import atlas_quality
 
     check = doc.get("check")
-    if doc.get("phase") not in phases or data.get("is_interrupt"):
+    # a check named at implement has no other place to fail: without this the ledger could never leave the phase
+    renamed = doc.get("phase") == (check or {}).get("named_at") == "implement" and not check.get("red")
+    if (doc.get("phase") not in phases and not renamed) or data.get("is_interrupt"):
         return
     err = data.get("error")
     if not isinstance(err, str) or not _matches_check(data, root, check):

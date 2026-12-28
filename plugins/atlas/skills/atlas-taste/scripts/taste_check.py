@@ -13,12 +13,14 @@ Exit: 1 on any FAIL, 0 otherwise, 2 when no design-system standard exists.
 `--arm [--rounds N]` / `--gate` implement the Stop-hook finish gate (see SKILL.md).
 """
 import argparse
-import fnmatch
 import json
 import os
 import re
 import sys
-from pathlib import PurePosixPath
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from atlas_paths import glob_match  # noqa: E402
 
 STANDARD = "docs/standards/design-system.md"
 ARMED = ".atlas/.run/taste/armed.json"
@@ -136,14 +138,6 @@ def load_tokens(root, files):
 
 # ---- scanning -------------------------------------------------------------
 
-def match(rel, glob):
-    p = PurePosixPath(rel)
-    if hasattr(p, "full_match"):
-        return p.full_match(glob)
-    # ponytail: fnmatch '*' crosses '/', so pre-3.13 over-matches; fine for a lint
-    return fnmatch.fnmatch(rel, glob)
-
-
 def source_files(root, applies, skip_globs, token_files):
     skip = set(token_files)
     for dirpath, dirs, names in os.walk(root):
@@ -152,9 +146,9 @@ def source_files(root, applies, skip_globs, token_files):
             rel = os.path.relpath(os.path.join(dirpath, n), root).replace(os.sep, "/")
             if rel == STANDARD or rel in skip:
                 continue
-            if any(match(rel, g) for g in skip_globs):
+            if any(glob_match(rel, g) for g in skip_globs):
                 continue
-            if any(match(rel, g) for g in applies):
+            if any(glob_match(rel, g) for g in applies):
                 yield rel
 
 

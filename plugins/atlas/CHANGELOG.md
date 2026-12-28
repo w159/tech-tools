@@ -1,5 +1,25 @@
 # Changelog
 
+## 19.2.0 - 2026-12-28: silent failures, and a git guard that follows the command
+
+### Added
+- Doctor check `pi-install`: warns when Pi's own copy of the plugin has another version, and names the update command.
+
+### Fixed
+- The design check and the standards reminder skipped files directly in a folder on Python before 3.13: `src/**/*.css` missed `src/a.css`. Both now use `atlas_paths.glob_match`, which works the same on every version.
+- The self-fix scheduler failed on every run once the folder the dashboard was started in had been deleted. It now moves to the home folder, and a failed run logs the full traceback.
+- On Pi the Stop gate said nothing was running while `bg_run` jobs ran. Pi now sends its running jobs as `background_tasks`.
+- A team left behind by another session no longer holds this session's phase gate. Before, one dead team kept every session in the project at `implement`, and no verifier could start.
+- A passing `bun test` counts as the green run of the named check. Before, its summary was not understood, so the phase gate stayed at `implement`.
+- A check named at `implement`, as for a second fix in one session, gets its failing run credited there. Before, only the `test` phase took one, so the phase gate could never leave `implement`.
+- `spawn-team` without a class or effort, or with an unknown one, no longer crashes the phase gate. A crash there switched the gate off for that call.
+- On Pi a hook that crashes, times out or answers with unreadable text leaves a row in the hook fault log, which the doctor reads. The call still goes through.
+- The git guard judges `cd <repo> && git ...` by the repo named. Before, a commit in a scratch repo was refused, and a commit on another repo's protected branch was let through. Where the shell could still move elsewhere, the session's folder decides, as before.
+- The git guard follows the branch switches in a command: `switch`, `checkout`, `-`, `symbolic-ref` and `worktree add`. Before, `git switch main && git commit` on a feature branch was let through. Steps joined by `;` or `||` may fail, so every branch they name is judged; a name only the shell knows, as in `git switch $B`, is refused for a commit in the same command when the default branch is protected.
+- The git guard refuses a forced reset of a protected branch: `git switch -C main`, `git checkout -B main` and `git branch -f main`.
+- Sessions run in a temp folder no longer count in the doctor's friction and tool error rates.
+- Telemetry counts Pi sessions as `session.pi`; they were counted as omp. Until the server is redeployed with the new key list it drops this one key and keeps the rest.
+
 ## 19.1.1 - 2026-12-28: fewer needless refusals
 
 ### Changed

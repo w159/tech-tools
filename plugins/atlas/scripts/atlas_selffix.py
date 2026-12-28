@@ -31,6 +31,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -226,6 +227,15 @@ def _surface_file(tp: str) -> str:
     return tp
 
 
+def _leave_deleted_cwd() -> None:
+    """The dashboard outlives the folder it was started in; os.getcwd() and every git
+    child fail there. Home, not SCRIPTS_DIR: an update deletes old plugin folders too."""
+    try:
+        os.getcwd()
+    except FileNotFoundError:
+        os.chdir(Path.home())
+
+
 def _source_checkout() -> str | None:
     import atlas_paths
 
@@ -236,6 +246,7 @@ def _source_checkout() -> str | None:
 
 def resolve_target(finding) -> tuple[str | None, str | None, str]:
     """(repo_toplevel, abs_target, reason). repo is None when the finding is not fixable."""
+    _leave_deleted_cwd()
     tp = _surface_file((finding.get("target_path") or "").strip())
     if not tp:
         return None, None, "finding has no target_path"
@@ -893,6 +904,7 @@ def _top_of(f) -> str | None:
 
 def tick(conn=None) -> dict:
     """One pass: re-mine, advance running fixes, launch new ones up to the cap."""
+    _leave_deleted_cwd()
     _home().mkdir(parents=True, exist_ok=True)
     lock = open(_home() / "selffix.lock", "w")
     try:
@@ -1134,8 +1146,8 @@ def start_scheduler() -> threading.Thread | None:
             if p["enabled"] and time.time() - last >= int(p["interval_min"]) * 60:
                 try:
                     tick()
-                except Exception as e:  # never kill the scheduler
-                    sys.stderr.write(f"[atlas-selffix] tick failed: {e}\n")
+                except Exception:  # never kill the scheduler
+                    sys.stderr.write(f"[atlas-selffix] tick failed: {traceback.format_exc()}")
                     _write_state({"last_tick": time.time()})
 
     t = threading.Thread(target=loop, name="atlas-selffix", daemon=True)

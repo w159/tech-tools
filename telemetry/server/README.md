@@ -78,9 +78,9 @@ curl -s -H 'Authorization: Bearer <secret>' 'http://127.0.0.1:8787/api/admin?wee
 
 Open `http://127.0.0.1:8787/dashboard` for the HTML view.
 
-`dev.js` serves the same routes and always uses the filesystem store. Without `BLOB_READ_WRITE_TOKEN` the deployed
-handlers do too (under `TELEMETRY_DATA_DIR`, default `./.data`), which is not durable on Vercel:
-always attach a Blob store there.
+`dev.js` serves the same routes and always uses the filesystem store. The deployed handlers use Blob when
+`BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` is set, else the folder in `TELEMETRY_DATA_DIR`. With none of them every
+storage call fails with `no storage configured`; it never falls back to local disk, which is not durable on Vercel.
 
 ## Deploy (Vercel)
 
@@ -89,7 +89,7 @@ always attach a Blob store there.
    `telemetry/allowed-keys.json`. `vercel.json` rewrites `/` and `/dashboard` to
    `/api/dashboard`; the other files in `api/` are detected automatically.
 2. In the project, Storage, create a Blob store and connect it. Use a private store. This sets
-   `BLOB_READ_WRITE_TOKEN`, which switches the backend to Blob.
+   `BLOB_STORE_ID` or, on older connections, `BLOB_READ_WRITE_TOKEN`; either one switches the backend to Blob.
 3. Add the dashboard secret: Vercel > atlas-telemetry > Settings > Environment Variables, name
    `ATLAS_DASHBOARD_TOKEN`, at least 24 characters, enabled for Production. Generate one with
    `openssl rand -base64 32`. Leave "Sensitive" off if you want to read the value back later from
@@ -113,13 +113,15 @@ When `allowed-keys.json` changes (new schema keys), redeploy so the server accep
 a stale deploy was the cause of the 17.19.0 outage. Unknown keys are now dropped and counted rather
 than rejecting the week, but they are lost until the server is redeployed.
 
-**Open operator issue (observed 2026-12-14).** The deployed service answers every ingest with HTTP 500
-`{"error":"storage error"}`, and its allowlist is older than the repo (2148 keys against 3033). The cause of the
-storage failure is not known. Owner steps:
+**Open operator issue (observed 2026-12-14, still open 2026-12-28).** The deployed service answers every ingest with
+HTTP 500 `{"error":"storage error"}`. Its allowlist now matches the repo (3033 keys). Likely cause, not confirmed in
+the Vercel logs: the deployed code looked only at `BLOB_READ_WRITE_TOKEN` and, without it, used Vercel's read-only
+disk. Reads then look empty (`/api/aggregate` answers 0 for 2026-W46, which had 112) and writes fail. Owner steps:
 
-1. In Vercel (project `atlas-telemetry`), check the Blob store connection and write token.
-2. Redeploy `telemetry/server`.
-3. Read the function logs for `storage error:`.
+1. In Vercel (project `atlas-telemetry`), check that the Blob store is connected: `BLOB_STORE_ID` or
+   `BLOB_READ_WRITE_TOKEN` is listed for Production.
+2. Redeploy `telemetry/server` with the current code.
+3. If it still fails, read the function logs for `storage error:`; `no storage configured` means step 1 is not done.
 4. Confirm `GET /api/health` shows `storage_write: "ok"`.
 
 The server rejects weeks older than 9 weeks, so 2026-W47 is lost if this is not fixed within about 5 weeks of

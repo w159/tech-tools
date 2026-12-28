@@ -462,18 +462,23 @@ def _granted(doc, phase):
     return any(g.get("kind") == "approve" and g.get("phase") == phase for g in doc.get("grants", []))
 
 
-def _edit_seats_pending(root):
-    """Edit-profile team members with no report file yet.
+def _edit_seats_pending(root, sid):
+    """Edit-profile members of this session's teams with no report file yet; another session's team never holds it.
     ponytail: a report file named <member>-*.txt is the 'reported' signal; the mux's own exited() is richer."""
     names = {os.path.basename(p) for p in _reports(root)}
     pending = []
+    import atlas_todo
+
+    lead = atlas_todo.lead_name(sid)
     for tf in glob.glob(os.path.join(str(root), ".atlas", ".run", "teams", "*.json")):
         try:
             with open(tf) as f:
-                members = json.load(f).get("members", [])
+                team = json.load(f)
         except (OSError, ValueError):
             continue
-        for m in members:
+        if team.get("lead") != lead and (team.get("source") or {}).get("session") != sid:
+            continue
+        for m in team.get("members", []):
             if m.get("tools_profile") == "edit" and not any(n.startswith(m["name"] + "-") for n in names):
                 pending.append(m["name"])
     return pending
@@ -618,10 +623,13 @@ def _missing(root, doc, to_edit=False, no_code=False):
         return "a validate reason" + why, \
             _cli("record-validate", sid) + ' --reason-regex "<text of the failure>"'
     elif phase == "implement":
-        pending = _edit_seats_pending(root)
+        pending = _edit_seats_pending(root, sid)
         red, green = check.get("red"), check.get("green")
         if pending:
             return "reports from edit seats " + ", ".join(pending), "wait for the seats to report"
+        if not red and check.get("named_at") == "implement":
+            return "a red run of the named check, then a green one", (
+                f"run `{check['cmd']}` with the Bash tool and let it fail, fix, then run it until it passes")
         # order by ledger seq; results without one (older ledgers) fall back to the clock
         k = "seq" if "seq" in (green or {}) and "seq" in (red or {}) else "at"
         if not green or not red or green.get(k, 0) <= red.get(k, 0):
@@ -864,7 +872,8 @@ def _cmd_name_check(a):
 
     def fn(d):
         old = d.get("check") or {}
-        d["check"] = {"cmd": raw, "key": atlas_quality.command_key(raw), "raw": raw,
+        # `named_at`: a check named at implement still gets its red run there (phase_gate._red)
+        d["check"] = {"named_at": d.get("phase"), "cmd": raw, "key": atlas_quality.command_key(raw), "raw": raw,
                       "red": old.get("red") if old.get("cmd") == raw else None,
                       "green": old.get("green") if old.get("cmd") == raw else None}
 

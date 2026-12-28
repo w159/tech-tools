@@ -200,6 +200,21 @@ class CaptureTests(Base):
         self.run_failure(tuid="toolu_dup", error="Exit code 1\n=== 3 failed in 0.1s ===")
         self.assertEqual(self.red(), first, "the same tool_use_id must not be counted twice")
 
+    def test_a_check_named_again_at_implement_gets_its_own_red_and_green(self):
+        red = {"at": 1, "exit": 1, "passed": 0, "failed": 1, "failures": [], "tool_use_id": "t0"}
+        self.make_ledger("implement", red=red, green={**red, "exit": 0, "at": 2})
+        cmd = CMD.replace("test_a", "test_b")
+        with mock.patch("sys.stdout", io.StringIO()):
+            self.assertFalse(atlas_phase.main(["--root", self.root, "--session", SID, "name-check", "--cmd", cmd]))
+        self.assertIn("red run", atlas_phase._missing(self.root, self.ledger())[0])
+        self.ok(cmd)
+        self.assertIsNone(self.green(), "a pass alone proves nothing")
+        self.run_failure(cmd)
+        self.assertIsNotNone(self.red(), "the new check's failing run counts at implement too")
+        self.ok(cmd, tuid="toolu_03")
+        self.assertIsNotNone(self.green())
+        self.assertIsNone(atlas_phase._missing(self.root, self.ledger()))
+
     def test_green_after_red_in_implement_records_green(self):
         red = {"at": 1, "exit": 1, "passed": 0, "failed": 1, "failures": [], "tool_use_id": "t0"}
         for phase in ("implement", "verify"):

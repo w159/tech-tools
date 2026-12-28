@@ -47,5 +47,5 @@ last_updated: 2026-11-24
 
 ## Limits
 
-- Without `full_match` (Python before 3.13) globs fall back to `fnmatch`, where `**/` needs at least one directory: list `src/components/*Table*` too if files sit at that level.
+- Globs match the same on every Python version (`atlas_paths.glob_match`): `**/` matches any number of folders, none included, and `*` stays inside one folder.
 - Live firing inside a real subagent session is covered by unit tests and an `agent_id` payload, not by a recorded live session.

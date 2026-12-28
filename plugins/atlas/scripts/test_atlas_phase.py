@@ -366,6 +366,26 @@ class LaterTransitionTests(Base):
 
         return fn
 
+    def test_only_this_sessions_team_holds_the_ledger(self):
+        self.at("implement", extra=self.with_check(red=self.RED, green={"at": 200, "exit": 0}))
+        d = self.root / ".atlas" / ".run" / "teams"
+        d.mkdir(parents=True)
+        team = {"members": [{"name": "implementer-9", "tools_profile": "edit"}]}
+
+        def held(**record):
+            (d / "t1.json").write_text(json.dumps({**team, **record}))
+            missing = atlas_phase._missing(str(self.root), self.doc())
+            return bool(missing and "implementer-9" in missing[0])
+
+        with mock.patch.dict(os.environ):
+            for name in ("ATLAS_LEAD_NAME", "ATLAS_WORKER_NAME"):
+                os.environ.pop(name, None)
+            import atlas_todo
+
+            self.assertFalse(held(lead="lead-zzzzzz", source={"session": "another-session"}))
+            self.assertTrue(held(lead="lead-zzzzzz", source={"session": SID}))
+            self.assertTrue(held(lead=atlas_todo.lead_name(SID)))
+
     def test_test_to_validate_refuses_without_red(self):
         self.at("test", extra=self.with_check())
         rc, out, err = self.cli("advance")

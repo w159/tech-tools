@@ -50,7 +50,7 @@ SCHEMA_PATH = PLUGIN_ROOT / "contracts" / "analytics-schema.json"
 SCHEMA_VERSION = 3
 SERVER_SCHEMAS = (2, 3)  # what telemetry/allowed-keys.json tells the server to accept
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
-HARNESSES = ("claude", "omp", "codex", "unknown")
+HARNESSES = ("claude", "omp", "codex", "pi", "unknown")
 OFF_VALUES = ("off", "0", "false", "no", "disabled", "disable")
 ON_VALUES = ("on", "1", "true", "yes", "enabled")
 # CI and test runners: counting them would measure Atlas's own test suite, not people using it.

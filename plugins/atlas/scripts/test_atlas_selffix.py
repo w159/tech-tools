@@ -576,6 +576,28 @@ class MinerTest(unittest.TestCase):
         self.assertEqual(st[0], "resolved")
 
 
+class DeletedStartFolderTest(unittest.TestCase):
+    """The dashboard outlives the folder it was started in (a worktree, an old plugin version)."""
+
+    def setUp(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        gone = tempfile.mkdtemp()
+        os.chdir(gone)
+        os.rmdir(gone)
+
+    def test_targets_still_resolve(self):
+        for path in ("plugins/atlas/hooks/dispatch_tripwire.py", os.path.abspath(sf.__file__)):
+            top, _, why = sf.resolve_target({"target_path": path})
+            self.assertIsNotNone(top, why)
+
+    def test_tick_runs_from_a_live_folder(self):
+        conn = atlas_db.connect(os.path.join(tempfile.mkdtemp(), "t.db"))
+        atlas_db.init(conn)
+        with mock.patch.object(sf, "sweep_stale", return_value=[]):
+            sf.tick(conn)
+        self.assertTrue(os.path.isdir(os.getcwd()))
+
+
 class SurfaceTargetTest(unittest.TestCase):
     """turn_quality findings carry a surface label, not a path: resolve it."""
 

@@ -2040,6 +2040,13 @@ def tmp_sessions_sql():
     )
 
 
+def lab_sessions_sql():
+    """tmp_sessions_sql plus sessions that ran in a temp folder but keep their transcript under ~/.claude."""
+    sub, args = tmp_sessions_sql()
+    roots = ("/tmp/%", "/private/tmp/%", "/var/folders/%", "/private/var/folders/%")
+    return sub + " OR cwd LIKE ?" * len(roots), [*args, *roots]
+
+
 def purge_tmp_sessions(conn, apply=False, tmp_roots=None):
     """One-off cleanup of test/benchmark leakage: remove every session whose
     transcript_path lies under the OS temp dir (default tempfile.gettempdir()

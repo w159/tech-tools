@@ -132,7 +132,7 @@ The gates have no new off switch.
 | `tool_result` | Truncation, then PostToolUse or PostToolUseFailure (an interrupt is marked as one) |
 | `message_end` | `pi/contract.ts` records whether the final reply opens with the contract header; it blocks nothing |
 | `turn_end` | Delivers messages typed mid-run that are still waiting |
-| `agent_before_settle` | Stop (SubagentStop in a worker); a block continues the run. Skipped when the owner aborted |
+| `agent_before_settle` | Stop (SubagentStop in a worker); a block continues the run. Running `bg_run` jobs go along as `background_tasks`, read from pi-background-tasks' files in `.pi/tasks`. Skipped when the owner aborted |
 | `session_before_compact` | PreCompact |
 | `session_compact` | SessionStart with source `compact`, added without starting a turn (lead only) |
 | `session_tree` | Drops context waiting on the old branch |
@@ -274,7 +274,7 @@ Source: `plugins/atlas/CHANGELOG.md` [10.4.3] "Harness parity and live channel v
 | PostToolUse `Skill` matcher | yes | none: omp has no skill-invoking tool |
 | `${user_config.*}` MCP credentials | expanded by Claude Code | resolved in memory by `mcp/_env/load.mjs` / `load.py` from Claude `pluginConfigs`; shell > `atlas.env` > pluginConfigs |
 | Agent tiers | `agents/*.md` `model:` | role alias plus built-in default (`ATLAS_TIER_DEFAULTS`); user `modelRoles.atlas-*` wins |
-| Install drift | doctor `install-content` | doctor `omp-content`; both hash runtime files against the source checkout and fall back to the marketplace clone when no checkout is found |
+| Install drift | doctor `install-content` | doctor `omp-content`; both hash runtime files against the source checkout and fall back to the marketplace clone when no checkout is found. Pi: doctor `pi-install` compares versions only |
 | Live channel view | dashboard Channels page | the agents and activity tabs of the board (`mod/ui/board.ts`) |
 
 How a change takes effect: both harnesses load a version-keyed copy (`~/.claude/plugins/cache/tech-tools/atlas/<ver>`, `~/.omp/plugins/cache/plugins/tech-tools___atlas___<ver>`), so commit, push, update the plugin in each harness and restart. The doctor's content-drift checks warn when an install differs from source.
