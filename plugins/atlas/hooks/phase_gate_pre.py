@@ -29,7 +29,7 @@ _CODE_TOOLS = ("ctx_execute", "ctx_execute_file", "ctx_batch_execute")  # run co
 _VERIFIER_ROLES = ("verifier", "completeness-critic")
 # Commands that only read a file: naming the ledger is fine for them.
 _READ_ONLY_WORDS = frozenset({"cat", "ls", "jq", "head", "tail", "wc", "stat", "grep", "rg", "less", "file", "echo", "test"})
-_HOOK_ONLY = re.compile(r"atlas_phase\.py.*\bhook_(?:init|note_read|capture_red|capture_green|grant|waive)\b")
+_HOOK_ONLY = re.compile(r"atlas_phase\.py.*\bhook_(?:init|note_read|capture_red|capture_green|grant|waive|note_code|widen)\b")
 _NAMES_LEDGER = re.compile(r"\.atlas/\.run/phase(?![\w.-])|phase\.key|phase-seen")
 _KEY_OR_MARKER = ("phase.key", "phase-seen")  # names still refused when the session has no ledger
 _PATTERN_FIRST = ("grep", "rg")  # their first operand is the search pattern, not a file
@@ -354,6 +354,8 @@ def _product_edit(data, root, sid, doc, status):
         if phase_gate.reopen_for_next_task(data, root, sid):
             doc = atlas_phase.load(root, sid)
             new_task = "The last task is done and this is a new one, so the ledger started again. "
+    if status == "ok" and "implement" not in doc.get("path", ()):
+        doc = atlas_phase.hook_widen(root, sid)  # only a session nobody classified gets the path back
     cur = doc["phase"]
     if "implement" not in doc.get("path", ()):  # a path with no `implement` phase can never edit product code
         return _deny(f"editing product code ({path}) needs an `implement` phase, but a `{doc.get('class')}` session has none "

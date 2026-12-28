@@ -433,6 +433,32 @@ def dirty_map(root):
     return paths
 
 
+def git_state(root):
+    """What a session can change in this repository without leaving dirt at `root`: the tips of HEAD and every local
+    branch, and the dirty non-docs files of every other worktree ({path: dirty_map}, None for one git cannot read), and the time.
+    None when git fails."""
+    import subprocess
+
+    at = int(time.time())
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, timeout=10)
+
+    try:
+        tips = git("for-each-ref", "--format=%(objectname)", "refs/heads")
+        trees = git("worktree", "list", "--porcelain")
+        if tips.returncode or trees.returncode:
+            return None
+        head = git("rev-parse", "-q", "--verify", "HEAD").stdout.split()  # empty before the first commit
+        here = os.path.realpath(git("rev-parse", "--show-toplevel").stdout.strip() or str(root))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    others = [ln[len("worktree "):] for ln in trees.stdout.splitlines() if ln.startswith("worktree ")]
+    return {"at": at, "tips": sorted(set(tips.stdout.split()) | set(head)),
+            "worktrees": {p: dirty_map(p) for p in others if os.path.realpath(p) != here
+                          and os.path.exists(os.path.join(p, ".git"))}}  # a bare repo lists its git directory too
+
+
 def snapshot_path(root, session_id):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
     from atlas_hook_guard import _safe_session_id
@@ -473,7 +499,7 @@ def write_dirty_snapshot(cwd, session_id):
                 fh.write("*\n!findings.json\n")
         tmp = target + ".tmp"
         with open(tmp, "w") as fh:
-            json.dump({"session": session_id, "paths": paths}, fh)
+            json.dump({"session": session_id, "paths": paths, "git": git_state(root)}, fh)
         os.replace(tmp, target)
         return target
     except Exception:

@@ -1369,7 +1369,7 @@ def main(argv=None):
             conn,
             finding_id,
             status,
-            decided_at=now if status in ("accepted", "rejected") else None,
+            decided_at=now if status in ("accepted", "rejected", "verified") else None,
             applied_at=now if status == "applied" else None,
         )
         conn.close()

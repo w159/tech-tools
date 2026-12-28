@@ -346,16 +346,16 @@ def _harvest(data):
     _red({**call, "error": err, "tool_use_id": block["tool_use_id"]}, root, sid, doc, ("theory", "test"))
 
 
-def catch_up(data, root, sid, need):
+def catch_up(data, root, sid, need, no_code=False):
     """Move the ledger toward `need` as far as its artifacts allow (atlas_phase.settle) and return it. A red run
     made before the plan named it is credited from this session's transcript on the way, as around an
-    atlas_phase.py call."""
+    atlas_phase.py call. `no_code` is the Stop hook's word, see atlas_phase.settle."""
     import atlas_phase
 
-    doc = atlas_phase.settle(root, sid, need)
+    doc = atlas_phase.settle(root, sid, need, no_code)
     if doc and doc["phase"] in ("theory", "test") and not (doc.get("check") or {}).get("red"):
         _harvest(data)
-        doc = atlas_phase.settle(root, sid, need)
+        doc = atlas_phase.settle(root, sid, need, no_code)
     return doc
 
 

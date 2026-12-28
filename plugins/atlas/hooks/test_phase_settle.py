@@ -300,6 +300,63 @@ class ChecksStillHold(Session):
         self.assertEqual("theory", self.phase())
 
 
+class NoCodeSession(Session):
+    """A session nobody classified that changed no code ends after research; code of any origin holds it to the full path."""
+
+    def finish(self, head="done"):
+        return atlas_phase.settle(self.root, SID, head, no_code=True)["phase"]
+
+    def test_done_needs_only_the_research_artifact(self):
+        self.assertEqual("research", self.finish())
+        self.read()
+        self.assertEqual("done", self.finish())
+        self.assertEqual(["research", "done"], atlas_phase.load(self.root, SID)["path"])
+
+    def test_without_the_no_code_word_nothing_changes(self):
+        self.read()
+        self.assertEqual("theory", self.stop())
+
+    def test_code_once_changed_holds_the_session_for_good(self):
+        self.read()
+        atlas_phase.hook_note_code(self.root, SID)
+        self.assertEqual("theory", self.finish())
+
+    def test_code_after_a_no_code_finish_reopens_the_full_path(self):
+        self.read()
+        self.finish()
+        atlas_phase.hook_note_code(self.root, SID)
+        doc = atlas_phase.load(self.root, SID)
+        self.assertEqual(("theory", "implement"), (doc["phase"], doc["class"]))
+        self.assertEqual("theory", self.finish())
+
+    def test_an_edit_or_edit_seat_after_a_no_code_finish_asks_for_the_plan_not_a_reclass(self):
+        self.read()
+        self.finish()
+        out = self.edit()
+        self.assertIn("record-plan", out)
+        self.assertNotIn("reclass", out)
+        self.assertEqual("theory", self.phase())
+
+    def test_an_edit_seat_after_a_no_code_finish_is_held_too(self):
+        self.read()
+        self.finish()
+        out = atlas_phase.check_spawn(self.root, SID, ["implementer"])
+        self.assertIn("record-plan", out)
+        self.assertNotIn("reclass", out)
+
+    def test_a_plan_an_edit_seat_or_a_class_is_never_skipped(self):
+        for name, fn in (("plan", lambda d: d.update(check={"cmd": CHECK})),
+                         ("seat", lambda d: d.update(dispatched=["implementer"])),
+                         ("class", lambda d: d.update(defaulted=False))):
+            with self.subTest(name):
+                self.read()
+                atlas_phase.settle(self.root, SID, "theory")
+                before = atlas_phase.load(self.root, SID)
+                atlas_phase.update(self.root, SID, fn)
+                self.assertEqual("theory", self.finish())
+                atlas_phase.update(self.root, SID, lambda d, b=before: (d.clear(), d.update(b)))
+
+
 class BoardFollowsTheLedger(Session):
     def rows(self):
         return {i["phase"]: (i["status"], i.get("evidence")) for i in atlas_todo.load(self.root)["items"] if i.get("session_id") == SID}

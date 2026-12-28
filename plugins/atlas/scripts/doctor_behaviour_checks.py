@@ -313,6 +313,20 @@ def _deny_capable(cwd):
 
 
 
+def _hook_allowed(cwd, session, tool):
+    """True when the hook itself let this session's native call pass because lean-ctx was not loadable then: it
+    leaves a native_nudges marker (hooks/dispatch_tripwire_core._native_tool_policy). `_deny_capable` asks about
+    today's configuration, so without this a later lean-ctx setup turns old allowed calls into INERT gates."""
+    import hashlib
+    from pathlib import Path
+
+    import dispatch_tripwire_core as dt  # on sys.path since _deny_capable
+
+    root = dt.find_root(Path(cwd))
+    name = f"{hashlib.sha256(str(session).encode()).hexdigest()}-{tool}"
+    return root is not None and (root / ".atlas" / ".run" / "native_nudges" / name).exists()
+
+
 def _live_faults(faults, version):
     import atlas_faults
 
@@ -448,16 +462,17 @@ def behaviour_checks(add, plugin_name, version, now=None):
         )
         since = now - RATE_WINDOW_DAYS * 86400
         rows = conn.execute(
-            "SELECT s.cwd, SUM(COALESCE(t.denied,0)=0), SUM(COALESCE(t.denied,0)=1) "
+            "SELECT s.cwd, t.session_id, t.tool_name, SUM(COALESCE(t.denied,0)=0), SUM(COALESCE(t.denied,0)=1) "
             "FROM tool_calls t JOIN session_logs s ON s.session_id=t.session_id "
             "WHERE t.ts>? AND COALESCE(t.is_sidechain,0)=0 AND t.tool_name IN (?,?,?,?) "
-            "GROUP BY s.cwd",
+            "GROUP BY s.cwd, t.session_id, t.tool_name",
             (since, *_GREP_GLOB),
         ).fetchall()
         ran = denied = 0
-        for cwd, r, d in rows:
-            if cwd and _armed_cwd(cwd) and _deny_capable(cwd):
-                ran += r or 0
+        capable = {c: bool(c and _armed_cwd(c) and _deny_capable(c)) for c in {row[0] for row in rows}}
+        for cwd, sid, tool, r, d in rows:
+            if capable[cwd]:
+                ran += 0 if _hook_allowed(cwd, sid, tool) else r or 0
                 denied += d or 0
         disp = conn.execute(
             "SELECT COUNT(*), SUM(COALESCE(denied,0)) FROM tool_calls "
