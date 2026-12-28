@@ -6,7 +6,7 @@
 - Pi screens (root `pi/`), all usable by mouse in Pi's fullscreen mode and by key everywhere:
   - Command deck (`/` on an empty prompt, `/deck`, `ctrl+alt+k`): every slash command in one overlay with groups, search, three sort orders, pins, use counts and a detail pane.
   - Home (`/home`, `ctrl+alt+h`): recent sessions, repository state and open work. It is also the start header.
-  - One footer and prompt box: project, model and effort, context, 5h and 7d meters, spend. Every segment opens the thing it names. Anthropic subscription logins show dollars, because Pi bills them as extra usage.
+  - One footer and prompt box: project, model and effort, context, 5h and 7d meters, spend. Every segment opens the thing it names. Subscription logins show `plan`, Claude included; dollars appear only for usage billed per token (API keys, and Claude requests the response headers mark as extra usage). Subagent and summary usage counts under the provider that spent it.
   - Proof (`/proof`, `ctrl+alt+p`): which edits have no passing check after them, and which requests are still open.
   - Move bar (`/moves`, `ctrl+alt+m`): everyday requests such as commit and push, prove it and finish the rest, shown when they apply.
   - Agents screen (`/atlas-agents`, `ctrl+alt+w`): read, stop and resume workers.

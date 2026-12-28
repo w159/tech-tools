@@ -97,54 +97,69 @@ function loadLimits(file: string): Limits {
 }
 
 // ---------- spend ----------
-type Tally = { provider: string; cost: number; tokens: number; model: string; plan: boolean };
+type Tally = { provider: string; cost: number; tokens: number; model: string; plan: boolean; label: string };
+const BILLING = "atlas-billing";
 
 // shortcut: Radius "(payg)" and plan-pool labels are internal to Pi, so only subscriptions say "plan"; use a public billing label if Pi adds one.
 function onPlan(registry: any, model: any): boolean {
 	try {
 		if (!model) return false;
 		if (model.provider === "kimi-coding") return true;
-		// Pi bills a Claude subscription login in a third-party harness per token (extra usage), not against the plan.
-		if (model.provider === "anthropic") return false;
 		return registry.isUsingOAuth(model) && registry.getProvider(model.provider)?.auth?.oauth?.isSubscription === true;
 	} catch {
 		return false;
 	}
 }
 
+/** Anthropic serves a Claude login from the plan until a limit is hit; then, if the account allows it, as extra usage billed per token. */
+function extraUsage(headers: Record<string, string>): boolean {
+	const h = (name: string) => headers[`anthropic-ratelimit-unified-${name}`] ?? "";
+	return h("overage-in-use") === "true" || h("representative-claim") === "overage" || (h("status") === "rejected" && h("overage-status").startsWith("allowed"));
+}
+
+/** Zero rates mean a local model or an unknown price, so neither gets a dollar figure. */
+const priced = (model: any) => Object.values(model?.cost ?? {}).some((rate) => typeof rate === "number" && rate > 0);
+
 export function tallies(ctx: ExtensionContext) {
 	const by = new Map<string, Tally>();
-	let input = 0, cacheRead = 0, cacheWrite = 0, tokens = 0, cost = 0;
+	const plans = new Map<string, boolean>(); // as recorded when the responses came in; a login changed since must not reprice them
+	const registry: any = ctx.modelRegistry;
 	const current: any = ctx.model;
+	const find = (provider: string, id: string) => registry?.find?.(provider, id) ?? (current?.provider === provider ? current : undefined);
+	let input = 0, cacheRead = 0, cacheWrite = 0, tokens = 0;
+	let last = { provider: String(current?.provider ?? "unknown"), model: String(current?.id ?? "") };
 	for (const e of ctx.sessionManager.getEntries() as any[]) {
-		const m = e?.type === "message" ? e.message : undefined;
-		const u = m ? m.usage : e?.usage; // compaction and tool results spend too
+		if (e?.type === "custom" && e.customType === BILLING) plans.set(e.data?.provider, e.data?.plan === true);
+		if (e?.type === "model_change") last = { provider: String(e.provider), model: String(e.modelId) };
+		const m = e?.type === "message" ? e.message : e;
+		const u = m?.usage; // compaction, subagents and tool results spend too
 		if (!u) continue;
+		const from = m.provider ? { provider: String(m.provider), model: String(m.model ?? "") } : last;
+		if (m.role === "assistant") last = from;
 		const t = u.totalTokens ?? (u.input ?? 0) + (u.output ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
 		tokens += t;
 		input += u.input ?? 0;
 		cacheRead += u.cacheRead ?? 0;
 		cacheWrite += u.cacheWrite ?? 0;
-		if (m?.role !== "assistant") {
-			cost += u.cost?.total ?? 0;
-			continue;
-		}
-		const p = String(m.provider ?? "unknown");
-		const r = by.get(p) ?? { provider: p, cost: 0, tokens: 0, model: "", plan: false };
+		const plan = plans.get(from.provider) ?? onPlan(registry, find(from.provider, from.model));
+		const r = by.get(from.provider) ?? { ...from, cost: 0, tokens: 0, plan: true, label: "" };
 		r.tokens += t;
-		r.cost += u.cost?.total ?? 0;
-		r.model = String(m.model ?? r.model);
-		by.set(p, r);
+		if (!plan) r.cost += u.cost?.total ?? 0;
+		r.plan &&= plan;
+		if (m.role === "assistant") r.model = from.model;
+		by.set(from.provider, r);
 	}
-	for (const r of by.values()) {
-		const found = (ctx.modelRegistry as any)?.find?.(r.provider, r.model) ?? (current?.provider === r.provider ? current : undefined);
-		r.plan = onPlan(ctx.modelRegistry, found);
-		if (!r.plan) cost += r.cost;
+	if (current) {
+		const r = by.get(current.provider) ?? { provider: current.provider, cost: 0, tokens: 0, model: "", plan: plans.get(current.provider) ?? onPlan(registry, current), label: "" };
+		r.model = current.id;
+		by.set(current.provider, r);
 	}
-	if (current && !by.has(current.provider)) by.set(current.provider, { provider: current.provider, cost: 0, tokens: 0, model: current.id, plan: onPlan(ctx.modelRegistry, current) });
-	const rows = [...by.values()].sort((a, b) => b.tokens - a.tokens);
+	const rows = [...by.values()].sort((a, b) => Number(b.provider === current?.provider) - Number(a.provider === current?.provider) || b.tokens - a.tokens);
+	for (const r of rows) r.label = r.plan ? "plan" : r.cost > 0 || priced(find(r.provider, r.model)) ? fmtCost(r.cost) : "--";
+	const cost = rows.reduce((sum, r) => sum + r.cost, 0);
+	const label = cost > 0 ? fmtCost(cost) : (["plan", "$0.00"].find((l) => rows.some((r) => r.label === l)) ?? "--");
 	const prompt = input + cacheRead + cacheWrite;
-	return { rows, tokens, cost, cachePct: prompt > 0 ? Math.round((cacheRead / prompt) * 100) : 0, allPlan: rows.length > 0 && rows.every((r) => r.plan) };
+	return { rows, tokens, cost, label, cachePct: prompt > 0 ? Math.round((cacheRead / prompt) * 100) : 0 };
 }
 type Spend = ReturnType<typeof tallies>;
 
@@ -210,12 +225,12 @@ export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data:
 	const up = Math.max(0, Math.floor((Date.now() - facts.startedAt) / 1000));
 	const first: Segment[] = [
 		{ text: `${IC.dir}${gap}${project}`, ink: "cyan", bold: true, act: actions.run("home") },
-		{ ...space(3), drop: 1 },
-		{ text: `${IC.time} ${span(up)}`, ink: "green", bold: true, act: actions.run("session"), drop: 1 },
-		{ ...space(cfg.lineGap), drop: 2 },
-		{ text: `${IC.model}${gap}${clip(modelName, cfg.modelWidth)}`, ink: "blue", bold: true, act: actions.run("model"), drop: 2 },
+		{ ...space(3), drop: 4 },
+		{ text: `${IC.time} ${span(up)}`, ink: "green", bold: true, act: actions.run("session"), drop: 4 },
+		{ ...space(cfg.lineGap), drop: 1 },
+		{ text: `${IC.model}${gap}${clip(modelName, cfg.modelWidth)}`, ink: "blue", bold: true, act: actions.run("model"), drop: 1 },
 	];
-	if (cfg.showEffort && model?.reasoning && facts.effort) first.push({ text: "  ·  ", ink: "line", drop: 3 }, { text: facts.effort, ink: "purple", bold: true, act: actions.run("thinking"), drop: 3 });
+	if (cfg.showEffort && model?.reasoning && facts.effort) first.push({ text: "  ·  ", ink: "line", drop: 5 }, { text: facts.effort, ink: "purple", bold: true, act: actions.run("thinking"), drop: 5 });
 	const rows = [line(first)];
 
 	// meters: cells, then the detail, give way to a narrow terminal; three rows stay three rows
@@ -263,9 +278,9 @@ export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data:
 	const budget = inner - meterW - vw(divider);
 	if (cfg.showRight && width >= 100) {
 		const t = facts.spend;
-		const table = [{ icon: IC.cost, name: "session", cost: t.allPlan ? "plan" : fmtCost(t.cost), tok: fmtTokens(t.tokens), extra: cfg.showCache ? `cache ${t.cachePct}%` : "", plan: t.allPlan, total: true, act: actions.run("session") }];
+		const table = [{ icon: IC.cost, name: "session", cost: t.label, tok: fmtTokens(t.tokens), extra: cfg.showCache ? `cache ${t.cachePct}%` : "", plan: t.label === "plan", total: true, act: actions.run("session") }];
 		const shown = t.rows.slice(0, cfg.provRows);
-		for (const r of shown) table.push({ icon: IC.prov, name: plain(r.provider), cost: r.plan ? "plan" : fmtCost(r.cost), tok: fmtTokens(r.tokens), extra: plain(shortModel(r.model)), plan: r.plan, total: false, act: actions.run("model") });
+		for (const r of shown) table.push({ icon: IC.prov, name: plain(r.provider), cost: r.label, tok: fmtTokens(r.tokens), extra: plain(shortModel(r.model)), plan: r.plan, total: false, act: actions.run("model") });
 		if (t.rows.length > shown.length) table.push({ icon: IC.prov, name: `+${t.rows.length - shown.length} more`, cost: "", tok: "", extra: "", plan: false, total: false, act: actions.run("session") });
 		const nameW = Math.min(cfg.nameW + 4, Math.max(cfg.nameW, ...table.map((r) => vw(r.name))));
 		const costW = Math.max(7, ...table.map((r) => vw(r.cost)));
@@ -283,6 +298,13 @@ export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data:
 			right.push(segments);
 		}
 		if (right.some((segments) => total(segments) > budget)) right.length = 0;
+	}
+	const now = facts.spend.rows[0];
+	if (cfg.showRight && !right.length && now) {
+		// no room for the table: the provider in use and its cost go beside the model
+		first.push({ text: `  ${clip(plain(now.provider), 16)}`, ink: "cyan", act: actions.run("model"), drop: 3 }, { text: ` ${now.label}`, ink: now.plan ? "green" : "pink", bold: true, act: actions.run("session"), drop: 1 });
+		if (facts.spend.cost > now.cost) first.push({ text: ` · ${facts.spend.label} total`, ink: "pink", act: actions.run("session"), drop: 2 });
+		rows[0] = line(first);
 	}
 	for (let i = 0; i < Math.max(left.length, right.length); i++) {
 		const meterRow = left[i] ?? [];
@@ -353,6 +375,7 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 	let phase = "";
 	let session: ExtensionContext | undefined;
 	let redraw = () => {};
+	const billed = new Map<string, boolean>();
 
 	const recount = (ctx: ExtensionContext) => {
 		void countChanges(ctx.cwd).then((n) => {
@@ -363,7 +386,17 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 	};
 	const readPhase = (ctx: ExtensionContext) => (phase = phaseOf(ctx.cwd, ctx.sessionManager.getSessionId()));
 
-	view.on("after_provider_response", (event) => {
+	const recordBilling = (event: any, ctx: ExtensionContext) => {
+		const model: any = ctx?.model;
+		if (!model || event.status >= 400) return;
+		const plan = onPlan(ctx.modelRegistry, model) && !extraUsage(event.headers ?? {});
+		if (billed.get(model.provider) === plan) return;
+		billed.set(model.provider, plan);
+		pi.appendEntry(BILLING, { provider: model.provider, plan });
+	};
+
+	view.on("after_provider_response", (event, ctx) => {
+		recordBilling(event, ctx);
 		const next = parseLimits(event.headers ?? {});
 		if (!next) return;
 		limits = next;
@@ -390,6 +423,8 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 		const contractState = await import("./contract.ts").catch(() => undefined);
 		session = ctx;
 		startedAt = Date.now();
+		billed.clear();
+		for (const e of ctx.sessionManager.getEntries() as any[]) if (e?.type === "custom" && e.customType === BILLING) billed.set(e.data?.provider, e.data?.plan === true);
 		limits = loadLimits(limitsFile);
 		changed = undefined;
 		readPhase(ctx);

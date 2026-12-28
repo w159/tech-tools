@@ -41,7 +41,7 @@ const baseCtx: any = {
 	model,
 	modelRegistry: {
 		find: (provider: string, id: string) => ({ provider, id }),
-		isUsingOAuth: (m: any) => m.provider === "anthropic",
+		isUsingOAuth: () => false,
 		getProvider: () => ({ auth: { oauth: { isSubscription: true } } }),
 	},
 	getContextUsage: () => ({ tokens: 24_000, contextWindow: 200_000 }),
@@ -56,7 +56,8 @@ async function mount(options: Options = {}) {
 	let factory: any;
 	const set: any[] = [];
 	const asked: string[] = [];
-	const pi: any = { getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "proof", "atlas-agents", "atlas-panel"]).map((name) => ({ name })) };
+	const appended: [string, unknown][] = [];
+	const pi: any = { appendEntry: (type: string, data: unknown) => void appended.push([type, data]), getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "proof", "atlas-agents", "atlas-panel"]).map((name) => ({ name })) };
 	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, pi, { limitsFile, countChanges: async () => 3 });
 	const ui = {
 		setFooter: (f: unknown) => (set.push(f), (factory = f)),
@@ -81,7 +82,7 @@ async function mount(options: Options = {}) {
 		expect(y).toBeGreaterThanOrEqual(0);
 		return component.handleMouse({ type: "click", button: "left", x: visibleWidth(all[y]!.slice(0, all[y]!.indexOf(text))), y });
 	};
-	return { handlers, ctx, set, asked, component, lines, click, limitsFile, renders: () => renders };
+	return { handlers, ctx, set, asked, appended, component, lines, click, limitsFile, renders: () => renders };
 }
 const later = () => Date.now() + 3_700_000;
 
@@ -92,17 +93,59 @@ test("draws the grid: project line, three meters beside the spend, a gap, the st
 	for (const part of ["app", "X", "high"]) expect(out[0]).toContain(part);
 	expect(out[1]).toMatch(/ctx +12% .*24\.0k \/ 200k.*session +\$3\.00/);
 	expect(out[2]).toMatch(/5h +42% .*1h1m anthropic.*anthropic +\$2\.00/);
-	expect(out[3]).toMatch(/7d +90% .*openai +\$0\.50.*gpt-x/);
+	expect(out[3]).toMatch(/7d +90% .*openai +\$1\.00.*gpt-x/);
 	expect(out[4]!.trim()).toBe("");
 	expect(out[5]).toContain("⏵⏵ ⎇ main · 3 changed");
 	footer.handlers.session_shutdown({}, footer.ctx);
 });
 
-test("only an Anthropic subscription login is billed per token; others stay on their plan", () => {
-	const registry = { find: (provider: string, id: string) => ({ provider, id }), isUsingOAuth: () => true, getProvider: () => ({ auth: { oauth: { isSubscription: true } } }) };
-	const spent = (provider: string) => ({ type: "message", message: { role: "assistant", provider, model: "m", usage: usage(1) } });
-	const t = tallies({ modelRegistry: registry, model: undefined, sessionManager: { getEntries: () => [spent("anthropic"), spent("openai-codex")] } } as any);
-	expect([t.rows.map((r) => [r.provider, r.plan]).sort(), t.cost]).toEqual([[["anthropic", false], ["openai-codex", true]], 1]);
+const spent = (provider: string, cost = 1, id = "m") => ({ type: "message", message: { role: "assistant", provider, model: id, usage: usage(cost) } });
+const billing = (provider: string, plan: boolean) => ({ type: "custom", customType: "atlas-billing", data: { provider, plan } });
+const tally = (list: unknown[], { oauth = ["anthropic", "openai-codex"], current = undefined as any, rate = 3 } = {}) =>
+	tallies({
+		modelRegistry: { find: (provider: string, id: string) => ({ provider, id, cost: { input: rate, output: rate } }), isUsingOAuth: (m: any) => oauth.includes(m.provider), getProvider: () => ({ auth: { oauth: { isSubscription: true } } }) },
+		model: current,
+		sessionManager: { getEntries: () => list },
+	} as any);
+const labels = (t: ReturnType<typeof tallies>) => [t.label, Object.fromEntries(t.rows.map((r) => [r.provider, r.label]))];
+
+test("a subscription login says plan, Anthropic included; an API key shows dollars", () => {
+	expect(labels(tally([spent("anthropic"), spent("openai-codex")]))).toEqual(["plan", { anthropic: "plan", "openai-codex": "plan" }]);
+	expect(labels(tally([spent("anthropic"), spent("openai", 0.5)]))).toEqual(["$0.50", { anthropic: "plan", openai: "$0.50" }]);
+	expect(labels(tally([spent("anthropic")], { oauth: [] }))).toEqual(["$1.00", { anthropic: "$1.00" }]);
+});
+
+test("only the usage that was billed counts when billing changes mid-session", () => {
+	const list = [billing("anthropic", true), spent("anthropic", 5), billing("anthropic", false), spent("anthropic", 2), billing("anthropic", true), spent("anthropic", 7)];
+	expect(labels(tally(list))).toEqual(["$2.00", { anthropic: "$2.00" }]);
+	expect(labels(tally(list, { oauth: [] }))).toEqual(["$2.00", { anthropic: "$2.00" }]);
+});
+
+test("usage entries and summaries go to the provider that spent them", () => {
+	const list = [spent("openai", 0.5), { type: "usage", provider: "anthropic", model: "h", usage: usage(9) }, spent("anthropic", 1), { type: "compaction", usage: usage(4) }];
+	expect(labels(tally(list))).toEqual(["$0.50", { openai: "$0.50", anthropic: "plan" }]);
+});
+
+test("a model without a token price shows no cost", () => {
+	expect(labels(tally([spent("ollama", 0)], { rate: 0 }))).toEqual(["--", { ollama: "--" }]);
+});
+
+test("the provider in use comes first, with the selected model", () => {
+	const t = tally([spent("openai"), spent("openai"), spent("anthropic", 1, "old")], { current: { provider: "anthropic", id: "new" } });
+	expect(t.rows.map((r) => [r.provider, r.model])).toEqual([["anthropic", "new"], ["openai", "m"]]);
+});
+
+test("a response records its billing once, and extra usage as billed", async () => {
+	const footer = await mount({ ctx: { modelRegistry: { ...baseCtx.modelRegistry, isUsingOAuth: () => true } } });
+	const respond = (headers: Record<string, string>, status = 200) => footer.handlers.after_provider_response({ status, headers }, footer.ctx);
+	const claim = "anthropic-ratelimit-unified-representative-claim";
+	respond({ [claim]: "seven_day", "anthropic-ratelimit-unified-overage-status": "rejected" });
+	respond({ [claim]: "seven_day" });
+	respond({ [claim]: "overage" }, 429);
+	respond({ [claim]: "overage" });
+	respond({ [claim]: "five_hour", "anthropic-ratelimit-unified-overage-in-use": "true" });
+	respond({ [claim]: "five_hour" });
+	expect(footer.appended).toEqual([true, false, true].map((plan) => ["atlas-billing", { provider: "anthropic", plan }]));
 });
 
 test.each([20, 40, 60, 69, 100, 160])("at %i columns nothing is wider and three meter rows stay", async (width) => {
@@ -112,6 +155,14 @@ test.each([20, 40, 60, 69, 100, 160])("at %i columns nothing is wider and three 
 	for (const line of out) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 	if (width >= 60) for (const label of ["ctx", "5h", "7d"]) expect(out.filter((line) => line.includes(label)).length).toBeGreaterThan(0);
 	expect(out.some((line) => line.includes("tok"))).toBe(width >= 100);
+});
+
+test("without room for the table the first line has the model, its provider and what it cost", async () => {
+	const plan = { modelRegistry: { ...baseCtx.modelRegistry, isUsingOAuth: (m: any) => m.provider === "anthropic" } };
+	expect((await mount()).lines(80)[0]).toMatch(/X .*anthropic \$2\.00 · \$3\.00 total/);
+	expect((await mount({ ctx: plan })).lines(80)[0]).toMatch(/X .*anthropic plan · \$1\.00 total/);
+	expect((await mount({ ctx: plan })).lines(40)[0]).toMatch(/X .*plan/);
+	expect((await mount()).lines(160)[0]).not.toContain("anthropic");
 });
 
 test("a limit window shows no number once its reset passed, or with no reset time on disk", async () => {
@@ -124,7 +175,7 @@ test("a limit window shows no number once its reset passed, or with no reset tim
 
 test("response headers update the meters and the cache file", async () => {
 	const footer = await mount();
-	footer.handlers.after_provider_response({ headers: { "anthropic-ratelimit-unified-5h-utilization": "0.25", "anthropic-ratelimit-unified-5h-reset": String(Math.floor(later() / 1000)) } });
+	footer.handlers.after_provider_response({ headers: { "anthropic-ratelimit-unified-5h-utilization": "0.25", "anthropic-ratelimit-unified-5h-reset": String(Math.floor(later() / 1000)) } }, footer.ctx);
 	expect(footer.lines(160).join("\n")).toMatch(/5h +25%/);
 	expect(JSON.parse(readFileSync(footer.limitsFile, "utf8")).fiveHour.pct).toBe(25);
 	expect(footer.renders()).toBeGreaterThan(0);
