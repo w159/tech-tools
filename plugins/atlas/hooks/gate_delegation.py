@@ -166,7 +166,8 @@ def _shell_changed_code(root, session_id: str) -> list:
     try:
         import atlas_scope
 
-        rels = _shell_dirty_edits(root, session_id)
+        # a name ending in "/" is a nested repository or worktree, not a file
+        rels = [p for p in _shell_dirty_edits(root, session_id) if not p.endswith("/")]
         if not rels:
             return []
         paths = [
@@ -194,6 +195,44 @@ def _shell_changed_code(root, session_id: str) -> list:
         return [p for p in paths if p not in theirs]
     except Exception:
         return []
+
+
+def _code_elsewhere_in_git(root, session_id: str) -> list | None:
+    """Code this session may have written that `_shell_changed_code` does not report: a deleted or reverted file, a
+    commit made since SessionStart that a branch or a reflog still names (detached, reset, stashed), or dirt in another
+    worktree. Another session's work in this repository counts too, which only keeps the stricter path; checking out
+    older commits does not. None when a git work tree cannot be judged (no snapshot, git error). Not seen: files git
+    ignores, anything outside this repository, and a detached commit whose worktree is gone."""
+    import subprocess
+
+    import atlas_scope
+    import session_boot_core
+
+    top = atlas_scope.project_root(str(root))
+    if not os.path.exists(os.path.join(top, ".git")):
+        return []  # not a git work tree: nothing to compare
+    try:
+        with open(session_boot_core.snapshot_path(root, session_id), encoding="utf-8") as fh:
+            snap = json.load(fh)
+        before, now, dirt_now = snap["git"], session_boot_core.git_state(root), session_boot_core.dirty_map(root)
+        if now is None or dirt_now is None:
+            return None
+        if None in now["worktrees"].values():
+            return None
+        out = []
+        for tree, dirt in now["worktrees"].items():
+            old = before["worktrees"].get(tree) or {}
+            out += [os.path.join(tree, p) for p in {*dirt, *old} if dirt.get(p) != old.get(p)]
+        log = subprocess.run(["git", "log", "--cc", "-z", "--name-only", "--no-renames", "--format=",
+                              f"--since-as-filter=@{int(before['at'])}", "--branches", "--reflog", "--not", *before["tips"]],
+                             cwd=str(root), capture_output=True, timeout=10, check=True).stdout
+        seen = [r.strip("\n") for r in log.decode("utf-8", "replace").split("\0") if r.strip("\n")]
+        # a name ending in "/" is a nested repository or worktree, not a file
+        seen += [p for p in core._shell_dirty_edits(root, session_id) if not p.endswith("/") and not core._target_exists(p, root)]
+        seen += [p for p in snap["paths"] if p not in dirt_now]  # dirt from before the session that it threw away
+        return out + [p for p in (_abs_path(r, top) for r in seen) if atlas_scope.is_target_code(p, str(root))]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+        return None
 
 
 def _shell_dirty_edits(root, session_id: str) -> list:

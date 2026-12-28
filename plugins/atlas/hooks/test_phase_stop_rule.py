@@ -311,6 +311,37 @@ class StopRuleXUnflagged(StopRuleX):
         self.assertIn("header says `verify`", reason)
         self.assertIn("phase ledger is at `research`", reason)
 
+    # -- a session that changed no code ---------------------------------------
+
+    def _unclassified(self, reads=1, code=False):
+        import atlas_phase
+
+        atlas_phase.hook_init(self.tmp, self.SID_A)
+        atlas_phase.update(self.tmp, self.SID_A, lambda d: d.update(evidence={"reads": reads}))
+        open(atlas_phase._no_recall_path(self.SID_A), "a").close() if os.path.isdir(
+            os.path.dirname(atlas_phase._no_recall_path(self.SID_A))) else atlas_phase.hook_note_no_recall(self.SID_A)
+        if not code:
+            c = tcg.atlas_db.connect(self.env["ATLAS_DB"])
+            c.execute("DELETE FROM events WHERE path LIKE '%app.py'")
+            c.commit()
+            c.close()
+
+    def test_no_code_session_may_say_done_after_research(self):
+        self._unclassified()
+        self.assertNotIn("BLOCK (x)", self.say(DONE, idle=True))
+
+    def test_no_code_session_without_research_is_told_only_that(self):
+        self._unclassified(reads=0)
+        reason = self._reason(self.say(DONE, idle=True))
+        self.assertIn("one read or an explorer report", reason)
+        self.assertNotIn("red run", reason)
+
+    def test_session_that_changed_code_is_still_held(self):
+        self._unclassified(code=True)
+        reason = self._reason(self.say(DONE, idle=True))
+        self.assertIn("BLOCK (x)", reason)
+        self.assertIn("red run", reason)
+
     # -- pass -----------------------------------------------------------------
 
     def test_unflagged_matching_header_passes(self):
@@ -339,6 +370,192 @@ def _mask_inherited():
 
 
 _mask_inherited()
+
+
+class NoCodeInGit(unittest.TestCase):
+    """Rule (x) against the real gate process in a real git repo: what a session wrote through the shell counts,
+    committed or not, and is not forgotten. The recorded run has tool activity but no edit event, as in life."""
+
+    SESSION = tcg.StopGateArmingTest.SESSION
+    vcs, put, repo, start = (getattr(tcg.StopGateArmingTest, n) for n in ("vcs", "put", "repo", "start"))
+    snapshot, sed_edit = tcg.StopGateArmingTest.snapshot, tcg.StopGateArmingTest.sed_edit
+
+    def setUp(self):
+        tcg.StopGateArmingTest.setUp(self)
+        import atlas_phase
+
+        self.repo(docs=True)
+        self.start()
+        tcg.atlas_db.log_event(self.conn, self.rid, "Bash", "main", 1, None)
+        self.conn.commit()
+        self.snapshot()
+        self.phase = atlas_phase
+        try:
+            os.remove(atlas_phase._seen_path(self.SESSION))
+        except OSError:
+            pass
+        atlas_phase.hook_note_no_recall(self.SESSION)
+        atlas_phase.hook_init(str(self.root), self.SESSION)
+        atlas_phase.hook_note_read(str(self.root), self.SESSION)
+
+    def stop(self, text=DONE):
+        return tcg._run_gate(dict(session_id=self.SESSION, cwd=str(self.root), last_assistant_message=text), self.env).stdout
+
+    def at(self):
+        return self.phase.load(str(self.root), self.SESSION)["phase"]
+
+    def commit(self):
+        self.vcs("add", "-A")
+        self.vcs("commit", "-q", "-m", "x")
+
+    def test_question_or_docs_edit_may_end(self):
+        self.put("docs/guide.md", "# changed\n")
+        self.commit()
+        self.assertNotIn("BLOCK (x)", self.stop())
+        self.assertEqual("done", self.at())
+
+    def test_shell_edit_is_held(self):
+        self.sed_edit()
+        self.assertIn("BLOCK (x)", self.stop())
+
+    def test_committed_shell_edit_is_held(self):
+        self.sed_edit()
+        self.commit()
+        self.assertIn("BLOCK (x)", self.stop())
+
+    def test_first_commit_of_a_new_repo_is_held(self):
+        import shutil
+
+        shutil.rmtree(self.root / ".git")
+        os.remove(os.path.join(self.root, ".atlas", ".run", f"dirty-snapshot-{self.SESSION}.json"))
+        self.vcs("init", "-q")
+        self.snapshot()
+        self.vcs("config", "user.email", "t@example.com")
+        self.vcs("config", "user.name", "t")
+        self.commit()
+        self.assertIn("BLOCK (x)", self.stop())
+
+    def test_code_on_another_branch_or_worktree_is_held(self):
+        def branch():
+            self.vcs("checkout", "-q", "-b", "f")
+            self.sed_edit()
+            self.commit()
+            self.vcs("checkout", "-q", "-")
+
+        def detached():
+            self.vcs("checkout", "-q", "--detach")
+            self.sed_edit()
+            self.commit()
+            self.vcs("checkout", "-q", "-")
+
+        def reset():
+            self.sed_edit()
+            self.commit()
+            self.vcs("reset", "-q", "--hard", "HEAD~1")
+
+        def stash():
+            self.sed_edit()
+            self.vcs("stash")
+
+        def deleted():
+            os.remove(self.root / "src" / "calc.py")
+
+        def unreadable():
+            self.vcs("worktree", "add", "-q", "-b", "w", outside)
+            with open(self.root / ".git" / "worktrees" / os.path.basename(outside) / "index", "w") as f:
+                f.write("corrupt")
+
+        def tree(commit, path, how=("-b", "w")):
+            self.vcs("worktree", "add", "-q", *how, path)
+            with open(os.path.join(path, "src", "calc.py"), "a") as f:
+                f.write("x = 1\n")
+            if commit:
+                self.vcs("-C", path, "commit", "-qam", "x")
+
+        outside = str(self.root) + "-wt"
+        self.addCleanup(tcg.shutil.rmtree, outside, True)
+        for name, act in (("branch", branch), ("detached", detached), ("reset", reset), ("stash", stash),
+                          ("deleted", deleted), ("unreadable worktree", unreadable),
+                          ("detached worktree commit", lambda: tree(True, outside, ("--detach",))), ("worktree dirt", lambda: tree(False, outside)),
+                          ("worktree commit", lambda: tree(True, outside)),
+                          ("ignored inside worktree", lambda: tree(False, str(self.root / ".claude" / "worktrees" / "w")))):
+            with self.subTest(name):
+                # its own hook state: three blocks in a row reach the loop cap, which then allows the Stop
+                self.env["ATLAS_HOOKSTATE_DIR"] = os.path.join(self.state.name, name.replace(" ", "-"))
+                act()
+                self.assertIn("BLOCK (x)", self.stop())
+            self.vcs("worktree", "prune")
+            for w in (outside, str(self.root / ".claude")):
+                tcg.shutil.rmtree(w, ignore_errors=True)
+            self.vcs("worktree", "prune")
+            self.vcs("checkout", "-q", "--", ".")
+            self.vcs("reflog", "expire", "--expire=now", "--all")  # each case starts with no trace of the last
+            tcg.subprocess.run(["git", "stash", "clear"], cwd=self.root, capture_output=True)
+            for b in ("f", "w"):
+                tcg.subprocess.run(["git", "branch", "-D", b], cwd=self.root, capture_output=True)
+            self.phase.update(str(self.root), self.SESSION, lambda d: d.pop("code", None))
+
+    def test_switching_to_an_existing_branch_is_not_a_change(self):
+        self.vcs("checkout", "-q", "-b", "old")
+        self.sed_edit()
+        self.commit()
+        self.vcs("checkout", "-q", "-")
+        os.remove(os.path.join(self.root, ".atlas", ".run", f"dirty-snapshot-{self.SESSION}.json"))
+        self.snapshot()
+        self.vcs("checkout", "-q", "old")
+        self.assertNotIn("BLOCK (x)", self.stop())
+
+    def _resnapshot(self):
+        os.remove(os.path.join(self.root, ".atlas", ".run", f"dirty-snapshot-{self.SESSION}.json"))
+        self.snapshot()
+
+    def test_throwing_away_dirt_from_before_the_session_is_held(self):
+        for name, act in (("untracked", lambda: os.remove(self.root / "src" / "new.py")),
+                          ("tracked", lambda: self.vcs("checkout", "-q", "--", "src/calc.py"))):
+            with self.subTest(name):
+                self.put("src/new.py", "x = 1\n")
+                self.sed_edit()
+                self._resnapshot()
+                act()
+                self.assertIn("BLOCK (x)", self.stop())
+                self.phase.update(str(self.root), self.SESSION, lambda d: d.pop("code"))
+
+    def test_nested_worktree_does_not_hold_a_question(self):
+        self.vcs("worktree", "add", "-q", "--detach", str(self.root / ".worktrees" / "w"))
+        self.assertNotIn("BLOCK (x)", self.stop())
+
+    def test_separate_git_dir_does_not_hold_a_question(self):
+        self.vcs("init", "-q", "--separate-git-dir", os.path.join(self.state.name, "gitdir"))
+        self._resnapshot()
+        self.assertNotIn("BLOCK (x)", self.stop())
+
+    def test_checking_out_an_older_commit_for_review_is_not_a_change(self):
+        old = {"GIT_COMMITTER_DATE": "2001-01-01T00:00:00Z", "GIT_AUTHOR_DATE": "2001-01-01T00:00:00Z"}
+        self.vcs("checkout", "-q", "-b", "pr")
+        self.sed_edit()
+        with tcg.mock.patch.dict(os.environ, old):
+            self.commit()
+        self.assertNotIn("BLOCK (x)", self.stop())
+
+    def test_code_seen_under_a_blocked_or_missing_header_is_not_forgotten(self):
+        for text in (BLOCKED, "no header here"):
+            with self.subTest(text):
+                self.sed_edit()
+                self.stop(text)
+                self.vcs("checkout", "-q", "--", "src/calc.py")
+                self.assertIn("BLOCK (x)", self.stop())
+                self.phase.update(str(self.root), self.SESSION, lambda d: d.pop("code"))
+
+    def test_code_after_a_no_code_finish_is_held(self):
+        self.stop()
+        self.assertEqual("done", self.at())
+        self.sed_edit()
+        self.commit()
+        self.assertIn("BLOCK (x)", self.stop())
+
+    def test_no_snapshot_keeps_the_full_path(self):
+        os.remove(os.path.join(self.root, ".atlas", ".run", f"dirty-snapshot-{self.SESSION}.json"))
+        self.assertIn("BLOCK (x)", self.stop())
 
 
 if __name__ == "__main__":

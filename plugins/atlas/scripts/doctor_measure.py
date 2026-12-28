@@ -77,11 +77,13 @@ def mine(conn, root=None):
             )
             # An applied fix that still fires once a whole miner window has passed
             # since it landed did not work: reopen it so --list-findings stops
-            # reporting a false all-clear. applied_at is kept as history.
+            # reporting a false all-clear. applied_at is kept as history. `verified` says
+            # that fix was checked, so it reopens the same way; one with no date is stale.
             conn.execute(
-                "UPDATE findings SET status='open' WHERE fingerprint=? AND status='applied' "
-                "AND applied_at IS NOT NULL AND applied_at < ?",
-                (fp, time.time() - APPLIED_REOPEN_DAYS * 86400),
+                "UPDATE findings SET status='open' WHERE fingerprint=? AND "
+                "((status='applied' AND applied_at < ?) OR "
+                "(status='verified' AND MAX(COALESCE(applied_at, 0), COALESCE(decided_at, 0)) < ?))",
+                (fp, *[time.time() - APPLIED_REOPEN_DAYS * 86400] * 2),
             )
         # Close only untriaged findings whose key the miner evaluated with
         # enough data and that no longer fire. Miners that do not report

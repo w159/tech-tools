@@ -207,7 +207,7 @@ class RunstateTest(unittest.TestCase):
         self.assertIsNotNone(twin)
         with open(str(twin)) as fh:
             want = json.load(fh)
-        self.assertEqual(set(got), {"session", "paths"})
+        self.assertEqual(set(got), {"session", "paths", "git"})
         self.assertEqual(got["session"], self.SID)
         self.assertEqual(got["paths"], want["paths"])
         self.assertEqual(set(got["paths"]), {"dirty.py", "tracked.py"})  # docs/ exempt
@@ -597,7 +597,7 @@ class InProcess(unittest.TestCase):
         self.assertIs(res["written"], True)
         self.assertEqual(res["path"], session_boot.snapshot_path(self.proj, self.SID))
         with open(res["path"]) as fh:
-            self.assertEqual(json.load(fh), {"session": self.SID, "paths": mock.ANY})
+            self.assertEqual(json.load(fh), {"session": self.SID, "paths": mock.ANY, "git": mock.ANY})
         again = omp_runstate.cmd_snapshot(self.ns())
         self.assertEqual(again["written"], False)
         self.assertIsNone(again["path"])
