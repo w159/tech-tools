@@ -7,67 +7,67 @@
   "bundles": {
     "auvik": {
       "package": "mcp_servers/auvik-mcp",
-      "source_sha256": "20e39dc4b95d4200e71a7223297d95fbd11ba325f6d5866b5150cc39d71beccb",
-      "bundle_sha256": "9c6d17d597cc57a01961e19c30e9a0b8f48cb453f011e31627cfd695ea1d7613",
-      "bytes": 1312023
+      "source_sha256": "81425f72a24994a03eae3dd3cecab806e7396cd2dc612bc7640216a9a5ab8f9f",
+      "bundle_sha256": "f163cf443c9bc1b0d5e9343f91fc0cfe234611801f9d024579cfcdd193257651",
+      "bytes": 1314323
     },
     "cipp": {
       "package": "mcp_servers/cipp-mcp",
-      "source_sha256": "07490d6b0f36e733bdca7c700092e2fb66adf827ce3e5fe3773575ea215e8029",
+      "source_sha256": "2012a1e6e104d1ebd4e0d098b5f181b45b9dbabc4f7e0e9e90d7890aecafb50f",
       "bundle_sha256": "6983d6b61fac893dcf9eb008bc2e6543d81b4fbbcb58ca25b4ef919ebcd4900c",
       "bytes": 1038296
     },
     "codemode": {
       "package": "mcp_servers/mcp-gateway",
-      "source_sha256": "4e4a69ed681a9ff4840a819d1ec9d4b6dc5ae1169607e9b22981136823d73bbd",
-      "bundle_sha256": "bdd8ff297b8d00c48c6bd22efa6a86e032433113d368a3d873b7ed1c5b514adf",
-      "bytes": 1329526
+      "source_sha256": "14ffd4b8b6bdbb766dfe578e62746934d794b0c26059cbbac704a3065c6207da",
+      "bundle_sha256": "325d9966de40c784cdff05f5ca0bfb2f2e7a732eede56ae9270051046fb41347",
+      "bytes": 1330358
     },
     "connectwise": {
       "package": "mcp_servers/connectwise-manage-mcp",
-      "source_sha256": "dea7c8e452c0a84585a68f071a81bdc920fd4d101d76b81fa6eed91e9e674900",
+      "source_sha256": "29d19ab284645403085cfefd293ae555c04ed9144d6ef06fd194424f4f5a6ca3",
       "bundle_sha256": "ee3a9886d9d162cc7ffd7e096cc42ecaf56b652a6778ab3e0379ccb6269ddc47",
       "bytes": 877041
     },
     "knowbe4": {
       "package": "mcp_servers/knowbe4-mcp",
-      "source_sha256": "3a468e65b41c79babf7c4a258f76dc848c37a73d5ed58fd3d80cce9dd5c4172e",
+      "source_sha256": "b2be1fe3e31e05f8e8cac58443c80c14c719481b129583174658a3421502c668",
       "bundle_sha256": "0caff4d6468e37cb0c963cef5a73ed39a5755f600afa38fb79c2d36c87eaeb59",
       "bytes": 840374
     },
     "ninjaone": {
       "package": "mcp_servers/ninjaone-mcp",
-      "source_sha256": "e86a513d6100bfce443d60404abf46626c5e0eb44b4a7d9461d7d8f7563a9667",
+      "source_sha256": "2868fd91df94069ae101a724c9eff876160fea4bb17234c3ea08cb1bd97a3d6d",
       "bundle_sha256": "fd6a53877edbf5c53eb73a347cdf7be5dce4915667c388e1d7b8bda798bf7fa8",
       "bytes": 884114
     },
     "panos": {
       "package": "mcp_servers/panos-mcp",
-      "source_sha256": "796eb126b2e2336dbea1764d6cf5e7884532fc7a2f4ef23234492f5b4780ce3d",
+      "source_sha256": "27745f7e67c190d44c768eea8d7bfb5317b376b79de57b479024413da1f263b8",
       "bundle_sha256": "f975a94c948f75c8d1ff7f21fd9db45c321a4f2a13ac710f42298c5bba115362",
       "bytes": 887731
     },
     "paylocity": {
       "package": "mcp_servers/paylocity-mcp",
-      "source_sha256": "14f10d83eb6086db7cca3ca2b2d00af5dc4b04e0c9d78a4f98569ae4a3bdf5c1",
+      "source_sha256": "25c75706432aec403717d1c00a9e01f51c0017094bd9954bd424bac0691a3bd6",
       "bundle_sha256": "2055d5f43249f8625ffab71e03bb3013cbd29ad66cad278bdc91e670c9d535ee",
       "bytes": 780753
     },
     "sonicwall": {
       "package": "mcp_servers/sonicwall-mcp",
-      "source_sha256": "162cd29a40b386480c1aa88f3571f3e1c83c23e288e803447f59ec7e64ddb531",
+      "source_sha256": "3365b22eea7b3dff239a602a8dca492196fc432367888fd7e2eeb509063ee37e",
       "bundle_sha256": "369cbb2ba4e1e9c4987372d39ba57338dfd046d6ffdfe33d4e4dba2d942cdf20",
       "bytes": 1024205
     },
     "spanning": {
       "package": "mcp_servers/kaseya-spanning-backup-mcp",
-      "source_sha256": "7c0d95d335e34f2e6bea00b6bb612decd2a8c27bb99f792e5a1592059eb8391c",
+      "source_sha256": "ffa06d3e8c40863365dcdeb28e774a70fefde2ffdf6e1d07721a38583906ba4e",
       "bundle_sha256": "055851702f5abd2af350a78626d71c7a4908461023cc41b4aebe26b10f8e6d4a",
       "bytes": 776146
     },
     "vanta": {
       "package": "mcp_servers/vanta-mcp",
-      "source_sha256": "1c6cb431faae09ce728c7ff17eca1db8a9898788822ce3743e496d3da326478d",
+      "source_sha256": "db98021958c22e7dbf0bc8032056731e796755d737e44cbdad0f826d26883de1",
       "bundle_sha256": "ee7b29e3365b712647a0ba0f905c3757839c3e037d10238115266493facc0388",
       "bytes": 782463
     }

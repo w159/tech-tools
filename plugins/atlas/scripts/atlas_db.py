@@ -572,6 +572,15 @@ def run_used_worktrees(conn, session_id):
     return bool(row and row[0])
 
 
+def reopen_run(conn, session_id):
+    """Open the session's last run again, for a turn that goes on after a refused Stop. Its id, or None without a run."""
+    rid = latest_run_id(conn, session_id)
+    if rid is not None:
+        conn.execute("UPDATE runs SET ended_at=NULL WHERE id=?", (rid,))
+        conn.commit()
+    return rid
+
+
 def is_orchestrating(conn, session_id):
     """True when this session's current-or-latest run is flagged orchestrating."""
     rid = current_run_id(conn, session_id) or latest_run_id(conn, session_id)
@@ -654,7 +663,7 @@ def resolve_agent_type(tinput, default=DEFAULT_AGENT_TYPE):
 
 _MODEL_FAMILIES = ("opus", "sonnet", "haiku")
 WAVE_GAP_S = (
-    10.0  # spawns further apart than this start a new wave (mod/view/band/band.tsx WAVE_GAP_MS)
+    10.0  # spawns further apart than this start a new wave
 )
 
 

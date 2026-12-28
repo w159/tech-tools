@@ -11,7 +11,7 @@ This directory holds the three plugins published from this repo, plus the shared
 
 | Plugin | What it is |
 |--------|------------|
-| `atlas` | The multi-agent coding architect plugin: self-configuring, drives verification-gated work via subagents and hooks. |
+| `atlas` | One main agent does the work, a separate verifier checks it, hooks hold "done" until there is evidence, and independent slices can run as parallel tmux teams. |
 | `armada` | The org deployment layer split out of atlas. Setup runs as four invocable skills in order: `armada` (status and router), `armada-brand` (branding, first), `armada-department` (activate one of 11 departments), `armada-connect` (vendor connectors). Behind them sit 11 department agents plus their department skills, for organizations that want atlas's capabilities wired with department-specific branding/policy/compliance context. Install alongside atlas only for org use. See `plugins/armada/README.md`. |
 | `programmer` | The Pragmatic Programmer (20th Anniversary Edition) turned into an active codebase auditor and coding-time advisor: a 10-dimension audit skill with file:line evidence, a principle-surfacing nudge hook while you work, and an 89-concept glossary repackaged for citation. |
 

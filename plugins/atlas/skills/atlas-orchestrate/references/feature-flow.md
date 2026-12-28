@@ -17,13 +17,10 @@ Follow it in order; each phase's check must pass before the next.
 - Look up any unfamiliar API, framework, or SDK via Context7 (or Microsoft Learn for Microsoft services) before using it. No memory-based API calls.
 
 ## Pick the shape: loop or single pass
-- If this work is recurring or iterative (a sweep across many endpoints or screens, a build-fix cycle, an until-dry discovery pass, a migration, or a review round), read `references/loop.md` (loop mode) to select and instantiate the best-fit loop from the loop-library, then run that loop. Otherwise dispatch the squad directly for a single pass.
+- If this work is recurring or iterative (a sweep across many endpoints or screens, a build-fix cycle, an until-dry discovery pass, a migration, or a review round), read `references/loop.md` (loop mode) to select and instantiate the best-fit loop from the loop-library, then run that loop. Otherwise build it in a single pass.
 
-## Execute through the squad (parallel where independent)
-Dispatch all independent jobs in ONE message (multiple Agent calls in a single message) so they run concurrently; keep roughly 4-6 in flight. Close the wave with a test run where a test can express the check, and with an independent atlas:verifier in a fresh context where none can, before integrating results.
-- atlas:explorer: map where the new endpoints, models, and UI belong.
-- backend-architect or atlas:implementer: add the API surface, services, and data access.
-- frontend-developer: build the UI against the new endpoints.
+## Build in one loop (parallel only where independent)
+Build the layers in order in this conversation: map where the new endpoints, models and UI belong, then the API surface, services and data access, then the UI against them. When backend and frontend share no files and the contract between them is written down, they may run as two parallel slices (`WHY: parallel`). Close with a test run where a test can express the check, and with an independent atlas:verifier in a fresh context where none can, before integrating results.
 - atlas:verifier: independently confirm each claim.
 - atlas:ui-runtime-tester: confirm live UI behavior in the browser.
 

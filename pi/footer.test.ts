@@ -57,7 +57,7 @@ async function mount(options: Options = {}) {
 	const set: any[] = [];
 	const asked: string[] = [];
 	const appended: [string, unknown][] = [];
-	const pi: any = { appendEntry: (type: string, data: unknown) => void appended.push([type, data]), getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "proof", "atlas-agents", "atlas-panel"]).map((name) => ({ name })) };
+	const pi: any = { appendEntry: (type: string, data: unknown) => void appended.push([type, data]), getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "proof", "atlas-agents", "atlas"]).map((name) => ({ name })) };
 	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, pi, { limitsFile, countChanges: async () => 3 });
 	const ui = {
 		setFooter: (f: unknown) => (set.push(f), (factory = f)),
@@ -194,7 +194,7 @@ test("every segment opens its command", async () => {
 			["5h", "/session"],
 			["openai", "/model"],
 			["main", "/home"],
-			["verify", "/atlas-panel"],
+			["verify", "/atlas"],
 			["1 agent", "/atlas-agents"],
 			["unproven 1 file", "/proof"],
 		] as const) {

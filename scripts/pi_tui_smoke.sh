@@ -162,12 +162,12 @@ PY
 	rm -rf "$PROJECT/docs"
 
 	tm send-keys -t s C-M-a
-	if wait_for 'esc/q close' 15; then
-		ok "ctrl+alt+a opens the overlay"
+	if wait_for 'Recent runs' 15; then
+		ok "ctrl+alt+a opens the board"
 		tm send-keys -t s Escape
-		wait_gone 'esc/q close' || bad "esc does not close the overlay (pi/overlay.ts)"
+		wait_gone 'Recent runs' || bad "esc does not close the board (pi/board.ts)"
 	else
-		bad "ctrl+alt+a did not open the overlay (pi/overlay.ts)"
+		bad "ctrl+alt+a did not open the board (pi/board.ts)"
 	fi
 
 	local before after
@@ -229,8 +229,8 @@ run() {
 	tm send-keys -t s -l /
 	if wait_for 'Search' 15; then
 		ok "/ opens the command deck"
-		tm send-keys -t s -l -- 'atlas-pan'
-		wait_for '> *atlas-panel' 5 && ok "the deck finds a command" || { bad "the deck does not find atlas-panel (pi/deck.ts)"; screen; }
+		tm send-keys -t s -l -- 'atlas-age'
+		wait_for '> *atlas-agents' 5 && ok "the deck finds a command" || { bad "the deck does not find atlas-agents (pi/deck.ts)"; screen; }
 		check_screen "$cols" "command deck"
 		tm send-keys -t s Escape
 		sleep 0.5 # the first esc clears the search; two at once read as alt+esc
@@ -241,19 +241,19 @@ run() {
 		screen
 	fi
 
-	type_line "/atlas-panel"
-	if wait_for 'esc/q close' 15; then
-		ok "/atlas-panel opens the overlay"
+	type_line "/atlas"
+	if wait_for 'Recent runs' 15; then
+		ok "/atlas opens the board"
 		sleep 2
-		check_screen "$cols" "overlay"
+		check_screen "$cols" "board"
 		tm send-keys -t s Tab
 		sleep 0.5
-		check_screen "$cols" "overlay, next tab"
+		check_screen "$cols" "board, next tab"
 		tm send-keys -t s Escape
-		wait_gone 'esc/q close' && ok "esc closes the overlay" || bad "esc does not close the overlay (pi/overlay.ts)"
+		wait_gone 'Overview +Plan +Agents' && ok "esc closes the board" || bad "esc does not close the board (pi/board.ts)"
 	else
-		bad "/atlas-panel did not open the overlay (pi/overlay.ts)"
-		check_screen "$cols" "after /atlas-panel"
+		bad "/atlas did not open the board (pi/board.ts)"
+		check_screen "$cols" "after /atlas"
 	fi
 
 	type_line "/atlas-agents"

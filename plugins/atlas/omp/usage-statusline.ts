@@ -45,9 +45,7 @@ import { visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { fetchAtlasSegment, fetchFallowSegment } from "./status-segments";
-
-export { fetchAtlasSegment };
+import { fetchFallowSegment } from "./status-segments";
 
 const WIDGET_KEY = "usage-statusline";
 export const USAGE_STATUSLINE_WIDGET_KEY = WIDGET_KEY;
@@ -921,7 +919,8 @@ function render(ctx: ExtensionContext): void {
 	for (let i = 0; i < height; i++) {
 		rows.push(rightRows.length > 0 ? `${padEnd(clip(left[i] ?? "", METER_W), METER_W)}${COL_GAP}${rightRows[i] ?? ""}`.trimEnd() : (left[i] ?? "").trimEnd());
 	}
-	if (atlasText) rows.push(atlasText);
+	const atlas = atlasLine();
+	if (atlas) rows.push(atlas);
 	// Last resort: hard-clip any row still wider than the real width (row 1 with a
 	// very long cwd/model, meter rows from an oversized barCells/detailW) so no row
 	// ever wraps. Rows that already fit — every wide-pane row — pass through as-is.
@@ -997,19 +996,8 @@ function refreshFallow(ctx: ExtensionContext, force: boolean): void {
 }
 
 // Atlas run-state segment: status-segments.ts, same 60 s cache as fallow above.
-let atlasText: string | undefined;
-let atlasAt = 0;
-let atlasBusy = false;
-
-function refreshAtlas(ctx: ExtensionContext, force: boolean): void {
-	if (atlasBusy || (!force && Date.now() - atlasAt < 60_000)) return;
-	atlasBusy = true;
-	atlasAt = Date.now();
-	void fetchAtlasSegment(ctx.cwd).then((line) => {
-		atlasBusy = false;
-		atlasText = line || undefined;
-	});
-}
+/** What Atlas says here while its card is off (panel.ts); undefined draws no row. */
+let atlasLine: () => string | undefined = () => undefined;
 
 function emitMergedRow(rawSetStatus: SetStatus): void {
 	if (!lensSeen) {
@@ -1058,8 +1046,14 @@ function mergeStatusRow(ctx: ExtensionContext): void {
 /** Sub-sessions (task subagents, team workers) never run the statusline timer: only the lead draws it. */
 const isSubSession = (ctx: ExtensionContext): boolean => (ctx as { agent?: { kind?: string } }).agent?.kind === "sub";
 
-export function registerUsageStatusline(pi: ExtensionAPI): void {
+/** Rows are laid out for one width: at rest nothing else would lay them out again after a resize. */
+const relayout = (): void => {
+	if (latest && !isSubSession(latest)) render(latest);
+};
+
+export function registerUsageStatusline(pi: ExtensionAPI, atlas: () => string | undefined = () => undefined): void {
 	api = pi;
+	atlasLine = atlas;
 	let timer: unknown;
 	let timerCtx: ExtensionContext | undefined;
 
@@ -1077,9 +1071,10 @@ export function registerUsageStatusline(pi: ExtensionAPI): void {
 			refreshUsage(latest);
 			render(latest);
 			refreshFallow(latest, false);
-			refreshAtlas(latest, false);
 		}, RENDER_MS);
 	};
+
+	process.stdout.off("resize", relayout).on("resize", relayout); // once, however often this is registered
 
 	const resetRuns = () => {
 		spanStart = 0;
@@ -1107,11 +1102,11 @@ export function registerUsageStatusline(pi: ExtensionAPI): void {
 		refreshUsage(ctx);
 		render(ctx);
 		refreshFallow(ctx, true);
-		refreshAtlas(ctx, true);
 	});
 
 	pi.on("session_shutdown", (_event, ctx) => {
 		stopTick();
+		process.stdout.off("resize", relayout);
 		try {
 			ctx.ui.setStatus(BELOW_SPACER_KEY, undefined);
 		} catch {
@@ -1170,7 +1165,6 @@ export function registerUsageStatusline(pi: ExtensionAPI): void {
 		refreshUsage(ctx);
 		render(ctx);
 		refreshFallow(ctx, true);
-		refreshAtlas(ctx, true);
 	});
 
 	pi.on("message_end", async (_event, ctx) => {

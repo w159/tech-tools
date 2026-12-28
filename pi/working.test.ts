@@ -31,13 +31,13 @@ function setup(env: Record<string, string> = {}) {
 	return { handlers, calls, state, emit, last };
 }
 
-const snap = { phase: "implement", phaseSource: "todos", squad: [{ name: "impl-a", state: "running" }, { name: "impl-b", state: "done" }] };
+const snap = { phase: "implement", seats: ["impl-a"] };
 
 test("shows phase, tool and running seats, then restores Pi's defaults on settle", () => {
 	const h = setup();
 	h.emit("agent_start");
 	expect(h.last("message")).toBeUndefined(); // no snapshot, no tool: Pi's own text
-	expect(h.last("indicator").frames.length).toBe(4);
+	expect(h.last("indicator").frames.length).toBe(10);
 	h.state.snap = snap;
 	h.emit("tool_execution_start", { toolCallId: "1", toolName: "bash" });
 	expect(h.last("message")).toBe("implement | bash | 1 seat: impl-a");
@@ -64,7 +64,7 @@ test("a prompt shows waiting, holds still, and goes back", () => {
 	h.emit("turn_start");
 	h.emit("ui_prompt_start");
 	h.emit("ui_prompt_end");
-	expect(h.last("indicator").frames.length).toBe(4);
+	expect(h.last("indicator").frames.length).toBe(10);
 	expect(h.last("title")).toBe("π - proj - working");
 });
 

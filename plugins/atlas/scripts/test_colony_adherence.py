@@ -13,6 +13,11 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import atlas_db
 import atlas_doctor
+import pytest
+from _test_isolation import team_mode  # noqa: F401
+
+# the delegation rate is held against a lead only under ATLAS_MODE=team
+pytestmark = pytest.mark.usefixtures("team_mode")
 
 NOW = time.time() - 60
 

@@ -60,7 +60,7 @@ export function setPlanMissing(value: boolean) {
 
 function shownItems(): Todo[] {
 	if (items) return items;
-	const plan = ((current() as any)?.todos ?? []) as Todo[];
+	const plan = (current()?.todos ?? []) as Todo[];
 	return plan.some((t) => !isDone(t)) ? plan : [];
 }
 

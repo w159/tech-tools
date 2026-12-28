@@ -67,10 +67,11 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_GATE_WATCH` | on | off disables | Gate (w): blocks while a running team is unwatched (hooks/completion_gate_core.py:3705). |
 | `ATLAS_GIT_AUTOCLEAN` | on | on, off | Let session start launch a detached local git clean when the last clean is older than the policy auto_clean_hours. It never runs git itself and never cleans remotes. Off disables only that boot-time clean; ATLAS_GIT_GUARD=off is the separate guard switch. Read at hooks/session_boot_core.py:1041. |
 | `ATLAS_GIT_GUARD` | on | off disables | Git guard hook and prune at session start (hooks/git_guard.py:376, hooks/session_boot_core.py:909). |
-| `ATLAS_INLINE_SIMPLE` | on | off gates it | Lets the lead do simple inline work without a dispatch (hooks/dispatch_tripwire_core.py:841). |
-| `ATLAS_INLINE_READ_LIMIT` | 12 | number, 0 disables | How many read-only inline calls (Read, Grep, Glob, read-only shell) the lead may make since its last dispatch before the next is denied with a spawn-an-explorer-seat route. docs/, .atlas/, git, atlas scripts and test runs never count (hooks/dispatch_tripwire_core.py `_read_limit`). |
+| `ATLAS_INLINE_SIMPLE` | on | off gates it | `ATLAS_MODE=team` only. Lets the lead do simple inline work without a dispatch (hooks/dispatch_tripwire_core.py:841). |
+| `ATLAS_INLINE_READ_LIMIT` | 12 | number, 0 disables | `ATLAS_MODE=team` only. How many read-only inline calls (Read, Grep, Glob, read-only shell) the lead may make since its last dispatch before the next is denied with a spawn-an-explorer-seat route. docs/, .atlas/, git, atlas scripts and test runs never count (hooks/dispatch_tripwire_core.py `_read_limit`). |
 | `ATLAS_MANDATES` | on | on, off | Remind the session to recall prior work and nudge once before a git commit. Off silences both. Read at hooks/bash_advisor.py:283. |
-| `ATLAS_MODE` | unset | on, off | Treat the session as solo work: the delegation requirement is relaxed. Only the value solo has an effect. Read at hooks/completion_gate_core.py:324. |
+| `ATLAS_MODE` | unset | team, solo | Unset: one main loop; the main agent does the work and calls a subagent only for a stated reason (`WHY:` line). `team`: every working role goes to a subagent or tmux team, with the inline limits below (the default before Atlas 19). `solo`: the main loop, plus one real test run pairs an implementer dispatch at Stop (g). Read by scripts/atlas_loop.py and omp/knobs.ts. |
+| `ATLAS_LOOP_CONTEXT_AT` | 120000 | tokens, 0 disables | Main loop only: once per run, when this conversation holds this many tokens, a note suggests sending the next bulky read to one atlas:explorer (hooks/dispatch_tripwire_core.py `_context_note`). |
 | `ATLAS_NATIVE_POLICY` | on | off disables | Native-tool routing policy in the tripwire (hooks/dispatch_tripwire_core.py:2905). |
 | `ATLAS_PRUNE` | on | off, 0, false | Branch and worktree prune at session start (scripts/atlas_prune.py:133). |
 | `ATLAS_QUIET` | on | on, off | Print only what needs the user: the Stop nudge speaks once and only after non-docs changes, and board acknowledgements and progress pings stay on the board. Off restores the old chatter. Read at hooks/nudge.py and hooks/worker_inbox.py. |
@@ -91,7 +92,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_TRIALS_MIN_RUNS` | 8 | number | Counted runs needed in each arm before a lesson can be promoted or retired as harmful. |
 | `ATLAS_TRIPWIRE` | on | on, off | Coaches a session back toward dispatching subagents when it does too much work inline. Controls the advisory messages only. Blocking is the separate switch below. |
 | `ATLAS_TRIPWIRE_HARD` | on | on, off | Allow the tripwire to deny a tool call instead of only advising. Off disables the deny tier: no 'dispatch required' denials, and no denial of native Read/Grep/Glob/Bash in docs/ projects that have lean-ctx tools. Advisory messages remain. |
-| `ATLAS_TRIPWIRE_THRESHOLD` | 4 | number | How many inline operations an armed orchestration run may do before the tripwire acts. |
+| `ATLAS_TRIPWIRE_THRESHOLD` | 4 | number | `ATLAS_MODE=team` only. How many inline operations an armed orchestration run may do before the tripwire acts. |
 | `ATLAS_WT_GATE` | on | on, off | Block completion while worker/* branches have unmerged commits or a dirty worktree. Off, 0 or false disables it; it fails open. Read at hooks/completion_gate_core.py:838. |
 
 ## Team and mux
@@ -220,19 +221,16 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_TERM_TUI_CMD` | built-in TUI | shell command | Test hook: overrides the dashboard terminal TUI command (scripts/atlas_dash_term.py:352). |
 | `ATLAS_TUI_BRIDGE` | unset | 1 | Set by the dashboard terminal for the TUI it launches (scripts/atlas_dash_term.py:473). |
 
-## HUD and mod
+## Card and board
 
 | Name | Default | Values | Effect |
 |---|---|---|---|
-| `ATLAS_ASCII` | off | 1 | Plain ASCII glyphs in the mod (mod/design/look.ts:30). |
-| `ATLAS_BAND_RICH` | off | 1 | Tall band with the phase rail (mod/design/look.ts:33). |
-| `ATLAS_HUD` | on | off | Hides the TODO and SUBAGENTS boxes (mod/host/hooks.ts:375). |
-| `ATLAS_HUD_AGENTS` | chart | table | table swaps the SUBAGENTS chart view for the table (mod/host/hooks.ts:373). |
-| `ATLAS_MOD` | on | off | Claude Code in-terminal mod (mod/host/hooks.ts:105, scripts/atlas_doctor.py:1078). |
-| `ATLAS_REDUCED_MOTION` | off | 1 | Disables mod animation (mod/host/frame.ts:66). |
+| `ATLAS_ASCII` | off | 1 | Plain ASCII glyphs in the mod (mod/ui/marks.ts). |
+| `ATLAS_CARD` | on | off | Starts with the card above the prompt hidden; `/atlas show` brings it back (mod/host/hooks.ts, omp/panel.ts). |
+| `ATLAS_MOD` | on | off | The mod in Claude Code: off draws nothing (mod/host/hooks.ts, scripts/doctor_display_checks.py). |
+| `ATLAS_REDUCED_MOTION` | off | 1 | No spinner and no moving light in the panels (mod/ui/marks.ts). |
 | `ATLAS_STATUSLINE_CONFIG` | ~/.atlas/statusline.json | file path | Statusline config file (scripts/atlas_statusline.py:205). |
-| `ATLAS_TEAM_DEBUG` | off | 1 | Writes the team trace the mod keeps (mod/host/team-trace.ts:24). |
-| `ATLAS_THEME` | auto | light, dark, auto | Mod color theme (mod/design/look.ts:30). |
+| `ATLAS_THEME` | auto | light, dark, auto | Colours of the panels; unset, Pi and omp follow their own theme and Claude Code follows COLORFGBG (mod/host/feed.ts, omp/live-panel.ts, pi/header.ts). |
 
 ## omp
 
@@ -281,6 +279,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | Name | Default | Values | Effect |
 |---|---|---|---|
 | `ATLAS_CONTRACT_LEARN` | on | off, 0, false, no | Contract-block lessons are learned (scripts/atlas_lessons.py:434). |
+| `ATLAS_LOOP_CHECK_S` | 570 | seconds | How long the check of a loop may run before the loop counts it as broken (scripts/atlas_rounds.py). |
 | `ATLAS_CREW_LEARN` | on | off, 0, false, no | Crew-run lessons are learned and fed back (scripts/atlas_lessons.py:65). |
 | `ATLAS_DB_RETENTION_DAYS` | unset | days | Telemetry row retention; unset keeps rows (scripts/atlas_db.py:365). |
 | `ATLAS_MAINT` | on | off disables | Session-start maintenance pass (hooks/session_boot_core.py:1133). |

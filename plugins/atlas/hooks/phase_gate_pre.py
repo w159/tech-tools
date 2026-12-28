@@ -29,7 +29,7 @@ _CODE_TOOLS = ("ctx_execute", "ctx_execute_file", "ctx_batch_execute")  # run co
 _VERIFIER_ROLES = ("verifier", "completeness-critic")
 # Commands that only read a file: naming the ledger is fine for them.
 _READ_ONLY_WORDS = frozenset({"cat", "ls", "jq", "head", "tail", "wc", "stat", "grep", "rg", "less", "file", "echo", "test"})
-_HOOK_ONLY = re.compile(r"atlas_phase\.py.*\bhook_(?:init|note_read|capture_red|capture_green|grant|waive)\b")
+_HOOK_ONLY = re.compile(r"atlas_phase\.py.*\bhook_(?:init|note_read|capture_red|capture_green|grant|waive|note_code|widen)\b")
 _NAMES_LEDGER = re.compile(r"\.atlas/\.run/phase(?![\w.-])|phase\.key|phase-seen")
 _KEY_OR_MARKER = ("phase.key", "phase-seen")  # names still refused when the session has no ledger
 _PATTERN_FIRST = ("grep", "rg")  # their first operand is the search pattern, not a file
@@ -272,6 +272,8 @@ def _seat_gate(data, root, sid, doc):
     if doc is not None:
         import phase_gate
 
+        if atlas_phase.need_of(roles) in ("test", "implement"):
+            phase_gate.reopen_for_next_task(data, root, sid)
         phase_gate.catch_up(data, root, sid, atlas_phase.need_of(roles))
     text = atlas_phase.check_spawn(root, sid, roles)  # also judges a tampered or lost ledger
     if not text:
@@ -297,6 +299,16 @@ def _is_dispatch(data):
     from todo_capture import _is_dispatch
 
     return _is_dispatch(data)
+
+
+def _sent_back_to_the_loop(data):
+    """True when dispatch_tripwire refuses this dispatch because the main agent does that work itself. Asking for a board
+    or a phase first would only be a detour to that same answer."""
+    if _tool(data) not in ("Agent", "Task"):
+        return False
+    from dispatch_tripwire_core import _loop_refusal
+
+    return bool(_loop_refusal(data.get("tool_input") or {}))
 
 
 def _empty_board(data, root, sid):
@@ -335,6 +347,15 @@ def _product_edit(data, root, sid, doc, status):
     if status == "lost":  # judged as research until the owner's next message re-creates the ledger
         doc = {"class": "implement", "path": atlas_phase._path_for("implement"), "phase": "research", "session": str(sid),
                "phases": {}, "evidence": {}, "check": None, "grants": [], "waivers": []}
+    new_task = ""
+    if status == "ok" and atlas_phase.waits_for_next_task(doc):
+        import phase_gate
+
+        if phase_gate.reopen_for_next_task(data, root, sid):
+            doc = atlas_phase.load(root, sid)
+            new_task = "The last task is done and this is a new one, so the ledger started again. "
+    if status == "ok" and "implement" not in doc.get("path", ()):
+        doc = atlas_phase.hook_widen(root, sid)  # only a session nobody classified gets the path back
     cur = doc["phase"]
     if "implement" not in doc.get("path", ()):  # a path with no `implement` phase can never edit product code
         return _deny(f"editing product code ({path}) needs an `implement` phase, but a `{doc.get('class')}` session has none "
@@ -349,7 +370,7 @@ def _product_edit(data, root, sid, doc, status):
         cur = doc["phase"]
         if atlas_phase.phase_index(doc, cur) >= atlas_phase.phase_index(doc, "implement"):
             return None
-    return _deny(f"editing product code ({path}) needs ledger phase `implement`; at `{cur}`. "
+    return _deny(new_task + f"editing product code ({path}) needs ledger phase `implement`; at `{cur}`. "
                  f"{atlas_phase.supply_text(atlas_phase.outstanding(root, doc, 'implement'))} "
                  "Then send the edit again (or the seat spawn)." + _status_hint(sid))
 
@@ -370,6 +391,8 @@ def _check(data):
     high = status == "ok" and _effort_is_high(data)
     if high:  # recorded from the real call, allowed or denied
         atlas_phase.hook_raise_high(root, sid)
+    if _sent_back_to_the_loop(data):
+        return _tamper(data, sid)
     out = (_tamper(data, sid) or _empty_board(data, root, sid)
            or _seat_gate(data, root, sid, doc) or _product_edit(data, root, sid, doc, status))
     if out is None and high and atlas_phase.hook_high_needs_owner(root, sid):

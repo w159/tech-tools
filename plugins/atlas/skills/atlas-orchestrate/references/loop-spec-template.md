@@ -6,7 +6,7 @@ file per loop, saved as `loops/<id>.md`, plus a row in
 rules and when each cadence fits.
 
 Copy the block below, fill every field, then delete the section that
-does not match your cadence (interval/self-paced keep the `/loop`
+does not match your cadence (interval/self-paced keep the `/atlas-loop`
 template; fan-out keeps the Workflow shape).
 
 ```
@@ -40,7 +40,7 @@ cap. A loop with no stop condition is a defect.>
 
 ## Template (interval / self-paced)
 
-/loop <interval, or omit to self-pace> <prompt-or-slash-command with the inputs resolved>
+/atlas-loop <every 5m, or omit> --until '<command that exits 0 when it is done>' <task with the inputs resolved>
 
 ## Workflow shape (fan-out)
 
@@ -70,9 +70,9 @@ Synthesize: <what the orchestrator keeps and how it ranks it>
   from the repo, the manifest, the failing command), say so; only
   genuinely unknowable values (a target URL, an interval preference, a
   budget) are asked.
-- The `Steps` section is the ordered procedure. Name the agent that
-  runs each step in an atlas session (route edits to
-  `atlas:implementer`, confirmation to `atlas:verifier`).
+- The `Steps` section is the ordered procedure. Say which
+  steps the main loop does (edits included) and which go to a
+  subagent (confirmation to `atlas:verifier`).
 - The `Stop condition` is mandatory. No loop ships without one.
 - Keep only the template section that matches the cadence. Delete the
   other two.

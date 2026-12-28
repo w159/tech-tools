@@ -45,7 +45,7 @@ It reuses the branch if it exists and honours the branch cap. Never create a bra
 
 ## Step 4 - Fix by ecosystem group
 
-Dispatch `atlas:implementer` once per ecosystem group (npm, pip, go, cargo, ...) in the enforced shape from `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`. Each brief carries the exact commands from the plan, the lockfile to regenerate, and the project's real gates (derived from `package.json`, `pyproject.toml`, `Makefile`, CI). A major-version bump with breaking changes is not applied silently: the implementer stops and reports it. Code-scanning alerts: write a failing test or reproduction first where the rule allows it, then fix one rule+path item per change. Secret alerts are not fixed by code (Step 7). Done when each group has a diff plus gate output, or a reported blocker.
+Work one ecosystem group (npm, pip, go, cargo, ...) at a time; two or more large groups may run as parallel `atlas:implementer` seats (`WHY: parallel`, shape in `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`). Each group needs the exact commands from the plan, the lockfile to regenerate, and the project's real gates (derived from `package.json`, `pyproject.toml`, `Makefile`, CI). A major-version bump with breaking changes is not applied silently: the implementer stops and reports it. Code-scanning alerts: write a failing test or reproduction first where the rule allows it, then fix one rule+path item per change. Secret alerts are not fixed by code (Step 7). Done when each group has a diff plus gate output, or a reported blocker.
 
 ## Step 5 - Independent verification
 

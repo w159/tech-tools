@@ -13,7 +13,7 @@
  *    longer arms the deny. `read` / `bash` receive a one-time per-tool
  *    additionalContext nudge that names the actually-reachable replacement
  *    (or stays silent when nothing is reachable). Applies in subagents too.
- * 2. Delegation-at-Stop — if the main thread edited/wrote non-docs files but
+ * 2. Delegation-at-Stop (ATLAS_MODE=team only) — if the main thread edited/wrote non-docs files but
  *    never dispatched a subagent (`task` tool), the session is blocked ONCE at
  *    session_stop with the fix.
  * 3. Task naming — a main-thread `task` dispatch naming atlas subagents while
@@ -54,8 +54,10 @@ import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { readFileSync, statSync } from "node:fs";
 import * as nodePath from "node:path";
 import { registerAgentGuard } from "./agent-guard";
-import { phaseFromName, registerChannelView, registerLaneToolRecorder } from "./channel-view";
-import { registerTodoFallback } from "./todo-fallback";
+import { phaseFromName } from "../mod/ui/workers";
+import { registerLaneToolRecorder } from "./lanes";
+import { registerLoops } from "./loops";
+import { registerPanel } from "./panel";
 import { ATLAS_AGENT_TARGETABLE, frontmatterModelFor, isInheritedSelector, modelPatternsFor, roleFor } from "./atlas-agents";
 import { defaultAdvisorDeps, registerAdvisorGate } from "./advisor";
 import { registerTeamTool } from "./team-tool";
@@ -63,8 +65,9 @@ import { registerUsageStatusline, userStatuslineCopyExists } from "./usage-statu
 import { registerAtlasCoreCommand } from "./core-command";
 import { registerAtlasTuiCommand } from "./tui-command";
 import { type LeanKind, explorationDenyReason, explorationOutsideRoot, explorationTool, kindOfOmpTool, loadNativeTools, resolveTarget } from "./contracts";
+import { continuations } from "./continuation";
 import { createShellEditTracker } from "./delegation";
-import { atlasKnob, atlasStoreEnv, knobOff } from "./knobs";
+import { atlasKnob, atlasStoreEnv, knobOff, teamMode } from "./knobs";
 import { registerHookBridge } from "./hook-bridge";
 import { type RunStateSink, createRunStateSink } from "./run-state";
 import { createTranscriptCache, registerStopBridge, sessionFileOf } from "./stop-bridge";
@@ -519,10 +522,11 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 	pi.on("session_switch", start);
 	// Per main turn: a Stop finalizes the run, and a continued/resumed session never fires session_start again, so
 	// re-run the create-if-absent `begin` here or the DB gates (current_run_id) see no open run.
+	const goesOn = continuations(pi);
 	pi.on("before_agent_start", (_event, ctx) => {
 		try {
 			if (ctx.agent.kind === "sub") return undefined;
-			deps.runState?.onTurnStart({ cwd: docsRoot(ctx.cwd) ?? ctx.cwd, sessionId: sessionIdOf(ctx) ?? "", kind: ctx.agent.kind });
+			deps.runState?.onTurnStart({ cwd: docsRoot(ctx.cwd) ?? ctx.cwd, sessionId: sessionIdOf(ctx) ?? "", kind: ctx.agent.kind, continues: goesOn() });
 		} catch {
 			// fail open: run-state is telemetry
 		}
@@ -679,7 +683,8 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 			if ((process.env.ATLAS_WORKER_NAME ?? "").trim() !== "") return undefined;
 			// session_stop never fires for in-process task/subagent sessions, so past the checks above this is a lead.
 			const edits = nondocsEdits + shellTracker.stop(docsRoot(ctx.cwd)).length;
-			if (edits > 0 && taskCalls === 0) {
+			// One main loop is the default: the bridged Stop gate's (m) asks for a test run or a verifier instead of a dispatch.
+			if (edits > 0 && taskCalls === 0 && teamMode()) {
 				stopBlocked = true;
 				return { decision: "block", reason: STOP_MESSAGE(edits) };
 			}
@@ -767,26 +772,22 @@ export default function atlasOmpExtension(pi: ExtensionAPI): void {
 		},
 		onToolAllowed: info => runState.onToolAllowed(info),
 		onToolResult: info => runState.onToolResult(info),
-		// SessionStart lead-channel open mounts the same live colony view dispatches use.
-		// Lazy closure: channelView is created just below; the callback only fires at turn start.
-		onChannelOpen: (ui, info) => channelView.open(ui, info),
 	});
 	// Registered before the advisor and delegation gates: omp takes the first `block` across handlers.
 	registerStopBridge(pi, { cache: transcripts });
 	registerWorkerBudget(pi);
 	// disallowedTools of atlas agents, which omp does not enforce itself (omp/agent-guard.ts).
 	registerAgentGuard(pi);
-	// Live channel view above the editor while task subagents run (omp's irc:relay card lasts 10s and hides lead<->child).
-	const channelView = registerChannelView(pi);
-	// TODO tree for a lead that plans on the board but never calls omp's `todo` tool (todo-fallback.ts).
-	registerTodoFallback(pi);
-	registerWorkerReport(pi, { onChannelOpen: channelView.open });
-	// Team workers and task subs write their current tool; the lead's lanes read it (channel-view.ts laneTool).
+	// The Atlas card above the editor and the /atlas board.
+	const panel = registerPanel(pi, { loop: verb => void loops.say(verb) });
+	const loops = registerLoops(pi, panel.refresh);
+	registerWorkerReport(pi, { onSent: panel.sent });
+	// Team workers and task subs write their current tool; the panel's agents read it (lanes.ts laneTool).
 	registerLaneToolRecorder(pi);
 	registerAdvisorGate(pi, defaultAdvisorDeps());
-	registerTeamTool(pi, pluginRoot(), undefined, process.env, channelView.open);
+	registerTeamTool(pi, pluginRoot(), undefined, process.env, panel.sent);
 	// Skip when the user keeps their own copy: two copies would race on one widget key.
-	if (!knobOff("ATLAS_STATUSLINE") && !userStatuslineCopyExists(process.cwd())) registerUsageStatusline(pi);
+	if (!knobOff("ATLAS_STATUSLINE") && !userStatuslineCopyExists(process.cwd())) registerUsageStatusline(pi, panel.line);
 	// /atlas-tui: hand the terminal to the curses TUI while omp's renderer is paused.
 	registerAtlasTuiCommand(pi);
 	// /atlas-core: the four-pillar report (same text as the Claude mod).

@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import { textWidth } from "../plugins/atlas/mod/design/theme.ts";
+import { textWidth } from "../plugins/atlas/mod/ui/width.ts";
 import * as helpers from "./tui-stub";
 
 mock.module("@earendil-works/pi-tui", () => ({ ...helpers, matchesKey: (data: string, id: string) => data === id, }));

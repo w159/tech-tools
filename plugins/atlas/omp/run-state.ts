@@ -47,6 +47,8 @@ export interface RunStateArgs {
 	tool?: string;
 	path?: string;
 	dispatch?: string;
+	/** `begin` for a turn that omp continues by itself: the last run goes on. */
+	continues?: boolean;
 }
 
 /** argv for one omp_runstate.py call (no shell; values travel as separate argv elements). */
@@ -60,15 +62,15 @@ export function runStateArgv(command: RunStateCommand, args: RunStateArgs, scrip
 		if (args.tool) argv.push("--tool", args.tool);
 		if (args.path) argv.push("--path", args.path);
 		if (args.dispatch) argv.push("--dispatch", args.dispatch);
-	}
+	} else if (command === "begin" && args.continues) argv.push("--continues");
 	return argv;
 }
 
 export interface RunStateSink {
 	/** First main session start: begin + snapshot, once. */
 	onSessionStart(ctx: { cwd: string; sessionId: string; kind: string }): void;
-	/** Each main turn (before_agent_start): begin again; the CLI is create-if-absent, so only a finalized run reopens. */
-	onTurnStart(ctx: { cwd: string; sessionId: string; kind: string }): void;
+	/** Each main turn (before_agent_start): begin again. A new prompt opens a run where Stop closed the last one; a continuation goes on with that run. */
+	onTurnStart(ctx: { cwd: string; sessionId: string; kind: string; continues?: boolean }): void;
 	/** A `task` call no hook denied: arm orchestration (skipped when dispatch_tripwire ran). */
 	onToolAllowed(info: ToolEventInfo): void;
 	/** A successful tool result: dispatch / edit event rows (skipped when dispatch_tripwire ran). */
@@ -150,11 +152,12 @@ export function createRunStateSink(deps: RunStateDeps = {}): RunStateSink & { id
 			beganFor = sessionId;
 			call(["begin", { sessionId, cwd }], ["snapshot", { sessionId, cwd }]);
 		},
-		onTurnStart({ cwd, sessionId, kind }) {
+		onTurnStart({ cwd, sessionId, kind, continues }) {
 			// Every main turn: `begin` only opens a run when current_run_id is None, so a session continued after a Stop
-			// finalized its run gets a fresh open run. No snapshot (the baseline belongs to session start) and no `began` gate.
+			// finalized its run gets a fresh open run, except where omp goes on after a refused Stop: a fresh run is not
+			// flagged as orchestrating, and most of the Stop gate would be off from there on. No snapshot (the baseline belongs to session start) and no `began` gate.
 			if (kind === "sub" || !sessionId) return;
-			call(["begin", { sessionId, cwd }]);
+			call(["begin", { sessionId, cwd, ...(continues ? { continues } : {}) }]);
 		},
 		onToolAllowed(info) {
 			if (info.tripwireRan || !info.sessionId || trackedTool(info.toolName, info.input) !== "Task") return;

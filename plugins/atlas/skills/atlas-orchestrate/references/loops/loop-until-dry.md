@@ -26,10 +26,10 @@ Keep running the same probe until it stops finding anything new. The classic dis
 
 A pass returns no new findings (`dry_definition` met), or iteration count reaches `cap`.
 
-## Template (self-paced /loop)
+## Template
 
 ```
-/loop Probe <search_space> with: <probe_command>. Append only findings not already in the running set, each with file:line or equivalent evidence. If this pass added something new and we are under <cap> passes, refine the probe and continue; if it added nothing new, stop and print the full deduplicated set plus the dry condition that ended the loop.
+/atlas-loop --max <cap> --until '<command that exits 0 when the last pass added nothing>' Probe <search_space> with: <probe_command>. Append only findings not already in the running set, each with file:line or equivalent evidence, to one file; then refine the probe.
 ```
 
-Omit the interval so the model self-paces between passes. Read-only by default - if a probe writes, gate before the first mutating pass.
+Read-only by default - if a probe writes, gate before the first mutating pass.

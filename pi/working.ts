@@ -2,8 +2,9 @@
 // Pi's own row and title come back when the run settles or the session shuts down.
 import { basename } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { clipEll, SPIN_FRAMES, SPINNER_MS } from "../plugins/atlas/mod/design/atlas-ui.ts";
-import { reducedMotion } from "../plugins/atlas/mod/motion/motion.ts";
+import { truncateToWidth } from "@earendil-works/pi-tui";
+import { SPIN_MS } from "../plugins/atlas/mod/ui/line.ts";
+import { allowed, SPIN } from "../plugins/atlas/mod/ui/marks.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { current, subscribe } from "./live.ts";
 
@@ -11,12 +12,7 @@ type View = { on(event: any, handler: (event: any, ctx: ExtensionContext) => unk
 
 type Snapshot = ReturnType<typeof current>;
 
-// A default phase is a placeholder, not state.
-const phaseOf = (snap: Snapshot) => (snap && snap.phaseSource !== "default" ? snap.phase : "");
-
-const atWork = (seat: { state: string }) => seat.state === "running" || seat.state === "spawning";
-
-const seatNames = (snap: Snapshot) => (snap?.squad ?? []).filter(atWork).map((seat) => seat.name);
+const phaseOf = (snap: Snapshot) => snap?.phase ?? "";
 
 function seatText(seats: string[]): string {
 	if (!seats.length) return "";
@@ -25,21 +21,21 @@ function seatText(seats: string[]): string {
 
 function rowText(asking: boolean, snap: Snapshot, tool: string): string {
 	const phase = phaseOf(snap);
-	const parts = asking ? [phase, "waiting for you"] : [phase, tool, seatText(seatNames(snap))];
+	const parts = asking ? [phase, "waiting for you"] : [phase, tool, seatText(snap?.seats ?? [])];
 	return parts.filter(Boolean).join(" | ");
 }
 
 const headingText = (asking: boolean, snap: Snapshot) => (asking ? "waiting for you" : phaseOf(snap) || "working");
 
 // Pi's loader adds its spinner and padding around the text.
-const workingText = (message: string) => (message ? clipEll(message, Math.max(1, (process.stdout.columns || 80) - 6)) : undefined);
+const workingText = (message: string) => (message ? truncateToWidth(message, Math.max(1, (process.stdout.columns || 80) - 6), "…") : undefined);
 
 const accentFrame = (ctx: ExtensionContext, frame: string) => ctx.ui.theme?.fg("accent", frame) ?? frame;
 
 function setIndicator(ctx: ExtensionContext, asking: boolean) {
-	const still = asking || reducedMotion(process.env);
-	const frames = (still ? SPIN_FRAMES.slice(0, 1) : SPIN_FRAMES).map((f) => accentFrame(ctx, f));
-	ctx.ui.setWorkingIndicator({ frames, intervalMs: SPINNER_MS });
+	const still = asking || !allowed(process.env).motion;
+	const frames = (still ? SPIN.slice(0, 1) : SPIN).map((f) => accentFrame(ctx, f));
+	ctx.ui.setWorkingIndicator({ frames, intervalMs: SPIN_MS });
 }
 
 export function registerWorking(view: View, pi: ExtensionAPI, live = { current, subscribe }) {

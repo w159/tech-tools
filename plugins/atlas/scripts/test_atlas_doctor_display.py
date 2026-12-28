@@ -1,4 +1,4 @@
-"""atlas_doctor display- checks: why the TODO tree, Subagents block, band and status line are missing."""
+"""atlas_doctor display- checks: why the Atlas card or status line is missing."""
 import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 import json
 import os
@@ -168,18 +168,18 @@ class ModTest(DisplayBase):
         self.assertFalse(row["ok"])
         self.assertIn("ATLAS_MOD=off", row["detail"])
         self.write({})
-        self.assertIn("ATLAS_HUD=off", self.rows({"ATLAS_HUD": "off"})["display-mod"]["detail"])
+        self.assertIn("ATLAS_CARD=off", self.rows({"ATLAS_CARD": "off"})["display-mod"]["detail"])
         self.assertTrue(self.rows()["display-mod"]["ok"])
 
     def test_only_exact_off_is_flagged(self):
         for val in ("0", "false", "OFF", "no"):
-            self.write({"env": {"ATLAS_MOD": val, "ATLAS_HUD": val}})
+            self.write({"env": {"ATLAS_MOD": val, "ATLAS_CARD": val}})
             self.assertTrue(self.rows()["display-mod"]["ok"], val)
             self.assertTrue(self.rows({"ATLAS_MOD": val})["display-mod"]["ok"], val)
         self.write({"env": {"ATLAS_MOD": "off"}})
         self.assertFalse(self.rows()["display-mod"]["ok"])
         self.write({})
-        self.assertFalse(self.rows({"ATLAS_HUD": "off"})["display-mod"]["ok"])
+        self.assertFalse(self.rows({"ATLAS_CARD": "off"})["display-mod"]["ok"])
 
     def test_hooks_without_module_flagged(self):
         p = os.path.join(self.root, "hooks", "hooks.json")
@@ -420,48 +420,48 @@ class HudTest(DisplayBase):
                              omp_agent_dir=os.path.join(self.tmp, "none"))
 
     def test_clean_passes(self):
-        self.write({"env": {"ATLAS_HUD": "on", "FOO": "bar"}})
-        self.assertTrue(self.rows()["display-hud"]["ok"])
+        self.write({"env": {"ATLAS_CARD": "on", "FOO": "bar"}})
+        self.assertTrue(self.rows()["display-card"]["ok"])
 
     def test_user_off_warns_and_fix_removes_only_that_key(self):
-        self.write({"model": "opus", "env": {"ATLAS_HUD": "off", "FOO": "bar"}})
-        row = self.rows()["display-hud"]
+        self.write({"model": "opus", "env": {"ATLAS_CARD": "off", "FOO": "bar"}})
+        row = self.rows()["display-card"]
         self.assertFalse(row["ok"])
         self.assertEqual(row["severity"], "warn")
-        self.assertIn("ATLAS_HUD=off", row["detail"])
+        self.assertIn("ATLAS_CARD=off", row["detail"])
         self.fix()
         data = self.read()
         self.assertEqual(data["model"], "opus")
         self.assertEqual(data["env"]["FOO"], "bar")
-        self.assertNotIn("ATLAS_HUD", data["env"])
-        self.assertTrue(self.rows()["display-hud"]["ok"])
+        self.assertNotIn("ATLAS_CARD", data["env"])
+        self.assertTrue(self.rows()["display-card"]["ok"])
 
     def test_project_settings_and_local_off(self):
         self.write({})
         for name in ("settings.json", "settings.local.json"):
             with open(os.path.join(self.proj, ".claude", name), "w") as f:
-                json.dump({"env": {"ATLAS_HUD": "off"}}, f)
-        self.assertFalse(self.rows()["display-hud"]["ok"])
+                json.dump({"env": {"ATLAS_CARD": "off"}}, f)
+        self.assertFalse(self.rows()["display-card"]["ok"])
         self.fix()
-        self.assertTrue(self.rows()["display-hud"]["ok"])
+        self.assertTrue(self.rows()["display-card"]["ok"])
         for name in ("settings.json", "settings.local.json"):
-            self.assertNotIn("ATLAS_HUD", json.load(open(os.path.join(self.proj, ".claude", name))).get("env", {}))
+            self.assertNotIn("ATLAS_CARD", json.load(open(os.path.join(self.proj, ".claude", name))).get("env", {}))
 
     def test_values_register_ts_ignores_are_not_flagged(self):
-        # register.ts hides the HUD only when ATLAS_HUD === 'off'; these leave it on.
+        # the mod hides its card only when ATLAS_CARD === 'off'; these leave it on.
         for val in ("0", "false", "no", "OFF", "Off", " off"):
-            self.write({"env": {"ATLAS_HUD": val}})
-            self.assertTrue(self.rows()["display-hud"]["ok"], val)
+            self.write({"env": {"ATLAS_CARD": val}})
+            self.assertTrue(self.rows()["display-card"]["ok"], val)
             self.fix()
-            self.assertEqual(self.read()["env"]["ATLAS_HUD"], val)
+            self.assertEqual(self.read()["env"]["ATLAS_CARD"], val)
 
     def test_short_terminal_is_info_only(self):
         self.write({})
-        row = self.rows(term_rows=20)["display-hud"]
+        row = self.rows(term_rows=20)["display-card"]
         self.assertTrue(row["ok"])
         self.assertIn("INFO: terminal is 20 rows", row["detail"])
-        self.assertNotIn("INFO", self.rows(term_rows=40)["display-hud"]["detail"])
-        self.assertNotIn("INFO", self.rows(term_rows=None)["display-hud"]["detail"])
+        self.assertNotIn("INFO", self.rows(term_rows=40)["display-card"]["detail"])
+        self.assertNotIn("INFO", self.rows(term_rows=None)["display-card"]["detail"])
 
 
 class RendererTest(HudTest):
@@ -514,7 +514,7 @@ class TodoToolsWhyTest(DisplayBase):
         self.write({})
         detail = self.rows()["display-todo-tools"]["detail"]
         self.assertIn("draws its own checklist above the prompt", detail)
-        self.assertIn("Subagents block", detail)
+        self.assertIn("the Atlas card needs", detail)
 
 
 if __name__ == "__main__":

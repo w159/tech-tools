@@ -7,7 +7,7 @@
  *
  *   SessionStart     — first main-session before_agent_start; its
  *                      additionalContext is appended to every main prompt
- *   UserPromptSubmit — each main-session before_agent_start (prompt text)
+ *   UserPromptSubmit — each main-session before_agent_start that a prompt caused (prompt text)
  *   PreToolUse       — tool_call (main and subagents, as in Claude Code);
  *                      permissionDecision "deny" blocks the call
  *   PostToolUse      — tool_result; additionalContext / block reason is
@@ -40,8 +40,8 @@ import { resolveTarget } from "./contracts";
 import { ATLAS_AGENT_TARGETABLE } from "./atlas-agents";
 import { pluginRoot, staleSessionNotice } from "./plugin-path";
 import { openLeadChannel } from "./channels";
+import { continuations } from "./continuation";
 import { recordFault, taskItems } from "./fault-log";
-import type { WidgetUi } from "./channel-view";
 import { type CallOutcome, OWNER_PROMPT_COMMAND, PHASE_SCRIPT, backgroundRuns, callFields, callerFields, contentText, failureFields, ownerPrompt } from "./phase-bridge";
 import { runCapture } from "./proc";
 
@@ -659,6 +659,18 @@ export interface BridgeCtx {
 	model?: { provider?: unknown; id?: unknown };
 	/** omp's widget surface, forwarded to the channel view; absent in tests. */
 	ui?: unknown;
+	/** omp's own count of the tokens in this context; absent in tests and before the first response. */
+	getContextUsage?: () => { tokens?: unknown } | undefined;
+}
+
+/** `context_tokens` for dispatch_tripwire.py's context note: omp session files have no Claude `usage` to read it from. */
+function contextTokens(ctx: BridgeCtx): Record<string, number> {
+	try {
+		const tokens = ctx.getContextUsage?.()?.tokens;
+		return typeof tokens === "number" && Number.isFinite(tokens) ? { context_tokens: Math.round(tokens) } : {};
+	} catch {
+		return {};
+	}
 }
 
 /**
@@ -736,8 +748,6 @@ export interface BridgeDeps {
 	staleNotice?(): string | undefined;
 	/** False when no claude-mem search is callable now, so the research phase must not ask for one. Undefined: unknown. */
 	recallRoute?(): boolean | undefined;
-	/** Called once the SessionStart lead channel is open (the live channel view subscribes). */
-	onChannelOpen?(ui: WidgetUi, info: { channel: string; members: string[]; cwd: string; sessionId?: string }): void;
 }
 
 export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDeps = {}): void {
@@ -767,7 +777,7 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 		if (off() || channelOpened || ctx?.agent?.kind !== "main") return;
 		channelOpened = true;
 		try {
-			openLeadChannel({ cwd: ctx.cwd, sessionId: sessionIdOf(ctx), env: deps.env ?? process.env, run: deps.channelRun, onOpen: info => deps.onChannelOpen?.(ctx.ui, info) });
+			openLeadChannel({ cwd: ctx.cwd, sessionId: sessionIdOf(ctx), env: deps.env ?? process.env, run: deps.channelRun });
 		} catch (error) {
 			recordFault("channels", String(error), "ChannelOpen", ctx?.cwd);
 		}
@@ -844,6 +854,8 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 		}
 	};
 
+	const goesOn = continuations(pi);
+	let promptText = "";
 	pi.on("before_agent_start", async (event, ctx) => {
 		try {
 			if (ctx.agent.kind !== "main" || off()) return undefined;
@@ -863,7 +875,8 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 				noticesShown = true;
 				showNotices(ctx, notices);
 			}
-			const promptText = join(await runAll("UserPromptSubmit", undefined, { ...common, hook_event_name: "UserPromptSubmit", prompt: event.prompt ?? "" }, deadline));
+			// omp's own continuation (a refused Stop) is no prompt of the person: as in Claude Code the hooks do not run, and the prompt's text stays
+			if (!goesOn()) promptText = join(await runAll("UserPromptSubmit", undefined, { ...common, hook_event_name: "UserPromptSubmit", prompt: event.prompt ?? "" }, deadline));
 			const additions: string[] = [];
 			if (startText && !base.some(e => typeof e === "string" && e.includes(SESSION_MARKER))) additions.push(`${SESSION_MARKER}\n${startText}`);
 			if (promptText) additions.push(promptText);
@@ -992,7 +1005,7 @@ export function registerHookBridge(pi: Pick<ExtensionAPI, "on">, deps: BridgeDep
 			const agentId = ctx.agent?.kind === "sub" ? (ctx.agent as { id?: string }).id : undefined;
 			const ended = background.result({ toolName: tool, toolCallId: String(event.toolCallId ?? ""), input: event.input, content: event.content, details: event.details, isError: event.isError === true });
 			const [{ runs }, phase] = await Promise.all([
-				runPerInput("PostToolUse", setup, () => ({ tool_response: toolResponse, is_error: event.isError === true, ...(agentId ? { agent_name: agentId } : {}) }), false, { scripts: notPhase }),
+				runPerInput("PostToolUse", setup, () => ({ tool_response: toolResponse, is_error: event.isError === true, ...contextTokens(ctx as BridgeCtx), ...(agentId ? { agent_name: agentId } : {}) }), false, { scripts: notPhase }),
 				ended && phaseResult(setup, ended, phaseCall(event, ctx as BridgeCtx, sessionFileOf(ctx as BridgeCtx))),
 				withDeadline(ledgerWork, OWNER_PROMPT_TIMEOUT_MS),
 			]);

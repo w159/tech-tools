@@ -3,13 +3,13 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { themeOf } from "./header.ts";
+import { isDark } from "./header.ts";
 
 // ---------- palette ----------
 const DARK = { pink: "#FF94B1", cyan: "#7FDBFF", green: "#8CE99A", yellow: "#FFD866", orange: "#FFB86C", red: "#FF6B81", purple: "#C4A1FF", blue: "#82AAFF", text: "#ECEFF4", soft: "#C4CBD7", dim: "#94A0B4", line: "#5B677D", fill: "#3B4252" };
 const LIGHT: typeof DARK = { pink: "#C2185B", cyan: "#0A6E8F", green: "#2B7A1E", yellow: "#8A6100", orange: "#B34E00", red: "#C4122F", purple: "#7527D9", blue: "#2F4FD0", text: "#24283B", soft: "#4C4F69", dim: "#5C5F77", line: "#9CA0B0", fill: "#DCE0E8" };
 export type Ink = keyof typeof DARK;
-const palette = () => (themeOf() === "latte" ? LIGHT : DARK);
+const palette = () => (isDark() ? DARK : LIGHT);
 /** The hex of an ink in the theme now in use. */
 export const hexOf = (ink: Ink): string => palette()[ink];
 
@@ -87,7 +87,7 @@ export function row(segments: readonly Segment[], width: number, visibleWidth: (
 	};
 }
 /** A button: dark text on a bright fill. */
-export const pill = (text: string, ink: Ink | string, act?: () => void, drop?: number): Segment => ({ text: ` ${text} `, ink: themeOf() === "latte" ? "#FFFFFF" : "#1E222A", fill: ink, bold: true, act, drop });
+export const pill = (text: string, ink: Ink | string, act?: () => void, drop?: number): Segment => ({ text: ` ${text} `, ink: isDark() ? "#1E222A" : "#FFFFFF", fill: ink, bold: true, act, drop });
 export const space = (cells = 1): Segment => ({ text: " ".repeat(cells) });
 
 // ---------- the board ----------

@@ -23,7 +23,7 @@ If the contract did not load above, read `${CLAUDE_PLUGIN_ROOT}/references/opera
 
 Atlas already has learning stores, but none of them is a typed, retrievable, overlap-checked lesson corpus: `.atlas/.run/findings.json` is a per-run verification ledger, `.atlas/findings/` is the curator-distilled dated ledger of resolved fixes, and the hook pipeline (`hooks/memory_capture.py` + `${CLAUDE_PLUGIN_ROOT}/scripts/atlas_memory.py`) captures only a compact boot-snapshot of corrections and notes into `~/.atlas/memory/` with a hard 8-entry/1200-character injection cap - nothing queryable by problem type, module, or symptom. `docs/lessons/` exists in the docs SSOT (`${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/docs-ssot.md`) but has no enforced schema, no overlap discipline, and no grounding check. This skill adds typed frontmatter, a two-track body structure, overlap-checked updates instead of duplicates, and mechanical claim validation, grafted onto atlas's EXISTING trees - `docs/lessons/<category>/` and `.atlas/findings/` - never a parallel `docs/solutions/` tree, never a separate run-state format. atlas's `.atlas/.run/findings.json` and docs-curator pipeline remain the source of truth.
 
-**Write-ownership note:** the capture workflow below (eligibility, research, overlap, assembly, grounding) is yours; the WRITE belongs to `atlas:docs-curator`, atlas's sole durable-doc writer (`plugins/atlas/agents/docs-curator.md`). Do not write under `docs/` yourself, because docs-curator owns every durable-doc write. A sibling task is separately enhancing `docs-curator.md` itself with this same lesson-schema awareness, so the agent will recognize the artifact shape; your job is to hand it a fully assembled, overlap-resolved, grounding-checked artifact, not to own the write. A related sibling is enhancing `memory_capture.py`; you do not touch hooks either.
+**Write-ownership note:** the capture workflow below (eligibility, research, overlap, assembly, grounding) is yours; the WRITE follows the docs-curator method (`${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/procedures/docs-curator.md`), so one set of rules covers every durable doc. Write only a fully assembled, overlap-resolved, grounding-checked artifact, and touch no hooks.
 
 Reference map (read each when its phase says so):
 
@@ -79,9 +79,9 @@ Run `references/grounding.md` before any dispatch. Every file:line citation in t
 
 A failed grounding check returns the draft to Phase 4 for correction; a draft that cannot be grounded to current source is skipped, not written on faith.
 
-## Phase 6 - Write via atlas:docs-curator (never write docs/ yourself)
+## Phase 6 - Write with the docs-curator method
 
-Dispatch `atlas:docs-curator` (fork per `subagent-kit.md` when `CLAUDE_CODE_FORK_SUBAGENT=1`, else fresh with the full brief) using the subagent-kit dispatch shape. Fill the bracketed parts. Before dispatch, replace each placeholder line with the matching block from the "Shared TOOLS and NON-INTERACTIVE blocks (inlined at dispatch)" section of `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`; a prompt that still contains a placeholder is malformed. Only the NON-INTERACTIVE placeholder applies here; the TOOLS list below is deliberately narrower:
+Load the method and write the learning here: the GOAL, SUCCESS CRITERIA, OUT OF SCOPE and STOP CONDITIONS below are your checklist. Send it to `atlas:docs-curator` instead only with a `WHY:` line (fork per `subagent-kit.md` when `CLAUDE_CODE_FORK_SUBAGENT=1`, else fresh with the full brief); then use the block as the brief. Fill the bracketed parts. Before dispatch, replace each placeholder line with the matching block from the "Shared TOOLS and NON-INTERACTIVE blocks (inlined at dispatch)" section of `${CLAUDE_PLUGIN_ROOT}/skills/atlas-orchestrate/references/subagent-kit.md`; a prompt that still contains a placeholder is malformed. Only the NON-INTERACTIVE placeholder applies here; the TOOLS list below is deliberately narrower:
 
 ```
 ROLE: atlas:docs-curator - commit one fully-assembled learning into docs/lessons/
@@ -107,7 +107,7 @@ REPORT BACK (final message only): path written or updated - sections present - a
 --- END ASSEMBLED LEARNING ---
 ```
 
-Dispatch all Phase 6 work as one call; no other agents are needed in this skill. If docs-curator is genuinely unavailable, stop and report - do not write `docs/` inline yourself; the write-ownership boundary holds even on fallback.
+No other agents are needed in this skill.
 
 ## Phase 7 - Terminal signal
 
@@ -118,4 +118,4 @@ The final message is a machine-readable signal, no "what's next" menu:
 
 ## Boundary
 
-atlas-compound owns: eligibility gating, research, overlap resolution, assembly, and grounding validation of ONE lesson. It does not own: writing `docs/` (docs-curator), the verifier pipeline (atlas:verifier / `.atlas/.run/findings.json`), the hook-driven memory snapshot (`memory_capture.py` - sibling task), bulk changelog/roadmap reconciliation (docs-curator's normal post-ship pass), or any push/PR action - this skill never touches git push, and no learning capture ever will.
+atlas-compound owns: eligibility gating, research, overlap resolution, assembly, and grounding validation of ONE lesson. It writes that lesson and its index entry and nothing else under `docs/`. It does not own: the verifier pipeline (atlas:verifier / `.atlas/.run/findings.json`), the hook-driven memory snapshot (`memory_capture.py` - sibling task), bulk changelog/roadmap reconciliation (docs-curator's normal post-ship pass), or any push/PR action - this skill never touches git push, and no learning capture ever will.

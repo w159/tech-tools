@@ -11,6 +11,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as nodePath from "node:path";
 
+import { goalOfBrief } from "../mod/ui/sources";
+import { leadName, sanitizeName } from "../mod/ui/workers";
 import { taskItems, recordFault } from "./fault-log";
 import { pluginScript } from "./plugin-path";
 import { runCaptureSync } from "./proc";
@@ -18,18 +20,6 @@ import { knobOff } from "./knobs";
 
 /** Resolved at call time so an `omp plugin upgrade atlas` mid-session is picked up (plugin-path). */
 export const todoScript = (): string => pluginScript("atlas_todo.py");
-const BAD_NAME = /[^A-Za-z0-9_.-]/g;
-
-/** Same sanitising as atlas_todo._sanitize_owner. */
-export const sanitizeName = (n: string): string => n.trim().replace(BAD_NAME, "_") || "anon";
-
-/** ATLAS_LEAD_NAME, else the mux worker name, else `lead-<first 6 of the session id>` (atlas_todo.lead_name). */
-export function leadName(sessionId: string | undefined, env: Record<string, string | undefined> = process.env): string {
-	const named = (env.ATLAS_LEAD_NAME || env.ATLAS_WORKER_NAME || "").trim();
-	if (named) return sanitizeName(named);
-	const sid = sanitizeName(sessionId ?? "").slice(0, 6);
-	return sessionId ? `lead-${sid}` : "lead";
-}
 
 export type ChannelRunner = (argv: string[], cwd: string) => string | undefined;
 
@@ -61,8 +51,10 @@ export const defaultRun: ChannelRunner = (argv, cwd) => {
 	}
 };
 
-/** Called once a dispatch has opened the lead's channel: the live view subscribes here. */
-export type OnChannelOpen = (info: { channel: string; members: string[]; cwd: string; sessionId?: string }) => void;
+/** One worker as it is sent off. */
+export interface Sent { name: string; role?: string; goal?: string }
+/** Told once workers are sent off, before the registry lists them; `reaped` closes them. The panel shows them. */
+export type OnSent = (workers: Sent[], reaped?: boolean) => void;
 
 /**
  * A revised copy of a `task` input with the CHANNEL block on every dispatch item (items without a name get one, so
@@ -70,7 +62,7 @@ export type OnChannelOpen = (info: { channel: string; members: string[]; cwd: st
  */
 export function reviseForChannel(
 	input: Record<string, unknown>,
-	opts: { cwd: string; sessionId?: string; env?: Record<string, string | undefined>; run?: ChannelRunner; onOpen?: OnChannelOpen; script?: string; now?: () => number },
+	opts: { cwd: string; sessionId?: string; env?: Record<string, string | undefined>; run?: ChannelRunner; onSent?: OnSent; script?: string; now?: () => number },
 ): Record<string, unknown> | undefined {
 	const env = opts.env ?? process.env;
 	if (knobOff("ATLAS_CHANNELS", env)) return undefined;
@@ -160,7 +152,7 @@ function injectBriefs(
 function openAndInject(
 	revised: Item,
 	items: Item[],
-	opts: { cwd: string; sessionId?: string; run?: ChannelRunner; onOpen?: OnChannelOpen; script?: string; now?: () => number },
+	opts: { cwd: string; sessionId?: string; run?: ChannelRunner; onSent?: OnSent; script?: string; now?: () => number },
 	env: Record<string, string | undefined>,
 ): Item | undefined {
 	const script = opts.script ?? todoScript();
@@ -171,6 +163,7 @@ function openAndInject(
 	}
 	const run = opts.run ?? defaultRun;
 	const names = items.map(memberName);
+	const briefs = items.map((item) => item.task);
 	const out = run(
 		["python3", script, "channel-open", "--root", opts.cwd, "--lead", leadName(opts.sessionId, env), "--members", names.join(",")],
 		opts.cwd,
@@ -178,9 +171,13 @@ function openAndInject(
 	const parsed = parseOpen(out, opts.cwd);
 	if (!parsed) return undefined;
 	const changed = injectBriefs(run, opts.cwd, items, names, parsed, opts.now);
-	// The channel is open (members registered) even when every item already carried a CHANNEL block, e.g. the model
-	// copied a prior brief: the live view must still mount.
-	opts.onOpen?.({ channel: parsed.channel, members: names, cwd: opts.cwd, sessionId: opts.sessionId });
+	// Also when every item already carried a CHANNEL block, e.g. the model copied a prior brief.
+	opts.onSent?.(
+		items.map((item, i) => {
+			const [role, goal] = [agentOf(item).replace(/^atlas:/, ""), goalOfBrief(briefs[i])];
+			return { name: names[i]!, ...(role ? { role } : {}), ...(goal ? { goal } : {}) };
+		}),
+	);
 	return changed ? revised : undefined;
 }
 
@@ -193,7 +190,7 @@ function openAndInject(
  * Returns the channel name, or undefined (with a fault row) when the board is unavailable.
  */
 export function openLeadChannel(
-	opts: { cwd: string; sessionId?: string; env?: Record<string, string | undefined>; run?: ChannelRunner; script?: string; onOpen?: OnChannelOpen },
+	opts: { cwd: string; sessionId?: string; env?: Record<string, string | undefined>; run?: ChannelRunner; script?: string },
 ): string | undefined {
 	const env = opts.env ?? process.env;
 	if (knobOff("ATLAS_CHANNELS", env)) return undefined;
@@ -206,6 +203,5 @@ export function openLeadChannel(
 	const out = (opts.run ?? defaultRun)(["python3", script, "channel-open", "--root", opts.cwd, "--lead", leadName(opts.sessionId, env), "--members", "", "--only-project"], opts.cwd);
 	const parsed = parseOpen(out, opts.cwd);
 	if (!parsed || !parsed.channel) return undefined; // skipped: not a project
-	opts.onOpen?.({ channel: parsed.channel, members: [], cwd: opts.cwd, sessionId: opts.sessionId });
 	return parsed.channel;
 }

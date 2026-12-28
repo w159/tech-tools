@@ -7,8 +7,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
 import { boardRoot } from "../plugins/atlas/omp/board-root.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
-import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
-import { ownTodos } from "../plugins/atlas/mod/data/todos.ts";
+import { stripEscapes } from "./strip-escapes.ts";
+import { ownPlan } from "../plugins/atlas/mod/ui/plan.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
 import { board, hexOf, type Ink, onBoard, pill, type Row, row, type Segment, space, submitLine } from "./kit.ts";
 
@@ -215,7 +215,7 @@ export function readBoard(cwd: string, sessionId: string | undefined): { todos: 
 		const live = all.filter((i) => i && !i.archived && i.status !== "completed");
 		const advisor = (i: any) => i.origin === "advisor" || String(i.content ?? "").startsWith("advisor[");
 		return {
-			todos: ownTodos(live.filter((i) => !advisor(i) && i.origin !== "dispatch"), sessionId || undefined).map((i: any) => String(i.content ?? "")),
+			todos: ownPlan(live.filter((i) => !advisor(i)), sessionId || undefined).map((i: any) => String(i.content ?? "")),
 			notes: live.filter((i) => advisor(i) && !!sessionId && i.session_id === sessionId).map((i) => String(i.content ?? "")),
 		};
 	} catch {

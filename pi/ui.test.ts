@@ -183,9 +183,9 @@ test("the whole adapter loads with nothing switched off, and a gate denies", () 
 }, 60_000);
 
 test("modules that throw on load switch off only themselves and the gates still hold", () => {
-	const { errors, verdict } = loadAdapter("pi/(truncate|contract|band|overlay)\\.ts$");
+	const { errors, verdict } = loadAdapter("pi/(truncate|contract|cards|moves)\\.ts$");
 	const off = errors.filter((e) => e.includes(" is off"));
-	expect(off.sort()).toEqual(["band", "operating contract", "output truncation", "overlay"].map((n) => `atlas: ${n} is off: boom`));
+	expect(off.sort()).toEqual(["cards", "moves", "operating contract", "output truncation"].map((n) => `atlas: ${n} is off: boom`));
 	expect(verdict?.block).toBe(true);
 }, 60_000);
 
@@ -254,7 +254,7 @@ test("nothing Pi loads needs Bun or omp at runtime", () => {
 	const bad: string[] = [];
 	// a Set iterates over what is added during the loop, so this walks the whole graph
 	for (const file of seen) bad.push(...problems(file, seen));
-	expect([...seen].some((f) => f.endsWith("omp/channel-view.ts"))).toBe(true);
+	expect([...seen].some((f) => f.endsWith("omp/live-panel.ts"))).toBe(true);
 	expect(bad).toEqual([]);
 });
 

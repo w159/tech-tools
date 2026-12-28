@@ -3,7 +3,7 @@ import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from 
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
-import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
+import { stripEscapes } from "./strip-escapes.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
 import { briefOf, findRuns, type Run, running } from "./runs.ts";
 

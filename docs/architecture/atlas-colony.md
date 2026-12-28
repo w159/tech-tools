@@ -10,7 +10,7 @@ The colony was a set of worker agents that atlas spawned as live terminal panes 
 - **Brief output.** `spawn-team` prints `next: atlas_mux.py wait --team T` only when at least one member started (`_brief_spawn_team`). Every seat profile may run `python3 <scripts>/atlas_finding.py *` (`worker_allow`), so a verifier seat can file its finding. The user-level `lean-ctx hook rewrite` hook turns `python3 X ...` into `<lean-ctx> -c 'python3 X ...'` before the permission check, so when `lean-ctx` is on PATH `worker_allow` also adds the wrapped form of each pinned `python3` rule (note, notes, report, finding); both forms are allowed and no wider rule is added. Exec and edit seats' `pytest` and `git` rules are not wrapped and can still be refused for approval.
 - **Colony dashboard view.** The dashboard keeps a Colony view with the board, the channels and team rows. Send records a message on the board.
 - **Rig seats.** `atlas_seats` still provides the seat roster, for the dashboard only.
-- **Mod squad logic.** It moved to `mod/data/squad.ts`.
+- **Mod squad logic.** It moved to `mod/ui/workers.ts`.
 
 See `docs/architecture/atlas-channels.md`, `docs/architecture/atlas-workboard.md` and `docs/architecture/command-center-redesign.md` for the current surfaces.
 

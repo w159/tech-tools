@@ -9,7 +9,7 @@
  *   Dedupe is by note text and session-local (omp rebinds the factory per session).
  * - `session_stop` (main session; omp never fires it for subagents): while this
  *   session still has open advisor items, refuse to stop and list them. At most 3
- *   refusals per user turn (reset on before_agent_start), then allow, so a stuck
+ *   refusals per user turn (a new prompt resets them, omp's own continuation does not), then allow, so a stuck
  *   advisor can never wedge a turn.
  * - `before_agent_start` (main session): while items are open, append a reminder to the
  *   system prompt (marker-guarded) so the model closes them before any `done` header.
@@ -24,6 +24,7 @@ import * as nodePath from "node:path";
 import { runCaptureSync } from "./proc";
 import { pluginScript } from "./plugin-path";
 import { isRecord } from "./workers";
+import { continuations } from "./continuation";
 import { knobOff } from "./knobs";
 import { stopBlockCap } from "./stop-bridge";
 
@@ -140,9 +141,10 @@ export function registerAdvisorGate(pi: Pick<ExtensionAPI, "on">, deps: AdvisorD
 		return undefined;
 	});
 
-	// before_agent_start fires once per user prompt: the stop-block cap is per turn, and open items are re-announced.
+	// The stop-block cap is per prompt, and open items are re-announced at every start.
+	const goesOn = continuations(pi);
 	pi.on("before_agent_start", (event, ctx) => {
-		blocks = 0;
+		if (!goesOn()) blocks = 0;
 		try {
 			const where = scope(ctx);
 			if (!where) return undefined;

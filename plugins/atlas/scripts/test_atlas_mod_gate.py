@@ -250,14 +250,10 @@ class ModGateLiveWiringTests(unittest.TestCase):
         os.makedirs(os.path.join(dst, "mod2"), exist_ok=True)
         with open(os.path.join(dst, "mod2", "register.ts"), "w", encoding="utf-8") as f:
             f.write("export * from '../mod/register';\n")
-        os.makedirs(os.path.join(dst, "mod2", "view", "band"), exist_ok=True)
-        with open(os.path.join(dst, "mod2", "view", "band", "band.tsx"), "w", encoding="utf-8") as f:
-            f.write("export * from '../../../mod/view/band/band';\n")
-        with open(os.path.join(dst, "mod2", "live_fixture.ts"), "w", encoding="utf-8") as f:
-            f.write("export * from '../mod/live_fixture';\n")
-        os.makedirs(os.path.join(dst, "mod2", "data"), exist_ok=True)
-        with open(os.path.join(dst, "mod2", "data", "live.ts"), "w", encoding="utf-8") as f:
-            f.write("export * from '../../mod/data/live';\n")
+        os.makedirs(os.path.join(dst, "mod2", "ui"), exist_ok=True)
+        for name in ("card", "line", "model", "samples"):
+            with open(os.path.join(dst, "mod2", "ui", f"{name}.ts"), "w", encoding="utf-8") as f:
+                f.write(f"export * from '../../mod/ui/{name}';\n")
         cfg = os.path.join(dst, "hooks", "hooks.json")
         with open(cfg, encoding="utf-8") as f:
             data = json.load(f)

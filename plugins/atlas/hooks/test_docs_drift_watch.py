@@ -148,7 +148,8 @@ class DocsDriftWatchTest(unittest.TestCase):
     def test_first_drifting_edit_warns(self):
         r = self._edit("app.py")
         self.assertIn("docs drift", r.stdout)
-        self.assertIn("atlas:docs-curator", r.stdout)
+        self.assertIn("procedures/docs-curator.md", r.stdout)  # done in the main loop
+        self.assertNotIn("Dispatch", r.stdout)
 
     def test_second_through_fourth_drifting_edits_are_silent(self):
         self._edit("app.py")  # 1st -> warns

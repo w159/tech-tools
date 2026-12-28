@@ -19,6 +19,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import atlas_env  # noqa: E402
+import atlas_loop  # noqa: E402
 
 
 # Boot starts these background daemons every SessionStart (default on); say so and name the switches.
@@ -324,6 +325,12 @@ def team_flow_line(harness=""):
         os.path.dirname(os.path.realpath(__file__))
     )
     mux = 'python3 "$S/atlas_mux.py"'
+    if not atlas_loop.team_mode():
+        return (
+            f'Team flow, parallel slices only (in Bash: S="{root}/scripts"): python3 "$S/atlas_todo.py" set \'<json>\' '
+            f"--session <id> ; {mux} spawn-team{harness} --role R --count N --task-file F (a `## member:` heading per "
+            f"slice) ; {mux} wait --team T --max-s 120 (foreground); reap --team T."
+        )
     return (
         f'Team flow (in Bash: S="{root}/scripts"): python3 "$S/atlas_resolve.py" '
         f'<class> <effort> ; python3 "$S/atlas_todo.py" set \'<json>\' --session <id> before the first dispatch ; {mux} spawn-team{harness} --class C --effort E --task "..." ; '
@@ -426,6 +433,32 @@ def dirty_map(root):
     return paths
 
 
+def git_state(root):
+    """What a session can change in this repository without leaving dirt at `root`: the tips of HEAD and every local
+    branch, and the dirty non-docs files of every other worktree ({path: dirty_map}, None for one git cannot read), and the time.
+    None when git fails."""
+    import subprocess
+
+    at = int(time.time())
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, timeout=10)
+
+    try:
+        tips = git("for-each-ref", "--format=%(objectname)", "refs/heads")
+        trees = git("worktree", "list", "--porcelain")
+        if tips.returncode or trees.returncode:
+            return None
+        head = git("rev-parse", "-q", "--verify", "HEAD").stdout.split()  # empty before the first commit
+        here = os.path.realpath(git("rev-parse", "--show-toplevel").stdout.strip() or str(root))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    others = [ln[len("worktree "):] for ln in trees.stdout.splitlines() if ln.startswith("worktree ")]
+    return {"at": at, "tips": sorted(set(tips.stdout.split()) | set(head)),
+            "worktrees": {p: dirty_map(p) for p in others if os.path.realpath(p) != here
+                          and os.path.exists(os.path.join(p, ".git"))}}  # a bare repo lists its git directory too
+
+
 def snapshot_path(root, session_id):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
     from atlas_hook_guard import _safe_session_id
@@ -466,7 +499,7 @@ def write_dirty_snapshot(cwd, session_id):
                 fh.write("*\n!findings.json\n")
         tmp = target + ".tmp"
         with open(tmp, "w") as fh:
-            json.dump({"session": session_id, "paths": paths}, fh)
+            json.dump({"session": session_id, "paths": paths, "git": git_state(root)}, fh)
         os.replace(tmp, target)
         return target
     except Exception:
@@ -1645,6 +1678,7 @@ def main():
         if os.environ.get("ATLAS_HARNESS") in ("omp", "pi")  # no ~/.claude outputStyle there
         else read_output_style()
     )
+    team = atlas_loop.team_mode()
     head = ("Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
             "evidence before any done claim. Lead inline: at most one target-code file, to save context. ")
     # Claude Code (forced output style), omp (omp/style.ts) and Pi (pi/style.ts) already carry routing and progress
@@ -1659,9 +1693,20 @@ def main():
     )
     lines = [
         head + "Code change: full team without --role, `## member:` per slice (--role R --count N: one role). "
-        + ("" if styled else routing) +
+        + ("ATLAS_MODE=team: this replaces the reply style's `One loop does the work`; briefs need no WHY line. " if team and styled else "")
+        + routing +
         "No tmux: one atlas:<role> at a time. Multi-step: atlas-orchestrate.",
     ]
+    if not team:
+        lines = [
+            "Atlas: one main loop. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
+            "evidence before any done claim. Do the work yourself in this conversation: read, edit and test here. "
+            "A subagent or tmux team is for independent slices at the same time, bulky disposable output, or when the "
+            "user asks; one atlas:verifier checks finished code. "
+            + ("" if styled else "Routing: a brief for any other atlas role carries a line `WHY: parallel`, `context`, "
+               "`check` or `asked`. ")
+            + "Multi-step: atlas-orchestrate."
+        ]
     if (
         os.environ.get("ATLAS_HARNESS") != "omp"
     ):  # omp/style.ts injects the header rule itself
@@ -1675,7 +1720,10 @@ def main():
                 )
     if os.environ.get("ATLAS_HARNESS") == "pi":  # Pi has no Agent tool: replace the team routing
         lines[0] = (
-            head + "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
+            lines[0] + " Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief)."
+            if not team
+            else head + "ATLAS_MODE=team: this replaces the reply style's `One loop does the work`; briefs need no WHY line. "
+            + "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
             "for independent slices. With tmux, 2 or more slices or any code change get a team (spawn-team below). "
             "Multi-step: atlas-orchestrate."
         )

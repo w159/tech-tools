@@ -625,6 +625,13 @@ class GoAheadTests(Base):
                 os.remove(atlas_phase.ledger_path(self.root, SID))
                 os.remove(atlas_phase._seen_path(SID))
 
+    def test_a_round_of_a_loop_opens_the_ledger_and_grants_nothing(self):
+        for prompt in ("Atlas loop, round 1 of 3: go ahead and implement it", "Atlas loop, to set up. The person wants this done in a loop: yes, go ahead"):
+            with self.subTest(prompt):
+                phase_gate.on_user_prompt({"session_id": SID, "cwd": self.root}, prompt)
+                self.assertFalse(atlas_phase.owner_go_ahead(self.root, SID))
+                self.assertEqual(atlas_phase.load_checked(self.root, SID)[1], "ok")
+
     def test_not_a_go_ahead(self):
         for prompt in ("should we proceed?", "do not proceed", "don't fix it", "no", "ok wait", "yes, but stop",
                        "why is the fix broken", "what does implement mean here", "```\nproceed\n```",

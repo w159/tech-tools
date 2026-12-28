@@ -73,6 +73,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
 )
 import atlas_env  # noqa: E402
+import atlas_loop  # noqa: E402
 import atlas_hook_guard  # noqa: E402
 
 # The ollama CLI renderer rewrites partial words at the wrap boundary using cursor-back +
@@ -352,6 +353,11 @@ def run_optimizer(prompt: str) -> str | None:
 ENGINE_NUDGE = (
     "[atlas-orchestrate] Session armed as an orchestration run: invoke the "
     "atlas:atlas-orchestrate skill and dispatch wave 1 to subagents instead of working inline."
+)
+
+LOOP_NUDGE = (
+    "[atlas-orchestrate] Session armed as an orchestration run: use the atlas:atlas-orchestrate skill and do the "
+    "work in this loop. After a code change, one atlas:verifier checks it."
 )
 
 # ---- routing: prompt -> (class, effort) -> resolved team -> next command ----
@@ -968,6 +974,29 @@ def crew_command(cwd, prompt: str, session: str = "") -> str | None:
         return None
 
 
+def _loop_nudge(task_class: str, effort: str, team: list) -> str:
+    """Loop mode: what the main agent does itself, what it calls after, and where the methods are."""
+    split = atlas_loop.split([s.get("role") for s in team])
+    if "implementer" in split["self"] and "verifier" not in split["after"]:
+        split["after"].append("verifier")  # the phase gate wants a verifier's finding whatever the size of the change
+    scope = "%s/%s" % (task_class, effort)
+    parts = ["[atlas-orchestrate] Session armed: use the atlas:atlas-orchestrate skill. Route %s." % scope]
+    if split["self"]:
+        parts.append(
+            "Do the work yourself in this conversation, not in a subagent. Methods to load when you need one: "
+            "%s/{%s}.md." % (atlas_loop.PLUGIN / atlas_loop.PROCEDURES, ",".join(split["self"]))
+        )
+    if split["after"]:
+        parts.append(
+            "%s one %s, SCOPE: %s."
+            % ("Then" if split["self"] else "Call", " and one ".join("atlas:" + r for r in split["after"]), scope)
+        )
+    parts.append("Independent slices at the same time: atlas_mux.py spawn-team --role R --count N.")
+    if effort in ("low", "medium"):
+        parts.append(_FINISH_LINE)
+    return " ".join(parts)
+
+
 def _route_nudge(task_class: str, effort: str, team: list, crew_cmd: str | None = None) -> str:
     seats = ", ".join(
         "%s x%d (%s)" % (s["role"], int(s.get("count", 1) or 1), s.get("model") or "default")
@@ -1114,14 +1143,19 @@ def _routed_nudge(data: dict, prompt: str) -> str:
             if task_class not in _READ_ONLY_CLASSES and _working_seats(team) >= 2
             else None
         )
-        msg = _route_nudge(task_class, effort, team, crew_cmd)
+        # A spec with many files is parallel work: the crew command stays in both modes.
+        msg = (
+            _route_nudge(task_class, effort, team, crew_cmd)
+            if crew_cmd or atlas_loop.team_mode()
+            else _loop_nudge(task_class, effort, team)
+        )
     except Exception as exc:
         try:
             atlas_hook_guard.fault("prompt_optimizer", "route resolve failed: %s" % exc)
         except Exception:
             pass
         _store_scope(session, cwd, None)
-        return ENGINE_NUDGE
+        return ENGINE_NUDGE if atlas_loop.team_mode() else LOOP_NUDGE
     _store_scope(
         session,
         cwd,
@@ -1327,6 +1361,12 @@ def _is_harness_event(prompt: str) -> bool:
     if head.startswith("Another Claude session sent a message"):
         return True
     return "<agent-message from=" in head
+
+
+def is_loop_prompt(prompt: str) -> bool:
+    """True for a prompt that scripts/atlas_rounds.py wrote. It is a turn of its own, measured and taught like any
+    other, but never the owner's words: it grants nothing, picks no new route and is not rewritten."""
+    return prompt.lstrip().startswith("Atlas loop")
 
 
 def arm_orchestration(data: dict, prompt: str, conn=None) -> str | None:
@@ -1627,7 +1667,7 @@ def main() -> int:
     # and self-guards so a DB failure can never block the prompt.
     conn = _open_run_db()  # one connection per hook run, shared by the arm and the boundary mark
     try:
-        nudge = arm_orchestration(data, prompt, conn)
+        nudge = None if is_loop_prompt(prompt) else arm_orchestration(data, prompt, conn)
         _mark_prompt_boundary(data, conn)
     finally:
         if conn is not None:
@@ -1645,7 +1685,7 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         atlas_hook_guard.fault("phase_gate", exc)
 
-    do_it, body = should_optimize(prompt)
+    do_it, body = (False, prompt) if is_loop_prompt(prompt) else should_optimize(prompt)
     optimized = None
     if do_it:
         optimized = run_optimizer(build_optimizer_prompt(body))
@@ -1658,6 +1698,13 @@ def main() -> int:
     # One emission point: combine the optimizer spec (if any) and the engine nudge
     # (if armed) into a single additionalContext block.
     frames = []
+    if is_loop_prompt(prompt) and os.environ.get("ATLAS_HARNESS") not in ("omp", "pi"):  # those two send it themselves
+        try:
+            import atlas_rounds
+
+            frames.append(atlas_rounds.brief(data.get("cwd"), str(data.get("session_id") or ""), prompt) or "")
+        except Exception as exc:  # noqa: BLE001
+            atlas_hook_guard.fault("atlas_rounds", exc)
     if optimized:
         frames.append(optimizer_framing(optimized))
     if nudge:
@@ -1673,7 +1720,7 @@ def main() -> int:
     recalled = hindsight_recall(data, body if do_it else prompt)
     if recalled:
         frames.append(recalled)
-    notice = " | ".join(x for x in (_contract_notice(learned), quality.get("system") or "") if x)
+    notice = "" if is_loop_prompt(prompt) else " | ".join(x for x in (_contract_notice(learned), quality.get("system") or "") if x)
     if frames or notice:
         emit_context(*frames, system_message=notice)
     if optimized:

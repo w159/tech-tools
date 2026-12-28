@@ -15,7 +15,7 @@ Durable facts for the improvement loop. Each names its proof. Lessons for the wh
 
 - `homedir()` in Bun ignores a `HOME` changed at run time. A test that must not touch the real profile sets
   `PI_CODING_AGENT_DIR` too; `pi/ui.test.ts` once overwrote the real limits file.
-- Bun tests cannot always resolve `@earendil-works/pi-tui`. Load it late, as `pi/overlay.ts` does.
+- Bun tests cannot always resolve `@earendil-works/pi-tui`. Load it late, as `pi/footer.ts` does.
 - Run extension probes from the lead with `ATLAS_PI_WORKER` unset, or the Atlas lead tools do not register.
 - `ATLAS_PI_AGENT_TIMEOUT_S` must be a positive number: 0 means the default, a negative value stops the agent at once
   (`pi/agents.ts:69`).

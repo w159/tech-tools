@@ -4,6 +4,7 @@ import contextlib
 import functools
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -861,7 +862,8 @@ class BenchTests(unittest.TestCase):
     def test_preflight_prints_only_a_verdict(self):
         out = io.StringIO()
         args = mock.Mock(work=str(self.work), arms="plain", model="m")
-        with contextlib.redirect_stdout(out):
+        # the runner is a stub, so nothing launches: the sandbox probe itself is covered by ContainmentTests
+        with contextlib.redirect_stdout(out), mock.patch.object(hb, "sandbox_exe", lambda: "sandbox-exec"):
             rc = hb.cmd_preflight(args, runner=lambda *a, **k: run_result(usd=0, is_error=True, result="secret"))
         self.assertEqual((rc, out.getvalue()), (1, "plain: NOT authenticated or did not start\n"))
 
@@ -925,8 +927,14 @@ class ContainmentTests(unittest.TestCase):
             "HOME": str(home), "PATH": f"{fake.parent}:/usr/bin:/bin",
             "GITHUB_TOKEN": "x", "SSH_AUTH_SOCK": "/x", "ANTHROPIC_API_KEY": "k",
         }
+        launch = ("plain", "p", wt, cfg, export, 60, self.tmp / "log", work / "state/abc")
+        if shutil.which("sandbox-exec") is None:  # not a Mac: containment here means the launch is refused
+            with mock.patch.dict("os.environ", env), self.assertRaises(bench_projects.SandboxUnavailable):
+                hb.run_claude(*launch, deny=[work, repo])
+            self.assertFalse((self.tmp / "log").exists())
+            return
         with mock.patch.dict("os.environ", env):
-            hb.run_claude("plain", "p", wt, cfg, export, 60, self.tmp / "log", work / "state/abc", deny=[work, repo])
+            hb.run_claude(*launch, deny=[work, repo])
         got = set((self.tmp / "log").read_text().splitlines())
         for name in files:
             if name != "this_repo":
@@ -1016,7 +1024,9 @@ class CliTests(unittest.TestCase):
         head = git("rev-parse", "HEAD")
         dest = self.tmp / "snap"
         hb.build_agent_snapshot(task(commit=head, parent=head, test_files=[]), dest, repo)
-        self.assertEqual((dest / "link").resolve(), dest / "a.txt")
+        # some containers' tar unpacks an absolute link as a plain file; either way nothing points at the source
+        link = dest / "link"
+        self.assertEqual(link.resolve(), dest / "a.txt" if link.is_symlink() else link)
 
     def run_plan(self, budget, allow_partial=False):
         args = mock.Mock(

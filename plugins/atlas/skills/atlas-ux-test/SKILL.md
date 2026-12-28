@@ -8,6 +8,8 @@ allowed-tools: Read, Glob, Grep, Bash, Agent, Task, AskUserQuestion
 
 # UX Test Swarm
 
+**Who runs this:** Do the work yourself in this conversation. Where an atlas skill says to dispatch `atlas:explorer`, `atlas:implementer` or another role, load that role's method (`skills/atlas-orchestrate/references/procedures/<role>.md`) and do the step here. Send it as a subagent only for a reason, written as a line in the brief: `WHY: parallel` (independent slices at the same time), `context` (bulky output, you need only the answer), `check` (fresh eyes on finished work) or `asked` (the user asked). `atlas:verifier` and `atlas:ui-runtime-tester` stay subagent calls and need no reason. Whoever does the work, something else checks it: a test the hooks re-run, or the verifier. The personas and roles here are independent slices: send them with `WHY: parallel`.
+
 This skill is the single authority for the UX test swarm. It orchestrates persona generation,
 scripted data entry, real-browser walks, fuzzing, and an independent calc oracle, then
 enforces three hard gates before reporting a verdict.
@@ -89,7 +91,7 @@ Before any data entry, phase 0 discovers the target app from the repo. Do not us
 baked-in URLs or endpoint constants, because they go stale. All values come from reading the repo. Target the dev
 environment only, never production, because the swarm writes test data.
 
-Read `references/discovery.md` now and dispatch the cartographer from it. It holds the
+Read `references/discovery.md` now and do the cartographer step from it. It holds the
 steps 0a dev URL, 0b API base, 0c save/read-back contract probe, 0d coverage cartography,
 and the `coverage/contract-snapshot.json` shape. All downstream phases consume that
 snapshot. If any field in it is `"unknown"`, that is a blocker for data entry; resolve it

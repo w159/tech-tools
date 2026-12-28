@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { PLUGINS } from "./claude-shape.ts";
+import { todoRow } from "./rows.ts";
 
 const ATLAS = join(PLUGINS, "atlas");
 /** Written for Claude, where TodoWrite may be missing. On Pi `todo_write` (below) always exists. */
@@ -25,9 +26,8 @@ export function piStyle(source: string): string {
 		.replace(/^---\n[\s\S]*?\n---\n/, "")
 		.replace(TODO_SECTION, PI_TODO_SECTION)
 		.replaceAll("${CLAUDE_PLUGIN_ROOT}", ATLAS)
-		.replaceAll("in-process through the Agent tool", "in-process through the `atlas_agent` tool")
 		.replaceAll("`TodoWrite`", "`todo_write`")
-		.replaceAll("atlas_mux.py spawn-team --class", "atlas_mux.py spawn-team --harness pi --class")
+		.replaceAll("atlas_mux.py spawn-team --", "atlas_mux.py spawn-team --harness pi --")
 		.replaceAll("Bash timeout 180000", "bash timeout 180")
 		.replace(/native Read, Grep, Glob, Bash, Write and Edit/, "native read, grep, find, bash, write and edit")
 		.trim();
@@ -36,6 +36,7 @@ export function piStyle(source: string): string {
 /** Claude's TodoWrite for Pi, which has no todo tool. The PostToolUse hook (todo_capture.py) writes the board. */
 function registerTodo(pi: ExtensionAPI) {
 	pi.registerTool({
+		...(todoRow as object),
 		name: "todo_write",
 		label: "Todo list",
 		description:

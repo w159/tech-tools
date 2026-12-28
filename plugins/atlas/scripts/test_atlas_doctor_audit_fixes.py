@@ -103,9 +103,9 @@ class FixMarketplaceAndMaintenance(unittest.TestCase):
             json.dump({}, f)
         layer = os.path.join(proj, "settings.json")
         with open(layer, "w") as f:
-            json.dump({"env": {"ATLAS_HUD": "off"}}, f)
+            json.dump({"env": {"ATLAS_CARD": "off"}}, f)
         with (
-            mock.patch.object(atlas_doctor, "_hud_off_files", return_value=[(layer, "off")]),
+            mock.patch.object(atlas_doctor, "_card_off_files", return_value=[(layer, "off")]),
             mock.patch.object(atlas_doctor, "_backup_settings", return_value=None),
         ):
             notes = atlas_doctor.fix_display(
@@ -113,7 +113,7 @@ class FixMarketplaceAndMaintenance(unittest.TestCase):
                 omp_agent_dir=self.tmp, atlas_home=self.tmp,
             )
         with open(layer) as f:
-            self.assertEqual(json.load(f), {"env": {"ATLAS_HUD": "off"}})
+            self.assertEqual(json.load(f), {"env": {"ATLAS_CARD": "off"}})
         self.assertTrue(any("could not back up" in n for n in notes))
 
     def test_record_maintenance_corrupt_state_is_a_fault_not_a_crash(self):

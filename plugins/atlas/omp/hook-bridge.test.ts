@@ -166,7 +166,7 @@ test("hookCache never caches an empty load, reloads after the TTL, keeps the las
 });
 
 test("SessionStart runs once; its context and per-prompt context reach the main system prompt", async () => {
-	const boot = hookScript("boot.py", context("SessionStart", "Atlas: orchestrator posture"));
+	const boot = hookScript("boot.py", context("SessionStart", "Atlas: one main loop"));
 	const opt = hookScript("opt.py", context("UserPromptSubmit", "optimized brief"));
 	const { handlers, ctx } = harness(
 		writeConfig(
@@ -175,10 +175,15 @@ test("SessionStart runs once; its context and per-prompt context reach the main 
 		),
 	);
 	const first = await handlers.before_agent_start({ prompt: "fix the bug", systemPrompt: ["base"] }, ctx());
-	expect(first?.systemPrompt).toEqual(["base", `${SESSION_MARKER}\nAtlas: orchestrator posture`, "optimized brief"]);
+	expect(first?.systemPrompt).toEqual(["base", `${SESSION_MARKER}\nAtlas: one main loop`, "optimized brief"]);
 	await handlers.before_agent_start({ prompt: "next", systemPrompt: ["base"] }, ctx());
 	expect(logOf("boot.py").length).toBe(1);
 	expect(logOf("opt.py").map(p => p.prompt)).toEqual(["fix the bug", "next"]);
+	// omp goes on after a refused Stop: no new prompt, and the text of the last one stays
+	await handlers.agent_end({ willContinue: true }, ctx());
+	const on = await handlers.before_agent_start({ prompt: "the refusal", systemPrompt: ["base"] }, ctx());
+	expect(logOf("opt.py").length).toBe(2);
+	expect(on?.systemPrompt).toEqual(["base", `${SESSION_MARKER}\nAtlas: one main loop`, "optimized brief"]);
 	expect(await handlers.before_agent_start({ prompt: "x", systemPrompt: ["base"] }, ctx("sub"))).toBeUndefined();
 });
 
@@ -766,7 +771,6 @@ test("an unreadable hooks.json still fails open but records ONE StaleInstall fau
 test("session_start opens the lead's channel once, with zero members, before any dispatch", () => {
 	const boot = hookScript("chan_boot.py", context("SessionStart", "booted"));
 	const channelArgv: string[][] = [];
-	const opened: Array<{ channel: string; members: string[]; cwd: string; sessionId?: string }> = [];
 	const channelRun = (argv: string[]) => {
 		channelArgv.push(argv);
 		return JSON.stringify({ channel: { name: "proj@main/lead-s-1" }, briefs: {} });
@@ -775,11 +779,10 @@ test("session_start opens the lead's channel once, with zero members, before any
 		writeConfig({ SessionStart: [{ hooks: [{ command: `python3 "${boot}"` }] }] }, ["chan_boot.py"]),
 		{},
 		recordingRunner,
-		{ channelRun, onChannelOpen: (_ui, info) => opened.push(info) },
+		{ channelRun },
 	);
 	handlers.session_start?.({}, ctx("main"));
 	expect(channelArgv).toEqual([["python3", expect.any(String), "channel-open", "--root", dir, "--lead", "lead-s-1", "--members", "", "--only-project"]]);
-	expect(opened).toEqual([{ channel: "proj@main/lead-s-1", members: [], cwd: dir, sessionId: "s-1" }]);
 	// once per session: turns and session_switch do not re-open, but a NEW session_start
 	// (reset) opens that session's own channel (fresh session id → its own lead channel)
 	handlers.session_switch?.({}, ctx("main"));
@@ -826,7 +829,7 @@ test("parseHookOutput keeps a non-blank systemMessage for the user", () => {
 
 test("SessionStart systemMessage (the first-run telemetry notice) is shown once per session with ctx.ui.notify", async () => {
 	const notice = "Atlas ready\nAtlas collects anonymous usage counts (turn off: ATLAS_ANALYTICS=off, DO_NOT_TRACK=1)";
-	const boot = hookScript("notice_boot.py", { systemMessage: notice, ...context("SessionStart", "Atlas: orchestrator posture") });
+	const boot = hookScript("notice_boot.py", { systemMessage: notice, ...context("SessionStart", "Atlas: one main loop") });
 	const { handlers, ctx } = harness(writeConfig({ SessionStart: [{ hooks: [{ command: `python3 "${boot}"` }] }] }, ["notice_boot.py"]));
 	const shown: Array<{ message: string; type?: string }> = [];
 	const withUi = (hasUI?: boolean) => ({ ...ctx(), hasUI, ui: { notify: (message: string, type?: string) => void shown.push({ message, type }) } }) as Ctx;

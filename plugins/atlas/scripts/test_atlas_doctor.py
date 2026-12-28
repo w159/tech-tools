@@ -1571,6 +1571,25 @@ class AtlasDoctorTest(_SandboxTest):
             self.assertNotIn("INERT", c["detail"], name)
             self.assertIn("0 ran", c["detail"], name)
 
+    def test_calls_the_hook_itself_allowed_are_not_counted_as_inert(self):
+        # 2026-12-23: 64 calls made while lean-ctx was not configured read as INERT gates once it was.
+        # The hook leaves a native_nudges marker when it allows such a call: that call had no deny to escape.
+        import hashlib
+
+        proj = os.path.join(self.tmp, "proj-nudged")
+        os.makedirs(os.path.join(proj, ".git"))
+        os.makedirs(os.path.join(proj, "docs"))
+        with open(os.path.join(proj, ".mcp.json"), "w") as f:
+            json.dump({"mcpServers": {"lean-ctx": {"command": "lean-ctx"}}}, f)
+        db = self._grep_traffic(proj)
+        nudges = os.path.join(proj, ".atlas", ".run", "native_nudges")
+        os.makedirs(nudges)
+        for sid, ok in (("other-session", False), ("s1", True)):  # another session's marker excuses nothing
+            open(os.path.join(nudges, hashlib.sha256(sid.encode()).hexdigest() + "-Grep"), "w").close()
+            with mock.patch.dict(os.environ, {"ATLAS_DB": db, "ATLAS_GATES": "always"}), self._which_lean_ctx(True):
+                c = self._checks()["enforcement-rates"]
+            self.assertEqual(c["ok"], ok, (sid, c["detail"]))
+
     def test_deny_capable_error_does_not_count_the_cwd(self):
         # a doctor-side error while probing the deny preconditions must not inflate the INERT verdict
         proj = os.path.join(self.tmp, "proj-err")
@@ -2076,6 +2095,7 @@ class AtlasDoctorMiningTest(unittest.TestCase):
         found = atlas_doctor.mine_facet_uningested_hardcoded_zero(self.conn, self.root)
         self.assertEqual(found[0]["metric_value"], 1)
 
+    @mock.patch.dict(os.environ, {"ATLAS_MODE": "team"})  # the main loop has no such ratio
     def test_inline_dispatch_ratio_miner(self):
         rid = atlas_db.start_run(self.conn, self.pid, "s1")
         atlas_db.finalize_run(self.conn, rid)
@@ -2438,9 +2458,12 @@ class AtlasDoctorMiningTest(unittest.TestCase):
             ("applied", 20, "open"),
             ("applied", 2, "applied"),
             ("rejected", 20, "rejected"),
+            ("wontfix", 20, "wontfix"),
+            ("verified", 20, "open"),
+            ("verified", 2, "verified"),
         ):
             self.conn.execute(
-                "UPDATE findings SET status=?, applied_at=? WHERE fingerprint=?",
+                "UPDATE findings SET status=?, applied_at=?, decided_at=NULL WHERE fingerprint=?",
                 (status, _time.time() - age_days * day, fp),
             )
             self.conn.commit()
@@ -2449,6 +2472,17 @@ class AtlasDoctorMiningTest(unittest.TestCase):
                 "SELECT status FROM findings WHERE fingerprint=?", (fp,)
             ).fetchone()[0]
             self.assertEqual(got, want, (status, age_days))
+        # fixed long ago but verified today: the verdict is fresh, so it stands
+        old = _time.time() - 20 * day
+        self.conn.execute("UPDATE findings SET status='verified', applied_at=?, decided_at=? WHERE fingerprint=?", (old, _time.time(), fp))
+        self.conn.commit()
+        atlas_doctor.mine(self.conn, self.root)
+        self.assertEqual("verified", self.conn.execute("SELECT status FROM findings WHERE fingerprint=?", (fp,)).fetchone()[0])
+        # a verified row with no date at all (the 2026-12-23 gate spike) is not protected forever
+        self.conn.execute("UPDATE findings SET status='verified', applied_at=NULL, decided_at=NULL WHERE fingerprint=?", (fp,))
+        self.conn.commit()
+        atlas_doctor.mine(self.conn, self.root)
+        self.assertEqual("open", self.conn.execute("SELECT status FROM findings WHERE fingerprint=?", (fp,)).fetchone()[0])
 
     # --- status transitions -------------------------------------------------
 
@@ -2861,6 +2895,7 @@ class RemeasureVerdictTest(unittest.TestCase):
         self.assertEqual(updated[0]["verdict"], "improved")
         self.assertGreater(updated[0]["remeasured_value"], 0.7)
 
+    @mock.patch.dict(os.environ, {"ATLAS_MODE": "team"})  # the main loop has no such ratio
     def test_inline_dispatch_ratio_survives_null_inline_ops(self):
         for sid, io in (("n", None), ("v", 30)):
             rid = atlas_db.start_run(self.conn, self.pid, sid)

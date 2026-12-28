@@ -302,7 +302,7 @@ from gate_delegation import (  # noqa: E402, F401
     TEAM_IN_FLIGHT_MAX_AGE_S, _IN_FLIGHT_DISPATCH_TYPES, _TERMINAL_TASK_STATUSES,
     _abs_path, _accept_ledger, _accepted_path, _has_in_flight_dispatch,
     _has_running_background_job, _missing_delegation, _other_session_writes,
-    _row_touched_since, _shell_changed_code, _shell_dirty_edits,
+    _code_elsewhere_in_git, _row_touched_since, _shell_changed_code, _shell_dirty_edits,
     _shell_dirty_edits_uncached, _team_in_flight, _teams_in_flight,
     _unmerged_reason_part, _unmerged_worker_branches, _unwatched_teams,
     _closeout_reason,
@@ -512,10 +512,11 @@ def _reason(
         named = f" Triggering files: {files}." if files else ""
         emit(
             "m",
-            "  (m) Delegation mandate: this run shipped non-docs code from the main "
-            "thread with zero Task/Agent dispatches."
+            "  (m) Unchecked change: this run changed non-docs code in the main thread and nothing has "
+            "checked it: no green test run and no subagent."
             + named
-            + "\n  -> Run the project's test command; a green exit clears (m), then retry Stop.",
+            + "\n  -> Run the project's test command; a green exit clears (m), then retry Stop. "
+            "No test can show it: dispatch one atlas:verifier.",
         )
     if solo_delegation_note:
         # ATLAS_MODE=solo: (m) is acknowledged, not failing -- this line rides
@@ -855,7 +856,7 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict[s
     }
 
 
-# The Stop verdict of this invocation, written for the band (mod/data/runstate.ts reads it through
+# The Stop verdict of this invocation, written for the card (mod/ui/gates.ts reads it through
 # atlas_gates.py): `letters` is the gate letters that refused the stop, [] when it was allowed.
 _STOP: dict = {}
 
@@ -902,7 +903,8 @@ def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
         # miss can carry the ledger's free text (the named check command, edit seat names):
         # strip backticks and newlines and clip what is missing to 80 chars, the way rule (t) clips its command.
         # The fix is a command to run, so it is clipped far later: half a script path cannot be run.
-        rows = atlas_phase.outstanding(str(root), doc, head) or [atlas_phase._pending(str(root), doc)]
+        rows = atlas_phase.outstanding(
+            str(root), doc, head, head in ("verify", "done") and _changed_code(root, session) is False) or [atlas_phase._pending(str(root), doc)]
         miss = [[re.sub(r"[`\r\n]+", " ", str(s))[:n] for s, n in zip(row, (80, 400))] for row in rows]
         return (f"BLOCK (x) - the header says `{head}` but the phase ledger is at `{shown}` "
                 f"(missing: {'; '.join(m[0] for m in miss)}). Correct the header to `{shown}`, or supply it: "
@@ -912,16 +914,54 @@ def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
         return ""
 
 
+def _reopen_for_shell_edits(data: dict, root: Path, session: str) -> None:
+    """A new task after `done` whose code was written through the shell met no edit gate: start its ledger here."""
+    import atlas_phase
+
+    if not atlas_phase.waits_for_next_task(atlas_phase.load_checked(str(root), session)[0]):
+        return
+    dirs, exts = _delegation_exempt() or ((), ())
+    since = _shell_dirty_edits(root, session)  # dirty paths that changed since the last Stop this gate allowed
+    if any(_is_delegation_code(p, dirs, exts, root) for p in since):
+        import phase_gate
+
+        phase_gate.reopen_for_next_task(data, str(root), session)
+
+
+def _changed_code(root: Path, session: str) -> bool | None:
+    """This session changed product code, through an edit tool or the shell, committed or not. None when that
+    cannot be judged: such a session keeps the full path."""
+    try:
+        import atlas_scope
+
+        if any(atlas_scope.is_target_code(p, str(root)) for p in _run_paths_for(session, root)):
+            return True
+        elsewhere = _code_elsewhere_in_git(root, session)
+        return None if elsewhere is None else bool(elsewhere)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _settle_phase(data: dict, root: Path, session: str) -> None:
     """Move the ledger up to the header's phase through every phase whose artifact exists (atlas_phase.settle),
     so a Stop is refused for a missing artifact and never for a missing `advance` call. Fail-open."""
     try:
         m = parse_status_header(str(data.get("last_assistant_message") or ""))
-        if m is None or atlas_env.knob_off("ATLAS_PHASE_GATE") or _is_worker_session() or _payload_is_sidechain(data):
+        if atlas_env.knob_off("ATLAS_PHASE_GATE") or _is_worker_session() or _payload_is_sidechain(data):
             return
+        import atlas_phase
         import phase_gate
 
-        phase_gate.catch_up(data, str(root), session, m.group(1).strip().lower())
+        if atlas_phase.load_checked(str(root), session)[1] != "ok":
+            return
+        _reopen_for_shell_edits(data, root, session)  # before the note: a finished task restarts, it is not widened
+        code = _changed_code(root, session)
+        if code:  # noted on every Stop, header or not, so a later quiet turn cannot forget it
+            atlas_phase.hook_note_code(str(root), session)
+        if m is None:
+            return
+        head = m.group(1).strip().lower()
+        phase_gate.catch_up(data, str(root), session, head, code is False and head in ("verify", "done"))
     except Exception as exc:  # noqa: BLE001 -- a broken ledger library must never block a Stop
         atlas_hook_guard.fault("completion_gate", exc)
 
@@ -975,8 +1015,8 @@ def _write_stop_verdict(
     session: str, cwd: Path, letters: list, why: list | None = None
 ) -> None:
     """Record this session's last Stop verdict in <root>/.atlas/.run/stop-verdict.json
-    ({"sessions": {sid: {blocked, letters, at, why?}}}, newest 20 kept; `why`: the
-    refusal in plain words when the gate knows them). Only into an existing
+    ({"sessions": {sid: {blocked, letters, at, why?, open?}}}, newest 20 kept; `why`: the
+    refusal in plain words when the gate knows them; `open`: the names of what is still open). Only into an existing
     .atlas/.run (an atlas project); fail-open: observability never wedges Stop."""
     if not session:
         return
@@ -998,6 +1038,10 @@ def _write_stop_verdict(
         }
         if why and letters:
             sessions[session]["why"] = list(why)
+        # What is still open in words, also after the loop cap let the Stop through: the panels must not call that accepted.
+        still_open = list(letters) or _STOP.get("conceded")
+        if still_open:
+            sessions[session]["open"] = [_CONDITION_NAMES.get(x, x) for x in still_open]
         keep = sorted(
             sessions.items(), key=lambda kv: (kv[1] or {}).get("at", 0), reverse=True
         )[:20]
@@ -1083,7 +1127,10 @@ def _quality_ratchet_blocked(data: dict, root: Path, session: str, continuation:
 
 def _quality_accept(data: dict, root: Path, session: str) -> str:
     """The quality loop on an accepted Stop: record the row, raise the baseline
-    on a green final run, and return the one terminal line ("" when unscored)."""
+    on a green final run, and return the one terminal line ("" when unscored).
+    A Stop let through with a condition still open is not one: main() records it."""
+    if _STOP.get("conceded"):
+        return ""
     _STOP["quality_done"] = True
     with contextlib.suppress(Exception):
         import atlas_quality

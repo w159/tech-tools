@@ -1,10 +1,8 @@
-import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { SnapshotBuilder } from "../plugins/atlas/mod/data/snapshot.ts";
-import * as live from "./live";
 import { current, type Live, startLive, stopLive, subscribe } from "./live";
 
 const repo = resolve(import.meta.dir, "..");
@@ -38,12 +36,12 @@ const next = () =>
 		});
 	});
 
-test("publishes the board and context use to subscribers", async () => {
+test("publishes the board to subscribers", async () => {
 	const first = next();
 	startLive(context());
 	const snap = await first;
 	expect(snap.todos.map((t) => t.content).join()).toContain("poll the board");
-	expect(snap.contextPct).toBe(12);
+	expect(snap.phase).toBe("implement"); // no ledger yet: the plan names it
 	expect(current()).toBe(snap);
 });
 
@@ -95,65 +93,29 @@ test("a subscriber that throws does not starve the others", async () => {
 	off();
 });
 
-test("outside an atlas project git runs once, not on every poll", async () => {
-	const bare = join(temp, "bare");
-	const bin = join(temp, "bin");
-	const log = join(temp, "git-calls");
-	mkdirSync(bare);
-	mkdirSync(bin);
-	writeFileSync(join(bin, "git"), `#!/bin/sh\necho x >> '${log}'\necho main\n`, { mode: 0o755 });
-	const path = process.env.PATH;
-	process.env.PATH = `${bin}:${path}`;
-	try {
-		let polls = 0;
-		const off = subscribe(() => polls++);
-		startLive({ ...context(), cwd: bare });
-		await until(() => polls > 1);
-		off();
-		expect(polls).toBeGreaterThan(1);
-		expect(readFileSync(log, "utf8")).toBe("x\n");
-	} finally {
-		process.env.PATH = path;
-	}
-}, 10_000);
-
-test("a failed poll is reported as stale and cleared by the next good one", async () => {
-	const first = next();
+test("a board that cannot be read keeps the last good picture", async () => {
+	const board = join(work, ".atlas/.run/todos.json");
+	const good = readFileSync(board, "utf8");
 	startLive(context());
-	await first;
-	const stale = () => (live as any).staleness?.();
-	expect(stale()).toBeUndefined();
-	const broken = spyOn(SnapshotBuilder.prototype, "build").mockRejectedValue(new Error("disk gone"));
+	const seen = current();
 	try {
-		let failed = 0;
-		const off = (subscribe as any)(() => {}, () => failed++);
-		await until(() => !!stale() && failed > 0);
-		off();
-		expect(stale()?.reason).toBe("disk gone");
-		expect(stale().since).toBeLessThanOrEqual(Date.now());
-		expect(failed).toBeGreaterThan(0);
+		writeFileSync(board, "{ half a board");
+		await Bun.sleep(1800);
+		expect(current()).toBe(seen);
 	} finally {
-		broken.mockRestore();
+		writeFileSync(board, good);
 	}
-	await next();
-	expect(stale()).toBeUndefined();
+	await until(() => current() !== seen);
+	expect(current()?.todos).toHaveLength(1);
 }, 10_000);
 
-test("with no project the builder is built once, and a project that appears later is found", async () => {
+test("a project that appears later is found", async () => {
 	const later = join(temp, "later");
-	mkdirSync(later);
-	const init = spyOn(SnapshotBuilder.prototype, "init");
-	try {
-		const roots: string[] = [];
-		const off = subscribe((s) => roots.push(s.root ?? ""));
-		startLive({ ...context(), cwd: later });
-		await until(() => roots.length >= 3);
-		expect(init).toHaveBeenCalledTimes(1);
-		mkdirSync(join(later, ".atlas"));
-		await until(() => !!roots.at(-1));
-		off();
-		expect(roots.at(-1)).toBe(later);
-	} finally {
-		init.mockRestore();
-	}
-}, 15_000);
+	mkdirSync(join(later, ".git"), { recursive: true });
+	startLive({ ...context(), cwd: later });
+	expect(current()?.todos).toEqual([]);
+	mkdirSync(join(later, ".atlas/.run"), { recursive: true });
+	writeFileSync(join(later, ".atlas/.run/todos.json"), JSON.stringify({ items: [{ id: "1", content: "a", status: "pending", session_id: "s1" }] }));
+	await until(() => !!current()?.todos.length);
+	expect(current()?.root).toBe(later);
+}, 10_000);

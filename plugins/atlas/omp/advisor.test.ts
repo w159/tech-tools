@@ -46,7 +46,8 @@ function harness(opts: { open?: string[] | Error; addError?: Error; env?: Record
 	const stop = (kind: "main" | "sub" = "main", cwd = dir) => handlers.session_stop({ signal: new AbortController().signal }, ctx(kind, cwd));
 	const start = (systemPrompt: string[] = ["base"], kind: "main" | "sub" = "main") =>
 		handlers.before_agent_start({ systemPrompt }, ctx(kind)) as { systemPrompt: string[] } | undefined;
-	return { added, context, stop, start };
+	const end = (willContinue?: boolean) => handlers.agent_end({ willContinue }, ctx());
+	return { added, context, stop, start, end };
 }
 
 test("every severity becomes a board item for this session; missing severity is a nit", async () => {
@@ -140,6 +141,10 @@ test("session_stop blocks at most 3 times per turn, then allows; a new turn rese
 		undefined,
 		undefined,
 	]);
+	h.end(true); // omp goes on after the refusal: no new prompt
+	h.start();
+	expect(await h.stop()).toBeUndefined();
+	h.end();
 	h.start();
 	expect(((await h.stop()) as { decision?: string }).decision).toBe("block");
 });

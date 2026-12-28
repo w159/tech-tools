@@ -1,11 +1,15 @@
 // The operating contract's header first-line pattern and phase table, as a code module. The host loader refuses a .json import from a hooks module
 // (live: `is not named like code and was not loaded`), so the mod reads these constants; mod/contract-pattern.test.ts keeps them equal to
 // contracts/operating-contract.json `headerFirstLinePattern` and `phases`, and no other mod or omp file may hold a phase or glyph table of its own.
-import type { PhaseId } from './contract'
+
+export type PhaseId = 'research' | 'theory' | 'test' | 'validate' | 'implement' | 'verify' | 'done' | 'blocked'
 
 export const HEADER_FIRST_LINE_PATTERN = "^(?:ATLAS|\\*\\*ATLAS\\*\\*) \\| (?=(?:\\S+ )?(research|theory|test|validate|implement|verify|done|blocked)\\b)(?:\\S+ (?:research|theory|test|validate|implement|verify|done|blocked)( \\d+/\\d+)?|(?:research|theory|test|validate|implement|verify|done|blocked)( \\d+/\\d+)? \\S+( \\d+/\\d+)?) \\| \\S"
 
-/** operating-contract.json `phases`; `tone` names an atlas-ui Token, `cell` is the single-cell glyph a narrow surface prints (theme.ts contractGlyph). */
+/** operating-contract.json `headerTemplate`: the header as a person writes it. */
+export const HEADER_TEMPLATE = '**ATLAS** | <glyph> <phase> | <state>'
+
+/** operating-contract.json `phases`; `tone` names a hue of mod/ui/header.ts, `cell` is a single-cell glyph. */
 export const PHASE_TABLE: readonly { id: PhaseId; glyph: string; label: string; tone: 'cyan' | 'accent' | 'warn' | 'sub' | 'blue' | 'text' | 'ok' | 'bad'; cell: string }[] = [
   { id: 'research', glyph: '🔍', label: 'research', tone: 'cyan', cell: '◎' },
   { id: 'theory', glyph: '💡', label: 'theory', tone: 'accent', cell: '◇' },

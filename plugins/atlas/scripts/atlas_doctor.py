@@ -142,7 +142,7 @@ from doctor_display_checks import (  # noqa: F401, E402
     DISPLAY_TASKS_ENV,
     DISPLAY_TODO_ENV,
     DISPLAY_TODO_FALLBACK_TOOLS,
-    HUD_MIN_ROWS,
+    CARD_MIN_ROWS,
     RENDERER_ENV,
     RENDERER_OFF_ENV,
     _YAML_BLOCK_RE,
@@ -160,7 +160,7 @@ from doctor_display_checks import (  # noqa: F401, E402
     _display_dirs,
     _display_plugin_root,
     _display_value,
-    _hud_off_files,
+    _card_off_files,
     _is_launcher_cmd,
     _launcher_command,
     _launcher_path,
@@ -1369,7 +1369,7 @@ def main(argv=None):
             conn,
             finding_id,
             status,
-            decided_at=now if status in ("accepted", "rejected") else None,
+            decided_at=now if status in ("accepted", "rejected", "verified") else None,
             applied_at=now if status == "applied" else None,
         )
         conn.close()

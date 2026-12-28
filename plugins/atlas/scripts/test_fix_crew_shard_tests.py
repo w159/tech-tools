@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _test_isolation  # noqa: F401,E402
 import atlas_crew  # noqa: E402
 
-TS = "plugins/atlas/mod/data/core-scope.test.ts"
+TS = "plugins/atlas/mod/ui/core-scope.test.ts"
 
 
 class ShardNonPythonTests(unittest.TestCase):

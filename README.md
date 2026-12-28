@@ -4,17 +4,17 @@
 
 # Atlas
 
-**Atlas makes Claude Code verify its own work: it delegates to named subagents and blocks "done" until there is evidence.**
+**Atlas makes Claude Code verify its own work: one main agent does the job, a separate verifier checks it, and "done" is blocked until there is evidence.**
 
 ![Atlas README hero banner](img/readme-hero-banner.png)
 
 </div>
 
-Current versions: atlas 18.12.1, armada 3.0.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.0.1, armada 3.0.0, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
-- **A fixed work loop.** The operating contract asks for research, test, implement, verify. Hooks check that the phase markers, a plan, evidence and a verified finding exist; they do not judge how good the research or the tests were. A lead session hands work to named role subagents (explorer, implementer, verifier and others) that share one todo board.
+- **A fixed work loop.** The operating contract asks for research, test, implement, verify. Hooks check that the phase markers, a plan, evidence and a verified finding exist; they do not judge how good the research or the tests were. The main agent does the work in one conversation; a separate verifier checks each code change, and independent slices can run as a parallel tmux team that shares one todo board.
 - **A gate on "done".** A Stop hook blocks a session's stop while an evidence file, a verified finding backed by a hook-written dispatch or team-member record (or a test-runner command that matches a passing one from this session), current docs or drained todos are missing, or, with `ATLAS_DONE_CLAIM=block`, while a done claim contradicts this turn's own tool results (by default the done-claim check only records findings, because no finding kind has enough real positives to block on; held-out: 0 false blocks on 156 genuine claims). It checks 20 conditions, (a) to (s) and (v); it cannot tell whether the evidence is good; `ATLAS_GATE=off` turns the whole gate off, and a few conditions also have their own switch.
 - **Memory and self-tuning.** Each session starts with a claude-mem recall, a local dashboard shows runs and gates, and a doctor mines session telemetry into rule changes that you approve.
 
@@ -23,7 +23,7 @@ Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in 
 | Skills | 27 (2 manual) | `plugins/atlas/skills/` |
 | Role agents (`atlas:*`) | 11 | `plugins/atlas/agents/` |
 | Hooks | 21 programs, 28 bindings, 10 lifecycle events | `plugins/atlas/hooks/hooks.json` |
-| Scripts | 92 non-test Python files | `plugins/atlas/scripts/` |
+| Scripts | 98 non-test Python files | `plugins/atlas/scripts/` |
 | MCP connectors | 11, each off until credentials exist | `plugins/armada/.mcp.json` (shipped by the optional armada plugin) |
 | omp agents | 11, generated | `plugins/atlas/omp/agents/` |
 
@@ -94,93 +94,48 @@ Terms used below: a "colony" is the set of named worker subagents a lead session
 
 ## What it looks like
 
-The pictures below are real screenshots of this build (17.34.1). Claude Code (and omp
-for the widget) ran the plugin in a tmux pane on a scratch project, `tmux capture-pane`
-took the screen, and headless Chrome turned it into PNG; the dashboard pictures are
-headless Chrome screenshots of the running Command Center. Each terminal picture is
-cropped above the status line. The text of each surface is in
-[plugins/atlas/README.md](plugins/atlas/README.md#in-terminal-mod).
+Atlas shows itself as one card above the prompt, the same on Pi, omp and Claude Code. The pictures are the real programs
+in a terminal with a scripted model; the project, the hooks, the gates and the files are real.
 
-**Mission Control band.** The band is the row above the prompt: the `◆ ATLAS` pill,
-then the run state (`research 1/6` with a segmented phase bar and a turning spinner
-while a run is on, `stopped at research` or `done` after it, `idle up 1:26` at rest), a gates pill
-(`✗ 1 denied` in red, `◇ 4 gates armed` before a run) that opens the gates tab, the event rate
-(`events` with a per-minute figure and a spark), and a `▾ health` chip that opens label, value and
-detail columns under the band. Wider terminals add hook latency. The run clock starts at your prompt, never steps back, and stops when
-Claude Code reports its turn idle; a closed run has one total, so the band, run
-card, side panel and board print the same figure. A run that ends with a failed
-worker or a refused stop reads `blocked`, not `idle`, until a new run starts.
-`ATLAS_BAND_RICH=1` draws a tall form with the phase rail.
+![The Atlas card on Pi while it works: the request, the phases, the plan with the current step lit, tests, checks, context and quality](img/showcase/pi-work.png)
 
-The HUD under the band draws the TODO and SUBAGENTS boxes. TODO rows share the
-columns item, state, owner and time; the title carries a done count and a segmented
-bar (`2/5 · ×1`). SUBAGENTS is a table with one row per agent: name, role, state, the last action or
-result, and time.
-Rows that do not fit are counted on one dim summary row inside the box, and a
-running or failed row is the last to hide. A run holds its HUD height from the
-first frame, so the band keeps its screen row.
+It says in words what is going on: your request and the clock while it works, the question when it is your turn, the
+error when one stops it, and how many checks are open when Atlas sends the work back.
 
-![Three explorers running: the band, the TODO box with two rows shown and the rest folded, the SUBAGENTS box titled 3 running, and the status tab of the side panel](img/showcase/live-band-running.png)
+![Finished on Pi: all four steps done, tests passing, the checks accepted](img/showcase/pi-done.png)
 
-After the workers end the rows read `done` or `failed` and the box titles count
-them. The run card (`done 5/5 · 3 workers`) sits in the transcript above the band,
-and the status tab lists the plan and the team as done.
+`Details` or `/atlas` opens the board with five tabs: overview, plan, agents, checks and activity.
 
-![The same run finished: run card, band done, TODO and SUBAGENTS boxes all done, status tab](img/showcase/live-band-done.png)
+![The board on Pi over the prompt](img/showcase/pi-board.png)
 
-The side panel has four clickable tabs: `health`, `status`, `gates` and `channel`.
-`gates` carries its denial count and `channel` its unread count as badges. Every
-control is a click; no key letters are printed. The health tab shows the SESSION
-state, context use, hook latency, tool rate, denials and a RUNS bar chart. The
-status tab shows the PHASE rail (`research theory test validate implement
-verify`), the PLAN rows, the TEAM rows and the SESSION facts. The gates tab lists
-each gate with a pass or deny mark, the DENIED cards with the fix command, and a
-TIMELINE with one tick per gate check. The channel tab is the chat with the lead
-and the workers, with a composer and recipient chips at the bottom. The panel
-never says `done` while a dispatch is open or a worker runs. The transcript gets
-one-row cards: a finish card per worker, one run card per clean run, and one
-blocked card per blocked spell.
+On omp and in Claude Code:
 
-![Health tab: session, context, hook latency, tool rate, denials and the RUNS chart](img/showcase/live-tab-health.png)
+![The same card on omp](img/showcase/omp-work.png)
 
-![Gates tab: each gate with a pass mark, and the denial count](img/showcase/live-tab-gates.png)
+![The same card in Claude Code](img/showcase/claude-work.png)
 
-![Channel tab: the lead's channel with the workers' posts and finish notes, and the composer](img/showcase/live-tab-channel.png)
+At rest it keeps the last run, its quality score, the checks and the context in view, and it shrinks to one line on a
+small screen. What each part means, the light theme, plain ASCII and the switches are in
+[plugins/atlas/README.md](plugins/atlas/README.md#card-and-board). A blind comparison with the earlier panels, and what
+it did not show, is in the [audit](docs/audits/2026-12-26_atlas-mods-rewrite.md).
 
-An idle session shows live health instead of an empty band: the band reads
-`idle up 1:26 | gates ok | tools 0/m`, and the status tab shows the phase rail, the
-last run and the release. The side panel stays docked at 110 columns, where the
-phase rail wraps to two lines.
+**Repeating loops.** `/atlas-loop --until 'bun test' fix the failing tests` works in rounds until the command passes;
+`/atlas-loop every 5m ...` does it on a timer. Atlas runs the check itself after each round, stops when it passes, when
+the rounds are used up or when nothing moves any more, and pauses when you press Esc. No gate is skipped
+([how they work](plugins/atlas/README.md#loops)). This is separate from the
+[one main agent](#2-one-main-agent-does-the-work): that is who does the work in a turn, a repeating loop sends the next turn.
 
-![Idle session at 150 columns with the side panel docked](img/showcase/live-idle-150.png)
-
-![The same idle session at 110 columns](img/showcase/live-idle-110.png)
-
-A small history (last 50 runs, hook latency) is kept in `.atlas/.run/history.json`,
-so a returning project shows its last run and median at idle.
-
-In paired scoring against btop and htop the mods reach a mean of 5.33 in a fresh
-session and 5.75 with history, against 7.75 for btop; the target of 8 was not met
-([audit](docs/audits/2026-11-15_atlas-mods-expert-rounds.md)). The scoring used an
-earlier version of the mods.
-Round 5 (18.8.0) was scored with a new harness against Atlas 18.5.1: 4.30 to
-5.58 in a fresh session and 4.40 to 5.58 with history, btop about 7.9
-([audit](docs/audits/2026-12-22_atlas-mods-round5.md)). Rounds 6 to 10 add sharing the band with Ponytail, a
-desktop band and one number per fact: 5.90 fresh and 6.20 with history; against Ponytail's panel 6.23 (round 5: 4.45),
-Ponytail 7.35.
+![A loop in its second round: the check, the last result and the buttons to pause and stop it](img/showcase/pi-loop.png)
 
 **Parallel teams.** Two or more workers run side by side in one tmux window,
 each pane headed by its role, with tool and peer chips.
 
 ![A three-member tmux team tiled in one window, each pane headed by its role](img/showcase/live-team-tiles.png)
 
-**Gates in the transcript.** A dispatch that breaks a rule is refused with the
-command that fixes it. Here an in-process implementer dispatch is refused by the
-hook with the `ROUTE - this work goes to a tmux team` message; no agent row is
-created: the empty SUBAGENTS box reads `idle` and the TEAM row reads `TEAM  idle`; the status strip reads idle plus live info (for example `◌ idle · up 12m ▸ details`). The screenshot below predates this change and shows the older empty text (`agents appear here`).
-The TODO rows are the lead's plan, not agents, and stay queued.
+**Gates in the transcript.** A step that breaks a rule is refused with the command that fixes it, and the card says so in
+one line. Here Pi tried to edit the code before a failing test was on record.
 
-![A refused implementer dispatch: the ROUTE message in the transcript and no agent row](img/showcase/live-route-deny.png)
+![An edit held back on Pi: the reason in the transcript, and in the card](img/showcase/pi-held.png)
 
 ## What it changes on your machine
 
@@ -210,19 +165,28 @@ ATLAS | <glyph> done 1/1 | omp advisor gate fixed and its tests pass, not yet ru
 `done` is terminal. It is allowed only when every deliverable exists, nothing
 is still running, no question is pending, and no advisor item is open.
 
-### 2. The lead delegates, workers do the work
+### 2. One main agent does the work
 
-The lead classifies the task and resolves its team from one scope matrix:
+Since Atlas 19.0.0 the main agent reads, plans, edits, tests and updates the docs itself. It loads the written method for
+a step when it needs one, and calls a subagent for four reasons only: independent slices to run in parallel, bulky output
+that would fill the conversation, a fresh check of finished work, or because you asked. After a code change it calls one
+verifier that did not see how the work was done.
+
+On the same small tasks this kept every hidden check the older team flow passed, with about half the tokens
+([measurements and limits](docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md)).
+
+The split comes from one scope matrix:
 
 ```text
 $ python3 plugins/atlas/scripts/atlas_resolve.py implement medium --paths plugins/atlas/omp/advisor.ts
 {"effort": "medium", "task_class": "implement", "isolation": "shared", "max_parallel": 3,
+ "loop": {"self": ["implementer"], "after": ["verifier"]},
  "team": [{"count": 2, "role": "implementer"}, {"count": 1, "role": "verifier"}]}
 ```
 
-Then it dispatches named workers. Each dispatch carries a `SCOPE:`, a `TOOLS:`
-block, a `GOAL:`, a `DELIVERABLE:`, success criteria, what is out of scope, and
-when to stop. A dispatch missing any of them is denied before it runs:
+`self` is done in the conversation, `after` is called when it is finished, and `team` is used only for parallel slices.
+Each brief carries a `SCOPE:`, a `TOOLS:` block, a `GOAL:`, a `DELIVERABLE:`, success criteria, what is out of scope, and
+when to stop. A brief missing any of them is denied before it runs:
 
 ```text
 DENY - this Agent dispatch to atlas:implementer is unbounded: missing GOAL:, DELIVERABLE:.
@@ -343,17 +307,13 @@ The latest runtime audit, built from these logs, is
 
 The same rules run in omp through `plugins/atlas/omp/`: the lean-ctx routing,
 the recall gate, the output style, the bridged Stop gate, the dispatch
-tripwire and the phase gates. omp has two extras:
+tripwire, the phase gates, the card and the loops. omp has two extras:
 
 - **Advisor gate.** Every advisor note, of any severity, becomes a board item.
   At the start of each prompt the open items are listed in the context, and a
   stop is refused (up to 3 times per prompt) until each is closed with
   evidence.
-- **Mission Control widget.** A three-segment band (state, `todo n/m`, worker
-  counts) inside omp's widget area, with one row per agent, the latest channel
-  message and the gate checks.
-
-![omp widget during a team run: todo tree, band, one row per agent, the latest channel message and the gate checks](img/showcase/live-omp-widget.png)
+- **Usage status line.** Context, tokens, cost and limits under the editor (`ATLAS_STATUSLINE=off` leaves it out).
 
 The parity matrix is in [docs/architecture/atlas-harness-parity.md](docs/architecture/atlas-harness-parity.md).
 
@@ -398,11 +358,11 @@ Every guard has an off switch. Set it in your shell or in
 | `ATLAS_DASHBOARD=on` | start the dashboard at session start (off by default) |
 | `ATLAS_ADVISOR_GATE=off` | omp advisor gate off |
 | `ATLAS_HINDSIGHT=on\|off` | Hindsight recall and session-end save on or off for this session, over `~/.atlas/hindsight.json` |
-| `ATLAS_MODE=solo` | small direct changes on the main thread are acknowledged instead of forced into a dispatch |
-| `ATLAS_MOD=off` | Claude Code in-terminal mod off |
-| `ATLAS_HUD=off` | hide the TODO and SUBAGENTS boxes |
-| `ATLAS_BAND_RICH=1` | tall band with the phase rail |
-| `ATLAS_THEME`, `ATLAS_ASCII`, `NO_COLOR`, `COLORTERM`, `ATLAS_REDUCED_MOTION` | terminal look: theme, ASCII marks, colour depth, motion |
+| `ATLAS_MODE=team` | back to the team-first rules of 18.x: code changes go to subagents and tmux teams |
+| `ATLAS_MODE=solo` | the main loop, and a green test run also stands in for the verifier on small changes |
+| `ATLAS_MOD=off` | no card, board or loops in Claude Code |
+| `ATLAS_CARD=off` | start with the card hidden |
+| `ATLAS_THEME`, `ATLAS_ASCII`, `NO_COLOR`, `ATLAS_REDUCED_MOTION` | terminal look: theme, ASCII marks, colour, motion |
 
 Each terminal variable, its default and the code that reads it are listed in
 [plugins/atlas/README.md](plugins/atlas/README.md#terminal-variables). The full table, connector setup, colony transport, remote access and
@@ -423,6 +383,12 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 | Audits | [docs/audits/](docs/audits/) |
 
 ## Releases
+
+Atlas 19.0.1 fixes omp: after a refused `done`, the Stop gate keeps checking everything until the work is finished or its limit is reached, as in Pi and Claude Code.
+
+Atlas 19.0.0 does the work in one main agent loop instead of a team of subagents. Nine of the eleven agents became methods the main agent follows itself; the verifier and the browser tester are still separate. Teams run for parallel slices or when you ask, and `ATLAS_MODE=team` brings the old rules back ([measurements, verdict per agent and limits](docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md)).
+
+Atlas 18.13.0 rewrites the terminal panels of Pi, omp and Claude Code as one card and one board on a shared core, and adds loops by goal and by time (`/atlas-loop`) to all three ([audit](docs/audits/2026-12-26_atlas-mods-rewrite.md)).
 
 Atlas 18.11.0 and Armada 2.9.0 make both work fully in the Pi coding agent: the same gates, headers, agents, teams and connectors as in Claude Code, agents that continue after a crash (Pi Durable), and [billion-context](https://github.com/ranxianglei/billion-context) for long sessions ([results](docs/audits/2026-12-23_pi-parity.md)).
 

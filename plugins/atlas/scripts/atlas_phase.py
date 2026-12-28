@@ -23,6 +23,7 @@ import signal
 import sys
 import threading
 import time
+from datetime import datetime
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 for _p in (_HERE, os.path.join(_HERE, "..", "hooks")):
@@ -31,7 +32,7 @@ for _p in (_HERE, os.path.join(_HERE, "..", "hooks")):
 
 CONTRACT_PATH = os.path.join(_HERE, "..", "contracts", "operating-contract.json")
 HOOK_ONLY = ("hook_init", "hook_note_read", "hook_capture_red", "hook_capture_green", "hook_note_uncredited", "hook_raise_high", "hook_grant", "hook_waive", "hook_note_verified",
-             "hook_note_dispatch", "hook_note_no_recall")
+             "hook_note_dispatch", "hook_note_no_recall", "hook_note_code", "hook_widen")
 HOOK_ONLY_MSG = "hook-only: recorded from the real tool result or the owner's own message"
 
 
@@ -231,8 +232,48 @@ def hook_note_read(root, sid):
     def fn(doc):
         ev = doc.setdefault("evidence", {})
         ev["reads"] = int(ev.get("reads", 0)) + 1
+        if doc.get("next_task"):
+            doc["next_task"]["reads"] += 1
 
     return update(root, sid, fn)
+
+
+def hook_next_prompt(root, sid):
+    """The owner wrote again after `done`. The ledger stays there, so a thanks or a question costs nothing; the first
+    code change that follows starts it again (hook_reopen)."""
+    def fn(doc):
+        doc["next_task"] = {"at": int(time.time()), "reads": 0}
+
+    return update(root, sid, fn)
+
+
+def hook_reopen(root, sid):
+    """A new task in a session whose last one is done: back to research, with nothing carried over but what the owner
+    said and the lead read since that prompt. The finished task stays on record under `cycles`. Returns the ledger."""
+    def fn(doc):
+        new = doc.pop("next_task")
+        since = new["at"]
+        doc["cycles"] = [*doc.get("cycles", []), {"class": doc["class"], "phases": doc["phases"], "check": doc.get("check"),
+                                                  "closed_by": since}][-5:]
+        for key in ("board", "high_after_grants", "high_unapproved"):
+            doc.pop(key, None)
+        doc.update({"class": "implement", "effort": "medium", "defaulted": True, "path": _path_for("implement"),
+                    "phase": "research", "display": "research", "created_at": since, "phases": {}, "check": None,
+                    "evidence": {"reads": new["reads"]}, "dispatched": [],
+                    "verified": [v for v in doc.get("verified", []) if v.get("at", 0) >= since],
+                    "waivers": [w for w in doc.get("waivers", []) if w.get("at", 0) >= since],
+                    "grants": [g for g in doc.get("grants", []) if g.get("kind") == "go_ahead" or g.get("at", 0) >= since]})
+        if new.get("high"):
+            _raise_high(doc)
+
+    return update(root, sid, fn)
+
+
+def waits_for_next_task(doc):
+    """True when the last task is done, the owner has written since, and the main loop (not a team) does the work."""
+    import atlas_loop
+
+    return bool(doc and doc.get("phase") == "done" and doc.get("next_task")) and not atlas_loop.team_mode()
 
 
 def hook_note_verified(root, sid, finding_id, agent_id, tool_use_id=""):
@@ -251,6 +292,31 @@ def hook_note_dispatch(root, sid, roles):
         doc["dispatched"] = sorted(set(doc.get("dispatched", [])) | set(roles))
 
     return update(root, sid, fn)
+
+
+def _lengthen(doc, cls):
+    """Move `doc` onto the longer path of `cls`: a phase the new path inserts before the current one has not been
+    met, so the ledger goes back to it."""
+    new = _path_for(cls)
+    inserted = [p for p in new[:new.index(doc["phase"])] if p not in doc["path"] and not doc["phases"].get(p, {}).get("met")]
+    if inserted:
+        doc["phase"] = doc["display"] = inserted[0]
+    doc["class"], doc["path"] = cls, new
+
+
+def hook_widen(root, sid):
+    """Put a session nobody classified, that ended as a read-only one, back on the full path: it edits code after
+    all. A ledger someone classified, or one already on the full path, is returned as it is."""
+    doc = _need_doc(root, sid)
+    if not doc.get("defaulted") or "implement" in doc["path"]:
+        return doc
+    return update(root, sid, lambda d: _lengthen(d, "implement"))
+
+
+def hook_note_code(root, sid):
+    """The Stop hook saw code this session changed, by any tool. It holds for the rest of the session."""
+    if not hook_widen(root, sid).get("code"):
+        update(root, sid, lambda d: d.update(code=True))
 
 
 def owner_go_ahead(root, session, within_s=1800):
@@ -302,8 +368,15 @@ def _raise_high(doc):
 
 
 def hook_raise_high(root, sid):
-    """A high-effort dispatch (the gate saw the real call) makes the run explicitly high. Never lowers."""
-    return update(root, sid, _raise_high)
+    """A high-effort dispatch (the gate saw the real call), or in the main loop a prompt routed to high effort, makes the
+    run explicitly high. Never lowers. After `done` it waits for the next task (hook_reopen)."""
+    def fn(doc):
+        if doc.get("phase") == "done" and doc.get("next_task"):
+            doc["next_task"]["high"] = True
+        else:
+            _raise_high(doc)
+
+    return update(root, sid, fn)
 
 
 def hook_high_needs_owner(root, sid):
@@ -339,12 +412,14 @@ def hook_waive(root, sid, phase, reason, msg_sha):
 
 # -- exit artifacts --------------------------------------------------------------------------------
 
-def _read_only(doc):
-    """A session nobody classified, at theory with nothing recorded, that only ever dispatched read-only roles."""
+def _read_only(doc, no_code=False):
+    """A session nobody classified, at theory with nothing recorded, that changed no code and dispatched read-only
+    roles only. With no dispatch at all it needs the Stop hook's word (`no_code`) that it changed none."""
     import atlas_todo  # lazy: only an advance or a gate question needs the role list
 
     roles = set(doc.get("dispatched", []))
-    return bool(doc.get("defaulted") and doc.get("phase") == "theory" and roles and roles <= atlas_todo.READ_ONLY_ROLES
+    return bool(doc.get("defaulted") and doc.get("phase") == "theory" and (roles or no_code)
+                and not doc.get("code") and roles <= atlas_todo.READ_ONLY_ROLES
                 and not doc.get("check") and not doc.get("phases", {}).get("theory", {}).get("artifact"))
 
 def _marker(sid):
@@ -422,8 +497,15 @@ def _verified_finding(root, doc=None):
     # Or an in-process atlas:verifier: the hook noted its atlas_finding.py call in this ledger (hook_note_verified,
     # from the host-written agent_type), and the signed verified row carries that id.
     noted = {e.get("id") for e in (doc or {}).get("verified", []) if isinstance(e, dict)}
+    since = (doc or {}).get("created_at", 0) if (doc or {}).get("cycles") else 0  # an earlier task's verdict is not this one's
+
+    def fresh(r):
+        try:
+            return not since or datetime.fromisoformat(str(r.get("verified_at"))).timestamp() >= since
+        except ValueError:
+            return False
     return isinstance(rows, list) and any(
-        isinstance(r, dict) and r.get("status") == "verified" and row_sig_ok(r) and (seat(r) or r.get("id") in noted)
+        isinstance(r, dict) and r.get("status") == "verified" and row_sig_ok(r) and fresh(r) and (seat(r) or r.get("id") in noted)
         for r in rows)
 
 
@@ -481,12 +563,12 @@ def _plan_cmd(sid):
             '--evidence <path:line> --check "<test command>" --reason-regex "<text of the failure>"')
 
 
-def _missing(root, doc, to_edit=False):
+def _missing(root, doc, to_edit=False, no_code=False):
     """(missing artifact, command that supplies it) for the current phase's exit, or None when met.
     `to_edit`: the caller is on its way to a code edit, so the read-only shortcut to `done` does not apply."""
     sid, phase, art = doc["session"], doc["phase"], doc["phases"].get(doc["phase"], {}).get("artifact", {})
     check = doc.get("check") or {}
-    if _waived(doc, phase) or (_read_only(doc) and not to_edit):
+    if _waived(doc, phase) or (_read_only(doc, no_code) and not to_edit):
         return None
     if phase == "research":
         miss = []
@@ -566,10 +648,13 @@ def _pending(root, doc):
     return _missing(root, doc) or (f"artifact met: run {cmd}", cmd)
 
 
-def outstanding(root, doc, need):
+def outstanding(root, doc, need, no_code=False):
     """[(missing, command)] from the current phase up to `need`, so one refusal can name the whole way there.
     record-plan carries the validate reason, so a missing reason is not listed beside a missing plan. A `need`
-    that is not on the path (an `implement` header in an audit) lists the current phase alone."""
+    that is not on the path (an `implement` header in an audit) lists the current phase alone. So does a session that changed no code: research is all it owes."""
+    if no_code and _read_only({**doc, "phase": "theory"}, True):
+        miss = _missing(root, doc, no_code=True)
+        return [miss] if miss else []
     out, plan, now = [], False, phase_index(doc, doc["phase"])
     for p in doc["path"][now:phase_index(doc, need) if need in doc["path"] else now + 1]:
         miss = _missing(root, {**doc, "phase": p}, to_edit=True)
@@ -579,16 +664,17 @@ def outstanding(root, doc, need):
     return out
 
 
-def settle(root, sid, need):
+def settle(root, sid, need, no_code=False):
     """Walk the ledger toward `need` through every phase whose exit artifact is already there; return the ledger.
     It asks `_missing`, the test `advance` asks, so it opens nothing `advance` would refuse. It only saves the
-    lead one call per phase to say so."""
+    lead one call per phase to say so. `no_code`: the Stop hook found no code change, so an unclassified session with
+    no plan and no edit seat may end after research."""
     while True:
         doc, status = load_checked(root, sid)
         if status != "ok" or need not in doc["path"] or phase_index(doc, doc["phase"]) >= phase_index(doc, need) \
-                or _missing(root, doc, to_edit=need != "done"):
+                or _missing(root, doc, to_edit=need != "done" and not no_code, no_code=no_code):
             return doc
-        advance(root, sid)
+        advance(root, sid, no_code)
 
 
 def mirror_plan(root, sid):
@@ -638,15 +724,15 @@ def _close_row(root, doc, phase, nxt):
         atlas_todo.set_status(root, rows[nxt], "in_progress")
 
 
-def advance(root, sid):
+def advance(root, sid, no_code=False):
     doc = _need_doc(root, sid)
     cur = doc["phase"]
     if cur == "done":
         raise PhaseError("NOT MET done: nothing after done; supply: none")
-    miss = _missing(root, doc)
+    miss = _missing(root, doc, no_code=no_code)
     if miss:
         raise PhaseError(f"NOT MET {cur}: {miss[0]}; supply: {miss[1]}")
-    read_only = _read_only(doc)
+    read_only = _read_only(doc, no_code)
     nxt = "done" if read_only else doc["path"][phase_index(doc, cur) + 1]
 
     def fn(d):
@@ -689,6 +775,8 @@ def check_spawn(root, sid, roles):
     need = need_of(roles)
     if need is None:
         return None
+    if status == "ok" and need not in doc["path"]:
+        doc = hook_widen(root, sid)
     if need not in doc["path"]:
         return (f"A `{doc['class']}` session has no `{need}` phase, so this spawn is refused. "
                 f"Supply it: reclass with `atlas_phase.py reclass --class implement` if the work edits code.")
@@ -830,14 +918,10 @@ def _cmd_reclass(a):
         raise PhaseError(f"reclass can only raise effort (now `{doc['effort']}`; one of {', '.join(efforts)})")
 
     def fn(d):
-        # a phase the new path inserts before the current one has not been met: go back to it
-        inserted = [p for p in new[:new.index(d["phase"])] if p not in d["path"] and not d["phases"].get(p, {}).get("met")]
-        if inserted:
-            d["phase"] = d["display"] = inserted[0]
+        _lengthen(d, a.cls)
         if a.effort == "high":
-            d["path"] = new  # judged against the new path, at the phase it now stands in
-            _raise_high(d)
-        d["class"], d["path"], d["defaulted"] = a.cls, new, False
+            _raise_high(d)  # judged against the new path, at the phase it now stands in
+        d["defaulted"] = False
         if a.effort:
             d["effort"] = a.effort
 

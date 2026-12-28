@@ -5,11 +5,10 @@ import { execFile } from "node:child_process";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import type { ContractState } from "./contract.ts";
-import { type Contract, loadContract } from "./header.ts";
+import { PHASE_TABLE } from "../plugins/atlas/mod/contract-pattern.ts";
 import { board, hexOf, type Ink, onBoard, pill, type Row, row, type Segment, space, submitLine } from "./kit.ts";
 import { running } from "./runs.ts";
 import { phaseOf } from "./statusline.ts";
@@ -19,7 +18,6 @@ type Tui = Pick<typeof import("@earendil-works/pi-tui"), "truncateToWidth" | "vi
 type Data = { getGitBranch(): string | null; getExtensionStatuses(): ReadonlyMap<string, string> };
 
 const KEY = "atlas";
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 // ---------- layout knobs (same keys as atlas_statusline.py) ----------
 const BAR_STYLES: Record<string, [string, string]> = { lower: ["▅", "▁"], full: ["█", "░"], seg: ["▰", "▱"], line: ["━", "─"] };
@@ -209,7 +207,7 @@ function heat(f: number): string {
 }
 
 /** The footer as rows with their click targets. */
-export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data: Data, contract: Contract | undefined, facts: Facts, actions: Actions, cfg: Cfg = loadCfg()): { rows: Row[]; alertShown: boolean } {
+export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data: Data, facts: Facts, actions: Actions, cfg: Cfg = loadCfg()): { rows: Row[]; alertShown: boolean } {
 	const { visibleWidth, truncateToWidth } = tui;
 	const vw = (s: string) => visibleWidth(s);
 	const clip = (s: string, w: number) => (vw(s) <= w ? s : w < 1 ? "" : truncateToWidth(s, w, "…").replace(/\x1b\[[0-9;]*m/g, ""));
@@ -322,8 +320,8 @@ export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data:
 	const entry = plain(statuses.get(KEY) ?? "");
 	const lead = /^[a-z-]+(?= \||$)/.exec(entry)?.[0]; // statusline.ts opens the entry with the gates' phase
 	const phase = facts.phase || lead || "";
-	const known = contract?.phases.find((p) => p.id === phase);
-	if (phase) items.push({ ...pill(`${known ? `${known.glyph} ` : ""}${phase}`, PHASE_INK[known?.tone ?? ""] ?? "purple", actions.run("atlas-panel")), drop: 1 });
+	const known = PHASE_TABLE.find((p) => p.id === phase);
+	if (phase) items.push({ ...pill(`${known ? `${known.glyph} ` : ""}${phase}`, PHASE_INK[known?.tone ?? ""] ?? "purple", actions.run("atlas")), drop: 1 });
 	if (facts.agents > 0) items.push({ ...pill(`${facts.agents} agent${facts.agents > 1 ? "s" : ""}`, "purple", actions.run("atlas-agents")), drop: 2 });
 	const proof = board().proof;
 	if (proof.state !== "clean") {
@@ -332,13 +330,13 @@ export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data:
 		items.push({ ...pill(word, ink, actions.run("proof")), drop: 1 });
 	}
 	const alert = headerAlert(facts.contract);
-	const alertPill = alert ? { ...pill(`ATLAS ${alert}`, "yellow", actions.run("atlas-panel")), drop: 0 } : undefined;
+	const alertPill = alert ? { ...pill(`ATLAS ${alert}`, "yellow", actions.run("atlas")), drop: 0 } : undefined;
 	if (alertPill) items.push(alertPill);
 	for (const fact of entry.slice(lead?.length ?? 0).split(/ \| | · /).map((f) => f.replace(/^\| /, "").trim())) {
 		// the meters and the agents pill already show these figures
 		if (!fact || /^(5h|7d) \d+%/.test(fact) || (facts.agents > 0 && /^\d+ live$/.test(fact))) continue;
 		const failing = fact.includes("✖");
-		items.push({ text: fact, ink: failing ? "red" : "soft", act: actions.run("atlas-panel"), drop: failing ? 2 : 5 });
+		items.push({ text: fact, ink: failing ? "red" : "soft", act: actions.run("atlas"), drop: failing ? 2 : 5 });
 	}
 	for (const [key, text] of [...statuses].sort(([a], [b]) => a.localeCompare(b))) {
 		const said = key === KEY ? "" : saying(text);
@@ -368,7 +366,6 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_FOOTER")) return;
 	const limitsFile = deps.limitsFile ?? join(process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi/agent"), "statusline-limits.json");
 	const countChanges = deps.countChanges ?? gitChanges;
-	const contract = loadContract(ROOT);
 	let limits: Limits = {};
 	let startedAt = Date.now();
 	let changed: number | undefined;
@@ -476,7 +473,7 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 							key = next;
 						}
 						const facts: Facts = { startedAt, limits, spend, effort: pi.getThinkingLevel(), changed, phase, agents: running().length, contract: contractState?.contractState() };
-						const drawn = footerRows(tui, width, ctx, data, contract, facts, actions);
+						const drawn = footerRows(tui, width, ctx, data, facts, actions);
 						shown = drawn.rows;
 						onScreen = drawn.alertShown;
 						return shown.map((r) => r.line);

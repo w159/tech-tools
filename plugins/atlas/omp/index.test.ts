@@ -16,6 +16,9 @@ import extension, {
 	register,
 } from "./index";
 import { frontmatterModelFor, isInheritedSelector } from "./atlas-agents";
+import { useTeamMode } from "./test-team-mode";
+
+useTeamMode(); // these tests pin the delegate-first rules; the default loop is in loop-mode.test.ts
 
 type Context = {
 	cwd: string;
@@ -828,7 +831,7 @@ test("a throwing run-state sink does not break session start or the shell-edit b
 });
 
 test("before_agent_start hands the run-state sink each main turn, never a sub turn, and survives a throwing sink", () => {
-	const turns: { cwd: string; sessionId: string; kind: string }[] = [];
+	const turns: { cwd: string; sessionId: string; kind: string; continues?: boolean }[] = [];
 	const handlers: Record<string, Handler> = {};
 	register({ on: (name: string, handler: Handler) => { handlers[name] = handler; } } as unknown as Pick<ExtensionAPI, "on">, {
 		activeTools: () => [],
@@ -838,11 +841,12 @@ test("before_agent_start hands the run-state sink each main turn, never a sub tu
 	const fire = (ctx: Context) => (handlers.before_agent_start as unknown as (e: unknown, c: Context) => unknown)({}, ctx);
 	const ctx: Context = { cwd: join(root, "project", "src"), agent: { kind: "main" }, sessionManager: { getSessionId: () => "s-9" } };
 	fire(ctx);
-	fire(ctx); // second turn: begin is handed over again
+	(handlers.agent_end as unknown as (e: unknown, c: Context) => unknown)({ willContinue: true }, ctx);
+	fire(ctx); // omp goes on after a refused Stop: the same run
 	fire({ ...ctx, agent: { kind: "sub" } });
 	expect(turns).toEqual([
-		{ cwd: join(root, "project"), sessionId: "s-9", kind: "main" },
-		{ cwd: join(root, "project"), sessionId: "s-9", kind: "main" },
+		{ cwd: join(root, "project"), sessionId: "s-9", kind: "main", continues: false },
+		{ cwd: join(root, "project"), sessionId: "s-9", kind: "main", continues: true },
 	]);
 	const boom: Record<string, Handler> = {};
 	register({ on: (name: string, handler: Handler) => { boom[name] = handler; } } as unknown as Pick<ExtensionAPI, "on">, {

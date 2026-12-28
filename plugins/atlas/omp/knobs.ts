@@ -48,3 +48,8 @@ const OFF_VALUES: ReadonlySet<string> = new Set(["off", "0", "false", "no", "dis
 export function knobOff(name: string, env: Record<string, string | undefined> = process.env): boolean {
 	return OFF_VALUES.has((atlasKnob(name, env) ?? "").trim().toLowerCase());
 }
+
+/** ATLAS_MODE=team sends work to subagents and teams (the default before Atlas 19); anything else is one main loop. Twin: scripts/atlas_loop.py team_mode. */
+export function teamMode(env: Record<string, string | undefined> = process.env): boolean {
+	return (atlasKnob("ATLAS_MODE", env) ?? "").trim().toLowerCase() === "team";
+}

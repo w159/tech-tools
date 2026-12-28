@@ -21,6 +21,7 @@ sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent / "hooks"))
 
 import atlas_db  # noqa: E402
+import atlas_loop  # noqa: E402
 
 def _contract_rules() -> dict:
     """The gate's rule table, contracts/operating-contract.json `rules`. Empty when unreadable."""
@@ -236,17 +237,22 @@ def tripwire_group(session: str) -> dict:
             else 0
         )
         # Informational: a session that is simply not orchestrating is not failing.
+        team = atlas_loop.team_mode()
         g["lines"].append(
             _line(
-                "armed", "Team mode", True, "on" if armed else "off", pending=not armed
+                "armed",
+                "Team mode" if team else "Full Stop checks",
+                True,
+                "on" if armed else "off",
+                pending=not armed,
             )
         )
         g["lines"].append(
             _line(
                 "inline",
-                "Lead hands work to subagents",
-                n < limit,
-                f"{n} direct calls since the last dispatch, limit {limit}",
+                "Lead hands work to subagents" if team else "Work in the main loop",
+                not team or n < limit,
+                f"{n} direct calls since the last dispatch, " + (f"limit {limit}" if team else "no limit"),
                 pending=rid is None,
             )
         )

@@ -37,15 +37,12 @@ either a broken feature or an unverified one.
 
 ## Phase 3 - Implementation (green)
 
-- Dispatch all independent jobs in ONE message (multiple Agent calls
-  in a single message) so they run concurrently; keep roughly 4-6 in
-  flight. Close the wave with a test run where a test can express the
-  check, and with an independent atlas:verifier in a fresh context
-  where none can, before integrating results.
-  - atlas:explorer: map where the new endpoints, models, and UI belong.
-  - backend-architect or atlas:implementer: add the API surface,
-    services, and data access.
-  - frontend-developer: build the UI against the new endpoints.
+- Build the layers in order in this conversation: API surface, services
+  and data access, then the UI against the new endpoints. Backend and
+  frontend may run as two parallel slices (`WHY: parallel`) once the
+  contract between them is written down and they share no files. Close
+  with a test run where a test can express the check, and with an
+  independent atlas:verifier in a fresh context where none can.
 - Backend rules: validate all inputs; handle the error path; do not
   hardcode secrets, because they leak through the repo (read from env,
   add keys to .env.example); verify DB

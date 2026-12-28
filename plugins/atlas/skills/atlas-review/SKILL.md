@@ -32,7 +32,7 @@ If the contract did not load above, read `${CLAUDE_PLUGIN_ROOT}/references/opera
 
 ## Hard behavioral lines
 
-1. **Report-only by default.** This skill never mutates the working tree unless the invocation carries an explicit `apply:local` flag. Even then, mutation happens in a separate post-report phase via `atlas:implementer` on an isolated, self-reviewed commit - never during the review pass itself.
+1. **Report-only by default.** This skill never mutates the working tree unless the invocation carries an explicit `apply:local` flag. Even then, mutation happens in a separate post-report phase on an isolated, self-reviewed commit - never during the review pass itself.
 2. **Never push, never open a PR, never merge, never create a branch or worktree.** Not even under `apply:local`, which commits only on the current branch and stops if it is protected (`${CLAUDE_PLUGIN_ROOT}/references/git-policy.md`). Gating push/PR is the orchestrator's consent model (`atlas-orchestrate`), not this skill's.
 3. **Reviewer independence is load-bearing.** Reviewers receive only the diff scope and intent context: not each other's findings, the synthesis, or the validator verdicts. Do not "save tokens" by sharing results between reviewers; correlated reviewers find correlated things and the report inherits their blind spots.
 4. **Severity never grants mutation permission.** A P0 finding is information about risk, not authorization to fix.
@@ -89,7 +89,7 @@ Findings flow into atlas's existing ledger: after synthesis, the run stamps `.at
 
 ## Dispatch shape
 
-All reviewer dispatches follow the atlas subagent-kit contract (`GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS`), name their tools explicitly, and are read-only (`TOOLS FORBIDDEN: Write, Edit, git push, + Task/Agent`). Bounded concurrency ~4-6 in flight. Reviewers are generic read-only subagents seeded with the persona asset - they are not `atlas:*` named agents, so they stay cheap, parallel, and disposable; the only named atlas agent this skill dispatches is `atlas:verifier` in Phase 6 (and `atlas:implementer` under `apply:local`). Exact payloads and batching: `references/dispatch-reviewers.md`.
+All reviewer dispatches follow the atlas subagent-kit contract (`GOAL / DELIVERABLE / SUCCESS CRITERIA / OUT OF SCOPE / STOP CONDITIONS`), name their tools explicitly, and are read-only (`TOOLS FORBIDDEN: Write, Edit, git push, + Task/Agent`). Bounded concurrency ~4-6 in flight. Reviewers are read-only `atlas:explorer` seats seeded with the persona asset, one team per batch (`WHY: parallel`); `atlas:verifier` judges their findings in Phase 6. Exact payloads and batching: `references/dispatch-reviewers.md`.
 
 ## Final verdicts
 
@@ -131,6 +131,6 @@ Requires the literal flag. Sequence, in order, after the report is delivered:
 
 1. Filter to findings with `autofix_class: gated_auto|manual`, `owner: downstream-resolver`, and a validator `verified` verdict. Agreement is evidence, not permission - anything with a `protected_subject` tag is `manual` regardless of its declared class.
 2. Confirm the pre-review tree was clean (`git status`). If dirty, stop: report the findings and decline apply.
-3. Dispatch one `atlas:implementer` per coherent fix group (batch by file/severity), each with a minimal-diff brief and a named verification command. Fixes that cannot name their verification command are `advisory`, not applied.
+3. Apply one coherent fix group at a time (batch by file/severity) in this conversation, each as a minimal diff with a named verification command. Fixes that cannot name their verification command are `advisory`, not applied.
 4. Run the affected gate, self-review the resulting diff, and create one isolated `fix(review): ...` commit containing only fix-owned files. Never mix review changes with the reviewed work in one commit; never push.
 5. Re-run nothing else. Report applied/skipped counts and the commit SHA.

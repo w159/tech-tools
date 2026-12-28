@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """PostToolUse hook: pre-warn the lead, once per session, at its first inline
-code edit that completion_gate condition (m) (delegation mandate) will block
+code edit that completion_gate condition (m) (unchecked change) will block
 at Stop. Uses the gate's own predicate; never changes what (m) blocks.
 
 Silent for workers (subagent transcripts), docs/exempt paths, solo mode,
@@ -21,11 +21,9 @@ import atlas_env  # noqa: E402
 atlas_env.apply_store_env()
 
 MSG = (
-    "[atlas] This inline edit of non-docs code is covered by the completion gate's "
-    "(m) delegation mandate at Stop. Cheapest path: run the project's tests once "
-    "with Bash before you stop; the gate re-runs that command itself and a green "
-    "exit satisfies (m). Otherwise dispatch an atlas:implementer for the edit "
-    "(TOOLS block with ToolSearch + a code-nav tool)."
+    "[atlas] This changes code, so the Stop gate's (m) check wants proof: run the project's "
+    "tests once with Bash before you stop; the gate re-runs that command itself and a green "
+    "exit satisfies (m). If no test can show the change, dispatch one atlas:verifier."
 )
 
 

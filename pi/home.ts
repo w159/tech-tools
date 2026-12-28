@@ -1,14 +1,13 @@
 // The home screen: "where was I" in one look. It is the header of an empty session and, through /home or
 // ctrl+alt+h, an overlay at any time: recent sessions, the repo, and what was left unfinished.
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
-import type { FsLike } from "../plugins/atlas/mod/contract.ts";
-import { boardRoot } from "../plugins/atlas/mod/data/root.ts";
-import { isStubRow } from "../plugins/atlas/mod/data/todos.ts";
+import { isStubRow } from "../plugins/atlas/mod/ui/plan.ts";
+import { boardRoot } from "../plugins/atlas/omp/board-root.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
-import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
+import { stripEscapes } from "./strip-escapes.ts";
 import { framed } from "./frame.ts";
 import { hexOf, type Ink, pill, type Row, row, type Segment, space, submitLine, workspaceHex } from "./kit.ts";
 import { type Repo, readRepo } from "./repo.ts";
@@ -35,17 +34,9 @@ export interface Deps {
 	todos(cwd: string): Promise<string[]>;
 }
 
-const fs: FsLike = {
-	read: (path) => readFile(path, "utf8").catch(() => undefined),
-	stat: (path) => stat(path).then((s) => ({ size: s.size, mtimeMs: s.mtimeMs }), () => undefined),
-	exists: (path) => stat(path).then(() => true, () => false),
-	list: async () => [],
-};
-
 /** Open items of the project's Atlas board, read once: the live poller would keep running for a still screen. */
 export async function openTodos(cwd: string): Promise<string[]> {
-	const root = await boardRoot(fs, cwd, { ATLAS_PROJECT_ROOT: process.env.ATLAS_PROJECT_ROOT });
-	const raw = root ? await fs.read(`${root}/.atlas/.run/todos.json`) : undefined;
+	const raw = await readFile(`${boardRoot(cwd, process.env)}/.atlas/.run/todos.json`, "utf8").catch(() => undefined);
 	const items: any[] = raw ? (JSON.parse(raw).items ?? []) : [];
 	return items.filter((i) => !i.archived && !isStubRow(i) && ["pending", "in_progress", "blocked"].includes(i.status)).map((i) => String(i.content ?? ""));
 }

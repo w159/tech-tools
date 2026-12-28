@@ -26,10 +26,10 @@ Run a multi-step data or schema migration one stage at a time, proving each stag
 
 Every stage is applied and its `per_stage_check` is green, the old path is retired (`done_definition`), or a stage failed and was rolled back.
 
-## Template (self-paced /loop)
+## Template
 
 ```
-/loop Apply the next migration stage in <stages> (gate first - this writes; stop for approval before any irreversible stage). Run <per_stage_check> and read the new state back to prove it landed. If green, advance to the next stage; if red, run <rollback> for this stage and stop with evidence. When the last stage passes, stop and report the pipeline complete.
+/atlas-loop --until '<per_stage_check of the last stage>' Apply the next migration stage in <stages>; end with a question before any irreversible stage. Run <per_stage_check> and read the new state back to prove it landed. If red, run <rollback> for this stage and end with the evidence and a question.
 ```
 
-Omit the interval to self-pace. Every stage writes - never auto-advance past the approval gate, and prove each stage by reading data back, not by trusting exit codes.
+Every stage writes - never auto-advance past the approval gate, and prove each stage by reading data back, not by trusting exit codes.

@@ -221,8 +221,24 @@ class ChecksStillHold(Session):
         self.red()
         self.plan()
         # record-plan settled to implement, so the raise to high comes after validate passed without the owner
-        reason = self.pre("Agent", {"subagent_type": "atlas:implementer", "prompt": "SCOPE: fix/high\nGOAL: x"})
+        reason = self.pre("Agent", {"subagent_type": "atlas:implementer", "prompt": "SCOPE: fix/high\nWHY: asked\nGOAL: x"})
         self.assertIn("ask the owner", reason)
+
+    def test_a_prompt_routed_to_high_effort_waits_for_the_owner_before_the_first_edit(self):
+        """The main loop makes no high-effort dispatch before its edits, so the route itself raises the run."""
+        import phase_gate
+
+        data = {"session_id": SID, "cwd": str(self.root)}
+        with mock.patch.dict(os.environ, {"ATLAS_MODE": "team"}):
+            phase_gate.plan_hint(data, "Route implement/high")
+        self.assertEqual("medium", atlas_phase.load(self.root, SID)["effort"])
+        self.assertIn("get one go-ahead", phase_gate.plan_hint(data, "Route implement/high"))
+        self.read()
+        self.red()
+        self.plan()
+        self.assertIn("owner approval", self.edit())
+        phase_gate.on_user_prompt({**data, "prompt": "go ahead"}, "go ahead")
+        self.assertEqual("", self.edit())
 
     def test_a_regex_that_backtracks_forever_is_no_match_and_not_a_timeout(self):
         """A hook that outlives its slice allows the call, so the lead's regex must not be able to stall it."""
@@ -274,7 +290,7 @@ class ChecksStillHold(Session):
 
     def test_a_dispatch_without_a_recorded_plan_still_needs_a_board(self):
         self.read()
-        self.assertIn("no board plan", self.pre("Agent", {"subagent_type": "atlas:explorer", "prompt": "SCOPE: audit/low"}))
+        self.assertIn("no board plan", self.pre("Agent", {"subagent_type": "atlas:explorer", "prompt": "SCOPE: audit/low\nWHY: context"}))
 
     def test_an_edit_after_read_only_dispatches_does_not_turn_the_session_into_an_audit(self):
         self.read()
@@ -282,6 +298,63 @@ class ChecksStillHold(Session):
         atlas_phase.hook_note_dispatch(self.root, SID, ["explorer"])
         self.assertIn("record-plan", self.edit())  # `advance` here goes to done as class audit
         self.assertEqual("theory", self.phase())
+
+
+class NoCodeSession(Session):
+    """A session nobody classified that changed no code ends after research; code of any origin holds it to the full path."""
+
+    def finish(self, head="done"):
+        return atlas_phase.settle(self.root, SID, head, no_code=True)["phase"]
+
+    def test_done_needs_only_the_research_artifact(self):
+        self.assertEqual("research", self.finish())
+        self.read()
+        self.assertEqual("done", self.finish())
+        self.assertEqual(["research", "done"], atlas_phase.load(self.root, SID)["path"])
+
+    def test_without_the_no_code_word_nothing_changes(self):
+        self.read()
+        self.assertEqual("theory", self.stop())
+
+    def test_code_once_changed_holds_the_session_for_good(self):
+        self.read()
+        atlas_phase.hook_note_code(self.root, SID)
+        self.assertEqual("theory", self.finish())
+
+    def test_code_after_a_no_code_finish_reopens_the_full_path(self):
+        self.read()
+        self.finish()
+        atlas_phase.hook_note_code(self.root, SID)
+        doc = atlas_phase.load(self.root, SID)
+        self.assertEqual(("theory", "implement"), (doc["phase"], doc["class"]))
+        self.assertEqual("theory", self.finish())
+
+    def test_an_edit_or_edit_seat_after_a_no_code_finish_asks_for_the_plan_not_a_reclass(self):
+        self.read()
+        self.finish()
+        out = self.edit()
+        self.assertIn("record-plan", out)
+        self.assertNotIn("reclass", out)
+        self.assertEqual("theory", self.phase())
+
+    def test_an_edit_seat_after_a_no_code_finish_is_held_too(self):
+        self.read()
+        self.finish()
+        out = atlas_phase.check_spawn(self.root, SID, ["implementer"])
+        self.assertIn("record-plan", out)
+        self.assertNotIn("reclass", out)
+
+    def test_a_plan_an_edit_seat_or_a_class_is_never_skipped(self):
+        for name, fn in (("plan", lambda d: d.update(check={"cmd": CHECK})),
+                         ("seat", lambda d: d.update(dispatched=["implementer"])),
+                         ("class", lambda d: d.update(defaulted=False))):
+            with self.subTest(name):
+                self.read()
+                atlas_phase.settle(self.root, SID, "theory")
+                before = atlas_phase.load(self.root, SID)
+                atlas_phase.update(self.root, SID, fn)
+                self.assertEqual("theory", self.finish())
+                atlas_phase.update(self.root, SID, lambda d, b=before: (d.clear(), d.update(b)))
 
 
 class BoardFollowsTheLedger(Session):

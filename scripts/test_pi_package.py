@@ -72,6 +72,6 @@ def test_readme_names_every_switch():
     switches = set(re.findall(r'knobOff\("(ATLAS_\w+)"\)', src))
     # ui.ts builds these from its module list
     switches |= {f"ATLAS_PI_{n.upper()}" for n in re.findall(r'\["(\w+)", "\./\1\.ts"', src)}
-    assert {"ATLAS_PI_BAND", "ATLAS_PI_TRUNCATE"} <= switches
+    assert {"ATLAS_PI_FOOTER", "ATLAS_PI_TRUNCATE"} <= switches
     readme = (ROOT / "pi/README.md").read_text("utf-8")
     assert sorted(s for s in switches if s not in readme) == []

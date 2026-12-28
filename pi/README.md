@@ -5,7 +5,7 @@ pi install git:github.com/w159/tech-tools      # or a local checkout path
 ```
 
 Needs Node 22.19 or newer (as Pi does), Python 3 for the gates, and tmux for teams. The root `package.json`
-loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.11.0.
+loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.12.0.
 
 | Part | What Pi gets |
 |---|---|
@@ -19,6 +19,8 @@ loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.11.0.
 | `truncate.ts` | Cuts large tool results and saves the whole text ([below](#output-truncation)). |
 | `contract.ts` | Puts lost prompt sections back and checks the reply header ([below](#contract-check)). |
 | `ui.ts` and the modules it loads | The [mods](#mods) below; some are shared with omp (`plugins/atlas/omp/`). |
+| `board.ts`, `panel.ts`, `rows.ts`, `header.ts` | The card above the prompt, the board behind it, and transcript rows. |
+| `loop.ts` | `/atlas-loop` ([below](#loops)). |
 
 ## Durable agents
 
@@ -55,9 +57,18 @@ connector restarts in the same session.
 
 `ATLAS_PI_CONNECTORS=all|none|a,b` overrides which start.
 
+## Card and board
+
+![The Atlas card on Pi while it works](../img/showcase/pi-work.png)
+
+One card above the prompt, in the colours of your Pi theme. It says what is going on: your request, the phases, the
+plan with the current step lit, the agents that run, and the tests, checks, context and quality at a glance. When it is
+your turn it shows the question; when Atlas sends the work back it names what is open. On Pi it starts folded to two
+rows, because the todo list has the plan: `More` unfolds it, `Less` folds it.
+
 ## Mods
 
-| Mod | What it shows on Pi |
+| Command or click | What it does |
 |---|---|
 | Prompt box | The editor, with the project in its top border and a Bratty workspace tint. While empty, a hint row offers `/ commands` and `ctrl+alt+h home`; both click. `/` on an empty box opens the command deck. A line starting with `!` keeps Pi's border color. |
 | Command deck | `/deck`, `ctrl+alt+k` or `/` in an empty prompt: every slash command, grouped and searchable, with use counts. Enter runs it (or puts it in the editor when it needs an argument), `^e` inserts it, `^p` pins, tab sorts, left/right changes group, esc clears the search then closes. A click selects, a second click runs; the wheel moves. |
@@ -66,12 +77,10 @@ connector restarts in the same session.
 | Move bar | Above the prompt, five moves at most and `more`, only when there is something to do and nothing is running. Click sends; shift-click or right-click puts the text in the editor. `/moves` or `ctrl+alt+m` lists all, with why one cannot be sent: enter sends, `e` edits. `Commit and push` stays off the bar while the changed files are the ones the session started with and nothing was edited; `/moves` still sends it. |
 | Push doctor | A failed `git push` gets its cause and fix appended to the tool result, and a `Fix push` move. It never pushes or fetches. |
 | Window guard | Asks before a shell tool opens a window: allow once, allow for this session, or block. Workers and modes without a dialog block it. |
-| Band | Above the editor, 3 rows at most: state and counts, the phase rail, failing gates, and the running task when the todo widget has none. Nothing is drawn when it would only say idle. |
-| Footer | Replaces Pi's footer. First line: folder, uptime, model, effort. Then context, 5-hour and 7-day meters beside the spend per provider (from 100 columns). Last line: branch and changed files, phase, agents, proof, header warning, Atlas facts and other statuses. Clicks: folder and branch open home; uptime, spend total and limit meters `/session`; model and providers `/model`; the context meter asks, then compacts; agents and proof open their screens; phase and Atlas facts open the panel. |
+| Footer | Replaces Pi's footer. First line: folder, uptime, model, effort. Then context, 5-hour and 7-day meters beside the spend per provider (from 100 columns). Last line: branch and changed files, phase, agents, proof, header warning, Atlas facts and other statuses. Clicks: folder and branch open home; uptime, spend total and limit meters `/session`; model and providers `/model`; the context meter asks, then compacts; agents and proof open their screens; phase and Atlas facts open the board. |
 | Spend | Dollars for usage billed per token. A subscription login shows `plan`, Claude included, until Anthropic's response headers say a request was billed as extra usage; only those requests count in dollars. A model with no token price shows `--`. The provider in use is listed first, with the selected model; without room for the table, its cost sits beside the model on the first line. |
 | Status entry | Phase, running time and tool count, Atlas run state, fallow impact, and how much of an Anthropic subscription's 5-hour and 7-day limits is used. |
-| Overlay | `/atlas-panel` or `ctrl+alt+a`: the health, status, gates and channel views. Tab or left/right changes view, up/down scrolls, esc or q closes. In Pi's fullscreen mode the wheel scrolls and a click picks a view. It says how old the state is when a refresh fails. It sends no messages. |
-| Agents screen | `/atlas-agents` or `ctrl+alt+w`: running, unfinished and recent `atlas_agent` runs. Enter reads a run's brief and latest output, `s` stops a running one after a confirmation, `r` puts a resume request in the editor without sending it. Mouse as in the overlay. |
+| Agents screen | `/atlas-agents` or `ctrl+alt+w`: running, unfinished and recent `atlas_agent` runs. Enter reads a run's brief and latest output, `s` stops a running one after a confirmation, `r` puts a resume request in the editor without sending it. A click selects, the wheel scrolls. |
 | Autocomplete | `%` in the editor completes agent names, unfinished run ids, live team ids and open finding ids. |
 | Cards | A Stop gate refusal, and `atlas_agent` / `atlas_team` calls and results, as short cards that expand. Stored text is unchanged. |
 | Working row | Phase, running tool and working seats in the working row and terminal title. |
@@ -79,8 +88,9 @@ connector restarts in the same session.
 | Todo list | The plan of this session, directly above the prompt, grouped by gate phase. An item is struck through only when it is completed, has evidence, and (for test, implement and verify items) no edit is waiting for a passing check; until then it reads "done, not verified". On a short terminal, verified phases fold first. A finished list goes away with your next request. |
 | Habits | Tells the agent to write a todo list by its third tool call and refuses edits and dispatches after that without one. Mentions a list that has not changed for 15 calls, and names `ctx_execute` after a large raw result. |
 | Click outside | A left click outside any floating panel closes it, other packages' panels included. It sends esc, so a dialog reads it as "no". |
-| Team panel | The mission panel above the editor while an `atlas_team` team runs. |
 | `atlas_team` | Tool to spawn, wait on, resume and reap a tmux team; workers default to the `pi` harness. |
+| `/atlas [overview\|plan\|agents\|checks\|activity]` | Opens the board, as does `ctrl+alt+a` or `Details` on the card. Arrow keys and Tab move, Esc closes. |
+| `/atlas hide`, `/atlas show` | Fold and unfold the card. |
 | `/atlas-core` | Contract, verdicts, offload and route for the project. |
 | `/atlas-tui` | Hands the terminal to the Atlas Command Center TUI; `q` returns to Pi. |
 
@@ -92,7 +102,26 @@ Recommended Pi settings: `quietStartup: true`, and `enabled: false` for `pi-open
 
 The mods draw in the interactive TUI only. Print, JSON and RPC modes stay silent, except that `/atlas-core` answers in RPC. A mod that fails to load is reported and skipped; hooks, agents and connectors still register.
 
-The todo widget fits the terminal width; the team panel hides below 22 columns.
+With the card off, a running loop is named in the footer; `ATLAS_STATUSLINE=off` leaves that out. Light and dark, plain
+ASCII, `NO_COLOR` and reduced motion: [Atlas README](../plugins/atlas/README.md#terminal-variables).
+
+## Loops
+
+![A loop on Pi in its second round](../img/showcase/pi-loop.png)
+
+Pi has no loop of its own. `/atlas-loop` works in rounds until a command proves the task done:
+
+```text
+/atlas-loop --until 'npm test' fix the failing tests
+/atlas-loop every 10m --until 'gh run view 123 --exit-status' look at the build and fix what broke
+/atlas-loop pause | resume | stop
+```
+
+It stops by itself when the check passes, the rounds or the time are used up, or two rounds changed nothing, and it
+pauses on Esc, on a question, on an error and when Pi closes. Every round passes the same gates as a message you type,
+and is never taken for your approval. Options and rules: [Atlas README](../plugins/atlas/README.md#loops).
+
+`atlas_team` spawns, waits on, resumes and reaps a tmux team; its workers default to the `pi` harness.
 
 Hooks: context added for a message sent while the model works arrives with the next tool result, else at the end of the turn, once. A `spawn-team` command in hook text is rewritten to carry `--harness pi`.
 
@@ -104,7 +133,7 @@ Switches:
 | `ATLAS_PI_TODOS=off` | The todo widget. |
 | `ATLAS_GATE_HEADER=off` | The header added to a reply without one, and the Stop gate check for it. |
 | `ATLAS_PI_CLICK_OUTSIDE=off` | Closing a panel with a click outside it. |
-| `ATLAS_PI_BAND=off` | Band |
+| `ATLAS_CARD=off` | The card above the prompt; `/atlas` still opens the board |
 | `ATLAS_PI_FOOTER=off` | Footer (Pi's own comes back) |
 | `ATLAS_PI_PROMPT=off` | Prompt box (Pi's editor comes back; clicks that run a command stop working) |
 | `ATLAS_PI_DECK=off` | Command deck (`/` types as usual) |
@@ -113,7 +142,6 @@ Switches:
 | `ATLAS_PI_MOVES=off` | Move bar and `/moves` |
 | `ATLAS_PI_PUSH_DOCTOR=off` | Push doctor |
 | `ATLAS_PI_WINDOW_GUARD=off` | Window guard |
-| `ATLAS_PI_OVERLAY=off` | Overlay |
 | `ATLAS_PI_AGENTS_SCREEN=off` | Agents screen |
 | `ATLAS_PI_AUTOCOMPLETE=off` | Autocomplete |
 | `ATLAS_PI_CARDS=off` | Cards |
@@ -122,7 +150,6 @@ Switches:
 | `ATLAS_HEADER=off` or `NO_COLOR` | Header colour |
 | `ATLAS_STYLE=off` | Output style in the system prompt |
 | `ATLAS_STATUSLINE=off` | Status entry (as on omp) |
-| `ATLAS_CHANNELS=off` | Team panel (as on omp) |
 | `ATLAS_REDUCED_MOTION=1` or `NO_COLOR` | Animation: spinners hold one glyph, elapsed times still update |
 
 ## Output truncation
@@ -155,8 +182,7 @@ load no extensions at all; they have no shell and no write tools.
 ## Not on Pi
 
 - omp's advisor gate: Pi has no advisor, as Claude Code has none.
-- Claude Code's own mods. Pi has its own band, overlay and widgets, above; the overlay sends no messages.
-- The team panel for a single `atlas_agent`; that agent shows its progress in its own tool row.
+- `/atlas-todo` and `/atlas-msg`, which only Claude Code has.
 
 ## Checking it
 

@@ -27,6 +27,11 @@ import dispatch_tripwire as dt  # noqa: E402
 import prompt_optimizer_core as po  # noqa: E402
 import test_dispatch_tripwire as T  # noqa: E402
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
 
 def setUpModule():
     T.setUpModule()

@@ -2,9 +2,9 @@
 // Display only: a renderer never changes the stored message or what the model reads. ATLAS_PI_CARDS=off skips it.
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { msClock } from "../plugins/atlas/mod/design/atlas-ui.ts";
+import { clock } from "../plugins/atlas/mod/ui/words.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
-import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
+import { stripEscapes } from "./strip-escapes.ts";
 
 /** One painted line before clipping: plain text and the theme colour it takes. */
 type Line = [color: Parameters<Theme["fg"]>[0], text: string];
@@ -126,7 +126,7 @@ function stateOf(tool: string, text: string, status: unknown, isError: boolean):
 	return { word, color: WORD_COLORS.get(word) ?? "warning" };
 }
 
-const elapsed = (durationMs: number | undefined) => (durationMs === undefined ? "" : ` ${msClock(durationMs)}`);
+const elapsed = (durationMs: number | undefined) => (durationMs === undefined ? "" : ` ${clock(durationMs / 1000)}`);
 
 function renderers(tool: string): ToolRenderers {
 	return {

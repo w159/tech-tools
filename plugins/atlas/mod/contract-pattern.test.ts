@@ -4,13 +4,15 @@ import { join } from 'node:path';
 import { expect, test } from 'claude-code/testing';
 import contract from '../contracts/operating-contract.json';
 import corpus from '../contracts/header-corpus.json';
-import { HEADER_FIRST_LINE_PATTERN, PHASE_TABLE, firstHeaderLine } from './contract-pattern';
-import { leadOf, displayDelta } from './view/transcript/leadheader';
+import { HEADER_FIRST_LINE_PATTERN, HEADER_TEMPLATE, PHASE_TABLE, firstHeaderLine } from './contract-pattern';
+import { headerOf, shownHeader } from './ui/header';
 
 test('HEADER_FIRST_LINE_PATTERN equals contracts/operating-contract.json headerFirstLinePattern', () => {
   expect(HEADER_FIRST_LINE_PATTERN).toBe((contract as { headerFirstLinePattern: string }).headerFirstLinePattern);
   expect(HEADER_FIRST_LINE_PATTERN).not.toBe('');
 });
+
+test('HEADER_TEMPLATE equals the contract headerTemplate', () => expect(HEADER_TEMPLATE).toBe((contract as { headerTemplate: string }).headerTemplate));
 
 test('PHASE_TABLE equals contracts/operating-contract.json phases (id, glyph, label, tone, cell)', () => {
   expect(PHASE_TABLE).toEqual((contract as { phases: unknown[] }).phases);
@@ -37,7 +39,7 @@ test('no mod or omp source file other than contract-pattern.ts holds a phase gly
   const offenders: string[] = [];
   for (const root of ['.', '../omp']) {
     for (const f of sourcesUnder(join(import.meta.dir, root))) {
-      if (f.endsWith('/mod/contract-pattern.ts') || f.endsWith('/live_fixture.ts')) continue; // the table itself; a snapshot fixture (data, not a lookup)
+      if (f.endsWith('/mod/contract-pattern.ts')) continue; // the table itself
       if (glyphsInCode(readFileSync(f, 'utf8')).length >= 2) offenders.push(f);
     }
   }
@@ -64,8 +66,8 @@ test('firstHeaderLine breaks on \\n only and strips no Unicode whitespace (the g
 type Case = { name: string; text: string; match: boolean; phase: string | null };
 for (const c of (corpus as { cases: Case[] }).cases) {
   test(`header corpus (mod): ${c.name}`, () => {
-    const lead = leadOf(c.text, HEADER_FIRST_LINE_PATTERN);
-    expect([lead !== null, lead?.phase ?? null]).toEqual([c.match, c.phase]);
+    const lead = headerOf(c.text);
+    expect([lead !== undefined, lead?.phase.id ?? null]).toEqual([c.match, c.phase]);
   });
 }
 
@@ -75,9 +77,9 @@ test('header corpus: the pattern alone agrees with the corpus on the stripped fi
 });
 
 test('the plain streaming rewrite keeps working: contract line out, display line in, for both brands and after a blank line', () => {
-  expect(displayDelta('ATLAS | 🔧 implement 3/5 | wiring', HEADER_FIRST_LINE_PATTERN)).toBe('ATLAS 🔧 implement 3/5 | wiring');
-  expect(displayDelta('**ATLAS** | 🔧 implement | wiring\nbody', HEADER_FIRST_LINE_PATTERN)).toBe('ATLAS 🔧 implement | wiring\nbody');
-  expect(displayDelta('\nATLAS | 🏁 done | ok\nbody', HEADER_FIRST_LINE_PATTERN)).toBe('\nATLAS 🏁 done | ok\nbody');
-  expect(displayDelta('ATLAS | implement | wiring', HEADER_FIRST_LINE_PATTERN)).toBeNull();
-  expect(displayDelta('plain text\nATLAS | 🔧 implement | x', HEADER_FIRST_LINE_PATTERN)).toBeNull();
+  expect(shownHeader('ATLAS | 🔧 implement 3/5 | wiring')).toBe('ATLAS 🔧 implement 3/5 | wiring');
+  expect(shownHeader('**ATLAS** | 🔧 implement | wiring\nbody')).toBe('ATLAS 🔧 implement | wiring\nbody');
+  expect(shownHeader('\nATLAS | 🏁 done | ok\nbody')).toBe('\nATLAS 🏁 done | ok\nbody');
+  expect(shownHeader('ATLAS | implement | wiring')).toBeUndefined();
+  expect(shownHeader('plain text\nATLAS | 🔧 implement | x')).toBeUndefined();
 });

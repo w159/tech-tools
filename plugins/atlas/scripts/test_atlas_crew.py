@@ -3329,6 +3329,9 @@ class SupervisorFailureTests(unittest.TestCase):
                     proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     self.fail("the dead worker's claude is still running")
+                end = time.time() + 3  # the group's kill reaches the child on its own schedule, not with the parent's exit
+                while atlas_crew._pid_alive(child) and time.time() < end:
+                    time.sleep(0.02)
                 self.assertFalse(atlas_crew._pid_alive(child), "claude's child is still running")
             finally:
                 self._reap_claude(proc, child)
@@ -3725,6 +3728,10 @@ class LiveTmuxWorkerTests(unittest.TestCase):
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", marker])
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
+        for _ in range(100):  # a loaded machine may not have reached exec yet
+            if atlas_crew._read_argv(proc.pid):
+                break
+            time.sleep(0.05)
         self.assertEqual(marker, atlas_crew._read_argv(proc.pid)[-1])
         self.assertFalse(atlas_crew._proc_state(proc.pid).startswith("Z"))
 

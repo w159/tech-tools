@@ -4,6 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { doingOf } from "../plugins/atlas/mod/ui/model.ts";
 import { type Agent, loadAgents, reportStatus } from "./agents-defs.ts";
 import { workerEnv } from "./context.ts";
 import { agentModel } from "./models.ts";
@@ -221,7 +222,7 @@ export function registerAgents(pi: ExtensionAPI) {
 		label: "Atlas agent",
 		description:
 			"Run one atlas, armada, programmer or armada department subagent in its own context and return its final report. " +
-			"Use it wherever a skill says to dispatch a subagent or use the Task/Agent tool; call it several times at once for parallel work. " +
+			"Do the work yourself first: use this where a skill names a subagent or the Task/Agent tool, for a fresh check of finished work, for bulky output you need only the answer of, or several at once for independent slices. " +
 			"A run that was cut off keeps its finished steps: pass its id as `resume` to continue it. " +
 			`Agents: ${names}.`,
 		// Plain JSON Schema: Pi validates it the same as TypeBox output (docs/extensions.md, "Tool parameter schemas").
@@ -272,12 +273,13 @@ export function registerAgents(pi: ExtensionAPI) {
 			const worker: Running = { id: run.id, name: label, role: name, startedAt: Date.now() };
 			let calls = 0;
 			let now = "";
+			let doing = "";
 			const progress = () => {
 				const seconds = Math.round((Date.now() - worker.startedAt) / 1000);
 				const elapsed = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 				const text = [`${label}: ${elapsed}`, `${calls} tool call${calls === 1 ? "" : "s"}`, now && `now ${now}`].filter(Boolean).join(", ");
 				try {
-					onUpdate?.({ content: [{ type: "text", text }], details: { run: run.id } });
+					onUpdate?.({ content: [{ type: "text", text }], details: { run: run.id, now: { name: env.ATLAS_PI_NAME || label, calls, doing } } });
 				} catch {
 					// the tool row only
 				}
@@ -288,6 +290,7 @@ export function registerAgents(pi: ExtensionAPI) {
 				tool: (tool, subject = "") => {
 					worker.tool = tool;
 					now = tool ? `${tool} ${subject}`.trimEnd() : "";
+					if (tool) doing = doingOf({ tool, target: subject });
 					if (tool) calls++;
 					progress();
 				},

@@ -16,6 +16,11 @@ import test_dispatch_tripwire as T  # noqa: E402
 
 TODO = 'python3 "/x/plugins/atlas/17.26.0/scripts/atlas_todo.py" complete --id t5bb2c6fc --session s1 --evidence "pytest ok"'
 
+import pytest  # noqa: E402
+from _test_isolation import team_mode  # noqa: E402,F401
+
+pytestmark = pytest.mark.usefixtures("team_mode")
+
 
 def setUpModule():
     T.setUpModule()

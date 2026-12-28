@@ -10,6 +10,9 @@ import { registerAdvisorGate } from "./advisor";
 import { createShellEditTracker } from "./delegation";
 import extension, { register } from "./index";
 import { createRunStateSink } from "./run-state";
+import { useTeamMode } from "./test-team-mode";
+
+useTeamMode(); // these tests pin the delegate-first rules; the default loop is in loop-mode.test.ts
 
 let dir: string;
 beforeEach(() => {

@@ -14,7 +14,7 @@ If a claim is decisive but NOT cheap to check, do not spike it - return it as an
 
 ## How to run a spike
 
-Dispatch `atlas:implementer` with a bounded brief (the subagent-kit schema, with the implementer's write scope explicitly confined):
+Do the `atlas:implementer` step here with a bounded brief (the subagent-kit schema, with the implementer's write scope explicitly confined):
 
 ```
 ROLE: spike engineer - throwaway proof-of-concept, no production impact

@@ -20,9 +20,9 @@ itself. The other parts are not guarded.
 |---|---|
 | `pi/ui.ts` | Loads the UI mods, including those shared with omp in `plugins/atlas/omp/` |
 | `pi/live.ts` | One 1500 ms poller that the UI modules read from |
-| `pi/band.ts` | Rows above the editor: state, phase rail, failing gates |
+| `pi/board.ts`, `pi/panel.ts` | The card above the editor; the board on `/atlas` and `ctrl+alt+a` |
 | `pi/footer.ts`, `pi/statusline.ts` | The only footer; the Atlas status entry it reads |
-| `pi/overlay.ts` | `/atlas-panel` and `ctrl+alt+a` |
+| `pi/loop.ts` | `/atlas-loop` |
 | `pi/kit.ts`, `pi/frame.ts` | Shared colours, clickable rows, the live board and the overlay box |
 | `pi/deck.ts`, `pi/prompt.ts` | Command deck; the prompt box that opens it on `/` |
 | `pi/home.ts`, `pi/repo.ts` | Start header and `/home` |
@@ -34,7 +34,7 @@ itself. The other parts are not guarded.
 ## Tools, commands and events
 
 - Tools: `atlas_agent` (`pi/agents.ts`), `todo_write` (`pi/style.ts`), `atlas_team` (registered through `pi/ui.ts`).
-- Commands: `/armada-config` (`pi/connect.ts`), `/atlas-panel` (`pi/overlay.ts`), `/deck`, `/home`, `/proof`, `/moves`, `/atlas-agents` (their files above), `/atlas-core` and `/atlas-tui` (through `pi/ui.ts`).
+- Commands: `/armada-config` (`pi/connect.ts`), `/atlas` (`pi/board.ts`), `/atlas-loop` (`pi/loop.ts`), `/deck`, `/home`, `/proof`, `/moves`, `/atlas-agents` (their files above), `/atlas-core` and `/atlas-tui` (through `pi/ui.ts`).
 - Shell guards: `pi/window-guard.ts` (commands that open a window) and `pi/push-doctor.ts` (why a push failed).
 - MCP servers: `pi/connectors.ts` calls `pi.registerMcpServer` for each armada connector that is on.
 - Hook bridge: `pi/hooks.ts` runs the same Python hooks Claude Code runs, on Pi's session, input, tool, turn, settle and compaction events.

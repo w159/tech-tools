@@ -16,8 +16,7 @@ Evidence was read in the working tree on 2026-12-23. Items that say "reproduce f
 | ID | Title | Why | Effort | Owner | Evidence |
 |---|---|---|---|---|---|
 | P-09 | Confirm lesson trials count | The credit bug is fixed and tested, but the ledger still shows 0 runs on all 8 lessons until a real project session ends | M | - | `plugins/atlas/hooks/ingest_session.py:205` |
-| P-12 | Show a visible line when a UI part fails | Overlay errors are swallowed and load failures go only to stderr | M | - | `pi/overlay.ts` `open()`; `pi/index.ts` `optional()` |
-| P-14 | Say what to do about a failing gate | The band names the gate but gives no next step | S | - | `pi/band.ts:57-60` |
+| P-12 | Show a visible line when a UI part fails | Load failures go only to stderr | M | - | `pi/index.ts` `optional()` |
 
 ## Later
 

@@ -1,19 +1,21 @@
 # Changelog
 
-## Unreleased - 2026-12-23
+## Unreleased
 
 ### Added
-- Atlas terminal UI on Pi (atlas): a band above the editor, an Atlas footer, a panel overlay (`/atlas-panel`, `ctrl+alt+a`), cards for Stop gate refusals and agent calls, and the phase in the working row and title. Each has an `ATLAS_PI_BAND`, `ATLAS_PI_FOOTER`, `ATLAS_PI_OVERLAY`, `ATLAS_PI_CARDS` or `ATLAS_PI_WORKING` off switch.
+- Atlas terminal UI on Pi (atlas): an Atlas footer, cards for Stop gate refusals and agent calls, and the phase in the working row and title. Each has an `ATLAS_PI_FOOTER`, `ATLAS_PI_CARDS` or `ATLAS_PI_WORKING` off switch.
 - Output truncation on Pi (atlas): large tool results are cut for the model and saved whole to a private file, while the hooks still read all of it (up to 4,000,000 characters). `ATLAS_PI_TRUNCATE=off` turns it off.
 - Contract on Pi (atlas): SessionStart runs again after a compaction, prompt sections that would be lost are put back, and the footer says when a reply opens without its header or names another phase than the ledger.
 - Agents screen on Pi (atlas): `/atlas-agents` or `ctrl+alt+w` lists running, unfinished and recent `atlas_agent` runs, shows their brief and output, stops one, and prepares a resume. `ATLAS_PI_AGENTS_SCREEN=off` turns it off.
 - `%` autocomplete on Pi (atlas) for agents, unfinished runs, live teams and open findings. `ATLAS_PI_AUTOCOMPLETE=off` turns it off.
-- The panel takes the mouse in Pi's fullscreen mode and says how old its state is when a refresh fails.
 - The local gate typechecks `pi/` against the installed Pi (step `tsc-pi`).
+
+### Changed
+- Pi uses the card and board that Claude Code and omp have (atlas), in place of the band, panel overlay and team panel tried on Pi before this release. The card starts folded; `/atlas`, `ctrl+alt+a` or a click on `Details` opens the board. `ATLAS_CARD=off` removes the card, and a running `/atlas-loop` is then named in the footer.
 
 ### Fixed
 - Gates beside other Pi packages (atlas, security): a push or other refused command is now also stopped in `bg_run`, `exec_command`, a `workflow` script's `shell("...")`, and inside agents started by pi-subagents or pi-extensible-workflows. Before, a foreground pi-subagents agent ran without any gate.
-- Agents screen and panel on Pi (atlas) are drawn in a box, so the transcript behind no longer runs into their text; `%` completion shows the whole description of agents that write it over several lines.
+- Agents screen on Pi (atlas) is drawn in a box, so the transcript behind no longer runs into its text; `%` completion shows the whole description of agents that write it over several lines.
 - Agents run by another Pi package (atlas) no longer replace the lead's session id, get the Atlas style or meet the Stop gate.
 - Tests run through context-mode on Pi (atlas): `ctx_execute` and `ctx_batch` now reach the hooks under the names they know, so a run there counts for the phase ledger as in Claude Code.
 - Owner approval transcript (atlas, security): the guard now refuses writes whose target the shell works out, such as `> $(echo <transcript>)` or `<transcript> | while read f; do echo y >> $f`. Plain reads redirected to another file (`sed -n 1,5p`, `cut`, `{ grep ...; }`) are no longer refused.
@@ -21,9 +23,58 @@
 - `atlas_agent` on Pi (armada, atlas): a finished run cannot be resumed again, `resume` with `task` or `agent` is an error, looking up runs no longer deletes old ones, a report that cannot be saved is still returned, a bad `ATLAS_PI_AGENT_TIMEOUT_S` falls back to the default, long error output keeps its start, and a Pi that ignores a stop signal is not left running.
 - `/armada-config` on Pi (armada): a bad codemode value names the valid ones, and a secret is never asked for outside the masked terminal prompt.
 - Lesson trials (atlas): unsaved Pi sessions, and work done in an earlier run of a resumed session, now count.
-- Todo and team widgets on Pi (atlas): a row with emoji no longer runs up to two cells past its width while the highlight moves over it.
-- Band and footer on Pi (atlas): a failed render says so, a blocked run reads as blocked, failing gates name the way into the panel, and a header warning still shows when another extension replaces the footer.
+- Todo widget on Pi (atlas): a row with emoji no longer runs up to two cells past its width while the highlight moves over it.
+- Footer on Pi (atlas): a failed render says so, and a header warning still shows when another extension replaces the footer.
 - Owner approval (atlas, all harnesses): a `yes` to a `DECISION NEEDED:` option written "Yes, commit and push on `main` (default)." now counts. Before, the leading "Yes," or the removed `(default)` marker kept the option from being read as a question, so `atlas_git.py allow main`, commit and push stayed refused. Only the chosen or default numbered option loses a leading "Yes,". A `yes` also no longer approves text inside a double quote or `~~~` fence that spans lines, or an indented wrapped line of a non-default option.
+- Phase gate (atlas): a session nobody classified that changed no code may say `done` after research. Before, a question, a commit review or a docs edit was asked for a failing test, a plan and a verifier. Code changed by an edit tool, or through the shell in the session's git repository (uncommitted, committed, deleted or stashed, in any of its worktrees), still needs the full path and holds the session to it; an edit after such an ending reopens the full path without a `reclass` call. Not seen: shell-written code outside git, in ignored files, in another repository, or in a detached commit whose worktree is gone (`docs/architecture/phase-gates.md`).
+- Doctor (atlas): `enforcement-rates` no longer counts native Grep and Glob calls the hook itself allowed because lean-ctx was not configured then. Setting lean-ctx up later turned those old calls into a false "gates are INERT" failure.
+- Doctor (atlas): a finding marked `verified` reopens when it still fires 14 days after its fix and its verdict, or has no date, as an `applied` one already did; `--set-status <id> verified` now records the date. Rejected and wontfix findings stay closed.
+
+## 19.0.1 - 2026-12-26: the Stop gate stays on in omp
+
+### Fixed
+- omp after a refused Stop (atlas): omp's own retry was taken for a new prompt, so it opened a run that was not marked as orchestrating, and from the second try on the Stop gate checked only the phase header and delegation. The retry now goes on with the same run, and all conditions stay on. The run history shows one run with all its refusals where it showed one per retry, and the prompt hooks no longer run on the refusal's text.
+- omp's advisor gate (atlas) counted its three refusals anew at each retry, so an open advisor item could be refused without end. The count now starts again only at a new prompt.
+- The Stop bridge (atlas) lets go after 8 refusals in a row for one prompt, the limit Claude Code has. The gate's own limit per condition (`ATLAS_GATE_BLOCK_LOOP`) comes first.
+
+## 19.0.0 - 2026-12-26: one main agent loop
+
+### Changed
+- One main agent loop is the default (atlas). The main agent reads, plans, edits, tests and updates docs itself, with no limit on inline work. Nine of the eleven agents (explorer, planner, implementer, test-engineer, runner, db-prober, docs-auditor, docs-curator, completeness-critic) are now methods it loads when a step needs one. `atlas:verifier` stays a separate call after a code change, and `atlas:ui-runtime-tester` stays for pages in a browser. On ten small real-model cases no folded role lost a hidden check; a fix took 57% fewer tokens than the old team flow, a build 52% fewer ([numbers and limits](../../docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md)).
+- Any other subagent needs a reason in its brief (atlas): `WHY: parallel` (starts a tmux team, one seat per slice), `context`, `check` or `asked`. A brief without one is sent back once with the path of the method. Teams, crews and every agent file still work.
+- Stop condition (m) (atlas) asks for a check instead of a dispatch: a green test the gate re-runs, or one `atlas:verifier`. Every other phase gate and Stop condition is unchanged.
+- Same rules on Claude Code, omp and Pi (atlas). omp's own delegation stop runs only in team mode.
+- Work routed as high effort asks for your go-ahead once, before the first edit (atlas, main loop). In team mode the first high-effort dispatch still triggers it.
+
+### Added
+- `ATLAS_MODE=team` (atlas) brings back the team-first rules of 18.x. `ATLAS_MODE=solo` is the loop plus its lighter test-run credit. Both are on the Command Center Settings page.
+- One note per run when the conversation passes 120,000 tokens (atlas), with what to move out of it; `ATLAS_LOOP_CONTEXT_AT` changes the size, 0 turns it off.
+- `loop` in `contracts/scope-matrix.json` (atlas) holds the verdict and its evidence per role; `atlas_resolve.py` prints `loop.self` and `loop.after`. The methods in `skills/atlas-orchestrate/references/procedures/` are generated from the agent files by `atlas_procedures.py`, and a test fails when they differ.
+
+### Fixed
+- A second task in one session now meets the same checks as the first (atlas, main loop). Before, the phase record stayed at `done`, so code after the first finished task needed no failing test and no verifier. A thanks or a question after `done` still costs nothing.
+- A subagent call that a hook refused no longer counts as the check of a code change at Stop (atlas).
+- `atlas-review` starts its reviewers as `atlas:explorer` seats; it named generic agents, which the dispatch hook refuses.
+
+## 18.13.0 - 2026-12-26: one card and one board in Pi, omp and Claude Code, and loops
+
+### Added
+- Loops by goal and by time: `/atlas-loop --until '<command>' <task>` and `/atlas-loop every 5m ...` in Pi, omp and Claude Code, on one engine (`scripts/atlas_rounds.py`). Atlas runs the check itself after each round. A loop ends when the check passes and the Stop gate has nothing open, when its rounds or its time are used up, when two rounds in a row change nothing, or on `stop`; it pauses on Esc, a question, a failed turn and a closed session, and a round is never sent twice. A round counts as Atlas's message, never as the owner's, so it approves nothing. Failures that a loop fixed feed the lessons.
+- Card and board on Pi, which had only a todo box and a footer line: [README](README.md#card-and-board).
+- `/atlas [overview|plan|agents|checks|activity|hide|show]` in all three programs, `ATLAS_CARD=off`, `ATLAS_LOOP_CHECK_S`.
+
+### Changed
+- The terminal panels are rewritten on one shared core (`mod/ui/`). One card above the prompt says in words what is going on (ready, working, checking, your question, not finished and why, failed, stopped, done) and opens into a board of five tabs. The band, the HUD, the lanes, the side pane and the omp widget are gone, with their code. Every figure comes from one picture of the session, so the three programs and both panels agree.
+- Gates speak plain sentences in the panels; their letters no longer show.
+- Loop skills and references use `/atlas-loop` in place of a hand-written `/loop` line.
+
+### Removed
+- `ATLAS_HUD`, `ATLAS_HUD_AGENTS`, `ATLAS_BAND_RICH` and `ATLAS_TEAM_DEBUG`, with what they switched. The Command Center setting `display-hud` is now `display-card` (`ATLAS_CARD`).
+
+### Fixed
+- Pi and omp said `idle` while the lead worked; Claude Code said `done` when the Stop gate had refused the work and when the lead asked a question.
+- omp: a new prompt starts the Stop gate's count again. After a run that was let go with open conditions, the next one was not held.
+- A run that the Stop gate let go with conditions still open was recorded as accepted and got a score line. It is recorded as left open.
 
 ## 18.12.1 - 2026-12-23: finished tmux teams close by themselves
 
