@@ -7,10 +7,10 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T08:15:11Z",
-   "shown": 43,
+   "shown": 48,
    "wins": 5,
    "losses": 0,
-   "blocks": 13,
+   "blocks": 14,
    "sessions": [
     "e25c798824",
     "2ce285412b",
@@ -19,11 +19,12 @@
     "bb33488358",
     "f42f0b9251",
     "75460c426e",
-    "75c73b9023"
+    "75c73b9023",
+    "b0051cf36e"
    ],
    "status": "graduated",
    "text": "When you ship code, end with a green test run in this prompt; the gate re-runs it as the proof.",
-   "last_seen": "2026-12-22T02:19:02Z",
+   "last_seen": "2026-12-23T11:55:56Z",
    "repeats": 1
   },
   {
@@ -32,19 +33,20 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T08:15:11Z",
-   "shown": 20,
+   "shown": 25,
    "wins": 5,
    "losses": 0,
-   "blocks": 8,
+   "blocks": 9,
    "sessions": [
     "e25c798824",
     "2ce285412b",
     "92eb542d49",
-    "bb33488358"
+    "bb33488358",
+    "b0051cf36e"
    ],
    "status": "graduated",
    "text": "Shipped code needs a verified finding: a green test run in this prompt or atlas_finding.py --status verified.",
-   "last_seen": "2026-12-16T05:06:32Z"
+   "last_seen": "2026-12-23T11:55:56Z"
   },
   {
    "id": "e5092ec0b35e",
@@ -71,8 +73,8 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
-   "shown": 38,
-   "wins": 0,
+   "shown": 43,
+   "wins": 5,
    "losses": 0,
    "blocks": 16,
    "sessions": [
@@ -85,7 +87,7 @@
     "75460c426e",
     "75c73b9023"
    ],
-   "status": "candidate",
+   "status": "graduated",
    "text": "Pair every implementer dispatch with a green test run or an atlas:verifier dispatch before you stop.",
    "last_seen": "2026-12-22T14:59:11Z",
    "repeats": 1
@@ -96,19 +98,20 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
-   "shown": 26,
+   "shown": 31,
    "wins": 5,
    "losses": 0,
-   "blocks": 9,
+   "blocks": 11,
    "sessions": [
     "e25c798824",
     "2ce285412b",
     "a9dcabcf34",
-    "92eb542d49"
+    "92eb542d49",
+    "b8e275d563"
    ],
    "status": "graduated",
    "text": "Before you stop, complete or drop every open todo; a todo left open blocks the stop.",
-   "last_seen": "2026-12-10T11:57:18Z",
+   "last_seen": "2026-12-23T20:43:17Z",
    "repeats": 1
   },
   {
@@ -137,19 +140,20 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-08T22:15:19Z",
-   "shown": 15,
+   "shown": 20,
    "wins": 5,
    "losses": 0,
-   "blocks": 7,
+   "blocks": 8,
    "sessions": [
     "2ce285412b",
     "1749d8c7a0",
     "92eb542d49",
-    "bb33488358"
+    "bb33488358",
+    "b0051cf36e"
    ],
    "status": "graduated",
    "text": "In the same prompt as a code change, add a line for it to docs/CHANGELOG.md.",
-   "last_seen": "2026-12-16T05:06:32Z"
+   "last_seen": "2026-12-23T11:55:56Z"
   },
   {
    "id": "150a7d2e20ba",
@@ -199,16 +203,17 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-15T22:21:57Z",
-   "shown": 3,
-   "wins": 3,
+   "shown": 5,
+   "wins": 5,
    "losses": 0,
-   "blocks": 1,
+   "blocks": 2,
    "sessions": [
-    "bb33488358"
+    "bb33488358",
+    "b0051cf36e"
    ],
-   "status": "proven",
+   "status": "graduated",
    "text": "Run 2+ working roles as a tmux team (atlas_mux.py spawn-team), not in-process.",
-   "last_seen": "2026-12-15T22:21:57Z"
+   "last_seen": "2026-12-23T11:55:56Z"
   },
   {
    "id": "ff029d866a08",
@@ -233,16 +238,55 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-22T14:57:36Z",
+   "shown": 5,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 3,
+   "sessions": [
+    "75c73b9023",
+    "b8e275d563",
+    "b0051cf36e"
+   ],
+   "status": "graduated",
+   "text": "Before a done header, run atlas_git.py finish so no agent-made branch or worktree is left open.",
+   "last_seen": "2026-12-23T17:42:25Z"
+  },
+  {
+   "id": "f14935902e23",
+   "test": "contract:x",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-22T20:14:58Z",
+   "shown": 13,
+   "wins": 3,
+   "losses": 0,
+   "blocks": 5,
+   "sessions": [
+    "75c73b9023",
+    "56f9833a1d",
+    "34f276a12e",
+    "0150b8b4b2"
+   ],
+   "status": "proven",
+   "text": "The header shows the ledger phase; it cannot move it.",
+   "last_seen": "2026-12-28T12:44:35Z"
+  },
+  {
+   "id": "5c57f22c3556",
+   "test": "contract:l",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-24T01:00:14Z",
    "shown": 0,
    "wins": 0,
    "losses": 0,
-   "blocks": 1,
+   "blocks": 2,
    "sessions": [
-    "75c73b9023"
+    "34f276a12e"
    ],
    "status": "candidate",
-   "text": "Before a done header, run atlas_git.py finish so no agent-made branch or worktree is left open.",
-   "last_seen": "2026-12-22T14:57:36Z"
+   "text": "Name new docs artifacts <YYYY-MM-DD>_<slug>.",
+   "last_seen": "2026-12-24T01:00:28Z"
   }
  ]
 }

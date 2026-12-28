@@ -1,0 +1,13 @@
+completion-gate re-run (independent of the model)
+cwd: /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas
+command: cd /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas && bun test --timeout 20000 omp/ > /tmp/omp-t.log 2>&1
+exit: 0
+seconds: 32.45
+--- output tail ---
+bun test v1.4.2 (744846f84)
+
+ 899 pass
+ 0 fail
+ 8834 expect() calls
+Ran 899 tests across 57 files. [32.43s]
+

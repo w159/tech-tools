@@ -20760,5 +20760,338 @@
     "verified_at": "2026-12-16T18:47:46+00:00",
     "verified_by": "lead",
     "stamped_by": "lead"
+  },
+  {
+    "id": "opus56-merge-main",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "atlas 18.7.0 rebased onto main 1b595db5; pushed tree equals the tree that passed the full gate",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_dashboard.py"
+    ],
+    "doc_refs": [],
+    "reproduction": "bash scripts/gate.sh full </dev/null",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-22T20:07:16+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "63ee561dd01ca6916e26b0f3e752ae589f95b4d9e79c80492be6ac9457b8fe85"
+  },
+  {
+    "id": "history-bench-sandbox",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "History bench: pytest is found on this machine and the agent can no longer read the fix from git",
+    "evidence": [
+      "tools/atlas-lab/scripts/test_atlas_history_bench.py::AgentSandboxTests"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider tools/atlas-lab/scripts/test_atlas_history_bench.py -k AgentSandbox",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T12:02:20+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "1df543f4466b58ebd190451b442b6b62284bb6d05e423e6489cc3ff26f1fb689"
+  },
+  {
+    "id": "gate-rerun-01a2a2-1798058758",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools && .venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -4`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-23_204558_gate-rerun_01a2a2.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-23T20:45:58+00:00",
+    "verified_by": "completion-gate",
+    "session": "01a2a2b5-3aeb-73e2-b57c-2904db5dd5f0"
+  },
+  {
+    "id": "agent-evals-1-judge",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Judge rejects cross-step quotes, parses prose/fenced JSON, fence not closable",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_judge.py build_prompt/_first_object/_root_cause_error"
+    ],
+    "doc_refs": [],
+    "reproduction": "inline python: judge_run with stub runner; build_prompt with fake fence text",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T17:26:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-00e3",
+    "sig": "e701adabe8504a9d5b093aaa23c00d83202fe31871f955ed15d5695c16789f60"
+  },
+  {
+    "id": "agent-evals-2-scoring",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "score/report/calibrate work on v5 DB without run_scores; budget 0 makes no call; missing DB file tracebacks (low)",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_run_eval.py:513-518"
+    ],
+    "doc_refs": [],
+    "reproduction": "ATLAS_DB=/nonexistent/a.db python3 plugins/atlas/scripts/atlas_run_eval.py report",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T17:26:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-00e3",
+    "sig": "4c0b872873d4f2c634a71c4e73154c99048af9e9595ba97c4253cd6737f0c907"
+  },
+  {
+    "id": "agent-evals-3-nohook",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "No hook or SessionStart path starts score, judge_run or bench",
+    "evidence": [
+      "plugins/atlas/hooks/hooks.json; atlas_doctor.py --hook with fake claude: 0 calls"
+    ],
+    "doc_refs": [],
+    "reproduction": "git grep -nE 'judge_run|atlas_run_eval|atlas_history_bench' -- plugins/atlas",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T17:26:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-00e3",
+    "sig": "29c21d0e8b89373722b0de6727887ed4e454d5785ce03b2a2f4fe8be54b514cb"
+  },
+  {
+    "id": "agent-evals-4-miner",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Miner thresholds and remeasure directions hold",
+    "evidence": [
+      "plugins/atlas/scripts/doctor_miners.py:1190-1248; doctor_measure.py:475-489"
+    ],
+    "doc_refs": [],
+    "reproduction": "inline python using test_atlas_judge helpers: 9/10 fails, 2/3 sessions, unknown, thin window, new model",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T17:26:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-00e3",
+    "sig": "3271b34cb2cc98e3403dfacd5e3e0c726c93e80289f378ae7e009d9ccecafe47"
+  },
+  {
+    "id": "agent-evals-5-verdict",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Timed-out runs have usd 0 and drop out of the cost mean, so compare() returns adopt: cheaper",
+    "evidence": [
+      "tools/atlas-lab/scripts/atlas_history_bench.py:613; bench_verdict.py metrics()"
+    ],
+    "doc_refs": [],
+    "reproduction": "inline python: 12 tasks x3 reps, same resolved, unresolved control usd 5, unresolved candidate timeout usd 0 -> adopt, usd n 36 vs 24",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-23T17:26:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-00e3",
+    "sig": "8c050cebd3af7d9bbffa6e4f03d6cce5ebb1c79be8d5454c39be84ef0a1fac8f"
+  },
+  {
+    "id": "agent-evals-6-containment",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Sandbox denies repo, ssh, gcloud, home write; snapshot rw; token stripped; refuses without sandbox-exec",
+    "evidence": [
+      "tools/atlas-lab/scripts/atlas_history_bench.py:430-455,560-597"
+    ],
+    "doc_refs": [],
+    "reproduction": "inline python: run_claude('plain') with fake claude probe script on PATH",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T17:26:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-00e3",
+    "sig": "03868f61a58f25842186bc789bb1269e17b736df7e547aec981db97f28b8f2c2"
+  },
+  {
+    "id": "agent-evals-7-privacy",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Two external project dir names (aliases P1,P2) are in tracked files already on origin/main; no commit text leaked; none added by this diff",
+    "evidence": [
+      "git grep HEAD: P1 5 files, P2 17 files"
+    ],
+    "doc_refs": [],
+    "reproduction": "git grep -liwF -e <dirname from ~/.atlas/bench/tasks.json> origin/main",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-23T17:26:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-00e3",
+    "sig": "9bf2e5c34fc1e6d3be5fcf752a0aaad33a341c2a48b9e9b9172285af54e4561b"
+  },
+  {
+    "id": "agent-evals-8-docs",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Verdict table omits 10 paired tasks, 3 reps, 20pct exclusion and 3-task area floor; constants otherwise match",
+    "evidence": [
+      "docs/architecture/agent-evals.md:49-53 vs tools/atlas-lab/scripts/bench_verdict.py MIN_TASKS"
+    ],
+    "doc_refs": [],
+    "reproduction": "inline python: 9 tasks full coverage all gains -> inconclusive (need 10)",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-23T17:26:24+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-00e3",
+    "sig": "b86c0fc46b1c16edc020c2a608d1ea03873580cfa92fa98916105c49caa140c5"
+  },
+  {
+    "id": "agent-evals",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Agent evals: run scoring, voted root causes, control vs candidate benchmark with coverage rule",
+    "evidence": [
+      "test_atlas_judge.py, test_bench_verdict.py, test_bench_projects.py, test_atlas_history_bench.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider tools/atlas-lab/scripts/test_atlas_history_bench.py tools/atlas-lab/scripts/test_bench_verdict.py tools/atlas-lab/scripts/test_bench_projects.py plugins/atlas/scripts/test_atlas_judge.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T17:42:02+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "08b408865c72a2d2056fe0c4f911d331f2a43c9fee96609fcd408b6999dc9ca7"
+  },
+  {
+    "id": "agent-evals-coverage",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Run scoring defaults can reach a verdict, doctor reports thin data, opt-in schedule",
+    "evidence": [
+      "plugins/atlas/scripts/test_atlas_judge.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_judge.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T18:26:11+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "036121bffba92d58c250f3edac82f0c37ab379b26c657a9b0a579ca53a670f0a"
+  },
+  {
+    "id": "reap-stale-dead-panes",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "reap-stale reaps finished teams held by dead panes; boot starts the sweep on team records",
+    "evidence": [
+      "private tmux boot run: old kept all 5 teams, new reaped only the finished one (live, unnamed live pane, no exit note, watched kept; threshold shortened to 8s in temp copy); 394 passed; 2 new repo tests fail on old atlas_mux.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider plugins/atlas/scripts/test_atlas_mux_worktree_hygiene.py plugins/atlas/scripts/test_atlas_mux_stuck.py plugins/atlas/scripts/test_atlas_mux.py plugins/atlas/hooks/test_session_boot.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T20:42:34+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-0dd2",
+    "sig": "ec3326ae50e95da5d7528ef1971e1b85b190ad6bb670aec11e6e086a4eb0a88f"
+  },
+  {
+    "id": "reap-stale-dead-panes",
+    "surface": "plugins/atlas/scripts/atlas_mux.py",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "reap-stale closes finished teams held open only by dead tmux panes and merges their code",
+    "evidence": [
+      ".atlas/.run/board/reports/verifier-0dd2-1798058561376433000.txt",
+      "plugins/atlas/scripts/test_atlas_mux_worktree_hygiene.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q -p no:cacheprovider .atlas/.run/test_reap_dead_panes.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T20:45:46+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "d8167c866184b9ab16bf29b9218739206f19154f303219b22e48eebe7651b029"
+  },
+  {
+    "id": "tdd1b75",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Pi complexity split: no behavior change found, 0 introduced complexity, 180/180",
+    "evidence": [
+      "pi/live.ts:85-101, pi/hooks.ts tool_result, pi/cards.ts:75 (stopLines export removed, no importers)"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun test ./pi/ ; fallow audit --root . --format json --quiet",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T23:43:38+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "verifier-e4e3",
+    "sig": "820f251c0dd3304e42a50e292a7da1ee37cc6553c34f951ce09571d7531834a6"
+  },
+  {
+    "id": "t3c9250e5",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Staged atlas 18.12.1 is safe to commit and push; main checkout was switched off main to atlas/ship-18.12.1",
+    "evidence": [
+      ".atlas/wt/release-18.12.1 tree edf45191; check_versions ok; origin/main dad0a61b; no remote tag atlas-v18.12.1; reflog HEAD@{0} main to atlas/ship-18.12.1"
+    ],
+    "doc_refs": [],
+    "reproduction": "git -C .atlas/wt/release-18.12.1 write-tree; python3 scripts/check_versions.py; git reflog -3; git ls-remote --tags origin atlas-v18.12.1",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-23T23:46:56+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "646a8d6f2ed0fbb17a7ffffe60a6aac6dd4924f1ae625ed7faad6b24e22eaf9f"
+  },
+  {
+    "id": "gate-rerun-1c586c-1798069721",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `cd /Users/jerry/MEGA/Projects/Agentic/tech-tools/plugins/atlas && bun test --timeout 20000 omp/ > /tmp/omp-t.log 2>&1`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-23_234841_gate-rerun_1c586c.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-23T23:48:41+00:00",
+    "verified_by": "completion-gate",
+    "session": "1c586c86-7adc-4f08-a279-d69623070be1"
   }
 ]

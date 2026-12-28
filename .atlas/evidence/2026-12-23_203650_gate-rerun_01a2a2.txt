@@ -1,0 +1,9 @@
+completion-gate re-run (independent of the model)
+cwd: /Users/jerry/MEGA/Projects/Agentic/tech-tools
+command: .venv/bin/python -m pytest -q tools/atlas-lab/scripts/test_atlas_phase_rig.py
+exit: 0
+seconds: 3.12
+--- output tail ---
+.                                                                        [100%]
+1 passed in 2.89s
+

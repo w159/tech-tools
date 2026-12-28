@@ -5,7 +5,11 @@
   "f22ce834-69b0-45f8-bd66-1a374eb06024",
   "74161b4f-155d-4830-844d-2a66eac9c32b",
   "68522b91-5d13-4353-b889-00b0b8ab0f86",
-  "60ab62d8-515f-45f5-897d-1fcba02e180b"
+  "60ab62d8-515f-45f5-897d-1fcba02e180b",
+  "01a2a26b-847a-77c1-ac9b-486333d131d8",
+  "9dd40bfa-ab86-4739-91e0-faa2d1441f6b",
+  "1c586c86-7adc-4f08-a279-d69623070be1",
+  "01a2a2b5-3aeb-73e2-b57c-2904db5dd5f0"
  ],
  "kinds": {},
  "lessons": {
@@ -91,6 +95,25 @@
    "source": "MEMORY.md",
    "state": "trial",
    "text": "Assumption to avoid (gwh-firstrespondersapp): I didn't run `scripts/ci/check-alembic-drift.sh` myself."
+  },
+  "540d85120b": {
+   "created": "2026-12-23",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 1,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (tech-tools): That gate skipped the MCP typecheck, and I didn't run the full gate. [noted 2026-12-23]"
   },
   "7eaf35044f": {
    "created": "2026-12-15",
@@ -201,11 +224,11 @@
    "kind": "assumption",
    "off": {
     "clean": 1,
-    "runs": 2
+    "runs": 3
    },
    "on": {
-    "clean": 2,
-    "runs": 2
+    "clean": 4,
+    "runs": 4
    },
    "pooled": false,
    "reason": "",
@@ -219,12 +242,12 @@
    "history": [],
    "kind": "assumption",
    "off": {
-    "clean": 1,
-    "runs": 1
-   },
-   "on": {
     "clean": 3,
     "runs": 3
+   },
+   "on": {
+    "clean": 4,
+    "runs": 5
    },
    "pooled": false,
    "reason": "",
@@ -326,6 +349,25 @@
    "source": "MEMORY.md",
    "state": "trial",
    "text": "Assumption to avoid (Firm360-Reports): It does **not** prove your actual exports are fixed, because it rests on an assumption I never tested: that Firm360's raw download is valid RFC 4180 to begin with."
+  },
+  "f48ccd5690": {
+   "created": "2026-12-23",
+   "decided": "",
+   "history": [],
+   "kind": "assumption",
+   "off": {
+    "clean": 0,
+    "runs": 0
+   },
+   "on": {
+    "clean": 1,
+    "runs": 1
+   },
+   "pooled": false,
+   "reason": "",
+   "source": "MEMORY.md",
+   "state": "trial",
+   "text": "Assumption to avoid (tech-tools): eval work to local main\", but it refused that too and told me to ask you again. I didn't try to get around it. [noted 2026-12-23]"
   }
  },
  "version": 1

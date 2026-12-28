@@ -1,0 +1,19 @@
+tsc-relative-imports            5s
+mcp-tsc                         0s  NOT RUN
+  mcp typecheck: checked 0, skipped 11 of 11 servers
+  to check them: run 'npm ci --ignore-scripts' in each mcp_servers/*-mcp, then scripts/mcp_typecheck.sh --build-libs
+atlas-py-fast                  31s
+lab-py-fast                     5s
+bun-pi                          8s
+bun-omp                         8s
+bun-mod                         7s
+bun-scripts                     5s
+root-pytest                    18s
+leftover-pytest                 5s
+versions                        0s
+prompt-lessons                  1s
+attribution                     0s
+telemetry-node                  0s
+mod-gate-live                   1s
+total 32s
+NOT RUN, so not checked: mcp-tsc

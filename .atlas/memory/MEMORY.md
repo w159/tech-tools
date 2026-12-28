@@ -154,3 +154,7 @@ User correction (tech-tools): session_ingest.py:919 runs detect_signals('user', 
 Assumption to avoid (tech-tools): - I never ran the tests red first. [noted 2026-12-16]
 §
 Assumption to avoid (tech-tools): I did not re-save the health baseline: `fallow health` exited 1 with 14 new keys, which I attributed to concurrent edits without checking. [noted 2026-12-16]
+§
+Assumption to avoid (tech-tools): That gate skipped the MCP typecheck, and I didn't run the full gate. [noted 2026-12-23]
+§
+Assumption to avoid (tech-tools): eval work to local main", but it refused that too and told me to ask you again. I didn't try to get around it. [noted 2026-12-23]
