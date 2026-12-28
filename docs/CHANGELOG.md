@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- Dependency bumps for the open Dependabot alerts on vite, cross-spawn, hono and semver (armada, MCP clients, telemetry server). The koa alert on the MCP gateway stays open: no release fixes it yet. Details in `plugins/armada/CHANGELOG.md`.
+
 ## atlas 19.0.1, marketplace 6.15.1 - 2026-12-26: the Stop gate stays on in omp
 
 ### Fixed
