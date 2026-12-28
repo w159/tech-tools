@@ -176,6 +176,7 @@ Gate code must not be edited by the loop that the gate constrains. `scripts/atla
 - At effort high the ledger waits at validate until the owner gives a go-ahead or sends `validate: approve`.
 - A session of class docs, audit or verify has no `implement` phase on its path, so it cannot edit product code until `reclass` lengthens the path (for example `reclass --class implement`).
 - Hooks in a running session come from the installed plugin copy, so none of this applies until a release and a reinstall.
+- A test file (`_TEST_FILE` in `hooks/phase_gate.py`) can be edited from phase `test`; all other product code needs `implement`.
 - Writing product code through a shell redirect or `ctx_execute` is not an Edit and is not denied here; Stop rules m and g cover it.
 - Lockout causes: a misclassified audit, a session id change after `/clear`, a crash mid-write, no tmux, a red run that was not captured. Mitigations: fail open on crash, every deny names its command, `reclass`, and the owner waiver.
 - On omp the gate has a few blind spots of its own: see [On omp](#on-omp).

@@ -443,7 +443,7 @@ def contract_rules() -> dict:
 
 
 def _sid(session: str) -> str:
-    return hashlib.sha1(str(session).encode("utf-8")).hexdigest()[:10]
+    return hashlib.sha1(str(session).encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
 
 
 def _contract_state_path(root, session: str) -> Path:

@@ -197,7 +197,7 @@ def mine(root: str, limit: int = TARGET_N, seed: int = SEED) -> dict:
     candidates remain, a random sample drawn with `seed` (recorded in the result) is kept."""
     seen_keys: set = set()
     cands: list = []
-    stats = {"user_messages": 0, "templated_or_brief": 0, "probe": 0, "secret": 0, "tuning_overlap": 0, "duplicate": 0}
+    stats = {"user_messages": 0, "templated_or_brief": 0, "probe": 0, "redacted": 0, "tuning_overlap": 0, "duplicate": 0}
     tuned = tuning_text()
     for path in sorted(glob.glob(os.path.join(root, "**", "*.jsonl"), recursive=True)):
         if "/subagents/" in path:
@@ -225,7 +225,7 @@ def mine(root: str, limit: int = TARGET_N, seed: int = SEED) -> dict:
                     stats["probe"] += 1
                     continue
                 if _SECRET.search(text):
-                    stats["secret"] += 1
+                    stats["redacted"] += 1
                     continue
                 key = _dedup_key(text)
                 if key in seen_keys:

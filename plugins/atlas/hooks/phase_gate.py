@@ -411,20 +411,26 @@ def _green(data, root, sid, doc):
 def _verifier_finding_id(data):
     """The finding id when this PostToolUse is an atlas:verifier subagent's own successful run of
     `python3 .../atlas_finding.py ... --status verified` (optionally inside `lean-ctx -c '...'`), else None.
-    agent_id and agent_type are written by the host, so the lead cannot claim them; the command must BE the
-    script run (an echo or a python -c that mentions it does not match)."""
+    agent_id and agent_type are written by the host, so the lead cannot claim them; one command of the
+    line must BE the script run (an echo or a python -c that mentions it does not match). The credit counts
+    only with a signed row of that id (atlas_phase._verified_finding)."""
     import shlex
+
+    import bash_advisor
     import gate_rerun
 
     if not data.get("agent_id") or data.get("agent_type") != "atlas:verifier":
         return None
+    segments = []
     for cmd in gate_rerun.shell_commands(data.get("tool_name") or "", data.get("tool_input")):
         try:
             argv = shlex.split(cmd)
-            if len(argv) == 3 and os.path.basename(argv[0]) == "lean-ctx" and argv[1] == "-c":
-                argv = shlex.split(argv[2])
         except ValueError:
             continue
+        if len(argv) == 3 and os.path.basename(argv[0]) == "lean-ctx" and argv[1] == "-c":
+            cmd = argv[2]
+        segments.extend(bash_advisor._command_segments(cmd))
+    for argv in segments:
         if len(argv) < 2 or not os.path.basename(argv[0]).startswith("python") or os.path.basename(argv[1]) != "atlas_finding.py":
             continue
         flags = {}
@@ -452,6 +458,26 @@ def _note_verifier(data, event):
         atlas_phase.hook_note_verified(root, sid, fid, data["agent_id"], data.get("tool_use_id") or "")
 
 
+def _shows_a_file(data):
+    """True when a shell call prints a file that it names (`cat a.py`, also inside a loop). Text piped in is no file."""
+    import bash_advisor
+    import gate_rerun
+
+    for cmd in gate_rerun.shell_commands(data.get("tool_name") or "", data.get("tool_input")):
+        for argv in bash_advisor._command_segments(cmd):
+            argv = argv[1:] if argv[0] == "do" else argv
+            cut = next((i for i, a in enumerate(argv) if a and set(a) <= set("<>")), len(argv))
+            name, args = os.path.basename(argv[0]) if argv else "", argv[1:cut]
+            files = [a for a in args if not re.fullmatch(r"-.*|\+?\d+", a)]
+            if name == "sed":
+                if "-n" not in args or any(a.startswith(("-i", "--in-place")) for a in args):
+                    continue
+                files = files[1:]  # the first is sed's own script
+            if files and name in ("cat", "head", "tail", "nl", "bat", "sed"):
+                return True
+    return False
+
+
 def _post(data, event):
     _note_verifier(data, event)
     live = _live_ledger(data)
@@ -464,7 +490,7 @@ def _post(data, event):
         return
     import atlas_phase
 
-    if re.fullmatch(_READ_TOOLS, tool):
+    if re.fullmatch(_READ_TOOLS, tool) or _shows_a_file(data):
         atlas_phase.hook_note_read(root, sid)
     _green(data, root, sid, doc)
     if _runs_phase_cli(data):  # name-check just ran

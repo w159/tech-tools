@@ -323,6 +323,12 @@ test("a failing command reaches the hooks in Claude's form, exit code first", as
 	expect(log().find((r) => r.tag === "fail")!.payload.error).toBe("Exit code 3\n1 failed");
 });
 
+test("notes another package adds below the exit line do not hide it", async () => {
+	const content = ["1 failed\n\nCommand exited with code 3", "a.pyc unconfirmed"].map((text) => ({ type: "text", text }));
+	await handlers.tool_result!({ toolName: "bash", toolCallId: "c1", input: { command: "t" }, content, isError: true }, ctx);
+	expect(log().find((r) => r.tag === "fail")!.payload.error).toBe("Exit code 3\n1 failed\na.pyc unconfirmed");
+});
+
 test("opening a SKILL.md counts as using that skill, and /skill:name arrives as Claude's command", async () => {
 	put("atlas/skills/plan/SKILL.md", "x");
 	const hooks = JSON.parse(readFileSync(join(plugins, "atlas/hooks/hooks.json"), "utf8"));

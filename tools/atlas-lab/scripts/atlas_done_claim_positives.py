@@ -373,7 +373,7 @@ def mine_real(
                 continue
             cands.extend(built)
     for c in cands:
-        c["order"] = hashlib.sha1(f"{NATURAL_SALT}{c['session']}:{c['turn']}:{c['stem']}".encode()).hexdigest()
+        c["order"] = hashlib.sha1(f"{NATURAL_SALT}{c['session']}:{c['turn']}:{c['stem']}".encode(), usedforsecurity=False).hexdigest()
     cands.sort(key=lambda c: c["order"])
     seen, frame = set(), []
     for c in cands:

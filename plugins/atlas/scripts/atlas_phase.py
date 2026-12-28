@@ -326,7 +326,7 @@ def owner_go_ahead(root, session, within_s=1800):
         g.get("kind") == "go_ahead" and time.time() - g.get("at", 0) <= within_s for g in doc.get("grants", []))
 
 
-def tail_of(text, lines=40, chars=4000):
+def tail_of(text, lines=200, chars=12000):
     """The last lines of a failure output, control characters stripped, bounded. Kept only for record-validate
     matching (never echoed into a Stop or deny message)."""
     clean = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", str(text or ""))
@@ -644,8 +644,8 @@ def display_phase(doc):
 def _pending(root, doc):
     if doc["phase"] == "done":
         return "none", "none"
-    cmd = f"atlas_phase.py advance --session {doc['session']}"
-    return _missing(root, doc) or (f"artifact met: run {cmd}", cmd)
+    # the hooks settle the ledger; naming `advance` here cost the lead one request per phase
+    return _missing(root, doc) or ("artifact met: the ledger moves on by itself at your next edit or reply", "none")
 
 
 def outstanding(root, doc, need, no_code=False):

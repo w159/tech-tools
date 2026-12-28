@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type Server as HttpServer } from "node:http";
+import { createServer, request, type Server as HttpServer } from "node:http";
 import { createServer as createNetServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { createRemoteJWKSet, decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify, calculateJwkThumbprint } from "jose";
@@ -240,6 +240,32 @@ describe("acceptance 6: broker round trip", () => {
     }
     const prm = (await (await fetch(`${base}/.well-known/oauth-protected-resource/mcp`)).json()) as Record<string, unknown>;
     expect(prm).toMatchObject({ resource, authorization_servers: [base], scopes_supported: ["mcp"] });
+  });
+
+  it("builds its URLs from PUBLIC_BASE_URL, whatever host the request names", async () => {
+    const path = "/.well-known/openid-configuration";
+    const ask = (target: string, headers: Record<string, string>): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const { hostname, port } = new URL(base);
+        const req = request({ hostname, port, path: target, headers }, (res) => {
+          let body = "";
+          res.on("data", (chunk) => (body += chunk));
+          res.on("end", () => resolve(body));
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    const cases: [string, Record<string, string>][] = [
+      [path, { host: "evil.example" }],
+      [path, { host: "evil.example\\@x" }],
+      [path, { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" }],
+      [`http://evil.example${path}`, {}],
+    ];
+    for (const [target, headers] of cases) {
+      const body = await ask(target, headers);
+      expect(body, target + JSON.stringify(headers)).not.toContain("evil.example");
+      expect((JSON.parse(body) as Record<string, unknown>).token_endpoint).toBe(`${base}/token`);
+    }
   });
 
   it("matches loopback redirects on any port for native clients", async () => {

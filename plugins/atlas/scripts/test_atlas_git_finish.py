@@ -442,6 +442,13 @@ class AllowGateTests(Base):
             self.assertEqual(0, self.allow(repo)[0])
         self.assertIsNotNone(g.active_grant(repo, "main"))
 
+    def test_allow_finds_a_pi_session(self):
+        repo, _ = local_repo()
+        self.approve("pi-sid")
+        none = {"CLAUDE_CODE_SESSION_ID": "", "CLAUDE_SESSION_ID": "", "ATLAS_SESSION_ID": "", "PI_SESSION_ID": "pi-sid"}
+        with mock.patch.dict(os.environ, none):
+            self.assertEqual(0, self.allow(repo)[0])
+
     def test_protected_deny_text_says_how_to_get_the_grant(self):
         repo, _ = local_repo()
         pol = dict(g.load_policy(repo), on_protected="deny")

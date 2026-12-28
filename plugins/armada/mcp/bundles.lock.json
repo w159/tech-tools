@@ -19,7 +19,7 @@
     },
     "codemode": {
       "package": "mcp_servers/mcp-gateway",
-      "source_sha256": "14ffd4b8b6bdbb766dfe578e62746934d794b0c26059cbbac704a3065c6207da",
+      "source_sha256": "bd41bf7ffc43c0a202b27901a28429db35a05c67cb717d73ef87b6eb0df03b29",
       "bundle_sha256": "325d9966de40c784cdff05f5ca0bfb2f2e7a732eede56ae9270051046fb41347",
       "bytes": 1330358
     },

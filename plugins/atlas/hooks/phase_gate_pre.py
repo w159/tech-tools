@@ -361,17 +361,20 @@ def _product_edit(data, root, sid, doc, status):
         return _deny(f"editing product code ({path}) needs an `implement` phase, but a `{doc.get('class')}` session has none "
                      f"(path: {'>'.join(doc.get('path', ()))}). Supply it: `atlas_phase.py reclass --class implement` "
                      "if the work edits code; docs/ and .atlas/ edits stay allowed." + _status_hint(sid))
-    if atlas_phase.phase_index(doc, cur) >= atlas_phase.phase_index(doc, "implement"):
+    import phase_gate
+
+    # A failing test has to be written before it can fail, so a test file opens one step earlier than the code.
+    is_test = phase_gate._TEST_FILE.search(os.path.relpath(path, root))
+    need, what = ("test", "a test") if is_test else ("implement", "product code")
+    if atlas_phase.phase_index(doc, cur) >= atlas_phase.phase_index(doc, need):
         return None
     if status == "ok":
-        import phase_gate
-
-        doc = phase_gate.catch_up(data, root, sid, "implement") or doc
+        doc = phase_gate.catch_up(data, root, sid, need) or doc
         cur = doc["phase"]
-        if atlas_phase.phase_index(doc, cur) >= atlas_phase.phase_index(doc, "implement"):
+        if atlas_phase.phase_index(doc, cur) >= atlas_phase.phase_index(doc, need):
             return None
-    return _deny(new_task + f"editing product code ({path}) needs ledger phase `implement`; at `{cur}`. "
-                 f"{atlas_phase.supply_text(atlas_phase.outstanding(root, doc, 'implement'))} "
+    return _deny(new_task + f"editing {what} ({path}) needs ledger phase `{need}`; at `{cur}`. "
+                 f"{atlas_phase.supply_text(atlas_phase.outstanding(root, doc, need))} "
                  "Then send the edit again (or the seat spawn)." + _status_hint(sid))
 
 

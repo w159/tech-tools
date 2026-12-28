@@ -80,7 +80,7 @@ def enabled() -> bool:
 
 
 def _sid(session: str) -> str:
-    return hashlib.sha1(str(session).encode("utf-8")).hexdigest()[:10]
+    return hashlib.sha1(str(session).encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
 
 
 # ---------------------------------------------------------------- parsing

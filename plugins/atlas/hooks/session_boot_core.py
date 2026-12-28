@@ -1707,6 +1707,16 @@ def main():
                "`check` or `asked`. ")
             + "Multi-step: atlas-orchestrate."
         ]
+        # told once here: a lead that edits itself otherwise learns these steps from one refused edit after another
+        if payload.get("session_id") and not atlas_env.knob_off("ATLAS_PHASE_GATE"):
+            with contextlib.suppress(Exception):  # best-effort; never block boot
+                import atlas_phase
+
+                lines.append(
+                    "Before the first code or test edit: recall search, read the code, then `"
+                    + atlas_phase._plan_cmd(payload["session_id"])
+                    + "`. Then write the failing test, run exactly that test command alone in Bash and see it fail, fix, run it again."
+                )
     if (
         os.environ.get("ATLAS_HARNESS") != "omp"
     ):  # omp/style.ts injects the header rule itself

@@ -1,5 +1,23 @@
 # Changelog
 
+## 19.1.1 - 2026-12-28: fewer needless refusals
+
+### Changed
+- `atlas_phase.py status` no longer asks for an `advance` call when a phase is met (atlas): the hooks move the ledger at the next edit or reply.
+- Atlas tells the lead the steps before its first code edit at session start (atlas): recall, read, `record-plan`, failing test. Since 19.0 the lead edits files itself and learned these steps from one refused edit after another. `ATLAS_PHASE_GATE=off` leaves the text out.
+- A verifier's sign-off counts when it is one command of a longer line (atlas). Before, `cd X && python3 .../atlas_finding.py ...` was not credited, so finished and checked work stayed blocked.
+- The reply style tells the lead to run only the tests a change can affect while it works, the full suite once before the commit, and anything over 30 seconds in the background.
+
+### Fixed
+- Showing a file with `cat`, `head`, `tail` or `sed -n` counts as reading it for the phase gate, and a failure reason is matched against the last 200 lines of the failing run instead of 40, so the first of several failures can be named (atlas). Both cost extra requests before.
+- The phase gate lets the lead write the failing test at the `test` phase (atlas). Before, it asked for a failing test and refused the edit that writes it. Product code still opens only after a failing run.
+- The transcript guard refused every command with `xargs` in it. It now refuses `xargs` only when the command mentions the session files or their folders and what it starts can write.
+- On Pi a failing test run counts for the phase gate also when another package, such as pi-lens, adds notes below its output. Before, the run was not credited and the fix was refused until a later run came out clean.
+- `atlas_git.py allow` finds the session on Pi, so the owner's go-ahead for `main` counts there without `--session`.
+
+### Security
+- SHA1 used for session ids is marked as not for security; the ids do not change.
+
 ## 19.1.0 - 2026-12-28: the Pi UI
 
 ### Added

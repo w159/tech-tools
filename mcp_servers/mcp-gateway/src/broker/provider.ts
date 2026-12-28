@@ -283,7 +283,17 @@ export function createBroker(opts: BrokerOptions): Broker {
   });
 
   const callback = provider.callback();
+  const publicUrl = new URL(config.publicBaseUrl);
   const fallback = (req: IncomingMessage, res: ServerResponse): void => {
+    // oidc-provider builds its URLs from the request, and koa accepts any Host (GHSA-hmmp-q352-cg4j): only the
+    // configured address may appear in what it answers.
+    req.headers.host = publicUrl.host;
+    delete req.headers["x-forwarded-host"];
+    req.headers["x-forwarded-proto"] = publicUrl.protocol.slice(0, -1);
+    if (!req.url?.startsWith("/")) {
+      const target = new URL(req.url ?? "/", publicUrl);
+      req.url = target.pathname + target.search;
+    }
     handleInteraction(req, res)
       .then((handled) => {
         if (!handled) callback(req, res);

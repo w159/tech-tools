@@ -195,6 +195,14 @@ class ProductEditTests(Base):
         self.ledger("implement")
         self.assertAllowed(self.edit("src/app.py"))
 
+    def test_a_test_file_opens_at_test_so_the_red_run_can_be_written(self):
+        for rel in ("tests/test_app.py", "src/app.test.ts"):
+            with self.subTest(rel=rel):
+                self.ledger("test")
+                self.assertAllowed(self.edit(rel, "Write"))
+                self.ledger("research")
+                self.assertDenied(self.edit(rel, "Write"), "needs ledger phase `test`")
+
     def test_docs_and_atlas_edits_pass_before_implement(self):
         self.assertAllowed(self.edit("docs/notes.md"))
         self.assertAllowed(self.edit(".atlas/.run/briefs/b.md", "Write"))

@@ -1436,7 +1436,7 @@ def main(argv=None) -> int:
     a.add_argument("branch")
     a.add_argument("--minutes", type=int, default=30)
     a.add_argument("--reason", default="")
-    a.add_argument("--session", help="default: CLAUDE_CODE_SESSION_ID")
+    a.add_argument("--session", help="default: the session running this command")
     k = sub.add_parser("check")
     k.add_argument("action", choices=("commit", "push", "branch", "worktree", "pr"))
     k.add_argument("--branch")
@@ -1480,7 +1480,7 @@ def main(argv=None) -> int:
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
             import owner_answer
 
-            sid = args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+            sid = args.session or _session()
             if not owner_answer.has_approval(sid, args.branch):
                 raise GitError("no approval for %s in this session: ask the owner, naming the commit or push and "
                                "the branch, then run this command as a shell tool call so the guard can check "

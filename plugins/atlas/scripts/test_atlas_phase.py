@@ -839,8 +839,8 @@ class FailClosedTests(Base):
         self.report_file()
         rc, out, err = self.cli("status")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("pending=artifact met: run atlas_phase.py advance --session " + SID, out)
-        self.assertIn("fix=atlas_phase.py advance --session " + SID, out)
+        self.assertIn("pending=artifact met: the ledger moves on by itself at your next edit or reply", out)
+        self.assertIn("fix=none", out)
 
 
 class DefectTests(Base):

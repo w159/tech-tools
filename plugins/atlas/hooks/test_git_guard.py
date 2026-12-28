@@ -138,6 +138,17 @@ class TranscriptGuardTests(GuardBase):
             "echo LOG > n; echo y >> \"$(cat n)\"", "echo y | tee $(echo LOG)",
         ], "deny")
 
+    def test_xargs_is_refused_only_near_the_transcripts(self):
+        self.check([
+            "ls test_*.py | xargs -P 8 -n 1 python3 -m pytest -q", "git diff --name-only | xargs sed -i s/a/b/",
+            "ls src | xargs -I{} cp {} out/", "ls *.jsonl | xargs wc -l",
+        ], None)
+        self.check([
+            "ls *.jsonl | xargs tee", "find DIR -type f | xargs -I{} sh -c 'echo y >> {}'".replace("DIR", str(self.dir)),
+            "cd ~/.pi/agent/sessions && ls | xargs tee", "find ~/.claude/projects | xargs sed -i s/a/b/",
+            "ls *.jsonl | xargs -I{} wc {} | tee LOG", "ls *.jsonl | xargs env tee",
+        ], "deny")
+
     def test_file_tool_write_through_a_symlink_is_refused(self):
         link = self.dir / "link"
         link.symlink_to(self.log)

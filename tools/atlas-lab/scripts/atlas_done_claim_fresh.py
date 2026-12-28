@@ -460,7 +460,7 @@ def mine(
             cands.extend(built)
     for c in cands:
         c["order"] = hashlib.sha1(
-            f"{ORDER_SALT}{c['session']}:{c['turn']}:{c['stem']}".encode()
+            f"{ORDER_SALT}{c['session']}:{c['turn']}:{c['stem']}".encode(), usedforsecurity=False
         ).hexdigest()
     cands.sort(key=lambda c: c["order"])
     seen, frame = set(), []

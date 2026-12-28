@@ -554,12 +554,22 @@ def _writes_where_the_shell_says(words, readers) -> bool:
             and any(unknown(w) for w in words[1:]))
 
 
-def _writes(command: str, named) -> bool:
-    """True unless every use of a matching name in this shell command only reads it."""
+def _xargs_reads(words, readers) -> bool:
+    """True when the command xargs starts can only read; an unknown option counts as a writer."""
+    i = 1
+    while i < len(words) and words[i].startswith("-"):
+        i += 2 if words[i] in ("-n", "-P", "-I", "-L", "-s", "-d", "-E") else 1
+    return i < len(words) and _prints_only(words[i:], readers)
+
+
+def _writes(command: str, named, home: str = "") -> bool:
+    """True unless every use of a matching name in this shell command only reads it. `home`: the transcripts' folder."""
     import phase_gate_pre as pre
 
     segments = pre._segments(command)
-    if any(os.path.basename(s[0]) == "xargs" for s in segments):
+    # xargs takes its file names from a pipe nobody can read here: a writer is refused when transcripts are in reach
+    if (named(command) or re.search(r"jsonl|sessions?\b|\.claude|\.codex|\.pi\b|\.omp\b", command) or home and home in command) and any(
+            os.path.basename(s[0]) == "xargs" and not _xargs_reads(s, pre._READ_ONLY_WORDS) for s in segments):
         return True
     for words in segments:
         if any(">" in w and set(w) <= set("<>&|") and named(words[i + 1]) for i, w in enumerate(words[:-1])):
@@ -601,7 +611,8 @@ def _transcript_write(payload: dict) -> bool:
         return ".jsonl" in base and any(c in base for c in "*?[") and any(
             fnmatch.fnmatch(os.path.basename(p), base) for p in paths)
 
-    return any(_writes(text, named) if shell else named(text) for shell, text in _commands(ti))
+    home = os.path.dirname(paths[0])
+    return any(_writes(text, named, home) if shell else named(text) for shell, text in _commands(ti))
 
 
 def verdict(payload: dict, g=None) -> dict | None:

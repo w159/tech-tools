@@ -132,9 +132,15 @@ class CaptureTests(Base):
         long_err = "Exit code 1\n" + "\n".join(f"line{i}" for i in range(500))
         atlas_phase.hook_capture_red(self.root, SID, 1, tail=long_err)
         lines = self.red()["tail"].splitlines()
-        self.assertEqual((len(lines), lines[-1]), (40, "line499"))
-        atlas_phase.hook_capture_red(self.root, SID, 1, tail="x" * 9000)
-        self.assertEqual(len(self.red()["tail"]), 4000)
+        self.assertEqual((len(lines), lines[-1]), (200, "line499"))
+        atlas_phase.hook_capture_red(self.root, SID, 1, tail="x" * 20000)
+        self.assertEqual(len(self.red()["tail"]), 12000)
+
+    def test_the_first_of_several_unittest_failures_can_be_named(self):
+        self.make_ledger("test")
+        one = "=" * 70 + "\nFAIL: test_%d (test_a.T)\n" + "-" * 70 + "\nTraceback (most recent call last):\n  File \"a.py\", line 5\n    self.assertEqual(a, b)\nAssertionError: %d != 4\n\n"
+        self.run_failure(error="Exit code 1\n" + "".join(one % (i, i + 90) for i in range(6)) + "FAILED (failures=6)")
+        self.assertIn("AssertionError: 90 != 4", self.red()["tail"])
 
     def test_captured_unittest_red_lets_record_validate_pass_or_refuse(self):
         self.make_ledger("validate")
@@ -271,6 +277,23 @@ class ReadCountTests(Base):
         ed.run_event("PostToolUse", self.event("PostToolUse", tool="Bash", command="ls", tuid="s2",
                                                tool_response={"stdout": "x"}))
         self.assertEqual(self.reads(), 0)
+
+    def shell_reads(self, command):
+        self.make_ledger("research")
+        before = self.reads()
+        ed.run_event("PostToolUse", self.event("PostToolUse", tool="Bash", command=command, tuid="s3",
+                                               tool_response={"stdout": "x"}))
+        return self.reads() - before
+
+    def test_a_file_shown_by_a_shell_command_is_a_read(self):
+        for command in ("cat shop/cart.py", "cd /x && head -n 40 a.py 2>/dev/null", "sed -n 1,40p a.py",
+                        'for f in $(find shop -name "*.py"); do echo "== $f"; cat -n "$f"; done'):
+            self.assertEqual(self.shell_reads(command), 1, command)
+
+    def test_a_shell_command_that_shows_no_file_is_not_a_read(self):
+        for command in ("cat > a.py <<'E'\nx = 1\nE", "python3 -m unittest 2>&1 | tail -5", "git log | head -n 5", "ls shop",
+                        "sed -i s/a/b/ a.py", "git diff | sed -n 1,5p"):
+            self.assertEqual(self.shell_reads(command), 0, command)
 
 
 class SkipConditionTests(Base):
@@ -531,6 +554,12 @@ class VerifierCaptureTests(Base):
         self.post("/opt/homebrew/bin/lean-ctx -c '%s'" % (self.FIND % ("f1", "verified")), **self.SUB)
         self.assertEqual(len(self.noted()), 1)
 
+    def test_a_chained_command_is_noted(self):
+        # the shape a verifier on Pi really sent: cd, a script-folder variable, more commands after it
+        run = 'python3 $P/atlas_finding.py --root /x --id f1 --status verified --title "a; b" --json'
+        self.post("cd /x && P=/y/scripts; " + run + '; echo "rc=$?"\ngit status --short', **self.SUB)
+        self.assertEqual([e["id"] for e in self.noted()], ["f1"])
+
     def test_lead_own_call_is_not_noted(self):
         self.post()
         self.assertEqual(self.noted(), [])
@@ -555,6 +584,7 @@ class VerifierCaptureTests(Base):
     def test_echo_of_the_command_is_not_noted(self):
         self.post("echo " + self.FIND % ("f1", "verified"), **self.SUB)
         self.post("python3 -c \"print('atlas_finding.py --id f1 --status verified')\"", **self.SUB)
+        self.post("cd /x; echo '; " + self.FIND % ("f1", "verified") + "'", **self.SUB)
         self.assertEqual(self.noted(), [])
 
     def test_verifier_note_then_advance_needs_the_matching_signed_row(self):

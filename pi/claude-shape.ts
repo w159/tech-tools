@@ -93,10 +93,10 @@ export function claudeCall(toolName: string, input: Record<string, unknown>, cwd
 }
 
 /** Claude's failed Bash result opens with `Exit code N`; Pi's ends with `Command exited with code N` (dist/core/tools/bash.js).
- * The phase gate takes a failing test only from the first form. */
+ * The phase gate takes a failing test only from the first form. Another package may add notes below that line (pi-lens). */
 export function claudeError(toolName: string, text: string): string {
-	const exit = toolName === "bash" ? /\n*Command exited with code (\d+)\s*$/.exec(text) : null;
-	return exit ? `Exit code ${exit[1]}\n${text.slice(0, exit.index)}` : text;
+	const exit = toolName === "bash" ? [...text.matchAll(/\n*^Command exited with code (\d+)[ \t]*$/gm)].at(-1) : undefined;
+	return exit ? `Exit code ${exit[1]}\n${text.slice(0, exit.index)}${text.slice(exit.index + exit[0].length).trimEnd()}` : text;
 }
 
 /** `/skill:name args` as Claude's `/plugin:name args`, when one of these plugins ships the skill. */
