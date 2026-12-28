@@ -13,6 +13,7 @@ mock.module("@earendil-works/pi-tui", () => ({
 // The suite may itself run inside a worker, where the band is off.
 delete process.env.ATLAS_PI_WORKER;
 const { bandRows, registerBand } = await import("./band.ts");
+const { keyLabel } = await import("./keys.ts");
 
 const phases = ["research", "theory", "test", "validate", "implement", "verify", "done", "blocked"].map((id) => ({ id }));
 const snap = (over: object = {}): any => ({
@@ -93,7 +94,7 @@ test("escape codes in board text never reach the terminal", () => {
 });
 
 test("a failing gate names the way into the panel, and drops it first when narrow", () => {
-	expect(bandRows(snap(), failingGate, true, 120).join("\n")).toContain("✗ tripwire (/atlas-panel or ctrl+alt+a)");
+	expect(bandRows(snap(), failingGate, true, 120).join("\n")).toContain(`✗ tripwire (/atlas-panel or ${keyLabel("ctrl+alt+a")})`);
 	const narrow = bandRows(snap(), failingGate, true, 30).join("\n");
 	expect(narrow).toContain("✗ tripwire");
 	expect(narrow).not.toContain("atlas-panel");
@@ -154,6 +155,7 @@ test("a lost footer hands its header warning to the band, never both", async () 
 	const idle = snap({ todos: [], squad: [], phaseSource: "default", counts: { done: 0, total: 0 } });
 	const band = mounted(idle);
 	await Bun.sleep(0); // the band loads the contract module on its own
+	process.env.ATLAS_GATE_HEADER = "off"; // otherwise Atlas adds the header itself and nothing is missing
 	try {
 		on.message_end({ message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "no header" }] } }, { cwd: "/x", sessionManager: session });
 		const warned = () => (band.poll(), band.rows().join("\n"));
@@ -163,6 +165,7 @@ test("a lost footer hands its header warning to the band, never both", async () 
 		component.dispose(); // another extension called setFooter
 		expect(warned()).toContain("! header missing");
 	} finally {
+		delete process.env.ATLAS_GATE_HEADER;
 		on.session_start({});
 	}
 });

@@ -12,8 +12,12 @@
   - Agents screen (`/atlas-agents`, `ctrl+alt+w`): read, stop and resume workers.
   - Push doctor names the cause of a failed `git push` and the fix. Window guard asks before a command opens a window, and refuses when nobody can answer.
 - The gate typechecks `pi/` (`tsc-pi`).
+- Todo list above the prompt, grouped by gate phase. An item is struck through only when it is completed and verified: `todo_write` takes `evidence`, and code items also wait for a passing check.
+- Todo list, status header and context tools no longer depend on the model remembering them. Edits and dispatches after three tool calls without a list are refused, a final reply without a header gets one, and large raw results name `ctx_execute` (`ATLAS_PI_HABITS=off`, `ATLAS_GATE_HEADER=off`).
+- A left click outside a floating panel closes it.
 
 ### Fixed
+- Pi key hints name the option key on a Mac instead of `alt`.
 - Atlas gates reach the shells and child agents that other Pi packages add.
 - Cut-off agent runs are kept until they are resumed, and a finished report survives a crash.
 - Automatic team sweeps never merge unverified work or into the wrong branch.

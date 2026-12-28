@@ -1,8 +1,9 @@
 // Operating contract adherence between the hooks. Nothing here blocks or adds a turn: the Stop gate (completion_gate.py)
-// stays the only thing that sends a reply back. This records whether the last reply opened with the contract header, and
-// puts the contract's prompt sections back if a request is about to leave without them.
+// stays the only thing that sends a reply back. A final reply without the contract header gets one with the ledger's phase,
+// and the contract's prompt sections are put back if a request is about to leave without them.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
+import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { PLUGINS, readJson } from "./claude-shape.ts";
 import { phaseOf } from "./statusline.ts";
 
@@ -73,6 +74,14 @@ function finalReplyText(message: any): string {
 	return message.content.map((part: any) => (part.type === "text" ? part.text : "")).join("\n").trim();
 }
 
+/** The message with a header line on top. It names the ledger's phase and says who wrote it, so it claims nothing. */
+function withHeader(message: any, ledger: string) {
+	const { id, glyph } = contract.phases.find((p: { id: string }) => p.id === (ledger === "docs" ? "verify" : ledger)) ?? contract.phases[0];
+	const at = message.content.findIndex((part: any) => part.type === "text" && part.text.trim());
+	const header = `**ATLAS** | ${glyph} ${id} | header added by Atlas, the reply had none`;
+	return { ...message, content: message.content.map((part: any, i: number) => (i === at ? { ...part, text: `${header}\n\n${part.text.trimStart()}` } : part)) };
+}
+
 export function registerContract(pi: ExtensionAPI) {
 	// The object every before_agent_start handler writes into, read at request time, so registration order does not matter.
 	let wanted: Record<string, string> = {};
@@ -95,7 +104,12 @@ export function registerContract(pi: ExtensionAPI) {
 		const text = finalReplyText(event.message);
 		if (!text) return;
 		try {
-			state = checkHeader(text, phaseOf(ctx.cwd, ctx.sessionManager.getSessionId()));
+			const ledger = phaseOf(ctx.cwd, ctx.sessionManager.getSessionId());
+			state = checkHeader(text, ledger);
+			if (state.header !== "missing" || knobOff("ATLAS_GATE_HEADER")) return;
+			const message = withHeader(event.message, ledger);
+			state = checkHeader(finalReplyText(message), ledger);
+			return { message };
 		} catch {
 			state = { header: "unknown", phase: "" };
 		}

@@ -70,6 +70,8 @@ const until = async (done: () => boolean) => {
 	for (let i = 0; i < 100 && !done(); i++) await Bun.sleep(30);
 };
 
+const todoWidget = (calls: [string, string, unknown][]) => (calls.findLast((c) => c[0] === "widget" && c[1] === "atlas-todo")?.[2] as any)?.({}, {}) as { render(columns: number): string[] } | undefined;
+
 test("registers the commands and the team tool", async () => {
 	const h = host();
 	await registerUi(h.pi);
@@ -83,10 +85,9 @@ test("in the TUI a session start draws the board and the status entry", async ()
 	const { ctx, calls } = context("tui");
 	await h.emit("session_start", ctx, { reason: "startup" });
 	await h.emit("before_agent_start", ctx);
-	const widget = calls.find((c) => c[0] === "widget" && c[1] === "atlas-todo")?.[2] as string[];
-	// The truecolor shimmer puts colour codes between letters.
+	await until(() => !!todoWidget(calls)); // the plan comes from the board, read in the background
+	const widget = todoWidget(calls)!.render(100);
 	expect(Bun.stripANSI(widget.join("\n"))).toContain("port the mods");
-	expect(widget.length).toBeLessThanOrEqual(10); // Pi truncates longer widgets
 	await until(() => calls.some((c) => c[0] === "status" && typeof c[2] === "string"));
 	expect(calls.find((c) => c[0] === "status")?.[1]).toBe("atlas");
 	await h.emit("session_shutdown", ctx);
@@ -100,6 +101,7 @@ test.each([30, 41, 80])("at %i columns every widget line fits", async (columns) 
 		await registerUi(h.pi);
 		const { ctx, calls } = context("tui");
 		await h.emit("session_start", ctx, { reason: "startup" });
+		await until(() => !!todoWidget(calls));
 		const widgets = calls.filter((c) => c[0] === "widget" && c[2]);
 		expect(widgets.map((c) => c[1])).toContain("atlas-todo");
 		// A component factory (the move bar) is drawn at the same width, as Pi would.
@@ -287,7 +289,8 @@ test("on a 24-row terminal the widgets leave room, and no widget line is wider t
 		const { ctx, calls } = context("tui");
 		ctx.sessionManager = { getSessionId: () => "s2" };
 		await h.emit("session_start", ctx, { reason: "startup" });
-		const lines = calls.find((c) => c[0] === "widget" && c[1] === "atlas-todo")?.[2] as string[];
+		await until(() => !!todoWidget(calls));
+		const lines = todoWidget(calls)!.render(60);
 		expect(lines.length).toBeGreaterThan(0);
 		expect(lines.length).toBeLessThanOrEqual(6);
 		for (const line of lines) expect(realTui.visibleWidth(line)).toBeLessThanOrEqual(58);

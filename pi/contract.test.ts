@@ -23,7 +23,7 @@ test("header against the ledger", () => {
 	expect(checkHeader("Done.\n**ATLAS** | 🏁 done | x", "done").header).toBe("missing");
 });
 
-test("only the lead's final reply is judged, and nothing is returned", () => {
+test("only the lead's final reply is judged, and one without a header gets it", () => {
 	const cwd = mkdtempSync(join(tmpdir(), "contract-"));
 	mkdirSync(join(cwd, ".atlas", ".run", "phase"), { recursive: true });
 	writeFileSync(join(cwd, ".atlas", ".run", "phase", "s1.json"), JSON.stringify({ phase: "verify" }));
@@ -32,9 +32,13 @@ test("only the lead's final reply is judged, and nothing is returned", () => {
 	on.session_start({});
 	expect(on.message_end(reply("no header", "toolUse"), ctx)).toBeUndefined();
 	expect(contractState().header).toBe("unknown");
+	expect(on.message_end(reply("no header"), ctx).message.content[0].text).toBe("**ATLAS** | ✅ verify | header added by Atlas, the reply had none\n\nno header");
+	expect(contractState()).toEqual({ header: "ok", phase: "verify" });
+	process.env.ATLAS_GATE_HEADER = "off";
 	expect(on.message_end(reply("no header"), ctx)).toBeUndefined();
+	delete process.env.ATLAS_GATE_HEADER;
 	expect(contractState()).toEqual({ header: "missing", phase: "verify" });
-	on.message_end(reply("**ATLAS** | ✅ verify | checking"), ctx);
+	expect(on.message_end(reply("**ATLAS** | ✅ verify | checking"), ctx)).toBeUndefined();
 	expect(contractState().header).toBe("ok");
 	on.session_start({});
 	expect(contractState().header).toBe("unknown");

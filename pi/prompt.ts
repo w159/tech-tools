@@ -3,6 +3,7 @@
 import { basename } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
+import { keyLabel } from "./keys.ts";
 import { lendSubmit, paint, type Row, row, submitLine, workspaceHex } from "./kit.ts";
 
 type View = { on(event: string, handler: (event: any, ctx: ExtensionContext) => unknown): void };
@@ -76,7 +77,7 @@ export function registerPrompt(view: View, pi: ExtensionAPI, deps: Deps = {}) {
 				const segments = [
 					{ text: "── ", ink: "line" },
 					{ text: "/ commands", ink: "cyan", act: () => this.openCommands() },
-					...(home ? [{ text: " ── ", ink: "line", drop: 1 }, { text: "ctrl+alt+h home", ink: "purple", act: () => void submitLine("/home"), drop: 1 }] : []),
+					...(home ? [{ text: " ── ", ink: "line", drop: 1 }, { text: `${keyLabel("ctrl+alt+h")} home`, ink: "purple", act: () => void submitLine("/home"), drop: 1 }] : []),
 					{ text: " " },
 				];
 				this.hints = row(segments, width, visibleWidth);

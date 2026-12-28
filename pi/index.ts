@@ -55,6 +55,8 @@ export default async function (pi: ExtensionAPI) {
 	await optional("window guard", async () => (await import("./window-guard.ts")).registerWindowGuard(pi));
 	await optional("push doctor", async () => (await import("./push-doctor.ts")).registerPushDoctor(pi));
 	await optional("operating contract", async () => (await import("./contract.ts")).registerContract(pi));
+	await optional("todo list", async () => (await import("./todos.ts")).registerPlan(pi)); // before the habits: they ask it
+	await optional("habits", async () => (await import("./habits.ts")).registerHabits(pi));
 	registerAgents(pi);
 	registerChildGuard(pi);
 	registerContext(pi);

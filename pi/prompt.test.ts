@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { keyLabel } from "./keys.ts";
 import { resetBoard, submitLine } from "./kit.ts";
 import { registerPrompt } from "./prompt.ts";
 import * as helpers from "./tui-stub.ts";
@@ -96,7 +97,7 @@ test.each([60, 100, 160])("at %i columns: project on top, prompt mark, hints onl
 	expect(empty[0]).toContain("■ app");
 	expect(empty[1]!.startsWith("❯ ")).toBe(true);
 	expect(empty[2]).toContain("/ commands");
-	expect(empty[2]).toContain("ctrl+alt+h home");
+	expect(empty[2]).toContain(`${keyLabel("ctrl+alt+h")} home`);
 	for (const line of empty) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 	editor.setText("hi");
 	expect(lines(width)[2]).not.toContain("commands");
@@ -113,7 +114,7 @@ test("the hints are clickable and other clicks reach the editor shifted past the
 	expect(click("/ commands")).toEqual({ handled: true, focus: true });
 	await settle();
 	expect(opened).toHaveLength(1);
-	click("ctrl+alt+h");
+	click(keyLabel("ctrl+alt+h"));
 	expect(sent).toEqual(["/home"]);
 	editor.handleMouse({ type: "click", button: "left", x: 7, y: 1, width: 100 });
 	expect(editor.mouse.at(-1)).toMatchObject({ x: 5, width: 98 });

@@ -45,7 +45,9 @@ test("the footer names a missing or mismatched header, and nothing else", async 
 	writeFileSync(join(cwd, ".atlas", ".run", "phase", "s1.json"), JSON.stringify({ phase: "verify" }));
 	try {
 		expect(await render()).not.toContain("header"); // unknown
+		process.env.ATLAS_GATE_HEADER = "off"; // otherwise Atlas adds the header itself and nothing is missing
 		reply(cwd, "no header");
+		delete process.env.ATLAS_GATE_HEADER;
 		expect(await render()).toContain("ATLAS header missing");
 		const full = await render(120, "verify | 1 live");
 		for (const part of ["ATLAS header missing", "verify", "1 live"]) expect(full).toContain(part);

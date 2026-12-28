@@ -21,10 +21,11 @@ export interface Look {
 	ink?: Ink | string;
 	fill?: Ink | string;
 	bold?: boolean;
+	strike?: boolean;
 }
 export function paint(text: string, look: Look = {}): string {
 	if (!text) return "";
-	return `${look.fill ? codeOf(48, look.fill) : ""}${look.ink ? codeOf(38, look.ink) : ""}${look.bold ? "\x1b[1m" : ""}${text}\x1b[0m`;
+	return `${look.fill ? codeOf(48, look.fill) : ""}${look.ink ? codeOf(38, look.ink) : ""}${look.bold ? "\x1b[1m" : ""}${look.strike ? "\x1b[9m" : ""}${text}\x1b[0m`;
 }
 
 // ---------- the Bratty workspace color ----------

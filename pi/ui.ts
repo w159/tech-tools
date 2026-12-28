@@ -7,7 +7,6 @@ import { registerAtlasCoreCommand } from "../plugins/atlas/omp/core-command.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
 import { registerTeamTool, type TypeBuilder } from "../plugins/atlas/omp/team-tool.ts";
-import { registerTodoFallback } from "../plugins/atlas/omp/todo-fallback.ts";
 import { registerAtlasTuiCommand } from "../plugins/atlas/omp/tui-command.ts";
 import { registerHeader } from "./header.ts";
 import { startLive, stopLive } from "./live.ts";
@@ -68,7 +67,9 @@ async function loadViews(tuiOnly: unknown, pi: ExtensionAPI) {
 		["deck", "./deck.ts", "registerDeck"],
 		["home", "./home.ts", "registerHome"],
 		["proof", "./proof.ts", "registerProof"],
-		["moves", "./moves.ts", "registerMoves"], // last: its widget sits directly above the prompt
+		["moves", "./moves.ts", "registerMoves"],
+		["click_outside", "./click-outside.ts", "registerClickOutside"],
+		["todos", "./todos.ts", "registerTodos"], // last: its widget sits directly above the prompt
 	] as const) {
 		if (knobOff(`ATLAS_PI_${name.toUpperCase()}`)) continue;
 		await mod(name, async () => (await import(file))[register](tuiOnly, pi));
@@ -108,16 +109,6 @@ export async function registerUi(pi: ExtensionAPI) {
 
 	if (!knobOff("ATLAS_STATUSLINE")) await mod("status line", () => registerStatusline(tuiOnly));
 	await mod("header", () => registerHeader(pi, fileURLToPath(new URL("..", import.meta.url))));
-	await mod("todo widget", () => {
-		// Pi has no native todo tool, so the board widget is the only todo list: show it from the session start.
-		const early = {
-			on(event: string, handler: (event: any, ctx: any) => unknown) {
-				asLead.on(event, handler);
-				if (event === "before_agent_start") asLead.on("session_start", handler);
-			},
-		};
-		registerTodoFallback(early as any, { width: widgetWidth, maxRows: widgetRows });
-	});
 	let channel: ReturnType<typeof registerChannelView> | undefined;
 	await mod("team panel", () => {
 		channel = registerChannelView(asLead as any, { columns: () => Math.min(122, process.stdout.columns || 122), minWidth: PANEL_MIN, maxRows: widgetRows });

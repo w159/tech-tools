@@ -8,6 +8,7 @@ import { gateTally } from "../plugins/atlas/mod/data/runstate.ts";
 import { ownTodos } from "../plugins/atlas/mod/data/todos.ts";
 import { bandText, createGatesCache, spawnText, type GatesCache, type PanelWorker } from "../plugins/atlas/omp/mission-panel.ts";
 import { stripEscapes } from "../plugins/atlas/omp/strip-escapes.ts";
+import { keyLabel } from "./keys.ts";
 import { footerOnScreen, headerAlert } from "./footer.ts";
 import { current, startLive, stopLive, subscribe, type Live } from "./live.ts";
 
@@ -58,7 +59,7 @@ function railRows(s: Live, width: number, fg: Color): string[] {
 	return [plain <= width ? whole : fg("accent", ` ${rail.phase} ${Math.min(rail.index + 1, rail.ids.length)}/${rail.ids.length}`)];
 }
 
-const PANEL_HINT = " (/atlas-panel or ctrl+alt+a)";
+const PANEL_HINT = ` (/atlas-panel or ${keyLabel("ctrl+alt+a")})`;
 
 function failingRows(failing: Failing, width: number, fg: Color): string[] {
 	if (!failing.length) return [];

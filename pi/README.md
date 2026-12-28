@@ -75,14 +75,16 @@ connector restarts in the same session.
 | Autocomplete | `%` in the editor completes agent names, unfinished run ids, live team ids and open finding ids. |
 | Cards | A Stop gate refusal, and `atlas_agent` / `atlas_team` calls and results, as short cards that expand. Stored text is unchanged. |
 | Working row | Phase, running tool and working seats in the working row and terminal title. |
-| Header | The `**ATLAS**` header line painted in its phase tone. |
-| Todo widget (HUD) | This session's Atlas board above the editor, 10 rows at most. |
+| Header | The `**ATLAS**` header line painted in its phase tone. A final reply without one gets one with the phase of the ledger, marked as added by Atlas. |
+| Todo list | The plan of this session, directly above the prompt, grouped by gate phase. An item is struck through only when it is completed, has evidence, and (for test, implement and verify items) no edit is waiting for a passing check; until then it reads "done, not verified". On a short terminal, verified phases fold first. A finished list goes away with your next request. |
+| Habits | Tells the agent to write a todo list by its third tool call and refuses edits and dispatches after that without one. Mentions a list that has not changed for 15 calls, and names `ctx_execute` after a large raw result. |
+| Click outside | A left click outside any floating panel closes it, other packages' panels included. It sends esc, so a dialog reads it as "no". |
 | Team panel | The mission panel above the editor while an `atlas_team` team runs. |
 | `atlas_team` | Tool to spawn, wait on, resume and reap a tmux team; workers default to the `pi` harness. |
 | `/atlas-core` | Contract, verdicts, offload and route for the project. |
 | `/atlas-tui` | Hands the terminal to the Atlas Command Center TUI; `q` returns to Pi. |
 
-Clicks and the wheel need Pi's fullscreen mode.
+Clicks and the wheel need Pi's fullscreen mode. `alt` is the option key on a Mac; the hints on screen name it that way.
 
 Files the mods write: `atlas-deck.json` in Pi's agent folder (use counts and pins) and `~/.pi/agent/statusline-limits.json` (the last limits seen). Proof keeps its records as entries in the session. You may write `atlas-moves.json` in the agent folder to add moves: a list of `{label, text, ink?}`.
 
@@ -98,6 +100,10 @@ Switches:
 
 | Switch | Turns off |
 |---|---|
+| `ATLAS_PI_HABITS=off` | The todo list and context tool reminders, and the refusal of an edit without a list. |
+| `ATLAS_PI_TODOS=off` | The todo widget. |
+| `ATLAS_GATE_HEADER=off` | The header added to a reply without one, and the Stop gate check for it. |
+| `ATLAS_PI_CLICK_OUTSIDE=off` | Closing a panel with a click outside it. |
 | `ATLAS_PI_BAND=off` | Band |
 | `ATLAS_PI_FOOTER=off` | Footer (Pi's own comes back) |
 | `ATLAS_PI_PROMPT=off` | Prompt box (Pi's editor comes back; clicks that run a command stop working) |
