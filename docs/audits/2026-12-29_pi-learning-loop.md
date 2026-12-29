@@ -48,7 +48,8 @@ Read from the record that Atlas kept of its own work in this repository (`.atlas
 4. **Contract reminders** no longer graduate on prompts that changed no code.
 5. **A mark in `/tree`** on the reply whose checks passed, to go back to.
 6. **Bugs found on the way.** On Pi a hook that rewrote an agent's brief also put one into a `resume` call, and the resume was
-   refused. The Pi tests had one Pi version's path written into them.
+   refused. The Pi tests had one Pi version's path written into them. One hook
+   test wrote a row into this project's own quality record on every run.
 7. **The gate's Pi tests** run one process per file, four at a time: 45 s before, 14 s after.
 
 ## Pictures
@@ -163,7 +164,9 @@ Sources are the documents that ship with Pi 1.12.0 (`docs/` of the package) and 
 - Atlas in Pi, every gate, agent and connector (`atlas_pi_rig.py`): 135 of 142. The other 7 need billion-context or
   Falcon's library, which are not installed on the test machine. The rig itself still expected behaviour from before 19.0 in four
   places and was corrected.
-- `pi_tui_smoke.sh`: one check fails, a tmux process still listed right after `/quit`. 19.2.0 fails the same check on the same machine.
+- `scripts/gate.sh full`: every step passes except `pi-smoke`, where two checks fail: a tmux process still listed right after
+  `/quit`, and the window title showing `_` for the pi sign. 19.2.0 fails the same two on the same machine. The type check
+  of the connectors could not run here; no connector was changed.
 
 ## What did not help, and what is open
 

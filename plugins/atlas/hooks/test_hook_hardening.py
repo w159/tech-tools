@@ -54,6 +54,7 @@ def _run(hook, stdin, env_extra=None, timeout=60):
         capture_output=True,
         timeout=timeout,
         env=env,
+        cwd=home,  # in the checkout, a payload without a cwd wrote a row into this project's own quality record
     )
     fp = os.path.join(env["ATLAS_HOME"], "hook-faults.jsonl")
     faults = []

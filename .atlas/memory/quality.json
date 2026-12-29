@@ -2,6 +2,32 @@
  "version": 1,
  "runs": [
   {
+   "sid": "6072cebeb1",
+   "prompt": 1,
+   "started": 1797850816.182,
+   "ended": 1797850913.961,
+   "wall_s": 97.8,
+   "code": [
+    "plugins/atlas/hooks/phase_gate.py",
+    "plugins/atlas/hooks/phase_gate_pre.py",
+    "plugins/atlas/hooks/test_phase_docs.py",
+    "plugins/atlas/hooks/test_phase_entry.py",
+    "plugins/atlas/hooks/test_phase_gate_pre.py"
+   ],
+   "runs": 0,
+   "red_before": 0,
+   "final_red": false,
+   "final_cmd": null,
+   "passed": null,
+   "failed": null,
+   "blocks": 0,
+   "letters": [],
+   "ratchet": false,
+   "accepted": true,
+   "failing": [],
+   "score": 60
+  },
+  {
    "sid": "f2889955da",
    "prompt": 1,
    "started": 1797850816.728,
@@ -5076,26 +5102,6 @@
     "test_phase_stop_rule.py::NoCodeInGit::test_nested_worktree_does_not_hold_a_question"
    ],
    "score": 60
-  },
-  {
-   "sid": "a0f1490a20",
-   "prompt": 0,
-   "started": null,
-   "ended": 1798510411.265,
-   "wall_s": null,
-   "code": [],
-   "runs": 0,
-   "red_before": 0,
-   "final_red": false,
-   "final_cmd": null,
-   "passed": null,
-   "failed": null,
-   "blocks": 0,
-   "letters": [],
-   "ratchet": false,
-   "accepted": true,
-   "failing": [],
-   "score": null
   }
  ],
  "baseline": {

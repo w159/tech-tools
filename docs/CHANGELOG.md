@@ -14,6 +14,7 @@
 ### Fixed
 - On Pi a hook that rewrote an agent's brief put it into a `resume` call too, and the resume was refused (atlas).
 - Pi's tests find the installed Pi instead of one version's path.
+- A hook test no longer adds a row to this project's own quality record.
 
 ### Security
 - The git guard refuses an agent's writes to the learning record and the commands that are the owner's (atlas).
