@@ -215,7 +215,7 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 	const deck = actions.run("deck");
 	if (deck) push(button(`${lead("commands")}Commands`, "ghost", deck), 3);
 	const home = actions.run("home");
-	if (home) push(button(`${lead("home")}Home`, "ghost", home), 6);
+	if (home) push(button(`${lead("home")}Home`, "ghost", home), 4);
 	if (facts.toggle) push(button(`${lead("panel")}${facts.beside ? "Hide panel" : "Panel"}`, "ghost", facts.toggle), 7);
 	if (alert) left.push({ ...space(), drop: 1 }, { ...button(alert, "warn", actions.run("atlas")), drop: 0 });
 	if (!facts.beside && facts.where) push({ text: ` ${clip(facts.where, 36)}`, ink: "sub", act: home }, 5);
@@ -228,15 +228,15 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 			const tone: Tone = loadTone(percent);
 			const act = actions.run(label === "Context" ? "compact" : "session");
 			// a limit is news once it runs low; the context always is
-			if (label === "Context") right.push(...bar(percent / 100, 6, tone).map((s) => ({ ...s, act, drop: 5 })), { text: ` ${Math.round(percent)}% context`, ink: percent >= 75 ? tone : "sub", act, drop: 2 }, { ...space(2), drop: 2 });
+			if (label === "Context") right.push(...bar(percent / 100, 6, tone).map((s) => ({ ...s, act, drop: 6 })), { text: ` ${Math.round(percent)}% context`, ink: percent >= 75 ? tone : "sub", act, drop: 2 }, { ...space(2), drop: 2 });
 			else right.push({ text: `${label} ${Math.round(percent)}%`, ink: percent >= 75 ? tone : "faint", act, drop: percent >= 75 ? 2 : 7 }, { ...space(2), drop: percent >= 75 ? 2 : 7 });
 		}
-		if (spent && spent !== "plan") right.push({ text: spent, ink: "sub", act: actions.run("session"), drop: 4 }, { ...space(2), drop: 4 });
+		if (spent && spent !== "plan") right.push({ text: spent, ink: "sub", act: actions.run("session"), drop: 3 }, { ...space(2), drop: 3 });
 	}
 	const model: any = ctx.model;
 	const name = plain(String(model?.name || model?.id || "no model")).replace(/^Claude\s+/i, "");
 	right.push({ text: clip(name, 28), ink: "sub", act: actions.run("model"), drop: 1 });
-	if (model?.reasoning && facts.effort) right.push({ text: `  ${facts.effort} effort`, ink: "faint", act: actions.run("thinking"), drop: 4 });
+	if (model?.reasoning && facts.effort) right.push({ text: `  ${facts.effort} effort`, ink: "faint", act: actions.run("thinking"), drop: 7 });
 	right.push(space());
 
 	const all = () => size(left) + size(right) + 1;

@@ -105,7 +105,7 @@ export function registerWorking(view: View, pi: ExtensionAPI, live = { current, 
 		ctx.ui.setWidget(WIDGET, (screen: any) => {
 			tui = screen;
 			return clickable((width) => {
-				const list = panelShown(screen) ? [] : steps();
+				const list = panelShown(screen) ? [] : steps(true);
 				const now = doing();
 				// without the panel nothing else names the step
 				if (now.text === "Thinking") now.text = list.find((s) => s.state === "now")?.text ?? now.text;
