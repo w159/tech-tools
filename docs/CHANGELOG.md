@@ -1,5 +1,10 @@
 # Changelog
 
+## atlas 19.4.1, marketplace 6.19.1 - 2026-12-29: the doctor stops counting gate refusals as failures
+
+### Fixed
+- The doctor no longer counts phase gate refusals (`DENY (phase gate) - ...`) as tool failures (atlas). Before, they put `atlas:explorer` and `atlas:verifier` at a 44% and 50% error rate. Maintenance corrects rows already stored.
+
 ## atlas 19.4.0, marketplace 6.19.0 - 2026-12-29: one prompt, built, used and looked at before you get it
 
 ### Added
