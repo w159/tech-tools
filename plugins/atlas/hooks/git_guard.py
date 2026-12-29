@@ -778,8 +778,42 @@ def _transcript_write(payload: dict) -> bool:
     return any(_writes(text, named, home) if shell else named(text) for shell, text in _commands(ti))
 
 
+_LEARN_FILES = re.compile(r"learning\.json|learn\.key|learn-methods\.json")
+# in shell text the bare name is too common a word: its folder has to be near. The store is signed for the rest.
+_LEARN_PATHS = re.compile(r"\bmemory/[^\s;|&]*learning\.json|\.atlas/memory\b[^\n]*\blearning\.json|\.atlas/learn(?:\.key|-methods\.json)")
+_LEARN_VERBS = lre(r"\batlas_learn\.py\b[\"']?\s+(?:--root(?:=|\s+)\S+\s+)?(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset)\b")
+_GIT_RECORDS = lre(r"^\s*(?:cd\s+\S+\s*&&\s*)?git\s+(?:-C\s+\S+\s+)?(?:add|commit|diff|log|show|status|blame|ls-files)\b[^;&|<>]*$")
+
+
+def _learning_write(payload: dict) -> bool:
+    """A write to the learning loop's evidence, or an owner's command run by the agent: the agent would grade itself."""
+    ti = payload.get("tool_input")
+    tool = str(payload.get("tool_name") or "").rsplit("__", 1)[-1]
+    if not isinstance(ti, dict):
+        return False
+    if tool in _FILE_WRITERS:
+        items = [ti, *(o for o in ti.get("ops") or [] if isinstance(o, dict))]
+        targets = [str(i[k]) for i in items for k in ("file_path", "path", "notebook_path") if isinstance(i.get(k), str)]
+        if isinstance(ti.get("input"), str):
+            targets += re.findall(r"^\[([^\]\n#]+)(?:#\w+)?\]", ti["input"], re.M)
+        return any(_LEARN_FILES.fullmatch(os.path.basename(t)) for t in targets)
+    if tool not in _RUNNERS:
+        return False
+    def judged(shell, text):
+        if _LEARN_VERBS.search(text):
+            return True
+        if not _LEARN_PATHS.search(text) or _GIT_RECORDS.match(text):
+            return False
+        return not shell or _writes(text, lambda w: bool(_LEARN_FILES.search(w)))
+
+    return any(judged(shell, text) for shell, text in _commands(ti))
+
+
 def verdict(payload: dict, g=None) -> dict | None:
     """The denial for this tool call, or None to let it through."""
+    if not atlas_env.knob_off("ATLAS_GIT_GUARD") and _learning_write(payload):
+        return _decision("deny", "atlas learning: what Atlas learned is written by its own checks and by the owner, never by the agent it "
+                         "grades. Read it with `atlas_learn.py status`. To change a rule, the owner opens /atlas-learn.", "protected")
     if not atlas_env.knob_off("ATLAS_GIT_GUARD") and _transcript_write(payload):
         return _decision("deny", "atlas git policy: the session transcript is written only by the harness, because "
                          "the user's git approvals are read from it. Read it, do not write it.", "protected")

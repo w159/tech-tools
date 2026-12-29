@@ -208,6 +208,26 @@ def _credit_trials(payload):
         atlas_faults.record("ingest_session._credit_trials", exc)
 
 
+def _observe(payload):
+    """Stop/SessionEnd of a lead session: what failed in it goes to the learning loop (scripts/atlas_learn.py). Fail-open."""
+    if payload.get("hook_event_name") not in ("Stop", "SessionEnd") or not payload.get("session_id"):
+        return
+    try:
+        import atlas_learn
+        import worker_inbox
+
+        if worker_inbox.is_worker_env() or not atlas_learn.enabled():
+            return
+        import atlas_paths
+
+        cwd = payload.get("cwd")
+        root = atlas_paths.project_root(cwd if isinstance(cwd, str) and cwd else os.getcwd())
+        if os.path.isdir(os.path.join(root, ".atlas", ".run")):
+            atlas_learn.observe(root, payload["session_id"], str(payload.get("transcript_path") or ""))
+    except Exception as exc:
+        atlas_faults.record("ingest_session._observe", exc)
+
+
 def main():
     if os.environ.get("ATLAS_INGEST", "on").lower() == "off":
         return
@@ -215,6 +235,7 @@ def main():
     payload = payload if isinstance(payload, dict) else {}
     _finish_lead(payload)
     _sweep_todos(payload)
+    _observe(payload)
     if not atlas_hook_guard.should_run(payload, "ingest_session", kind="capture"):
         return
     path = payload.get("transcript_path")

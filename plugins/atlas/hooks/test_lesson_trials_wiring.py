@@ -69,7 +69,7 @@ class ProjectScopeTest(unittest.TestCase):
     def setUp(self):
         self.root = _project()
         self.part = "=== GLOBAL [1 chars] ===\n" + DELIM.join([FOREIGN_A, FOREIGN_B, TRIAL_A, UNLABELED])
-        p = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on"})
+        p = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on", "ATLAS_LEARN": "off"})
         p.start()
         _iso_os.environ.pop("ATLAS_WORKER_NAME", None)
         self.addCleanup(p.stop)
@@ -93,7 +93,7 @@ class ProjectScopeTest(unittest.TestCase):
 class BootTrialsTest(unittest.TestCase):
     def setUp(self):
         self.root = _project()
-        self._env = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on"})
+        self._env = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on", "ATLAS_LEARN": "off"})
         self._env.start()
         _iso_os.environ.pop("ATLAS_WORKER_NAME", None)
         self.addCleanup(self._env.stop)
@@ -143,7 +143,7 @@ class SlotFillingTest(unittest.TestCase):
     def setUp(self):
         self.root = _project()
         self.part, self.entries = _mixed_part()
-        env = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on"})
+        env = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on", "ATLAS_LEARN": "off"})
         env.start()
         _iso_os.environ.pop("ATLAS_WORKER_NAME", None)
         self.addCleanup(env.stop)
@@ -220,7 +220,7 @@ class SlotCharsTest(unittest.TestCase):
     def setUp(self):
         self.root = _project()
         self.part, self.entries = _wide_part()
-        env = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on"})
+        env = mock.patch.dict(_iso_os.environ, {"ATLAS_TRIALS": "on", "ATLAS_LEARN": "off"})
         env.start()
         _iso_os.environ.pop("ATLAS_WORKER_NAME", None)
         _iso_os.environ.pop("ATLAS_TRIALS_SLOT_CHARS", None)

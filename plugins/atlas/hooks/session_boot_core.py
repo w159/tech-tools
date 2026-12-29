@@ -1248,6 +1248,34 @@ def _lesson_kind(entry):
     return "other"
 
 
+def _learning():
+    """True while the learning loop (scripts/atlas_learn.py) is on."""
+    try:
+        import atlas_learn
+
+        return atlas_learn.enabled()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _learned(root, session_id):
+    """(rules block, notice for the person) of the learning loop for this session. Never breaks boot."""
+    try:
+        import atlas_learn
+        import worker_inbox
+
+        if not session_id or worker_inbox.is_worker_env() or not os.path.isdir(os.path.join(root, ".atlas", ".run")):
+            return "", ""
+        begun = atlas_learn.start(root, session_id)
+        return begun["text"], atlas_learn.notice(begun["moves"])
+    except Exception as exc:  # noqa: BLE001
+        with contextlib.suppress(Exception):
+            import atlas_faults
+
+            atlas_faults.record("session_boot._learned", exc)
+        return "", ""
+
+
 _ENTRY_PROJECT = re.compile(r"^(?:\[review\]\s*)?(?:User correction|Assumption to avoid)\s*\(([^)]+)\):")
 
 
@@ -1303,7 +1331,9 @@ def _trial_filter(parts, root, session_id):
             if not nl:
                 return parts, "", None  # not a rendered snapshot block: leave everything as is
             project = os.path.basename(os.path.normpath(root))
-            entries = [e for e in body.split(delim) if not _foreign_entry(e, project)]
+            # a captured "I did not check X" is a sentence about one day, not a rule; scripts/atlas_learn.py writes the rules
+            scraps = _learning()
+            entries = [e for e in body.split(delim) if not _foreign_entry(e, project) and not (scraps and _lesson_kind(e) == "assumption")]
             split.append((head, entries))
             lessons += [{"text": e, "kind": _lesson_kind(e), "source": "MEMORY.md"} for e in entries]
         kept_lessons = atlas_trials.select(root, session_id, lessons)
@@ -1879,12 +1909,19 @@ def main():
             if line and line not in lines:
                 lines.append(line)
 
+    # What the project taught Atlas: its own room, so neither the contract above nor the notes below pay for it.
+    learned = learned_notice = ""
+    with contextlib.suppress(Exception):
+        import atlas_paths
+
+        learned, learned_notice = _learned(atlas_paths.project_root(payload.get("cwd") or os.getcwd()), payload.get("session_id"))
+
     # Tail sections (memory, resume, dashboard) are atomic: each is kept whole or dropped whole,
     # after the operating-contract and routing lines above, so a cut never lands inside a fence.
     tail = []
     if memory_block:
         tail.append(memory_block)
-    if trials_line:  # tail, after the lessons: the status line must never evict the lessons block
+    if trials_line and not _learning():  # tail, after the lessons: the status line must never evict the lessons block
         tail.append(trials_line)
     if resume:
         tail.append(resume)
@@ -1915,6 +1952,10 @@ def main():
             memory_alts,
             body,
         )
+    if learned:
+        body += "\n\n" + learned
+    if learned_notice:
+        sys_msg += "\n" + learned_notice
     out = {
         "systemMessage": sys_msg,
         "hookSpecificOutput": {

@@ -296,12 +296,31 @@ class ContractLoopTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name, "proj")
         (self.root / ".atlas" / ".run").mkdir(parents=True)
-        p = mock.patch.dict(os.environ, {"ATLAS_CONTRACT_LEARN": "on"})
+        # reminders across sessions are this loop's only while the learning loop (atlas_learn.py) is off
+        p = mock.patch.dict(os.environ, {"ATLAS_CONTRACT_LEARN": "on", "ATLAS_LEARN": "off"})
         p.start()
         self.addCleanup(p.stop)
 
     def rows(self):
         return {r["test"]: r for r in L.load(self.root)}
+
+    def test_with_the_learning_loop_on_only_the_blocked_session_is_reminded(self):
+        for s in ("s1", "s2"):
+            L.contract_blocked(self.root, s, ["n"])
+        with mock.patch.dict(os.environ, {"ATLAS_LEARN": "on"}):
+            self.assertEqual(L.contract_prompt(self.root, "s1")["letters"], ["n"])
+            self.assertEqual(L.contract_prompt(self.root, "s3")["letters"], [])
+
+    def test_questions_that_touch_no_code_do_not_graduate_a_code_rule(self):
+        import atlas_quality
+
+        L.contract_blocked(self.root, "s1", ["a"])
+        for _ in range(L.CONTRACT_GRADUATE_WINS + 2):
+            self.assertEqual(L.contract_prompt(self.root, "s1")["graduated"], [])
+        self.assertEqual(self.rows()["contract:a"]["status"], "candidate")
+        atlas_quality._save(self.root, {"version": 1, "runs": [{"sid": atlas_quality._sid("s1"), "prompt": 1, "code": ["a.py"]}], "baseline": {}, "tests": {}})
+        L.contract_prompt(self.root, "s1")
+        self.assertEqual(self.rows()["contract:a"]["status"], "proven")
 
     def test_a_project_the_gate_never_blocked_costs_zero_bytes(self):
         out = L.contract_prompt(self.root, "s1")

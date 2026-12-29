@@ -430,6 +430,30 @@ CONTRACT_GRADUATE_WINS = 5
 _CONTRACT_PATH = Path(HERE).parent / "contracts" / "operating-contract.json"
 
 
+def _tried_elsewhere() -> bool:
+    """True while scripts/atlas_learn.py puts a rule that keeps blocking across sessions on trial against sessions
+    without it. This loop then only reminds within the session that was blocked."""
+    try:
+        import atlas_learn
+
+        return atlas_learn.enabled()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _had_chance(root, session: str, letter: str) -> bool:
+    """Could `letter` have blocked since the last prompt? A question answered without touching code meets the code
+    rules by doing nothing: that is no win (before 19.3.0 five such prompts graduated a rule)."""
+    if letter in ("i", "l", "n", "r", "x"):
+        return True  # judged on every reply
+    import atlas_quality
+
+    if not atlas_quality.enabled():
+        return True
+    rows = [r for r in atlas_quality.load(root)["runs"] if r.get("sid") == atlas_quality._sid(session)]
+    return bool(rows and rows[-1].get("code"))
+
+
 def contract_enabled() -> bool:
     return (os.environ.get("ATLAS_CONTRACT_LEARN") or "on").strip().lower() not in ("off", "0", "false", "no")
 
@@ -531,10 +555,11 @@ def contract_select(root, session: str, rows: list | None = None) -> list:
     CONTRACT_HABIT_SESSIONS sessions here; repeats first, then most blocks; cut to the caps."""
     rows = load(root) if rows is None else rows
     sid = _sid(session)
+    elsewhere = _tried_elsewhere()
     live = [
         r for r in _contract_rows(rows)
         if r.get("status") in LIVE
-        and (sid in (r.get("sessions") or []) or len(r.get("sessions") or []) >= CONTRACT_HABIT_SESSIONS)
+        and (sid in (r.get("sessions") or []) or not elsewhere and len(r.get("sessions") or []) >= CONTRACT_HABIT_SESSIONS)
     ]
     live.sort(key=lambda r: (-int(r.get("repeats") or 0), -int(r.get("blocks") or 0), r["test"]))
     picked, size = [], 0
@@ -585,6 +610,8 @@ def _contract_prompt(root, session: str) -> dict:
                 r["shown"] = int(r.get("shown") or 0) + 1
                 if letter in blocked:
                     continue  # the repeat was counted when the gate blocked
+                if not _had_chance(root, session, letter):
+                    continue
                 r["wins"] = int(r.get("wins") or 0) + 1
                 if r["wins"] >= CONTRACT_GRADUATE_WINS:
                     r["status"] = "graduated"

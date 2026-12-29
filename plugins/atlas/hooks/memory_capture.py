@@ -271,10 +271,13 @@ def _extract_facts(conn, session_id, cwd):
     except sqlite3.Error as exc:
         _trace(exc, cwd)
 
-    # 2. Assumption admissions → project memory
+    # 2. Assumption admissions → project memory, only without the learning loop: a sentence that admits something is
+    # no rule, and in two weeks of trials none of them was ever proven (docs/audits/2026-12-29_pi-learning-loop.md)
+    import atlas_learn
+
     try:
         ph, params = _in_clause(session_ids)
-        for row in conn.execute(
+        for row in () if atlas_learn.enabled() else conn.execute(
             "SELECT snippet FROM signals WHERE session_id IN (" + ph + ") "
             "AND signal_type='assumption_admission' ORDER BY ts DESC LIMIT 3",
             params,

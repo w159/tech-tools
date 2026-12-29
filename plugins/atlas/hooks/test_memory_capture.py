@@ -601,6 +601,9 @@ class MemoryCaptureHelpersCoverageTest(unittest.TestCase):
         self.conn = atlas_db.connect(self.db)
         atlas_db.init(self.conn)
         self.pid = atlas_db.register_project(self.conn, "/repo/atlas")
+        off = mock.patch.dict(os.environ, {"ATLAS_LEARN": "off"})  # with learning on, admissions are not captured
+        off.start()
+        self.addCleanup(off.stop)
 
     def tearDown(self):
         self.conn.close()
@@ -671,6 +674,13 @@ class MemoryCaptureHelpersCoverageTest(unittest.TestCase):
             self.conn, "adm-sess", "/repo/atlas"
         )
         self.assertTrue(any("Assumption to avoid" in f for f in mem_facts), mem_facts)
+
+    def test_with_the_learning_loop_an_admission_is_no_lesson(self):
+        self._seed_run("adm2-sess")
+        atlas_db.insert_signal(self.conn, "adm2-sess", {"message_uuid": "m", "signal_type": "assumption_admission", "weight": 1.0, "snippet": "Assumed X was safe"})
+        self.conn.commit()
+        with mock.patch.dict(os.environ, {"ATLAS_LEARN": "on"}):
+            self.assertEqual(memory_capture._extract_facts(self.conn, "adm2-sess", "/repo/atlas")[1], [])
 
     def test_noted_date_suffix_written(self):
         self._seed_run("sfx-sess")
