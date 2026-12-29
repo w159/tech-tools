@@ -2,6 +2,7 @@
 // It is there in Pi's full-screen mode from 118 columns on; board.ts opens it and hands it the live session. Below that
 // width, in the regular mode and after /atlas hide, summaryRow() says the most important part of it in one line.
 import { stripEscapes } from "./strip-escapes.ts";
+import { looksName } from "../plugins/atlas/mod/ui/card.ts";
 import type { View } from "../plugins/atlas/mod/ui/model.ts";
 import { clock, sentence } from "../plugins/atlas/mod/ui/words.ts";
 import { type Board, button, type Proof, type Row, row, type Segment, space } from "./kit.ts";
@@ -197,6 +198,7 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 	} else if (f.planMissing) add([blank(), head("Plan", [{ text: "none yet", ink: "warn" }], open("atlas plan"))]);
 	add(agents);
 	add(changes) || add(changes.slice(0, 3));
+	if (view.looks) add([blank(), head("Looks", [{ text: plural(view.looks.count, "picture"), ink: "sub" }], open("atlas")), ...(looksName(view) ? [line({ text: cut(sentence(looksName(view)), inner), ink: "sub" })] : [])]);
 	add(learned);
 
 	function planRows(most: number, act: (() => void) | undefined): Row[] {

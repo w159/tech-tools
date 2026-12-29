@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from typing import Any
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 for _p in (_HERE, os.path.join(_HERE, "..", "hooks")):
@@ -143,9 +144,10 @@ def _seen_path(sid):
     return os.path.join(_home(), "phase-seen", _safe(sid))
 
 
-def load_checked(root, sid):
+def load_checked(root, sid) -> tuple[Any, str]:
     """(doc_or_None, status): ok (signature verifies), absent (never gated), lost (marker but no ledger file),
-    tampered (unreadable, empty, not an object, or the signature is missing or wrong)."""
+    tampered (unreadable, empty, not an object, or the signature is missing or wrong). The doc is a dict only when the
+    status is ok; a type checker can not follow that pair, hence Any."""
     try:
         with open(ledger_path(root, sid)) as f:
             doc = json.load(f)
@@ -215,7 +217,7 @@ def hook_init(root, sid, class_name=None, effort=None):
             "v": 1, "session": str(sid), "class": cls, "effort": eff, "path": _path_for(cls),
             "phase": "research", "display": "research", "created_at": int(time.time()), "seq": 0,
             "phases": {}, "evidence": {"reads": 0}, "check": None, "grants": [], "waivers": [],
-            "defaulted": not class_name, "dispatched": [],
+            "defaulted": not class_name, "dispatched": [], "new_product": _is_new(root),
         }
         if status != "absent":  # a lost or tampered ledger restarts at research and says so
             doc["resets"] = [{"at": int(time.time()), "why": status}]
@@ -258,7 +260,7 @@ def hook_reopen(root, sid):
         for key in ("board", "high_after_grants", "high_unapproved"):
             doc.pop(key, None)
         doc.update({"class": "implement", "effort": "medium", "defaulted": True, "path": _path_for("implement"),
-                    "phase": "research", "display": "research", "created_at": since, "phases": {}, "check": None,
+                    "phase": "research", "display": "research", "created_at": since, "phases": {}, "check": None, "new_product": _is_new(root),
                     "evidence": {"reads": new["reads"]}, "dispatched": [],
                     "verified": [v for v in doc.get("verified", []) if v.get("at", 0) >= since],
                     "waivers": [w for w in doc.get("waivers", []) if w.get("at", 0) >= since],
@@ -302,6 +304,23 @@ def _lengthen(doc, cls):
     if inserted:
         doc["phase"] = doc["display"] = inserted[0]
     doc["class"], doc["path"] = cls, new
+
+
+def _is_new(root):
+    import atlas_scope
+
+    return not atlas_scope.has_source(str(root))
+
+
+def open_build(root, sid, doc):
+    """The ledger for a code change that is about to start. In a folder that held no source code when the session began
+    there is nothing a test could fail on, so the work takes the `build` path: the owner's approval at high effort and
+    the independent verifier stay, the failing test goes. Any other ledger is returned as it is."""
+    before_code = "test" in doc["path"] and phase_index(doc, doc["phase"]) < phase_index(doc, "implement")
+    if not (doc.get("new_product") and before_code and (doc.get("defaulted") or "high_after_grants" in doc)):
+        return doc
+    path = _contract()["paths"]["build"]  # no class leads here, so nobody can ask for it by name
+    return update(root, sid, lambda d: d.update({"class": "build", "path": path, "phase": "validate", "display": "validate"}))
 
 
 def hook_widen(root, sid):
@@ -577,6 +596,11 @@ def _plan_cmd(sid, root=None):
             f'--evidence <path:line> --check "{check or "<test command>"}" --reason-regex "<text of the failure>"')
 
 
+_BUILD_LOOP = os.path.normpath(os.path.join(_HERE, "..", "skills", "atlas-orchestrate", "references", "build-loop.md"))
+BUILD_NOTE = (f"This folder has no source code yet. To build a new product here, read `{_BUILD_LOOP}` first and work that way. "
+              "No failing test is needed before the first file; an independent atlas:verifier still closes the work.")
+
+
 def _missing(root, doc, to_edit=False, no_code=False):
     """(missing artifact, command that supplies it) for the current phase's exit, or None when met.
     `to_edit`: the caller is on its way to a code edit, so the read-only shortcut to `done` does not apply."""
@@ -624,7 +648,7 @@ def _missing(root, doc, to_edit=False, no_code=False):
         # a regex recorded with the plan is judged here, against the red run the hook captured
         planned = art.get("reason_regex")
         if _granted(doc, "validate") or late_go or (
-                not owner and (art.get("regex_ok") or (planned and _reason_hits(check.get("red"), planned)))):
+                not owner and (doc["class"] == "build" or art.get("regex_ok") or (planned and _reason_hits(check.get("red"), planned)))):
             return None
         if owner:
             return "owner approval", "ask the owner; any plain go-ahead reply counts (or `validate: approve`)"
@@ -636,6 +660,8 @@ def _missing(root, doc, to_edit=False, no_code=False):
         red, green = check.get("red"), check.get("green")
         if pending:
             return "reports from edit seats " + ", ".join(pending), "wait for the seats to report"
+        if doc["class"] == "build" and not red:
+            return None
         if not red and check.get("named_at") == "implement":
             return "a red run of the named check, then a green one", (
                 f"run `{check['cmd']}` with the Bash tool and let it fail, fix, then run it until it passes")
@@ -792,8 +818,12 @@ def check_spawn(root, sid, roles):
     need = need_of(roles)
     if need is None:
         return None
-    if status == "ok" and need not in doc["path"]:
+    if status == "ok" and need not in doc["path"] and doc["class"] != "build":
         doc = hook_widen(root, sid)
+    if status == "ok" and (need in ("test", "implement") or need == "verify" and not _is_new(root)):  # built by a script, no edit call
+        doc = open_build(root, sid, doc)
+    if doc["class"] == "build" and need == "test":
+        need = "implement"  # nothing has to fail first in a new product
     if need not in doc["path"]:
         return (f"A `{doc['class']}` session has no `{need}` phase, so this spawn is refused. "
                 f"Supply it: reclass with `atlas_phase.py reclass --class implement` if the work edits code.")

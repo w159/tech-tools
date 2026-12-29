@@ -1,6 +1,6 @@
 # Changelog
 
-## atlas 19.4.0, marketplace 6.19.0 - 2026-12-29: Atlas learns how each project works and acts on it
+## atlas 19.4.1, marketplace 6.19.1 - 2026-12-29: a new interface on Pi, and Atlas learns how each project works
 
 ### Added
 - What Atlas learns now changes what it does in a project (atlas, `atlas_habits.py`): the session starts with the project's own checks and says when to run which by how long they take, the phase gate names its test command, a commit that leaves out a file that usually changes too is told, and on Pi a test, lint or language program that this machine does not have is started the way that works.
@@ -9,7 +9,7 @@
 - `atlas_learn.py off|on checks|along|correct|buttons` (atlas), and `drop` or `undo` for a learned button or a rule for all projects (`e:<id>`).
 
 ### Changed
-- Pi has a new interface (atlas). A side panel holds the facts (state, plan, agents, changes and whether they are checked, usage), one row says what happens this second, each tool call takes one line, and the buttons follow how the turn ended: the answers a reply offers, a way out of an error, or the next move. 19 widgets that repeated each other are gone; what they said is in the panel or one click away. Six blind critics chose it over 19.3.0 in every moment (7.1 to 7.9 against 2.9 to 3.6).
+- Pi has a new interface (atlas). A side panel holds the facts (state, plan, agents, changes and whether they are checked, screenshots of the work, usage), one row says what happens this second, each tool call takes one line, and the buttons follow how the turn ended: the answers a reply offers, a way out of an error, or the next move. 19 widgets that repeated each other are gone; what they said is in the panel or one click away. Six blind critics chose it over 19.3.0 in every moment (7.1 to 7.9 against 2.9 to 3.6).
 - Atlas's screens on Pi (atlas) (home, commands, quick actions, proof, agents, learning, board) share one frame, close with a click and print no keys. Narrow windows, light themes, tmux, `NO_COLOR` and plain ASCII have their own layouts.
 - `ATLAS_CARD=off` closes the side panel on Pi, `ATLAS_GLYPHS` chooses round buttons and icons, `ATLAS_PI_THEME=off` leaves Pi's colors alone, and `ATLAS_PI_PROGRESS=on` shows the plan in the terminal's own progress bar (atlas).
 
@@ -19,6 +19,18 @@
 
 ### Security
 - Orders about what was learned are taken only from a click, which Pi signs, or from a terminal with no agent above it (atlas).
+
+## atlas 19.4.0, marketplace 6.19.0 - 2026-12-29: one prompt, built, used and looked at before you get it
+
+### Added
+- Build loop (atlas, `atlas-orchestrate/references/build-loop.md`): how Atlas makes a new app, page, game, tool or report from one prompt. Decide what it is, build it whole, use it like its owner, look at screenshots, fix, one independent check, deliver from a clean folder. Modelled on what Claude Duet was seen to do with the same prompts.
+- The card shows `Looks` (atlas): how many screenshots of the work there are and what the newest one shows. The board gives its path.
+
+### Changed
+- A folder without source code (atlas) no longer needs a failing test before its first file. Before, the phase gate refused the first complete version of every new app. High effort still asks for your go-ahead, and an independent verifier still closes the work.
+
+### Fixed
+- On omp (atlas) the plan now shows on the card, and on the board the gates read, in a project without a `docs/` folder. Before, a new project showed no steps, and its first verifier was refused for having no board plan.
 
 ## atlas 19.3.0, marketplace 6.18.0 - 2026-12-29: rules that Atlas learns and tests by itself
 

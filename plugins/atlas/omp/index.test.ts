@@ -543,10 +543,20 @@ test("todo mirror is main-thread, docs-scoped, and error-tolerant", () => {
 	sub.result({ toolName: "todo", details: TODO_PHASES });
 	expect(sub.spawns).toHaveLength(0);
 
-	const outside = harness();
-	outside.ctx.cwd = root;
-	outside.result({ toolName: "todo", details: TODO_PHASES });
-	expect(outside.spawns).toHaveLength(0);
+	const gates = process.env.ATLAS_GATES;
+	try {
+		const outside = harness();
+		outside.ctx.cwd = root;
+		process.env.ATLAS_GATES = "off";
+		outside.result({ toolName: "todo", details: TODO_PHASES });
+		expect(outside.spawns).toHaveLength(0);
+		// A new product has no docs/ yet: the gates still ask for its board, and the card shows its plan.
+		process.env.ATLAS_GATES = "always";
+		outside.result({ toolName: "todo", details: TODO_PHASES });
+		expect(outside.spawns.map((s) => s.argv.slice(2, 5))).toEqual([["set", "--root", root]]);
+	} finally {
+		if (gates === undefined) delete process.env.ATLAS_GATES; else process.env.ATLAS_GATES = gates;
+	}
 
 	const errored = harness();
 	errored.result({ toolName: "todo", details: TODO_PHASES, isError: true });

@@ -268,7 +268,7 @@ Atlas turns failures that keep coming back into rules, and keeps only the rules 
   The record is signed and kept in `~/.atlas/learn/`. Orders are taken from your click or your own terminal, not from the
   agent.
 
-What Atlas does differently from one project to the next, since 19.4.0 (`scripts/atlas_habits.py`, `scripts/atlas_moves.py`):
+What Atlas does differently from one project to the next, since 19.4.1 (`scripts/atlas_habits.py`, `scripts/atlas_moves.py`):
 
 | Habit | What it does |
 |---|---|

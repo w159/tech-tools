@@ -85,6 +85,17 @@ test("one row stays empty above the usage at the foot, however full the panel is
 	}
 });
 
+test("screenshots of the work: how many, what the newest shows, and a way to the board", () => {
+	const opened: string[] = [];
+	const { rows, text } = draw(facts({ view: run({ looks: { count: 3, newest: ".atlas/.run/looks/03-empty_state.png" } }) }), 42, opened);
+	const y = text.findIndex((l) => l.includes("Looks"));
+	expect(text[y]).toMatch(/Looks +3 pictures/);
+	expect(text[y + 1]).toContain("Empty state");
+	rows[y]!.click(text[y]!.indexOf("Looks"));
+	expect(opened).toEqual(["atlas"]);
+	expect(draw(facts({ view: run() })).text.join("")).not.toContain("Looks");
+});
+
 test("a loop can be paused, taken up again and ended from the panel", () => {
 	const loop = { status: "running", round: 2, max: 10, last: { exit: 1, said: "FAILED (failures=1)" } };
 	for (const [status, words, command] of [["running", "Pause", "atlas-loop pause"], ["running", "End the loop", "atlas-loop stop"], ["paused", "Resume the loop", "atlas-loop resume"]] as const) {
