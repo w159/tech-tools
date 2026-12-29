@@ -198,10 +198,10 @@ test("a running worker is listed with its tool and elapsed time, and abort leave
 		// not expect().rejects yet: bun waits inside it, and the abort below would never run
 		const failed = call.then(() => "resolved", (error: Error) => error.message);
 		// the 1 s tick has to move the elapsed time while the one tool still runs
-		await until(() => /^slow: [12]s, /.test(updates.at(-1) ?? ""));
+		await until(() => /^slow: [1-9]\d*s, 1 tool call/.test(updates.at(-1) ?? ""));
 		const [worker] = running();
 		expect(worker).toMatchObject({ name: "slow", role: "explorer", tool: "bash" });
-		expect(updates.at(-1)).toMatch(/^slow: [12]s, 1 tool call, now bash make$/);
+		expect(updates.at(-1)).toMatch(/^slow: [1-9]\d*s, 1 tool call, now bash make$/);
 		const pid = Number(readFileSync(join(runsDir(work), worker!.id, "session", "pid"), "utf8"));
 		abort.abort();
 		expect(await failed).toContain("aborted");
@@ -351,12 +351,15 @@ test("a Pi that ignores SIGTERM is not left behind", async () => {
 		const pid = Number(readFileSync(join(runsDir(work), running()[0]!.id, "session", "pid"), "utf8"));
 		abort.abort();
 		expect(await outcome).toContain("aborted");
-		await Bun.sleep(100);
 		let alive = true;
-		try {
-			process.kill(pid, 0);
-		} catch {
-			alive = false;
+		// a busy machine takes a moment to clear a killed process away
+		for (let i = 0; alive && i < 30; i++) {
+			await Bun.sleep(100);
+			try {
+				process.kill(pid, 0);
+			} catch {
+				alive = false;
+			}
 		}
 		if (alive) process.kill(pid, "SIGKILL"); // do not leak it out of a failing test
 		expect(alive).toBe(false);

@@ -263,16 +263,17 @@ test("the screen is repainted while work runs and left alone at rest", async () 
 	const { ctx, see, frames } = context("tui");
 	await placed(h, ctx);
 	see();
-	/** Waits out the gate reading in flight, then proves that no more frames come. */
+	/** Waits out the gate reading in flight, however busy the machine, until no frame comes for 1.2 s. */
 	const quiet = async () => {
-		for (let i = 0, last = -1; i < 40 && last !== frames(); i++) {
+		let last = -1;
+		let calm = 0;
+		for (let i = 0; i < 40 && calm < 2; i++) {
+			calm = frames() === last ? calm + 1 : 0;
 			last = frames();
 			await Bun.sleep(600);
 		}
-		const still = frames();
-		await Bun.sleep(600);
-		expect(frames()).toBe(still);
-		return still;
+		expect(calm).toBe(2);
+		return last;
 	};
 	const rest = await quiet();
 	await h.emit("agent_start", ctx);
