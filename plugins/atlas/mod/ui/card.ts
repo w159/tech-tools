@@ -133,6 +133,12 @@ function workVital(v: View): Vital | undefined {
   if (live(v) || !v.toolCount) return undefined;
   return { label: 'Work', value: [run(`${v.toolCount}`, 'text'), run(v.toolCount === 1 ? ' tool call' : ' tool calls', 'faint'), ...(v.files ? [run(`  ${v.files}`, 'text'), run(v.files === 1 ? ' file' : ' files', 'faint')] : [])], act: 'open:activity' };
 }
+/** How the work looks so far: the name of the newest screenshot says what it shows. */
+export function looksVital(v: View): Vital | undefined {
+  if (!v.looks) return undefined;
+  const name = v.looks.newest.split('/').pop()!.replace(/\.\w+$/, '').replace(/^\d+[-_ ]*/, '').replace(/[-_]+/g, ' ');
+  return { label: 'Looks', value: [run(`${v.looks.count}`, 'text'), ...(name ? [run(`  ${name}`, 'faint')] : [])], act: OPEN };
+}
 const costVital = (v: View): Vital | undefined => (v.cost === undefined ? undefined : { label: 'Cost', value: [run(`$${v.cost.toFixed(2)}`, 'text')], act: OPEN });
 
 const vitalLine = (x: Vital, ui: Ui): Line => link([run(x.label.padEnd(LABEL), 'faint'), ...x.value], x.act, ui);
@@ -234,7 +240,7 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
     if (cut && room > 1) put(wrap(v.headline, inner, Math.min(3, room - 1)).map((t): Line => [run(t, 'text')]));
     if (phases.length && v.status !== 'done') put([phases]);
     if (v.next) put([[run(v.next, 'info')]]);
-    const shown = v.status === 'ready' && !v.runs.length ? some([gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]) : some([v.status === 'ready' ? lastRunVital(v) : v.code || v.proof ? testsVital(v) : undefined, workVital(v), qualityVital(v), gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]);
+    const shown = v.status === 'ready' && !v.runs.length ? some([gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]) : some([v.status === 'ready' ? lastRunVital(v) : v.code || v.proof ? testsVital(v) : undefined, looksVital(v), workVital(v), qualityVital(v), gatesVital(v), contextVital(v), limitsVital(v), costVital(v)]);
     if (v.status === 'ready' && !v.runs.length) put(wrap('Say what you want built or fixed. Atlas plans it, tests it and shows the proof.', inner, 2).map((t): Line => [run(t, 'sub')]));
     const rows = tiles(shown, inner, ui);
     if (room >= 3 && rows.length) put([[]]);
@@ -247,7 +253,7 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   if (room >= 5) put([[]]);
 
   // Work that is over is judged by its score; while it runs, the room that is left matters more.
-  const vit = some([testsVital(v), gatesVital(v), workVital(v), ...(live(v) ? [contextVital(v), limitsVital(v), qualityVital(v)] : [qualityVital(v), contextVital(v), limitsVital(v)]), costVital(v)]);
+  const vit = some([testsVital(v), looksVital(v), gatesVital(v), workVital(v), ...(live(v) ? [contextVital(v), limitsVital(v), qualityVital(v)] : [qualityVital(v), contextVital(v), limitsVital(v)]), costVital(v)]);
   const wide = inner >= 92;
   const side = wide ? Math.min(40, Math.max(30, Math.floor(inner * 0.32))) : 0;
   const main = wide ? inner - side - 4 : inner;
@@ -277,7 +283,7 @@ export function card(v: View, size: CardSize, ui: Ui): Line[] {
   if (wide) put(beside(body, vit.slice(0, Math.max(body.length, Math.min(room, 4))).map((x) => vitalLine(x, ui)), main, 4, inner));
   else {
     put(body);
-    if (room >= 1) put([oneLine(some([testsVital(v), gatesVital(v), contextVital(v, 6)]), inner, ui)]);
+    if (room >= 1) put([oneLine(some([testsVital(v), looksVital(v), gatesVital(v), contextVital(v, 6)]), inner, ui)]);
   }
   return out;
 }

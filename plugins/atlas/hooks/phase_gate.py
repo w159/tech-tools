@@ -670,6 +670,7 @@ def plan_hint(data, nudge):
         return ""
     import atlas_loop
     import atlas_phase
+    import atlas_scope
 
     live = _live_ledger(data) or _omp_first_prompt(data)
     if live is None:
@@ -686,6 +687,8 @@ def plan_hint(data, nudge):
     if "implement" not in atlas_phase._path_for(m.group(1)) or not new_task and (
             doc.get("phase") not in ("research", "theory") or (doc.get("check") or {}).get("cmd")):
         return ""
+    if doc.get("new_product", not doc.get("seq") and not atlas_scope.has_source(root)):  # no seq: omp's first prompt, no ledger yet
+        return "[atlas] " + atlas_phase.BUILD_NOTE + high
     return ("[atlas] phase gate: before the first code edit or edit seat, read the code, run the failing check alone "
             "in Bash, then record the plan in one call: " + atlas_phase._plan_cmd(sid)
             + ". The phases then move by themselves; `advance` calls are not needed." + high)

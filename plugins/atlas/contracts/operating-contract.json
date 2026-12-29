@@ -20,7 +20,8 @@
       "full": ["research", "theory", "test", "validate", "implement", "verify", "docs", "done"],
       "read": ["research", "done"],
       "verify": ["research", "verify", "done"],
-      "docs": ["research", "theory", "docs", "done"]
+      "docs": ["research", "theory", "docs", "done"],
+      "build": ["research", "validate", "implement", "verify", "docs", "done"]
     },
     "classPath": {
       "implement": "full", "fix": "full", "db": "full", "test": "full", "ui-test": "full",

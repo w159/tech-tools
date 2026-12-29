@@ -25,6 +25,12 @@ For a small fix the lead does this, and no other bookkeeping:
 3. Edit, then run the check again.
 4. Dispatch `atlas:verifier`, add the CHANGELOG entry, reply.
 
+A folder that held no source code when the session began (`scripts/atlas_scope.py` `has_source`) is a new product, and
+there is nothing a test could fail on. The first code edit, edit seat or verifier there puts the ledger on the `build`
+path: `research`, `validate`, `implement`, `verify`, `docs`, `done` (`scripts/atlas_phase.py` `open_build`). The failing
+test goes. The owner's go-ahead at high effort and the independent verifier stay. No command opens this path, and the
+next task in the finished product takes the full path again. How the work is done there: [build-loop.md](build-loop.md).
+
 | Transition | Exit artifact | Who checks |
 |---|---|---|
 | research -> theory | claude-mem recall marker (asked only when claude-mem is installed, `hooks/recall_gate.py` `recall_possible`), and one recorded read or an explorer report | `atlas_phase.py advance`; reads counted by `hook_note_read` |

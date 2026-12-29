@@ -12,6 +12,8 @@ import { denialOf, errorOf, fileId, goalOf, headerPhase, isCode, ledgerOf, phase
 import { laneCalls, laneTool, laneToolOf, leadChannel, type Member, type Note, type RunFiles, sessionMembers, sessionNotes } from './workers';
 
 const KEEP_TOOLS = 60;
+/** Screenshots of what is being built, numbered in the order they were taken (atlas-orchestrate references/build-loop.md). */
+const LOOKS = '.atlas/.run/looks';
 
 export interface SessionOptions {
 	/** The project: the folder that holds .atlas. */
@@ -69,10 +71,14 @@ export class Session {
 	#replies: (boolean | undefined)[] = [];
 	#branch: string | undefined;
 	#loop: Loop | undefined;
+	#pictures: string[] = [];
+	/** Pictures that were there before this session or this prompt: they show earlier work. shortcut: known by name, so one saved again under its old name stays hidden; read the file times if that happens. */
+	#oldPictures = new Set<string>();
 
 	constructor(options: SessionOptions) {
 		this.o = options;
 		this.root = options.root;
+		this.#oldPictures = new Set(this.#pictureNames());
 	}
 	/** An event changed the picture. The host's copy reads the disk from here on, for as long as something moves. */
 	protected touched(): void {
@@ -134,6 +140,7 @@ export class Session {
 		this.#toolCount = 0;
 		this.#replies.push(undefined);
 		this.#edited.clear();
+		this.#oldPictures = new Set(this.#pictureNames());
 		for (const [id, a] of this.#hosted) if (a.endedAt !== undefined) this.#hosted.delete(id);
 		for (const [name, a] of this.#lanes) if (a.endedAt !== undefined) this.#lanes.delete(name);
 		for (const name of this.#expected.keys()) if (!this.#lanes.has(name)) this.#expected.delete(name);
@@ -240,7 +247,11 @@ export class Session {
 
 	// ---- the disk -------------------------------------------------------------------------------------------------------
 
+	#pictureNames(): string[] {
+		return this.o.files.names(`${this.root}/${LOOKS}`).filter((n) => /\.(?:png|jpe?g|webp|gif)$/i.test(n));
+	}
 	read(): void {
+		this.#pictures = this.#pictureNames().filter((n) => !this.#oldPictures.has(n));
 		const { session, files, lead } = this.o;
 		const run = `${this.root}/.atlas/.run`;
 		try {
@@ -339,6 +350,7 @@ export class Session {
 			notes: this.#notes.map((n) => ({ from: n.owner ?? "?", ...(n.to ? { to: n.to } : {}), text: n.text ?? "", at: (n.ts ?? 0) * 1000 })),
 			core: withCore ? this.#coreModel() : null,
 			...(this.#loop ? { loop: this.#loop } : {}),
+			...(this.#pictures.length ? { looks: { count: this.#pictures.length, newest: `${LOOKS}/${this.#pictures.at(-1)}` } } : {}),
 			extra: this.#extra,
 			project: this.root.split("/").pop() || this.root,
 			...(this.#branch ? { branch: this.#branch } : {}),

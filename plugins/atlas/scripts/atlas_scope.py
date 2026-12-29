@@ -34,6 +34,32 @@ PROJECT_MARKERS = (
     "AGENTS.md",
 )
 
+# What a folder may hold before anything is built in it: words, data, pictures. All else is source code, in whatever
+# language: a list of languages would call a project in a missing one empty and let its first edit through untested.
+_MATERIAL_EXT = frozenset(
+    ".md .txt .rst .rtf .log .pdf .doc .docx .odt .pages .xls .xlsx .ods .numbers .ppt .pptx .key .csv .tsv .json "
+    ".jsonl .parquet .png .jpg .jpeg .gif .webp .svg .ico .bmp .tiff .heic .psd .ai .fig .sketch .mp3 .wav .ogg .m4a "
+    ".mp4 .mov .webm .ttf .otf .woff .woff2 .zip .gz .tar .eml .ics .vcf".split()
+)
+_MATERIAL_NAMES = frozenset({"license", "licence", "readme", "notice", "changelog", "copying", "authors"})
+_NOT_OURS = frozenset({"node_modules", "vendor", "venv", "__pycache__"})
+
+
+def _is_material(name: str) -> bool:
+    return name.startswith(".") or os.path.splitext(name)[1].lower() in _MATERIAL_EXT or name.lower() in _MATERIAL_NAMES
+
+
+def has_source(cwd: str, most: int = 5000) -> bool:
+    """True when the project of `cwd` (its git top folder, else `cwd`) holds source code of its own. A tree of more
+    than `most` files counts as one that does: this runs in a hook, and a folder that full is not a new product."""
+    seen = 0
+    for _base, dirs, files in os.walk(project_root(cwd)):
+        dirs[:] = [d for d in dirs if d not in _NOT_OURS and not d.startswith(".")]
+        seen += len(files)
+        if seen > most or not all(map(_is_material, files)):
+            return True
+    return False
+
 
 _HISTORY_SQL = (
     "SELECT 1 FROM projects p JOIN runs r ON r.project_id=p.id "

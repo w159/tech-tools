@@ -1,5 +1,17 @@
 # Changelog
 
+## atlas 19.4.0, marketplace 6.19.0 - 2026-12-29: one prompt, built, used and looked at before you get it
+
+### Added
+- Build loop (atlas, `atlas-orchestrate/references/build-loop.md`): how Atlas makes a new app, page, game, tool or report from one prompt. Decide what it is, build it whole, use it like its owner, look at screenshots, fix, one independent check, deliver from a clean folder. Modelled on what Claude Duet was seen to do with the same prompts.
+- The card shows `Looks` (atlas): how many screenshots of the work there are and what the newest one shows. The board gives its path.
+
+### Changed
+- A folder without source code (atlas) no longer needs a failing test before its first file. Before, the phase gate refused the first complete version of every new app. High effort still asks for your go-ahead, and an independent verifier still closes the work.
+
+### Fixed
+- On omp (atlas) the plan now shows on the card, and on the board the gates read, in a project without a `docs/` folder. Before, a new project showed no steps, and its first verifier was refused for having no board plan.
+
 ## atlas 19.3.0, marketplace 6.18.0 - 2026-12-29: rules that Atlas learns and tests by itself
 
 ### Added
