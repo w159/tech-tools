@@ -26,8 +26,10 @@ itself. The other parts are not guarded.
 | `pi/kit.ts`, `pi/frame.ts` | Shared colours, clickable rows, the live board and the overlay box |
 | `pi/deck.ts`, `pi/prompt.ts` | Command deck; the prompt box that opens it on `/` |
 | `pi/home.ts`, `pi/repo.ts` | Start header and `/home` |
+| `pi/optimize.ts` | `Optimize` in that footer: the model in use rewrites the prompt |
 | `pi/proof.ts`, `pi/moves.ts` | Proof and ask tracking; the move bar |
 | `pi/agents-screen.ts`, `pi/autocomplete.ts` | `/atlas-agents`; completion with `%` |
+| `pi/steps.ts`, `pi/tools.ts` | Tool calls between two replies as one line of pills; the words and result of one call |
 | `pi/cards.ts` | Cards for Stop refusals, `atlas_agent` and `atlas_team` |
 | `pi/working.ts`, `pi/header.ts` | Working row and title; painted reply header |
 

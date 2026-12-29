@@ -26,7 +26,7 @@ async function render(width = 120, status?: string) {
 	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, { getThinkingLevel: () => "off" } as any);
 	// the last mock wins and session_start imports pi-tui, so claim it again here
 	mock.module("@earendil-works/pi-tui", () => ({ ...helpers }));
-	await handlers.session_start({}, { ...ctx, cwd: "/x", ui: { setFooter: (f: unknown) => (factory = f) } });
+	await handlers.session_start({}, { ...ctx, cwd: "/x", ui: { getEditorText: () => "", setFooter: (f: unknown) => (factory = f) } });
 	return plain(factory({ requestRender() {} }, theme, data(status)).render(width).join("\n"));
 }
 

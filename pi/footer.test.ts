@@ -2,12 +2,15 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { footerOnScreen, notesNow, registerFooter, saying, tallies, usageNow } from "./footer.ts";
+import { footerOnScreen, footerRow, notesNow, registerFooter, saying, tallies, usageNow } from "./footer.ts";
 import { lendSubmit, resetBoard, setBoard } from "./kit.ts";
 import { atlasFacts, registerStatusline } from "./statusline.ts";
 import * as helpers from "./tui-stub.ts";
 
 const { visibleWidth } = helpers;
+// Drawn the same whatever terminal runs the tests.
+delete process.env.NO_COLOR;
+process.env.ATLAS_GLYPHS = "off";
 // spread: see tui-stub.ts
 mock.module("@earendil-works/pi-tui", () => ({ ...helpers }));
 
@@ -45,7 +48,7 @@ const baseCtx: any = {
 	sessionManager: { getSessionId: () => "s1", getLeafId: () => "l1", getEntries: () => entries },
 };
 
-type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any };
+type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any; typed?: string };
 async function mount(options: Options = {}) {
 	const handlers: Record<string, any> = {};
 	const limitsFile = join(dir, `limits-${Math.random()}.json`);
@@ -57,6 +60,7 @@ async function mount(options: Options = {}) {
 	const pi: any = { appendEntry: (type: string, data: unknown) => void appended.push([type, data]), getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "deck", "atlas"]).map((name) => ({ name })) };
 	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, pi, { limitsFile });
 	const ui = {
+		getEditorText: () => options.typed ?? "",
 		setFooter: (f: unknown) => (set.push(f), (factory = f)),
 		confirm: async (title: string) => (asked.push(title), options.confirm ?? false),
 	};
@@ -263,4 +267,20 @@ test("the run clock stops when the agent settles", () => {
 	handlers.agent_settled({}, ctx);
 	expect(seen.at(-1) ?? "").not.toContain("run ");
 	handlers.session_shutdown?.({}, ctx);
+});
+
+test("Optimize comes right after the panel's place, once there are 50 characters to work on", async () => {
+	const footer = await mount({ typed: "x".repeat(49) });
+	expect(footer.lines(160)[0]).not.toContain("Optimize");
+	const longer = await mount({ typed: "x".repeat(50) });
+	expect(longer.lines(160)[0]).toMatch(/Commands .*Home .*Optimize +app/);
+	expect(longer.lines(60)[0]).toContain("Optimize");
+	for (const width of [30, 60, 100, 160]) expect(visibleWidth(longer.lines(width)[0]!)).toBeLessThanOrEqual(width);
+	for (const f of [footer, longer]) f.handlers.session_shutdown({}, f.ctx);
+});
+
+test("Optimize sits to the right of the panel button", () => {
+	const act = () => {};
+	const drawn = footerRow(helpers as any, 160, baseCtx, { usage: { meters: [], spent: "", tokens: "", spend: {} as any }, notes: [], beside: true, toggle: act, optimize: { label: "Optimize", act } }, { run: () => act });
+	expect(Bun.stripANSI(drawn.row.draw())).toMatch(/Hide panel +(\S +)?Optimize/);
 });

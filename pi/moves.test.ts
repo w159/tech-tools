@@ -11,6 +11,9 @@ mock.module("@earendil-works/pi-tui", () => ({ ...tuiStub, matchesKey: (data: st
 // The suite may itself run inside a worker, where the bar is off.
 delete process.env.ATLAS_PI_WORKER;
 delete process.env.ATLAS_PI_MOVES;
+// Drawn the same whatever terminal runs the tests.
+delete process.env.NO_COLOR;
+process.env.ATLAS_GLYPHS = "off";
 
 const { barRow, fitting, offersFor, registerMoves } = await import("./moves.ts");
 const { answersOf, RESCUE } = await import("./answers.ts");
@@ -53,7 +56,7 @@ const gitFacts = { changed: 2, branch: "feature", merged: ["old-work"], trees: [
 const ready = (f: ReturnType<typeof facts>) => movesOf(f).filter((m) => !m.off).map((m) => m.label);
 
 test("reads the repository", async () => {
-	expect(await readGit(repo)).toEqual({ changed: 1, files: ["new.txt"], branch: "feature", merged: ["old-work"], trees: [], github: true, ahead: 0, conflicts: [], release: { tag: "v1.0.0", commits: 1, files: ["package.json"] } });
+	expect(await readGit(repo)).toEqual({ changed: 1, files: ["new.txt"], branch: "feature", merged: ["old-work"], trees: [], github: true, ahead: 0, conflicts: [], release: { tag: "v1.0.0", commits: 1, files: ["package.json"], logs: ["CHANGELOG.md"] }, work: { files: [], tested: false, last: "two" } });
 	expect(await readGit(dir)).toBeUndefined();
 });
 
@@ -62,6 +65,7 @@ test("shows a move only when there is something to do", () => {
 	setBoard({ proof: { state: "failed", files: ["a.ts"], check: "bun test" }, push: { cause: "rejected", fix: "pull first" }, asks: [{ id: 1, text: "add the thing", at: 0, done: false }] });
 	const moves = movesOf(facts({ git: gitFacts }));
 	expect(ready(facts({ git: gitFacts }))).toEqual(["Fix push", "Prove it", "Finish the rest", "Clean up branches", "Security alerts"]);
+	expect(moves.find((m) => m.id === "review")?.off).toBe("something is broken, that comes first");
 	expect(moves.find((m) => m.label === "Commit and push")?.off).toBe("the last check failed");
 	expect(moves.find((m) => m.label === "Finish the rest")?.text).toContain("- add the thing");
 	expect(moves.find((m) => m.label === "Fix push")?.text).toContain("rejected");
@@ -126,8 +130,8 @@ test("open todos and this session's advisor notes come from the board", () => {
 	const at = join(dir, "boarded");
 	mkdirSync(join(at, ".atlas", ".run"), { recursive: true });
 	const item = (content: string, extra = {}) => ({ content, status: "pending", session_id: "s", origin: "manual", ...extra });
-	writeFileSync(join(at, ".atlas", ".run", "todos.json"), JSON.stringify({ items: [item("do it"), item("done", { status: "completed" }), item("advisor[a] look", { origin: "advisor" }), item("advisor[a] old", { origin: "advisor", session_id: "other" })] }));
-	expect(readBoard(at, "s")).toEqual({ todos: ["do it"], notes: ["advisor[a] look"] });
+	writeFileSync(join(at, ".atlas", ".run", "todos.json"), JSON.stringify({ items: [item("do it"), item("from before", { origin: "carried" }), item("done", { status: "completed" }), item("advisor[a] look", { origin: "advisor" }), item("advisor[a] old", { origin: "advisor", session_id: "other" })] }));
+	expect(readBoard(at, "s")).toEqual({ todos: ["do it"], notes: ["advisor[a] look"], left: ["from before"] });
 });
 
 function harness(env: Record<string, string> = {}, habits?: Habits) {
@@ -338,7 +342,7 @@ test("a button nobody uses leaves the row, never the one that asks for proof or 
 	const rates = { unproven: { finish: [0, 12], prove: [0, 50], commit: [1, 12] } } as Habits["rates"];
 	const moves = movesOf(facts({ ...dirty, habits: { ...none, rates } }) as never);
 	expect(moves.find((m) => m.id === "finish")).toMatchObject({ state: "resting", learned: "Not used in the last 12 times it was here, so it left the row." });
-	expect(barOf(moves).map((m) => m.id)).toEqual(["prove", "clean", "commit", "alerts"]);
+	expect(barOf(moves).map((m) => m.id)).toEqual(["prove", "clean", "commit", "review", "alerts"]);
 	setBoard({ push: { cause: "c", fix: "f" } });
 	expect(labels({ ...dirty, habits: { ...none, rates: { "push-failed": { "fix-push": [0, 99] } } } })[0]).toBe("fix-push");
 });
@@ -393,6 +397,113 @@ test("what is shown, used, typed and rewritten is told, nothing is sent by itsel
 	h.widget().handleMouse(mouse(line.indexOf("Commit and push")));
 	await h.fire("session_shutdown");
 	expect(h.sent.length).toBe(1);
-	expect(h.told.filter((n) => n.k !== "shown")).toEqual([{ k: "typed", moment: "to-commit", text: "commit it my way", can: ["commit", "release", "clean", "alerts"], from: "commit", base: expect.stringContaining("Commit and push this work.") }, { k: "used", moment: "to-commit", id: "commit" }]);
+	expect(h.told.filter((n) => n.k !== "shown")).toEqual([{ k: "typed", moment: "to-commit", text: "commit it my way", can: ["commit", "release", "clean", "review", "alerts"], from: "commit", base: expect.stringContaining("Commit and push this work.") }, { k: "used", moment: "to-commit", id: "commit" }]);
 	expect(h.told.findLast((n) => n.k === "shown")).toMatchObject({ moment: "to-commit", ids: expect.arrayContaining(["commit"]) });
+});
+
+// ---------- the usual tasks, about this project's work ----------
+const work = { files: [{ path: "src/big.ts", lines: 640 }, { path: "src/small.ts", lines: 20 }], tested: false, last: "feat: round the refunds" };
+
+test("a quiet project still has its tasks, each about the work at hand", () => {
+	const git = { ...gitFacts, changed: 0, files: [], merged: [], work };
+	const moves = barOf(movesOf(facts({ git }) as never));
+	expect(moves.map((m) => [m.id, m.label, m.state])).toEqual([["review", "Review last commit", "standing"], ["tests", "Test big.ts", "standing"], ["refactor", "Refactor big.ts", "standing"], ["alerts", "Security alerts", "standing"]]);
+	expect(moves[0]!.text).toContain("feat: round the refunds");
+	expect(moves[2]!.text).toContain("`src/big.ts` (640 lines)");
+	// other work, other buttons
+	const other = barOf(movesOf(facts({ git: { ...git, changed: 1, files: ["a.py"], work: { files: [{ path: "a.py", lines: 12 }], tested: true, last: "x" } }, edited: true }) as never));
+	expect(other.map((m) => m.label)).toEqual(["Commit and push", "Review 1 change", "Security alerts"]);
+	expect(barOf(movesOf(facts()))).toEqual([]);
+});
+
+test("review, tests and refactor name the project's own checks, and wait while something is broken", () => {
+	const project = { ...none.project, checks: [{ cmd: "bun test ./pi", kind: "test", secs: 14, whole: false }] };
+	const at = () => movesOf(facts({ git: { ...gitFacts, work }, habits: { ...none, project } }) as never).filter((m) => ["review", "tests", "refactor"].includes(m.id));
+	for (const m of at().filter((m) => m.id !== "review")) expect(m.text).toContain("`bun test ./pi`");
+	setBoard({ push: { cause: "c", fix: "f" } });
+	expect(at().every((m) => m.state === "off")).toBe(true);
+});
+
+test("tasks an earlier session left open can be picked up, until this one has its own", () => {
+	const left = ["write the docs", "ship it"];
+	expect(movesOf(facts({ left }) as never)[0]).toMatchObject({ id: "resume", label: "Pick up 2 open tasks", state: "ready", text: expect.stringContaining("- write the docs") });
+	expect(movesOf(facts({ left, todos: ["mine"] }) as never).find((m) => m.id === "resume")!.state).toBe("off");
+});
+
+test("the work is found after a merge, and in files with accents and spaces in their names", async () => {
+	const at = join(dir, "merged");
+	mkdirSync(at);
+	run(at, "init", "-b", "main");
+	writeFileSync(join(at, "a.ts"), "a\n");
+	run(at, "add", ".");
+	run(at, "commit", "-m", "one");
+	run(at, "checkout", "-b", "side");
+	writeFileSync(join(at, "gr\u00f6\u00dfe b.ts"), "b\n");
+	run(at, "add", ".");
+	run(at, "commit", "-m", "two");
+	run(at, "checkout", "main");
+	run(at, "merge", "--no-ff", "-m", "merge side", "side");
+	const work = { files: [{ path: "gr\u00f6\u00dfe b.ts", lines: 1 }], tested: false };
+	expect((await readGit(at))!.work).toEqual({ ...work, last: "merge side" });
+	writeFileSync(join(at, "gr\u00f6\u00dfe b.ts"), "b\nc\n");
+	expect((await readGit(at))!.work!.files).toEqual([{ path: "gr\u00f6\u00dfe b.ts", lines: 2 }]);
+});
+
+test("new folders are looked into, a deleted test is no test, and the longest of many files is found", async () => {
+	const at = join(dir, "fresh");
+	mkdirSync(at);
+	run(at, "init", "-b", "main");
+	writeFileSync(join(at, "a.ts"), "a\n");
+	writeFileSync(join(at, "a.test.ts"), "a\n");
+	run(at, "add", ".");
+	run(at, "commit", "-m", "one");
+	rmSync(join(at, "a.test.ts"));
+	writeFileSync(join(at, "a.ts"), "a\nb\n");
+	expect((await readGit(at))!.work).toMatchObject({ files: [{ path: "a.ts", lines: 2 }], tested: false });
+	mkdirSync(join(at, "feat"));
+	for (let i = 10; i < 60; i++) writeFileSync(join(at, `feat/f${i}.ts`), "x\n");
+	writeFileSync(join(at, "feat/z-big.ts"), "x\n".repeat(300));
+	writeFileSync(join(at, "feat/z.test.ts"), "x\n");
+	const git = (await readGit(at))!;
+	expect(git.changed).toBe(54);
+	expect(git.work).toMatchObject({ tested: true });
+	expect(git.work!.files[0]).toEqual({ path: "feat/z-big.ts", lines: 300 });
+});
+
+test("a release covers what is not committed yet, and finds the changelog where it is", async () => {
+	const at = join(dir, "nested");
+	mkdirSync(join(at, "docs"), { recursive: true });
+	mkdirSync(join(at, "tests/fixtures"), { recursive: true });
+	run(at, "init", "-b", "main");
+	writeFileSync(join(at, "package.json"), "{}");
+	writeFileSync(join(at, "docs/CHANGELOG.md"), "# Changes\n");
+	writeFileSync(join(at, "tests/fixtures/CHANGELOG.md"), "# Not this one\n");
+	writeFileSync(join(at, "app.ts"), "a\nb\nc\n");
+	run(at, "add", ".");
+	run(at, "commit", "-m", "one");
+	run(at, "tag", "v1");
+	expect((await readGit(at))!.release).toBeUndefined();
+	writeFileSync(join(at, "app.ts"), "a\nb\n");
+	mkdirSync(join(at, "tests/new dir"));
+	writeFileSync(join(at, "tests/new dir/app.test.ts"), "x\n");
+	const git = (await readGit(at))!;
+	expect(git.release).toEqual({ tag: "v1", commits: 0, files: ["package.json"], logs: ["docs/CHANGELOG.md"] });
+	expect(git.work).toEqual({ files: [{ path: "app.ts", lines: 2 }], tested: true, last: "one" });
+	const release = (patch: object) => movesOf(facts({ git, ...patch }) as never).find((m) => m.id === "release")!;
+	expect(release({ edited: true })).toMatchObject({ label: "Bump and release", state: "ready" });
+	for (const part of ["package.json", "docs/CHANGELOG.md", "ask me before"]) expect(release({ edited: true }).text).toContain(part);
+	// packages keep their own: only the ones the last release wrote in are named
+	mkdirSync(join(at, "packages/a"), { recursive: true });
+	mkdirSync(join(at, "packages/b"), { recursive: true });
+	writeFileSync(join(at, "packages/a/CHANGELOG.md"), "# a\n");
+	run(at, "add", ".");
+	run(at, "commit", "-m", "two");
+	writeFileSync(join(at, "packages/b/CHANGELOG.md"), "# b\n");
+	run(at, "add", ".");
+	run(at, "commit", "-m", "three");
+	run(at, "tag", "v2");
+	writeFileSync(join(at, "app.ts"), "a\n");
+	expect((await readGit(at))!.release).toMatchObject({ tag: "v2", logs: ["packages/b/CHANGELOG.md"] });
+	// changes that were there before the session are not this session's to release
+	expect(release({ before: git.files }).state).toBe("resting");
 });

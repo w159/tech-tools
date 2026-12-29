@@ -10,7 +10,7 @@ state or a sentence of its own.
 
 | Call | Gives |
 |---|---|
-| `bar()` | The buttons for the row, at most five, first to last. Empty while the agent works, or when there is nothing to do. |
+| `bar()` | The buttons for the row, at most five, first to last. Empty while the agent works. At rest there is at least one in any repository with a commit. |
 | `list()` | Every button, first to last, the ones with nothing to send at the end. |
 | `use(move, edit?)` | Sends the text, or puts it in the editor. The use is counted here. |
 | `onChange(listener)` | Calls back when `bar()` or `list()` may have changed. Returns the function that stops it. |
@@ -25,7 +25,7 @@ A button (`Move`):
 | `label` | At most 24 characters for learned and own buttons. It can change with the moment: `Push 2 commits`, `Full check (7m)`. |
 | `about` | Why it is there now, in a few words. |
 | `text` | What it sends. Always show it before or on request; it can be several lines. |
-| `state` | `urgent`: something is wrong. `ready`: something to do. `standing`: always possible. `resting`: works, but left out of the row. `off`: nothing to send, the reason is in `off`. |
+| `state` | `urgent`: something is wrong. `ready`: something to do. `standing`: possible, but nothing asks for it; it fills the room the others leave. `resting`: works, but left out of the row. `off`: nothing to send, the reason is in `off`. |
 | `priority` | Higher comes first. The lists are already sorted. |
 | `source` | `atlas`, `yours` (atlas-moves.json), `learned` (from this project) or `everywhere` (from several). |
 | `learned` | One sentence on what Atlas learned about this button here. Missing when there is nothing to say. |

@@ -58,7 +58,8 @@ and as green only when its own exit code says so. Behind `| tail` the test summa
 - **Order.** For each moment on its own, what is used there comes first. What is wrong (a failed push, conflicts, a failed
   check) stays in front, and so does "Prove it" while edits are unproven.
 - **Resting.** A button that was in the row 12 times at one moment without a use leaves the row there. It is still in the
-  list, and gets another chance after the row was up about 50 more times.
+  list, and gets another chance after the row was up about 50 more times. Review, Test, Refactor and Security alerts
+  only fill the room the others leave, so they are not counted as shown and never rest.
 - **New buttons.** A request typed 3 times in 2 sessions becomes a button. It shows at the moments it was typed at.
 - **Words.** What the owner adds to a button's text 3 times is added by the button from then on, after its own words.
 - **Typing counts.** `commit and push` typed by hand is a use of the Commit button.

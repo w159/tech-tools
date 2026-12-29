@@ -1,0 +1,261 @@
+import "./tui-stub.ts";
+import { afterAll, expect, test } from "bun:test";
+import { can } from "./look.ts";
+import { tidy, verdictOf } from "./steps.ts";
+import { quiet, registerTools } from "./tools.ts";
+
+const before = { NO_COLOR: process.env.NO_COLOR, ATLAS_GLYPHS: process.env.ATLAS_GLYPHS };
+delete process.env.NO_COLOR;
+process.env.ATLAS_GLYPHS = "off";
+delete process.env.ATLAS_PI_TOOLS;
+delete process.env.ATLAS_PI_WORKER;
+can(process.env);
+afterAll(() => {
+	for (const [key, value] of Object.entries(before)) value === undefined ? delete process.env[key] : (process.env[key] = value);
+	can(process.env);
+});
+
+const theme = {} as any;
+const text = (t: string, details?: object) => ({ content: [{ type: "text", text: t }], details });
+type Said = { name: string; args: any; result?: any; isError?: boolean };
+
+/** Pi's conversation as far as these rows see it: messages come in, each call gets a component of its own. */
+function chat() {
+	const on: Record<string, ((event: any, ctx: any) => void)[]> = {};
+	let renderer: any;
+	registerTools({ on: (name: string, f: any) => (on[name] ??= []).push(f) } as any, { registerToolRenderer: (f: any) => (renderer = f) } as any);
+	const branch: any[] = [];
+	const ctx = { sessionManager: { getBranch: () => branch } };
+	const emit = (name: string, event: object = {}) => on[name]?.forEach((f) => f({ type: name, ...event }, ctx));
+	emit("session_start");
+	let ids = 0;
+	const calls: { id: string; said: Said; state: any; expanded: boolean }[] = [];
+	const own = { renderCall: (args: any) => ({ render: () => [`$ ${args.command ?? args.path}`] }), renderResult: (r: any) => ({ render: () => r.content[0].text.split("\n") }) };
+	const parts = (c: (typeof calls)[number]) => {
+		const r = renderer(c.said.name, () => own);
+		const context = { state: c.state, args: c.said.args, isError: !!c.said.isError, isPartial: !c.said.result, expanded: c.expanded, durationMs: 10, toolCallId: c.id, invalidate() {} };
+		const out = [r.renderCall(c.said.args, theme, context)];
+		if (c.said.result) out.push(r.renderResult(c.said.result, { expanded: c.expanded, isPartial: false }, theme, context));
+		return out;
+	};
+	const plain = (l: string) => Bun.stripANSI(l).trimEnd();
+	let drawn: any[][] = [];
+	return {
+		emit,
+		say(words: string, ...said: Said[]) {
+			const content = [...(words ? [{ type: "text", text: words }] : []), ...said.map((s) => ({ type: "toolCall", id: `call${ids++}`, name: s.name, arguments: s.args }))];
+			const message = { role: "assistant", content };
+			emit("message_start", { message: { role: "assistant", content: [] } });
+			emit("message_update", { message });
+			for (const c of content as any[]) if (c.type === "toolCall") calls.push({ id: c.id, said: said.find((s) => s.args === c.arguments)!, state: {}, expanded: false });
+			branch.push({ type: "message", message });
+		},
+		/** What each call draws, one entry per call. */
+		see(width = 100): string[][] {
+			drawn = calls.map(parts);
+			return drawn.map((p) => p.flatMap((c) => c.render(width)).map((l: string) => (expect(Bun.stringWidth(l)).toBeLessThanOrEqual(width), plain(l))));
+		},
+		raw: (width = 100) => calls.map(parts).flatMap((p) => p.flatMap((c) => c.render(width))).join("\n"),
+		click: (call: number, y: number, width = 100) => drawn[call]![0].handleMouse({ type: "click", button: "left", x: 5, y, width, height: 99 }),
+		expand: (call: number) => void (calls[call]!.expanded = true),
+		/** Pi draws the conversation again: new components for the same calls. */
+		again: () => calls.forEach((c) => (c.state = {})),
+	};
+}
+const read = (path: string): Said => ({ name: "read", args: { path }, result: text("a\nb") });
+const ran = (command: string, out = "ok", isError = false): Said => ({ name: "bash", args: { command }, result: text(out), isError });
+const edited = (path: string): Said => ({ name: "edit", args: { path }, result: text("ok", { diff: "-1 a\n+1 b\n+2 c" }) });
+
+test("steps between two replies fold into one line of pills, across messages without words", () => {
+	const c = chat();
+	c.say("I look first.", read("src/a.ts"), read("src/b.ts"));
+	c.say("", ran("git status"), edited("src/a.ts"));
+	c.say("", ran("bun test ./src", " 12 pass\n 0 fail\nRan 12 tests"));
+	const seen = c.see();
+	expect(seen[0]).toHaveLength(1);
+	expect(seen[0]![0]).toMatch(/^ ▸ +Read 2 files +Ran git status +Edited a\.ts \+2 −1 +✓ 12 tests passed$/);
+	expect(seen.slice(1).flat()).toEqual([]); // a call that draws nothing takes no room in Pi
+	c.say("Now the next part.", read("src/c.ts"));
+	expect(c.see().filter((l) => l.length)).toHaveLength(2);
+	c.emit("message_start", { message: { role: "user", content: "wait" } });
+	c.say("", read("src/d.ts"));
+	expect(c.see().filter((l) => l.length)).toHaveLength(3);
+});
+
+test("a click lists the steps, a click on a step shows all of it, and both close again", () => {
+	const c = chat();
+	c.say("x", read("src/a.ts"), ran("git log", "one\ntwo"));
+	c.see();
+	expect(c.click(0, 0)).toMatchObject({ handled: true });
+	expect(c.see()[0]).toEqual([expect.stringMatching(/^ ▾/), "   ✓ Read src/a.ts  2 lines", "   ✓ Run git log"]);
+	c.click(0, 2);
+	const open = c.see()[0]!.map((l) => l.trim());
+	expect(open.slice(2)).toEqual(["✓ Run git log", "$ git log", "one", "two"]);
+	expect(c.click(0, 4)).toMatchObject({ handled: true }); // the text does nothing, and Pi must not open the whole call over it
+	expect(c.see()[0]!.map((l) => l.trim())).toEqual(open);
+	c.click(0, 2);
+	expect(c.see()[0]).toHaveLength(3);
+	c.click(0, 0);
+	expect(c.see()[0]).toHaveLength(1);
+});
+
+test("a failure is red and says why while it is the last word; one that was put right is only counted", () => {
+	const c = chat();
+	c.say("x", ran("bun test", "expected 3\n(fail) add [0.10ms]\n(pass) zero\n 4 pass\n 1 fail\n 5 expect() calls\nRan 5 tests across 1 file. [2.00ms]", true));
+	const [row, ...why] = c.see()[0]!;
+	expect(row).toContain("✕ 1 of 5 tests failed");
+	expect(why).toEqual(["   expected 3", "   (fail) add [0.10ms]"]); // the pill has the count, and what passed is no reason
+	c.say("", ran("bun test", " 5 pass\n 0 fail"));
+	expect(c.see()[0]).toEqual([expect.stringMatching(/✓ 5 tests passed$/)]);
+	expect(c.see()[0]![0]).not.toContain("✕");
+	const other = chat();
+	other.say("x", ran("cat nope", "no such file", true));
+	expect(other.see()[0]).toEqual([expect.stringContaining("✕ cat nope failed"), "   no such file"]);
+	other.say("", read("a.ts"));
+	expect(other.see()[0]).toEqual([expect.stringMatching(/Read a\.ts +✕ 1 failed$/)]);
+});
+
+test("a call a gate held back says why while it matters, then is a count until it went through", () => {
+	const c = chat();
+	c.say("x", ran("git push", "DENY - not on main: use a branch.", true));
+	expect(c.see()[0]).toEqual([expect.stringContaining("▲ held back by Atlas"), "   not on main"]);
+	c.say("", ran("git status"));
+	expect(c.see()[0]).toEqual([expect.stringMatching(/^ ▸ +Ran git status +▲ 1 held back$/)]);
+	c.click(0, 0);
+	expect(c.see()[0]![1]).toContain("▲ Run git push");
+	c.click(0, 0);
+	c.say("", ran("git push"));
+	expect(c.see()[0]![0]).not.toContain("held back");
+});
+
+test("what runs now is named, a plan is a count, Atlas's bookkeeping is silent", () => {
+	const c = chat();
+	c.say("x", { name: "todo_write", args: { todos: [{ content: "[test] a", status: "completed" }, { content: "[test] b", status: "in_progress" }] }, result: text("saved") });
+	expect(c.see()[0]![0]).toContain("Plan 1 of 2");
+	const phase = "python3 /home/me/plugins/atlas/19.3.0/scripts/atlas_phase.py advance --session 0d0b";
+	c.say("", ran(phase), { name: "bash", args: { command: "sleep 9" } });
+	expect(c.see()[0]![0]).toMatch(/Plan 1 of 2 +\S Run sleep 9$/);
+	const alone = chat();
+	alone.say("x", ran(phase));
+	expect(alone.see()).toEqual([[]]);
+});
+
+test("ctrl+o opens every call, a redrawn conversation folds the same way, a call without a place draws itself", () => {
+	const c = chat();
+	c.say("x", read("a.ts"), ran("git log", "one"));
+	const first = c.see();
+	c.again();
+	c.emit("session_compact");
+	expect(c.see()).toEqual(first);
+	c.say("", read("b.ts")); // below the notice of the compaction, not in the line above it
+	expect(c.see().map((l) => l.length)).toEqual([1, 0, 1]);
+	c.expand(0);
+	c.expand(1);
+	expect(c.see().slice(0, 2).map((l) => l.length > 1)).toEqual([true, true]);
+	const lone: any = quiet("read", undefined).renderCall!({ path: "z.ts" }, theme, { state: {}, isPartial: false } as any);
+	expect(Bun.stripANSI(lone.render(60)[0])).toContain("Read z.ts");
+});
+
+test("any width fits, and no escape code of a tool reaches the screen", () => {
+	const c = chat();
+	c.say("x", ran("echo \x1b[2J調査担当🧑‍🚀 ".repeat(9), "\x1b]0;x\x07ok"), read("調査/🧑‍🚀.ts"), edited("b.ts"), ran("bun test", "3 pass"));
+	for (const width of [8, 14, 20, 80, 200]) c.see(width);
+	expect(c.raw()).not.toMatch(/\x1b\[2J|\x07/);
+	c.click(0, 0);
+	for (const width of [8, 20, 80]) c.see(width);
+});
+
+test("a command is told by what it does, not by its paths and plumbing", () => {
+	expect(tidy("cd /x/y && NO_COLOR=1 bun test ./pi 2>&1 | tail -5")).toBe("bun test ./pi | tail -5");
+	expect(tidy("set -euo pipefail\n# why\n/usr/local/bin/rg foo '/Users/me/a b/c.ts'")).toBe("rg foo c.ts");
+	expect(tidy("python3 - <<'EOF'\nimport os\nEOF")).toBe("a python3 script");
+	expect(tidy("curl https://a.b/c/d")).toBe("curl https://a.b/c/d");
+});
+
+test("the verdict of a test run is read from its own count", () => {
+	expect(verdictOf(" 446 pass\n 0 fail\nRan 446 tests")).toEqual({ passed: 446, failed: 0, errors: 0, runs: 1 });
+	expect(verdictOf("==== 1 failed, 5 passed in 0.2s ====")).toEqual({ passed: 5, failed: 1, errors: 0, runs: 1 });
+	expect(verdictOf("Test Suites: 1 failed, 1 passed\nTests: 2 failed, 9 passed, 11 total")).toEqual({ passed: 9, failed: 2, errors: 0, runs: 1 });
+	expect(verdictOf("retrying: 2 failed requests in 30s\n 5 pass\n 0 fail")).toEqual({ passed: 5, failed: 0, errors: 0, runs: 1 });
+	expect(verdictOf("1 failed, 5 passed, 2 subtests passed in 0.2s")).toEqual({ passed: 5, failed: 1, errors: 0, runs: 1 });
+	expect(verdictOf("compiled")).toBeUndefined();
+});
+
+test("no trouble is lost: another check passing, another folder, a narrow line", () => {
+	const line = (width: number, ...said: Said[]) => {
+		const c = chat();
+		c.say("x", ...said);
+		return c.see(width)[0]![0]!;
+	};
+	expect(line(100, ran("bun test", " 3 pass\n 2 fail", true), ran("tsc --noEmit", ""))).toMatch(/✕ 2 of 5 tests failed +✓ tsc --noEmit passed$/);
+	expect(line(100, ran("cd /tmp/a && npm install", "boom", true), ran("cd /tmp/b && npm install"))).toContain("✕ 1 failed");
+	expect(line(100, ran("python3 -c 'a'", "boom", true), ran("python3 -c 'b'"))).toContain("✕ 1 failed");
+	expect(line(30, ran("make all", "boom", true), edited("aaaaaaaaaa.py"), read("b.py"))).toContain("✕ 1 failed");
+	expect(line(40, ran("bun test", " 5 pass\n 0 fail"), ran("make docs", "boom", true))).toContain("✕ make docs");
+	expect(line(30, ran("bun test", " 5 pass\n 0 fail"), { name: "bash", args: { command: "sleep 100" } })).toContain("sleep");
+	const all = line(24, ran("cat a", "x", true), ran("bun test", " 1 pass\n 2 fail", true), { name: "bash", args: { command: "sleep 100" } });
+	expect(all.match(/✕/g)).toHaveLength(2);
+});
+
+test("a pass is only said when nothing in the line could hide a failure", () => {
+	const said = (command: string, out: string) => {
+		const c = chat();
+		c.say("x", ran(command, out));
+		return c.see()[0]![0]!;
+	};
+	expect(said("pytest -q | tail -3", "3 passed, 2 errors in 0.20s")).toContain("✕ 2 errors in the tests");
+	expect(said("bun test a; bun test b", " 1 pass\n 2 fail\n 4 pass\n 0 fail")).toContain("✕ 2 of 7 tests failed");
+	expect(said("pytest a; pytest b", "2 failed in 0.1s\n4 passed in 0.1s")).toContain("✕ 2 of 6 tests failed");
+	expect(said("npx jest | tail -5", "Test Suites: 1 failed, 1 passed, 2 total\nTests: 3 passed, 3 total")).toContain("✕ 1 error in the tests");
+	expect(said("bun test | tail -3", " 0 fail\n 1 error")).toContain("✕ 1 error");
+	expect(said("bun test | grep pass", " 4 pass")).not.toContain("✓"); // the count of failures was cut off
+	expect(said("bun test a; bun test b", " 4 pass\n 0 fail")).not.toContain("✓"); // the other one said nothing
+	expect(said("bun test | tail -5", " 4 pass\n 0 fail\nRan 4 tests")).toContain("✓ 4 tests passed");
+	expect(said("cd /tmp/r\nnpm install\nnpm test", "")).toContain("✓ npm test passed");
+});
+
+test("a setting never takes a command with it", () => {
+	for (const whole of ["set -e || del x; make", "set -x | tee log; make", "set -- $(del x); make", "set -- `del x`; make", "A=${B:-$(del x)} make"]) expect(tidy(whole)).toBe(whole);
+	expect(tidy("set -- $(del x)\nmake")).toBe("set -- $(del x); make");
+	expect(tidy("A=${B:-x y} make test")).toBe("make test");
+	expect(tidy("A=${B:-${C:-x y}}/z make test")).toBe("make test");
+	expect(tidy("set -- $A ${B}; make")).toBe("make");
+	expect(tidy("set -e; set -x\nmake")).toBe("make");
+	expect(tidy("make &&\ncd sub")).toBe("make && cd sub");
+	expect(tidy("for d in a b; do\ncd $d\ndone")).toBe("for d in a b; do cd $d; done");
+	expect(tidy("cd /x &&\ncd y\nmake")).toBe("make");
+});
+test("a command of several lines names them all, and a text in it is not a command", () => {
+	expect(tidy("echo start\ngit push --force")).toBe("echo start; git push --force");
+	expect(tidy("cat > a.txt <<'EOF'\nrm x\nEOF\nbun test")).toBe("cat > a.txt; bun test");
+	expect(tidy("python3 -c 'import a; b' && git push")).toBe("a python3 script && git push");
+	expect(tidy('echo "shift 1 << 2"\nrm -rf build')).toBe('echo "shift 1 << 2"; rm -rf build');
+	expect(tidy("echo $((a<<b))\nmake test")).toBe("echo $((a<<b)); make test");
+	expect(tidy("ls # don't stop\nrm -rf dist\necho 'ok'")).toBe("ls; rm -rf dist; echo 'ok'");
+	expect(tidy("bash -e ./deploy.sh prod")).toBe("bash -e ./deploy.sh prod");
+	expect(tidy("curl a.b/#c \\\n  -o x")).toBe("curl a.b/#c -o x");
+	expect(tidy("git commit -m \"$(cat <<'EOF'\nfix: a 5\" pipe\n\nmore\nEOF\n)\"\ngit push --force")).toBe('git commit -m "fix: a 5" pipe…"; git push --force');
+	for (const first of ["echo $(( (1 + (2)) << n ))", "let x=1<<n", "echo $[1<<n]", "echo $'it\\'s'", 'echo "$(echo ")" "a")"']) expect(tidy(`${first}\nrm x`)).toBe(`${first}; rm x`);
+	// a value that a command makes is a command, not a setting
+	expect(tidy("sha=$(git rev-parse HEAD)\necho $sha")).toBe("sha=$(git rev-parse HEAD); echo $sha");
+	expect(tidy('out="$(npm test 2>&1)"; echo "$out"')).toBe('out="$(npm test)"; echo "$out"');
+	expect(tidy("x=`git status` && export V=$(cat v) && make")).toBe("x=`git status` && export V=$(cat v) && make");
+	expect(tidy("set -e; npm ci\nnpm test")).toBe("npm ci; npm test");
+	expect(tidy("set -euo pipefail\nset -x && rm old.db\ncd /x\necho ok")).toBe("rm old.db; echo ok");
+	expect(tidy("arr=(a b c); make")).toBe("arr=(a b c); make");
+	expect(tidy("FOO=a\\ b make")).toBe("make");
+	expect(tidy("A=1 B=\"$HOME/x\" C=$D bun test")).toBe("bun test");
+	expect(tidy("ls;# don't\nrm x")).toBe("ls; rm x");
+	expect(tidy("cat <<\\EOF > f\nsecret\nEOF\nls")).toBe("cat > f; ls");
+	for (const piece of [" ", "'", '"', "\n", "<<A\n", "a=b ", "$((", "\"$(", "$(", "/tmp/a ", "${", "A=${B:-", "set -"]) {
+		// the best of three: a busy machine can hold up one run, slow code holds up all
+		const took = [1, 2, 3].map(() => {
+			const start = performance.now();
+			tidy(`echo "${piece.repeat(20_000)}`);
+			tidy(piece.repeat(20_000));
+			return performance.now() - start;
+		});
+		expect(Math.min(...took)).toBeLessThan(50);
+	}
+	expect(tidy("git commit -m 'one\n\ntwo'")).not.toContain("; ");
+});

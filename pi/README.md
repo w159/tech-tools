@@ -20,7 +20,7 @@ loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.12.0.
 | `contract.ts` | Puts lost prompt sections back and checks the reply header ([below](#contract-check)). |
 | `ui.ts` and the modules it loads | The [mods](#mods) below; some are shared with omp (`plugins/atlas/omp/`). |
 | `side.ts`, `board.ts`, `panel.ts` | The side panel, the row that stands in for it in a narrow window, and the board behind it. |
-| `tools.ts`, `rows.ts`, `cards.ts`, `header.ts` | How the conversation looks: one line per tool call, plan step and agent, and the reply's label. |
+| `steps.ts`, `tools.ts`, `rows.ts`, `cards.ts`, `header.ts` | How the conversation looks: one line of pills for the steps between two replies, one line per agent, and the reply's label. |
 | `look.ts`, `kit.ts`, `frame.ts`, `pointer.ts`, `backdrop.ts`, `screen.ts` | What every screen shares ([design](../docs/architecture/pi-tui.md)). |
 | `loop.ts` | `/atlas-loop` ([below](#loops)). |
 
@@ -68,11 +68,11 @@ Each fact has one place, and what needs nothing from you is not drawn.
 | Where | What it says |
 |---|---|
 | Side panel | The project and branch, what happens now, the plan, the agents, the changes and whether a check has passed since, the screenshots it took of its work, and what the session uses. From 118 columns on; `Hide panel` in the bar at the bottom closes it. A narrower window gets one row above the prompt instead. |
-| Conversation | One line for each thing Atlas did, with the changed lines of an edit and the reason of a failure. A click or `ctrl+o` opens Pi's full view of it. Atlas's own phase bookkeeping shows only when opened. |
+| Conversation | The steps between two replies are one line of colored pills: what was read, run and edited, the plan, and how the tests went. A failure or a call Atlas held back says why under the line while it is the last thing that happened, and stays as a count until the same thing worked. Click the line to list the steps, and a step to see all of it; `ctrl+o` opens Pi's full view of every call. An agent has a line of its own with its result as a pill. |
 | Working row | What Atlas does this second, for how long, and `Stop`. |
-| Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the moves this project uses most. Nothing while Atlas works. |
+| Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the tasks that fit this project now: finish what is open, check, commit, push, bump and release, review, test, refactor. Nothing while Atlas works. |
 | Prompt | One field. `/` in it opens the commands. |
-| Bar at the bottom | `Commands`, `Home`, `Hide panel` and the model. Without the panel also the context, the spend, and a limit once it runs low. |
+| Bar at the bottom | `Commands`, `Home`, `Hide panel`, `Optimize` and the model. Without the panel also the context, the spend, and a limit once it runs low. |
 
 Everything that can be clicked is a button, has a `›` or lights up under the pointer. Clicks need Pi's full-screen mode,
 which is its default.
@@ -96,7 +96,8 @@ which is its default.
 
 | Part | What it does |
 |---|---|
-| Moves | What is wrong comes first, then what you use at such a moment in this project; one you never use there rests, and a request you typed three times becomes one ([how](../docs/architecture/learning-loop.md#the-quick-buttons)). A click sends; shift-click or right-click puts the text in the prompt first. `Commit and push` stays away while the changed files are the ones the session started with. Add your own in `atlas-moves.json` in Pi's agent folder: a list of `{label, text, ink?}`. |
+| Moves | What is wrong comes first, then what you use at such a moment in this project; one you never use there rests, and a request you typed three times becomes one ([how](../docs/architecture/learning-loop.md#the-quick-buttons)). A click sends; shift-click or right-click puts the text in the prompt first. `Commit and push` stays away while the changed files are the ones the session started with. `Review`, `Test` and `Refactor` are about the changed files, or those of the last commit, and fill the row when little else is due; they wait while something is broken. Add your own in `atlas-moves.json` in Pi's agent folder: a list of `{label, text, ink?}`. |
+| Optimize | There from 50 characters in the prompt, except for `/` and `!` commands. The model in use rewrites the prompt and puts it back in the field; nothing is sent, and undo (`ctrl+-`) brings yours back. The last four messages (cut at 1200 characters each) and the names of the changed files go along, so it knows what "it" is. If you type meanwhile, your text stays. A second click stops it. |
 | Plan | An item counts as done only when it is completed, has evidence, and (for test, implement and verify items) no edit is waiting for a passing check. The agent is told to write a plan by its third tool call, and edits and dispatches after that without one are refused. |
 | Proof warning | A reply that claims done while code has no passing check gets a line under it; the model is not told. |
 | Push doctor | A failed `git push` gets its cause and fix appended to the tool result, and a `Fix push` move. It never pushes or fetches. |
@@ -185,7 +186,8 @@ Switches:
 | `ATLAS_PI_CLICK_OUTSIDE=off` | Closing a panel with a click outside it. |
 | `ATLAS_CARD=off` | The side panel and the row that stands in for it; `/atlas` still opens the board |
 | `ATLAS_PI_FOOTER=off` | The bar at the bottom (Pi's footer comes back) |
-| `ATLAS_PI_TOOLS=off` | One line per tool call and plain provider errors (Pi's blocks and the raw JSON come back) |
+| `ATLAS_PI_OPTIMIZE=off` | `Optimize` in the bar at the bottom |
+| `ATLAS_PI_TOOLS=off` | The lines of pills and plain provider errors (Pi's blocks and the raw JSON come back) |
 | `ATLAS_PI_THEME=off` | The tuning of Pi's default theme |
 | `ATLAS_GLYPHS=off` | Round buttons and icons |
 | `ATLAS_QUIET=off` | The filter on notices |

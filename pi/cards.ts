@@ -6,7 +6,7 @@ import { clip } from "../plugins/atlas/mod/ui/line.ts";
 import { problemOf } from "../plugins/atlas/mod/ui/model.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { stripEscapes } from "./strip-escapes.ts";
-import { paint } from "./kit.ts";
+import { button, paint } from "./kit.ts";
 import { refusal } from "./rows.ts";
 import { callRow, drawn, heldBack, measureWith, under } from "./tools.ts";
 
@@ -84,6 +84,10 @@ function goalOf(brief: unknown): string {
 /** What the report delivered: its DELIVERABLE line, else the first line that says something besides the STATUS word. */
 const outcomeOf = (report: string) => /^\s*DELIVERABLE:[ \t]*(\S.*)$/m.exec(report)?.[1] ?? firstLine(report.replace(/^\s*STATUS:[ \t]*[A-Z_]*[ \t.:;-]*/, ""));
 
+/** A checker's answer, when its report opens with one. */
+const VERDICT = /^(PASS|FAIL)(?:ED)?\b[\s.:-]*/;
+const unmarked = (text: string) => text.replace(/^\s*(?:#+|>)\s+/gm, "").replace(/\*\*|`/g, "");
+
 const TEAM_FAILED = /^\s*\{[^\n]*"ok":\s*false/;
 
 const hasFailed = (tool: string, text: string, isError: boolean) => isError || (tool === "atlas_team" && TEAM_FAILED.test(text));
@@ -104,9 +108,12 @@ function stateOf(tool: string, text: string, status: unknown, isError: boolean):
 	if (isError && /\b(aborted|stopped by the owner)\b/.test(firstLine(text))) return { word: "stopped", color: "warning" };
 	if (hasFailed(tool, text, isError)) return { word: "failed", color: "error" };
 	const word = statusWord(tool, status);
+	const verdict = word === "done" && tool === "atlas_agent" ? VERDICT.exec(outcomeOf(unmarked(text)))?.[1] : undefined;
+	if (verdict) return verdict === "PASS" ? { word: "passed", color: "success" } : { word: "not passed", color: "warning" };
 	return { word, color: WORD_COLORS.get(word) ?? "warning" };
 }
 
+const KIND = { success: "ok", warning: "warn", error: "bad" } as const;
 const VERB: Record<string, string> = { atlas_agent: "Agent", atlas_team: "Team" };
 /** The same quiet line as every other tool (tools.ts): who was sent, for what, and what came back. */
 function renderers(tool: string): ToolRenderers {
@@ -118,9 +125,9 @@ function renderers(tool: string): ToolRenderers {
 			return drawn(
 				(width) => {
 					const { text = "", status } = context.state;
-					const { color } = stateOf(tool, text, status, context.isError);
+					const { word, color } = stateOf(tool, text, status, context.isError);
 					const state = context.isPartial ? "running" : color === "error" ? "failed" : color === "warning" ? "warned" : "done";
-					return [callRow({ verb: VERB[tool]!, target: who(args), state, ms: context.durationMs }, width), ...(goal ? under([goal], width) : [])];
+					return [callRow({ verb: VERB[tool]!, target: who(args), state, ms: context.durationMs, ...(context.isPartial ? {} : { note: [button(word, KIND[color])] }) }, width), ...(goal && context.expanded ? under([goal], width) : [])];
 				},
 				() => context.isPartial,
 			);
@@ -131,9 +138,12 @@ function renderers(tool: string): ToolRenderers {
 			return drawn((width) => {
 				// the name and the clock are in the row above
 				if (options.isPartial) return under([firstLine(text).replace(/^[\w-]+: (?:[\d:hms ]+, )?/, "")].filter(Boolean), width);
-				const { word, color } = stateOf(tool, text, (result.details as any)?.status, context.isError);
-				const said = word === "stopped" ? "" : (heldBack(text) ?? outcomeOf(text));
-				const head = under([word === "done" ? said : `${word}  ${said}`.trimEnd()].filter(Boolean), width, color === "error" ? "bad" : color === "warning" ? "warn" : "sub");
+				const { word } = stateOf(tool, text, (result.details as any)?.status, context.isError);
+				const report = unmarked(text);
+				const line = outcomeOf(report);
+				// "FAIL" alone on its line: the next one says what
+				const said = word === "stopped" ? "" : (heldBack(text) ?? (line.replace(VERDICT, "") || firstLine(report.slice(report.indexOf(line) + line.length))));
+				const head = under([said].filter(Boolean), width, "sub");
 				return options.expanded ? [...head, ...wrap(text.trim(), Math.max(1, width - 4)).map((l) => under([l], width)[0]!)] : head;
 			});
 		},

@@ -73,10 +73,11 @@ test("atlas_agent rows show role, name, state, duration and outcome", () => {
 	const at = context();
 	const call = r.renderCall(args, theme, at);
 	const short = draw(r.renderResult(result, { expanded: false, isPartial: false }, theme, at));
-	expect(short).toEqual(["   partial  auth lives in src/auth.ts"]);
-	const [head, goal] = draw(call);
-	expect(head).toMatch(/^ ▲ Agent explorer explore-auth +1:02 $/);
-	expect(goal).toBe("   map the auth flow.");
+	expect(short).toEqual(["   auth lives in src/auth.ts"]);
+	const rows = draw(call);
+	expect(rows).toHaveLength(1); // what it was asked shows when it is opened
+	expect(rows[0]).toMatch(/^ ▲ Agent explorer explore-auth +\W?partial\W? +1:02 $/);
+	expect(draw(r.renderCall(args, theme, context({ expanded: true })))[1]).toBe("   map the auth flow.");
 	const all = draw(r.renderResult(result, { expanded: true, isPartial: false }, theme, context())).join("\n");
 	expect(all).toContain("STEPS: read");
 	expect(all).not.toContain("\x1b");
@@ -84,29 +85,28 @@ test("atlas_agent rows show role, name, state, duration and outcome", () => {
 	expect(draw(r.renderResult(live, { expanded: false, isPartial: true }, theme, context()))[0]).toBe("   3 tool calls; now read a.ts");
 	const failed = { content: [{ type: "text", text: "explorer timed out after 900s\n\nresume it" }] };
 	const lost = context({ isError: true });
-	expect(draw(r.renderResult(failed, { expanded: false, isPartial: false }, theme, lost))[0]).toBe("   failed  explorer timed out after 900s");
-	expect(draw(r.renderCall(args, theme, lost))[0]).toContain("✕ Agent");
+	expect(draw(r.renderResult(failed, { expanded: false, isPartial: false }, theme, lost))[0]).toBe("   explorer timed out after 900s");
+	expect(draw(r.renderCall(args, theme, lost))[0]).toMatch(/✕ Agent.*failed/);
 	const off = context({ isError: true });
-	expect(draw(r.renderResult({ content: [{ type: "text", text: "explorer aborted" }] }, { expanded: false, isPartial: false }, theme, off))).toEqual(["   stopped"]);
-	expect(draw(r.renderCall(args, theme, off))[0]).toContain("▲ Agent"); // the owner stopped it; nothing broke
+	expect(draw(r.renderResult({ content: [{ type: "text", text: "explorer aborted" }] }, { expanded: false, isPartial: false }, theme, off))).toEqual([]);
+	expect(draw(r.renderCall(args, theme, off))[0]).toMatch(/▲ Agent.*stopped/); // the owner stopped it; nothing broke
 });
 
 test("a dispatch a gate turned away reads as steering, not as a failure", () => {
 	const r = tool("atlas_agent");
 	const at = context({ isError: true });
 	const no = { content: [{ type: "text", text: "LOOP - do this work yourself in this conversation: you already hold the context. Add a line." }] };
-	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, at))[0]).toBe("   held back by Atlas  do this work yourself in this conversation");
-	expect(draw(r.renderCall({ agent: "atlas:explorer", name: "x" }, theme, at))[0]).toContain("▲ Agent");
+	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, at))[0]).toBe("   do this work yourself in this conversation");
+	expect(draw(r.renderCall({ agent: "atlas:explorer", name: "x" }, theme, at))[0]).toMatch(/▲ Agent.*held back by Atlas/);
 });
 
 test("atlas_team rows read a refused action as failed", () => {
 	const r = tool("atlas_team");
 	const at = context();
 	const no = { content: [{ type: "text", text: '{"ok": false, "error": "no tmux"}' }] };
-	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, at))[0]).toStartWith("   failed");
-	const [head, goal] = draw(r.renderCall({ action: "spawn", class: "implement", effort: "medium", task: "port it" }, theme, at));
-	expect(head).toContain("✕ Team spawn implement/medium");
-	expect(goal).toBe("   port it");
+	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, at))[0]).toContain("no tmux");
+	const [head] = draw(r.renderCall({ action: "spawn", class: "implement", effort: "medium", task: "port it" }, theme, at));
+	expect(head).toMatch(/✕ Team spawn implement\/medium.*failed/);
 });
 
 test("other tools keep their renderers, and the knob and workers register nothing", () => {
@@ -149,4 +149,15 @@ test("C1 controls and a newline in the name stay out of the line", () => {
 	expect(lines).toHaveLength(1);
 	expect(lines[0]).toMatch(/explorer a b/);
 	expect(lines[0]).not.toMatch(/[\u0080-\u009f\n]/);
+});
+
+test("a verdict is a pill in its own color, and a report's Markdown marks are not shown", () => {
+	const r = tool("atlas_agent");
+	const say = (report: string) => {
+		const at = context();
+		const body = draw(r.renderResult({ content: [{ type: "text", text: report }], details: { status: "DONE" } }, { expanded: false, isPartial: false }, theme, at));
+		return [draw(r.renderCall({ agent: "atlas:verifier", name: "v" }, theme, at))[0], ...body];
+	};
+	expect(say("**FAIL.** The `row` is empty at 20 cells.\n\nmore")).toEqual([expect.stringMatching(/▲ Agent verifier v +\W?not passed/), "   The row is empty at 20 cells."]);
+	expect(say("## PASS - all four hold")).toEqual([expect.stringMatching(/✓ Agent verifier v +\W?passed/), "   all four hold"]);
 });

@@ -3,9 +3,16 @@
 // ATLAS_HEADER=off or NO_COLOR skips it. Reading the line is the shared mod/ui/header.ts.
 import { headerOf } from "../plugins/atlas/mod/ui/header.ts";
 import { button, paint, row, type Button } from "./kit.ts";
+import { mix, tokens } from "./look.ts";
 
 type Env = Record<string, string | undefined>;
 
+/** The color of the part of the work a phase belongs to: finding out, making it, proving it. */
+function toneOf(phase: string): string {
+	const t = tokens();
+	if (phase === "test" || phase === "implement") return t.accent;
+	return phase === "verify" ? mix(t.ok, t.info, 0.5) : t.info;
+}
 const MARK: Record<string, [mark: string, kind: Button]> = { done: ["✓ ", "ok"], blocked: ["▲ ", "warn"] };
 
 /** The markdown with its header line drawn; any other text unchanged. */
@@ -16,7 +23,7 @@ export function paintHeader(markdown: string): string {
 	const asks = h.phase.id === "blocked" && h.rest.includes("?");
 	const [mark, kind] = asks ? ["◆ ", "warn" as Button] : (MARK[h.phase.id] ?? ["", "plain"]);
 	const label = button(`${mark}${asks ? "Waiting for you" : `${h.phase.label[0]!.toUpperCase()}${h.phase.label.slice(1)}`}${h.count ? ` ${h.count}` : ""}`, kind);
-	const line = `${row([label], 200, (text) => text.length).line}${h.state ? `  ${paint(h.state, { ink: "text", bold: true })}` : ""}`;
+	const line = `${row([kind === "plain" ? { ...label, ink: toneOf(h.phase.id) } : label], 200, (text) => text.length).line}${h.state ? `  ${paint(h.state, { ink: "text", bold: true })}` : ""}`;
 	// Its own paragraph: a body line straight under the header would otherwise join it.
 	const rest = h.rest.replace(/^(?:[ \t]*\n)*/, "");
 	return `${line}${rest ? `\n\n${rest}` : ""}`;

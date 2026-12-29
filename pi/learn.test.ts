@@ -40,7 +40,7 @@ async function started(picture: any, model?: (prompt: string) => object) {
 		cwd,
 		mode: "tui",
 		model: { id: "m", provider: "p" },
-		modelRegistry: { streamSimple: (_m: any, c: any) => (h.asked.push(c.messages[0].content[0].text), { result: async () => ({ provider: "p", model: "m", usage: { input: 3 }, stopReason: "stop", content: [{ type: "text", text: "Run uv." }], ...model?.(c) }) }) },
+		modelRegistry: { streamSimple: (_m: any, c: any, o: any) => (h.asked.push(c.messages[0].content[0].text), (h.opts = o), { result: async () => ({ provider: "p", model: "m", usage: { input: 3 }, stopReason: "stop", content: [{ type: "text", text: "Run uv." }], ...model?.(c) }) }) },
 		ui: {
 			notify: (text: string) => h.notes.push(text),
 			input: async () => h.typed,
@@ -136,6 +136,7 @@ test("a stuck failure: the owner's model writes a rule on a click, its cost is c
 	expect(h.lines().join("\n")).toContain("4 of 7 sessions");
 	await h.click("Ask my model for a rule");
 	expect(h.asked).toEqual(["WRITE ONE"]);
+	expect(h.opts.reasoning).toBe("low"); // without a level Pi turns thinking off, which some models refuse
 	expect(h.ran).toEqual([["ask", "--key", "cmd:pytest"], ["propose", "--key", "cmd:pytest", "--text", "Run uv."]]);
 	expect(h.used).toEqual([{ kind: "atlas-learn", provider: "p", model: "m", usage: { input: 3 } }]);
 	expect(h.lines().join("\n")).toContain("Your model wrote: Run uv.");

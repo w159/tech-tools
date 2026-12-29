@@ -9,6 +9,7 @@ import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import type { ContractState } from "./contract.ts";
 import { board, button, onBoard, type Row, row, type Segment, space, submitLine } from "./kit.ts";
 import { icon, lead, type Tone } from "./look.ts";
+import { optimizer } from "./optimize.ts";
 import { clickable } from "./pointer.ts";
 import { bar, loadTone, type Meter, panel, panelShown } from "./side.ts";
 
@@ -197,6 +198,8 @@ export interface Facts {
 	beside: boolean;
 	/** The panel could be there: the button that opens or closes it. */
 	toggle?: () => void;
+	/** Reworks what is in the prompt box; there once enough is typed (optimize.ts). */
+	optimize?: { label: string; act: () => void };
 }
 export interface Actions {
 	/** A click target for a slash command; undefined when the command does not exist. */
@@ -217,6 +220,8 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 	const home = actions.run("home");
 	if (home) push(button(`${lead("home")}Home`, "ghost", home), 4);
 	if (facts.toggle) push(button(`${lead("panel")}${facts.beside ? "Hide panel" : "Panel"}`, "ghost", facts.toggle), 7);
+	// what was just typed is what the owner is at: it outlasts the ways to other screens
+	if (facts.optimize) push(button(`${lead("agent")}${facts.optimize.label}`, "ghost", facts.optimize.act), 2);
 	if (alert) left.push({ ...space(), drop: 1 }, { ...button(alert, "warn", actions.run("atlas")), drop: 0 });
 	if (!facts.beside && facts.where) push({ text: ` ${clip(facts.where, 36)}`, ink: "sub", act: home }, 5);
 	if (!facts.beside && facts.notes.length) push({ text: ` ${clip(facts.notes.join("  "), 40)}`, ink: "faint" }, 8);
@@ -309,12 +314,13 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 			(timer as { unref?(): void }).unref?.();
 			onScreen = false;
 			const actions = actionsOf(pi, ctx);
+			const optimize = optimizer(ctx, pi, () => redraw());
 			/** The home screen fills an empty session and has the name in its title. */
 			const named = () => !ctx.sessionManager.getEntries().some((e: any) => e?.type === "message");
 			const part = clickable((width) => {
 				const beside = panelShown(terminal);
 				const toggle = panel.fits(terminal) && !panel.off ? () => panel.show(!panel.wanted) : undefined;
-				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), where: named() ? "" : [plain(basename(ctx.cwd)), plain(data.getGitBranch() ?? "")].filter(Boolean).join("  "), beside, toggle }, actions);
+				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), where: named() ? "" : [plain(basename(ctx.cwd)), plain(data.getGitBranch() ?? "")].filter(Boolean).join("  "), beside, toggle, optimize: optimize.button() }, actions);
 				onScreen = drawn.alertShown;
 				return [drawn.row];
 			});
@@ -325,6 +331,7 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 					return part.render(width);
 				},
 				dispose() {
+					optimize.stop();
 					onScreen = false;
 					source = undefined;
 					clearInterval(timer);

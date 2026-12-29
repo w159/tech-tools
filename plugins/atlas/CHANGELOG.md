@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `Optimize` on Pi, right of `Hide panel`: once the prompt has 50 characters, a click has the model in use rewrite it in place. Nothing is sent, undo brings yours back, and what you type meanwhile is kept. Off: `ATLAS_PI_OPTIMIZE=off`.
+- Buttons above the prompt on Pi for the work at hand: pick up tasks an earlier session left open, review the changes or the last commit, write its missing tests, refactor its longest file.
+
+### Changed
+- Tool calls on Pi fold into one line of colored pills between two replies: what was read, run and edited, the plan, and the test result. Click the line for the steps, a step for all of it. Commands show without folders, redirects and long paths, scripts without their code.
+- A failure or a held back call on Pi says why while it is the last thing that happened, and stays as a count until the same thing worked. A narrow window drops other pills first. Tests count as passed only when nothing in the command could hide a failure.
+- Agents on Pi show their result as a pill, without the brief or Markdown marks. The phase label has a color for finding out, making and proving. The empty "Thinking..." lines are gone.
+- The buttons above the prompt on Pi are there whenever Atlas is at rest. They used to vanish when nothing was urgent.
+- `Bump and release` also shows for uncommitted changes, finds changelogs outside the top folder, names the ones the last release wrote in, and asks before it pushes to a protected branch, tags or publishes.
+
+### Fixed
+- `Ask my model` in `/atlas-learn` failed with HTTP 400 on models that refuse a request with thinking turned off. It now asks for low thinking.
+
 ## 19.5.0 - 2026-12-29: a tmux team works in your checkout
 
 ### Changed

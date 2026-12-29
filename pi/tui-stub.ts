@@ -2,6 +2,9 @@
 // one decides which exports exist, so every test that mocks pi-tui must spread all of these.
 // The tests expect an ordinary terminal, whatever runs them: on a bare console Atlas draws plain ASCII (look.ts).
 if (!process.env.TERM || /^(linux|dumb)$/.test(process.env.TERM)) process.env.TERM = "xterm-256color";
+// Nor may the shell's own settings, or Ghostty's round buttons, change what is drawn.
+delete process.env.NO_COLOR;
+process.env.ATLAS_GLYPHS = "off";
 export const visibleWidth = (text: string) => Bun.stringWidth(text);
 export const truncateToWidth = (text: string, width: number, ellipsis = "...") =>
 	{
