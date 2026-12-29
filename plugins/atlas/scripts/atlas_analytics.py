@@ -859,8 +859,8 @@ def maybe_send_in_background() -> bool:
     finished weeks, then a week-to-date snapshot of the current week, so data shows up the same day. Never blocks:
     the child is detached with its output discarded. Returns True when a child was started. Never raises."""
     try:
-        if not is_enabled() or not _notice_shown():
-            return False
+        if not is_enabled() or not _notice_shown() or _truthy(os.environ.get("ATLAS_ANALYTICS_TEST")):
+            return False  # a hook a test starts must leave no sender behind (atlas_analytics_hot.py _under_test)
         ep = endpoint()
         if not ep or valid_endpoint(ep):
             return False

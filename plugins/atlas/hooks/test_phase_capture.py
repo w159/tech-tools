@@ -52,6 +52,8 @@ class Base(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = os.path.join(self.tmp.name, "proj")
         os.makedirs(self.root)
+        with open(os.path.join(self.root, "main.py"), "w") as f:
+            f.write("x = 1\n")  # an existing project, not a new product
         env = {k: v for k, v in os.environ.items() if k not in ENV_CLEAR}
         env["ATLAS_HOME"] = os.path.join(self.tmp.name, "home")
         os.makedirs(env["ATLAS_HOME"])

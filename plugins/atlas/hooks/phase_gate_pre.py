@@ -360,6 +360,8 @@ def _product_edit(data, root, sid, doc, status):
             new_task = "The last task is done and this is a new one, so the ledger started again. "
     if status == "ok" and "implement" not in doc.get("path", ()):
         doc = atlas_phase.hook_widen(root, sid)  # only a session nobody classified gets the path back
+    if status == "ok":
+        doc = atlas_phase.open_build(root, sid, doc)
     cur = doc["phase"]
     if "implement" not in doc.get("path", ()):  # a path with no `implement` phase can never edit product code
         return _deny(f"editing product code ({path}) needs an `implement` phase, but a `{doc.get('class')}` session has none "
@@ -368,7 +370,7 @@ def _product_edit(data, root, sid, doc, status):
     import phase_gate
 
     # A failing test has to be written before it can fail, so a test file opens one step earlier than the code.
-    is_test = phase_gate._TEST_FILE.search(os.path.relpath(path, root))
+    is_test = phase_gate._TEST_FILE.search(os.path.relpath(path, root)) and "test" in doc["path"]
     need, what = ("test", "a test") if is_test else ("implement", "product code")
     if atlas_phase.phase_index(doc, cur) >= atlas_phase.phase_index(doc, need):
         return None

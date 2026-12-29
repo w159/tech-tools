@@ -1,6 +1,6 @@
 // The card and the board on omp: who gets them, what the events do to them, the pointer, the keys and the knobs.
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LiveSession } from "./live";
@@ -172,4 +172,23 @@ test("omp's mouse setting is read from the project first, then the person's own"
 	expect(mouseOn(s({}, { "tui.mouse": true }))).toBe(true);
 	expect(mouseOn(undefined)).toBe(false);
 	expect(mouseOn({ getProjectSettings: () => { throw new Error("not initialized"); } })).toBe(false);
+});
+
+test("the card names the newest screenshot of this work, and leaves out those of earlier work", () => {
+	const r = rig();
+	const looks = join(r.ctx.cwd, ".atlas", ".run", "looks");
+	mkdirSync(looks);
+	writeFileSync(join(looks, "01-old-page.png"), "");
+	mkdirSync(join(r.ctx.cwd, ".atlas", "memory"));
+	writeFileSync(join(r.ctx.cwd, ".atlas", "memory", "quality.json"), JSON.stringify({ runs: [{ at: Date.now() / 1000 - 60, secs: 9, ok: true, score: 90 }] }));
+	r.emit("session_start");
+	expect(r.lives[0]!.view().looks).toBeUndefined();
+	r.emit("before_agent_start", { reason: "prompt", prompt: "Build a planner" });
+	r.emit("agent_start");
+	r.lives[0]!.refresh();
+	expect(r.show()!.join("\n")).not.toContain("Looks");
+	for (const name of ["02-board-empty.png", "03-board-phone.png", "notes.txt"]) writeFileSync(join(looks, name), "");
+	r.lives[0]!.refresh();
+	for (const cols of [120, 80]) expect(r.show(cols)!.join("\n")).toMatch(/Looks\s+2\s+board phone/);
+	r.end();
 });

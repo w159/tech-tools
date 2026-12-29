@@ -139,7 +139,7 @@ Frame times are Pi's own drawing of one frame, median and 95th percentile in ms,
 | omp's tests (`plugins/atlas/omp`) and the shared card's (`plugins/atlas/mod`), untouched by the new look | 694 and 231 pass, 0 fail |
 | Types of `pi/` against Pi 1.12.0 | no new error |
 | `scripts/pi_tui_smoke.sh`, the real Pi in tmux at 80, 120 and 200 columns | all 82 lines pass, gates and Stop hook included |
-| `scripts/gate.sh full`, slow list included, on both parts of 19.4.0 together | green in 519 s; `mcp-tsc` could not run here (the connectors' packages are not installed) |
+| `scripts/gate.sh full`, slow list included, on both parts of 19.4.4 together | green in 519 s; `mcp-tsc` could not run here (the connectors' packages are not installed) |
 | `atlas_projects_rig.py`, five unlike projects in the real Pi, with this look | 12 of 12 |
 | Looked at in Ghostty | both themes, 90 by 30, 100 by 36, 210 by 55, tmux, Pi's regular mode, `ATLAS_CARD=off`, `ATLAS_GLYPHS=off`, `NO_COLOR` with plain ASCII, a window that changes size |
 

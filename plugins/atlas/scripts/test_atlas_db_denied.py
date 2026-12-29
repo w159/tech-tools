@@ -20,6 +20,8 @@ DENIED = {
     "old_gate": "[atlas gate] no verified finding",
     "old_deny": "DENY - inline edit of target code",
     "old_task": "Task execution failed: DENY - scope missing",
+    "phase_gate": "PreToolUse:Agent hook error: DENY (phase gate) - this dispatch has no board plan:"
+    " the board has no items for this session, so the band shows 0/0.",
     "hook_prefixed": "PreToolUse:Bash hook error: ROUTE - this work goes to a tmux team",
     "ctx_read": "[context-mode] Read blocked: file is 4200 lines. Use offset/limit or ctx_execute_file.",
     "ctx_read2": "context-mode: Read of a large file is blocked. Pass offset and limit, or use ctx_execute.",

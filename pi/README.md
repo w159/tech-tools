@@ -67,7 +67,7 @@ Each fact has one place, and what needs nothing from you is not drawn.
 
 | Where | What it says |
 |---|---|
-| Side panel | The project and branch, what happens now, the plan, the agents, the changes and whether a check has passed since, and what the session uses. From 118 columns on; `Hide panel` in the bar at the bottom closes it. A narrower window gets one row above the prompt instead. |
+| Side panel | The project and branch, what happens now, the plan, the agents, the changes and whether a check has passed since, the screenshots it took of its work, and what the session uses. From 118 columns on; `Hide panel` in the bar at the bottom closes it. A narrower window gets one row above the prompt instead. |
 | Conversation | One line for each thing Atlas did, with the changed lines of an edit and the reason of a failure. A click or `ctrl+o` opens Pi's full view of it. Atlas's own phase bookkeeping shows only when opened. |
 | Working row | What Atlas does this second, for how long, and `Stop`. |
 | Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the moves this project uses most. Nothing while Atlas works. |

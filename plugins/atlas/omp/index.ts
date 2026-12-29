@@ -54,6 +54,7 @@ import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { readFileSync, statSync } from "node:fs";
 import * as nodePath from "node:path";
 import { registerAgentGuard } from "./agent-guard";
+import { boardRoot } from "./board-root";
 import { phaseFromName } from "../mod/ui/workers";
 import { registerLaneToolRecorder } from "./lanes";
 import { registerLoops } from "./loops";
@@ -619,7 +620,7 @@ export function register(pi: Pick<ExtensionAPI, "on">, deps: ExtensionDeps): voi
 			}
 			if (tool !== "todo") return undefined;
 			if (ctx.agent.kind !== "main") return undefined;
-			const root = docsRoot(ctx.cwd);
+			const root = docsRoot(ctx.cwd) ?? (gatesArmed(ctx.cwd) ? boardRoot(ctx.cwd, process.env) : undefined);
 			if (!root) return undefined;
 			const items = boardItemsFromTodoDetails(event.details);
 			if (items.length === 0) return undefined;

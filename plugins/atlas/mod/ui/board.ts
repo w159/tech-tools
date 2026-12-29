@@ -53,6 +53,7 @@ function overview(v: View, cols: number, ui: Ui): Line[] {
   const wide = Math.max(10, Math.min(24, cols - 30));
   const ctx = contextVital(v, wide);
   if (ctx) out.push(pair('Context', ctx.value));
+  if (v.looks) out.push(pair('Looks', [run(`${v.looks.count}`, 'text'), run(`  ${v.looks.newest}`, 'sub')]));
   const lim = limitsVital(v);
   if (lim) out.push(pair('Limits', lim.value));
   if (v.cost !== undefined) out.push(pair('Cost', [run(`$${v.cost.toFixed(2)}`, 'text'), run(' this session', 'faint')]));

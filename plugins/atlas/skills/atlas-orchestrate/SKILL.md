@@ -48,6 +48,7 @@ Split by context, not by job title: a planner, an explorer and an implementer on
 
 Default is the loop below. On a trigger word, read and follow the mode reference:
 
+- **Build** (a new app, page, game, tool or report from a prompt): `references/build-loop.md`: decide what it is, build, use it like its owner, look, fix, deliver.
 - **Autopilot** ("autopilot"): `references/autopilot.md`: no push without consent.
 - **Crew** ("crew", a spec and one worker per file): `references/crew.md`.
 - **Loop** ("loop until", every N minutes, sweep a backlog; `/atlas-loop`): `references/loop.md`; one job or PR: `atlas-run-watch`.
@@ -108,6 +109,7 @@ Seats default to Sonnet, Haiku for read-and-report; the loop runs on the session
 
 | Load this | Only when |
 |---|---|
+| `references/build-loop.md` | a new product from a prompt |
 | `references/team-mode.md` | `ATLAS_MODE=team` is set |
 | `references/solo-mode.md` | `ATLAS_MODE=solo` is set |
 | `references/feature-flow.md` | one feature across UI, API, data |

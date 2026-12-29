@@ -1293,6 +1293,11 @@ def bg(home, monkeypatch):
     return popen
 
 
+def test_no_background_send_from_a_hook_that_a_test_starts(home, bg, monkeypatch):
+    monkeypatch.setenv("ATLAS_ANALYTICS_TEST", "1")
+    assert A.maybe_send_in_background() is False and bg == []
+
+
 def test_background_send_starts_a_detached_child(home, bg):
     assert A.maybe_send_in_background() is True
     argv, kw = bg[0]

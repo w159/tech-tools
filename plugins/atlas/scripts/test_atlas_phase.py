@@ -44,6 +44,7 @@ class Base(unittest.TestCase):
         self.root, self.home, self.tmpdir = t / "proj", t / "home", t / "tmp"
         for d in (self.root, self.home, self.tmpdir):
             d.mkdir()
+        (self.root / "main.py").write_text("x = 1\n")  # an existing project, not a new product
         self.env = {**os.environ, "ATLAS_HOME": str(self.home), "TMPDIR": str(self.tmpdir)}
         for name in ("ATLAS_WORKER_NAME", "ATLAS_PHASE_GATE"):
             self.env.pop(name, None)

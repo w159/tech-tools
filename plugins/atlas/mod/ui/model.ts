@@ -87,6 +87,8 @@ export interface Raw {
   notes?: readonly NoteIn[];
   core?: CoreModel | null;
   loop?: Loop;
+  /** Screenshots of the work so far; `newest` is a path inside the project. */
+  looks?: { count: number; newest: string };
   project?: string;
   branch?: string;
   version?: string;
@@ -139,6 +141,8 @@ export interface View {
   core?: CoreModel | null;
   /** Shown until the person asks for something else. */
   loop?: Loop;
+  /** Screenshots of the work so far; `newest` is a path inside the project. */
+  looks?: { count: number; newest: string };
   project?: string;
   branch?: string;
   version?: string;
@@ -333,6 +337,7 @@ export function viewOf(raw: Raw): View {
     notes: raw.notes ?? [],
     core: raw.core ?? null,
     ...(loop ? { loop } : {}),
+    ...(raw.looks ? { looks: raw.looks } : {}),
     ...(raw.project ? { project: raw.project } : {}),
     ...(raw.branch ? { branch: raw.branch } : {}),
     ...(raw.version ? { version: raw.version } : {}),
