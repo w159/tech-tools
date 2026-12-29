@@ -69,6 +69,19 @@ test("escape codes in arguments and output never reach the screen; any width fit
 	}
 });
 
+test("a call through an MCP adapter is one of the steps, named by the tool it reaches", () => {
+	const seen: any[] = [];
+	registerTools(undefined, { registerToolRenderer: (f: any) => seen.push(f) } as any);
+	const own = { renderShell: "self", renderCall() {} };
+	for (const name of ["mcp", "mcp__tickets"]) expect(seen[0](name, () => own)).not.toBe(own); // MCP adapter
+	const args = { board: "Help Desk" };
+	expect(drawn("mcp", { tool: "tickets_list_open", args: JSON.stringify(args) }, text("x"))[0]).toBe(" ✓ Tickets list open Help Desk");
+	expect(drawn("mcp__tickets", { tool: "list_open", args }, text("x"))[0]).toBe(" ✓ List open Help Desk");
+	expect(drawn("mcp", { tool: "list_open", args: "{torn" }, text("x"))[0]!.trim()).toBe("✓ List open");
+	expect(drawn("mcp", { search: "open tickets" }, text("x"))[0]).toBe(" ✓ Search open tickets");
+	expect(drawn("mcp", {}, text("x"))[0]).toBe(" ✓ Search MCP servers");
+});
+
 test("off switches, and tools that draw themselves, keep their own look", () => {
 	const seen: any[] = [];
 	registerTools(undefined, { registerToolRenderer: (f: any) => seen.push(f) } as any);

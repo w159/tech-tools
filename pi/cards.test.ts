@@ -37,12 +37,13 @@ test("the stop card says what is still open, and expands to every word", () => {
 	for (const width of [20, 80, 200]) {
 		const short = draw(render(message, { expanded: false }, theme), width);
 		const all = draw(render(message, { expanded: true }, theme), width);
-		expect(short.length).toBeLessThanOrEqual(5);
+		expect(short).toHaveLength(1);
 		expect(all.join("").replace(/\s/g, "")).toContain("(k)Recordthelesson.");
 	}
 	const short = draw(render(message, { expanded: false }, theme), 200).join("\n");
 	expect(short).toContain("▲ Atlas sent the reply back");
 	expect(short).toContain("No independent check is recorded: Have the verifier confirm the change");
+	expect(short).toMatch(/ and 1 more$/);
 	expect(short).not.toMatch(/\(k\)|\(b\)|\[atlas\]/); // the gate's own letters say nothing to a person
 	expect(message.content).toBe(REASON);
 	expect(render({ content: "" }, { expanded: false }, theme)).toBeUndefined();
@@ -55,9 +56,9 @@ test("the same refusal again is one line, a new one is told whole", () => {
 	const render = host().messages["atlas-stop"];
 	const say = (reason: string, timestamp: number, expanded = false) => draw(render({ content: reason, timestamp }, { expanded }, theme), 120);
 	const other = `${REASON}\n- (f) docs drift; add it`;
-	expect(say(other, 1).length).toBeGreaterThan(1);
-	expect(say(other, 2)).toEqual([" ▲ Atlas sent the reply back again"]);
-	expect(say(other, 1).length).toBeGreaterThan(1); // the first keeps its words when it is drawn again
+	expect(say(other, 1)[0]).toContain("No independent check is recorded");
+	expect(say(other, 2).map((l) => l.trimEnd())).toEqual([" ▲ Atlas sent the reply back again"]);
+	expect(say(other, 1)[0]).toContain("No independent check is recorded"); // the first keeps its words when it is drawn again
 	expect(say(other, 2, true).length).toBeGreaterThan(3);
 });
 

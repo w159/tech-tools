@@ -2,13 +2,12 @@
 // Display only: a renderer never changes the stored message or what the model reads. ATLAS_PI_CARDS=off skips it.
 import type { ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { clip } from "../plugins/atlas/mod/ui/line.ts";
 import { problemOf } from "../plugins/atlas/mod/ui/model.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { stripEscapes } from "./strip-escapes.ts";
-import { button, paint } from "./kit.ts";
+import { button, row, type Segment, space } from "./kit.ts";
 import { refusal } from "./rows.ts";
-import { callRow, drawn, heldBack, measureWith, under } from "./tools.ts";
+import { callRow, cut, drawn, heldBack, measureWith, under } from "./tools.ts";
 
 type Color = "success" | "warning" | "error";
 
@@ -60,13 +59,15 @@ const textOf = (content: unknown): string =>
 
 /** The first refusal with each set of open points; one that says the same again takes one line. */
 const refused = new Map<string, unknown>();
-/** The gate's reason: what it wants, without the gate's own letters; all of it when opened. */
+/** One line: a pill, and the first thing the gate wants, without its own letters. All of it when opened. */
 function stopLines(reason: string, expanded: boolean, width: number, again = false): string[] {
 	const [title, ...open] = refusal(reason);
 	const lines = open.length ? open.map((o) => problemOf(o)).map((p) => (p.fix ? `${p.title}: ${p.fix}` : p.title)) : [title.replace(/^BLOCK\s*\([a-z]\)\s*-\s*/i, "")];
-	if (again && !expanded) return [`${paint(" ▲ ", { ink: "warn" })}${paint(clip("Atlas sent the reply back again", width - 4), { ink: "sub" })}`];
-	const said = expanded ? wrap(reason.trim(), Math.max(1, width - 4)) : lines.slice(0, 3).flatMap((l) => wrap(l, Math.max(1, width - 4)).slice(0, 2));
-	return [`${paint(" ▲ ", { ink: "warn" })}${paint(clip("Atlas sent the reply back", width - 4), { ink: "text", bold: true })}`, ...said.flatMap((l) => under([l], width, "sub")), ...(!expanded && lines.length > 3 ? under([`and ${lines.length - 3} more`], width) : [])];
+	const label = button(cut(`▲ Atlas sent the reply back${again ? " again" : ""}`, Math.max(1, width - 3)), "warn");
+	const more = lines.length > 1 ? ` and ${lines.length - 1} more` : "";
+	const room = width - visibleWidth(label.text) - visibleWidth(more) - 2;
+	const said: Segment[] = again || expanded || room < 12 ? [] : [space(), { text: cut(clean(lines[0]!), room), ink: "sub" }, { text: more, ink: "faint" }];
+	return [row([label, ...said], width, visibleWidth).line, ...(expanded ? wrap(reason.trim(), Math.max(1, width - 4)).flatMap((l) => under([l], width, "sub")) : [])];
 }
 
 const shortName = (agent: unknown) => String(agent ?? "").replace(/^(atlas|armada|programmer):/, "");
