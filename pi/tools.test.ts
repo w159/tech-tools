@@ -1,3 +1,4 @@
+import "./tui-stub.ts";
 import { afterEach, expect, test } from "bun:test";
 import { can } from "./look.ts";
 import { diffLines, heldBack, quiet, registerTools } from "./tools.ts";
@@ -47,7 +48,10 @@ test("a gate's word is steering, and Atlas's own scripts are named without their
 	expect(heldBack("ERROR - disk full")).toBeUndefined();
 	expect(heldBack("bash: no such file")).toBeUndefined();
 	const script = "python3 /home/me/.claude/plugins/atlas/19.3.0/scripts/atlas_phase.py advance --session 0d0b";
-	expect(drawn("bash", { command: script }, text("advanced implement -> verify"))).toEqual([" ✓ Atlas phase advance  implement to verify"]);
+	expect(drawn("bash", { command: script }, text("advanced implement -> verify"))).toEqual([]); // the panel says the phase
+	expect(drawn("bash", { command: script }, text("advanced implement -> verify"), { expanded: true })[0]).toBe(" ✓ Atlas phase advance  implement to verify");
+	expect(drawn("bash", { command: script }, text("needs a failing test"), { isError: true })[0]).toBe(" ✕ Atlas phase advance");
+	expect(drawn("bash", { command: script.replace("phase.py advance", "quality.py show") }, text("6 runs"))).toEqual([" ✓ Atlas quality show  6 runs"]);
 	expect(drawn("bash", { command: `${script} && rm x` }, text("ok"))[0]).toContain("Run python3"); // more than Atlas's script is shown as it is
 });
 

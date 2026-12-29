@@ -88,3 +88,13 @@ test("the panel never takes more than a third of the window, and none of a narro
 	for (const columns of [118, 150, 200, 400]) expect(sideWidth(columns) / columns).toBeLessThan(0.34);
 	expect([0, 59, 60, 3600, 90_000].map((s) => ago(1000, 1000 + s * 1000))).toEqual(["just now", "just now", "1m ago", "1h ago", "1d ago"]);
 });
+
+test("without color a meter's empty part is thinner, and plain ASCII means ASCII", () => {
+	const f = facts({ view: run(), steps: steps(4, 2), agents: [{ name: "a", doing: "Reading", secs: 1 }], proof: { state: "proven", files: ["app.py"], check: "bun test" } });
+	can({ TERM: "xterm-256color", NO_COLOR: "1" });
+	expect(draw(f).text.join("\n")).toContain(`${"━".repeat(18)}${"─".repeat(18)}`);
+	can({ TERM: "xterm-256color", NO_COLOR: "1", ATLAS_ASCII: "1" });
+	const all = draw(f).text.join("\n");
+	expect(all).toContain(`${"=".repeat(18)}${"-".repeat(18)}`);
+	expect(all).not.toMatch(/[^\x00-\x7f]/);
+});

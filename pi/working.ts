@@ -63,7 +63,7 @@ export function doingRow({ text, secs, asking, plan, stop }: Doing, width: numbe
 /** The terminal's own progress bar (OSC 9;4), where one is known: how much of the plan is verified. */
 function progress(tui: any, state: "off" | "plan" | "busy" | "paused", share = 0) {
 	// Pi has a setting that shows a bar of its own; two would fight
-	if (!can().native || knobOff("ATLAS_PI_PROGRESS") || tui?.terminal?.progressInterval) return;
+	if (!can().native || !/^on$/i.test(process.env.ATLAS_PI_PROGRESS ?? "") || tui?.terminal?.progressInterval) return;
 	const code = { off: "0", plan: `1;${Math.round(share * 100)}`, busy: "3", paused: `4;${Math.round(share * 100)}` }[state];
 	tui?.terminal?.write(`\x1b]9;4;${code}\x07`);
 }
@@ -106,7 +106,10 @@ export function registerWorking(view: View, pi: ExtensionAPI, live = { current, 
 			tui = screen;
 			return clickable((width) => {
 				const list = panelShown(screen) ? [] : steps();
-				return [row([], width, m.visibleWidth), doingRow({ ...doing(), ...(list.length ? { plan: { done: list.filter((s) => s.state === "done").length, of: list.length } } : {}) }, width, m)];
+				const now = doing();
+				// without the panel nothing else names the step
+				if (now.text === "Thinking") now.text = list.find((s) => s.state === "now")?.text ?? now.text;
+				return [row([], width, m.visibleWidth), doingRow({ ...now, ...(list.length ? { plan: { done: list.filter((s) => s.state === "done").length, of: list.length } } : {}) }, width, m)];
 			});
 		});
 	};

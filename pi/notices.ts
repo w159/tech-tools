@@ -1,4 +1,5 @@
 // What the hooks tell the person in a line of the conversation, without the lines a screen of Atlas already shows.
+import { problemOf } from "../plugins/atlas/mod/ui/model.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 
 let unfinished = false;
@@ -19,7 +20,7 @@ export function noticeOf(message: string): string | undefined {
 	const setup = /^Atlas ready \(run \S*atlas-setup to complete setup\)/;
 	const lines = message.split("\n").map((line) => {
 		const open = /^\[atlas\] completion-gate gave up: it blocked (\d+) times .*?still open: (?:conditions: \S+ )?\(?(.+?)\)?\.?$/.exec(line);
-		if (open) return `Atlas sent this back ${open[1]} times and let it go. Still open: ${open[2]}.`;
+		if (open) return `Atlas sent this back ${open[1]} times and let it go. Still open: ${open[2]!.split(/,\s*/).map((name) => problemOf(name).title.replace(/^./, (c) => c.toLowerCase())).join(", ")}.`;
 		if (!setup.test(line) || knobOff("ATLAS_PI_HOME")) return line;
 		unfinished = true;
 		return line.replace(setup, "Atlas ready");

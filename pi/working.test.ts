@@ -91,20 +91,20 @@ test("a question from an extension shows as waiting; a screen the owner opened a
 	h.emit("agent_settled");
 });
 
-test("the window's own progress bar only where the terminal has one, and it is cleared", async () => {
+test("the window's own progress bar only on request and where the terminal has one, and it is cleared", async () => {
 	const none = setup({ TERM_PROGRAM: "Apple_Terminal", TERM: "xterm-256color" });
 	await none.emit("session_start");
 	none.emit("agent_start");
 	none.emit("agent_settled");
 	expect(none.written).toEqual([]);
 	delete process.env.TMUX;
-	const h = setup({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty" });
+	const h = setup({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty", ATLAS_PI_PROGRESS: "on" });
 	await h.emit("session_start");
 	h.emit("agent_start");
 	h.emit("agent_settled");
 	expect(h.written.at(0)).toBe("\x1b]9;4;3\x07");
 	expect(h.written.at(-1)).toBe("\x1b]9;4;0\x07");
-	const off = setup({ TERM_PROGRAM: "ghostty", ATLAS_PI_PROGRESS: "off" });
+	const off = setup({ TERM_PROGRAM: "ghostty", ATLAS_PI_PROGRESS: "" }); // the panel has the plan: the bar is there for who asks
 	await off.emit("session_start");
 	off.emit("agent_start");
 	expect(off.written).toEqual([]);

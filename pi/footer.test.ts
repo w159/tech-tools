@@ -86,8 +86,11 @@ test("one row: what can be opened on the left, the model and what is used on the
 	const footer = await mount({ limits: { provider: "anthropic", fiveHour: { pct: 42, resetsAt: later() }, sevenDay: { pct: 90, resetsAt: later() } } });
 	const out = footer.lines(160);
 	expect(out).toHaveLength(1);
-	expect(out[0]).toMatch(/Commands +Home .*12% context +5 hours 42% +7 days 90% +\$3\.00 +X +high $/);
-	expect(out[0]).not.toMatch(/app|main|⎇/); // the project and the branch are the panel's
+	expect(out[0]).toMatch(/Commands +Home +app  main .*12% context +5-hour limit 42% +7-day limit 90% +\$3\.00 +X +high effort $/);
+	// an empty session has the project in its title
+	const empty = await mount({ ctx: { sessionManager: { ...(footer.ctx as any).sessionManager, getEntries: () => [] } } });
+	expect(empty.lines(160)[0]).not.toMatch(/app|main/);
+	empty.handlers.session_shutdown({}, empty.ctx);
 	footer.handlers.session_shutdown({}, footer.ctx);
 });
 
@@ -96,7 +99,7 @@ test("the panel gets the figures with what they are a share of, and each provide
 	const usage = usageNow()!;
 	expect(usage.meters).toEqual([
 		{ label: "Context", percent: 12, detail: "24.0k of 200k" },
-		{ label: "5 hours", percent: 42, detail: "resets in 1h1m" },
+		{ label: "5-hour limit", percent: 42, detail: "resets in 1h1m" },
 	]);
 	expect([usage.spent, usage.spend.rows.map((r) => [r.provider, r.label])]).toEqual(["$3.00", [["anthropic", "$2.00"], ["openai", "$1.00"]]]);
 	expect(usage.tokens).toMatch(/k tokens$/);
@@ -164,26 +167,26 @@ test.each([20, 40, 60, 69, 100, 160])("at %i columns it is one row that fits, an
 
 test("a limit that runs low outlives one that does not", async () => {
 	const footer = await mount({ limits: { fiveHour: { pct: 91, resetsAt: later() }, sevenDay: { pct: 7, resetsAt: later() } } });
-	expect(footer.lines(70)[0]).toContain("5 hours 91%");
-	expect(footer.lines(70)[0]).not.toContain("7 days");
+	expect(footer.lines(70)[0]).toContain("5-hour limit 91%");
+	expect(footer.lines(70)[0]).not.toContain("7-day limit");
 });
 
 test("a limit window shows no number once its reset passed, and nothing in its place", async () => {
 	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: Date.now() - 1000 }, } });
-	expect(footer.lines(160)[0]).not.toMatch(/5 hours|42%|--/);
+	expect(footer.lines(160)[0]).not.toMatch(/5-hour limit|42%|--/);
 });
 
 test("response headers update the meters and the cache file", async () => {
 	const footer = await mount();
 	footer.handlers.after_provider_response({ headers: { "anthropic-ratelimit-unified-5h-utilization": "0.25", "anthropic-ratelimit-unified-5h-reset": String(Math.floor(later() / 1000)) } }, footer.ctx);
-	expect(footer.lines(160).join("\n")).toMatch(/5 hours 25%/);
+	expect(footer.lines(160).join("\n")).toMatch(/5-hour limit 25%/);
 	expect(JSON.parse(readFileSync(footer.limitsFile, "utf8")).fiveHour.pct).toBe(25);
 	expect(footer.renders()).toBeGreaterThan(0);
 });
 
 test("every part opens its command", async () => {
 	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: later() } } });
-	for (const [text, command] of [["Commands", "/deck"], ["Home", "/home"], ["5 hours", "/session"], ["$3.00", "/session"], ["X", "/model"], ["high", "/thinking"]] as const) {
+	for (const [text, command] of [["Commands", "/deck"], ["Home", "/home"], ["5-hour limit", "/session"], ["$3.00", "/session"], ["X", "/model"], ["high", "/thinking"]] as const) {
 		sent = [];
 		expect(footer.click(text)).toEqual({ handled: true });
 		expect([text, ...sent]).toEqual([text, command]);

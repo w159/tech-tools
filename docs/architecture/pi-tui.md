@@ -42,13 +42,16 @@ Checked on Pi 1.12.0. Each one is guarded: where the part is missing, the screen
 | Hover | `tui.handleMouseEvent` is watched to see that the pointer left | No light |
 | The dimmed screen behind a dialog | `tui.compositeOverlays` | The screen stays bright |
 | Atlas's tones in Pi's default theme | The color maps of the theme named `system` are edited in place; any other theme is left alone | Pi's own tones |
+| A provider's error without its JSON | `AssistantMessageComponent.updateContent` gets a copy of the message; the stored one is untouched | The JSON |
 | A click outside closes | `tui.dispatchMouseToOverlay` | `Close` and Esc |
 
 ## What the terminal adds
 
 `look.ts` decides from the environment, never by asking the terminal, so a wrong guess costs a plainer look and no stray
 characters. Icons and round button ends are Nerd Font glyphs, which Ghostty, kitty and WezTerm ship with. The hand over a
-button (OSC 22) and the progress bar (OSC 9;4) are sent only in Ghostty and kitty, and never through tmux.
+button (OSC 22) is sent only in Ghostty and kitty, and never through tmux. The same goes for the terminal's own progress
+bar (OSC 9;4), which is off unless `ATLAS_PI_PROGRESS=on`: the plan already has a bar, and blind readers took a second
+one at the window's edge for a drawing fault.
 
 ## Checking a change
 

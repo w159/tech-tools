@@ -58,10 +58,13 @@ const firstLine = (text: string) => text.split("\n").find((l) => l.trim())?.trim
 const textOf = (content: unknown): string =>
 	typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).join("\n") : "";
 
+/** The first refusal with each set of open points; one that says the same again takes one line. */
+const refused = new Map<string, unknown>();
 /** The gate's reason: what it wants, without the gate's own letters; all of it when opened. */
-function stopLines(reason: string, expanded: boolean, width: number): string[] {
+function stopLines(reason: string, expanded: boolean, width: number, again = false): string[] {
 	const [title, ...open] = refusal(reason);
 	const lines = open.length ? open.map((o) => problemOf(o)).map((p) => (p.fix ? `${p.title}: ${p.fix}` : p.title)) : [title.replace(/^BLOCK\s*\([a-z]\)\s*-\s*/i, "")];
+	if (again && !expanded) return [`${paint(" ▲ ", { ink: "warn" })}${paint(clip("Atlas sent the reply back again", width - 4), { ink: "sub" })}`];
 	const said = expanded ? wrap(reason.trim(), Math.max(1, width - 4)) : lines.slice(0, 3).flatMap((l) => wrap(l, Math.max(1, width - 4)).slice(0, 2));
 	return [`${paint(" ▲ ", { ink: "warn" })}${paint(clip("Atlas sent the reply back", width - 4), { ink: "text", bold: true })}`, ...said.flatMap((l) => under([l], width, "sub")), ...(!expanded && lines.length > 3 ? under([`and ${lines.length - 3} more`], width) : [])];
 }
@@ -125,7 +128,8 @@ function renderers(tool: string): ToolRenderers {
 			const text = textOf(result.content);
 			Object.assign(context.state, { text, status: (result.details as any)?.status });
 			return drawn((width) => {
-				if (options.isPartial) return under([firstLine(text)].filter(Boolean), width);
+				// the name and the clock are in the row above
+				if (options.isPartial) return under([firstLine(text).replace(/^[\w-]+: (?:[\d:hms ]+, )?/, "")].filter(Boolean), width);
 				const { word, color } = stateOf(tool, text, (result.details as any)?.status, context.isError);
 				const said = heldBack(text) ?? outcomeOf(text);
 				const head = under([word === "done" ? said : `${word}  ${said}`.trimEnd()].filter(Boolean), width, color === "error" ? "bad" : color === "warning" ? "warn" : "sub");
@@ -135,12 +139,17 @@ function renderers(tool: string): ToolRenderers {
 	};
 }
 
-export function registerCards(_view: unknown, pi: ExtensionAPI) {
+export function registerCards(view: { on?(event: string, handler: () => void): void } | undefined, pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_CARDS")) return;
 	measureWith({ visibleWidth: (text) => visibleWidth(text), truncateToWidth: (text, cells, end) => truncateToWidth(text, cells, end) });
+	view?.on?.("session_start", () => refused.clear());
 	pi.registerMessageRenderer("atlas-stop", (message, { expanded }) => {
 		const reason = textOf(message.content);
-		return reason.trim() ? drawn((width) => stopLines(reason, expanded, width)) : undefined;
+		if (!reason.trim()) return undefined;
+		const points = refusal(reason).slice(1).map((o) => problemOf(o).title).sort().join("\n");
+		const id = (message as any).timestamp ?? message;
+		if (points && !refused.has(points)) refused.set(points, id);
+		return drawn((width) => stopLines(reason, expanded, width, !!points && refused.get(points) !== id));
 	});
 	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? { ...next(), ...renderers(name) } : next()));
 }

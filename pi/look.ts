@@ -1,7 +1,7 @@
 // How Atlas looks on Pi: a few surfaces and inks worked out from the theme in use, and what this terminal can draw.
 // Every screen names a role (sub, accent, s2), never a color, so one theme change reaches all of them.
 // It imports nothing from Pi, so it loads in bun tests; ui.ts hands the live theme over with lookAt().
-import { allowed } from "../plugins/atlas/mod/ui/marks.ts";
+import { allowed, toAscii } from "../plugins/atlas/mod/ui/marks.ts";
 
 type Env = Record<string, string | undefined>;
 /** ATLAS_THEME=latte|mocha wins; else what Pi's theme is made for; else COLORFGBG with a light background (7 or 15). */
@@ -233,3 +233,7 @@ export function onSurface(line: string, hex: string, width: number, visibleWidth
 	const pad = " ".repeat(Math.max(0, width - visibleWidth(line)));
 	return `${fill}${line.replaceAll(RESET, RESET + fill).replaceAll("\x1b[m", RESET + fill).replaceAll("\x1b[49m", fill)}${pad}${RESET}`;
 }
+
+/** Every sign the screens use, as plain ASCII of the same width, where the terminal asks for that. */
+const SIGNS: Record<string, string> = { "✕": "x", "×": "x", "›": ">", "❯": ">", "◌": "o", "◇": "-", "−": "-", "↑": "^", "↓": "v", "▮": "#", "▯": ".", "▏": "|", "│": "|", "⏎": ">", "‹": "<", "✘": "x", "✖": "x", "•": "*", "—": "-" };
+export const signs = (text: string): string => (can().ascii ? toAscii(text.replace(/[^\x00-\x7f]/g, (c) => SIGNS[c] ?? c)) : text);

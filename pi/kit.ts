@@ -3,7 +3,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { can, mix, RESET, sgr, type Tone, tokens } from "./look.ts";
+import { can, mix, RESET, sgr, signs, type Tone, tokens } from "./look.ts";
 
 // ---------- inks ----------
 /** The names screens and the owner's own buttons use, and the role each has now (look.ts). */
@@ -22,8 +22,9 @@ export interface Look {
 	strike?: boolean;
 	underline?: boolean;
 }
-export function paint(text: string, look: Look = {}): string {
-	if (!text) return "";
+export function paint(words: string, look: Look = {}): string {
+	if (!words) return "";
+	const text = signs(words);
 	const on = `${look.fill ? sgr(48, toHex(look.fill)) : ""}${look.ink ? sgr(38, toHex(look.ink)) : ""}${look.bold ? "\x1b[1m" : ""}${look.strike ? "\x1b[9m" : ""}${look.underline ? "\x1b[4m" : ""}`;
 	return on ? `${on}${text}${RESET}` : text;
 }
@@ -112,7 +113,7 @@ export function row(segments: readonly Segment[], width: number, visibleWidth: (
 			.map((s) => {
 				const hot = !!lit && s.act === lit;
 				if (s.button) return drawButton(s, hot);
-				if (hot && s.listed) return paint(s.text, { ...s, fill: s.fill ?? "s2" });
+				if (hot && s.listed) return paint(s.text, { ...s, fill: s.fill === "s2" ? "s3" : "s2" });
 				return paint(s.text, hot && !s.fill && s.text.trim() ? { ...s, ink: "text", underline: true } : s);
 			})
 			.join("");

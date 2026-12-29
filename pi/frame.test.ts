@@ -5,7 +5,7 @@ import { button, lit, type Row, row, space } from "./kit.ts";
 import { can } from "./look.ts";
 import { type At, claim, clickable, letGo, over, watch } from "./pointer.ts";
 import { harmonize } from "./look.ts";
-import { registerScreen } from "./screen.ts";
+import { plainErrors, registerScreen } from "./screen.ts";
 import { visibleWidth } from "./tui-stub.ts";
 
 afterEach(() => {
@@ -98,4 +98,23 @@ test("the module that sets this up survives a Pi whose insides moved", () => {
 	expect(harmonize({ name: "system", fgAnsi: {}, bgAnsi: null })).toBe(false);
 	expect(() => watch({})).not.toThrow();
 	expect(() => on.session_shutdown()).not.toThrow();
+});
+
+test("a provider's error shows its message, and the stored message keeps all of it", () => {
+	const shown: any[] = [];
+	class AssistantMessageComponent {
+		updateContent(message: any, streaming?: boolean) {
+			shown.push(message.errorMessage, streaming);
+		}
+	}
+	plainErrors({ AssistantMessageComponent });
+	plainErrors({ AssistantMessageComponent }); // once is enough
+	const raw = '400 {"type":"error","error":{"message":"The request is too large"}}';
+	const message = { stopReason: "error", errorMessage: raw };
+	const part = new AssistantMessageComponent();
+	part.updateContent(message, true);
+	part.updateContent({ stopReason: "error", errorMessage: "fetch failed" });
+	expect(shown).toEqual(["400: The request is too large", true, "fetch failed", undefined]);
+	expect(message.errorMessage).toBe(raw);
+	expect(() => plainErrors({})).not.toThrow();
 });

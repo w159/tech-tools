@@ -12,8 +12,8 @@ mock.module("@earendil-works/pi-tui", () => ({ ...tuiStub, matchesKey: (data: st
 delete process.env.ATLAS_PI_WORKER;
 delete process.env.ATLAS_PI_MOVES;
 
-const { barRow, registerMoves } = await import("./moves.ts");
-const { answersOf } = await import("./answers.ts");
+const { barRow, fitting, offersFor, registerMoves } = await import("./moves.ts");
+const { answersOf, RESCUE } = await import("./answers.ts");
 const { barOf, missingAlong, momentOf, movesOf, readBoard, readCustom, readGit } = await import("./move-data.ts");
 type Habits = import("./move-data.ts").Habits;
 const { setBoard, resetBoard } = await import("./kit.ts");
@@ -304,6 +304,24 @@ test("which replies offer answers", () => {
 const none: Habits = { rates: {}, asks: [], words: {}, project: { checks: [], along: [], branch: "", commit: "" } };
 const dirty = { git: { ...gitFacts, files: ["pi/a.ts", "x"] }, edited: true };
 const labels = (patch: object) => barOf(movesOf(facts(patch) as never)).map((m) => m.id);
+
+test("the row fits how the turn ended: nothing to finish when all is done, no commit before a check", () => {
+	const ids = (status: any, plan: string[], proof: string) => fitting([{ id: "finish" }, { id: "commit" }, { id: "prove" }] as any, status, plan.map((state) => ({ state })), proof).map((m) => m.id);
+	expect(ids("done", ["done", "done"], "proven")).toEqual(["commit", "prove"]);
+	expect(ids("done", ["done", "now"], "proven")).toEqual(["finish", "commit", "prove"]);
+	expect(ids("done", [], "clean")).toEqual(["finish", "commit", "prove"]);
+	expect(ids("done", ["done"], "unproven")).toEqual(["finish", "prove"]);
+	expect(ids("blocked", ["now"], "clean")).toEqual(["finish", "prove"]);
+});
+
+test("after an error the ways out come first, compacting when the request was too large", () => {
+	const labels = (picture: any, answers: any[] = []) => offersFor(answers, picture).map((a) => a.label);
+	expect(labels({ status: "failed", next: "Compact the session or pick another model, then send it again." })).toEqual(["Compact the session", "Change model", "Try again"]);
+	expect(labels({ status: "failed" })).toEqual(["Try again", "Change model"]);
+	expect(labels({ status: "done" })).toEqual([]);
+	const row = barRow([], 90, tuiStub.visibleWidth, () => {}, () => {}, [RESCUE[1]!, RESCUE[0]!]);
+	expect(plain(row.line).trim()).toMatch(/^Compact the session +Try again +More$/);
+});
 
 test("the moment decides which use counts, and use decides the order", () => {
 	setBoard({ proof: { state: "proven", files: ["pi/a.ts"], check: "t" }, asks: [{ id: 1, text: "t", at: 0, done: false }] });

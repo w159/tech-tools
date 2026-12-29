@@ -1,3 +1,4 @@
+import "./tui-stub.ts";
 import { afterEach, expect, test } from "bun:test";
 import { noticeOf, setupOpen } from "./notices.ts";
 
@@ -16,7 +17,7 @@ test("lines a screen already shows are dropped, all others stay word for word", 
 });
 
 test("a gate that let go says so in words", () => {
-	expect(noticeOf("[atlas] completion-gate gave up: it blocked 3 times in a row on the same open conditions and allowed this Stop with them still open: conditions: f,i (docs drift, open todos).")).toBe("Atlas sent this back 3 times and let it go. Still open: docs drift, open todos.");
+	expect(noticeOf("[atlas] completion-gate gave up: it blocked 3 times in a row on the same open conditions and allowed this Stop with them still open: conditions: f,i (docs drift, open todos).")).toBe("Atlas sent this back 3 times and let it go. Still open: the docs do not mention this change, plan steps are still open.");
 });
 
 test("an unfinished setup becomes a button of the home screen, or stays a line without one", () => {

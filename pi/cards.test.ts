@@ -51,6 +51,16 @@ test("the stop card says what is still open, and expands to every word", () => {
 const tool = (name: string) => host().resolvers[0](name, () => ({ renderShell: "default" }));
 const context = (extra: object = {}) => ({ isError: false, durationMs: 62_000, state: {}, ...extra });
 
+test("the same refusal again is one line, a new one is told whole", () => {
+	const render = host().messages["atlas-stop"];
+	const say = (reason: string, timestamp: number, expanded = false) => draw(render({ content: reason, timestamp }, { expanded }, theme), 120);
+	const other = `${REASON}\n- (f) docs drift; add it`;
+	expect(say(other, 1).length).toBeGreaterThan(1);
+	expect(say(other, 2)).toEqual([" ▲ Atlas sent the reply back again"]);
+	expect(say(other, 1).length).toBeGreaterThan(1); // the first keeps its words when it is drawn again
+	expect(say(other, 2, true).length).toBeGreaterThan(3);
+});
+
 test("atlas_agent rows show role, name, state, duration and outcome", () => {
 	const r = tool("atlas_agent");
 	const args = { agent: "atlas:explorer", name: "explore-auth", task: "GOAL: map the auth flow. DELIVERABLE: notes" };
@@ -71,7 +81,7 @@ test("atlas_agent rows show role, name, state, duration and outcome", () => {
 	expect(all).toContain("STEPS: read");
 	expect(all).not.toContain("\x1b");
 	const live = { content: [{ type: "text", text: "explore-auth: 3 tool calls; now read a.ts" }] };
-	expect(draw(r.renderResult(live, { expanded: false, isPartial: true }, theme, context()))[0]).toBe("   explore-auth: 3 tool calls; now read a.ts");
+	expect(draw(r.renderResult(live, { expanded: false, isPartial: true }, theme, context()))[0]).toBe("   3 tool calls; now read a.ts");
 	const failed = { content: [{ type: "text", text: "explorer timed out after 900s\n\nresume it" }] };
 	const lost = context({ isError: true });
 	expect(draw(r.renderResult(failed, { expanded: false, isPartial: false }, theme, lost))[0]).toBe("   failed  explorer timed out after 900s");

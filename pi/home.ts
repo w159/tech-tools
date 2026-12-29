@@ -142,15 +142,13 @@ function clip({ entries, rest }: Section, rows: number): Entry[] {
 	return [...entries.slice(0, rows - 1), { text: `${entries.length - rows + 1} more`, act: { kind: "detail", what: "open" } }];
 }
 
-const COLUMNS = "▁▂▃▄▅▆▇█";
-/** How the last requests in this project went: one column each, as high as it took long, and what it comes to. */
+/** How the last requests in this project went: one mark each, the ones that did not pass in the color of trouble. */
 function latelyRow(runs: RunRecord[]): Segment[] {
 	const last = runs.slice(-16);
-	const longest = Math.max(1, ...last.map((r) => r.secs));
 	const times = last.map((r) => r.secs).sort((a, b) => a - b);
 	const fine = last.filter((r) => r.ok).length;
 	return [
-		...last.map((r): Segment => ({ text: `${COLUMNS[Math.max(0, Math.min(7, Math.round((r.secs / longest) * 7)))]!} `, ink: r.tests === "red" ? "bad" : r.ok ? "accent" : "warn" })),
+		...last.map((r): Segment => ({ text: "■ ", ink: r.tests === "red" ? "bad" : r.ok ? "accent" : "warn" })),
 		{ text: `  ${fine} of ${count(last.length, "request")} passed the checks`, ink: "sub", drop: 1 },
 		{ text: `, typically in ${clock(times[Math.floor(times.length / 2)]!)}`, ink: "faint", drop: 2 },
 	];
@@ -167,6 +165,8 @@ function drawSections(sections: Section[], data: Data, width: number, m: Measure
 	const picked: Action[] = [];
 	const rows: Row[] = [];
 	const wide = Math.min(width, WIDEST);
+	// on the bare screen a row is a surface of its own; in the dialog, which is one already, only the chosen row is
+	const bare = selected < 0;
 	const add = (...segments: Segment[]) => rows.push(row(segments, width, m.visibleWidth));
 	if (width < 24) return { rows, picked };
 	const shown = sections.filter((s) => s.entries.length || s.empty);
@@ -187,11 +187,11 @@ function drawSections(sections: Section[], data: Data, width: number, m: Measure
 		if (!entries.length) add({ text: ` ${cutTo(empty, wide - 1, m)}`, ink: "faint" });
 		for (const { text, note = "", act } of clip(section, Math.max(rooms[at]!, 1))) {
 			const on = picked.push(act) - 1 === selected;
-			const base = { listed: true, act: () => run(act), ...(on ? { fill: "s2" } : {}) };
+			const base = { listed: true, act: () => run(act), ...(on ? { fill: "s2" } : bare ? { fill: "s1" } : {}) };
 			const go = icon("open") ? ` ${icon("open")}` : "";
 			const tail = `${note ? `  ${cutTo(note, Math.max(Math.floor(wide * 0.4), wide - 8 - m.visibleWidth(text)), m)}` : ""}${go}`;
 			const said = cutTo(text, wide - 3 - m.visibleWidth(tail), m);
-			add({ ...base, text: on ? "▌" : " ", ink: "accent" }, { ...base, text: said, ink: on ? "text" : "sub", bold: on }, { ...base, text: " ".repeat(Math.max(0, wide - 2 - m.visibleWidth(said) - m.visibleWidth(tail))) }, { ...base, text: `${tail} `, ink: "faint" });
+			add({ ...base, text: on ? "▌" : " ", ink: "accent" }, { ...base, text: said, ink: on || bare ? "text" : "sub", bold: on }, { ...base, text: " ".repeat(Math.max(0, wide - 2 - m.visibleWidth(said) - m.visibleWidth(tail))) }, { ...base, text: `${tail} `, ink: "faint" });
 		}
 	}
 	if (lately) {

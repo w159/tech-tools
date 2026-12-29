@@ -5,7 +5,7 @@ import { stripEscapes } from "./strip-escapes.ts";
 import type { View } from "../plugins/atlas/mod/ui/model.ts";
 import { clock, sentence } from "../plugins/atlas/mod/ui/words.ts";
 import { type Board, type Proof, type Row, row, type Segment, space } from "./kit.ts";
-import { icon, lead, type Tone } from "./look.ts";
+import { can, icon, lead, type Tone } from "./look.ts";
 import type { Repo } from "./repo.ts";
 import type { Step } from "./todos.ts";
 
@@ -97,7 +97,7 @@ export function bar(share: number, cells: number, tone: Tone): Segment[] {
 	const on = share <= 0 ? 0 : Math.max(1, Math.min(cells, Math.round(share * cells)));
 	return [
 		{ text: "━".repeat(on), ink: tone },
-		{ text: "━".repeat(cells - on), ink: "line" },
+		{ text: (can().color ? "━" : "─").repeat(cells - on), ink: "line" }, // without color the weight tells the two apart
 	];
 }
 export const loadTone = (percent: number): Tone => (percent >= 90 ? "bad" : percent >= 75 ? "warn" : "accent");
@@ -137,7 +137,7 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 		const running = view.status === "working" || view.status === "checking";
 		const phase = running && view.phase ? [{ text: `  ${sentence(view.phase)}`, ink: "sub", act: board }] : [];
 		now.push(ends([{ text: `${running ? f.spin : state.mark} `, ink: state.tone, bold: true, act: board }, { text: state.word, ink: state.tone, bold: true, act: board }, ...phase], view.secs === undefined ? [] : [{ text: clock(view.secs), ink: "sub", act: board }]));
-		for (const text of wrap(subject(view), inner, 3)) if (text) now.push(line({ text, ink: "text", act: board }));
+		for (const text of wrap(subject(view), inner, 2)) if (text) now.push(line({ text, ink: "text", act: board }));
 		const said = remark(view);
 		if (said.length) now.push(blank());
 		for (const { text, tone } of said) for (const part of wrap(text, inner, 3)) now.push(line({ text: part, ink: tone }));
@@ -217,7 +217,7 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 		const act = open("proof");
 		const files = f.repo?.files ?? [];
 		if (!files.length && f.proof.state === "clean") return f.repo?.files && view.status === "ready" ? [blank(), head("Changes", [{ text: "none", ink: "sub" }], undefined)] : [];
-		const verdict: Segment = f.proof.state === "proven" ? { text: "Checked", ink: "ok" } : f.proof.state === "failed" ? { text: "Check failed", ink: "bad" } : f.proof.state === "unproven" ? { text: "Not checked", ink: "warn" } : { text: plural(files.length, "file"), ink: "sub" };
+		const verdict: Segment = f.proof.state === "proven" ? (view.status === "working" ? { text: "Passing so far", ink: "sub" } : { text: "Checked", ink: "ok" }) : f.proof.state === "failed" ? { text: "Check failed", ink: "bad" } : f.proof.state === "unproven" ? { text: "Not checked", ink: "warn" } : { text: plural(files.length, "file"), ink: "sub" };
 		const out = [blank(), head("Changes", [verdict], act)];
 		if (f.proof.check && f.proof.state !== "unproven") out.push(line({ text: `${f.proof.state === "failed" ? "✕" : "✓"} `, ink: f.proof.state === "failed" ? "bad" : "ok", act }, { text: cut(f.proof.check, inner - 2), ink: "sub", act }));
 		const open_ = new Set(f.proof.state === "unproven" || f.proof.state === "failed" ? f.proof.files : []);
@@ -263,7 +263,7 @@ export function summaryRow(f: SideFacts, width: number, m: Measure, open: Open):
 		say(`${finished} of ${f.steps.length}`, "sub", "atlas plan", 1);
 	}
 	if (f.agents.length) say(plural(f.agents.length, "agent"), "accent", "atlas-agents", 2);
-	if (f.proof.state !== "clean") say(f.proof.state === "proven" ? "Checked" : f.proof.state === "failed" ? "Check failed" : "Not checked", f.proof.state === "proven" ? "ok" : f.proof.state === "failed" ? "bad" : "warn", "proof", 2);
+	if (f.proof.state !== "clean") say(f.proof.state === "proven" ? (view.status === "working" ? "Passing so far" : "Checked") : f.proof.state === "failed" ? "Check failed" : "Not checked", f.proof.state === "proven" ? "ok" : f.proof.state === "failed" ? "bad" : "warn", "proof", 2);
 	if (view.secs !== undefined) say(clock(view.secs), "faint", "atlas", 4);
 	const size = (segments: readonly Segment[]) => segments.reduce((sum, s) => sum + m.visibleWidth(s.text), 0);
 	const start: Segment[] = [space(), { text: `${view.status === "working" || view.status === "checking" ? f.spin : state.mark} `, ink: state.tone, bold: true, act }, { text: state.word, ink: state.tone, bold: true, act }];

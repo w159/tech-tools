@@ -1,3 +1,4 @@
+import "./tui-stub.ts";
 import { expect, test } from "bun:test";
 import { PHASE_TABLE } from "../plugins/atlas/mod/contract-pattern";
 import { paintHeader, registerHeader } from "./header";
@@ -17,6 +18,12 @@ test("every phase is named, a count is kept, and only done and blocked take a co
 	const look = (id: string) => /48;2;[\d;]+/.exec(paintHeader(`**ATLAS** | ${PHASE_TABLE.find((p) => p.id === id)!.glyph} ${id} | x`))![0];
 	expect(look("research")).toBe(look("implement"));
 	expect(new Set([look("research"), look("done"), look("blocked")]).size).toBe(3);
+});
+
+test("a reply blocked on a question waits for you, in the words of the side panel", () => {
+	const words = (md: string) => paintHeader(md).replace(/\x1b\[[0-9;]*m/g, "");
+	expect(words("**ATLAS** | ⛔ blocked | one choice is yours\n\nWhich one?")).toContain("◆ Waiting for you");
+	expect(words("**ATLAS** | ⛔ blocked | the server is down\n\nIt answers 503.")).toContain("▲ Blocked");
 });
 
 test("text that is not a header, or a header past the first line, is unchanged", () => {

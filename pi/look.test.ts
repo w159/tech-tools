@@ -1,3 +1,4 @@
+import "./tui-stub.ts";
 import { afterEach, expect, test } from "bun:test";
 import { can, contrast, DARK, harmonize, icon, LIGHT, lead, lookAt, onSurface, sgr, tokens, tokensFrom } from "./look.ts";
 

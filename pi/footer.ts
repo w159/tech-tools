@@ -3,7 +3,7 @@
 // without the panel the bar carries the ones that matter now.
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import type { ContractState } from "./contract.ts";
@@ -150,8 +150,8 @@ export function usageOf(ctx: ExtensionContext, limits: Limits, spend: Spend, now
 		const left = w.resetsAt ? Math.floor((w.resetsAt - now) / 1000) : 0;
 		meters.push({ label, percent: Math.max(0, Math.min(100, w.pct)), detail: left > 0 ? `resets in ${span(left)}` : "" });
 	};
-	limit("5 hours", limits.fiveHour);
-	limit("7 days", limits.sevenDay);
+	limit("5-hour limit", limits.fiveHour);
+	limit("7-day limit", limits.sevenDay);
 	return { meters, spent: spend.tokens ? (spend.label === "--" ? "" : spend.label) : "", tokens: spend.tokens ? `${fmtTokens(spend.tokens)} tokens` : "", spend };
 }
 
@@ -191,6 +191,8 @@ export interface Facts {
 	effort?: string;
 	notes: string[];
 	contract?: ContractState;
+	/** The project and its branch, where neither the panel nor the home screen names them. */
+	where?: string;
 	/** The side panel is on screen and says the rest. */
 	beside: boolean;
 	/** The panel could be there: the button that opens or closes it. */
@@ -216,6 +218,7 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 	if (home) push(button(`${lead("home")}Home`, "ghost", home), 6);
 	if (facts.toggle) push(button(`${lead("panel")}${facts.beside ? "Hide panel" : "Panel"}`, "ghost", facts.toggle), 7);
 	if (alert) left.push({ ...space(), drop: 1 }, { ...button(alert, "warn", actions.run("atlas")), drop: 0 });
+	if (!facts.beside && facts.where) push({ text: ` ${clip(facts.where, 36)}`, ink: "sub", act: home }, 5);
 	if (!facts.beside && facts.notes.length) push({ text: ` ${clip(facts.notes.join("  "), 40)}`, ink: "faint" }, 8);
 
 	const right: Segment[] = [];
@@ -233,7 +236,7 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 	const model: any = ctx.model;
 	const name = plain(String(model?.name || model?.id || "no model")).replace(/^Claude\s+/i, "");
 	right.push({ text: clip(name, 28), ink: "sub", act: actions.run("model"), drop: 1 });
-	if (model?.reasoning && facts.effort) right.push({ text: `  ${facts.effort}`, ink: "faint", act: actions.run("thinking"), drop: 4 });
+	if (model?.reasoning && facts.effort) right.push({ text: `  ${facts.effort} effort`, ink: "faint", act: actions.run("thinking"), drop: 4 });
 	right.push(space());
 
 	const all = () => size(left) + size(right) + 1;
@@ -306,10 +309,12 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 			(timer as { unref?(): void }).unref?.();
 			onScreen = false;
 			const actions = actionsOf(pi, ctx);
+			/** The home screen fills an empty session and has the name in its title. */
+			const named = () => !ctx.sessionManager.getEntries().some((e: any) => e?.type === "message");
 			const part = clickable((width) => {
 				const beside = panelShown(terminal);
 				const toggle = panel.fits(terminal) && !panel.off ? () => panel.show(!panel.wanted) : undefined;
-				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), beside, toggle }, actions);
+				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), where: named() ? "" : [plain(basename(ctx.cwd)), plain(data.getGitBranch() ?? "")].filter(Boolean).join("  "), beside, toggle }, actions);
 				onScreen = drawn.alertShown;
 				return [drawn.row];
 			});

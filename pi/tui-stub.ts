@@ -1,5 +1,7 @@
 // Pi ships pi-tui; this repo has no node_modules. A bun mock is shared by every test file and only the first
 // one decides which exports exist, so every test that mocks pi-tui must spread all of these.
+// The tests expect an ordinary terminal, whatever runs them: on a bare console Atlas draws plain ASCII (look.ts).
+if (!process.env.TERM || /^(linux|dumb)$/.test(process.env.TERM)) process.env.TERM = "xterm-256color";
 export const visibleWidth = (text: string) => Bun.stringWidth(text);
 export const truncateToWidth = (text: string, width: number, ellipsis = "...") =>
 	{

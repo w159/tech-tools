@@ -11,7 +11,7 @@ export interface Answer {
 /** What helps after a request that broke off with an error. */
 export const RESCUE: readonly Answer[] = [
 	{ label: "Try again", text: "The last request broke off with an error. Continue where you stopped." },
-	{ label: "Make room", text: "/compact", command: true },
+	{ label: "Compact the session", text: "/compact", command: true },
 	{ label: "Change model", text: "/model", command: true },
 ];
 const plain = (text: string) => stripEscapes(text).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();

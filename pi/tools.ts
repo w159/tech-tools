@@ -156,6 +156,7 @@ export function quiet(name: string, own: ToolRenderers | undefined): ToolRendere
 			const state: Call["state"] = context.isPartial ? "running" : context.isError ? "failed" : "done";
 			shared.call = { ...wordsOf(name, args), state, ms: context.durationMs };
 			const head = shared.call;
+			if (silent(name, args) && !context.isError && !context.expanded) return drawn(() => []);
 			if (context.expanded && own?.renderCall) {
 				// Pi's own header keeps the whole command or path; it is asked with a state of its own
 				const full = own.renderCall(args, theme, { ...context, state: ((context.state as any).own ??= {}), lastComponent: undefined });
@@ -177,11 +178,15 @@ export function quiet(name: string, own: ToolRenderers | undefined): ToolRendere
 				shared.call.note = outcomeOf(name, context.args, result, context.isError, 80).note;
 				if (context.isError && heldBack(textOf(result?.content))) shared.call.state = "warned";
 			}
+			if (silent(name, context.args) && !context.isError && !options.expanded) return drawn(() => []);
 			if (options.expanded) return drawn((width) => under(clean(textOf(result?.content)).split("\n"), width, "sub"));
 			return drawn((width) => outcomeOf(name, context.args, result, context.isError, width).body);
 		},
 	};
 }
+
+/** Atlas's bookkeeping of its phases: the panel says the phase, so a call that went well is seen only when opened. */
+const silent = (name: string, args: any) => name === "bash" && !!ownScript(String(args?.command ?? ""))?.startsWith("phase ");
 
 /** Tools that draw themselves in one line already, or whose drawing is the point. */
 const OWN = new Set(["atlas_agent", "atlas_team", "todo_write"]);

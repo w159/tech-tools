@@ -3,6 +3,7 @@
 // the submit it lends them (kit.ts submitLine).
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
+import { pictureNow } from "./board.ts";
 import { edges, walled } from "./frame.ts";
 import { lendSubmit, paint, workspaceHex } from "./kit.ts";
 import { can, mix, tokens } from "./look.ts";
@@ -13,6 +14,7 @@ type Deck = { openDeck(ctx: ExtensionContext, pi: ExtensionAPI, source: { items(
 export type Deps = { agent?: () => Promise<any>; tui?: () => Promise<any>; deck?: () => Promise<Deck> };
 
 const EMPTY = "Ask for a change, a fix or an answer";
+const ASKED = "Answer, or say it another way";
 /** Cells left of the text: the edge, a blank one, the mark, a blank one. */
 const LEFT = 4;
 /** And right of it: a blank one and the edge. */
@@ -87,7 +89,7 @@ export function registerPrompt(view: View, pi: ExtensionAPI, deps: Deps = {}) {
 			private hint(line: string, width: number): string {
 				const cursor = line.trimEnd();
 				const room = width - visibleWidth(cursor) - 1;
-				return room < 8 ? line : `${cursor} ${paint(truncateToWidth(EMPTY, room, "…"), { ink: "faint" })}`;
+				return room < 8 ? line : `${cursor} ${paint(truncateToWidth(pictureNow()?.status === "waiting" ? ASKED : EMPTY, room, "…"), { ink: "faint" })}`;
 			}
 			handleMouse(event: any) {
 				return super.handleMouse({ ...event, x: Math.max(0, event.x - LEFT), width: Math.max(1, event.width - LEFT - RIGHT) });

@@ -12,8 +12,10 @@ const MARK: Record<string, [mark: string, kind: Button]> = { done: ["✓ ", "ok"
 export function paintHeader(markdown: string): string {
 	const h = headerOf(markdown);
 	if (!h) return markdown;
-	const [mark, kind] = MARK[h.phase.id] ?? ["", "plain"];
-	const label = button(`${mark}${h.phase.label[0]!.toUpperCase()}${h.phase.label.slice(1)}${h.count ? ` ${h.count}` : ""}`, kind);
+	// a reply that is blocked on a question says so in the words of the side panel
+	const asks = h.phase.id === "blocked" && h.rest.includes("?");
+	const [mark, kind] = asks ? ["◆ ", "warn" as Button] : (MARK[h.phase.id] ?? ["", "plain"]);
+	const label = button(`${mark}${asks ? "Waiting for you" : `${h.phase.label[0]!.toUpperCase()}${h.phase.label.slice(1)}`}${h.count ? ` ${h.count}` : ""}`, kind);
 	const line = `${row([label], 200, (text) => text.length).line}${h.state ? `  ${paint(h.state, { ink: "text", bold: true })}` : ""}`;
 	// Its own paragraph: a body line straight under the header would otherwise join it.
 	const rest = h.rest.replace(/^(?:[ \t]*\n)*/, "");

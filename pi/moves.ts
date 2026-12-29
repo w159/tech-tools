@@ -6,11 +6,13 @@ import { textOf } from "./rows.ts";
 import { type Answer, answersOf, RESCUE } from "./answers.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { pictureNow } from "./board.ts";
+import type { View as Picture } from "../plugins/atlas/mod/ui/model.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
-import { type Button, button, lit, paint, type Row, row, type Segment, space, submitLine } from "./kit.ts";
-import { lead } from "./look.ts";
+import { board, type Button, button, lit, paint, type Row, row, type Segment, space, submitLine } from "./kit.ts";
+import { lead, tokens } from "./look.ts";
 import { barOf, type Learn, type Move, startMoves } from "./move-data.ts";
 import { type At, claim, over } from "./pointer.ts";
+import { steps } from "./todos.ts";
 
 const SHORTCUT = "ctrl+alt+m"; // no Pi default binds it (docs/keybindings.md)
 const WIDGET = "atlas-moves";
@@ -30,11 +32,27 @@ function look(move: Move, first: boolean): Button {
 export function barRow(moves: Move[], width: number, visibleWidth: Tui["visibleWidth"], act: (move: Move) => void, more: () => void, answers: readonly Answer[] = [], answer: (chosen: Answer) => void = () => {}): Row {
 	const segments: Segment[] = [space()];
 	// a choice is the owner's: none of the answers to a question is drawn as the one to take
-	answers.forEach((a, i) => segments.push(button(a.label, a === RESCUE[0] ? "main" : "plain", () => answer(a), i + 1), { ...space(), drop: i + 1 }));
+	// They stand out as a group, because the work waits for one of them.
+	const rescue = answers.some((a) => RESCUE.includes(a));
+	answers.forEach((a, i) => segments.push(rescue ? button(a.label, i ? "plain" : "main", () => answer(a), i + 1) : { ...button(a.label, "plain", () => answer(a), i + 1), ink: tokens().accent }, { ...space(), drop: i + 1 }));
 	// while Atlas waits for an answer only trouble is worth a button of its own
 	barOf(answers.length ? moves.filter((m) => m.state === "urgent") : moves).forEach((m, i) => segments.push(button(m.label, look(m, i === 0), () => act(m), i + 1), { ...space(), drop: i + 1 }));
-	segments.push(button(`${lead("more")}More`, "ghost", more));
+	segments.push(button(`${lead("more")}More`, "plain", more));
 	return row(segments, width, visibleWidth);
+}
+
+/** The answers to a question, or the ways out of an error. */
+export function offersFor(answers: readonly Answer[], picture: { status: Picture["status"]; next?: string } | undefined): readonly Answer[] {
+	if (answers.length || picture?.status !== "failed") return answers;
+	// the same request into a full context fails again, so there compacting comes first
+	const [again, compact, model] = RESCUE as [Answer, Answer, Answer];
+	return /compact/i.test(picture.next ?? "") ? [compact, model, again] : [again, model];
+}
+/** The moves that fit how the turn ended; the list behind "More" has them all. */
+export function fitting(moves: Move[], status: Picture["status"] | undefined, plan: readonly { state: string }[], proof: string): Move[] {
+	const finished = status === "done" && proof !== "unproven" && plan.length > 0 && plan.every((s) => s.state === "done");
+	const open = status === "blocked" || proof === "unproven";
+	return moves.filter((m) => !(m.id === "finish" && finished) && !(m.id === "commit" && open));
 }
 
 export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: string, handler: (event: any, ctx: any) => unknown): void }, pi: ExtensionAPI, learn?: Learn) {
@@ -45,8 +63,8 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 	let ctx: ExtensionContext | undefined;
 	let answers: Answer[] = [];
 	const data = startMoves(view, pi, learn);
-	/** The answers to a question, or the ways out of an error. */
-	const offers = (): readonly Answer[] => (answers.length ? answers : pictureNow()?.status === "failed" ? RESCUE.filter((r) => r.text !== "/compact" || /compact/i.test(pictureNow()?.next ?? "")) : []);
+	const offers = () => offersFor(answers, pictureNow());
+	const bar = () => fitting(data.bar(), pictureNow()?.status, steps(), board().proof.state);
 	const answer = (chosen: Answer, edit: boolean) => {
 		if (!ctx) return;
 		if (chosen.command) {
@@ -61,7 +79,7 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 	function show() {
 		try {
 			if (!ctx || !tui) return;
-			if (!data.bar().length && !offers().length) {
+			if (!bar().length && !offers().length) {
 				if (onScreen) ctx.ui.setWidget(WIDGET, undefined);
 				onScreen = false;
 				return;
@@ -77,7 +95,7 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 					const part = {
 						render(width: number) {
 							try {
-								drawn = barRow(data.bar(), width, visibleWidth, (m) => data.use(m, edit), () => void open(at), offers(), (a) => answer(a, edit));
+								drawn = barRow(bar(), width, visibleWidth, (m) => data.use(m, edit), () => void open(at), offers(), (a) => answer(a, edit));
 								return ["", drawn.draw(over(part)?.x)];
 							} catch {
 								return [];

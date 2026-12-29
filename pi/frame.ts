@@ -25,10 +25,12 @@ export const dialogs = new WeakSet<object>();
 /** The top and bottom edge of a surface: half a cell of it, so the padding is even on all sides and the corners are soft. */
 export function edges(width: number, color: string): [top: string, bottom: string] {
 	const across = Math.max(0, width - 2);
+	if (can().ascii) return [paint(" ".repeat(width), { fill: color }), paint(" ".repeat(width), { fill: color })];
 	return [paint(`▗${"▄".repeat(across)}▖`, { ink: color }), paint(`▝${"▀".repeat(across)}▘`, { ink: color })];
 }
 /** A line on a surface with soft sides. */
 export function walled(line: string, width: number, color: string, visibleWidth: (text: string) => number): string {
+	if (can().ascii) return onSurface(` ${line}`, color, width, visibleWidth);
 	return `${paint("▐", { ink: color })}${onSurface(line, color, width - 2, visibleWidth)}${paint("▌", { ink: color })}`;
 }
 

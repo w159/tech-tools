@@ -68,7 +68,7 @@ Each fact has one place, and what needs nothing from you is not drawn.
 | Where | What it says |
 |---|---|
 | Side panel | The project and branch, what happens now, the plan, the agents, the changes and whether a check has passed since, and what the session uses. From 118 columns on; `Hide panel` in the bar at the bottom closes it. A narrower window gets one row above the prompt instead. |
-| Conversation | One line for each thing Atlas did, with the changed lines of an edit and the reason of a failure. A click or `ctrl+o` opens Pi's full view of it. |
+| Conversation | One line for each thing Atlas did, with the changed lines of an edit and the reason of a failure. A click or `ctrl+o` opens Pi's full view of it. Atlas's own phase bookkeeping shows only when opened. |
 | Working row | What Atlas does this second, for how long, and `Stop`. |
 | Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the moves this project uses most. Nothing while Atlas works. |
 | Prompt | One field. `/` in it opens the commands. |
@@ -113,7 +113,7 @@ which is its default.
 
 | Terminal | What changes |
 |---|---|
-| Ghostty, kitty | Round buttons and icons, a hand over what can be clicked, and the plan in the terminal's own progress bar |
+| Ghostty, kitty | Round buttons and icons, a hand over what can be clicked, and, with `ATLAS_PI_PROGRESS=on`, the plan in the terminal's own progress bar |
 | WezTerm | Round buttons and icons |
 | Any other, and `ATLAS_GLYPHS=off` | Square buttons and plain signs. `ATLAS_GLYPHS=on` turns round ones on for a terminal with a Nerd Font |
 | Inside tmux | As the terminal around it, without the hand and the progress bar |
@@ -178,9 +178,8 @@ Switches:
 | `ATLAS_PI_CLICK_OUTSIDE=off` | Closing a panel with a click outside it. |
 | `ATLAS_CARD=off` | The side panel and the row that stands in for it; `/atlas` still opens the board |
 | `ATLAS_PI_FOOTER=off` | The bar at the bottom (Pi's footer comes back) |
-| `ATLAS_PI_TOOLS=off` | One line per tool call (Pi's blocks come back) |
+| `ATLAS_PI_TOOLS=off` | One line per tool call and plain provider errors (Pi's blocks and the raw JSON come back) |
 | `ATLAS_PI_THEME=off` | The tuning of Pi's default theme |
-| `ATLAS_PI_PROGRESS=off` | The terminal's own progress bar |
 | `ATLAS_GLYPHS=off` | Round buttons and icons |
 | `ATLAS_QUIET=off` | The filter on notices |
 | `ATLAS_PI_PROMPT=off` | The prompt field (Pi's editor comes back; clicks that run a command stop working) |

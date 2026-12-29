@@ -3,6 +3,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { dimBehindDialogs } from "./backdrop.ts";
 import { harmonize, lookAt } from "./look.ts";
+import { errorOf } from "../plugins/atlas/mod/ui/sources.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { letGo, watch } from "./pointer.ts";
 import { measureWith } from "./tools.ts";
@@ -30,11 +31,25 @@ function followTheme(screen: any, theme: object) {
 	if (apply()) screen.invalidate?.();
 }
 
+const WORDS = Symbol.for("atlas.pi.errors");
+/** Pi prints a provider's error as the JSON it came in; its message is what says something. The stored text stays whole. */
+export function plainErrors(pi: { AssistantMessageComponent?: { prototype: any } }) {
+	const shape = pi.AssistantMessageComponent?.prototype;
+	if (typeof shape?.updateContent !== "function" || shape[WORDS]) return;
+	const own = shape.updateContent;
+	shape[WORDS] = true;
+	shape.updateContent = function (message: any, ...rest: unknown[]) {
+		const raw = message?.stopReason === "error" && typeof message.errorMessage === "string" ? message.errorMessage : "";
+		return own.call(this, raw.includes("{") ? { ...message, errorMessage: errorOf(raw) } : message, ...rest);
+	};
+}
+
 export function registerScreen(view: View) {
 	view.on("session_start", async (_event, ctx) => {
 		const { theme } = ctx.ui;
 		const [pi, tui] = await Promise.all([import("@earendil-works/pi-coding-agent"), import("@earendil-works/pi-tui")]);
 		measureWith(tui);
+		if (!knobOff("ATLAS_PI_TOOLS")) plainErrors(pi as any);
 		let read: { colors: unknown; hex?: string } | undefined;
 		lookAt({
 			theme,
