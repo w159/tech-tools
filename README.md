@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 19.4.4, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.5.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -22,7 +22,7 @@ Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in 
 |---|---|---|
 | Skills | 27 (2 manual) | `plugins/atlas/skills/` |
 | Role agents (`atlas:*`) | 11 | `plugins/atlas/agents/` |
-| Hooks | 21 programs, 28 bindings, 10 lifecycle events | `plugins/atlas/hooks/hooks.json` |
+| Hooks | 22 programs, 29 bindings, 10 lifecycle events | `plugins/atlas/hooks/hooks.json` |
 | Scripts | 101 non-test Python files | `plugins/atlas/scripts/` |
 | MCP connectors | 11, each off until credentials exist | `plugins/armada/.mcp.json` (shipped by the optional armada plugin) |
 | omp agents | 11, generated | `plugins/atlas/omp/agents/` |
@@ -157,7 +157,7 @@ one line. Here Pi tried to edit the code before a failing test was on record.
 
 ## What it changes on your machine
 
-- **Hooks.** The plugin registers 28 hook bindings (21 programs; `plugins/atlas/hooks/hooks.json` holds 16 commands, three of them the in-process dispatcher) for ten lifecycle events, including SessionStart, PreToolUse, PostToolUse and Stop. They can deny tool calls (for example a dispatch missing its required blocks) and block a stop. Each has an off switch; see Configuration below. Atlas edits your `~/.claude/settings.json` only when you ask: the statusline `install` command, `scripts/install_hooks.py`, or an `/atlas:atlas-setup` step you approve.
+- **Hooks.** The plugin registers 29 hook bindings (22 programs; `plugins/atlas/hooks/hooks.json` holds 16 commands, three of them the in-process dispatcher) for ten lifecycle events, including SessionStart, PreToolUse, PostToolUse and Stop. They can deny tool calls (for example a dispatch missing its required blocks) and block a stop. Each has an off switch; see Configuration below. Atlas edits your `~/.claude/settings.json` only when you ask: the statusline `install` command, `scripts/install_hooks.py`, or an `/atlas:atlas-setup` step you approve.
 - **Project files.** `/atlas:atlas-setup` creates `docs/` and `.atlas/` in the project it onboards (evidence, the todo board at `.atlas/.run/`, findings). Parallel implementers share the one tree under file leases, or get one git worktree each when 2 or more could write the same files (`ATLAS_ISOLATION=auto|shared|worktree`, default `auto`); the `atlas-worktree` skill still puts a worktree you ask for under `.atlas/wt/`.
 - **State in `~/.atlas/`.** `atlas.db` (SQLite telemetry), `memory/` (lessons saved at Stop and reloaded at boot), `dashboard-prefs.json`, and self-fix worktrees.
 - **Transcript storage.** At Stop, `ingest_session.py` copies the session transcript into `~/.atlas/atlas.db`. Text passes through one shared redactor first: credential-shaped strings and a few personal-identifier patterns (SSN, routing and account numbers, card numbers, dates of birth) are replaced with `[REDACTED]` placeholders. The redactor is pattern matching and best effort; it misses unlabeled values, names and addresses. `ATLAS_INGEST=off` turns ingest off.
@@ -401,6 +401,8 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 | Audits | [docs/audits/](docs/audits/) |
 
 ## Releases
+
+Atlas 19.5.0 runs a tmux team in your own checkout: no copies, no worker branches, nothing to merge afterwards. A member that wants a file a peer is editing waits for it, and the verifier checks everyone's work together ([audit](docs/audits/2026-12-29_shared-checkout-teams.md)).
 
 Atlas 19.4.4 acts on what it learned: each project gets its own checks, commit hints and quick buttons, and what is about your machine and not one project reaches all of them ([audit](docs/audits/2026-12-29_pi-learning-per-project.md)). On Pi it has a new interface: one side panel and buttons that follow the work, in place of 19 widgets ([audit](docs/audits/2026-12-29_pi-tui-redesign.md)).
 

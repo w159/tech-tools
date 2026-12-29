@@ -713,9 +713,9 @@ def _is_worker_session() -> bool:
 
 
 def _tmux_available() -> bool:
-    import shutil
+    import atlas_env
 
-    return shutil.which("tmux") is not None
+    return atlas_env.find_tmux() is not None
 
 
 def _team_gate(root, session_id: str, started: float | None) -> tuple:

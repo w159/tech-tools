@@ -53,6 +53,7 @@ SCRIPTS = Path(__file__).resolve().parent
 PLUGIN_ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 import atlas_crew_seal  # noqa: E402
+import atlas_env  # noqa: E402
 import atlas_irc  # noqa: E402
 import atlas_lessons  # noqa: E402
 import atlas_provider  # noqa: E402
@@ -1003,7 +1004,7 @@ def _tmux(*args) -> subprocess.CompletedProcess:
 def _use_tmux(flag: bool) -> bool:
     return (
         flag
-        and shutil.which("tmux") is not None
+        and atlas_env.find_tmux() is not None
         and os.environ.get("ATLAS_CREW_TMUX", "on") != "off"
     )
 

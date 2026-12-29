@@ -67,6 +67,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+import atlas_env
+import atlas_lease
 import atlas_panefeed
 import atlas_paths
 import atlas_pi_seat
@@ -628,7 +630,7 @@ def transport() -> str:
     forced = os.environ.get("ATLAS_COLONY_TRANSPORT", "").strip().lower()
     if forced in ("tmux", "claude-bg"):
         return forced
-    return "tmux" if shutil.which("tmux") else "claude-bg"
+    return "tmux" if atlas_env.find_tmux() else "claude-bg"
 
 
 CLAUDE_TIMEOUT_S = 30
@@ -1559,7 +1561,7 @@ def _spawn_claude_bg(args, root: str, chan: str, model, level, session: str, pro
         args.permission_mode or "dontAsk",
         _bg_brief(prompt, root, args.name, chan, lead),
     ]
-    env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name)
+    env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name, **_lease_env(root, getattr(args, "run", None)))
     if prov and prov.get("provider") == "ollama":
         env = atlas_provider.apply_env(env, prov)
     # subprocess env= keeps the token out of argv; it is never in FORWARDED_ENV or the brief
@@ -1602,7 +1604,6 @@ def _phase_refusal(root: str, session: str | None, roles: list) -> str | None:
     """Deny text from the phase ledger (spec 4F), or None to allow. Skipped for a worker seat and under
     ATLAS_PHASE_GATE=off; fail-open on any error, because the spawn must never die on a gate bug."""
     try:
-        import atlas_env
         import atlas_phase
 
         if os.environ.get("ATLAS_WORKER_NAME") or atlas_env.knob_off("ATLAS_PHASE_GATE"):
@@ -1821,7 +1822,7 @@ def cmd_run_worker(args) -> int:
             getattr(args, "tools_profile", None),
             _claude_plugin_dir(args.harness, root),
         )
-    env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name)
+    env = dict(worker_env(), ATLAS_PROJECT_ROOT=root, ATLAS_WORKER_NAME=args.name, **_lease_env(root, getattr(args, "run", None)))
     if args.harness == "pi":
         env.update(pi_seat_env(args.run, args.agent))
         if not override:
@@ -2623,6 +2624,8 @@ def team_brief(rec: dict, member: dict, root: str, chan: str, lead: str) -> str:
         for n, w in (rec.get("worktrees") or {}).items()
         if n != me and member["role"] in atlas_provider.VERIFIER_ROLES
     )
+    if member["role"] in _EDIT_ROLES and (table := atlas_lease.load(root, rec.get("team_id") or "")):
+        where += atlas_lease.brief_line(table, me, rec["team_id"]) + "\n"
     return (
         f"{me} ({member['role']}{' seat ' + member['seat'] if member.get('seat') else ''}), peers {', '.join(peers) or '-'}.\n"
         f"{rec.get('member_tasks', {}).get(me) or rec['task']}\nScope: {scope}\n{where}"
@@ -2659,6 +2662,11 @@ def _task_max_chars() -> int:
         return 8000
 
 
+def _lease_env(root: str, run) -> dict:
+    """ATLAS_TEAM_ID for a worker of a team that has a lease table (arms hooks/team_lease_guard.py); else {}."""
+    return {"ATLAS_TEAM_ID": str(run)} if run and atlas_lease.lease_path(root, str(run)).is_file() else {}
+
+
 def _worker_budget_min() -> int:
     """Wall-clock minutes a worker gets for its slice (ATLAS_WORKER_BUDGET_MIN, default 30); 0 disables."""
     try:
@@ -2675,29 +2683,14 @@ def _is_git_repo(root: str) -> bool:
     return _git(["rev-parse", "--git-dir"], root).returncode == 0
 
 
-def _norm_path(p: str) -> str:
-    p = str(p).strip().replace("\\", "/")
-    while p.startswith("./"):
-        p = p[2:]
-    return p.strip("/")
-
-
-def _paths_overlap(a: list, b: list) -> bool:
-    """True when any path of `a` equals, contains or sits under any path of `b` (prefix overlap on whole segments)."""
-    for x in map(_norm_path, a):
-        for y in map(_norm_path, b):
-            if not x or not y or x == y or x.startswith(y + "/") or y.startswith(x + "/"):
-                return True
-    return False
-
-
 def resolve_isolation(rec: dict, root: str) -> None:
     """Set rec["isolation"] (shared|worktree) and rec["isolation_reason"] for a team record.
 
     Order: a resolved cell of "worktree" always wins; then ATLAS_ISOLATION=shared|worktree; then shared when
-    max_parallel is 1 (--sequential: members run one at a time); else (auto, the
-    default) worktree when the root is a git repo and 2+ edit-capable members could write the same files:
-    their declared paths (member["paths"], else the team file_scope) overlap, or one declares none."""
+    max_parallel is 1 (--sequential: members run one at a time); else (auto, the default) shared: every member
+    works in the lead's one checkout, and 2+ editors are kept off each other's files by a lease table
+    (scripts/atlas_lease.py, enforced by hooks/team_lease_guard.py). ATLAS_ISOLATION=worktree gives each editor
+    its own worktree and branch, which auto picked until 19.5.0 whenever paths overlapped or were not declared."""
     cell = rec.get("isolation")
     rec["isolation_cell"] = cell
     env = os.environ.get("ATLAS_ISOLATION", "").strip().lower()
@@ -2717,16 +2710,7 @@ def resolve_isolation(rec: dict, root: str) -> None:
         return done("shared", f"{len(editors)} edit-capable member: nothing to collide")
     if not _is_git_repo(root):
         return done("shared", "root is not a git repo: no worktrees possible")
-    scope = list(rec.get("file_scope") or [])
-    sets = [(m["name"], list(m.get("paths") or scope)) for m in editors]
-    bare = [n for n, ps in sets if not ps]
-    if bare:
-        return done("worktree", f"auto: {bare[0]} has no declared paths")
-    for i, (na, pa) in enumerate(sets):
-        for nb, pb in sets[i + 1 :]:
-            if _paths_overlap(pa, pb):
-                return done("worktree", f"auto: paths of {na} and {nb} overlap")
-    return done("shared", "auto: edit members have disjoint declared paths")
+    return done("shared", f"auto: {len(editors)} editors share one checkout, file leases keep them apart")
 
 
 def worktree_plan(rec: dict, root: str) -> dict:
@@ -3127,6 +3111,25 @@ def _reap_worktrees(root: str, rec: dict) -> tuple:
                 _git(["branch", "-D", branch], root)
         removed.append(member)
     return removed, kept
+
+
+def cmd_lease(args) -> int:
+    """List a shared-checkout team's file leases, or take one (scripts/atlas_lease.py)."""
+    root = _root(args)
+    if not NAME_RE.match(args.team or ""):
+        return _emit({"ok": False, "error": f"invalid team id {args.team!r}"}, 2)
+    table = atlas_lease.load(root, args.team)
+    if table is None:
+        return _emit({"ok": False, "error": f"team {args.team} has no lease table (worktrees, one editor, or reaped)"}, 1)
+    if not args.path:
+        return _emit({"ok": True, **table})
+    who = os.environ.get("ATLAS_WORKER_NAME", "").strip()
+    if who not in table["editors"]:
+        return _emit({"ok": False, "error": "only an editing member of the team takes a file"}, 2)
+    res = atlas_lease.wait(root, args.team, who, args.path, min(max(args.wait, 0), 110))
+    if res["ok"] and res.get("from"):
+        res["next"] = f"{res['from']} changed it before you: read it again, then edit"
+    return _emit(res, 0 if res["ok"] else 1)
 
 
 def _team_dir(root: str) -> Path:
@@ -3619,7 +3622,7 @@ def cmd_spawn_team(args) -> int:
     # tmux when installed gives a visible window per worker; ATLAS_COLONY_TRANSPORT still overrides.
     note = None
     if not os.environ.get("ATLAS_COLONY_TRANSPORT", "").strip():
-        if shutil.which("tmux"):
+        if atlas_env.find_tmux():
             os.environ["ATLAS_COLONY_TRANSPORT"] = "tmux"
         else:
             note = "tmux not on PATH: fell back to claude-bg"
@@ -3652,6 +3655,8 @@ def cmd_spawn_team(args) -> int:
     _apply_snapshot_base(workdir, rec)
     path.parent.mkdir(parents=True, exist_ok=True)
     _save_team(path, rec)
+    if rec["isolation"] == "shared" and rec["max_parallel"] > 1 and len(editors) > 1:
+        atlas_lease.save(root, rec["team_id"], atlas_lease.seed(workdir, rec["members"], editors))  # briefs and the guard read it
     members = ", ".join(f"{m['name']} ({m['role']}{':' + m['seat'] if m.get('seat') else ''})" for m in rec["members"])
     first = next(iter(rec.get("member_tasks", {}).values()), rec["task"])
     headline = (first.strip().splitlines() or [""])[0][:120]
@@ -4178,8 +4183,6 @@ def sweep_teams(root: str) -> None:
     """Start `reap-stale --mid-session` detached when team records exist; its lock keeps it to one at a time.
     Same off switches as the session-start sweep. Fail-open: cleanup never breaks a spawn or a Stop."""
     with contextlib.suppress(Exception):
-        import atlas_env
-
         if not any(_team_dir(root).glob("*.json")) or atlas_env.knob_off("ATLAS_GIT_GUARD") or atlas_env.knob_off("ATLAS_GIT_AUTOCLEAN"):
             return
         import atlas_git
@@ -4357,6 +4360,7 @@ def cmd_reap(args) -> int:
     else:
         wt_merged, wt_conflicted, wt_skipped = _merge_back(workdir, rec)
     wt_removed, wt_kept = _reap_worktrees(workdir, rec)
+    atlas_lease.remove(root, rec["team_id"])
     prompts = [_team_dir(root) / f"{rec['team_id']}-{n}.prompt" for n in names]
     removed = 0
     for p in prompts:
@@ -4664,6 +4668,11 @@ def _parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="kill the team's panes when the timeout expires (or set ATLAS_WAIT_KILL=1)",
             )
+    ls = sub.add_parser("lease", help="list a shared-checkout team's file leases, or take one (--path)")
+    ls.add_argument("--team", required=True)
+    ls.add_argument("--path", help="the file this member needs")
+    ls.add_argument("--wait", type=float, default=0, help="keep trying for up to this many seconds (at most 110)")
+    ls.add_argument("--root")
     rt = sub.add_parser("resume", help="pi teams: start the seats that were cut off again, each in its saved session")
     rt.add_argument("--team", required=True)
     rt.add_argument("--root")
@@ -4698,6 +4707,7 @@ def main(argv=None) -> int:
             "reap": cmd_reap,
             "reap-stale": cmd_reap_stale,
             "pick-attempt": cmd_pick_attempt,
+            "lease": cmd_lease,
             "status": cmd_status,
             "kill": cmd_kill,
         }[args.cmd](args)

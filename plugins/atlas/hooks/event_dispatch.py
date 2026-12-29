@@ -65,6 +65,7 @@ BINDINGS = {
         ("git_guard", "Bash|Write|Edit|MultiEdit|NotebookEdit|Agent|Task|mcp__.*|ctx_(?:shell|execute|execute_file|batch_execute|batch|call)", 8),
         ("edit_read_nudge", "Edit|edit|MultiEdit", 4),
         ("standards_nudge", "Edit|Write|MultiEdit|NotebookEdit|mcp__.*ctx_patch", 4),
+        ("team_lease_guard", "Edit|Write|MultiEdit|NotebookEdit|Bash|(?:mcp__.*)?ctx_(?:patch|shell|execute|execute_file|batch_execute|batch)", 2),
         (
             "dispatch_tripwire",
             "Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash|Agent|Task|collaboration\\.spawn_agent",

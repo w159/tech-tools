@@ -131,6 +131,7 @@ def launch(
     env_chan, env_lead = atlas_mux.atlas_todo.env_channel(root)
     chan = (env.get("ATLAS_CHANNEL") or env_chan).strip()
     lead = (env.get("ATLAS_LEAD_NAME") or env_lead).strip()
+    atlas_mux.atlas_env.find_tmux()  # puts a tmux from the usual install folders on PATH
     if not shutil.which("tmux", path=atlas_mux.clean_env().get("PATH")):
         return _fail("tmux not found on PATH")
     session = atlas_mux._session(run)

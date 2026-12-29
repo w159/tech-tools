@@ -1,5 +1,19 @@
 # Changelog
 
+## atlas 19.5.0, marketplace 6.20.0 - 2026-12-29: a tmux team works in your checkout
+
+### Changed
+- A tmux team works in your checkout instead of a copy and a branch per editor (atlas). The first member to edit a file holds it, and a peer gets it once the holder has finished or has left it alone for 10 seconds. Two members adding to one file, a real model, two runs: 5 of 5 checks passed both times, against 2 of 5 and a branch left to merge by hand before ([audit](audits/2026-12-29_shared-checkout-teams.md)). `ATLAS_ISOLATION=worktree` brings the copies back.
+- The verifier of a team checks everyone's work together (atlas): in 12 of 13 scripted jobs it saw the finished result pass, against 2 of 13 when it started before the branches were merged.
+
+### Added
+- `atlas_mux.py lease --team T [--path P --wait S]` (atlas) lists who holds which file, or waits for one.
+- In a team seat, `git stash`, `reset --hard`, `clean -f`, `checkout`, `switch` and `restore` are refused when they would throw away a peer's or your unsaved work (atlas).
+
+### Fixed
+- tmux is found when the app was opened without a shell `PATH`, such as from the Dock (atlas): `ATLAS_TMUX_BIN`, then the usual install folders. Before, such a team ran without tmux.
+- The README's team preview command works again: it was refused because both editors shared one task (atlas).
+
 ## atlas 19.4.4, marketplace 6.19.2 - 2026-12-29: a new interface on Pi, and Atlas learns how each project works
 
 ### Added

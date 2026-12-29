@@ -12,7 +12,7 @@ files) and counts the 40 edits under four modes:
   worktree  each writer commits on its own worker branch/worktree; atlas_mux._merge_back merges them. An
             edit on a kept conflicting branch is CONFLICTED (unmerged), never merged.
   auto      atlas_mux.resolve_isolation (no env override, members declare the files they edit) picks shared
-            or worktree per case; the case is then scored under that choice.
+            (since 19.5.0 always, with file leases on top: tools/atlas-lab/team_share) or worktree per case.
 
 Per mode: merged (in the lead tree), refused (needs retry), conflicted (kept branch, unmerged), lost
 (applied then overwritten, or merged away; never expected outside "naive").
