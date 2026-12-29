@@ -74,6 +74,7 @@ rows, because the todo list has the plan: `More` unfolds it, `Less` folds it.
 | Command deck | `/deck`, `ctrl+alt+k` or `/` in an empty prompt: every slash command, grouped and searchable, with use counts. Enter runs it (or puts it in the editor when it needs an argument), `^e` inserts it, `^p` pins, tab sorts, left/right changes group, esc clears the search then closes. A click selects, a second click runs; the wheel moves. |
 | Home | The header of an empty session, and `/home` or `ctrl+alt+h` at any time: recent sessions, the repo, open work. Up/down, enter or `1`-`9` opens, esc or `q` closes; click and wheel work. A session resumes; a cut-off run puts a resume request in the editor. |
 | Proof | `/proof` or `ctrl+alt+p`: files changed, the last checks and your open asks. Space or a click marks an ask done. A reply that claims done while code has no passing check gets a warning line under it; the model is not told. |
+| Learning | `/atlas-learn`, `ctrl+alt+l` or a click on the rules in the footer: the rules Atlas wrote in this project, how often each failure came back with and without its rule, and the buttons `keep`, `drop`, `pause`, `try again` and `undo`. Two more tabs show the failures seen and how it learns ([below](#learning)). |
 | Move bar | Above the prompt, five moves at most and `more`, only when there is something to do and nothing is running. Click sends; shift-click or right-click puts the text in the editor. `/moves` or `ctrl+alt+m` lists all, with why one cannot be sent: enter sends, `e` edits. `Commit and push` stays off the bar while the changed files are the ones the session started with and nothing was edited; `/moves` still sends it. |
 | Push doctor | A failed `git push` gets its cause and fix appended to the tool result, and a `Fix push` move. It never pushes or fetches. |
 | Window guard | Asks before a shell tool opens a window: allow once, allow for this session, or block. Workers and modes without a dialog block it. |
@@ -139,6 +140,8 @@ Switches:
 | `ATLAS_PI_DECK=off` | Command deck (`/` types as usual) |
 | `ATLAS_PI_HOME=off` | Home |
 | `ATLAS_PI_PROOF=off` | Proof |
+| `ATLAS_LEARN=off` | Learning altogether: no failure is counted, no rule is written or shown |
+| `ATLAS_PI_LEARN=off` | The learning screen and its footer text; the rules stay |
 | `ATLAS_PI_MOVES=off` | Move bar and `/moves` |
 | `ATLAS_PI_PUSH_DOCTOR=off` | Push doctor |
 | `ATLAS_PI_WINDOW_GUARD=off` | Window guard |

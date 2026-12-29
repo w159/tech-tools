@@ -329,6 +329,8 @@ export function footerRows(tui: Tui, width: number, ctx: ExtensionContext, data:
 		const [word, ink]: [string, Ink] = proof.state === "proven" ? ["proven", "green"] : proof.state === "failed" ? ["failed", "red"] : [unproven, "yellow"];
 		items.push({ ...pill(word, ink, actions.run("proof")), drop: 1 });
 	}
+	const learned = board().learned;
+	if (learned) items.push(learned.news ? { ...pill(learned.text, learned.ink, actions.run("atlas-learn")), drop: 1 } : { text: learned.text, ink: "cyan", act: actions.run("atlas-learn"), drop: 3 });
 	const alert = headerAlert(facts.contract);
 	const alertPill = alert ? { ...pill(`ATLAS ${alert}`, "yellow", actions.run("atlas")), drop: 0 } : undefined;
 	if (alertPill) items.push(alertPill);

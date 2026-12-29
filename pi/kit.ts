@@ -112,8 +112,10 @@ export interface Board {
 	push?: { cause: string; fix: string };
 	/** The agent is running. */
 	busy: boolean;
+	/** What the footer says about the rules Atlas learned; `news` when a trial just ended or the owner has to look. */
+	learned?: { text: string; ink: Ink; news: boolean };
 }
-const empty = (): Board => ({ proof: { state: "clean", files: [], check: "" }, asks: [], push: undefined, busy: false });
+const empty = (): Board => ({ proof: { state: "clean", files: [], check: "" }, asks: [], push: undefined, busy: false, learned: undefined });
 let now = empty();
 const listeners = new Set<() => void>();
 export const board = (): Readonly<Board> => now;

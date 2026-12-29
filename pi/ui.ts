@@ -44,6 +44,7 @@ async function loadViews(tuiOnly: unknown, pi: ExtensionAPI) {
 		["deck", "./deck.ts", "registerDeck"],
 		["home", "./home.ts", "registerHome"],
 		["proof", "./proof.ts", "registerProof"],
+		["learn", "./learn.ts", "registerLearn"],
 		["moves", "./moves.ts", "registerMoves"],
 		["click_outside", "./click-outside.ts", "registerClickOutside"],
 		["todos", "./todos.ts", "registerTodos"], // last: its widget sits directly above the prompt

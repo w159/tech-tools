@@ -1,0 +1,346 @@
+// What Atlas learned in this project, and the owner's hand on it: /atlas-learn, ctrl+alt+l or the footer pill.
+// Every figure and every decision comes from scripts/atlas_learn.py; this file draws them and passes clicks on. The one
+// thing it adds is the owner's own model: asked by a click (or by itself once the owner turned that on), it writes a rule
+// for a failure the built-in wordings did not fix. The script checks that rule and puts it on trial like any other.
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { execFile } from "node:child_process";
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { boardRoot } from "../plugins/atlas/omp/board-root.ts";
+import { knobOff } from "../plugins/atlas/omp/knobs.ts";
+import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
+import { framed, FRAME_ROWS } from "./frame.ts";
+import { type Ink, pill, row, type Row, type Segment, setBoard, space } from "./kit.ts";
+
+const COMMAND = "atlas-learn";
+const SHORTCUT = "ctrl+alt+l"; // no Pi default binds it (docs/keybindings.md)
+const ASK_MS = 90_000;
+
+type Arm = [failed: number, sessions: number];
+export interface Rule {
+	id: string;
+	text: string;
+	state: "trial" | "kept" | "paused" | "dropped";
+	method: string;
+	about: string;
+	on: Arm;
+	off: Arm;
+	/** Since a rule was kept: the sessions that still check it. */
+	since: { on: Arm; off: Arm } | null;
+	p: number;
+	by: string;
+	at: number;
+	why: string;
+	history: { at: number; from: string; to: string; why: string; by: string }[];
+}
+export interface Failure {
+	key: string;
+	title: string;
+	fix: string;
+	failed: number;
+	sessions: number;
+	recent: number[];
+	rule: string;
+	stuck: boolean;
+}
+export interface Picture {
+	on: boolean;
+	trusted: boolean;
+	suggest: boolean;
+	rules: Rule[];
+	failures: Failure[];
+	methods: { id: string; what: string; next: number; kept: number; dropped: number }[];
+	solved: { at: number; rules: number; sessions: number }[];
+}
+type Run = (root: string, ...args: string[]) => Promise<string>;
+
+/** The script's output; its refusals (exit 1) are output too. */
+const runScript: Run = (root, ...args) =>
+	new Promise((resolve, reject) => {
+		execFile("python3", [join(pluginRoot(), "scripts/atlas_learn.py"), "--root", root, ...args], { timeout: 15_000, maxBuffer: 8 << 20 }, (error, out) => {
+			const text = String(out).trim();
+			if (error && !text) reject(error);
+			else resolve(text);
+		});
+	});
+
+const STATE_INK: Record<Rule["state"], Ink> = { kept: "green", trial: "yellow", paused: "soft", dropped: "red" };
+const VERBS: Record<Rule["state"], [verb: string, label: string, ink: Ink][]> = {
+	trial: [["keep", "keep", "green"], ["pause", "pause", "yellow"], ["drop", "drop", "red"]],
+	kept: [["resume", "try again", "yellow"], ["pause", "pause", "yellow"], ["drop", "drop", "red"]],
+	paused: [["resume", "resume", "green"], ["keep", "keep", "green"], ["drop", "drop", "red"]],
+	dropped: [["resume", "try again", "yellow"], ["keep", "keep", "green"]],
+};
+const TABS = ["rules", "failures", "how it learns"] as const;
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const of = ([failed, sessions]: Arm) => (sessions ? `failed in ${failed} of ${sessions}` : "no session yet");
+/** One mark per session: a full one failed. */
+const marks = (failed: readonly unknown[]): Segment[] => failed.map((f) => ({ text: f ? "■" : "□", ink: f ? "red" : "green" }));
+const armMarks = ([failed, sessions]: Arm) => marks(Array.from({ length: Math.min(20, sessions) }, (_, i) => i < Math.round((failed / sessions) * Math.min(20, sessions))));
+const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
+
+/** What the footer says about it, or undefined when there is nothing to say. */
+export function pillOf(pic: Picture | undefined, since: number): { text: string; ink: Ink; news: boolean } | undefined {
+	if (!pic?.on) return undefined;
+	if (!pic.trusted) return { text: "rules not trusted", ink: "yellow", news: true };
+	const moved = pic.rules.find((r) => r.at >= since && r.history.at(-1)?.by === "atlas" && (r.state === "kept" || r.state === "dropped"));
+	if (moved) return { text: `rule ${moved.state}`, ink: STATE_INK[moved.state], news: true };
+	const count = (state: Rule["state"]) => pic.rules.filter((r) => r.state === state).length;
+	const said = [count("kept") && `${plural(count("kept"), "rule")} learned`, count("trial") && `${plural(count("trial"), "rule")} on trial`].filter(Boolean).join(", ");
+	return said ? { text: said, ink: "soft", news: false } : undefined;
+}
+
+export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, deps: { run?: Run } = {}) {
+	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_LEARN") || knobOff("ATLAS_LEARN")) return;
+	const run = deps.run ?? runScript;
+	let picture: Picture | undefined;
+	let stamp = -1;
+	let since = 0;
+	let asked = false;
+	let opened = false;
+	let redraw = () => {};
+
+	const rootOf = (ctx: ExtensionContext) => boardRoot(ctx.cwd, process.env);
+	const publish = () => {
+		setBoard({ learned: pillOf(picture, since) });
+		redraw();
+	};
+	async function refresh(root: string, always = false) {
+		let now = 0;
+		try {
+			now = statSync(join(root, ".atlas/memory/learning.json")).mtimeMs;
+		} catch {
+			// nothing learned yet
+		}
+		if (!always && now === stamp) return;
+		if (!always && !now) {
+			picture = undefined;
+			stamp = 0;
+			return publish();
+		}
+		picture = JSON.parse(await run(root, "status", "--json"));
+		stamp = now;
+		publish();
+	}
+
+	/** Has the owner's model write a rule for a failure. Returns what came of it, or "" when there was nothing to ask. */
+	async function askModel(ctx: ExtensionContext, key = ""): Promise<string> {
+		const root = rootOf(ctx);
+		const { key: about, prompt } = JSON.parse(await run(root, "ask", ...(key ? ["--key", key] : [])));
+		if (!prompt) return "";
+		if (!ctx.model) return "No model is selected.";
+		const reply = await ctx.modelRegistry
+			.streamSimple(ctx.model, { messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() }] }, { cacheRetention: "none", signal: AbortSignal.timeout(ASK_MS) })
+			.result();
+		try {
+			pi.appendUsage({ kind: "atlas-learn", provider: reply.provider, model: reply.model, usage: reply.usage });
+		} catch {
+			// the footer's totals only
+		}
+		if (reply.stopReason === "error" || reply.stopReason === "aborted") return `The model did not answer: ${reply.errorMessage ?? reply.stopReason}`;
+		const text = reply.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
+		const said = await run(root, "propose", "--key", about, "--text", text);
+		await refresh(root, true);
+		return said === "ok" ? "Your model's rule is on trial." : `Not used, ${said}`;
+	}
+
+	view.on("session_start", async (_event, ctx) => {
+		// the SessionStart hook decides on trials just before or after this
+		since = Math.floor(Date.now() / 1000) - 60;
+		stamp = -1;
+		asked = opened = false;
+		await refresh(rootOf(ctx));
+	});
+	view.on("before_agent_start", (_event, ctx) => void refresh(rootOf(ctx)).catch(() => {}));
+	view.on("agent_settled", async (_event, ctx) => {
+		await refresh(rootOf(ctx));
+		if (asked || !picture?.suggest || !picture.trusted || !picture.failures.some((f) => f.stuck)) return;
+		asked = true; // once a session: a failure that stays stuck must not cost a call per reply
+		void askModel(ctx)
+			.then((said) => void (said && ctx.ui.notify(`Atlas learning: ${said}`, "info")))
+			.catch(() => {});
+	});
+	view.on("session_shutdown", () => {
+		picture = undefined;
+		setBoard({ learned: undefined });
+	});
+
+	async function open(ctx: ExtensionContext) {
+		if (ctx.mode !== "tui" || opened) return;
+		opened = true;
+		try {
+			const root = rootOf(ctx);
+			await refresh(root, true);
+			since = Number.POSITIVE_INFINITY; // seen
+			publish();
+			const { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } = await import("@earendil-works/pi-tui");
+			for (let write = await show(); write; write = await show()) {
+				const text = await ctx.ui.input(`A rule for: ${write.title}`, write.fix ? `Use ${write.fix}` : "Say what to do, in one line");
+				if (!text?.trim()) continue;
+				note = (await run(root, "propose", "--key", write.key, "--text", text, "--by", "owner")).replace(/^ok$/, "Your rule is on trial.");
+				await refresh(root, true);
+			}
+
+			function show() {
+				return ctx.ui.custom<Failure | undefined>(
+					(tui, theme, _keys, done) => {
+						let top = 0;
+						let drawn: Row[] = [];
+						let list = { from: 0, count: 0 };
+						redraw = () => tui.requestRender();
+
+						const items = () => (tab === 0 ? picture!.rules : tab === 1 ? picture!.failures : []) as (Rule & Failure)[];
+						const move = (step: number) => void (selected = Math.max(0, Math.min(items().length - 1, selected + step)));
+						const turn = (to: number) => {
+							tab = (to + TABS.length) % TABS.length;
+							selected = top = 0;
+							note = "";
+						};
+						/** Runs one step at a time and says what came of it. */
+						const act = (said: string, step: () => Promise<string>) => {
+							if (busy) return;
+							busy = true;
+							note = said;
+							void step()
+								.catch((error) => `That did not work: ${error instanceof Error ? error.message : String(error)}`)
+								.then(async (result) => {
+									note = result;
+									await refresh(root, true).catch(() => {});
+									busy = false;
+									redraw();
+								});
+						};
+						const script = (done: string, ...args: string[]) => act("", async () => (await run(root, ...args)).replace(/^ok$/, done));
+
+						const draw = (width: number): string[] => {
+							const pic = picture!;
+							const line = (...segments: Segment[]) => row(segments, width, visibleWidth);
+							const fit = (text: string, used = 0) => truncateToWidth(text, Math.max(0, width - used));
+							const wrapped = (text: string, ink: Ink, most: number) => {
+								const all = wrapTextWithAnsi(text, Math.max(1, width - 2));
+								return all.slice(0, most).map((t, i) => line({ text: fit(`  ${t.trimEnd()}${i === most - 1 && all.length > most ? " ..." : ""}`), ink }));
+							};
+							const height = Math.max(8, Math.floor(tui.terminal.rows * 0.85) - FRAME_ROWS);
+							const counts = [pic.rules.length, pic.failures.length, 0];
+							const out: Row[] = [
+								line(...TABS.flatMap((name, i): Segment[] => [{ ...pill(`${name}${counts[i] ? ` ${counts[i]}` : ""}`, "purple", () => turn(i)), ...(i === tab ? {} : { ink: "text", fill: "fill" }) }, space()])),
+								line(),
+							];
+							const end = [pill("esc close", "blue", () => done(undefined), 0), space()];
+
+							if (!pic.trusted) {
+								out.push(...wrapped("The learning file was not written by Atlas on this computer: it came with a pull or a copy, or something changed it. Its rules are not used until you say so.", "yellow", 4), line());
+								for (const r of pic.rules.slice(0, Math.max(0, height - out.length - 3))) out.push(line({ text: fit(`  ${r.state.padEnd(8)}${r.text}`), ink: "soft" }));
+								out.push(line(), line(...end, pill("trust these rules", "green", () => script("These rules are in use from the next session.", "trust")), space(), pill("start over", "red", () => script("Started over.", "reset"))));
+							} else if (tab === 2) {
+								out.push(line({ text: "Ways to write a rule", ink: "cyan", bold: true }, { text: fit("  a way that worked before is drawn more often", 22), ink: "soft" }));
+								for (const m of pic.methods) {
+									const cells = Math.round(m.next * 20);
+									out.push(line({ text: `  ${m.id.padEnd(8)}`, ink: "text", bold: true }, { text: "━".repeat(cells), ink: "green" }, { text: "─".repeat(20 - cells), ink: "line" }, { text: ` ${String(Math.round(m.next * 100)).padStart(3)}% next`, ink: "text" }, { text: `   kept ${m.kept}, dropped ${m.dropped}`, ink: "soft", drop: 1 }, { text: `   ${m.what}`, ink: "soft", drop: 2 }));
+								}
+								out.push(line(), line({ text: "Solved failures", ink: "cyan", bold: true }, { text: fit(pic.solved.length ? "  sessions each one took, oldest first" : "  none yet", 17), ink: "soft" }));
+								for (const s of pic.solved.slice(-Math.max(1, height - out.length - 8))) out.push(line({ text: `  ${day(s.at)}  ${String(s.sessions).padStart(3)} `, ink: "text" }, { text: "■".repeat(Math.min(30, s.sessions)), ink: "purple" }, { text: s.rules > 1 ? `  ${s.rules} wordings tried` : "", ink: "soft", drop: 1 }));
+								out.push(line(), ...wrapped("A rule is kept when it is at least 98% likely that the failure is rarer with it, and dropped when 8 sessions on each side show no difference. A kept rule sits out one session in ten so that it stays checked.", "soft", 4));
+								out.push(...tail(line, fit), line(...end, pill(`ask my model by itself: ${pic.suggest ? "on" : "off"}`, pic.suggest ? "green" : "yellow", () => script(pic.suggest ? "Your model is asked only when you click." : "At most one short model call a session, only for a failure the built-in wordings did not fix.", "suggest", pic.suggest ? "off" : "on"))));
+							} else {
+								const all = items();
+								move(0);
+								const chosen = all[selected];
+								const about = !chosen ? [] : tab === 0 ? ruleDetail(chosen, visibleWidth(chosen.text) + 10 > width, wrapped, line) : failureDetail(chosen, pic, visibleWidth(chosen.title) + 18 > width, wrapped, line);
+								const buttons = !chosen
+									? []
+									: tab === 0
+										? [...VERBS[chosen.state], ...(chosen.history.at(-1)!.from ? [["undo", "undo", "cyan"] as const] : [])].flatMap(([verb, label, ink]) => [pill(label, ink, () => script("Done.", verb, chosen.id)), space()])
+										: chosen.rule
+											? [pill("show its rule", "cyan", () => { turn(0); selected = pic.rules.findIndex((r) => r.id === chosen.rule); })]
+											: [pill("ask my model for a rule", "green", () => act("Asking your model...", () => askModel(ctx, chosen.key))), space(), pill("write a rule", "yellow", () => done(chosen))];
+								const said = tail(line, fit);
+								const room = Math.max(1, height - out.length - about.length - said.length - 2);
+								if (!all.length) out.push(...wrapped(tab === 0 ? "No rules yet. When the same failure comes back in a second session, Atlas writes a rule for it and tries it out." : "No failures seen yet: commands that cannot run, edits and reads that miss, and Stop gate refusals show here.", "soft", 3));
+								top = Math.max(0, Math.min(selected, Math.max(top, selected - room + 1), all.length - room));
+								const visible = all.slice(top, top + room);
+								list = { from: out.length, count: visible.length };
+								visible.forEach((item, i) => {
+									const here = top + i === selected;
+									const mark = here ? "> " : "  ";
+									if (tab === 0) out.push(line({ text: mark, ink: "pink", bold: true }, { text: item.state.padEnd(8), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(item.text, 10), ink: here ? "text" : "soft", bold: here }));
+									else out.push(line({ text: mark, ink: "pink", bold: true }, { text: `${item.failed} of ${plural(item.sessions, "session")}`.padEnd(16), ink: "red", bold: here }, { text: fit(item.title, 18), ink: here ? "text" : "soft", bold: here }));
+								});
+								out.push(...about, ...said, line(...end, ...buttons));
+							}
+							drawn = out;
+							return out.map((r) => r.line);
+						};
+
+						const screen = framed(
+							{
+								render(width: number) {
+									try {
+										return draw(width);
+									} catch {
+										return [truncateToWidth("learning unavailable (esc closes)", width)];
+									}
+								},
+								handleInput(data: string) {
+									if (matchesKey(data, "escape") || matchesKey(data, "q") || matchesKey(data, "ctrl+c")) return done(undefined);
+									if (matchesKey(data, "up")) move(-1);
+									else if (matchesKey(data, "down")) move(1);
+									else if (matchesKey(data, "tab") || matchesKey(data, "right")) turn(tab + 1);
+									else if (matchesKey(data, "shift+tab") || matchesKey(data, "left")) turn(tab - 1);
+									tui.requestRender();
+								},
+								handleMouse(event: { type: string; button: string; x: number; y: number; wheelDelta?: number }) {
+									if (event.type === "wheel") move(Math.sign(event.wheelDelta ?? 0));
+									else if (event.type !== "click" || event.button !== "left") return;
+									else if (event.y >= list.from && event.y < list.from + list.count) selected = top + event.y - list.from;
+									else if (!drawn[event.y]?.click(event.x)) return;
+									tui.requestRender();
+									return { handled: true };
+								},
+								invalidate() {},
+							},
+							theme,
+							visibleWidth,
+						);
+						return screen;
+					},
+					{ overlay: true, overlayOptions: { anchor: "center", width: "85%", minWidth: 50, maxHeight: "85%", margin: 1 } },
+				);
+			}
+		} catch {
+			// cosmetic only
+		} finally {
+			opened = false;
+			redraw = () => {};
+		}
+	}
+	// kept while the screen is closed for the input dialog, and for the next time it opens
+	let tab = 0;
+	let selected = 0;
+	let note = "";
+	let busy = false;
+	type Line = (...segments: Segment[]) => Row;
+	type Wrap = (text: string, ink: Ink, most: number) => Row[];
+	const tail = (line: Line, fit: (text: string) => string): Row[] => [note ? line({ text: fit(`  ${note}`), ink: "yellow" }) : line()];
+
+	function ruleDetail(r: Rule, cut: boolean, wrapped: Wrap, line: Line): Row[] {
+		const arm = (name: string, a: Arm): Row => line({ text: `  ${name.padEnd(13)}`, ink: "soft" }, ...armMarks(a), { text: `${a[1] ? "  " : ""}${of(a)}`, ink: "text" });
+		return [
+			line(),
+			...(cut ? wrapped(r.text, "text", 3) : []),
+			line({ text: `  ${r.about}`, ink: "soft" }),
+			arm("with it", r.on),
+			arm("without it", r.off),
+			...(r.since ? [line({ text: `  since then   with it ${of(r.since.on)}, without it ${of(r.since.off)}`, ink: "soft" })] : []),
+			...r.history.slice(-3).map((h) => line({ text: `  ${day(h.at)}  `, ink: "soft" }, { text: h.to.padEnd(8), ink: STATE_INK[h.to as Rule["state"]] ?? "soft" }, { text: h.why, ink: "soft", drop: 1 })),
+		];
+	}
+	function failureDetail(f: Failure, pic: Picture, cut: boolean, wrapped: Wrap, line: Line): Row[] {
+		const rule = pic.rules.find((r) => r.id === f.rule);
+		const next = rule ? `Its rule is ${rule.state === "kept" ? "kept" : "on trial"}: ${rule.text}` : f.stuck ? "The built-in wordings did not fix this one. Your model can write the next rule from the evidence." : f.failed < 2 ? "A rule is written when it comes back in a second session." : "It has no rule now.";
+		return [line(), ...(cut ? wrapped(f.title, "text", 2) : []), line({ text: "  last sessions ", ink: "soft" }, ...marks(f.recent)), ...(f.fix ? wrapped(`What worked in its place: ${f.fix}`, "green", 2) : []), ...wrapped(next, "soft", 3)];
+	}
+
+	pi.registerCommand(COMMAND, { description: "What Atlas learned here: rules, their evidence, and your say", handler: async (_args, ctx) => open(ctx) });
+	pi.registerShortcut(SHORTCUT, { description: "Open the learning screen", handler: async (ctx) => open(ctx) });
+}

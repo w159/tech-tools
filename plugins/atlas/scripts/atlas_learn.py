@@ -219,12 +219,13 @@ _NOT_FOUND = re.compile(r"^(?:\S*sh: )?(?:line \d+: |\d+: )?([\w./@+-]+): (?:com
 _NO_MODULE = re.compile(r"No module named '?([\w.]+)'?")
 _NO_SCRIPT = re.compile(r"(?:Missing script:|Script not found) \"?([\w:.-]+)\"?|Command \"([\w:.-]+)\" not found", re.I)
 _NO_OPTION = re.compile(
-    r"(?:illegal|invalid|unknown|unrecogni[sz]ed|unexpected|unsupported) (?:options?|arguments?|flags?)(?: --)?:? *['\"`]?(-{0,2}[\w][\w-]*)", re.I)
+    r"(?:illegal|invalid|unknown|unrecogni[sz]ed|unexpected|unsupported) (?:\w+ )?(?:options?|arguments?|flags?)(?: --)?:? *['\"`]?(-{0,2}[\w][\w-]*)", re.I)
 _SED_BSD = re.compile(r"^sed: \d+: .*(?:extra characters|invalid command code|expects|undefined label)", re.M)
 _NO_SUBCOMMAND = re.compile(r"(?:unknown|unrecogni[sz]ed) (?:sub)?command:? ['\"`]?([\w:-]+)|['\"`]([\w:-]+)['\"`] is not a \w+ command", re.I)
 _EDIT_MISS = re.compile(r"could not find (?:the exact text|edits\[)|string to replace not found|old_?(?:text|string) must match", re.I)
 _READ_MISS = re.compile(r"ENOENT|no such file|file does not exist|not found", re.I)
 _LAUNCHER = re.compile(r"^(?:python[\d.]*|uv|uvx|npx|bunx|bun|pnpm|yarn|npm|poetry|pipx|hatch|rye|exec|run|x|dlx|-m|-y|--yes|--)$")
+_COMMANDS = re.compile(r"^(?:git|gh|npm|pnpm|yarn|bun|cargo|go|docker|kubectl|pip\d?|uv|terraform|az|aws|gcloud|brew|dotnet|swift|ruff)$")
 _RUNNERS = re.compile(r"^(?:npm|pnpm|yarn|bun)$")
 _EXIT = re.compile(r"^\s*Exit code (\d+)")
 
@@ -284,6 +285,16 @@ def _segments(command: str) -> list:
     return out
 
 
+def _program(words: list) -> list:
+    """The words that say which program reads the options: `git log`, `python3 -m unittest`, `npx tsc`, `grep`."""
+    n = 1
+    while n < len(words) and _LAUNCHER.match(os.path.basename(words[n - 1])) and (words[n] == "-m" or not words[n].startswith("-")):
+        n += 1
+    if n < len(words) and _COMMANDS.match(os.path.basename(words[n - 1])) and re.match(r"^[a-z][a-z-]*$", words[n]):
+        n += 1
+    return words[:n]
+
+
 def _has_option(words: list, option: str) -> bool:
     bare = option.lstrip("-")
     return any(w == option or w.split("=")[0].lstrip("-") == bare and w.startswith("-")
@@ -313,7 +324,7 @@ def _could_not_run(segments: list, output: str) -> tuple | None:
         for w in segments:
             if _has_option(w, option):
                 option = "-" * (1 if len(option.lstrip("-")) == 1 else 2) + option.lstrip("-")
-                return [w[0], option], "option", option, w
+                return [*_program(w), option], "option", option, w
     if _SED_BSD.search(output):
         for w in segments:
             if os.path.basename(w[0]) == "sed" and "-i" in w:
@@ -344,11 +355,15 @@ def _worked_instead(kind: str, subject: str, words: list, later: list) -> list |
             elif not ok or head != os.path.basename(words[0]):
                 continue
             elif kind == "option":
-                same = {x for x in w[1:] if not x.startswith("-")} & set(words[1:])
+                program = _program(words)
+                if w[: len(program)] != program:
+                    continue
+                rest = w[len(program):]
+                same = {x for x in rest if not x.startswith("-")} & set(words[len(program):])
                 if subject == "-i" and w[:3] == [w[0], "-i", ""]:
                     return [w[0], "-i", "''"]
                 if same and not _has_option(w, subject):
-                    return [w[0], *(x for x in w[1:] if x.startswith("-"))][:4]  # its arguments belong to that one call
+                    return [*program, *[x for x in rest if x.startswith("-")][:3]]  # its arguments belong to that one call
             else:
                 if kind == "subcommand":
                     at = words.index(subject) if w[: words.index(subject)] == words[: words.index(subject)] and len(w) > words.index(subject) else 0
@@ -398,9 +413,11 @@ def scan(transcript_path: str) -> dict:
     return found
 
 
-def _starts(words: list, prefix: str) -> bool:
-    p = prefix.split(" ")
-    return _redact(" ".join(words[: len(p)])) == prefix
+def _is_form(words: list, form: str) -> bool:
+    """The command is this form: the same program, with the form's words among its own in the same order."""
+    mine = iter(_redact(" ".join(words)).split(" "))
+    first, *rest = form.split(" ")
+    return next(mine, "") == first and all(w in mine for w in rest)
 
 
 def _quality_rows(root, session: str) -> list:
@@ -422,7 +439,7 @@ def _session_view(root, session: str, transcript_path: str, known: dict) -> tupl
     commands = found.pop("_shell")
     for key, f in known.items():
         # the command was needed and the working form was used: a chance, taken well
-        if key.startswith("cmd:") and key not in found and f.get("fix") and any(_starts(w, f["fix"]) or _starts(w, f["bad"]) for w in commands):
+        if key.startswith("cmd:") and key not in found and f.get("fix") and any(_is_form(w, f["fix"]) or _is_form(w, f["bad"]) for w in commands):
             found[key] = dict(f, fail=False)
     rows = _quality_rows(root, session)
     if any(r.get("code") for r in rows):
