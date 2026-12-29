@@ -39,13 +39,15 @@ Two things a screen must keep: a button never sends itself, and `urgent` and `pr
 ## What was learned
 
 `scripts/atlas_learn.py --root <project> status --json`, read by `pi/learn.ts` into `Picture`. It holds `rules`,
-`failures`, `methods` and `solved` as before, and from the next commits on also:
+`failures`, `methods` and `solved` as before, and also:
 
 | Field | Meaning |
 |---|---|
 | `rules[].scope` | `project`, or `everywhere` for a rule that holds in every project |
-| `rules[].projects` | In how many projects its failure was seen |
+| `rules[].projects`, `rules[].spread` | In how many projects its failure was seen, and why the rule is there for all of them |
+| `rules[].here` | `false` when a rule for all projects is off in this one, where it did not help |
 | `rules[].method` | `do` is new: Atlas corrects the command itself instead of telling the agent |
 | `habits[]` | What Atlas does differently in this project: `{id, title, why, on}`. `off <id>` and `on <id>` switch one. |
+| `buttons[]` | Quick buttons made of requests the owner keeps typing: `{id, label, text, moments, times, everywhere, on}`. `drop <id>` and `undo <id>`. |
 
 Buttons on a rule stay the verbs `keep`, `drop`, `pause`, `resume` and `undo`, for both scopes.

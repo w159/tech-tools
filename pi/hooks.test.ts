@@ -205,6 +205,21 @@ test("atlas_agent is Agent, and a hook's updatedInput prompt rewrites the task",
 	expect(resumed).toEqual({ resume: "run-1" }); // a brief beside the id would make atlas_agent refuse it
 });
 
+test("a hook's updatedInput command is what bash runs, unless another hook refuses it", async () => {
+	const fixed = { out: { hookSpecificOutput: { updatedInput: { command: "python3 -m pytest" } } } };
+	behave({ pre: fixed });
+	const input = { command: "pytest" };
+	expect(await call("bash", input)).toBeUndefined();
+	expect(input.command).toBe("python3 -m pytest");
+	const other = { path: "f", command: "pytest" };
+	await call("read", other);
+	expect(other.command).toBe("pytest");
+	behave({ pre: { out: { hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "no", updatedInput: { command: "x" } } } } });
+	const denied = { command: "pytest" };
+	expect(await call("bash", denied)).toMatchObject({ block: true });
+	expect(denied.command).toBe("pytest");
+});
+
 test("post hooks add context, failures go to PostToolUseFailure, async hooks do not block", async () => {
 	behave({ post: context("post"), pre: context("pre"), fmt: { sleep: 3 } });
 	await call("edit", { path: "f", edits: [{ oldText: "a", newText: "b" }] });

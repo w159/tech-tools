@@ -22,8 +22,15 @@ export interface Rule {
 	text: string;
 	/** proposed: a model wrote it and no session sees it before the owner says yes. */
 	state: "proposed" | "trial" | "kept" | "paused" | "dropped";
+	/** "do": Atlas starts the command the way that works, instead of saying it. */
 	method: string;
 	about: string;
+	/** everywhere: it holds in all projects, and its id starts with "e:". `projects` had the failure; `spread` says why it is there. */
+	scope?: "project" | "everywhere";
+	projects?: number;
+	spread?: string;
+	/** false: it is off in this one project, where it did not help. */
+	here?: boolean;
 	on: Arm;
 	off: Arm;
 	/** Since a rule was kept: the sessions that still check it. */
@@ -55,6 +62,10 @@ export interface Picture {
 	failures: Failure[];
 	methods: { id: string; what: string; next: number; kept: number; dropped: number }[];
 	solved: { at: number; rules: number; sessions: number }[];
+	/** What Atlas does differently in this project. `on <id>` and `off <id>` switch one. */
+	habits?: { id: string; title: string; why: string; on: boolean }[];
+	/** Quick buttons made of requests the owner keeps typing. `drop <id>` and `undo <id>`. */
+	buttons?: { id: string; label: string; text: string; moments: Record<string, number>; times: number; everywhere: boolean; on: boolean }[];
 }
 type Run = (root: string, ...args: string[]) => Promise<string>;
 

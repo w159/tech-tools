@@ -23,7 +23,7 @@ const plain = (lines: string[]) => lines.map((l) => l.replace(/\x1b\[[0-9;]*m/g,
 const now = Math.floor(Date.now() / 1000);
 const rule = (over: object = {}) => ({ id: "r1", text: "Use `uv run pytest`, not `pytest`.", state: "trial", method: "order", about: "`pytest` does not run", on: [0, 3], off: [2, 2], since: null, p: 0.96, by: "", at: now - 999, why: "", history: [{ at: now - 999, from: "", to: "trial", why: "written after it failed in 2 of 2 sessions", by: "atlas" }], ...over });
 const failure = (over: object = {}) => ({ key: "cmd:pytest", title: "`pytest` does not run", fix: "uv run pytest", failed: 4, sessions: 7, recent: [1, 1, 0, 1, 1, 0, 0], rule: "r1", stuck: false, closed: false, ...over });
-const pic = (over: object = {}): any => ({ file: "/nowhere", on: true, trusted: true, suggest: false, rules: [rule()], failures: [failure()], methods: [{ id: "fact", what: "says what fails", next: 0.25, kept: 0, dropped: 1 }, { id: "order", what: "says what to do", next: 0.75, kept: 2, dropped: 0 }], solved: [{ at: now, rules: 2, sessions: 17 }], ...over });
+const pic = (over: object = {}): any => ({ file: "/nowhere", on: true, trusted: true, suggest: false, rules: [rule()], failures: [failure()], methods: [{ id: "fact", what: "says what fails", next: 0.25, kept: 0, dropped: 1 }, { id: "order", what: "says what to do", next: 0.75, kept: 2, dropped: 0 }], solved: [{ at: now, rules: 2, sessions: 17 }], habits: [{ id: "checks", title: "Runs this project's own checks, by how long they take", why: "bun test (4 s): after each edit", on: true }], buttons: [], ...over });
 
 /** A project whose script answers `status` with `state.pic` and records every other call. */
 async function started(picture: any, model?: (prompt: string) => object) {

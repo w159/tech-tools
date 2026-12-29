@@ -282,7 +282,7 @@ test("a button nobody uses leaves the row, never the one that asks for proof or 
 	expect(labels({ ...dirty, habits: { ...none, rates: { "push-failed": { "fix-push": [0, 99] } } } })[0]).toBe("fix-push");
 });
 
-test("the text names what this project uses, and the commit rules stay under the owner's own words", () => {
+test("the text names what this project uses, and what the owner keeps adding comes after the button's own words", () => {
 	setBoard({ proof: { state: "proven", files: ["pi/a.ts"], check: "bun test ./pi/a.test.ts" } });
 	const project: Habits["project"] = {
 		checks: [{ cmd: "bun test ./pi", kind: "test", secs: 14, whole: false }, { cmd: "scripts/gate.sh full", kind: "test", secs: 449, whole: true }],
@@ -296,8 +296,9 @@ test("the text names what this project uses, and the commit rules stay under the
 	expect(text(moves, "check")).toMatchObject({ label: "Full check (7m)", state: "ready" });
 	expect(text(moves, "check").text).toContain("in the background");
 	expect(missingAlong(facts({ ...dirty, git: { ...dirty.git, files: ["pi/a.ts", "pi/README.md"] }, habits: { ...none, project } }) as never)).toEqual([]);
-	const mine = text(at({ habits: { ...none, project, words: { commit: "ship it" } } }), "commit").text;
-	expect(mine).toStartWith("ship it\n");
+	const mine = text(at({ habits: { ...none, project, words: { commit: "Update the changelog too." } } }), "commit").text;
+	expect(mine).toStartWith("Commit and push this work.");
+	expect(mine).toEndWith("\nWhat I usually add to this: Update the changelog too.");
 	expect(mine).toContain("Never commit or push to main");
 });
 
@@ -331,6 +332,6 @@ test("what is shown, used, typed and rewritten is told, nothing is sent by itsel
 	h.widget().handleMouse(mouse(line.indexOf("Commit and push")));
 	await h.fire("session_shutdown");
 	expect(h.sent.length).toBe(1);
-	expect(h.told.filter((n) => n.k !== "shown")).toEqual([{ k: "typed", moment: "to-commit", text: "commit it my way", from: "commit" }, { k: "used", moment: "to-commit", id: "commit" }]);
+	expect(h.told.filter((n) => n.k !== "shown")).toEqual([{ k: "typed", moment: "to-commit", text: "commit it my way", can: ["commit", "release", "clean", "alerts"], from: "commit", base: expect.stringContaining("Commit and push this work.") }, { k: "used", moment: "to-commit", id: "commit" }]);
 	expect(h.told.findLast((n) => n.k === "shown")).toMatchObject({ moment: "to-commit", ids: expect.arrayContaining(["commit"]) });
 });

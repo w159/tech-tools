@@ -563,9 +563,18 @@ def _cli(verb, sid):
     return f'python3 "{os.path.join(_HERE, "atlas_phase.py")}" {verb} --session {sid}'
 
 
-def _plan_cmd(sid):
+def _plan_cmd(sid, root=None):
+    """`root`: names the test command this project is known to run (scripts/atlas_habits.py), not a placeholder."""
+    check = ""
+    if root is not None:
+        try:
+            import atlas_habits
+
+            check = atlas_habits.plan_check(root)
+        except Exception:  # noqa: BLE001 -- the placeholder is the fallback
+            check = ""
     return (_cli("record-plan", sid) + ' --claim "<cause>" '
-            '--evidence <path:line> --check "<test command>" --reason-regex "<text of the failure>"')
+            f'--evidence <path:line> --check "{check or "<test command>"}" --reason-regex "<text of the failure>"')
 
 
 def _missing(root, doc, to_edit=False, no_code=False):
@@ -596,7 +605,7 @@ def _missing(root, doc, to_edit=False, no_code=False):
             miss.append("name-check")
         if miss:
             return "theory not fully recorded (" + ", ".join(miss) + ")", (
-                _plan_cmd(sid) if len(miss) == 3 else " and ".join(_cli(v, sid) + " ..." for v in miss))
+                _plan_cmd(sid, root) if len(miss) == 3 else " and ".join(_cli(v, sid) + " ..." for v in miss))
     elif phase == "test":
         if not check.get("red"):
             why = f" (last failing run not credited: {check['why_not']})" if check.get("why_not") else ""
@@ -668,7 +677,7 @@ def outstanding(root, doc, need, no_code=False):
         miss = _missing(root, {**doc, "phase": p}, to_edit=True)
         if miss and not (plan and miss[0].startswith("a validate reason")):
             out.append(miss)
-            plan = plan or miss[1] == _plan_cmd(doc["session"])
+            plan = plan or miss[1] == _plan_cmd(doc["session"], root)
     return out
 
 

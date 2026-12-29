@@ -166,7 +166,7 @@ class LearningGuardTests(GuardBase):
 
     def test_reading_and_working_on_the_source_pass(self):
         self.check(["python3 x/atlas_learn.py status --json", "python3 atlas_learn.py --root . status", 'python3 "/p q/atlas_learn.py" --root "/a b" status',
-                    "python3 -m pytest -q test_atlas_learn.py", "rg atlas/learn docs", "grep -rn '.atlas/learn' docs plugins", "sed -n 1,20p plugins/atlas/scripts/atlas_learn.py",
+                    "python3 -m pytest -q test_atlas_learn.py", "python3 -m pytest -q test_atlas_moves.py test_atlas_habits.py", "ruff check atlas_moves.py", "sed -n 1,9p plugins/atlas/scripts/atlas_habits.py", "rg atlas/learn docs", "grep -rn '.atlas/learn' docs plugins", "sed -n 1,20p plugins/atlas/scripts/atlas_learn.py",
                     "git add plugins/atlas/scripts/atlas_learn.py", "git commit -m 'the store moves to ~/.atlas/learn'", "cat plugins/atlas/scripts/atlas_learn.py | head", "ruff check atlas_learn.py",
                     "grep -rn 'import atlas_learn' plugins", "python3 tools/atlas_learning_sim.py", "ls ~/.atlas", "npm run learn", "cd learn && ls", "echo learn to keep it",
                     # what a second review found refused for no reason
@@ -184,7 +184,11 @@ class LearningGuardTests(GuardBase):
                     "python3 -c \"import atlas_learn; atlas_learn.act('.','keep','ab12')\"", "python3 -m atlas_learn --root /p keep ab12",
                     'python3 atlas_learn.py --root "$(git rev-parse --show-toplevel)" keep ab12', "L=/p/atlas_learn.py; python3 $L keep ab12", "python3 atlas_learn.py \\\n  keep ab12",
                     "python3 - <<'E'\nfrom atlas_learn import trust\ntrust('.')\nE", "PYTHONPATH=x python3 atlas_learn.py keep ab12", 'echo "$(python3 atlas_learn.py keep ab12)"',
-                    "cat > /tmp/x.py <<'E'\nimport sys, atlas_learn\nE", "python3 atlas_learn.py status && python3 atlas_learn.py keep ab"], "deny")
+                    "cat > /tmp/x.py <<'E'\nimport sys, atlas_learn\nE", "python3 atlas_learn.py status && python3 atlas_learn.py keep ab",
+                    # the habits and the buttons: what is told to them is evidence, and the switches are the owner's
+                    "python3 /p/scripts/atlas_moves.py --root . sync", "echo '[]' | python3 atlas_moves.py --root . sync", "python3 atlas_moves.py --root . drop learned:ab", "python3 atlas_learn.py off correct",
+                    "python3 atlas_learn.py --root . lookback", "python3 -c \"import atlas_moves; atlas_moves.take('.', [], 's')\"", "python3 -c 'from atlas_habits import note_checks'", "cat ~/.atlas/learn/everywhere/rules.json",
+                    "cd ~/.atlas && cat learn/seen.json"], "deny")
 
     def test_file_tools_are_refused_too(self):
         for name, given in (("Write", {"file_path": "/h/.atlas/learn/ab/rules.json"}), ("Edit", {"path": "~/.atlas/learn/ways.json"}),

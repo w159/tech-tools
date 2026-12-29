@@ -1258,7 +1258,20 @@ def _learning():
         return False
 
 
-def _learned(root, session_id):
+def _look_back(root, near):
+    """The first session with the loop reads this project's earlier ones, on its own time: nobody waits for it."""
+    import atlas_learn
+
+    data, trusted = atlas_learn.load(root)
+    if trusted and not data.get("looked"):
+        import subprocess
+
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "atlas_learn.py")
+        subprocess.Popen([sys.executable, script, "--root", str(root), "lookback", "--near", str(near or "")],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _learned(root, session_id, payload_path=""):
     """(rules block, notice for the person) of the learning loop for this session. Never breaks boot."""
     try:
         import atlas_learn
@@ -1267,7 +1280,8 @@ def _learned(root, session_id):
         if not session_id or worker_inbox.is_worker_env() or not os.path.isdir(os.path.join(root, ".atlas", ".run")):
             return "", ""
         begun = atlas_learn.start(root, session_id)
-        return begun["text"], atlas_learn.notice(begun["moves"])
+        _look_back(root, payload_path)
+        return "\n".join(x for x in (begun["text"], begun["habits"]) if x), atlas_learn.notice(begun["moves"])
     except Exception as exc:  # noqa: BLE001
         with contextlib.suppress(Exception):
             import atlas_faults
@@ -1744,7 +1758,7 @@ def main():
 
                 lines.append(
                     "Before the first code or test edit: recall search, read the code, then `"
-                    + atlas_phase._plan_cmd(payload["session_id"])
+                    + atlas_phase._plan_cmd(payload["session_id"], boot_root)
                     + "`. Then write the failing test, run exactly that test command alone in Bash and see it fail, fix, run it again."
                 )
     if (
@@ -1914,7 +1928,7 @@ def main():
     with contextlib.suppress(Exception):
         import atlas_paths
 
-        learned, learned_notice = _learned(atlas_paths.project_root(payload.get("cwd") or os.getcwd()), payload.get("session_id"))
+        learned, learned_notice = _learned(atlas_paths.project_root(payload.get("cwd") or os.getcwd()), payload.get("session_id"), payload.get("transcript_path"))
 
     # Tail sections (memory, resume, dashboard) are atomic: each is kept whole or dropped whole,
     # after the operating-contract and routing lines above, so a cut never lands inside a fence.

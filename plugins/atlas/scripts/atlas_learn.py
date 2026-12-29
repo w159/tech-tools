@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """atlas_learn: turn failures that keep coming back into rules, and keep only the rules that work.
 
-One loop per project, with no model call of its own:
+One loop per project and one for all projects of this person, with no model call of its own:
 
   look     After each reply and at session end the session's own tool results are read: a command that could not run
            (missing program, unknown option, missing script), edits and reads that miss, Stop gate refusals.
@@ -12,16 +12,23 @@ One loop per project, with no model call of its own:
   decide   The rule is kept when it is KEEP_AT likely that the failure is rarer with it, dropped when it makes no
            difference or does harm. A kept rule still sits out one session in ten: it is dropped once the failure is
            gone without it, and goes back on trial when it stops working. Every move is in its history and can be undone.
+  correct  Where the same program is known to start another way, no advice is needed: Atlas starts it that way
+           (method `do`, scripts/atlas_habits.py). A command this machine does not have needs no trial either.
+  spread   A failure that is about this machine or about how agents work, not about one project, gets one rule that holds
+           in every project, new ones included (`_belongs_everywhere`).
   improve  A dropped rule is written again another way. Which way comes first is drawn by how often each way was
            kept before, over all failures of all projects on this machine: the loop learns how to write rules that work.
 
 What keeps it from loosening anything:
-  - A rule is one line of text at session start. It changes no gate, no check, no setting and no file.
+  - A rule is one line of text at session start, or another way to start the same test, lint or language program. It
+    changes no gate, no check, no setting and no file.
   - A rule Atlas writes is a fixed sentence with the failed command in it. It names another command only when that is
     the same program started another way.
   - A rule a model wrote is a proposal: it reaches no session before the owner has read it and said yes.
   - `lint` refuses texts that touch checks, gates, approvals, pushes, deletions or secrets, whoever wrote them, each
     time a rule is shown. It is a second net: a list of forbidden phrases never catches every wording.
+  - What goes from one project to all of them is a fixed sentence about a program everyone has, or one that two projects
+    had each on their own. Before that, other projects see a hash and a count (seen.json).
   - Everything is kept outside the project, in ATLAS_HOME/learn, signed. hooks/git_guard.py refuses an agent's writes
     there and the owner's verbs below. An agent that sets out to run its own program on this machine can still get
     past that; the signature, the history and the learning screen are there to make it show.
@@ -41,6 +48,7 @@ import os
 import random
 import re
 import shlex
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -68,6 +76,9 @@ RUN_FILES_CAP = 200
 FIX_WITHIN = 8  # shell calls after a failure in which its fix is looked for
 NOT_NEEDED = "no longer needed"
 LIVE = ("trial", "kept")
+EVERYWHERE = "everywhere"  # the store of what holds in every project, in place of a project's path
+COVERED = "the rule for all projects covers it"
+SURE = "it cannot run on this machine, and the same program ran as"
 STATES = (*LIVE, "proposed", "paused", "dropped")
 
 # ---------------------------------------------------------------- ways to write a rule
@@ -77,6 +88,7 @@ METHODS = {
     "order": "says what to do",
     "moment": "names the moment, then what to do",
     "model": "written by your model from the evidence",
+    "do": "corrects the command itself",
 }
 TEMPLATES = ("fact", "order", "moment")
 WHY = {
@@ -161,8 +173,12 @@ def _home() -> Path:
     return Path(os.environ.get("ATLAS_HOME") or Path.home() / ".atlas") / "learn"
 
 
+def _place(root) -> str:
+    return EVERYWHERE if str(root) == EVERYWHERE else os.path.realpath(root)
+
+
 def _folder(root) -> Path:
-    return _home() / _hash(os.path.realpath(root))
+    return _home() / (EVERYWHERE if str(root) == EVERYWHERE else _hash(_place(root)))
 
 
 def store_path(root) -> Path:
@@ -195,7 +211,7 @@ def _key() -> bytes:
 
 def _sign(root, data: dict) -> str:
     """Over this project's own path, so another project's file does not pass, and in order: "the last ten" is evidence."""
-    body = json.dumps([os.path.realpath(root), {k: v for k, v in data.items() if k != "sig"}])
+    body = json.dumps([_place(root), {k: v for k, v in data.items() if k != "sig"}])
     return hmac.new(_key(), body.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
@@ -215,6 +231,8 @@ def _whole(data) -> bool:
             and all(isinstance(f[k], str) for f in data["failures"].values() for k in ("kind", "title", "bad", "fix")) and all(isinstance(f["seen"], dict) for f in data["failures"].values())
             and all(isinstance(r[k], str) for r in data["rules"].values() for k in ("key", "text", "method", "state"))
             and all(isinstance(r[k], dict) for r in data["rules"].values() for k in ("on", "off")) and all(r["state"] in STATES and r["history"][-1]["to"] == r["state"] and isinstance(r["made"], int) for r in data["rules"].values())
+            and isinstance(data.get("checks", {}), dict) and all(isinstance(c[k], str) for c in data.get("checks", {}).values() for k in ("kind", "cmd"))
+            and all(isinstance(c["seen"], dict) and isinstance(c["at"], int) for c in data.get("checks", {}).values()) and isinstance(data.get("off", []), list)
         )
     except (KeyError, TypeError, AttributeError, IndexError):
         return False
@@ -292,7 +310,7 @@ _EXIT = lre(r"^\s*Exit code (\d+)")
 
 
 def _tool_calls(transcript_path: str) -> list:
-    """[(tool, input, output, is_error, ran)] of the main thread, oldest first."""
+    """[(tool, input, output, is_error, ran, seconds)] of the main thread, oldest first."""
     import gate_rerun as gr
 
     calls, order = {}, []
@@ -315,11 +333,12 @@ def _tool_calls(transcript_path: str) -> list:
                     if not isinstance(b, dict):
                         continue
                     if b.get("type") == "tool_use" and isinstance(b.get("id"), str):
-                        calls[b["id"]] = [str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {}, None, False, False]
+                        calls[b["id"]] = [str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {}, None, False, False, gr._epoch(rec.get("timestamp"))]
                         order.append(b["id"])
                     elif b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str) and b["tool_use_id"] in calls:
                         text = gr._result_text(b)
-                        calls[b["tool_use_id"]][2:] = [text, bool(b.get("is_error")), gr._ran(b, text)]
+                        begun, ended = calls[b["tool_use_id"]][5], gr._epoch(rec.get("timestamp"))
+                        calls[b["tool_use_id"]][2:] = [text, bool(b.get("is_error")), gr._ran(b, text), max(0.0, ended - begun) if begun and ended else None]
     except OSError:
         return []
     return [tuple(calls[i]) for i in order if calls[i][2] is not None]
@@ -466,7 +485,7 @@ def scan(transcript_path: str) -> dict:
 
     shell = []  # ([segments], output)
     miss = {"edit-miss": [0, 0], "read-miss": [0, 0]}
-    for tool, given, output, is_error, ran in _tool_calls(transcript_path):
+    for tool, given, output, is_error, ran, _ in _tool_calls(transcript_path):
         if tool in gr.SHELL_TOOLS and ran:
             shell += [(_segments(c), output) for c in gr.shell_commands(tool, given)]
         for key, names, rx in (("edit-miss", ("Edit", "MultiEdit"), _EDIT_MISS), ("read-miss", ("Read",), _READ_MISS)):
@@ -542,12 +561,26 @@ def _session_view(root, session: str, transcript_path: str, known: dict) -> tupl
 
 def observe(root, session: str, transcript_path: str) -> bool:
     """Record what this session showed. Safe to repeat: a session has one entry per failure and rule."""
+    import atlas_habits
+
     data, trusted = load(root)
     if not trusted:
         return False
-    found, dirty = _session_view(root, session, transcript_path, data["failures"])
-    if not found and not data["failures"]:
+    wide, sound = load(EVERYWHERE)
+    known = {**(wide["failures"] if sound else {}), **data["failures"]}
+    found, dirty = _session_view(root, session, transcript_path, known)
+    ran = atlas_habits.session_checks(transcript_path, root)
+    if sound and wide["rules"]:
+        _record(EVERYWHERE, session, {k: v for k, v in found.items() if k in wide["failures"]}, dirty, {}, _hash(_place(root)))
+    if not found and not data["failures"] and not ran:
         return False
+    return _record(root, session, found, dirty, ran)
+
+
+def _record(root, session: str, found: dict, dirty: bool, ran: dict, project: str = "") -> bool:
+    """Into one store. `project`: which one it was, in the store for all of them."""
+    import atlas_habits
+
     sid, now = _hash(session), int(time.time())
     arms = _arms(root, session)
     with _lock(root):
@@ -571,6 +604,9 @@ def observe(root, session: str, transcript_path: str) -> bool:
             if row["fail"]:
                 f["at"] = data["count"]
             f["seen"] = dict(list(f["seen"].items())[-SEEN_CAP:])
+            if project and row["fail"]:
+                f["projects"] = sorted({*f.get("projects", []), project})[:50]
+        atlas_habits.note_checks(data, sid, ran)
         for arm in ("on", "off"):
             for rid in arms.get(arm) or []:
                 rule = data["rules"].get(rid)
@@ -578,12 +614,24 @@ def observe(root, session: str, transcript_path: str) -> bool:
                 if rule and rule["state"] in LIVE and rule["key"] in found and rule["history"][-1]["at"] <= arms["at"]:
                     rule[arm][sid] = [int(found[rule["key"]]["fail"]), int(dirty)]
                     rule["used"] = data["count"]
+                    if project and arm == "on":
+                        _note_exception(rule, project, sid, found[rule["key"]]["fail"])
         if len(data["failures"]) > FAILURES_CAP:
             used = {x["key"] for x in data["rules"].values()}
             for key in sorted((k for k in data["failures"] if k not in used), key=lambda k: data["failures"][k]["last"])[: len(data["failures"]) - FAILURES_CAP]:
                 del data["failures"][key]
         _save(root, data)
     return True
+
+
+def _note_exception(rule: dict, project: str, sid: str, failed: bool) -> None:
+    """A rule for all projects that keeps failing in one of them stops there and goes on elsewhere."""
+    row = rule.setdefault("where", {}).setdefault(project, {})
+    row[sid] = int(failed)
+    rule["where"][project] = row = dict(list(row.items())[-10:])
+    few, _, share = SLIPPING
+    if len(row) >= few - 2 and sum(row.values()) > share * len(row):
+        rule["not_in"] = sorted({*rule.get("not_in", []), project})
 
 
 # ---------------------------------------------------------------- decide
@@ -713,12 +761,38 @@ def next_share(m: dict, among=TEMPLATES, draws: int = 400) -> dict:
 
 def _pick_method(m: dict, key: str, left: list) -> str:
     """Draw a way of writing by its record (Thompson sampling); the same record gives the same draw."""
-    rng = random.Random(f"{key}:{sorted(left)}:{sorted((k, *v.values()) for k, v in m.items())}")
+    rng = random.Random(f"{key}:{sorted(left)}:{sorted((k, *v.values()) for k, v in m.items() if k != "do")}")
     return max(left, key=lambda k: rng.betavariate(1 + m[k]["kept"], 1 + m[k]["dropped"]))
+
+
+_STARTED = lre(r"^(?:pytest|unittest|mypy|ruff|pyright|black|isort|flake8|coverage|tox|nox|tsc|tsgo|eslint|vitest|jest|biome|prettier|playwright|python[\d.]*|node)$")
+
+
+def _can_correct(failure: dict) -> bool:
+    """The same test, lint or language program ran another way. Nothing else is ever started in an agent's place."""
+    return failure["kind"] in ("missing", "module") and bool(failure["fix"]) and bool(_STARTED.match(os.path.basename(failure.get("subject", ""))))
+
+
+def fits(root, fix: str) -> bool:
+    """What a rule names can be there in this project: `uv run` needs a Python project, a path needs the file."""
+    first = fix.split(" ")[0]
+    if first.startswith("~"):
+        return os.path.exists(os.path.expanduser(first))
+    if "/" in first:
+        return os.path.exists(os.path.join(root, first))
+    wants = {"uv": ("pyproject.toml", "uv.lock"), "poetry": ("poetry.lock",), "hatch": ("pyproject.toml",), **dict.fromkeys(("npx", "npm", "pnpm", "yarn", "bun", "bunx"), ("package.json",))}
+    return first not in wants or any(os.path.exists(os.path.join(root, f)) for f in wants[first])
+
+
+def _sure(failure: dict) -> bool:
+    """No trial can say more: the program is not on this machine, and never ran in any session that needed it."""
+    return _can_correct(failure) and all(failure["seen"].values()) and (failure["kind"] == "module" or "/" not in failure["subject"] and shutil.which(failure["subject"]) is None)
 
 
 def write_rule(key: str, failure: dict, method: str) -> str:
     """The rule's text, or "" when this way has nothing to say about this failure."""
+    if method == "do":
+        return f"Use `{failure['fix']}`: `{failure['bad']}` does not run here." if _can_correct(failure) else ""
     if failure["kind"] == "habit":
         return HABITS[key][method] if key in HABITS else ""
     if failure["kind"] == "gate":
@@ -767,8 +841,10 @@ def _add_rule(data: dict, key: str, text: str, method: str, by: str = "atlas", s
     if rid in data["rules"]:
         return ""
     now = int(time.time())
+    if method == "do" and _sure(data["failures"][key]):
+        state = "kept"
     data["rules"][rid] = {"key": key, "text": text, "method": method, "state": state, "made": now, "used": data["count"], "on": {}, "off": {},
-                          "history": [{"at": now, "from": "", "to": state, "why": "written after " + _times(data["failures"][key]), "by": by}]}
+                          "history": [{"at": now, "from": "", "to": state, "why": f"{SURE} `{data['failures'][key]['fix']}`" if method == "do" and state == "kept" else "written after " + _times(data["failures"][key]), "by": by}]}
     return rid
 
 
@@ -796,8 +872,84 @@ def stuck(data: dict) -> list:
 
 def _ways_left(data: dict, key: str) -> list:
     tried = _tried(data, key)
-    texts = {m: write_rule(key, data["failures"][key], m) for m in TEMPLATES if m not in tried}
-    return [m for m, text in texts.items() if text and not lint(text)]
+    texts = {m: write_rule(key, data["failures"][key], m) for m in (("do",) if _corrects() else ()) + TEMPLATES if m not in tried}
+    left = [m for m, text in texts.items() if text and not lint(text)]
+    return ["do"] if "do" in left else left
+
+
+# programs every machine of this kind has or lacks alike: what one of them cannot do here is no project's doing
+_EVERYONES = lre(r"^(?:python|pip|node|sed|grep|egrep|awk|date|find|xargs|sort|stat|readlink|realpath|timeout|gtimeout|tar|cp|ls|head|tail|cut|base64|sha256sum|md5sum|nproc|tac|tree|wget|gsed|rg|fd|jq)$")
+
+
+def _belongs_everywhere(key: str, failure: dict, elsewhere: int) -> str:
+    """Why this failure is not one project's own, "" when it may be. `elsewhere`: other projects that had the same one."""
+    if key.startswith("cmd:"):
+        name = failure["subject"] if failure["kind"] == "missing" else failure.get("program", "")
+        if failure["kind"] in ("missing", "option") and _EVERYONES.match(name) and not re.search(r"[/ ]", failure["fix"]):
+            return "it is about this machine, not about one project"
+    return f"it came up in {elsewhere + 1} projects" if elsewhere else ""
+
+
+def _seen_file() -> Path:
+    return _home() / "seen.json"
+
+
+def _elsewhere(root, data: dict) -> dict:
+    """{failure key: the projects that had it, this one included}. The shared file holds hashes only, so nothing one project
+    names can be read from another. It is written anew here with what this project has now."""
+    import atlas_memory
+
+    here = _hash(_place(root))
+    mine = {_hash(f"{k}|{f['fix']}", 16): k for k, f in data["failures"].items() if sum(f["seen"].values()) >= MIN_SESSIONS}
+    with atlas_memory._file_lock(_seen_file(), timeout=5):
+        try:
+            doc = json.loads(_seen_file().read_text(encoding="utf-8"))
+            doc = doc["seen"] if _signed(EVERYWHERE, doc) else {}
+        except (OSError, ValueError, KeyError):
+            doc = {}
+        new = {h: p for h in {*doc, *mine} if (p := sorted({*doc.get(h, []), here} if h in mine else {*doc.get(h, [])} - {here}))}
+        if new != doc:
+            body = {"seen": new}
+            _write(_seen_file(), dict(body, sig=_sign(EVERYWHERE, body)))
+    return {k: new[h] for h, k in mine.items()}
+
+
+def _spread(root, data: dict) -> list:
+    """Hand the failures that are not this project's own to the store for all of them. The project's own rules for those
+    rest. Returns the moves."""
+    elsewhere = _elsewhere(root, data)
+    why = {k: w for k, them in elsewhere.items() if not data["failures"][k].get("closed") and (w := _belongs_everywhere(k, data["failures"][k], len(them) - 1))}
+    if not why:
+        return []
+    here, moves = _hash(_place(root)), []
+    with _lock(EVERYWHERE):
+        wide, trusted = load(EVERYWHERE)
+        if not trusted:
+            return []
+        for key, reason in why.items():
+            f = data["failures"][key]
+            old = wide["failures"].get(key)
+            if old is None:
+                wide["failures"][key] = dict({k: f.get(k, "") for k in ("kind", "title", "bad", "program", "subject", "fix", "first", "last")}, seen=dict(f["seen"]), at=wide["count"], why=reason, projects=elsewhere[key][:50])
+                proven = next((r for r in data["rules"].values() if r["key"] == key and r["state"] == "kept" and r["method"] != "model"), None)
+                if proven:  # it worked in one project: the trial goes on from the same words
+                    rid = _add_rule(wide, key, proven["text"], proven["method"])
+                    if rid:
+                        moves.append({"id": "e:" + rid, "text": proven["text"], "from": "", "to": wide["rules"][rid]["state"], "why": reason, "by": "atlas"})
+            elif here not in old.get("projects", []):
+                old["projects"] = sorted([*old.get("projects", []), here])[:50]
+                old["why"] = old.get("why") or reason
+            else:
+                continue
+        _save(EVERYWHERE, wide)
+    return moves
+
+
+def _covered(root) -> set:
+    """The failures a live rule for all projects takes care of here."""
+    wide, trusted = load(EVERYWHERE)
+    here = _hash(_place(root))
+    return {r["key"] for r in wide["rules"].values() if r["state"] in LIVE and here not in r.get("not_in", []) and fits(root, wide["failures"].get(r["key"], {}).get("fix", ""))} if trusted else set()
 
 
 def settle(root) -> list:
@@ -805,12 +957,27 @@ def settle(root) -> list:
     data, trusted = load(root)
     if not trusted or not data["failures"]:
         return []
+    first, covered = [], set()
+    if str(root) != EVERYWHERE:
+        first = _spread(root, data)
+        first += [dict(m, id="e:" + m["id"]) for m in settle(EVERYWHERE)]
+        covered = _covered(root)
+    return first + _settle(root, covered)
+
+
+def _settle(root, covered: set) -> list:
     with _lock(root):
         data, trusted = load(root)
         if not trusted:
             return []
         moves = []
         for rid, rule in data["rules"].items():
+            if rule["key"] in covered and rule["state"] in LIVE and rule.get("by") != "owner":
+                _move(rule, "paused", COVERED)
+                moves.append({"id": rid, "text": rule["text"], "from": "", "to": "paused", "why": COVERED, "by": "atlas"})
+                continue
+            if rule["key"] not in covered and rule["state"] == "paused" and rule["history"][-1]["why"] == COVERED:
+                moves.append(dict(_move(rule, rule["history"][-1]["from"], "the rule for all projects stopped"), id=rid, text=rule["text"]))
             verdict = _verdict(rule) if rule["state"] in LIVE else None
             if not verdict and rule["state"] == "trial" and data["count"] - rule.get("used", 0) >= IDLE_AFTER:
                 verdict = "paused", f"no chance to judge it in {IDLE_AFTER} sessions"
@@ -820,12 +987,14 @@ def settle(root) -> list:
                     data["failures"].get(rule["key"], {})["seen"] = {}  # a rule again only when it comes back
         room = MAX_TRIALS - sum(r["state"] == "trial" for r in data["rules"].values())
         for rid, rule in data["rules"].items():  # what it is about came back: go on where the trial stopped
-            idle = rule["state"] == "paused" and rule["history"][-1]["by"] == "atlas"
+            idle = rule["state"] == "paused" and rule["history"][-1]["by"] == "atlas" and rule["history"][-1]["why"] != COVERED
             if room > 0 and idle and data["failures"].get(rule["key"], {}).get("at", 0) > rule.get("used", 0) + IDLE_AFTER:
                 rule["used"] = data["count"]
                 room -= 1
                 moves.append(dict(_move(rule, "trial", "its failure came back"), id=rid, text=rule["text"]))
         for key in open_failures(data):
+            if key in covered:
+                continue
             if room <= 0:
                 break
             worked = next((i for i, x in data["rules"].items() if x["key"] == key and x["state"] == "dropped" and x["history"][-1]["why"].startswith(NOT_NEEDED)), "")
@@ -838,8 +1007,8 @@ def settle(root) -> list:
                 method = _pick_method(record(root, data), key, ways)
                 rid = _add_rule(data, key, write_rule(key, data["failures"][key], method), method)
                 if rid:
-                    room -= 1
-                    moves.append({"id": rid, "text": data["rules"][rid]["text"], "from": "", "to": "trial", "why": data["rules"][rid]["history"][0]["why"], "by": "atlas"})
+                    room -= data["rules"][rid]["state"] == "trial"
+                    moves.append({"id": rid, "text": data["rules"][rid]["text"], "from": "", "to": data["rules"][rid]["state"], "why": data["rules"][rid]["history"][0]["why"], "by": "atlas"})
         if moves:
             _save(root, data)
             if any(m["to"] in ("kept", "dropped") for m in moves):
@@ -855,33 +1024,66 @@ def _arm(session: str, rid: str, state: str) -> str:
     return "on" if share >= (HOLDOUT if state == "kept" else 0.5) else "off"
 
 
-def block(rules: list) -> str:
-    if not rules:
-        return ""
-    return ("Learned in this project (Atlas wrote these after commands and edits failed here; they never replace a gate, "
-            "a check or the user's words):\n" + "\n".join(f"- {t}" for t in rules))
+def _corrects() -> bool:
+    """This harness lets Atlas change a command before it runs, without answering for the owner. Pi asks for no
+    permission by command; elsewhere a changed command would have to be allowed by the hook itself."""
+    return os.environ.get("ATLAS_HARNESS") == "pi"
 
 
-def start(root, session: str) -> dict:
-    """Session start: settle, pick this session's rules and write down its arms. {text, on, off, moves}"""
-    none = {"text": "", "on": [], "off": [], "moves": []}
-    if not enabled() or not session:
-        return none
-    arms = _arms(root, session)
-    if arms:  # the same session again (resume, compaction): its arms stay
-        data, trusted = load(root)
-        shown = [data["rules"][i]["text"] for i in arms["on"] if trusted and data["rules"].get(i, {}).get("state") in LIVE and not lint(data["rules"][i]["text"])]
-        return dict(none, text=block(shown), on=arms["on"], off=arms["off"])
-    moves = settle(root)
+def block(rules: list, wide: list = ()) -> str:
+    out = []
+    if wide:
+        out.append("Learned over all your projects:\n" + "\n".join(f"- {t}" for t in wide))
+    if rules:
+        out.append("Learned in this project:\n" + "\n".join(f"- {t}" for t in rules))
+    return "Atlas wrote these rules after commands and edits failed; they never replace a gate, a check or the user's words.\n" + "\n".join(out) if out else ""
+
+
+def _shown(root, data: dict, ids: list) -> list:
+    """The texts of these rules that are said out loud: not one that corrects the command by itself."""
+    rules = [data["rules"].get(i) for i in ids]
+    return [r["text"] for r in rules if r and r["state"] in LIVE and not lint(r["text"]) and not (r["method"] == "do" and _corrects() and _habit_on(root, "correct"))]
+
+
+def _habit_on(root, habit: str) -> bool:
+    data, trusted = load(root)
+    return trusted and habit not in (data.get("off") or [])
+
+
+def corrections(root, session: str, every: bool = False) -> list:
+    """[(what cannot run, what runs in its place)] by the rules this session started with; `every`: by all that are live."""
+    if not _habit_on(root, "correct"):
+        return []
+    out = {}
+    for store in (EVERYWHERE, root):
+        if not store_path(store).exists():
+            continue
+        data, trusted = load(store)
+        ids = data["rules"] if every else _arms(store, session).get("on") or []
+        for rid in ids if trusted else []:
+            rule = data["rules"].get(rid)
+            f = data["failures"].get(rule["key"]) if rule else None
+            if f and rule["method"] == "do" and rule["state"] in LIVE and _can_correct(f) and not lint(rule["text"]) and fits(root, f["fix"]) and _hash(_place(root)) not in rule.get("not_in", []):
+                out[f["bad"]] = f["fix"]
+    return list(out.items())
+
+
+def _draw(root, session: str, room: list, here: str = "") -> tuple[list, list]:
+    """This session's (with, without) of one store's rules, written down. `room`: [rules, characters] still free."""
     data, trusted = load(root)
     if not trusted:
-        return none
+        return [], []
     # trials first, or a full list would keep them from being seen; then the owner's; the other kept ones take turns
-    picked = sorted(((i, r) for i, r in data["rules"].items() if r["state"] in LIVE and not lint(r["text"])), key=lambda x: (x[1]["state"] == "kept", x[1].get("by") != "owner", _hash(session + x[0])))
-    on, off, size = [], [], 0
+    picked = sorted(((i, r) for i, r in data["rules"].items() if r["state"] in LIVE and not lint(r["text"]) and here not in r.get("not_in", ())
+                     and (not here or fits(here, data["failures"].get(r["key"], {}).get("fix", "")))),
+                    key=lambda x: (x[1]["state"] == "kept", x[1].get("by") != "owner", _hash(session + x[0])))
+    on, off = [], []
     for rid, rule in picked:
-        size += len(rule["text"])
-        if len(on) + len(off) >= SHOW_RULES or size > SHOW_CHARS:
+        quiet = rule["method"] == "do" and _corrects()
+        if not quiet:
+            room[0] -= 1
+            room[1] -= len(rule["text"])
+        if room[0] < 0 or room[1] < 0:
             break  # decided before the arm is: a rule there is no room for counts in neither
         (off if rule.get("by") != "owner" and _arm(session, rid, rule["state"]) == "off" else on).append(rid)
     if on or off:
@@ -889,7 +1091,33 @@ def start(root, session: str) -> dict:
         _write(path, dict(arms, sig=_sign(root, arms)))
         for old in sorted(path.parent.glob("*.json"), key=lambda p: p.stat().st_mtime)[:-RUN_FILES_CAP]:
             old.unlink(missing_ok=True)
-    return {"text": block([data["rules"][i]["text"] for i in on]), "on": on, "off": off, "moves": moves}
+    return on, off
+
+
+def start(root, session: str) -> dict:
+    """Session start: settle, pick this session's rules and write down its arms. {text, habits, on, off, moves}"""
+    import atlas_habits
+
+    none = {"text": "", "habits": "", "on": [], "off": [], "moves": []}
+    if not enabled() or not session:
+        return none
+    again = _arms(root, session) or _arms(EVERYWHERE, session)
+    moves = [] if again else settle(root)  # the same session again (resume, compaction): its arms stay
+    data, trusted = load(root)
+    if not trusted:
+        return none
+    if again:
+        drawn = [(a.get("on") or [], a.get("off") or []) for a in (_arms(EVERYWHERE, session), _arms(root, session))]
+    else:
+        room, here = [SHOW_RULES, SHOW_CHARS], os.path.realpath(root)
+        wide = _draw(EVERYWHERE, session, room, here) if store_path(EVERYWHERE).exists() else ([], [])
+        drawn = [wide, _draw(root, session, room)]
+    told = block(_shown(root, data, drawn[1][0]), _shown(root, load(EVERYWHERE)[0], drawn[0][0]))
+    try:
+        habits = atlas_habits.block(root, data)
+    except Exception:  # noqa: BLE001 -- odd history costs the lines, not the rules
+        habits = ""
+    return {"text": told, "habits": habits, "on": ["e:" + i for i in drawn[0][0]] + drawn[1][0], "off": ["e:" + i for i in drawn[0][1]] + drawn[1][1], "moves": moves}
 
 
 def notice(moves: list) -> str:
@@ -903,6 +1131,12 @@ def notice(moves: list) -> str:
 
 def act(root, verb: str, rid: str) -> str:
     """keep, drop, pause, resume or undo one rule on the owner's word. Returns an error, or ""."""
+    if rid.startswith("learned:"):
+        import atlas_moves
+
+        return atlas_moves.act(root, verb, rid)
+    if rid.startswith("e:"):
+        root, rid = EVERYWHERE, rid[2:]
     with _lock(root):
         data, trusted = load(root)
         if not trusted:
@@ -996,6 +1230,39 @@ def trust(root, fresh: bool = False) -> str:
     return ""
 
 
+def switch(root, habit: str, on: bool) -> str:
+    """One of the things Atlas does differently here (atlas_habits.HABITS), on or off, by the owner."""
+    import atlas_habits
+
+    if habit not in atlas_habits.HABITS:
+        return f"no habit {habit}"
+    with _lock(root):
+        data, trusted = load(root)
+        if not trusted:
+            return "the learning file was changed outside Atlas; trust it first"
+        data["off"] = sorted({*(data.get("off") or [])} - {habit} | (set() if on else {habit}))
+        _save(root, data)
+    return ""
+
+
+def look_back(root, near: str = "") -> int:
+    """Read the earlier sessions of this project once, so that a project Atlas knows for weeks does not start from
+    nothing. Counts failures and checks; a rule still gets its own trial. Returns how many were read."""
+    import atlas_habits
+
+    data, trusted = load(root)
+    if not trusted or data.get("looked"):
+        return 0
+    with _lock(root):
+        data, _ = load(root)
+        data["looked"] = True  # first: a session that cannot be read must not be tried at every start
+        _save(root, data)
+    n = 0
+    for path in atlas_habits.past_transcripts(root, near):
+        n += observe(root, Path(path).stem, path)
+    return n
+
+
 def suggest(root, on: bool) -> str:
     with _lock(root):
         data, trusted = load(root)
@@ -1009,23 +1276,29 @@ def suggest(root, on: bool) -> str:
 def _spent(rule: dict) -> int:
     """Sessions this rule's trial took."""
     arms = rule.get("proof") or tally(rule)
+    if rule["history"][0]["to"] == "kept":
+        return MIN_SESSIONS  # no trial: only the sessions that showed it
     return arms["on"][1] + arms["off"][1]
 
 
 def picture(root) -> dict:
     """Everything the screens show, worked out here so no screen does its own math."""
+    import atlas_habits
+    import atlas_moves
+
     data, trusted = load(root)
+    wide, sound = load(EVERYWHERE)
     rules = []
-    for rid, r in data["rules"].items():
+    for scope, store, rid, r in [("project", data, i, r) for i, r in data["rules"].items()] + [(EVERYWHERE, wide, "e:" + i, r) for i, r in wide["rules"].items() if sound]:
         t = tally(r)
-        f = data["failures"].get(r["key"]) or {}
+        f = store["failures"].get(r["key"]) or {}
         proof = r.get("proof") if r["state"] == "kept" or r["state"] == "dropped" and not t["on"][1] + t["off"][1] else None
-        rules.append({"id": rid, "text": r["text"], "state": r["state"], "method": r["method"], "about": f.get("title", r["key"]), "on": (proof or t)["on"], "off": (proof or t)["off"], "since": {"on": t["on"], "off": t["off"]} if proof else None,
+        rules.append({"id": rid, "scope": scope, "projects": max(1, len(f.get("projects") or [])), "spread": f.get("why", ""), "here": _hash(_place(root)) not in r.get("not_in", []), "text": r["text"], "state": r["state"], "method": r["method"], "about": f.get("title", r["key"]), "on": (proof or t)["on"], "off": (proof or t)["off"], "since": {"on": t["on"], "off": t["off"]} if proof else None,
                       "p": round(rarer(*(proof or t)["on"], *(proof or t)["off"]), 3), "by": r.get("by", ""), "made": r["made"], "at": r["history"][-1]["at"], "why": r["history"][-1]["why"], "history": [{k: h[k] for k in ("at", "from", "to", "why", "by")} for h in r["history"]]})
     order = {"proposed": 0, "trial": 1, "kept": 2, "paused": 3, "dropped": 4}
     rules.sort(key=lambda r: (order[r["state"]], -r["at"]))
     can_help = set(stuck(data))
-    live = {r["key"]: i for i, r in data["rules"].items() if r["state"] in (*LIVE, "proposed")}
+    live = {r["key"]: "e:" + i for i, r in wide["rules"].items() if sound and r["state"] in LIVE} | {r["key"]: i for i, r in data["rules"].items() if r["state"] in (*LIVE, "proposed")}
     failures = [{"key": k, "title": f["title"], "fix": f["fix"], "failed": sum(f["seen"].values()), "sessions": len(f["seen"]), "recent": list(f["seen"].values())[-20:],
                  "rule": live.get(k, ""), "stuck": k in can_help, "closed": bool(f.get("closed"))} for k, f in data["failures"].items()]
     failures.sort(key=lambda f: (-f["failed"], f["key"]))
@@ -1039,7 +1312,7 @@ def picture(root) -> dict:
     everywhere = record(root, data)
     share = next_share(everywhere)
     ways = [dict(id=m, what=METHODS[m], next=round(share.get(m, 0), 2), **n) for m, n in everywhere.items()]
-    return {"file": str(store_path(root)), "on": enabled(), "trusted": trusted, "suggest": bool(data.get("suggest")), "rules": rules, "failures": failures, "methods": ways,
+    return {"file": str(store_path(root)), "on": enabled(), "trusted": trusted, "suggest": bool(data.get("suggest")), "rules": rules, "failures": failures, "methods": ways, "habits": atlas_habits.picture(root, data) if trusted else [], "buttons": atlas_moves.buttons(root) if trusted else [],
             "solved": [{"at": a, "rules": n, "sessions": s} for a, n, s in sorted(solved)]}
 
 
@@ -1056,8 +1329,11 @@ def main(argv=None) -> int:
     p.add_argument("--by", choices=("model", "owner"), default="model")
     sub.add_parser("ask").add_argument("--key", default="")
     sub.add_parser("suggest").add_argument("to", choices=("on", "off"))
+    for verb in ("on", "off"):
+        sub.add_parser(verb, help="one of: checks, along, correct, buttons").add_argument("habit")
     sub.add_parser("trust")
     sub.add_parser("reset")
+    sub.add_parser("lookback").add_argument("--near", default="")
     a = ap.parse_args(argv)
     root = a.root
     if root is None:
@@ -1072,10 +1348,14 @@ def main(argv=None) -> int:
         if not pic["trusted"]:
             print("The learning file was changed outside Atlas on this machine. Its rules are not used until you trust it.")
         for r in pic["rules"]:
-            print(f"{r['id']}  {r['state']:<8} with it {r['on'][0]}/{r['on'][1]} failed, without {r['off'][0]}/{r['off'][1]}  {r['text']}")
+            print(f"{r['id']:<10}  {r['state']:<8} {'all projects  ' if r['scope'] == EVERYWHERE else ''}with it {r['on'][0]}/{r['on'][1]} failed, without {r['off'][0]}/{r['off'][1]}  {r['text']}")
         for f in pic["failures"]:
             if not f["rule"]:
                 print(f"{'':8}  {'stuck' if f['stuck'] else 'seen':<8} {f['failed']} of {f['sessions']} sessions  {f['title']}")
+        for h in pic["habits"]:
+            print(f"{h['id']:<10}  {'on' if h['on'] else 'off':<8} {h['title']}: {h['why']}")
+        for b in pic["buttons"]:
+            print(f"{b['id']:<10}  {'on' if b['on'] else 'dropped':<8} {'all projects  ' if b['everywhere'] else ''}button \"{b['label']}\", asked {b['times']} times: {b['text']}")
         if not pic["rules"] and not pic["failures"]:
             print("Nothing learned yet: no failure has come back.")
         return 0
@@ -1085,6 +1365,9 @@ def main(argv=None) -> int:
     error = {
         "propose": lambda: propose(root, a.key, a.text, a.by),
         "suggest": lambda: suggest(root, a.to == "on"),
+        "on": lambda: switch(root, a.habit, True),
+        "off": lambda: switch(root, a.habit, False),
+        "lookback": lambda: "" if look_back(root, a.near) + 1 else "",
         "trust": lambda: trust(root),
         "reset": lambda: trust(root, fresh=True),
     }.get(a.cmd, lambda: act(root, a.cmd, a.id))()

@@ -246,7 +246,10 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 		const ask = outputs.find((o) => o.ask)?.ask;
 		if (ask && !(ctx.hasUI && (await ctx.ui.confirm("Atlas needs your yes", ask)))) return refuse(ask);
 		// The dispatch hook rewrites the brief (name, report line, channel). Pi takes that by mutating input.
-		const brief = outputs.find((o) => o.updated)?.updated?.prompt;
+		const updated = outputs.find((o) => o.updated)?.updated;
+		const brief = updated?.prompt;
+		// A command this machine cannot run, started the way that works here (scripts/atlas_habits.py).
+		if (event.toolName === "bash" && typeof updated?.command === "string") input.command = updated.command;
 		// A resumed run keeps the brief it was started with, and atlas_agent refuses a resume that carries one.
 		if (event.toolName === "atlas_agent" && typeof brief === "string" && !input.resume) input.task = brief;
 		if (context.length) pending.set(event.toolCallId, context);

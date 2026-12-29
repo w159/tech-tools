@@ -261,7 +261,7 @@ class Limits(Base):
 
     def test_off_means_off(self):
         with mock.patch.dict(os.environ, {"ATLAS_LEARN": "off"}):
-            self.assertEqual(learn.start(self.root, "s"), {"text": "", "on": [], "off": [], "moves": []})
+            self.assertEqual(learn.start(self.root, "s"), {"text": "", "habits": "", "on": [], "off": [], "moves": []})
 
     def test_the_engine_writes_only_its_own_files(self):
         before = {p for p in self.root.rglob("*") if p.is_file()}

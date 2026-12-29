@@ -54,7 +54,7 @@ export interface Habits {
 	rates: Record<string, Record<string, [used: number, shown: number]>>;
 	/** Requests the owner keeps typing here, or in several projects. `moments`: when they typed them. */
 	asks: { id: string; label: string; text: string; moments: Record<string, number>; times: number; everywhere: boolean }[];
-	/** The owner's own words for a button they keep rewriting. */
+	/** What the owner keeps adding to a button's words. */
 	words: Record<string, string>;
 	project: {
 		/** The checks that run green here. `secs` is the median; `whole` checks everything. */
@@ -283,8 +283,6 @@ function drafts(facts: Facts): Draft[] {
 
 const RESTS_AFTER = 12; // times in the row without one use before a button leaves it
 const TRUST = 4; // how many times in the row Atlas's own order is worth before the owner's use outweighs it
-/** What stays in a commit whatever the owner's own words for it are. */
-const COMMIT_RULES = 'Commit only the changes that belong to this work. Never commit or push to main, master or production, never use --force and never skip a hook. No AI attribution.';
 
 /** Every button, first to last: what is wrong, then what the owner uses at this moment in this project, then the rest. */
 export function movesOf(facts: Facts): Move[] {
@@ -294,13 +292,13 @@ export function movesOf(facts: Facts): Move[] {
 		const { urgent, stays, source = "atlas", ...m } = d;
 		const [used, shown] = now[m.id] ?? [0, 0];
 		const mine = !m.off && facts.habits?.words[m.id];
-		if (mine) m.text = m.id === "commit" ? `${mine}\n${COMMIT_RULES}` : mine;
+		if (mine) m.text += `\nWhat I usually add to this: ${mine}`;
 		const rests = !stays && !urgent && source !== "yours" && shown >= RESTS_AFTER && !used;
 		const state = m.off ? "off" : urgent ? "urgent" : m.standing ? "standing" : m.quiet || rests ? "resting" : "ready";
 		const usual = 0.9 - (0.8 * i) / all.length;
 		const rate = (used + TRUST * usual) / (Math.max(used, shown) + TRUST);
 		const priority = { urgent: 4, ready: 3, standing: 2, resting: 1, off: 0 }[state] + (stays && !urgent ? 0.995 : Math.min(0.99, rate));
-		const learned = rests && !m.off ? `Not used in the last ${shown} times it was here, so it left the row.` : mine ? "It sends your own words, as you keep typing them here." : used > 2 ? `Used ${used} of the ${Math.max(used, shown)} times it was here at this moment.` : undefined;
+		const learned = rests && !m.off ? `Not used in the last ${shown} times it was here, so it left the row.` : mine ? `It also says what you keep adding: ${oneLine(mine, 80)}` : used > 2 ? `Used ${used} of the ${Math.max(used, shown)} times it was here at this moment.` : undefined;
 		return { ...m, source, state, priority, ...(learned ? { learned } : {}) };
 	});
 	return moves.sort((a, b) => b.priority - a.priority);
@@ -402,17 +400,17 @@ export function readCustom(dir = process.env.PI_CODING_AGENT_DIR || join(homedir
 
 // ---------- live ----------
 type View = { on(event: string, handler: (event: any, ctx: any) => unknown): void };
-/** What the learning script is told.  */
+/** What the learning script is told. */
 type Note =
 	| { k: "shown"; moment: Moment; ids: string[] }
 	| { k: "used"; moment: Moment; id: string }
-	| { k: "typed"; moment: Moment; text: string; /** The button whose words were put in the editor just before. */ from?: string };
+	| { k: "typed"; moment: Moment; text: string; /** The buttons that could be sent then. */ can: string[]; /** The button whose words were put in the editor just before, and those words. */ from?: string; base?: string };
 /** Runs scripts/atlas_moves.py for a project: hands it the notes and gets the habits back. Replaced in tests. */
-export type Learn = (root: string, notes: Note[]) => Promise<Habits | undefined>;
+export type Learn = (root: string, notes: Note[], session: string) => Promise<Habits | undefined>;
 
-const runLearn: Learn = (root, notes) =>
+const runLearn: Learn = (root, notes, session) =>
 	new Promise((resolve) => {
-		const child = execFile("python3", [join(pluginRoot(), "scripts/atlas_moves.py"), "--root", root, "sync"], { timeout: 10_000, maxBuffer: 4 << 20 }, (error, out) => {
+		const child = execFile("python3", [join(pluginRoot(), "scripts/atlas_moves.py"), "--root", root, "sync", "--session", session], { timeout: 10_000, maxBuffer: 4 << 20 }, (error, out) => {
 			try {
 				resolve(error ? undefined : JSON.parse(out));
 			} catch {
@@ -443,7 +441,7 @@ export function startMoves(view: View, pi: ExtensionAPI, learn: Learn = knobOff(
 	let warned = false;
 	let asked = 0; // the newest read wins
 	let stop: (() => void) | undefined;
-	let editing: string | undefined; // the button whose words are in the editor
+	let editing: Move | undefined; // the button whose words are in the editor
 	let notes: Note[] = [];
 
 	const changed = () => {
@@ -464,7 +462,7 @@ export function startMoves(view: View, pi: ExtensionAPI, learn: Learn = knobOff(
 	async function sync(at: ExtensionContext) {
 		const told = notes;
 		notes = [];
-		const habits = await learn(boardRoot(at.cwd, process.env), told).catch(() => undefined);
+		const habits = await learn(boardRoot(at.cwd, process.env), told, at.sessionManager.getSessionId() ?? "").catch(() => undefined);
 		if (habits) facts.habits = habits;
 	}
 
@@ -500,7 +498,7 @@ export function startMoves(view: View, pi: ExtensionAPI, learn: Learn = knobOff(
 	view.on("input", (event: any) => {
 		const text = String(event?.text ?? "").trim();
 		if (event?.source !== "interactive" || !text || /^[/!]/.test(text)) return;
-		notes.push({ k: "typed", moment: momentOf(facts), text, ...(editing ? { from: editing } : {}) });
+		notes.push({ k: "typed", moment: momentOf(facts), text, can: movesOf(facts).filter((m) => m.state !== "off").map((m) => m.id), ...(editing ? { from: editing.id, base: editing.text } : {}) });
 		editing = undefined;
 	});
 	view.on("tool_result", (event: any) => {
@@ -534,7 +532,7 @@ export function startMoves(view: View, pi: ExtensionAPI, learn: Learn = knobOff(
 			if (edit) {
 				const draft = at.ui.getEditorText();
 				at.ui.setEditorText(draft.trim() ? `${draft}\n${move.text}` : move.text);
-				editing = move.id;
+				editing = move;
 				return;
 			}
 			notes.push({ k: "used", moment: momentOf(facts), id: move.id });

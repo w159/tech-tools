@@ -780,12 +780,12 @@ def _transcript_write(payload: dict) -> bool:
 
 # Every pattern here is bounded: a slow one would time the whole guard out, and a guard that times out lets all through.
 _LEARN_FOLDER = lre(r"(?:(?<![\w.-])\.atlas|ATLAS_HOME\}?)[\"']?/{1,3}learn(?![\w-])")
-_LEARN_INSIDE = lre(r"(?<![\w./-])learn/{1,3}(?:key|ways\.json|[0-9a-f]{10})(?![\w-])")
-_LEARN_SCRIPT = lre(r"(?<![\w-])atlas_learn\.py\b")
+_LEARN_INSIDE = lre(r"(?<![\w./-])learn/{1,3}(?:key|ways\.json|seen\.json|everywhere|[0-9a-f]{10})(?![\w-])")
+_LEARN_SCRIPT = lre(r"(?<![\w-])atlas_(?:learn|moves|habits)\.py\b")
 # the module used from code: its functions do what the owner's verbs do
-_LEARN_MODULE = lre(r"\b(?:import|from)[ \t][^\n;]{0,200}?(?<![\w-])atlas_learn\b|import_module\([ \t]*[\"']atlas_learn"
-                           r"|(?<![\w-])atlas_learn[ \t]?\.[ \t]?(?:act|trust|propose|suggest|_\w{1,30})\b|(?<!\S)-m[ \t]{1,5}[\"']?atlas_learn\b")
-_LEARN_VERBS = lre(r"(?<![\w-])atlas_learn(?:\.py)?\b[^\n;|&]{0,300}?\b(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset)\b")
+_LEARN_MODULE = lre(r"\b(?:import|from)[ \t][^\n;]{0,200}?(?<![\w-])atlas_(?:learn|moves|habits)\b|import_module\([ \t]*[\"']atlas_(?:learn|moves|habits)"
+                           r"|(?<![\w-])atlas_(?:learn|moves|habits)[ \t]?\.[ \t]?(?:act|trust|propose|suggest|switch|look_back|take|note_checks|_\w{1,30})\b|(?<!\S)-m[ \t]{1,5}[\"']?atlas_(?:learn|moves|habits)\b")
+_LEARN_VERBS = lre(r"(?<![\w-])atlas_(?:learn|moves|habits)(?:\.py)?\b[^\n;|&]{0,300}?\b(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset|lookback|sync|(?:on|off)[ \t]+(?:checks|along|correct|buttons))\b")
 _MENTIONS = ("git", "gh", "echo", "printf")  # what they are given is text to them, not a file they open
 _SOURCE_TOOLS = frozenset({"cat", "ls", "head", "tail", "wc", "stat", "grep", "rg", "less", "file", "test", "[", "[[", "for", "sed", "awk", "nl", "diff", "cp", "mv", "find", "fd", "chmod",
                            "md5sum", "sha256sum", "ruff", "black", "mypy", "pyright", "pytest", *_MENTIONS})
@@ -830,22 +830,26 @@ def _only_reads_learning(words) -> bool:
     rest = [w for w in words[at + 1:] if not w.startswith("--root=")]
     if rest[:1] == ["--root"]:
         rest = rest[2:]
-    return rest[:1] in (["status"], ["ask"], ["--help"], ["-h"]) and not {"keep", "drop", "pause", "resume", "undo", "propose", "suggest", "trust", "reset"} & set(rest)
+    return rest[:1] in (["status"], ["ask"], ["--help"], ["-h"]) and not {"keep", "drop", "pause", "resume", "undo", "propose", "suggest", "trust", "reset", "on", "off", "lookback"} & set(rest)
+
+
+def _names_learning(text: str) -> bool:
+    return "atlas_learn" in text or "atlas_moves" in text or "atlas_habits" in text
 
 
 def _learning_command(command: str) -> bool:
     """True when a shell command opens the learning folder, or runs atlas_learn for anything but reading."""
     import phase_gate_pre as pre
 
-    if "learn" not in command:
+    if "learn" not in command and not _names_learning(command):
         return False
     inside = _LEARN_INSIDE.search(command) and re.search(r"\b(?:cd|pushd)[ \t][^\n;&|]{0,200}\.atlas", command)  # `cd ~/.atlas && cat learn/key`
-    if not inside and not _LEARN_FOLDER.search(command) and "atlas_learn" not in command:
+    if not inside and not _LEARN_FOLDER.search(command) and not _names_learning(command):
         return False
     if inside:
         return True
     command = _without_prose(re.sub(r"\\\n", " ", command))
-    for line in pre._segments("\n".join(x for x in command.splitlines() if "learn" in x)):
+    for line in pre._segments("\n".join(x for x in command.splitlines() if "learn" in x or _names_learning(x))):
         words = _bare(line)
         head, text = os.path.basename(words[0]), " ".join(words)
         targets = [words[i + 1] for i, w in enumerate(words[:-1]) if ">" in w and set(w) <= set("<>&|")]
@@ -879,10 +883,10 @@ def _learning_write(payload: dict) -> bool:
             return True
         # a script that would do it when it is run; the project's own source and tests may name the module
         written = "\n".join(str(i[k]) for i in items for k in ("content", "new_string", "new_text", "text") if isinstance(i.get(k), str))
-        return "atlas_learn" in written and not all(_LEARN_SOURCE.search(t) or _PROSE.search(t) for t in targets) and bool(_LEARN_MODULE.search(written))
+        return _names_learning(written) and not all(_LEARN_SOURCE.search(t) or _PROSE.search(t) for t in targets) and bool(_LEARN_MODULE.search(written))
     if tool not in _RUNNERS:
         return False
-    return any(_learning_command(text) if shell else bool(_LEARN_FOLDER.search(text) or "atlas_learn" in text and (_LEARN_MODULE.search(text) or _LEARN_VERBS.search(text)))
+    return any(_learning_command(text) if shell else bool(_LEARN_FOLDER.search(text) or _names_learning(text) and (_LEARN_MODULE.search(text) or _LEARN_VERBS.search(text)))
                for shell, text in _commands(ti))
 
 

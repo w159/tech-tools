@@ -364,6 +364,19 @@ class MatchSecretsPatternsTest(unittest.TestCase):
         self.assertNotIn("Reg S-P", ctx)
         self.assertNotIn("GLBA", ctx)
 
+    def test_a_learned_correction_is_input_on_pi_and_never_a_permission(self):
+        payload = json.dumps({"tool_name": "Bash", "session_id": "s", "tool_input": {"command": "pytest -q", "timeout": 5}})
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"ATLAS_HOME": home, "ATLAS_HARNESS": "pi"}):
+            self.assertEqual(_run_main(payload), (0, ""))  # nothing learned on this machine: nothing is loaded
+            os.mkdir(os.path.join(home, "learn"))
+            import atlas_habits
+
+            with mock.patch.object(atlas_habits, "at_shell", return_value=("uv run pytest -q", "told")):
+                spec = json.loads(_run_main(payload)[1])["hookSpecificOutput"]
+            self.assertEqual(spec, {"hookEventName": "PreToolUse", "additionalContext": "told", "updatedInput": {"command": "uv run pytest -q", "timeout": 5}})
+            with mock.patch.object(atlas_habits, "at_shell", side_effect=RuntimeError("x")):
+                self.assertEqual(_run_main(payload), (0, ""))
+
     def test_secret_advisory_exit_zero_subprocess(self):
         proc = subprocess.run(
             [sys.executable, HOOK_PATH],

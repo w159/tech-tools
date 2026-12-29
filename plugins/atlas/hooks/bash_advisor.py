@@ -28,6 +28,10 @@ one-time-per-session nudge to run ponytail-review on the staged diff, armed only
 when the ponytail plugin is enabled (tool_routing.plugin_enabled). The omp twin is
 omp/mandates.ts with the identical parse contract. ATLAS_MANDATES=off disables it.
 
+Learned habits (scripts/atlas_habits.py): a commit that leaves out a file which usually changes too is told once per
+session, and on Pi a command that cannot run on this machine is started the way that works (updatedInput, never a
+permission decision). ATLAS_LEARN=off disables both.
+
 All other commands: silent no-op, exit 0.
 
 Stdlib only. Fail-open by construction: any parse or runtime error exits 0.
@@ -710,6 +714,24 @@ def _commit_nudge(data: dict, command: str) -> str | None:
         return None
 
 
+def _learned(data, command) -> tuple[str | None, str]:
+    """(corrected command or None, what the agent is told) from what this project taught Atlas."""
+    home = os.environ.get("ATLAS_HOME") or os.path.join(os.path.expanduser("~"), ".atlas")
+    if not data.get("session_id") or not os.path.isdir(os.path.join(home, "learn")):
+        return None, ""
+    try:
+        import atlas_habits
+        import atlas_learn
+        import atlas_paths
+
+        cwd = data.get("cwd")
+        root = atlas_paths.project_root(cwd if isinstance(cwd, str) and cwd else os.getcwd())
+        return atlas_habits.at_shell(root, data["session_id"], command, atlas_learn._corrects())
+    except Exception as exc:  # noqa: BLE001 -- the command runs as it was written
+        atlas_hook_guard.fault("bash_advisor", exc, data.get("cwd"))
+        return None, ""
+
+
 def main() -> int:
     data = atlas_hook_guard.load_payload("bash_advisor")
 
@@ -736,18 +758,15 @@ def main() -> int:
             )
         else:
             warning = _commit_nudge(data, command)
-    if warning is None:
+    corrected, told = _learned(data, command)
+    spec = {"hookEventName": "PreToolUse"}
+    if warning or told:
+        spec["additionalContext"] = "\n".join(x for x in (warning, told) if x)
+    if corrected:
+        spec["updatedInput"] = dict(data["tool_input"], command=corrected)
+    if len(spec) == 1:
         return 0  # benign command -- no output, normal flow continues
-    print(
-        json.dumps(
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "additionalContext": warning,
-                }
-            }
-        )
-    )
+    print(json.dumps({"hookSpecificOutput": spec}))
     return 0
 
 

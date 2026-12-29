@@ -687,7 +687,7 @@ def plan_hint(data, nudge):
             doc.get("phase") not in ("research", "theory") or (doc.get("check") or {}).get("cmd")):
         return ""
     return ("[atlas] phase gate: before the first code edit or edit seat, read the code, run the failing check alone "
-            "in Bash, then record the plan in one call: " + atlas_phase._plan_cmd(sid)
+            "in Bash, then record the plan in one call: " + atlas_phase._plan_cmd(sid, root)
             + ". The phases then move by themselves; `advance` calls are not needed." + high)
 
 
