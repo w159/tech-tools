@@ -1,6 +1,6 @@
 # Changelog
 
-## atlas 19.4.4, marketplace 6.19.4 - 2026-12-29: a new interface on Pi, and Atlas learns how each project works
+## atlas 19.4.4, marketplace 6.19.2 - 2026-12-29: a new interface on Pi, and Atlas learns how each project works
 
 ### Added
 - What Atlas learns now changes what it does in a project (atlas, `atlas_habits.py`): the session starts with the project's own checks and says when to run which by how long they take, the phase gate names its test command, a commit that leaves out a file that usually changes too is told, and on Pi a test, lint or language program that this machine does not have is started the way that works.
@@ -20,6 +20,11 @@
 
 ### Security
 - Orders about what was learned are taken only from a click, which Pi signs, or from a terminal with no agent above it (atlas).
+
+## atlas 19.4.1, marketplace 6.19.1 - 2026-12-29: the doctor stops counting gate refusals as failures
+
+### Fixed
+- The doctor no longer counts phase gate refusals (`DENY (phase gate) - ...`) as tool failures (atlas). Before, they put `atlas:explorer` and `atlas:verifier` at a 44% and 50% error rate. Maintenance corrects rows already stored.
 
 ## atlas 19.4.0, marketplace 6.19.0 - 2026-12-29: one prompt, built, used and looked at before you get it
 

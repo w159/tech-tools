@@ -1693,6 +1693,7 @@ def insert_tool_call(conn, session_id, t):
 DENY_MARKERS = (
     "Atlas enforcement:",
     "[atlas gate]",
+    "DENY (phase gate) - ",
     "DENY - ",
     "Task execution failed: DENY",
     # Other policy blocks; each is a start-of-text phrase, never a loose substring.

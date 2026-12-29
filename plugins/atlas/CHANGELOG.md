@@ -21,6 +21,11 @@
 ### Security
 - Orders about what was learned are taken only from a click, which Pi signs, or from a terminal with no agent above it.
 
+## 19.4.1 - 2026-12-29: the doctor stops counting gate refusals as failures
+
+### Fixed
+- The doctor no longer counts phase gate refusals (`DENY (phase gate) - ...`) as tool failures. Before, they put `atlas:explorer` and `atlas:verifier` at a 44% and 50% error rate. Maintenance corrects rows already stored.
+
 ## 19.4.0 - 2026-12-29: one prompt, built, used and looked at before you get it
 
 ### Added
