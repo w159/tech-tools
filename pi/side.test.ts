@@ -74,6 +74,17 @@ test("the usage stays at the foot at any height, and a long plan keeps the step 
 	expect(spent).toMatch(/openai +\$0\.50/);
 });
 
+test("one row stays empty above the usage at the foot, however full the panel is", () => {
+	const files = Array.from({ length: 9 }, (_, i) => ` M src/file${i}.ts`);
+	const f = facts({ view: run(), steps: steps(6, 2), repo: { branch: "main", files, unchecked: 0 } });
+	for (let height = 14; height < 40; height++) {
+		const { text } = draw(f, height);
+		const at = text.findIndex((l) => l.includes("Context"));
+		expect(at).toBeGreaterThan(0);
+		expect(text[at - 1]!.trim()).toBe("");
+	}
+});
+
 test("a loop can be paused, taken up again and ended from the panel", () => {
 	const loop = { status: "running", round: 2, max: 10, last: { exit: 1, said: "FAILED (failures=1)" } };
 	for (const [status, words, command] of [["running", "Pause", "atlas-loop pause"], ["running", "End the loop", "atlas-loop stop"], ["paused", "Resume the loop", "atlas-loop resume"]] as const) {

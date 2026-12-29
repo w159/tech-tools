@@ -94,30 +94,33 @@ Terms used below: a "colony" is the set of named worker subagents a lead session
 
 ## What it looks like
 
-Atlas shows itself as one card above the prompt, the same on Pi, omp and Claude Code. The pictures are the real programs
-in a terminal with a scripted model; the project, the hooks, the gates and the files are real.
+On Pi the whole interface is Atlas's; omp and Claude Code show one card above the prompt. The pictures are the real
+programs with a scripted model, Pi's in Ghostty; the project, the hooks, the gates and the files are real.
 
-![The Atlas card on Pi while it works: the request, the phases, the plan with the current step lit, tests, checks, context and quality](img/showcase/pi-work.png)
+![Atlas on Pi while it works: the conversation with one line for each step, and beside it a panel with the request, the plan, the changes and the usage](img/showcase/pi-work.png)
 
-It says in words what is going on: your request and the clock while it works, the question when it is your turn, the
-error when one stops it, and how many checks are open when Atlas sends the work back.
+Each fact has one place. The panel says what is going on, the row above the prompt what happens this second, and what
+needs nothing from you is not drawn. The buttons follow the work: the answers when Atlas asks something, a way out when
+an error stops it, `Commit and push` once a check has passed.
 
-![Finished on Pi: all four steps done, tests passing, the checks accepted](img/showcase/pi-done.png)
+![Your turn on Pi: the question in the conversation and its two answers as buttons above the prompt](img/showcase/pi-ask.png)
 
-`Details` or `/atlas` opens the board with five tabs: overview, plan, agents, checks and activity.
+![Finished on Pi: all six steps done and checked, and a button to commit and push](img/showcase/pi-done.png)
+
+A click on the state in the panel, or `/atlas`, opens the board with five tabs: overview, plan, agents, checks and activity.
 
 ![The board on Pi over the prompt](img/showcase/pi-board.png)
 
 On omp and in Claude Code:
 
-![The same card on omp](img/showcase/omp-work.png)
+![The Atlas card on omp](img/showcase/omp-work.png)
 
 ![The same card in Claude Code](img/showcase/claude-work.png)
 
-At rest it keeps the last run, its quality score, the checks and the context in view, and it shrinks to one line on a
-small screen. What each part means, the light theme, plain ASCII and the switches are in
-[plugins/atlas/README.md](plugins/atlas/README.md#card-and-board). A blind comparison with the earlier panels, and what
-it did not show, is in the [audit](docs/audits/2026-12-26_atlas-mods-rewrite.md).
+Narrow windows, light themes, tmux and plain ASCII have their own layouts. What each part means and the switches are in
+[pi/README.md](pi/README.md#the-screen) and [plugins/atlas/README.md](plugins/atlas/README.md#card-and-board). Blind
+comparisons with the earlier screens, and what was not tested: [Pi](docs/audits/2026-12-29_pi-tui-redesign.md),
+[omp and Claude Code](docs/audits/2026-12-26_atlas-mods-rewrite.md).
 
 **Repeating loops.** `/atlas-loop --until 'bun test' fix the failing tests` works in rounds until the command passes;
 `/atlas-loop every 5m ...` does it on a timer. Atlas runs the check itself after each round, stops when it passes, when
@@ -125,24 +128,24 @@ the rounds are used up or when nothing moves any more, and pauses when you press
 ([how they work](plugins/atlas/README.md#loops)). This is separate from the
 [one main agent](#2-one-main-agent-does-the-work): that is who does the work in a turn, a repeating loop sends the next turn.
 
-![A loop in its second round: the check, the last result and the buttons to pause and stop it](img/showcase/pi-loop.png)
+![A loop in its first round on Pi: the last result of the check and the buttons to pause and end it in the panel](img/showcase/pi-loop.png)
 
 **Learning from failures.** A command that fails in session after session becomes a one-line rule. Atlas tries it in half of
 the sessions, keeps it only if the failure gets rarer, and keeps checking it. `/atlas-learn` on Pi shows each rule with its
 counts; you can keep, pause, drop or undo it with a click. A rule is only text and cannot change a gate
 ([how it works](docs/architecture/learning-loop.md)).
 
-![A kept rule on Pi: failed in 0 of 5 sessions with it and 8 of 8 without](img/showcase/pi-learn.png)
+![A kept rule on Pi: failed in 0 of 5 sessions with it and 5 of 5 without](img/showcase/pi-learn.png)
 
 **Parallel teams.** Two or more workers run side by side in one tmux window,
 each pane headed by its role, with tool and peer chips.
 
 ![A three-member tmux team tiled in one window, each pane headed by its role](img/showcase/live-team-tiles.png)
 
-**Gates in the transcript.** A step that breaks a rule is refused with the command that fixes it, and the card says so in
+**Gates in the transcript.** A step that breaks a rule is refused with the command that fixes it, and the screen says why in
 one line. Here Pi tried to edit the code before a failing test was on record.
 
-![An edit held back on Pi: the reason in the transcript, and in the card](img/showcase/pi-held.png)
+![An edit held back on Pi, with the reason under it](img/showcase/pi-held.png)
 
 ## What it changes on your machine
 

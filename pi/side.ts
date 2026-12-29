@@ -173,7 +173,7 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 	foot.push(blank());
 
 	// ---- the plan, the changes and the agents share what is left ----
-	let room = height - top.length - now.length - foot.length;
+	let room = height - top.length - now.length - foot.length - 1; // one row stays empty above the foot
 	const middle: Row[] = [];
 	const add = (rows: Row[]) => {
 		if (rows.length > room) return false;

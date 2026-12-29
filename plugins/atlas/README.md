@@ -1268,7 +1268,7 @@ is tested, also in the real programs: [mod/TESTING.md](mod/TESTING.md).
 [one main loop](#one-main-loop): that is who does the work in a turn, this repeats turns. The same engine
 (`scripts/atlas_rounds.py`) and the same state serve Claude Code, omp and Pi.
 
-![A loop on Pi in its second round, with the check it works toward and the buttons to pause and stop it](../../img/showcase/pi-loop.png)
+![A loop on Pi in its first round, with the last result of its check and the buttons to pause and end it](../../img/showcase/pi-loop.png)
 
 ```text
 /atlas-loop --until 'bun test' fix the failing tests

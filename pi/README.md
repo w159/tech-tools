@@ -150,7 +150,7 @@ in omp and Claude Code without this screen.
 
 ## Loops
 
-![A loop on Pi in its second round](../img/showcase/pi-loop.png)
+![A loop on Pi in its first round](../img/showcase/pi-loop.png)
 
 Pi has no loop of its own. `/atlas-loop` works in rounds until a command proves the task done:
 
@@ -161,7 +161,8 @@ Pi has no loop of its own. `/atlas-loop` works in rounds until a command proves 
 ```
 
 It stops by itself when the check passes, the rounds or the time are used up, or two rounds changed nothing, and it
-pauses on Esc, on a question, on an error and when Pi closes. Every round passes the same gates as a message you type,
+pauses on Esc, on a question, on an error and when Pi closes. The side panel shows the round and the last result, with
+buttons to pause, resume and end it. Every round passes the same gates as a message you type,
 and is never taken for your approval. Options and rules: [Atlas README](../plugins/atlas/README.md#loops).
 
 `atlas_team` spawns, waits on, resumes and reaps a tmux team; its workers default to the `pi` harness.
