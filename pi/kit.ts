@@ -3,29 +3,29 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { isDark } from "./header.ts";
+import { can, mix, RESET, sgr, type Tone, tokens } from "./look.ts";
 
-// ---------- palette ----------
-const DARK = { pink: "#FF94B1", cyan: "#7FDBFF", green: "#8CE99A", yellow: "#FFD866", orange: "#FFB86C", red: "#FF6B81", purple: "#C4A1FF", blue: "#82AAFF", text: "#ECEFF4", soft: "#C4CBD7", dim: "#94A0B4", line: "#5B677D", fill: "#3B4252" };
-const LIGHT: typeof DARK = { pink: "#C2185B", cyan: "#0A6E8F", green: "#2B7A1E", yellow: "#8A6100", orange: "#B34E00", red: "#C4122F", purple: "#7527D9", blue: "#2F4FD0", text: "#24283B", soft: "#4C4F69", dim: "#5C5F77", line: "#9CA0B0", fill: "#DCE0E8" };
-export type Ink = keyof typeof DARK;
-const palette = () => (isDark() ? DARK : LIGHT);
+// ---------- inks ----------
+/** The names screens and the owner's own buttons use, and the role each has now (look.ts). */
+const ROLE = { pink: "accent", cyan: "accent", purple: "accent", green: "ok", yellow: "warn", orange: "warn", red: "bad", blue: "info", text: "text", soft: "sub", dim: "faint", line: "line", fill: "s3" } as const satisfies Record<string, Tone>;
+export type Ink = keyof typeof ROLE;
 /** The hex of an ink in the theme now in use. */
-export const hexOf = (ink: Ink): string => palette()[ink];
-
-const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(";");
-/** `color` is an ink name or a #rrggbb hex. */
-const codeOf = (layer: 38 | 48, color: Ink | string) => `\x1b[${layer};2;${channels(color.startsWith("#") ? color : hexOf(color as Ink))}m`;
+export const hexOf = (ink: Ink): string => tokens()[ROLE[ink]];
+/** `color` is an ink, a role of look.ts or a #rrggbb hex. */
+type Color = Ink | Tone | (string & {});
+const toHex = (color: Color): string => (color.startsWith("#") ? color : color in ROLE ? hexOf(color as Ink) : tokens()[color as Tone]);
 
 export interface Look {
-	ink?: Ink | string;
-	fill?: Ink | string;
+	ink?: Color;
+	fill?: Color;
 	bold?: boolean;
 	strike?: boolean;
+	underline?: boolean;
 }
 export function paint(text: string, look: Look = {}): string {
 	if (!text) return "";
-	return `${look.fill ? codeOf(48, look.fill) : ""}${look.ink ? codeOf(38, look.ink) : ""}${look.bold ? "\x1b[1m" : ""}${look.strike ? "\x1b[9m" : ""}${text}\x1b[0m`;
+	const on = `${look.fill ? sgr(48, toHex(look.fill)) : ""}${look.ink ? sgr(38, toHex(look.ink)) : ""}${look.bold ? "\x1b[1m" : ""}${look.strike ? "\x1b[9m" : ""}${look.underline ? "\x1b[4m" : ""}`;
+	return on ? `${on}${text}${RESET}` : text;
 }
 
 // ---------- the Bratty workspace color ----------
@@ -50,18 +50,46 @@ export function workspaceHex(): string | undefined {
 }
 
 // ---------- rows with click targets ----------
+/** main: the one button that matters most. plain: any other. ghost: words that turn into a button under the pointer. */
+export type Button = "main" | "plain" | "ghost" | "ok" | "warn" | "bad";
 export interface Segment extends Look {
 	text: string;
 	/** Runs when the segment is clicked. */
 	act?: () => void;
 	/** When the row is too wide, the segment with the highest number goes first. 0 (default) stays longest. */
 	drop?: number;
+	/** Part of a row of a list: the pointer lights the row, not the words. */
+	listed?: boolean;
+	/** Drawn as a button; `text` holds the cell of room on both sides. */
+	button?: Button;
 }
 export interface Row {
+	/** The row at rest. */
 	line: string;
+	/** The row with what is under the pointer's column lit. */
+	draw(pointer?: number): string;
 	/** Clicks the segment under a 0-based column; false when nothing is there. */
 	click(x: number): boolean;
+	/** True where a click would do something. */
+	hot(x: number): boolean;
 }
+
+function drawButton(s: Segment, hot: boolean): string {
+	const t = tokens();
+	const { color, glyphs } = can();
+	const label = s.text.slice(1, -1);
+	if (!color) return s.button === "ghost" ? s.text : `[${label}]`;
+	const kind = s.button!;
+	const tone = kind === "ok" || kind === "warn" || kind === "bad" ? t[kind] : s.ink?.startsWith("#") ? s.ink : undefined;
+	const [fill, ink] =
+		kind === "main" ? [hot ? mix(t.accent, t.text, 0.25) : t.accent, t.on]
+		: tone ? [mix(t.bg, tone, hot ? 0.36 : 0.22), mix(tone, t.text, hot ? 0.5 : 0.15)]
+		: [hot ? t.s3 : kind === "ghost" ? "" : t.s2, kind === "ghost" && !hot ? (s.ink ? toHex(s.ink) : t.sub) : t.text];
+	const look = { ink, bold: s.bold ?? kind === "main", ...(fill ? { fill } : {}) };
+	// round ends are drawn in the button's color on whatever surface is behind it
+	return glyphs && fill ? `${paint("\ue0b6", { ink: fill })}${paint(label, look)}${paint("\ue0b4", { ink: fill })}` : paint(s.text, look);
+}
+
 /** Lays segments side by side. One that does not fit is left out whole, so a row never ends in half a button. */
 export function row(segments: readonly Segment[], width: number, visibleWidth: (text: string) => number): Row {
 	const kept = segments.filter((s) => s.text);
@@ -77,17 +105,38 @@ export function row(segments: readonly Segment[], width: number, visibleWidth: (
 		if (s.act) targets.push({ from: x, to: end, act: s.act });
 		x = end;
 	}
+	const under = (at: number) => targets.find((t) => at >= t.from && at < t.to);
+	const draw = (pointer?: number) => {
+		const lit = pointer === undefined ? undefined : under(pointer)?.act;
+		return kept
+			.map((s) => {
+				const hot = !!lit && s.act === lit;
+				if (s.button) return drawButton(s, hot);
+				if (hot && s.listed) return paint(s.text, { ...s, fill: s.fill ?? "s2" });
+				return paint(s.text, hot && !s.fill && s.text.trim() ? { ...s, ink: "text", underline: true } : s);
+			})
+			.join("");
+	};
 	return {
-		line: kept.map((s) => paint(s.text, s)).join(""),
+		get line() {
+			return draw();
+		},
+		draw,
 		click(at) {
-			const hit = targets.find((t) => at >= t.from && at < t.to);
+			const hit = under(at);
 			hit?.act();
 			return !!hit;
 		},
+		hot: (at) => !!under(at),
 	};
 }
-/** A button: dark text on a bright fill. */
-export const pill = (text: string, ink: Ink | string, act?: () => void, drop?: number): Segment => ({ text: ` ${text} `, ink: isDark() ? "#1E222A" : "#FFFFFF", fill: ink, bold: true, act, drop });
+/** Rows as text, with what is under the pointer lit. */
+export const lit = (rows: readonly Row[], at?: { x: number; y: number }): string[] => rows.map((r, y) => r.draw(at?.y === y ? at.x : undefined));
+
+const BUTTON: Partial<Record<string, Button>> = { pink: "main", cyan: "main", purple: "main", accent: "main", green: "ok", yellow: "warn", orange: "warn", red: "bad" };
+export const button = (text: string, kind: Button = "plain", act?: () => void, drop?: number): Segment => ({ text: ` ${text} `, button: kind, ...(act ? { act } : {}), ...(drop === undefined ? {} : { drop }) });
+/** A button whose weight follows from an ink. */
+export const pill = (text: string, ink: Ink | string, act?: () => void, drop?: number): Segment => ({ ...button(text, BUTTON[ink] ?? "plain", act, drop), ...(ink.startsWith("#") ? { ink } : {}) });
 export const space = (cells = 1): Segment => ({ text: " ".repeat(cells) });
 
 // ---------- the board ----------

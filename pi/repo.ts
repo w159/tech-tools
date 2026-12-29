@@ -26,6 +26,8 @@ export interface Repo {
 	worktrees?: Worktree[];
 	unchecked: number;
 	stashes?: number;
+	/** The newest commit: its first line, and when it was made (ms). */
+	last?: { subject: string; at: number };
 }
 
 /** stdout, or undefined on any failure (no git, not a repo, timeout, too much output). */
@@ -56,7 +58,10 @@ function parseStatus(out: string) {
 		else if (record.startsWith("# branch.ab ")) {
 			status.ahead = Math.abs(Number(fields[2]));
 			status.behind = Math.abs(Number(fields[3]));
-		} else if (record[0] === "?") status.files.push(`?? ${record.slice(2)}`);
+		} else if (record[0] === "?") {
+			// Atlas's own notes are no change of the user's
+			if (!record.startsWith("? .atlas/")) status.files.push(`?? ${record.slice(2)}`);
+		}
 		else if (record[0] === "1" || record[0] === "2" || record[0] === "u") {
 			const skip = record[0] === "1" ? 8 : record[0] === "2" ? 9 : 10;
 			status.files.push(`${fields[1]!.replaceAll(".", " ")} ${fields.slice(skip).join(" ")}`);
@@ -89,15 +94,17 @@ async function worktreesOf(git: Git, cwd: string, top: string, list: string) {
 }
 
 async function read(cwd: string, git: Git): Promise<Repo | undefined> {
-	const [top, status, list, stash] = await Promise.all([
+	const [top, status, list, stash, log] = await Promise.all([
 		git(cwd, ["rev-parse", "--show-toplevel"]),
 		git(cwd, ["status", "--porcelain=v2", "--branch", "-z"]),
 		git(cwd, ["worktree", "list", "--porcelain"]),
 		git(cwd, ["stash", "list", "--format=%h"]),
+		git(cwd, ["log", "-1", "--format=%ct %s"]),
 	]);
 	if (top === undefined) return undefined;
 	const parsed = status === undefined ? undefined : parseStatus(status);
 	const trees = list === undefined ? undefined : await worktreesOf(git, cwd, top.replace(/\n$/, ""), list);
+	const [, at, subject] = /^(\d+) (.*)$/m.exec(log ?? "") ?? [];
 	// a status too big or too slow still leaves the branch, which costs nothing to ask for
 	const branch = parsed?.branch ?? (await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]))?.trim();
 	return {
@@ -108,6 +115,7 @@ async function read(cwd: string, git: Git): Promise<Repo | undefined> {
 		worktrees: trees?.worktrees,
 		unchecked: trees?.unchecked ?? 0,
 		stashes: stash === undefined ? undefined : stash.split("\n").filter(Boolean).length,
+		...(at ? { last: { subject: subject!, at: Number(at) * 1000 } } : {}),
 	};
 }
 

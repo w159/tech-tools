@@ -106,10 +106,10 @@ for (const columns of [60, 100, 160]) {
 		for (const rows of [16, 40, 80]) {
 			const { lines, width } = open(columns, undefined, rows);
 			const out = lines();
-			expect(out.length + 2).toBeLessThanOrEqual(Math.max(10, Math.floor(rows * 0.7)));
+			expect(out.length + 4).toBeLessThanOrEqual(Math.max(12, Math.floor(rows * 0.8)));
 			for (const line of out) expect(stub.visibleWidth(line)).toBeLessThanOrEqual(width);
 			expect(out.join("\n")).toContain("Session");
-			expect(out.at(-1)).toContain("enter run");
+			expect(out.at(-1)).toMatch(/Run .*Edit first .*Pin/);
 		}
 	});
 
@@ -117,15 +117,18 @@ for (const columns of [60, 100, 160]) {
 		const h = open(columns);
 		if (columns < 90) h.click("Model and settings 2");
 		else h.click("Model and settings");
-		h.click("  settings Open");
+		h.click("settings  ");
 		expect(h.chosen).toEqual([]);
-		h.click("> settings");
+		h.click("▌ settings");
 		expect(h.chosen).toEqual([{ name: "settings", insert: false }]);
-		h.click("sort: most used");
-		expect(h.lines()[0]).toContain("sort: A-Z");
-		h.click("esc");
-		expect(h.chosen.at(-1)).toBeUndefined();
-		expect(h.chosen.length).toBe(2);
+		h.click("Most used");
+		expect(h.lines()[0]).toContain("A to Z");
+		h.click("Edit first");
+		expect(h.chosen.at(-1)).toMatchObject({ insert: true });
+		h.click("Pin");
+		expect(readStore().pins).toHaveLength(1);
+		h.click("Unpin");
+		expect(readStore().pins).toEqual([]);
 	});
 }
 
@@ -133,7 +136,7 @@ test("keys: typing searches, esc clears then closes, enter inserts a required ar
 	const h = open(100);
 	h.type("task");
 	expect(h.lines().join("\n")).toContain("1 found");
-	expect(h.lines().at(-1)).not.toContain("group");
+	expect(h.lines().at(-1)).toContain("Write it out"); // it needs an argument, so it is not run as it is
 	h.press("enter");
 	expect(h.chosen).toEqual([{ name: "tasks", insert: true }]);
 	h.press("ctrl+p");
@@ -144,10 +147,10 @@ test("keys: typing searches, esc clears then closes, enter inserts a required ar
 	expect(h.chosen.length).toBe(2);
 });
 
-test("empty search shows no key that does nothing", () => {
+test("an empty search offers nothing to press", () => {
 	const h = open(100, "/zzzz");
 	expect(h.lines().join("\n")).toContain('Nothing matches "zzzz"');
-	expect(h.lines().at(-1)!.trim()).toBe("esc clear");
+	expect(h.lines().at(-1)!.trim()).toBe("");
 });
 
 test("arrows, wheel and left/right move", () => {
@@ -251,22 +254,22 @@ test("From is built-in, the package, or a one-line skill path", () => {
 	expect(list[0].from).toBe(`skill ~${path.slice(homedir().length)}`);
 	expect(Object.fromEntries(commands().map((c) => [c.name, c.from]))).toMatchObject({ model: "built-in", review: "checks", tasks: "tasks", deploy: "prompt /x/index.ts" });
 	const rows = open(160, undefined, 40, list).lines();
-	const at = rows.findIndex((l) => l.includes("From: skill ~/"));
+	const at = rows.findIndex((l) => l.includes("From skill ~/"));
 	expect(rows[at]).toContain("…");
 	expect(rows[at]).toContain("SKILL.md");
 	expect(rows[at + 1]?.split("│").at(-1)?.includes("SKILL")).toBeFalsy();
 });
 
-test("the argument hint comes out of the description, and an empty Arguments line is not shown", () => {
+test("the argument hint comes out of the description, and an empty one is not shown", () => {
 	const [kill, plain_] = commandsOf([item("kill", "Stop a running background task: /kill <id>"), item("plain", "Does a thing")], []);
 	expect([kill.hint, kill.desc, kill.required]).toEqual(["<id>", "Stop a running background task", true]);
 	expect(commands().find((c) => c.name === "tasks")!.hint).toBe("<id>");
-	expect(screenText(open(160, undefined, 40, [kill]))).toContain("Arguments: <id> (required)");
-	expect(screenText(open(160, undefined, 40, [plain_]))).not.toContain("Arguments");
+	expect(screenText(open(160, undefined, 40, [kill]))).toContain("Takes <id>, needed");
+	expect(screenText(open(160, undefined, 40, [plain_]))).not.toContain("Takes");
 });
 
 test("use count and last use show only after a first use", () => {
 	expect(screenText(open(160))).not.toContain("Never used");
 	noteUse("/new");
-	expect(screenText(open(160))).toContain("Used 1x, last just now");
+	expect(screenText(open(160))).toContain("Used once, last just now");
 });

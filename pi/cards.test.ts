@@ -22,7 +22,7 @@ function host() {
 }
 
 const draw = (component: any, width = 80): string[] => {
-	const lines = component.render(width);
+	const lines = component.render(width).map((l: string) => l.replace(/\x1b\[[0-9;]*m/g, ""));
 	for (const line of lines) expect(textWidth(line)).toBeLessThanOrEqual(width);
 	return lines;
 };
@@ -31,7 +31,7 @@ const REASON = `[atlas] Definition-of-done gate: the following condition(s) are 
 - (b) No verification ran. Run the tests and show the output. ✅ 日本語テキスト ${"long ".repeat(40)}
 - (k) Record the lesson.`;
 
-test("the stop card names the gate and the rule, and expands to every word", () => {
+test("the stop card says what is still open, and expands to every word", () => {
 	const render = host().messages["atlas-stop"];
 	const message = { customType: "atlas-stop", content: REASON };
 	for (const width of [20, 80, 200]) {
@@ -41,15 +41,15 @@ test("the stop card names the gate and the rule, and expands to every word", () 
 		expect(all.join("").replace(/\s/g, "")).toContain("(k)Recordthelesson.");
 	}
 	const short = draw(render(message, { expanded: false }, theme), 200).join("\n");
-	expect(short).toContain("Definition-of-done gate");
-	expect(short).toContain("Run the tests and show the output.");
-	expect(short).not.toContain("(k)");
+	expect(short).toContain("▲ Atlas sent the reply back");
+	expect(short).toContain("No independent check is recorded: Have the verifier confirm the change");
+	expect(short).not.toMatch(/\(k\)|\(b\)|\[atlas\]/); // the gate's own letters say nothing to a person
 	expect(message.content).toBe(REASON);
 	expect(render({ content: "" }, { expanded: false }, theme)).toBeUndefined();
 });
 
 const tool = (name: string) => host().resolvers[0](name, () => ({ renderShell: "default" }));
-const context = (extra: object = {}) => ({ isError: false, durationMs: 62_000, ...extra });
+const context = (extra: object = {}) => ({ isError: false, durationMs: 62_000, state: {}, ...extra });
 
 test("atlas_agent rows show role, name, state, duration and outcome", () => {
 	const r = tool("atlas_agent");
@@ -57,27 +57,43 @@ test("atlas_agent rows show role, name, state, duration and outcome", () => {
 	const report = "STATUS: PARTIAL\nSTEPS: read\nDELIVERABLE: auth lives in src/auth.ts\n\x1b[31mred\x1b[0m\ttab";
 	const result = { content: [{ type: "text", text: report }], details: { status: "PARTIAL" } };
 	for (const width of [20, 80, 200]) {
-		draw(r.renderCall(args, theme), width);
+		draw(r.renderCall(args, theme, context()), width);
 		draw(r.renderResult(result, { expanded: true, isPartial: false }, theme, context()), width);
 	}
-	expect(draw(r.renderCall(args, theme))).toEqual(["atlas_agent explorer explore-auth", "map the auth flow."]);
-	const short = draw(r.renderResult(result, { expanded: false, isPartial: false }, theme, context()));
-	expect(short).toHaveLength(1);
-	expect(short[0]).toMatch(/^● partial 1:02  auth lives in src\/auth\.ts$/);
+	const at = context();
+	const call = r.renderCall(args, theme, at);
+	const short = draw(r.renderResult(result, { expanded: false, isPartial: false }, theme, at));
+	expect(short).toEqual(["   partial  auth lives in src/auth.ts"]);
+	const [head, goal] = draw(call);
+	expect(head).toMatch(/^ ▲ Agent explorer explore-auth +1:02 $/);
+	expect(goal).toBe("   map the auth flow.");
 	const all = draw(r.renderResult(result, { expanded: true, isPartial: false }, theme, context())).join("\n");
 	expect(all).toContain("STEPS: read");
 	expect(all).not.toContain("\x1b");
 	const live = { content: [{ type: "text", text: "explore-auth: 3 tool calls; now read a.ts" }] };
-	expect(draw(r.renderResult(live, { expanded: false, isPartial: true }, theme, context()))[0]).toBe("● running  explore-auth: 3 tool calls; now read a.ts");
+	expect(draw(r.renderResult(live, { expanded: false, isPartial: true }, theme, context()))[0]).toBe("   explore-auth: 3 tool calls; now read a.ts");
 	const failed = { content: [{ type: "text", text: "explorer timed out after 900s\n\nresume it" }] };
-	expect(draw(r.renderResult(failed, { expanded: false, isPartial: false }, theme, context({ isError: true, durationMs: undefined })))[0]).toBe("● failed  explorer timed out after 900s");
+	const lost = context({ isError: true });
+	expect(draw(r.renderResult(failed, { expanded: false, isPartial: false }, theme, lost))[0]).toBe("   failed  explorer timed out after 900s");
+	expect(draw(r.renderCall(args, theme, lost))[0]).toContain("✕ Agent");
+});
+
+test("a dispatch a gate turned away reads as steering, not as a failure", () => {
+	const r = tool("atlas_agent");
+	const at = context({ isError: true });
+	const no = { content: [{ type: "text", text: "LOOP - do this work yourself in this conversation: you already hold the context. Add a line." }] };
+	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, at))[0]).toBe("   held back by Atlas  do this work yourself in this conversation");
+	expect(draw(r.renderCall({ agent: "atlas:explorer", name: "x" }, theme, at))[0]).toContain("▲ Agent");
 });
 
 test("atlas_team rows read a refused action as failed", () => {
 	const r = tool("atlas_team");
-	expect(draw(r.renderCall({ action: "spawn", class: "implement", effort: "medium", task: "port it" }, theme))).toEqual(["atlas_team spawn implement/medium", "port it"]);
+	const at = context();
 	const no = { content: [{ type: "text", text: '{"ok": false, "error": "no tmux"}' }] };
-	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, context()))[0]).toStartWith("● failed");
+	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, at))[0]).toStartWith("   failed");
+	const [head, goal] = draw(r.renderCall({ action: "spawn", class: "implement", effort: "medium", task: "port it" }, theme, at));
+	expect(head).toContain("✕ Team spawn implement/medium");
+	expect(goal).toBe("   port it");
 });
 
 test("other tools keep their renderers, and the knob and workers register nothing", () => {
@@ -116,6 +132,8 @@ test("emoji with a variation selector never makes a card line wider than Pi's me
 });
 
 test("C1 controls and a newline in the name stay out of the line", () => {
-	const lines = tool("atlas_agent").renderCall({ agent: "explorer", name: "a\nb\u009b2J" }, theme).render(80);
-	expect(lines).toEqual(["atlas_agent explorer a b"]);
+	const lines = tool("atlas_agent").renderCall({ agent: "explorer", name: "a\nb\u009b2J" }, theme, context()).render(80);
+	expect(lines).toHaveLength(1);
+	expect(lines[0]).toMatch(/explorer a b/);
+	expect(lines[0]).not.toMatch(/[\u0080-\u009f\n]/);
 });

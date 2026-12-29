@@ -3,10 +3,11 @@
 // any object with render(), and Pi hands over the TUI and the theme.
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI, TuiMouseEvent } from "@earendil-works/pi-tui";
-import { type Depth, paint } from "../plugins/atlas/mod/ui/ansi.ts";
+import { type Depth, paint, toneHex } from "../plugins/atlas/mod/ui/ansi.ts";
 import type { Line, Palette, Ui } from "../plugins/atlas/mod/ui/line.ts";
 import { allowed } from "../plugins/atlas/mod/ui/marks.ts";
 import type { LiveSession } from "../plugins/atlas/omp/live.ts";
+import { can, tokens } from "./look.ts";
 import { LivePanel, type PanelState, themed } from "../plugins/atlas/omp/live-panel.ts";
 
 type Env = Record<string, string | undefined>;
@@ -24,7 +25,12 @@ export function hexOf(sgr: string): string | undefined {
 }
 
 type ThemeLike = Pick<Theme, "appearance" | "getFgAnsi" | "getColorMode">;
-export const paletteOf = (theme: ThemeLike, env: Env = process.env): Palette => themed(theme.appearance !== "light", (token) => hexOf(theme.getFgAnsi(token)), env);
+export const paletteOf = (theme: ThemeLike, env: Env = process.env): Palette => {
+	const base = themed(theme.appearance !== "light", (token) => hexOf(theme.getFgAnsi(token)), env);
+	const { text, sub, faint, line, accent, ok, warn, bad, info, s2, s3, on } = tokens();
+	// the shared board in the colors of every other Atlas screen on Pi
+	return env.ATLAS_THEME ? base : { ...base, text, sub, faint, line, accent, accent2: accent, ok, warn, bad, info, chip: s2, hover: s3, ink: on };
+};
 
 export type Look = ReturnType<typeof allowed>;
 export const lookOf = (env: Env = process.env): Look => allowed(env);
@@ -43,6 +49,18 @@ export interface PanelOptions {
 	close?: () => void;
 	/** Pause, resume or stop the loop. */
 	loop?: (verb: string) => void;
+	/** The height it may take; the terminal's when not said. */
+	rows?: () => number;
+}
+
+/** The shared board's chips with the round ends of Pi's other buttons, in the cells of room they already have. */
+function rounded(line: Line, ui: Ui): Line {
+	if (!can().glyphs || !ui.color) return line;
+	return line.flatMap((r): Line => {
+		if (!r.bg || !/^ .+ $/.test(r.t)) return [r];
+		const end = { hex: toneHex(ui.p, r.bg), ...(r.act ? { act: r.act } : {}) };
+		return [{ t: "\ue0b6", ...end }, { ...r, t: r.t.slice(1, -1) }, { t: "\ue0b4", ...end }];
+	});
 }
 
 export class Panel implements Component {
@@ -52,7 +70,7 @@ export class Panel implements Component {
 
 	constructor(options: PanelOptions) {
 		this.#o = options;
-		this.#panel = new LivePanel({ live: options.live, state: options.state, repaint: () => options.tui.requestRender(), ...(options.close ? { close: options.close } : {}), ...(options.loop ? { loop: options.loop } : {}) });
+		this.#panel = new LivePanel({ live: options.live, state: options.state, repaint: () => options.tui.requestRender(), ...(options.close ? { close: options.close } : {}), ...(options.loop ? { loop: options.loop } : {}), ...(options.rows ? { inside: true } : {}) });
 	}
 
 	#ui(): Ui {
@@ -65,7 +83,7 @@ export class Panel implements Component {
 		try {
 			const ui = this.#ui();
 			const depth: Depth = this.#o.theme.getColorMode() === "256color" ? "256" : "truecolor";
-			return this.#panel.draw(width, this.#o.tui.terminal.rows, ui).map((line) => paint(line, ui, depth));
+			return this.#panel.draw(width, this.#o.rows?.() ?? this.#o.tui.terminal.rows, ui).map((line) => paint(rounded(line, ui), ui, depth));
 		} catch {
 			return []; // cosmetic only: a panel that fails is absent, never an error in Pi
 		}
@@ -77,7 +95,7 @@ export class Panel implements Component {
 		const panel = this.#panel;
 		if (event.type === "wheel") return panel.wheel(event.wheelDelta ?? 0) ? { handled: true, render: true } : undefined;
 		const action = panel.at(event.y, event.x);
-		if (event.type === "move") return { handled: true, render: panel.point(action) };
+		if (event.type === "move") return { handled: true, render: panel.point(action), hot: !!action };
 		if (!action || event.button !== "left") return undefined; // text selection stays Pi's
 		if (event.type === "press") return { handled: true, render: panel.point(action) };
 		if (event.type !== "click") return undefined;

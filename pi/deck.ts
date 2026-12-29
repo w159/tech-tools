@@ -4,7 +4,9 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { framed, FRAME_ROWS } from "./frame.ts";
-import { type Ink, paint, pill, type Row, row, type Segment, space, submitLine } from "./kit.ts";
+import { button, lit, paint, type Row, row, type Segment, space, submitLine } from "./kit.ts";
+import { icon, lead } from "./look.ts";
+import type { At } from "./pointer.ts";
 
 const SHORTCUT = "ctrl+alt+k"; // no Pi default binds it (docs/keybindings.md)
 const FREQUENT = 8;
@@ -24,7 +26,7 @@ export interface Command {
 }
 export type Sort = "used" | "az" | "source";
 export const SORTS: Sort[] = ["used", "az", "source"];
-const SORT_NAME: Record<Sort, string> = { used: "most used", az: "A-Z", source: "source" };
+const SORT_NAME: Record<Sort, string> = { used: "Most used", az: "A to Z", source: "By source" };
 
 // ---------- usage and pins ----------
 export interface Store {
@@ -178,11 +180,8 @@ export function search(commands: Command[], query: string, sort: Sort, store: St
 }
 
 const FIXED = ["Frequent", "Pinned", "Session", "Model and settings", "Atlas", "Agents and review", "Skills"];
-const INKS: (Ink | string)[] = ["yellow", "pink", "cyan", "blue", "purple", "green", "orange"];
-const PACKAGE_INKS = ["red", "#2AA198", "#C678A8", "#6F94D6", "#8A9A3B", "#C07A3E", "#9A7BD0", "#3F9D6B"];
 export interface Group {
 	name: string;
-	ink: Ink | string;
 	commands: Command[];
 }
 /** Non-empty groups in display order. All holds every command; Frequent and Pinned repeat commands that also sit in their own group. */
@@ -191,8 +190,8 @@ export function groupsOf(commands: Command[], sort: Sort, store: Store): Group[]
 	const frequent = sortCommands(commands.filter((c) => store.uses[c.name]?.count), "used", store).slice(0, FREQUENT);
 	const packages = [...new Set(commands.map((c) => c.group))].filter((g) => !FIXED.includes(g)).sort();
 	const members = (name: string) => (name === "Frequent" ? frequent : name === "Pinned" ? sorted.filter((c) => store.pins.includes(c.name)) : sorted.filter((c) => c.group === name));
-	const rest = [...FIXED, ...packages].map((name, i) => ({ name, ink: i < FIXED.length ? INKS[i] : PACKAGE_INKS[(i - FIXED.length) % PACKAGE_INKS.length], commands: members(name) }));
-	return [{ name: "All", ink: "text", commands: sorted }, ...rest].filter((g) => g.commands.length);
+	const rest = [...FIXED, ...packages].map((name) => ({ name, commands: members(name) }));
+	return [{ name: "All", commands: sorted }, ...rest].filter((g) => g.commands.length);
 }
 
 // ---------- the screen ----------
@@ -226,9 +225,7 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 	let selected = 0;
 	let top = 0;
 	let page = 1;
-	let hover = -1;
-	let hoverX = -1;
-	let drawn: (Row | undefined)[] = [];
+	let drawn: Row[] = [];
 	/** The tallest body drawn for this group or search, so arrow keys do not make the box jump. */
 	let tall = 0;
 	let tallFor = "";
@@ -290,89 +287,63 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 			left -= visibleWidth(text);
 			out.push({ ...s, text });
 		}
-		if (left > 0) out.push({ text: " ".repeat(left), act: segments.at(-1)?.act, fill: segments.at(-1)?.fill });
+		if (left > 0) out.push({ text: " ".repeat(left), act: segments.at(-1)?.act, fill: segments.at(-1)?.fill, listed: segments.at(-1)?.listed });
 		return out;
 	};
 	/** A name with its matched letters lit. */
-	const lit = (text: string, hits: number[], base: Omit<Segment, "text">): Segment[] => {
+	const lit_ = (text: string, hits: number[], base: Omit<Segment, "text">): Segment[] => {
 		const out: Segment[] = [];
 		const on = new Set(hits);
 		for (let i = 0; i < text.length; i++) {
 			const mark = on.has(i);
 			const last = out.at(-1);
 			if (last && on.has(i - 1) === mark) last.text += text[i];
-			else out.push(mark ? { ...base, ink: "yellow", bold: true, text: text[i] } : { ...base, text: text[i] });
+			else out.push(mark ? { ...base, ink: "accent", bold: true, text: text[i] } : { ...base, text: text[i] });
 		}
 		return out;
 	};
 
-	const commandRow = (m: Match, index: number, width: number, y: number, x: number, nameWidth: number): Segment[] => {
+	const commandRow = (m: Match, index: number, width: number, nameWidth: number): Segment[] => {
 		const on = index === selected;
-		const fill = on || (y === hover && hoverX >= x && hoverX < x + width) ? "fill" : undefined;
-		const act = () => (index === selected ? run() : void (selected = index));
-		const base = { fill, act };
+		const base = { listed: true, act: () => (index === selected ? run() : void (selected = index)), ...(on ? { fill: "s2" } : {}) };
 		const full = m.command.name;
 		const shown = visibleWidth(full) > nameWidth ? truncateToWidth(full, nameWidth, "…").replace(/\x1b\[[0-9;]*m/g, "") : full;
 		const hits = shown === full ? m.name : m.name.filter((i) => i < shown.length - 1);
-		const mark = { ...base, text: on ? "> " : store.pins.includes(m.command.name) ? "* " : "  ", ink: on ? "cyan" : "pink", bold: true };
-		const name = lit(shown, hits, { ...base, ink: "text", bold: true });
-		const pad = { ...base, text: " ".repeat(Math.max(1, nameWidth - visibleWidth(shown) + 1)) };
-		return cell([mark, ...name, pad, ...lit(m.command.desc, m.desc, { ...base, ink: "soft" })], width);
+		const mark = { ...base, text: on ? "▌ " : "  ", ink: "accent" };
+		const name = lit_(shown, hits, { ...base, ink: "text", bold: on });
+		const pad = { ...base, text: " ".repeat(Math.max(1, nameWidth - visibleWidth(shown) + 2)) };
+		return cell([mark, ...name, pad, ...lit_(m.command.desc, m.desc, { ...base, ink: "sub" })], width);
 	};
 	const detail = (command: Command | undefined, width: number): Segment[][] => {
 		if (!command) return [];
 		const use = store.uses[command.name];
 		const lines = (text: string, look: Omit<Segment, "text">) => (text ? wrapTextWithAnsi(text, Math.max(8, width)).map((t) => [{ ...look, text: t }]) : []);
-		const from = `From: ${command.from}`;
+		const from = `From ${command.from}`;
 		const room = Math.max(8, width);
 		const head = Math.floor((room - 1) / 2);
 		// one line: the middle of a long path goes
 		const origin = visibleWidth(from) > room ? `${from.slice(0, head)}…${from.slice(head + 1 - room)}` : from;
 		return [
-			...lines(`/${command.name}`, { ink: "cyan", bold: true }),
-			...lines(command.desc || "No description.", { ink: "text" }),
-			...lines(command.hint && `Arguments: ${command.hint}${command.required ? " (required)" : ""}`, { ink: "orange" }),
-			...lines(use ? `Used ${use.count}x, last ${ago(Date.now() - use.last)}` : "", { ink: "green" }),
-			...lines(origin, { ink: "soft" }),
+			...lines(`/${command.name}`, { ink: "text", bold: true }),
+			...lines(command.desc || "No description.", { ink: "sub" }),
+			...lines(command.hint && `Takes ${command.hint}${command.required ? ", needed" : ""}`, { ink: "accent" }),
+			...lines(use ? `Used ${use.count === 1 ? "once" : `${use.count} times`}, last ${ago(Date.now() - use.last)}` : "", { ink: "faint" }),
+			...lines(origin, { ink: "faint" }),
 		];
 	};
 
-	const keys = (items: Match[], width: number): Segment[] => {
-		const out: Segment[][] = [];
-		const key = (name: string, label: string, act: () => void, drop = 0) => out.push([{ text: name, ink: "cyan", bold: true, act }, { text: label ? ` ${label}  ` : " ", ink: "soft", act, drop }]);
+	/** What can be done with the chosen command. */
+	const deeds = (items: Match[]): Segment[] => {
 		const c = items[selected]?.command;
-		if (c) key("enter", c.required ? "insert" : "run", run);
-		key("esc", query ? "clear" : "close", escape);
-		if (c && !c.required) key("^e", "insert", insert, 1);
-		if (c) key("^p", store.pins.includes(c.name) ? "unpin" : "pin", pin, 2);
-		if (items.length) key("tab", "sort", setSort, 3);
-		if (items.length > 1) {
-			key("up", "", () => move(-1), 4);
-			key("dn", "move", () => move(1), 4);
-		}
-		if (!query && groups().length > 1) {
-			key("<-", "", () => stepGroup(-1), 5);
-			key("->", "group", () => stepGroup(1), 5);
-		}
-		if (items.length > page) {
-			key("pgup", "", () => move(-page), 6);
-			key("pgdn", "page", () => move(page), 6);
-			key("home", "", () => move(-items.length), 7);
-			key("end", "", () => move(items.length), 7);
-		}
-		// a key and its label leave together, so a narrow box never shows half a button
-		const wide = () => out.flat().reduce((sum, s) => sum + visibleWidth(s.text), 0);
-		while (out.length > 1 && wide() > width) {
-			const worst = Math.max(...out.map((k) => k[1].drop ?? 0));
-			out.splice(out.findLastIndex((k) => (k[1].drop ?? 0) === worst), 1);
-		}
-		return out.flat();
+		if (!c) return [];
+		const pinned = store.pins.includes(c.name);
+		return [button(c.required ? "Write it out" : "Run", "main", run), space(), ...(c.required ? [] : [{ ...button(`${lead("edit")}Edit first`, "plain", insert, 1) }, { ...space(), drop: 1 }]), button(`${lead("pin")}${pinned ? "Unpin" : "Pin"}`, "ghost", pin, 2)];
 	};
 
-	function draw(width: number): string[] {
-		const { rows, columns } = size();
-		const height = Math.max(8, Math.min(Math.floor(rows * 0.7), 34) - FRAME_ROWS);
-		const wide = columns >= 90;
+	function draw(width: number): Row[] {
+		const { rows } = size();
+		const height = Math.max(8, Math.min(Math.floor(rows * 0.75), 36) - FRAME_ROWS);
+		const wide = width >= 84;
 		const items = list();
 		selected = Math.max(0, Math.min(selected, items.length - 1));
 		// counts follow the search, so the column says where the matches are
@@ -381,31 +352,38 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 		const here = query ? undefined : current();
 		const out: Row[] = [];
 		const add = (segments: Segment[]) => out.push(row(segments, width, visibleWidth));
-		const rule = () => add([{ text: "─".repeat(width), ink: "line" }]);
 
-		const sortPill = pill(`sort: ${SORT_NAME[sort]}`, "blue", setSort);
-		const head = width - visibleWidth(sortPill.text);
-		add([...cell([{ text: "Search ", ink: "cyan", bold: true }, { text: query, ink: "text", bold: true }, { text: "▌", ink: "cyan" }, { text: query ? `  ${items.length} found` : " type to filter", ink: "soft" }], head), sortPill]);
+		// the field that typing goes into
+		const order = button(SORT_NAME[sort], "ghost", setSort);
+		const field = width - visibleWidth(order.text) - 1;
+		const well = { fill: "s2" };
+		add([
+			...cell([{ ...well, text: ` ${icon("search") ? lead("search") : "› "}`, ink: "faint" }, { ...well, text: query, ink: "text", bold: true }, { ...well, text: "▏", ink: "accent" }, { ...well, text: query ? `  ${items.length} found` : "Search the commands", ink: "faint" }], field),
+			space(),
+			order,
+		]);
+		add([]);
 
 		const at = Math.max(0, all.findIndex((g) => g.name === here?.name));
 		if (!wide) {
-			const pills = all.map((g) => (g === here ? pill(`${g.name} ${count(g)}`, g.ink, () => setGroup(g.name)) : { text: ` ${g.name} ${count(g)} `, ink: g.ink, act: () => setGroup(g.name) }));
+			const tabs = all.map((g) => button(`${g.name} ${count(g)}`, g === here ? "main" : "ghost", () => setGroup(g.name)));
 			// start far enough left that the current group is on screen
 			let from = at;
-			for (let used = visibleWidth(pills[at]?.text ?? ""); from > 0 && used + visibleWidth(pills[from - 1].text) <= width - 4; from--) used += visibleWidth(pills[from - 1].text);
-			const strip: Segment[] = from > 0 ? [{ text: "< ", ink: "soft", act: () => stepGroup(-1) }] : [];
+			for (let used = visibleWidth(tabs[at]?.text ?? ""); from > 0 && used + visibleWidth(tabs[from - 1].text) <= width - 4; from--) used += visibleWidth(tabs[from - 1].text);
+			const strip: Segment[] = from > 0 ? [{ text: "‹ ", ink: "sub", act: () => stepGroup(-1) }] : [];
 			let used = visibleWidth(strip[0]?.text ?? "");
 			let next = from;
-			while (next < pills.length && used + visibleWidth(pills[next].text) <= width - 2) used += visibleWidth(pills[next].text), strip.push(pills[next++]);
-			if (next < pills.length) strip.push({ text: " >", ink: "soft", act: () => stepGroup(1) });
+			while (next < tabs.length && used + visibleWidth(tabs[next].text) <= width - 2) used += visibleWidth(tabs[next].text), strip.push(tabs[next++]);
+			if (next < tabs.length) strip.push({ text: " ›", ink: "sub", act: () => stepGroup(1) });
 			add(strip);
+			add([]);
 		}
-		rule();
 
 		const footer = 2;
 		const body = Math.max(1, height - out.length - footer);
-		const side = Math.min(24, Math.max(0, ...all.map((g) => g.name.length)) + 6);
-		const info = wide ? Math.floor((width - side - 6) * 0.38) : width;
+		const GAP = 3;
+		const side = Math.min(24, Math.max(0, ...all.map((g) => g.name.length)) + 7);
+		const info = wide ? Math.floor((width - side - 2 * GAP) * 0.36) : width;
 		const info_ = detail(items[selected]?.command, info);
 		const under = wide ? 0 : Math.min(6, Math.max(0, body - 4), info_.length);
 		const listed = Math.max(1, items.length);
@@ -417,39 +395,38 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 		top = Math.max(0, Math.min(top, selected, items.length - page));
 		if (selected >= top + page) top = selected - page + 1;
 		const nameWidth = Math.min(NAME_CELLS, Math.max(0, ...items.map((m) => visibleWidth(m.command.name))));
-		const empty: Segment[] = [{ text: query ? `  Nothing matches "${query}".` : "  No commands.", ink: "text" }];
-		const listCell = (i: number, w: number, x: number) => (items[top + i] ? commandRow(items[top + i], top + i, w, out.length, x, Math.min(nameWidth, Math.floor(w * 0.6))) : cell(i === 0 && !items.length ? empty : [], w));
+		const empty: Segment[] = [{ text: query ? `  Nothing matches "${query}".` : "  No commands.", ink: "sub" }];
+		const listCell = (i: number, w: number) => (items[top + i] ? commandRow(items[top + i], top + i, w, Math.min(nameWidth, Math.floor(w * 0.6))) : cell(i === 0 && !items.length ? empty : [], w));
 
 		if (wide) {
-			const middle = width - side - info - 6;
+			const middle = width - side - info - 2 * GAP;
 			const first = Math.max(0, Math.min(at - page + 1, all.length - page));
-			const bar = { text: " │ ", ink: "line" };
 			for (let i = 0; i < page; i++) {
 				const g = all[first + i];
-				const look = g && { ink: g === here ? pill("", g.ink).ink : g.ink, fill: g === here ? g.ink : hover === out.length && hoverX < side ? "fill" : undefined, bold: true, act: () => setGroup(g.name) };
-				const left = g ? cell([{ ...look, text: ` ${truncateToWidth(g.name, side - 5, "…").replace(/\x1b\[[0-9;]*m/g, "")}`.padEnd(side - 4) }, { ...look, text: `${count(g)} `.padStart(4) }], side) : cell([], side);
-				add([...left, bar, ...listCell(i, middle, side + 3), bar, ...cell(info_[i] ?? [], info)]);
+				const on = g && g === here;
+				const look = g && { listed: true, ink: on ? "text" : "sub", bold: on, act: () => setGroup(g.name), ...(on ? { fill: "s2" } : {}) };
+				const left = g ? cell([{ ...look, text: ` ${truncateToWidth(g.name, side - 6, "…").replace(/\x1b\[[0-9;]*m/g, "")}`.padEnd(side - 5) }, { ...look, bold: false, ink: "faint", text: `${count(g)} `.padStart(5) }], side) : cell([], side);
+				add([...left, space(GAP), ...listCell(i, middle), space(GAP), ...cell(info_[i] ?? [], info)]);
 			}
 		} else {
-			for (let i = 0; i < page; i++) add(listCell(i, width, 0));
+			for (let i = 0; i < page; i++) add(listCell(i, width));
 			// blank lines keep the tallest height when this command has less to say
 			const rest = tall - page;
-			if (rest > 0 && under) rule();
+			if (rest > 0 && under) add([]);
 			for (let i = 0; i < rest - (under ? 1 : 0); i++) add(cell(info_[i] ?? [], width));
 		}
-		rule();
-		add(keys(items, width));
-		drawn = out;
-		return out.map((r) => r.line);
+		add([]);
+		add(deeds(items));
+		return out;
 	}
 
 	return {
-		render(width: number): string[] {
+		render(width: number, at?: At): string[] {
 			try {
-				return draw(width);
+				return lit((drawn = draw(width)), at);
 			} catch {
 				drawn = [];
-				return [paint(truncateToWidth("deck unavailable (esc closes)", width), { ink: "red" })];
+				return [paint(truncateToWidth("The commands cannot be drawn.", width), { ink: "bad" })];
 			}
 		},
 		handleInput(data: string) {
@@ -478,13 +455,8 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 				reset();
 			}
 		},
-		handleMouse(event: { type: string; button: string; x: number; y: number; wheelDelta?: number }) {
-			if (event.type === "move") {
-				const changed = event.y !== hover || (hover >= 0 && event.x !== hoverX);
-				hover = event.y;
-				hoverX = event.x;
-				return { handled: true, render: changed };
-			}
+		handleMouse(event: { type: string; button: string; x: number; y: number; wheelDelta?: number }): any {
+			if (event.type === "move") return { handled: true, hot: !!drawn[event.y]?.hot(event.x) };
 			if (event.type === "wheel") move(Math.sign(event.wheelDelta ?? 0));
 			else if (event.type !== "click" || event.button !== "left" || !drawn[event.y]?.click(event.x)) return undefined;
 			return { handled: true };
@@ -535,9 +507,10 @@ export async function openDeck(ctx: any, pi: any, source: DeckSource, seed?: str
 					},
 					theme,
 					tuiModule.visibleWidth,
+					{ title: "Commands", close: () => done(undefined) },
 				);
 			},
-			{ overlay: true, overlayOptions: () => ({ anchor: "center", width: Math.min(120, Math.max(40, Math.floor(terminal.columns * 0.9))), maxHeight: "70%" }) },
+			{ overlay: true, overlayOptions: () => ({ anchor: "center", width: Math.min(124, Math.max(40, Math.floor(terminal.columns * 0.9))), maxHeight: "80%" }) },
 		);
 		if (choice) finishDeck(ctx, choice);
 	} catch {

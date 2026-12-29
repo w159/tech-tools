@@ -13,6 +13,7 @@ delete process.env.ATLAS_PI_WORKER;
 delete process.env.ATLAS_PI_MOVES;
 
 const { barRow, registerMoves } = await import("./moves.ts");
+const { answersOf } = await import("./answers.ts");
 const { barOf, missingAlong, momentOf, movesOf, readBoard, readCustom, readGit } = await import("./move-data.ts");
 type Habits = import("./move-data.ts").Habits;
 const { setBoard, resetBoard } = await import("./kit.ts");
@@ -90,7 +91,7 @@ test("commit names the branch; prove it prefers proof.ts and falls back", () => 
 	expect(text("Prove it", { reminder: broken })).toContain("- a.ts");
 });
 
-test("row fits 60, 100 and 160 columns, keeps the most urgent and 'more', and clicks", () => {
+test("row fits 60, 100 and 160 columns, keeps the most urgent and 'More', and clicks", () => {
 	setBoard({ proof: { state: "unproven", files: ["a.ts"], check: "" }, push: { cause: "c", fix: "f" }, asks: [{ id: 1, text: "t", at: 0, done: false }] });
 	const moves = movesOf(facts({ git: gitFacts, notes: ["advisor[x] y"] }));
 	for (const width of [20, 60, 100, 160]) {
@@ -99,10 +100,10 @@ test("row fits 60, 100 and 160 columns, keeps the most urgent and 'more', and cl
 		const drawn = barRow(moves, width, tuiStub.visibleWidth, (m) => sent.push(m.label), () => more++);
 		const line = plain(drawn.line);
 		expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);
-		expect(line).toContain("more");
+		expect(line).toContain("More");
 		if (width < 60) continue;
 		drawn.click(line.indexOf("Fix push"));
-		drawn.click(line.indexOf("more"));
+		drawn.click(line.indexOf("More"));
 		expect([sent, more]).toEqual([["Fix push"], 1]);
 		// five moves and no sixth
 		expect(line).not.toContain("Clean up");
@@ -152,7 +153,7 @@ function harness(env: Record<string, string> = {}, habits?: Habits) {
 		isIdle: () => idle,
 		sessionManager: { getSessionId: () => "s" },
 		ui: {
-			setWidget: (_key: string, factory: any) => (widget = factory?.({}, undefined)),
+			setWidget: (_key: string, factory: any) => (widget = factory?.({ requestRender() {} }, undefined)),
 			notify: () => {},
 			getEditorText: () => editor,
 			setEditorText: (text: string) => (editor = text),
@@ -180,7 +181,7 @@ function harness(env: Record<string, string> = {}, habits?: Habits) {
 		fire: (name: string) => handlers[name]?.({}, ctx),
 	};
 }
-const mouse = (x: number, extra = {}) => ({ type: "click", button: "left", x, y: 0, shift: false, clickCount: 1, ...extra }) as never;
+const mouse = (x: number, extra = {}) => ({ type: "click", button: "left", x, y: 1, shift: false, clickCount: 1, ...extra }) as never;
 
 test("off by the knob and in workers", () => {
 	for (const env of [{ ATLAS_PI_MOVES: "off" }, { ATLAS_PI_WORKER: "1" }] as Record<string, string>[]) {
@@ -193,10 +194,10 @@ test("row: click sends, shift or right click edits, gone while busy", async () =
 	const h = harness();
 	await h.fire("session_start");
 	// new.txt was dirty before the session and nothing was edited
-	expect(h.widget() ? plain(h.widget().render(100)[0]) : "").not.toContain("Commit and push");
+	expect(h.widget() ? plain(h.widget().render(100)[1]) : "").not.toContain("Commit and push");
 	writeFileSync(join(repo, "later.txt"), "y");
 	await h.fire("agent_settled");
-	const line = plain(h.widget().render(100)[0]);
+	const line = plain(h.widget().render(100)[1]);
 	rmSync(join(repo, "later.txt"));
 	const x = line.indexOf("Commit and push");
 	expect(x).toBeGreaterThan(0);
@@ -215,7 +216,7 @@ test("row: click sends, shift or right click edits, gone while busy", async () =
 	setBoard({ push: { cause: "c", fix: "f" } });
 	expect(h.widget()).toBeUndefined();
 	await h.fire("agent_settled");
-	expect(plain(h.widget().render(100)[0])).toContain("Fix push");
+	expect(plain(h.widget().render(100)[1])).toContain("Fix push");
 	await h.fire("session_shutdown");
 	expect(h.widget()).toBeUndefined();
 });
@@ -225,20 +226,27 @@ test("an edit to an already dirty file puts commit on the bar", async () => {
 	await h.fire("session_start");
 	h.handlers.tool_result!({ toolName: "edit", isError: false }, h.ctx);
 	await h.fire("agent_settled");
-	expect(plain(h.widget().render(100)[0])).toContain("Commit and push");
+	expect(plain(h.widget().render(100)[1])).toContain("Commit and push");
 });
 
-test("list: keys and mouse send or edit, unavailable says why, busy queues", async () => {
+test("list: what can be sent now, the rest on a click with its reason; keys and mouse send or edit, busy queues", async () => {
 	const h = harness();
 	await h.fire("session_start");
 	expect(Object.keys(h.shortcuts)).toEqual(["ctrl+alt+m"]);
 	let done = h.commands.moves.handler("", h.ctx);
 	await Bun.sleep(0);
-	for (const width of [60, 100, 160]) for (const line of h.overlay().render(width)) expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);
-	// the ones with nothing to send are last
-	for (let i = 0; i < 20; i++) h.overlay().handleInput(KEYS.down!);
+	const screen = (width = 100): string[] => h.overlay().render(width).map(plain);
+	const click = (text: string, extra = {}) => {
+		const y = screen().findIndex((l) => l.includes(text));
+		return h.overlay().handleMouse(mouse(screen()[y]!.indexOf(text), { y, ...extra }));
+	};
+	for (const width of [60, 100, 160]) for (const line of screen(width)) expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);
+	expect(screen().join("\n")).not.toContain("no failed push");
+	click("Show ");
+	expect(screen().join("\n")).toContain("no failed push");
+	for (let i = 0; i < 20; i++) h.overlay().handleInput(KEYS.down!); // the ones with nothing to send are last
 	h.overlay().handleInput("\r");
-	expect(plain(h.overlay().render(100).join("\n"))).toContain("Cannot send: ");
+	expect(screen().join("\n")).toContain("Nothing to send: ");
 	for (let i = 0; i < 20; i++) h.overlay().handleInput(KEYS.up!);
 	h.busy();
 	h.overlay().handleInput("\r");
@@ -247,15 +255,49 @@ test("list: keys and mouse send or edit, unavailable says why, busy queues", asy
 
 	done = h.shortcuts["ctrl+alt+m"].handler(h.ctx);
 	await Bun.sleep(0);
-	const lines = h.overlay().render(100).map(plain);
-	const at = (text: string) => lines.findIndex((l: string) => l.includes(text));
-	// framed: the overlay takes screen coordinates of the box
-	h.overlay().handleMouse(mouse(10, { y: at("Commit and push") }));
-	const buttons = at("e edit");
-	h.overlay().handleMouse(mouse(lines[buttons]!.indexOf("e edit"), { y: buttons }));
+	click("Commit and push");
+	click("Edit first");
 	await done;
 	expect(h.editor()).toStartWith("Commit and push");
 	expect(h.sent.length).toBe(1);
+
+	done = h.shortcuts["ctrl+alt+m"].handler(h.ctx);
+	await Bun.sleep(0);
+	click("Close");
+	await done;
+	expect(h.sent.length).toBe(1);
+});
+
+test("a reply that asks puts its answers on the row, and a click sends the one chosen", async () => {
+	const h = harness();
+	const reply = (text: string) => h.handlers.message_end!({ message: { role: "assistant", content: [{ type: "text", text }] } }, h.ctx);
+	await h.fire("session_start");
+	await reply("Refunds round per line. Which do you want?\n\n1. One rounding for refunds too\n2. Refunds left as they are");
+	await h.fire("agent_settled");
+	const line = plain(h.widget().render(120)[1]);
+	expect(line).toMatch(/One rounding for refunds too.*Refunds left as they are.*More/);
+	expect(line).not.toContain("Finish");
+	h.widget().handleMouse(mouse(line.indexOf("Refunds left")));
+	expect(h.sent).toEqual([["Option 2: Refunds left as they are"]]);
+	h.widget().handleMouse(mouse(line.indexOf("One rounding"), { shift: true }));
+	expect([h.editor(), h.sent.length]).toEqual(["Option 1: One rounding for refunds too", 1]);
+	await h.fire("agent_start"); // answered: they are gone
+	await reply("Done.");
+	await h.fire("agent_settled");
+	expect(plain(h.widget()?.render(120)[1] ?? "")).not.toContain("Refunds");
+	await h.fire("session_shutdown");
+});
+
+test("which replies offer answers", () => {
+	const options = (text: string) => answersOf(text).map((a) => a.label);
+	expect(options("Which one?\n1. **Fast:** no checks\n2. **Safe:** all checks")).toEqual(["Fast", "Safe"]);
+	expect(options("1. Keep it\n2. Drop it\n\nWhich do you want?")).toEqual(["Keep it", "Drop it"]);
+	expect(options("All green. Should I push it to the branch?")).toEqual(["Yes, go ahead", "No"]);
+	for (const none of ["I did:\n1. Read it\n2. Fixed it", "Should I use tabs or spaces?", "What is the port?", "```\nShould I push?\n```", "Is it 1. a\n3. b?", ""]) expect(options(none)).toEqual([]);
+	const long = answersOf(`Which?\n1. ${"word ".repeat(20)}\n2. b`)[0]!;
+	expect(long.label.length).toBeLessThanOrEqual(30);
+	expect(long.text.length).toBeGreaterThan(90);
+	expect(answersOf("Which?\n1. a\x1b[2J\n2. b")[0]!.text).toBe("Option 1: a");
 });
 
 // ---------- what was learned ----------
@@ -324,7 +366,7 @@ test("what is shown, used, typed and rewritten is told, nothing is sent by itsel
 	await h.fire("session_start");
 	h.handlers.tool_result!({ toolName: "edit", isError: false }, h.ctx);
 	await h.fire("agent_settled");
-	const line = plain(h.widget().render(100)[0]);
+	const line = plain(h.widget().render(100)[1]);
 	h.widget().handleMouse(mouse(line.indexOf("Commit and push"), { shift: true }));
 	await h.handlers.input!({ source: "extension", text: "not theirs" }, h.ctx);
 	await h.handlers.input!({ source: "interactive", text: "/moves" }, h.ctx);

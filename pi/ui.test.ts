@@ -39,6 +39,7 @@ function host(broken?: string) {
 		if (broken === name) throw new Error("boom");
 	};
 	const known: Record<string, unknown> = {
+		getCommands: () => [],
 		on: (name: string, fn: any) => (handlers[name] ??= []).push(fn),
 		registerCommand: (name: string, def: any) => (boom(name), (commands[name] = def)),
 		registerShortcut: (_key: string, def: any) => shortcuts.push(def),
@@ -70,7 +71,21 @@ const until = async (done: () => boolean) => {
 	for (let i = 0; i < 100 && !done(); i++) await Bun.sleep(30);
 };
 
-const todoWidget = (calls: [string, string, unknown][]) => (calls.findLast((c) => c[0] === "widget" && c[1] === "atlas-todo")?.[2] as any)?.({}, {}) as { render(columns: number): string[] } | undefined;
+const NODE = Symbol.for("@earendil-works/pi-tui/layout-node");
+/** A full-screen Pi of this size, for the widget that places the side panel. */
+const screenOf = (columns: number, rows = 40) => {
+	const screen: any = { requestRender() {}, terminal: { columns, rows }, layoutRoot: { render: () => [], [NODE]: () => ({ entries: [] }) }, setLayoutRoot: (root: any) => (screen.layoutRoot = root) };
+	return screen;
+};
+/** The side panel's lines at `columns`; the line above the prompt in a window too narrow for it. */
+const panelOf = (calls: [string, string, unknown][], columns: number, rows?: number): string[] => {
+	const factory = calls.findLast((c) => c[0] === "widget" && c[1] === "atlas")?.[2] as any;
+	if (!factory) return [];
+	const screen = screenOf(columns, rows);
+	const line = factory(screen, {});
+	const beside = screen.layoutRoot[NODE]().entries[0]?.component;
+	return beside ? beside.render(columns) : line.render(columns);
+};
 
 test("registers the commands and the team tool", async () => {
 	const h = host();
@@ -85,9 +100,9 @@ test("in the TUI a session start draws the board and the status entry", async ()
 	const { ctx, calls } = context("tui");
 	await h.emit("session_start", ctx, { reason: "startup" });
 	await h.emit("before_agent_start", ctx);
-	await until(() => !!todoWidget(calls)); // the plan comes from the board, read in the background
-	const widget = todoWidget(calls)!.render(100);
-	expect(Bun.stripANSI(widget.join("\n"))).toContain("port the mods");
+	const panel = () => Bun.stripANSI(panelOf(calls, 150).join("\n"));
+	await until(() => /port the mods/i.test(panel())); // the plan comes from the board, read in the background
+	expect(panel()).toMatch(/Plan +0 of 1/);
 	await until(() => calls.some((c) => c[0] === "status" && typeof c[2] === "string"));
 	expect(calls.find((c) => c[0] === "status")?.[1]).toBe("atlas");
 	await h.emit("session_shutdown", ctx);
@@ -101,14 +116,14 @@ test.each([30, 41, 80])("at %i columns every widget line fits", async (columns) 
 		await registerUi(h.pi);
 		const { ctx, calls } = context("tui");
 		await h.emit("session_start", ctx, { reason: "startup" });
-		await until(() => !!todoWidget(calls));
+		await until(() => calls.some((c) => c[1] === "atlas" && !!c[2]));
 		const widgets = calls.filter((c) => c[0] === "widget" && c[2]);
-		expect(widgets.map((c) => c[1])).toContain("atlas-todo");
+		expect(widgets.map((c) => c[1])).toContain("atlas");
 		// A component factory (the move bar) is drawn at the same width, as Pi would.
 		const theme = { fg: (_: string, t: string) => t, bg: (_: string, t: string) => t, bold: (t: string) => t };
-		const drawn = (w: unknown) => (typeof w === "function" ? (w({ requestRender() {} }, theme).render(columns) as string[]) : (w as string[]));
+		const drawn = (w: unknown) => (typeof w === "function" ? (w(screenOf(columns), theme).render(columns) as string[]) : (w as string[]));
 		const widest = Math.max(...widgets.flatMap((c) => drawn(c[2]).map((l) => Bun.stringWidth(l))));
-		expect(widest).toBeLessThanOrEqual(columns - 2);
+		expect(widest).toBeLessThanOrEqual(columns);
 		await h.emit("session_shutdown", ctx);
 	} finally {
 		process.stdout.columns = real;
@@ -278,9 +293,7 @@ test("the status entry shows the gate phase and, on a subscription, the used lim
 	await h.emit("session_shutdown", ctx);
 });
 
-test("on a 24-row terminal the widgets leave room, and no widget line is wider than Pi's measure", async () => {
-	const real = { rows: process.stdout.rows, columns: process.stdout.columns };
-	Object.assign(process.stdout, { rows: 24, columns: 60 });
+test("on a 14-row terminal a long plan leaves the foot of the panel in place, and no line is wider than Pi's measure", async () => {
 	const items = Array.from({ length: 12 }, (_, i) => ({ content: `${"\u25b6\ufe0f".repeat(60)} ${i}`, status: i ? "pending" : "in_progress" }));
 	execFileSync("python3", [join(repo, "plugins/atlas/scripts/atlas_todo.py"), "set", JSON.stringify(items), "--session", "s2", "--root", work], { env: { ...process.env } });
 	try {
@@ -289,13 +302,13 @@ test("on a 24-row terminal the widgets leave room, and no widget line is wider t
 		const { ctx, calls } = context("tui");
 		ctx.sessionManager = { getSessionId: () => "s2" };
 		await h.emit("session_start", ctx, { reason: "startup" });
-		await until(() => !!todoWidget(calls));
-		const lines = todoWidget(calls)!.render(60);
-		expect(lines.length).toBeGreaterThan(0);
-		expect(lines.length).toBeLessThanOrEqual(6);
-		for (const line of lines) expect(realTui.visibleWidth(line)).toBeLessThanOrEqual(58);
+		await until(() => /Plan/.test(Bun.stripANSI(panelOf(calls, 150, 14).join("\n"))));
+		const lines = panelOf(calls, 150, 14);
+		expect(lines).toHaveLength(14);
+		expect(Bun.stripANSI(lines.join("\n"))).toMatch(/\d+ more/);
+		for (const line of lines) expect(realTui.visibleWidth(line)).toBeLessThanOrEqual(150);
 		await h.emit("session_shutdown", ctx);
 	} finally {
-		Object.assign(process.stdout, real);
+		execFileSync("python3", [join(repo, "plugins/atlas/scripts/atlas_todo.py"), "set", "[]", "--session", "s2", "--root", work], { env: { ...process.env } });
 	}
 });

@@ -1,0 +1,59 @@
+# The Atlas interface on Pi
+
+How the screens of Atlas on Pi are put together, and the rules a new one follows. What a person sees and clicks is in
+[pi/README.md](../../pi/README.md#the-screen); why the earlier widgets went is in the
+[audit](../audits/2026-12-29_pi-tui-redesign.md).
+
+## Rules
+
+1. **One home per fact.** The side panel has the state, the plan, the agents, the changes and the usage. The working row
+   has what happens this second. The bar at the bottom has ways to go somewhere. Nothing is in two of them.
+2. **Nothing without content.** No heading over an empty list, no `--%`, no `0 agents`. A new session says where the
+   project stands and what to do first.
+3. **What can be clicked looks it**: a filled button, or a row that ends in `›`, and both light up under the pointer.
+   Keys work, but no key is printed in place of a button.
+4. **A role, never a color.** Screens name `text`, `sub`, `faint`, `accent`, `ok`, `warn`, `bad`; `look.ts` works them out
+   from the theme in use so that text keeps a contrast of 4.4 on every surface, light or dark.
+5. **State has one color.** `accent` for what runs, `warn` for what waits on the person, `bad` for what broke, `ok` for
+   what is proven. A finished turn without a passing check is `warn`, not `ok`.
+6. **Motion means work.** One spinner and one passing light while Atlas works; nothing moves at rest, under `NO_COLOR` or
+   with `ATLAS_REDUCED_MOTION`.
+
+## Layers
+
+| Layer | Files | Job |
+|---|---|---|
+| Data | `plugins/atlas/omp/live.ts`, `repo.ts`, `proof.ts`, `todos.ts`, `footer.ts`, `move-data.ts` | Read files, git and Pi's session. No drawing |
+| Look | `look.ts` | Theme to roles, and what the terminal can draw |
+| Building blocks | `kit.ts` (rows, buttons, click targets), `frame.ts` (the one dialog), `pointer.ts` (hover) | Every screen is made of these |
+| Pi's own screen | `screen.ts`, `side.ts` (`dockSide`), `backdrop.ts`, `tools.ts` | The few places where Pi is asked for more than its extension API gives |
+| Screens | `side.ts`, `board.ts`, `working.ts`, `moves.ts`, `prompt.ts`, `home.ts`, `deck.ts`, `agents-screen.ts`, `proof.ts`, `learn.ts` | What to say |
+
+A segment of a row may carry `act`; `kit.ts` turns its cells into the click target and `pointer.ts` lights them. A segment
+with `drop` leaves first when the row gets too narrow, highest number first.
+
+## Where Pi is asked for more
+
+Checked on Pi 1.12.0. Each one is guarded: where the part is missing, the screen falls back to what the last column says.
+
+| Need | How | Without it |
+|---|---|---|
+| A panel beside the conversation | `tui.layoutRoot` is wrapped in a row layout; the panel is painted first and the conversation over its left part, so pictures keep their rows | One row above the prompt |
+| Hover | `tui.handleMouseEvent` is watched to see that the pointer left | No light |
+| The dimmed screen behind a dialog | `tui.compositeOverlays` | The screen stays bright |
+| Atlas's tones in Pi's default theme | The color maps of the theme named `system` are edited in place; any other theme is left alone | Pi's own tones |
+| A click outside closes | `tui.dispatchMouseToOverlay` | `Close` and Esc |
+
+## What the terminal adds
+
+`look.ts` decides from the environment, never by asking the terminal, so a wrong guess costs a plainer look and no stray
+characters. Icons and round button ends are Nerd Font glyphs, which Ghostty, kitty and WezTerm ship with. The hand over a
+button (OSC 22) and the progress bar (OSC 9;4) are sent only in Ghostty and kitty, and never through tmux.
+
+## Checking a change
+
+```bash
+bun test --parallel ./pi/            # every screen at many widths, clicks included
+scripts/pi_tui_smoke.sh              # the real Pi in tmux at 80, 120 and 200 columns
+python3 tools/mods-lab/ghostty.py --help   # pictures, clicks and frame times in a real Ghostty
+```

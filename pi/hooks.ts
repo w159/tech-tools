@@ -11,6 +11,7 @@ import { unfinishedRuns } from "./agents.ts";
 import { leadEnded, leadStarted } from "./child.ts";
 import { claudeCall, claudeError, claudePrompt, filledIn, filledReceipts, gatedCall, NAMES, pinWorkflow, PLUGINS, readJson, readPath, skillReceipts, skillsRead } from "./claude-shape.ts";
 import { pruneTranscripts, Transcript, TYPED, type Typed } from "./transcript.ts";
+import { noticeOf } from "./notices.ts";
 
 interface Hook {
 	root: string;
@@ -185,7 +186,10 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 			block: forPi(o.block),
 			context: forPi(o.context),
 		}));
-		if (ctx.hasUI) for (const o of outputs) if (o.message) ctx.ui.notify(o.message, "info");
+		if (ctx.hasUI) for (const o of outputs) {
+			const said = o.message && noticeOf(o.message);
+			if (said) ctx.ui.notify(said, "info");
+		}
 		return outputs;
 	}
 	const contexts = (outputs: Output[]) => outputs.flatMap((o) => o.context ?? []);

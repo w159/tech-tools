@@ -61,7 +61,7 @@ function host(cwd: string, { draft = "", mode = "tui" } = {}) {
 async function opened(h: any) {
 	const done = h.commands["atlas-agents"].handler("", h.ctx);
 	for (let i = 0; i < 200 && !h.component; i++) await new Promise((r) => setTimeout(r, 5));
-	return { c: h.component, done, text: (width = 100) => h.component.render(width).join("\n") };
+	return { c: h.component, done, text: (width = 100) => Bun.stripANSI(h.component.render(width).join("\n")) };
 }
 
 function project(name: string) {
@@ -99,7 +99,7 @@ test("is off by the knob and in workers", () => {
 test("an empty project says what would show here", async () => {
 	const h = host(project("empty"));
 	const { c, done, text } = await opened(h);
-	expect(text()).toContain("No agent runs");
+	expect(text()).toContain("No agent has worked in this project yet.");
 	for (const key of ["s", "r", "\r", KEYS.down!]) c.handleInput(key);
 	expect(h.stopped).toEqual([]);
 	c.handleInput(KEYS.escape);
@@ -116,9 +116,9 @@ test("lists running, unfinished and done by word, fits 40 to 200 columns and str
 	const h = host(cwd);
 	const { c, done, text } = await opened(h);
 	const all = text();
-	for (const word of ["running", "unfinished", "done", "explore-auth", "explorer", "bash", "1m 5s"]) expect(all).toContain(word);
-	expect(all).not.toContain("\x1b");
-	expect(all.indexOf("running")).toBeLessThan(all.indexOf("unfinished"));
+	for (const word of ["Working", "Cut off", "explore-auth", "explorer", "bash", "1m 5s"]) expect(all).toContain(word);
+	expect(h.component.render(100).join("")).not.toMatch(/\x1b\[2J|\x1b\]52|\x07/);
+	expect(all.indexOf("Working")).toBeLessThan(all.indexOf("Cut off"));
 	for (const width of [40, 80, 200]) for (const line of c.render(width)) expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);
 	expect(text(40)).toContain("1m 5s");
 	c.handleInput(KEYS.escape);
@@ -132,19 +132,18 @@ test("enter shows the brief and the latest output, scrolls, and esc goes back be
 	const h = host(cwd);
 	const { c, done, text } = await opened(h);
 	c.handleInput("\r");
-	expect(text()).toContain("GOAL: read me");
+	expect(text()).toContain("report line 0"); // what came of it first, what was asked below it
 	expect(text()).not.toContain("report line 59");
-	expect(text()).not.toContain("\x1b");
 	for (let i = 0; i < 100; i++) {
 		c.handleInput(KEYS.down);
 		c.render(100);
 	}
-	expect(text()).toContain("report line 59");
-	c.handleInput(KEYS.up);
-	expect(text()).not.toContain("report line 59");
+	expect(text()).toContain("GOAL: read me");
+	for (let i = 0; i < 20; i++) c.handleInput(KEYS.up);
+	expect(text()).not.toContain("GOAL: read me");
 	c.handleInput(KEYS.escape);
 	expect(h.closed).toBe(0);
-	expect(text()).toContain("unfinished");
+	expect(text()).toContain("Cut off");
 	c.handleInput(KEYS.escape);
 	await done;
 	expect(h.closed).toBe(1);
@@ -192,19 +191,46 @@ test("a click selects the row under it and the wheel moves the selection", async
 	const lines = (): string[] => text().split("\n");
 	const y = lines().findIndex((l) => l.includes("older"));
 	expect(c.handleMouse({ type: "click", button: "left", x: 3, y }).handled).toBe(true);
-	expect(lines()[y]!.startsWith("│ >")).toBe(true);
+	expect(lines()[y]).toContain("▌ ▲ ");
 	c.handleMouse({ type: "wheel", button: "none", x: 0, y: 0, wheelDelta: -1 });
-	expect(lines().find((l) => l.startsWith("│ >"))).toContain("newer");
+	expect(lines().find((l) => l.includes("▌ ▲"))).toContain("newer");
 	c.handleInput(KEYS.escape);
 	await done;
 });
 
-test("a full-width box separates the list from the transcript behind it", async () => {
+test("every act is a button: read, back, stop after a second click, resume, close", async () => {
+	const cwd = project("buttons");
+	seed(cwd, "cut-2", "half done");
+	untrack.push(runs.track({ id: "c-3", name: "third", role: "explorer", startedAt: Date.now() + 1000 }));
+	const h = host(cwd);
+	const { c, done, text } = await opened(h);
+	const click = (words: string) => {
+		const lines = text().split("\n");
+		const y = lines.findIndex((l: string) => l.includes(words));
+		expect(c.handleMouse({ type: "click", button: "left", x: lines[y]!.indexOf(words), y }).handled).toBe(true);
+	};
+	click("Read");
+	expect(text()).toContain("Latest output");
+	click("Back");
+	click("Stop");
+	click("Keep it working");
+	expect(h.stopped).toEqual([]);
+	click("Stop");
+	click("Stop it");
+	expect(h.stopped).toEqual(["c-3"]);
+	click("half done");
+	click("Resume");
+	await done;
+	expect(h.editor).toContain('resume: "cut-2"');
+	const again = await opened(Object.assign(h, { component: undefined }));
+	const lines = again.text().split("\n");
+	const y = lines.findIndex((l: string) => l.includes("Close"));
+	again.c.handleMouse({ type: "click", button: "left", x: lines[y]!.indexOf("Close"), y });
+	await again.done;
+	untrack.pop()!();
+});
+
+test("the dialog fills its width at any size", async () => {
 	const { c } = await opened(host(project("framed")));
-	for (const width of [40, 100]) {
-		const lines: string[] = c.render(width);
-		expect(lines[0]).toBe(`╭${"─".repeat(width - 2)}╮`);
-		expect(lines.at(-1)).toBe(`╰${"─".repeat(width - 2)}╯`);
-		for (const line of lines) expect(tuiStub.visibleWidth(line)).toBe(width);
-	}
+	for (const width of [40, 100]) for (const line of c.render(width)) expect(tuiStub.visibleWidth(line)).toBe(width);
 });

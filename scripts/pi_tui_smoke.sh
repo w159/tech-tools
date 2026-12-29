@@ -3,16 +3,40 @@
 # tmux session on a private socket, with a throwaway HOME, agent dir, session dir and project. No window opens and no
 # real model is called: the model entry points at a local server that replays fixed replies (pi/fixtures/smoke-model.py).
 #
-#   scripts/pi_tui_smoke.sh            exit 0 when every check holds, 1 when one fails, 2 when it cannot run
+#   scripts/pi_tui_smoke.sh            all three window widths side by side: exit 0 when every check holds, 1 when one
+#                                      fails, 2 when it cannot run
+#   scripts/pi_tui_smoke.sh 80         one width (80, 200, or 120, which also plays the scripted turns)
 set -u
 
 REPO=$(cd "$(dirname "$0")/.." && pwd -P)
 PI_BIN=${PI_BIN:-$(command -v pi)} && [ -n "$PI_BIN" ] || { echo "NOT RUN: pi is not on PATH" >&2; exit 2; }
 command -v tmux >/dev/null && command -v python3 >/dev/null || { echo "NOT RUN: tmux and python3 are needed" >&2; exit 2; }
 
+if [ $# = 0 ]; then
+	worst=0
+	logs=$(mktemp -d "${TMPDIR:-/tmp}/pi-smoke-all.XXXXXX") || exit 2
+	jobs=()
+	for cols in 80 200 120; do
+		"$0" "$cols" >"$logs/$cols" 2>&1 &
+		jobs+=($!)
+	done
+	trap 'kill "${jobs[@]}" 2>/dev/null; wait; rm -rf "$logs"; exit 2' INT TERM HUP
+	i=0
+	for cols in 80 200 120; do
+		wait "${jobs[$i]}"
+		rc=$?
+		[ "$rc" -gt "$worst" ] && worst=$rc
+		i=$((i + 1))
+		cat "$logs/$cols"
+	done
+	rm -rf "$logs"
+	exit "$worst"
+fi
+
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/pi-smoke.XXXXXX") && TMP=$(cd "$TMP" && pwd -P) || exit 2
 SOCK="pi-smoke-$$"
-tm() { tmux -L "$SOCK" -f /dev/null "$@"; }
+export LC_ALL=${LC_ALL:-C.UTF-8} # tmux prints π as _ without it
+tm() { tmux -u -L "$SOCK" -f /dev/null "$@"; }
 SERVER=""
 cleanup() {
 	tm kill-server 2>/dev/null
@@ -119,11 +143,11 @@ model_turns() {
 	git -C "$PROJECT" -c user.name=smoke -c user.email=smoke@example.invalid commit -q --allow-empty -m smoke
 
 	type_line "smoke-tool"
-	wait_for '(research|theory|test) [|] bash' 15 && ok "working row shows the phase and the tool" ||
-		{ bad "working row does not show phase and tool (pi/working.ts)"; screen; }
+	wait_for 'Running sleep 5.*[0-9]:[0-9][0-9].*Stop' 15 && ok "working row shows the command and a Stop button" ||
+		{ bad "working row does not show the command (pi/working.ts)"; screen; }
 	wait_history 'tool turn over' && ok "tool turn finished" || { bad "tool turn did not finish"; screen; }
 	sleep 1
-	screen | grep -Eq '(research|theory|test) [|] bash' && bad "working row still shows the tool after the turn (pi/working.ts)" ||
+	screen | grep -Eq 'Running sleep' && bad "working row still shows the tool after the turn (pi/working.ts)" ||
 		ok "working row is gone after the turn"
 	local title
 	title=$(tm display-message -p -t s '#{pane_title}')
@@ -213,29 +237,28 @@ run() {
 	tm new-session -d -s s -x "$cols" -y 45 -c "$PROJECT" "$cmd 2>$(printf %q "$TMP/err-$cols.log")" \; set-option -w remain-on-exit on ||
 		{ bad "tmux could not start the session"; return; }
 
-	if wait_for 'smoke-model' 40; then ok "Pi started"; else
+	if wait_for 'Commands +Home' 40; then ok "Pi started"; else
 		bad "Pi did not draw its footer within 40 s"
 		screen
 		cat "$TMP/err-$cols.log"
 		tm kill-session -t s
 		return
 	fi
-	wait_for '⏵⏵.*theory' 15 # the phase shows after a python call
 	check_screen "$cols" "startup"
-	screen | grep -q 'smoke-project' && ok "footer shows the folder" || bad "footer does not show the folder (pi/footer.ts)"
+	screen | grep -q 'smoke-project' && ok "the project is named" || bad "the project is not named (pi/header.ts, pi/side.ts)"
+	screen | grep -Eq 'Commands +Home' && ok "footer shows its buttons" || bad "footer does not show its buttons (pi/footer.ts)"
 	screen | grep -q 'smoke-model' && ok "footer shows the model" || bad "footer does not show the model (pi/footer.ts)"
-	screen | grep -q '⏵⏵.*theory' && ok "footer shows the atlas state" || bad "footer does not show the atlas state (pi/footer.ts, pi/statusline.ts)"
 
 	tm send-keys -t s -l /
-	if wait_for 'Search' 15; then
+	if wait_for 'Commands +.*Close' 15; then
 		ok "/ opens the command deck"
 		tm send-keys -t s -l -- 'atlas-age'
-		wait_for '> *atlas-agents' 5 && ok "the deck finds a command" || { bad "the deck does not find atlas-agents (pi/deck.ts)"; screen; }
+		wait_for '▌ atlas-agents' 5 && ok "the deck finds a command" || { bad "the deck does not find atlas-agents (pi/deck.ts)"; screen; }
 		check_screen "$cols" "command deck"
 		tm send-keys -t s Escape
 		sleep 0.5 # the first esc clears the search; two at once read as alt+esc
 		tm send-keys -t s Escape
-		wait_gone 'Search' && ok "esc closes the deck" || bad "esc does not close the deck (pi/deck.ts)"
+		wait_gone 'Commands +.*Close' && ok "esc closes the deck" || bad "esc does not close the deck (pi/deck.ts)"
 	else
 		bad "/ did not open the command deck (pi/prompt.ts, pi/deck.ts)"
 		screen
@@ -244,7 +267,7 @@ run() {
 	type_line "/atlas"
 	if wait_for 'Recent runs' 15; then
 		ok "/atlas opens the board"
-		sleep 2
+		wait_for '● theory' 10 && ok "the board shows the phase" || { bad "the board does not show the phase (pi/board.ts)"; screen; }
 		check_screen "$cols" "board"
 		tm send-keys -t s Tab
 		sleep 0.5
@@ -257,16 +280,16 @@ run() {
 	fi
 
 	type_line "/atlas-agents"
-	if wait_for 'esc close' 15; then
+	if wait_for 'Agents +.*Close' 15; then
 		ok "/atlas-agents opens the agents screen"
 		check_screen "$cols" "agents screen"
-		screen | grep -q 'unfinished.*' && ok "the unfinished run is listed" || bad "the unfinished run is not listed (pi/agents-screen.ts)"
+		screen | grep -Eq 'cut off|unfinished' && ok "the unfinished run is listed" || bad "the unfinished run is not listed (pi/agents-screen.ts)"
 		tm send-keys -t s Enter
 		wait_for 'smoke brief text' 10 && ok "enter opens the run's brief" || { bad "enter does not open the brief (pi/agents-screen.ts)"; screen; }
 		tm send-keys -t s Escape
 		sleep 0.5
 		tm send-keys -t s r
-		wait_for 'cut-off-run' 10 && wait_gone 'esc close' && screen | grep -q 'cut-off-run' && ok "r puts a resume request in the editor" ||
+		wait_for 'cut-off-run' 10 && wait_gone 'Close' && screen | grep -q 'cut-off-run' && ok "r puts a resume request in the editor" ||
 			{ bad "r does not prepare a resume (pi/agents-screen.ts)"; screen; }
 		tm send-keys -t s C-u
 	else
@@ -306,7 +329,7 @@ run() {
 	sleep 1
 	left=""
 	for pid in $pids; do kill -0 "$pid" 2>/dev/null && left="$left $(ps -o pid=,command= -p "$pid")"; done
-	left="$left$(pgrep -fl "$TMP" 2>/dev/null | grep -v -e "tmux -L $SOCK" -e "^$SERVER ")" # anything detached that still names this run; not our own servers
+	left="$left$(pgrep -fl "$TMP" 2>/dev/null | grep -v -e "tmux -u -L $SOCK" -e "tmux: server" -e "^$SERVER ")" # anything detached that still names this run; not our own servers
 	[ -z "$left" ] && ok "no process left behind" || {
 		bad "processes left behind: $left"
 		for pid in $pids; do kill "$pid" 2>/dev/null; done
@@ -316,8 +339,9 @@ run() {
 }
 
 "$PI_BIN" --version 2>&1 | sed 's/^/pi /'
-run 80
-run 200
-run 120 turns
+case "$1" in
+120) run 120 turns ;;
+*) run "$1" ;;
+esac
 [ "$FAILED" = 0 ] && echo "RESULT PASS" || echo "RESULT FAIL"
 exit "$FAILED"

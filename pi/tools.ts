@@ -1,0 +1,197 @@
+// Tool calls in the conversation: one quiet line each (what was done, to what, how it went) in place of Pi's colored
+// blocks. An edit shows its changed lines, a failure shows why. A click or ctrl+o still opens Pi's own full view.
+// ATLAS_PI_TOOLS=off gives Pi's drawing back. Display only: the message and what the model reads stay as they are.
+import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { clip } from "../plugins/atlas/mod/ui/line.ts";
+import { textWidth } from "../plugins/atlas/mod/ui/width.ts";
+import { doingOf } from "../plugins/atlas/mod/ui/model.ts";
+import { clock } from "../plugins/atlas/mod/ui/words.ts";
+import { laneToolOf } from "../plugins/atlas/mod/ui/workers.ts";
+import { knobOff } from "../plugins/atlas/omp/knobs.ts";
+import { spinNow } from "./board.ts";
+import { paint, row, type Segment, space } from "./kit.ts";
+import { mix, onSurface, type Tone, tokens } from "./look.ts";
+import { stripEscapes } from "./strip-escapes.ts";
+
+/** How a call went, and the words for it. */
+export interface Call {
+	verb: string;
+	target: string;
+	state: "running" | "done" | "failed" | "warned";
+	/** Beside the target: "+3 −1", "12 lines". */
+	note?: Segment[];
+	ms?: number;
+	/** In place of the check mark, for a row that is news and not a success. */
+	mark?: string;
+}
+type Drawn = { render(width: number): string[]; invalidate(): void };
+
+const clean = (text: string) => stripEscapes(text.replace(/\t/g, "  ")).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
+/** Pi throws on a line its own measure calls too wide, so that measure is used once Pi has handed it over (screen.ts,
+ * cards.ts). Until then, as in tests without Pi, the shared one. */
+let measure = { visibleWidth: (text: string) => textWidth(stripEscapes(text)), truncateToWidth: (text: string, cells: number, _end?: string) => clip(text, cells) };
+export const measureWith = (lib: typeof measure) => void (measure = lib);
+const visibleWidth = (text: string) => measure.visibleWidth(text);
+const cut = (text: string, cells: number) => (visibleWidth(text) <= cells ? text : cells < 2 ? "" : measure.truncateToWidth(text, cells, "…").replace(/\x1b\[[0-9;]*m/g, ""));
+const MARK: Record<Exclude<Call["state"], "running">, [string, Tone]> = { done: ["✓", "ok"], failed: ["✕", "bad"], warned: ["▲", "warn"] };
+/** Cells before the words of a line that belongs to a call: they sit under its verb. */
+const IN = 3;
+
+/** Drawn again only when something it shows has changed, so that a finished call costs nothing per frame. */
+export function drawn(build: (width: number) => string[], live = () => false): Drawn {
+	let kept: { width: number; look: unknown; lines: string[] } | undefined;
+	return {
+		render(width) {
+			if (kept && kept.width === width && kept.look === tokens() && !live()) return kept.lines;
+			kept = { width, look: tokens(), lines: width < 8 ? [] : build(width) };
+			return kept.lines;
+		},
+		invalidate() {
+			kept = undefined;
+		},
+	};
+}
+
+export function callRow(call: Call, width: number): string {
+	const [mark, tone] = call.state === "running" ? [spinNow(), "accent" as Tone] : call.mark ? [call.mark, "accent" as Tone] : MARK[call.state];
+	// a quick call needs no clock
+	const time = call.ms !== undefined && call.ms >= 1000 ? `${clock(call.ms / 1000)} ` : "";
+	const note = call.note ?? [];
+	const size = (segments: Segment[]) => segments.reduce((sum, s) => sum + visibleWidth(s.text), 0);
+	const head: Segment[] = [space(), { text: `${mark} `, ink: tone }, { text: call.verb, ink: "sub" }, space()];
+	const room = width - size(head) - (size(note) ? size(note) + 2 : 0) - time.length - 1;
+	const target = cut(clean(call.target).replace(/\s+/g, " ").trim(), room);
+	const used = size(head) + visibleWidth(target) + (size(note) ? size(note) + 2 : 0);
+	return row([...head, { text: target, ink: call.state === "failed" ? "bad" : "text" }, ...(note.length ? [space(2), ...note] : []), space(Math.max(1, width - used - time.length)), { text: time, ink: "faint" }], width, visibleWidth).line;
+}
+/** Lines under a call, in from its mark. */
+export const under = (lines: string[], width: number, ink: Tone = "faint"): string[] => lines.map((l) => `${" ".repeat(IN)}${paint(cut(clean(l), width - IN - 1), { ink })}`);
+
+/** What a gate of Atlas said in place of running a call. It steers the model and is no failure of the work. */
+export function heldBack(text: string): string | undefined {
+	const said = /^(?!ERROR|FAIL|FATAL|WARN|PANIC)[A-Z][A-Z_]{2,}(?: \([a-z]\))? - ([^\n]+)/.exec(text.trim())?.[1];
+	return said && said.replace(/`/g, "").replace(/(?<=\w{3}[.:;])\s.*$/, "").replace(/[.:;]$/, "");
+}
+const linesOf = (text: string) => text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
+const textOf = (content: unknown): string => (Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).join("\n") : "");
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The changed lines of an edit, on their own ground like in a review. */
+export function diffLines(diff: string, width: number, most: number): string[] {
+	const t = tokens();
+	const all = diff.split("\n");
+	// what surrounds a change says where it is; more than one line of it only takes room
+	const near = all.filter((l, i) => /^[+-]/.test(l) || [all[i - 1], all[i + 1]].some((n) => /^[+-]/.test(n ?? "")));
+	const shown = near.slice(0, near.length > most ? most - 1 : most);
+	const out = shown.map((l) => {
+		const kind = l[0];
+		const [, no = "", code = ""] = /^[ +-](\s*\d*) ?(.*)$/.exec(clean(l)) ?? [];
+		const text = `${no} ${kind === "+" ? "+" : kind === "-" ? "-" : " "} ${code}`;
+		const cells = width - IN - 1;
+		if (kind !== "+" && kind !== "-") return `${" ".repeat(IN)}${paint(cut(` ${text}`, cells), { ink: "faint" })}`;
+		const tone = kind === "+" ? t.ok : t.bad;
+		return `${" ".repeat(IN)}${onSurface(paint(cut(` ${text}`, cells), { ink: mix(tone, t.text, 0.25) }), mix(t.bg, tone, 0.13), cells, visibleWidth)}`;
+	});
+	if (near.length > shown.length) out.push(...under([`${near.length - shown.length} more changed lines`], width));
+	return out;
+}
+
+const VERBS: Record<string, string> = { read: "Read", edit: "Edit", write: "Write", bash: "Run", grep: "Search", find: "Find", ls: "List" };
+/** "phase advance" for a command that only runs one of Atlas's own scripts: its path and session id tell nobody anything. */
+const ownScript = (command: string): string | undefined => {
+	const [, script, sub = ""] = /^\s*(?:python3?|uv run)\s+(?:"[^"]*|'[^']*|\S*)\/atlas\/[^\s"']*scripts\/atlas_(\w+)\.py["']?(?:\s+([a-z][\w-]*))?[^;&|\n]*$/.exec(command) ?? [];
+	return script && `${script} ${sub}`.replace(/[_-]/g, " ").trim();
+};
+/** "Editing cart.py" for a call of any tool, as the verb and what it is done to. */
+function wordsOf(name: string, args: any): Pick<Call, "verb" | "target"> {
+	const a = args ?? {};
+	const own = name === "bash" ? ownScript(String(a.command ?? "")) : undefined;
+	if (own) return { verb: "Atlas", target: own };
+	if (name === "bash") return { verb: "Run", target: String(a.command ?? "").split("\n").find((l) => l.trim() && !l.trim().startsWith("#")) ?? "" };
+	const path = String(a.path ?? a.file_path ?? "");
+	if (name === "grep" || name === "find") return { verb: VERBS[name]!, target: `${a.pattern ?? ""}${path && path !== "." ? ` in ${path}` : ""}` };
+	if (VERBS[name]) return { verb: VERBS[name]!, target: path || "." };
+	const seen = laneToolOf(name, args);
+	const doing = doingOf(seen);
+	const known = /^(Reading|Editing|Running|Searching) (.+)$/s.exec(doing);
+	if (known) return { verb: { Reading: "Read", Editing: "Edit", Running: "Run", Searching: "Search" }[known[1]!]!, target: known[2]! };
+	const first = seen.target || String(Object.values(a).find((v) => typeof v === "string" && v.trim()) ?? "");
+	return { verb: name.split("__").at(-1)!.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), target: first };
+}
+
+/** What the result adds to the line, and the lines under it. */
+function outcomeOf(name: string, args: any, result: any, failed: boolean, width: number): { note: Segment[]; body: string[] } {
+	const text = textOf(result?.content);
+	const lines = linesOf(clean(text));
+	const held = failed ? heldBack(text) : undefined;
+	if (held) return { note: [{ text: "held back by Atlas", ink: "warn" }], body: under([held], width) };
+	if (failed) return { note: [], body: under(lines.slice(name === "bash" ? -6 : 0).slice(0, 6), width, "sub") };
+	if (name === "edit" && typeof result?.details?.diff === "string") {
+		const diff: string = result.details.diff;
+		const added = (diff.match(/^\+/gm) ?? []).length;
+		const removed = (diff.match(/^-/gm) ?? []).length;
+		return { note: [{ text: `+${added}`, ink: "ok" }, { text: ` −${removed}`, ink: "bad" }], body: diffLines(diff, width, 12) };
+	}
+	if (name === "write") return { note: [{ text: `+${String(args?.content ?? "").split("\n").length}`, ink: "ok" }], body: [] };
+	if (name === "read") return { note: result?.content?.some?.((c: any) => c.type === "image") ? [] : [{ text: count(text.split("\n").length, "line"), ink: "faint" }], body: [] };
+	if (name === "grep" || name === "find" || name === "ls") return { note: [{ text: /^no /i.test(text.trim()) ? "nothing found" : count(lines.length, name === "ls" ? "entry" : "match", name === "ls" ? "entries" : "matches"), ink: "faint" }], body: [] };
+	// the last line of a command is usually its verdict
+	if (name === "bash" && ownScript(String(args?.command ?? ""))) {
+		// "advanced implement -> verify", "ok", or the first line of what it says
+		const [said = ""] = lines;
+		const step = /^advanced (\w+) -> (\w+)/.exec(said);
+		return { note: [{ text: step ? `${step[1]} to ${step[2]}` : cut(said, 60), ink: "sub" }], body: [] };
+	}
+	if (name === "bash") return { note: [], body: under(lines.filter((l) => !/^\(no output\)$/i.test(l)).slice(-1), width) };
+	return { note: [], body: [] };
+}
+
+type Shared = { call?: Call; body?: (width: number) => string[] };
+/** Renderers for any tool: `own` are Pi's, for the opened view. */
+export function quiet(name: string, own: ToolRenderers | undefined): ToolRenderers {
+	return {
+		renderShell: "self",
+		renderCall(args: any, theme: Theme, context: any) {
+			const shared: Shared = context.state;
+			const state: Call["state"] = context.isPartial ? "running" : context.isError ? "failed" : "done";
+			shared.call = { ...wordsOf(name, args), state, ms: context.durationMs };
+			const head = shared.call;
+			if (context.expanded && own?.renderCall) {
+				// Pi's own header keeps the whole command or path; it is asked with a state of its own
+				const full = own.renderCall(args, theme, { ...context, state: ((context.state as any).own ??= {}), lastComponent: undefined });
+				return { render: (width: number) => [callRow({ ...head, target: "" }, width), ...full.render(Math.max(1, width - IN - 1)).map((l) => " ".repeat(IN) + l)], invalidate: () => full.invalidate?.() };
+			}
+			return drawn((width) => [callRow(shared.call ?? head, width)], () => head.state === "running" || shared.call !== undefined && shared.call.note !== undefined && head.note === undefined);
+		},
+		renderResult(result: any, options: any, theme: Theme, context: any) {
+			const shared: Shared = context.state;
+			if (options.isPartial) {
+				const tail = linesOf(clean(textOf(result?.content))).slice(-3);
+				return drawn((width) => under(tail, width));
+			}
+			if (options.expanded && own?.renderResult) {
+				const full = own.renderResult(result, options, theme, { ...context, state: ((context.state as any).own ??= {}), lastComponent: undefined });
+				return { render: (width: number) => full.render(Math.max(1, width - IN - 1)).map((l) => " ".repeat(IN) + l), invalidate: () => full.invalidate?.() };
+			}
+			if (shared.call) {
+				shared.call.note = outcomeOf(name, context.args, result, context.isError, 80).note;
+				if (context.isError && heldBack(textOf(result?.content))) shared.call.state = "warned";
+			}
+			if (options.expanded) return drawn((width) => under(clean(textOf(result?.content)).split("\n"), width, "sub"));
+			return drawn((width) => outcomeOf(name, context.args, result, context.isError, width).body);
+		},
+	};
+}
+
+/** Tools that draw themselves in one line already, or whose drawing is the point. */
+const OWN = new Set(["atlas_agent", "atlas_team", "todo_write"]);
+
+export function registerTools(_view: unknown, pi: ExtensionAPI) {
+	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_TOOLS")) return;
+	pi.registerToolRenderer?.((name, next) => {
+		const own = next();
+		// another package's tool with a drawing of its own keeps it
+		if (OWN.has(name) || (own?.renderShell === "self" && !VERBS[name])) return own;
+		return quiet(name, own);
+	});
+}

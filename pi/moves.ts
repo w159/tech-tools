@@ -1,23 +1,39 @@
-// The move bar: the quick buttons as pills above the prompt. /moves or ctrl+alt+m lists them all.
+// The quick buttons above the prompt, there when Atlas is at rest. "More", /moves or ctrl+alt+m lists them all.
 // Which buttons there are, their order and their words: move-data.ts.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
+import { textOf } from "./rows.ts";
+import { type Answer, answersOf, RESCUE } from "./answers.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
+import { pictureNow } from "./board.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
-import { pill, type Row, row, type Segment, space } from "./kit.ts";
+import { type Button, button, lit, paint, type Row, row, type Segment, space, submitLine } from "./kit.ts";
+import { lead } from "./look.ts";
 import { barOf, type Learn, type Move, startMoves } from "./move-data.ts";
+import { type At, claim, over } from "./pointer.ts";
 
 const SHORTCUT = "ctrl+alt+m"; // no Pi default binds it (docs/keybindings.md)
 const WIDGET = "atlas-moves";
+/** The buttons' row in the widget: a blank one keeps them off the conversation. */
+const ROW = 1;
 
 // ---------- screen ----------
 type Tui = typeof import("@earendil-works/pi-tui");
 
-/** The row above the prompt: at most five moves and "more". */
-export function barRow(moves: Move[], width: number, visibleWidth: Tui["visibleWidth"], act: (move: Move) => void, more: () => void): Row {
+/** How a button looks: the first one that has something to do leads, trouble has the color of trouble. */
+function look(move: Move, first: boolean): Button {
+	if (move.state === "urgent") return first ? "bad" : "warn";
+	return first && move.state === "ready" ? "main" : "plain";
+}
+
+/** The row above the prompt: the answers Atlas waits for, or at most five moves; then "More". */
+export function barRow(moves: Move[], width: number, visibleWidth: Tui["visibleWidth"], act: (move: Move) => void, more: () => void, answers: readonly Answer[] = [], answer: (chosen: Answer) => void = () => {}): Row {
 	const segments: Segment[] = [space()];
-	barOf(moves).forEach((m, i) => segments.push(pill(m.label, m.ink, () => act(m), i + 1), { ...space(), drop: i + 1 }));
-	segments.push(pill("more", "soft", more));
+	// a choice is the owner's: none of the answers to a question is drawn as the one to take
+	answers.forEach((a, i) => segments.push(button(a.label, a === RESCUE[0] ? "main" : "plain", () => answer(a), i + 1), { ...space(), drop: i + 1 }));
+	// while Atlas waits for an answer only trouble is worth a button of its own
+	barOf(answers.length ? moves.filter((m) => m.state === "urgent") : moves).forEach((m, i) => segments.push(button(m.label, look(m, i === 0), () => act(m), i + 1), { ...space(), drop: i + 1 }));
+	segments.push(button(`${lead("more")}More`, "ghost", more));
 	return row(segments, width, visibleWidth);
 }
 
@@ -27,13 +43,25 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 	let tui: Tui | undefined;
 	let close: (() => void) | undefined;
 	let ctx: ExtensionContext | undefined;
+	let answers: Answer[] = [];
 	const data = startMoves(view, pi, learn);
+	/** The answers to a question, or the ways out of an error. */
+	const offers = (): readonly Answer[] => (answers.length ? answers : pictureNow()?.status === "failed" ? RESCUE.filter((r) => r.text !== "/compact" || /compact/i.test(pictureNow()?.next ?? "")) : []);
+	const answer = (chosen: Answer, edit: boolean) => {
+		if (!ctx) return;
+		if (chosen.command) {
+			// what is typed stays: the command goes through the prompt
+			const draft = ctx.ui.getEditorText();
+			if (submitLine(chosen.text) && draft) ctx.ui.setEditorText(draft);
+		} else if (edit) ctx.ui.setEditorText(chosen.text);
+		else if (ctx.isIdle()) pi.sendUserMessage(chosen.text);
+	};
 
 	/** Puts the row up, redraws it, or takes it away. */
 	function show() {
 		try {
 			if (!ctx || !tui) return;
-			if (!data.bar().length) {
+			if (!data.bar().length && !offers().length) {
 				if (onScreen) ctx.ui.setWidget(WIDGET, undefined);
 				onScreen = false;
 				return;
@@ -46,19 +74,21 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 				() => {
 					let drawn: Row | undefined;
 					let edit = false;
-					return {
+					const part = {
 						render(width: number) {
 							try {
-								drawn = barRow(data.bar(), width, visibleWidth, (m) => data.use(m, edit), () => void open(at));
-								return [drawn.line];
+								drawn = barRow(data.bar(), width, visibleWidth, (m) => data.use(m, edit), () => void open(at), offers(), (a) => answer(a, edit));
+								return ["", drawn.draw(over(part)?.x)];
 							} catch {
 								return [];
 							}
 						},
 						handleMouse(event: TuiMouseEvent) {
-							if (event.button !== "left" && event.button !== "right") return;
+							const hot = event.y === ROW && !!drawn?.hot(event.x);
+							if (event.type === "move") return { handled: true, render: claim(part, event.x, event.y, hot) };
+							if (!hot || (event.button !== "left" && event.button !== "right")) return;
 							if (event.type === "press") return { handled: true };
-							if (event.type !== "click" || event.y !== 0) return;
+							if (event.type !== "click") return;
 							edit = event.shift || event.button === "right";
 							try {
 								// a double click must not send twice
@@ -70,6 +100,7 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 						},
 						invalidate() {},
 					};
+					return part;
 				},
 				{ placement: "aboveEditor" },
 			);
@@ -87,66 +118,74 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 			const picked = await at.ui.custom<{ move: Move; edit: boolean } | undefined>(
 				(screen, theme, _keys, done) => {
 					close = () => done(undefined);
-					let selected = Math.max(0, data.list().findIndex((m) => !m.off));
+					let every = false; // the ones with nothing to send now, too
+					const moves = () => (every ? data.list() : data.list().filter((m) => !m.off));
+					let selected = 0;
 					let top = 0; // first move on screen
 					let shown = 0;
 					let scroll = 0; // first line of the text on screen
 					let page = 1;
 					let note = "";
-					let buttons: Row | undefined;
-					let buttonsAt = -1;
 					const select = (index: number) => {
-						selected = Math.max(0, Math.min(data.list().length - 1, index));
+						selected = Math.max(0, Math.min(moves().length - 1, index));
 						scroll = 0;
 						note = "";
 					};
 					const pick = (edit: boolean) => {
-						const move = data.list()[selected];
+						const move = moves()[selected];
 						if (!move) return;
-						if (move.off) note = `Cannot send: ${move.off}`;
+						if (move.off) note = `Nothing to send: ${move.off}`;
 						else done({ move, edit });
 					};
 
-					const draw = (width: number): string[] => {
-						const moves = data.list();
-						selected = Math.min(selected, moves.length - 1);
-						const rows = screen.terminal.rows;
-						const height = Math.max(8, Math.min(Math.floor(rows * 0.85), rows - 2) - FRAME_ROWS);
-						shown = Math.min(moves.length, Math.max(3, height - 7));
-						top = Math.max(0, Math.min(selected, Math.max(top, selected - shown + 1), moves.length - shown));
-						const column = Math.max(...moves.map((m) => visibleWidth(m.label))) + 2;
-						const list = moves.slice(top, top + shown).map((m, i) => {
-							const gap = space(Math.max(1, column - visibleWidth(m.label) - 1));
-							const tag: Segment = m.off ? { text: ` ${m.label} `, ink: "dim" } : pill(m.label, m.ink);
-							const room = width - 2 - visibleWidth(tag.text) - gap.text.length;
-							const about = room > 3 ? truncateToWidth(m.off ?? m.about, room) : "";
-							return row([{ text: top + i === selected ? "> " : "  ", ink: "pink", bold: true }, tag, gap, { text: about, ink: m.off ? "dim" : "soft" }], width, visibleWidth).line;
+					let list = { from: 0, count: 0 };
+					let drawn: Row[] = [];
+					const draw = (width: number, at?: At): string[] => {
+						const line = (...segments: Segment[]) => row(segments, width, visibleWidth);
+						const fit = (text: string, cells: number) => (cells > 1 ? truncateToWidth(text, cells, "…").replace(/\x1b\[[0-9;]*m/g, "") : "");
+						const listed = moves();
+						const rest = data.list().length - listed.length;
+						selected = Math.max(0, Math.min(selected, listed.length - 1));
+						const height = Math.max(8, Math.min(Math.floor(screen.terminal.rows * 0.8), screen.terminal.rows - 2) - FRAME_ROWS);
+						shown = Math.min(listed.length, Math.max(3, height - 8));
+						top = Math.max(0, Math.min(selected, Math.max(top, selected - shown + 1), listed.length - shown));
+						const column = Math.min(Math.max(0, ...listed.map((m) => visibleWidth(m.label))) + 3, Math.floor(width / 2));
+						const out: Row[] = [];
+						list = { from: 0, count: shown };
+						listed.slice(top, top + shown).forEach((m, i) => {
+							const here = top + i === selected;
+							const base = { listed: true, ...(here ? { fill: "s2" } : {}), act: () => select(top + i) };
+							const label = fit(m.label, column - 2);
+							const about = fit(m.off ?? m.learned ?? m.about, width - column - 2);
+							out.push(line({ ...base, text: here ? "▌ " : "  ", ink: "accent" }, { ...base, text: label.padEnd(column), ink: m.off ? "faint" : m.state === "urgent" ? "bad" : "text", bold: here }, { ...base, text: about, ink: m.off ? "faint" : "sub" }, { ...base, text: " ".repeat(Math.max(0, width - column - 2 - visibleWidth(about))) }));
 						});
-						const move = moves[selected];
+						const move = listed[selected];
 						const all = move?.off ? [] : wrapTextWithAnsi(move?.text ?? "", Math.max(1, width));
-						page = Math.max(1, height - shown - 3);
+						page = Math.max(1, height - shown - 5);
 						scroll = Math.max(0, Math.min(scroll, all.length - page));
 						const text = all.slice(scroll, scroll + page);
-						const head = row([{ text: "Moves", ink: "cyan", bold: true }], width, visibleWidth).line;
-						const title = move?.off ? `${move.label}: ${move.off}` : `Sends${all.length > page ? ` (pgup/pgdn ${scroll + text.length}/${all.length})` : ""}`;
-						const label = row([{ text: truncateToWidth(note || title, width), ink: note ? "red" : "purple", bold: true }], width, visibleWidth).line;
-						buttons = row(
-							[pill("enter send", "green", () => pick(false)), space(), pill("e edit", "yellow", () => pick(true)), space(), pill("esc close", "soft", () => done(undefined)), { text: "  up/down move", ink: "dim", drop: 1 }],
-							width,
-							visibleWidth,
-						);
-						const out = [head, ...list, label, ...text];
-						buttonsAt = out.length;
-						return [...out, buttons.line].map((line) => truncateToWidth(line, width));
+						out.push(line());
+						if (!listed.length) out.push(line({ text: "Nothing to send right now.", ink: "sub" }));
+						else out.push(note || move?.off ? line({ text: fit(note || `Nothing to send: ${move!.off}`, width), ink: note ? "warn" : "faint" }) : line({ text: "Sends", ink: "faint" }, { text: all.length > page ? `  lines ${scroll + 1} to ${scroll + text.length} of ${all.length}` : "", ink: "faint" }));
+						for (const t of text) out.push(line({ text: t, ink: "sub" }));
+						out.push(line());
+						if (move && !move.off) out.push(line(button(`${lead("send")}Send`, "main", () => pick(false)), space(), button(`${lead("edit")}Edit first`, "plain", () => pick(true))));
+						else out.push(line());
+						if (rest || every) {
+							const more = button(every ? "Only what fits now" : `Show ${rest} more`, "ghost", () => { every = !every; select(0); });
+							out[out.length - 1] = line(...(move && !move.off ? [button(`${lead("send")}Send`, "main", () => pick(false)), space(), { ...button(`${lead("edit")}Edit first`, "plain", () => pick(true)), drop: 1 }, space()] : []), { ...more, drop: 2 });
+						}
+						drawn = out;
+						return lit(out, at);
 					};
 
 					return framed(
 						{
-							render(width: number) {
+							render(width: number, at?: At) {
 								try {
-									return draw(width);
+									return draw(width, at);
 								} catch {
-									return [truncateToWidth("Moves cannot be drawn. esc closes.", width)];
+									return [paint("The buttons cannot be drawn.", { ink: "bad" })];
 								}
 							},
 							handleInput(data: string) {
@@ -160,14 +199,18 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 								else if (is("e")) pick(true);
 								screen.requestRender();
 							},
-							handleMouse(event: TuiMouseEvent) {
-								if (event.type === "wheel") select(selected + Math.sign(event.wheelDelta ?? 0));
-								else if (event.button !== "left") return;
+							handleMouse(event: TuiMouseEvent): any {
+								const hot = !!drawn[event.y]?.hot(event.x);
+								if (event.type === "move") return { handled: true, hot };
+								if (event.type === "wheel") event.y >= list.from && event.y < list.count ? select(selected + Math.sign(event.wheelDelta ?? 0)) : (scroll += event.wheelDelta ?? 0);
+								else if (event.button !== "left" || !hot) return;
 								else if (event.type === "press") return { handled: true };
 								else if (event.type !== "click") return;
-								else if (event.y === buttonsAt) buttons?.click(event.x);
-								else if (event.y >= 1 && event.y <= shown) select(top + event.y - 1);
-								else return;
+								else {
+									const again = event.y < list.count && top + event.y === selected && (event.clickCount ?? 1) === 2;
+									if (again) pick(false);
+									else drawn[event.y]!.click(event.x);
+								}
 								screen.requestRender();
 								return { handled: true };
 							},
@@ -175,6 +218,7 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 						},
 						theme,
 						visibleWidth,
+						{ title: "Quick actions", close: () => done(undefined) },
 					);
 				},
 				{ overlay: true, overlayOptions: { anchor: "center", width: "80%", minWidth: 40, maxHeight: "85%", margin: 1 } },
@@ -194,7 +238,15 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 		tui ??= await import("@earendil-works/pi-tui");
 		show();
 	});
+	view.on("agent_start", () => {
+		answers = [];
+	});
+	view.on("message_end", (event) => {
+		if (event.message?.role === "assistant") answers = answersOf(textOf(event.message.content));
+	});
+	view.on("agent_settled", show);
 	view.on("session_shutdown", () => {
+		answers = [];
 		close?.();
 		if (onScreen) ctx?.ui.setWidget(WIDGET, undefined);
 		onScreen = false;

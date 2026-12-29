@@ -8,6 +8,7 @@ import { registerTeamTool, type TypeBuilder } from "../plugins/atlas/omp/team-to
 import { registerAtlasTuiCommand } from "../plugins/atlas/omp/tui-command.ts";
 import { registerBoard } from "./board.ts";
 import { registerHeader } from "./header.ts";
+import { registerScreen } from "./screen.ts";
 import { startLive, stopLive } from "./live.ts";
 import { registerStatusline } from "./statusline.ts";
 
@@ -37,6 +38,7 @@ async function mod(name: string, register: () => unknown) {
 async function loadViews(tuiOnly: unknown, pi: ExtensionAPI) {
 	for (const [name, file, register] of [
 		["footer", "./footer.ts", "registerFooter"],
+		["tools", "./tools.ts", "registerTools"],
 		["cards", "./cards.ts", "registerCards"],
 		["working", "./working.ts", "registerWorking"],
 		["agents_screen", "./agents-screen.ts", "registerAgentsScreen"],
@@ -47,7 +49,6 @@ async function loadViews(tuiOnly: unknown, pi: ExtensionAPI) {
 		["learn", "./learn.ts", "registerLearn"],
 		["moves", "./moves.ts", "registerMoves"],
 		["click_outside", "./click-outside.ts", "registerClickOutside"],
-		["todos", "./todos.ts", "registerTodos"], // last: its widget sits directly above the prompt
 	] as const) {
 		if (knobOff(`ATLAS_PI_${name.toUpperCase()}`)) continue;
 		await mod(name, async () => (await import(file))[register](tuiOnly, pi));
@@ -72,6 +73,7 @@ export async function registerUi(pi: ExtensionAPI) {
 		},
 	};
 
+	await mod("look", () => registerScreen(tuiOnly));
 	// Before the modules that read it, so the first snapshot is under way when they ask.
 	tuiOnly.on("session_start", (_event, ctx) => startLive(ctx));
 	tuiOnly.on("session_shutdown", () => stopLive());
@@ -81,7 +83,7 @@ export async function registerUi(pi: ExtensionAPI) {
 	await mod("board", () => {
 		board = registerBoard(pi);
 	});
-	await mod("header", () => registerHeader(pi, process.env, () => board?.appearance()));
+	await mod("header", () => registerHeader(pi));
 	await mod("atlas_team", () => {
 		const host = {
 			typebox: { Type },

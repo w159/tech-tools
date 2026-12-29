@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { relative, resolve } from "node:path";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { framed, FRAME_ROWS } from "./frame.ts";
-import { type Ask, type Ink, pill, type Proof, row, type Row, type Segment, setBoard, space } from "./kit.ts";
+import { type Ask, lit, type Proof, row, type Row, type Segment, setBoard, space } from "./kit.ts";
+import type { Tone } from "./look.ts";
+import type { At } from "./pointer.ts";
 import { commandsOf, programOf, shellCalls } from "./window-guard.ts";
 
 const SHORTCUT = "ctrl+alt+p"; // no Pi default binds it (docs/keybindings.md)
@@ -283,8 +285,7 @@ export function registerProof(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI) 
 				(tui, theme, _keys, done) => {
 					let selected = Math.max(0, state.asks.findLastIndex((a) => !a.done));
 					let top = 0;
-					let drawn: (Row | undefined)[] = [];
-					let askRows = { from: 0, count: 0 };
+					let drawn: Row[] = [];
 					refresh = () => tui.requestRender();
 
 					const toggle = (index: number) => {
@@ -293,54 +294,52 @@ export function registerProof(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI) 
 					};
 					const move = (step: number) => void (selected = Math.max(0, Math.min(state.asks.length - 1, selected + step)));
 
-					const draw = (width: number): string[] => {
+					const draw = (width: number): Row[] => {
 						const line = (...segments: Segment[]) => row(segments, width, visibleWidth);
-						const fit = (text: string, used: number) => truncateToWidth(text, Math.max(0, width - used));
-						const section = (name: string, ink: Ink, note: string) => line({ text: name, ink, bold: true }, { text: fit(note, name.length), ink: "soft" });
-						const height = Math.floor(tui.terminal.rows * 0.85) - FRAME_ROWS;
-						const small = height < 18;
+						const cut = (text: string, cells: number) => (cells > 1 ? truncateToWidth(text, cells, "…").replace(/\x1b\[[0-9;]*m/g, "") : "");
+						const ends = (left: Segment[], right: Segment[]) => line(...left, space(Math.max(1, width - [...left, ...right].reduce((sum, s) => sum + visibleWidth(s.text), 0))), ...right);
+						const section = (name: string, note: string, tone: Tone = "sub") => ends([{ text: name, ink: "text", bold: true }], [{ text: note, ink: tone }]);
+						const height = Math.floor(tui.terminal.rows * 0.8) - FRAME_ROWS;
+						const small = height < 20;
 						const proof = proofNow();
-						const ink: Ink = proof.state === "proven" ? "green" : proof.state === "failed" ? "red" : proof.state === "unproven" ? "yellow" : "blue";
-						const out: Row[] = [line(pill("proof", "purple"), space(), pill(proof.state, ink))];
 
 						const files = [...(state.pending.size ? state.pending : state.changed)];
-						const room = small ? 2 : 4;
-						out.push(section("Files", "cyan", files.length ? `  ${files.length} ${state.pending.size ? "without a passing check" : "changed, checked"}` : "  none changed"));
-						for (const file of files.slice(0, room)) out.push(line({ text: fit(`  ${file}`, 0), ink: "text" }));
-						if (files.length > room) out.push(line({ text: `  +${files.length - room} more`, ink: "soft" }));
+						const room = small ? 2 : 5;
+						const [verdict, tone]: [string, Tone] = proof.state === "proven" ? ["a check passed since the last edit", "ok"] : proof.state === "failed" ? ["the last check failed", "bad"] : proof.state === "unproven" ? ["no check has passed since these changed", "warn"] : ["nothing changed in this session", "faint"];
+						const out: Row[] = [section("Changed files", verdict, tone)];
+						for (const file of files.slice(0, files.length > room ? room - 1 : room)) out.push(line({ text: `  ${state.pending.has(file) ? "◐" : "✓"} `, ink: state.pending.has(file) ? "warn" : "ok" }, { text: cut(file, width - 4), ink: "sub" }));
+						if (files.length > room) out.push(line({ text: `    ${files.length - room + 1} more`, ink: "faint" }));
 
-						const checks = state.checks.slice(small ? -2 : -3).reverse();
-						out.push(section("Checks", "purple", checks.length ? "" : "  none run"));
+						const checks = state.checks.slice(small ? -2 : -4).reverse();
+						out.push(line(), section("Checks", checks.length ? "" : "none run yet", "faint"));
 						for (const c of checks) {
-							const result = c.result === "pass" ? "passed" : c.result === "fail" ? "failed" : "not counted";
-							const lead = `  ${result.padEnd(12)}${age(c.at).padStart(4)}  `;
-							out.push(line({ text: fit(lead, 0), ink: c.result === "pass" ? "green" : c.result === "fail" ? "red" : "yellow" }, { text: fit(c.check, lead.length), ink: "text" }));
+							const [mark, ink]: [string, Tone] = c.result === "pass" ? ["✓", "ok"] : c.result === "fail" ? ["✕", "bad"] : ["◐", "warn"];
+							const note = `${c.result === "masked" ? "its failure would not show, so it does not count  " : ""}${age(c.at)} ago`;
+							out.push(ends([{ text: `  ${mark} `, ink }, { text: cut(c.check, width - note.length - 6), ink: "sub" }], [{ text: note, ink: "faint" }]));
 						}
 
-						out.push(section("Asks", "pink", state.asks.length ? `  ${state.asks.filter((a) => !a.done).length} open` : "  none yet"));
-						const count = Math.max(1, Math.min(6, state.asks.length, height - out.length - 1));
+						const open = state.asks.filter((a) => !a.done).length;
+						out.push(line(), section("What you asked for", state.asks.length ? (open ? `${open} open` : "all done") : "nothing yet", open ? "sub" : "faint"));
+						const count = Math.max(1, Math.min(8, state.asks.length, height - out.length - 2));
 						selected = Math.max(0, Math.min(selected, state.asks.length - 1));
 						top = Math.max(0, Math.min(selected, Math.max(top, selected - count + 1), state.asks.length - count));
-						askRows = { from: out.length, count: state.asks.slice(top, top + count).length };
 						state.asks.slice(top, top + count).forEach((ask, i) => {
 							const here = top + i === selected;
-							const lead = `${here ? ">" : " "} [${ask.done ? "x" : " "}] `;
-							out.push(line({ text: fit(lead, 0), ink: ask.done ? "green" : "pink", bold: here }, { text: fit(ask.text, lead.length), ink: ask.done ? "soft" : "text", bold: here }));
+							const base = { listed: true, ...(here ? { fill: "s2" } : {}), act: () => { selected = top + i; toggle(selected); } };
+							const words = cut(ask.text, width - 5);
+							out.push(line({ ...base, text: here ? "▌ " : "  ", ink: "accent" }, { ...base, text: `${ask.done ? "✓" : "○"} `, ink: ask.done ? "ok" : "accent" }, { ...base, text: words, ink: ask.done ? "faint" : "text", strike: ask.done }, { ...base, text: " ".repeat(Math.max(0, width - 4 - visibleWidth(words))) }));
 						});
-
-						const keys: Segment[] = state.asks.length ? [pill("space toggle", "pink", () => toggle(selected), 1), space(), { text: "up/down", ink: "soft", drop: 2 }, space()] : [];
-						out.push(line(pill("esc close", "blue", () => done()), space(), ...keys));
-						drawn = out;
-						return out.map((r) => r.line);
+						if (state.asks.length) out.push(line({ text: "    Click one to mark it done or open again.", ink: "faint" }));
+						return out;
 					};
 
 					return framed(
 						{
-							render(width: number) {
+							render(width: number, at?: At) {
 								try {
-									return draw(width);
+									return lit((drawn = draw(width)), at);
 								} catch {
-									return [truncateToWidth("proof unavailable (esc closes)", width)];
+									return [truncateToWidth("The proof cannot be drawn.", width)];
 								}
 							},
 							handleInput(data: string) {
@@ -350,13 +349,10 @@ export function registerProof(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI) 
 								else if (matchesKey(data, "space")) toggle(selected);
 								tui.requestRender();
 							},
-							handleMouse(event: { type: string; button: string; x: number; y: number; wheelDelta?: number }) {
+							handleMouse(event: { type: string; button: string; x: number; y: number; wheelDelta?: number }): any {
+								if (event.type === "move") return { handled: true, hot: !!drawn[event.y]?.hot(event.x) };
 								if (event.type === "wheel") move(Math.sign(event.wheelDelta ?? 0));
-								else if (event.type !== "click" || event.button !== "left") return;
-								else if (event.y >= askRows.from && event.y < askRows.from + askRows.count) {
-									selected = top + event.y - askRows.from;
-									toggle(selected);
-								} else if (!drawn[event.y]?.click(event.x)) return;
+								else if (event.type !== "click" || event.button !== "left" || !drawn[event.y]?.click(event.x)) return;
 								tui.requestRender();
 								return { handled: true };
 							},
@@ -364,6 +360,7 @@ export function registerProof(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI) 
 						},
 						theme,
 						visibleWidth,
+						{ title: "Proof", close: () => done() },
 					);
 				},
 				{ overlay: true, overlayOptions: { anchor: "center", width: "80%", minWidth: 40, maxHeight: "85%", margin: 1 } },

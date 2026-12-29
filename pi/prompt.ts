@@ -1,21 +1,22 @@
-// The one prompt box of Atlas on Pi: the project in the top border, a prompt mark, the Bratty workspace tint, a hint
-// row while empty, '/' opening the command deck, and the submit it lends to the other screens (kit.ts submitLine).
-import { basename } from "node:path";
+// The prompt of Atlas on Pi: a soft raised field with one mark, in the Bratty workspace's color where there is one, and
+// words that say what it is for while it is empty. '/' opens the command deck, and other screens run commands through
+// the submit it lends them (kit.ts submitLine).
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
-import { keyLabel } from "./keys.ts";
-import { lendSubmit, paint, type Row, row, submitLine, workspaceHex } from "./kit.ts";
+import { edges, walled } from "./frame.ts";
+import { lendSubmit, paint, workspaceHex } from "./kit.ts";
+import { can, mix, tokens } from "./look.ts";
 
 type View = { on(event: string, handler: (event: any, ctx: ExtensionContext) => unknown): void };
 type Items = { value: string; label: string; description?: string }[];
 type Deck = { openDeck(ctx: ExtensionContext, pi: ExtensionAPI, source: { items(): Promise<Items> }, seed?: string): void | Promise<unknown>; noteUse(name: string): void };
 export type Deps = { agent?: () => Promise<any>; tui?: () => Promise<any>; deck?: () => Promise<Deck> };
 
-const MARK = "❯ ";
-
-/** The border tint: the workspace color pulled 35% toward gray so it reads as a tint, not a highlight. */
-const tintHex = (hex: string) =>
-	`#${[1, 3, 5].map((i) => Math.round(Number.parseInt(hex.slice(i, i + 2), 16) * 0.65 + 110 * 0.35).toString(16).padStart(2, "0")).join("")}`;
+const EMPTY = "Ask for a change, a fix or an answer";
+/** Cells left of the text: the edge, a blank one, the mark, a blank one. */
+const LEFT = 4;
+/** And right of it: a blank one and the edge. */
+const RIGHT = 2;
 
 export function registerPrompt(view: View, pi: ExtensionAPI, deps: Deps = {}) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_PROMPT")) return;
@@ -26,12 +27,10 @@ export function registerPrompt(view: View, pi: ExtensionAPI, deps: Deps = {}) {
 		const { CustomEditor } = await (deps.agent ?? (() => import("@earendil-works/pi-coding-agent")))();
 		const tui = await (deps.tui ?? (() => import("@earendil-works/pi-tui")))();
 		const { visibleWidth, truncateToWidth } = tui;
-		const project = (basename(ctx.cwd) || ctx.cwd).replace(/[\x00-\x1f\x7f]+/g, " ");
 
 		class PromptBox extends CustomEditor {
 			private hiddenTop = 0;
 			private hiddenBottom = 0;
-			private hints: Row | undefined;
 			/** A '/' waiting for the deck; more input before it opens means the owner is typing a command. */
 			private slash: object | undefined;
 			private keys = 0;
@@ -47,12 +46,6 @@ export function registerPrompt(view: View, pi: ExtensionAPI, deps: Deps = {}) {
 				};
 			}
 
-			private tint(text: string) {
-				const self = this as any;
-				// bash mode (a leading "!") keeps Pi's own border color
-				const hex = self.getText().trimStart().startsWith("!") ? undefined : workspaceHex();
-				return hex ? paint(text, { ink: tintHex(hex) }) : self.borderColor(text);
-			}
 			renderTopBorder(_width: number, hidden: number) {
 				this.hiddenTop = hidden;
 				return "";
@@ -61,47 +54,43 @@ export function registerPrompt(view: View, pi: ExtensionAPI, deps: Deps = {}) {
 				this.hiddenBottom = hidden;
 				return "";
 			}
-			private top(width: number) {
-				const hex = workspaceHex();
-				const label = truncateToWidth(project, Math.max(0, width - 8), "…");
-				const more = this.hiddenTop > 0 ? ` ↑ ${this.hiddenTop} more ` : "";
-				const fill = width - 2 - visibleWidth(label) - 4 - visibleWidth(more);
-				return this.tint("──") + ` ${paint("■", { ink: hex ?? "cyan" })} ${paint(label, { ink: "text", bold: true })} ` + this.tint("─".repeat(Math.max(0, fill))) + paint(more, { ink: "soft" });
-			}
-			private bottom(width: number) {
-				this.hints = undefined;
-				const more = this.hiddenBottom > 0 ? ` ↓ ${this.hiddenBottom} more ` : "";
-				const rest = (cells: number) => this.tint("─".repeat(Math.max(0, cells)));
-				if ((this as any).getText() || more) return rest(width - visibleWidth(more)) + paint(more, { ink: "soft" });
-				const home = pi.getCommands?.().some((c) => c.name === "home");
-				const segments = [
-					{ text: "── ", ink: "line" },
-					{ text: "/ commands", ink: "cyan", act: () => this.openCommands() },
-					...(home ? [{ text: " ── ", ink: "line", drop: 1 }, { text: `${keyLabel("ctrl+alt+h")} home`, ink: "purple", act: () => void submitLine("/home"), drop: 1 }] : []),
-					{ text: " " },
-				];
-				this.hints = row(segments, width, visibleWidth);
-				return this.hints.line + rest(width - visibleWidth(this.hints.line));
-			}
 			render(width: number): string[] {
-				const base = (w: number): string[] => super.render(w);
-				if (width <= MARK.length + 2) return base(width);
+				if (width <= LEFT + RIGHT + 4) return super.render(width);
 				try {
-					const lines = base(width - MARK.length);
+					const inner = width - LEFT - RIGHT;
+					const lines: string[] = super.render(inner);
 					const count: number = (this as any).renderedVisibleLineCount ?? lines.length - 2;
-					return lines.map((line, i) => {
-						const out = i === 0 ? this.top(width) : i === count + 1 ? this.bottom(width) : i === 1 ? paint(MARK, { ink: "pink", bold: true }) + line : " ".repeat(MARK.length) + line;
-						return visibleWidth(out) > width ? truncateToWidth(out, width, "") : out;
+					const typed = String((this as any).getText());
+					const bash = typed.trimStart().startsWith("!");
+					const t = tokens();
+					const fill = mix(t.bg, t.text, t.dark ? 0.085 : 0.055);
+					const mark = paint(bash ? "$" : "❯", { ink: bash ? "ok" : (workspaceHex() ?? "accent"), bold: true });
+					const { color, ascii } = can();
+					const [top, bottom] = color ? edges(width, fill) : ["─", "─"].map((c) => (ascii ? "-" : c).repeat(width));
+					const more = (text: string, edge: string) => (text ? `${truncateToWidth(edge, Math.max(0, width - visibleWidth(text) - 3), "")}${paint(text, { ink: "faint" })}` : edge);
+					const body = lines.slice(1, count + 1).map((line, i) => {
+						const words = !typed && i === 0 ? this.hint(line, inner) : line;
+						const full = ` ${i === 0 && !this.hiddenTop ? mark : " "} ${words}`;
+						return color ? walled(full, width, fill, visibleWidth) : ` ${full}`;
 					});
+					return [
+						more(this.hiddenTop > 0 ? ` ${this.hiddenTop} more above ` : "", top!),
+						...body,
+						more(this.hiddenBottom > 0 ? ` ${this.hiddenBottom} more below ` : "", bottom!),
+						...lines.slice(count + 2).map((line) => `${" ".repeat(LEFT)}${line}`),
+					].map((line) => (visibleWidth(line) > width ? truncateToWidth(line, width, "") : line));
 				} catch {
-					this.hints = undefined;
-					return base(width);
+					return super.render(width);
 				}
 			}
+			/** The empty line with its cursor, and what the field is for behind it. */
+			private hint(line: string, width: number): string {
+				const cursor = line.trimEnd();
+				const room = width - visibleWidth(cursor) - 1;
+				return room < 8 ? line : `${cursor} ${paint(truncateToWidth(EMPTY, room, "…"), { ink: "faint" })}`;
+			}
 			handleMouse(event: any) {
-				const count = (this as any).renderedVisibleLineCount;
-				if (event.y === count + 1 && event.type === "click" && event.button === "left" && this.hints?.click(event.x)) return { handled: true, focus: true };
-				return super.handleMouse({ ...event, x: event.x - MARK.length, width: Math.max(1, event.width - MARK.length) });
+				return super.handleMouse({ ...event, x: Math.max(0, event.x - LEFT), width: Math.max(1, event.width - LEFT - RIGHT) });
 			}
 
 			private typeSlash() {

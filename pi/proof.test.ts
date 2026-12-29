@@ -170,12 +170,12 @@ test("the overlay fits any width and toggles an ask by key and by click", async 
 
 	h.component.handleInput(" ");
 	expect(board().asks.map((a) => a.done)).toEqual([false, true]);
-	const row = lines.findIndex((l) => l.includes("[ ] first ask"));
+	const row = lines.findIndex((l) => l.includes("○ first ask"));
 	h.component.handleMouse({ type: "click", button: "left", x: 10, y: row });
 	expect(board().asks[0]!.done).toBe(true);
 	const foot = plain(h.component.render(100));
-	const y = foot.findIndex((l) => l.includes("esc close"));
-	h.component.handleMouse({ type: "click", button: "left", x: foot[y]!.indexOf("esc close"), y });
+	const y = foot.findIndex((l) => l.includes("Close"));
+	h.component.handleMouse({ type: "click", button: "left", x: foot[y]!.indexOf("Close"), y });
 	await done;
 	expect(h.closed).toBe(true);
 });

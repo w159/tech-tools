@@ -83,20 +83,20 @@ test("a rule shows its evidence, and each button runs one verb on it", async () 
 	const h = await started(pic({ rules: [rule(), rule({ id: "r2", state: "kept", text: "Second rule.", since: { on: [0, 6], off: [0, 1] } })] }));
 	await h.open();
 	const text = h.lines().join("\n");
-	expect(text).toContain("rules 2");
-	expect(text).toMatch(/with it\s+□□□ {2}failed in 0 of 3/);
-	expect(text).toMatch(/without it\s+■■ {2}failed in 2 of 2/);
-	await h.click(" keep ");
+	expect(text).toContain("Rules 2");
+	expect(text).toMatch(/with it\s+▯▯▯ {2}failed in 0 of 3/);
+	expect(text).toMatch(/without it\s+▮▮ {2}failed in 2 of 2/);
+	await h.click(" Keep ");
 	expect(h.ran).toEqual([["keep", "r1"]]);
 	expect(h.lines().join("\n")).toContain("Done.");
-	expect(h.lines().join("\n")).not.toContain(" undo "); // a rule that was only written has nothing to undo
+	expect(h.lines().join("\n")).not.toContain(" Undo "); // a rule that was only written has nothing to undo
 	await h.click("Second rule.");
 	expect(h.lines().join("\n")).toContain("with it failed in 0 of 6, without it failed in 0 of 1");
 	h.state.say = "it is already dropped";
-	await h.click(" drop ");
+	await h.click(" Drop ");
 	expect(h.ran.at(-1)).toEqual(["drop", "r2"]);
 	expect(h.lines().join("\n")).toContain("it is already dropped");
-	await h.click("esc close");
+	await h.click("Close");
 	expect(h.screen).toBeUndefined();
 });
 
@@ -104,15 +104,15 @@ test("a stuck failure: the owner's model writes a rule on a click, its cost is c
 	const h = await started(pic({ rules: [], failures: [failure({ rule: "", stuck: true, fix: "" })] }));
 	await h.open();
 	expect(h.lines().join("\n")).toContain("No rules yet");
-	await h.click("failures 1");
+	await h.click("Failures 1");
 	expect(h.lines().join("\n")).toContain("4 of 7 sessions");
-	await h.click("ask my model for a rule");
+	await h.click("Ask my model for a rule");
 	expect(h.asked).toEqual(["WRITE ONE"]);
 	expect(h.ran).toEqual([["ask", "--key", "cmd:pytest"], ["propose", "--key", "cmd:pytest", "--text", "Run uv."]]);
 	expect(h.used).toEqual([{ kind: "atlas-learn", provider: "p", model: "m", usage: { input: 3 } }]);
 	expect(h.lines().join("\n")).toContain("Your model wrote: Run uv.");
 	h.state.say = "refused: it is empty";
-	await h.click("ask my model for a rule");
+	await h.click("Ask my model for a rule");
 	expect(h.lines().join("\n")).toContain("Not used, refused: it is empty");
 });
 
@@ -120,8 +120,8 @@ test("a rule a model wrote waits for the owner's yes", async () => {
 	const h = await started(pic({ rules: [rule({ state: "proposed" })] }));
 	expect(board().learned).toMatchObject({ text: "1 rule to approve", news: true });
 	await h.open();
-	expect(h.lines().join("\n")).not.toContain(" keep ");
-	await h.click(" try it ");
+	expect(h.lines().join("\n")).not.toContain(" Keep ");
+	await h.click(" Try it ");
 	expect(h.ran).toEqual([["resume", "r1"]]);
 });
 
@@ -129,8 +129,8 @@ test("the owner writes a rule in a dialog and lands back on the screen", async (
 	const h = await started(pic({ failures: [failure({ rule: "" })] }));
 	await h.open();
 	h.typed = "Run the tests with uv.";
-	await h.click("failures 1");
-	await h.click("write a rule");
+	await h.click("Failures 1");
+	await h.click("Write a rule");
 	expect(h.ran).toEqual([["propose", "--key", "cmd:pytest", "--text", "Run the tests with uv.", "--by", "owner"]]);
 	expect(h.lines().join("\n")).toContain("Your rule is on trial.");
 });
@@ -138,11 +138,11 @@ test("the owner writes a rule in a dialog and lands back on the screen", async (
 test("how it learns: each way's record, the switch for asking by itself", async () => {
 	const h = await started(pic());
 	await h.open();
-	await h.click("how it learns");
+	await h.click("How it learns");
 	const text = h.lines().join("\n");
 	expect(text).toMatch(/order\s+━{15}─{5}\s+75% next\s+kept 2, dropped 0/);
 	expect(text).toContain("17 ■■■■■■■■■■■■■■■■■  2 wordings tried");
-	await h.click("ask my model by itself: off");
+	await h.click("Ask my model by itself: off");
 	expect(h.ran).toEqual([["suggest", "on"]]);
 });
 
@@ -169,9 +169,9 @@ test("a store from elsewhere offers trust and start over, and no rule button", a
 	await h.open();
 	const text = h.lines().join("\n");
 	expect(text).toContain("something else changed it");
-	expect(text).not.toContain(" keep ");
-	await h.click("trust these rules");
-	await h.click("start over");
+	expect(text).not.toContain(" Keep ");
+	await h.click("Trust these rules");
+	await h.click("Start over");
 	expect(h.ran).toEqual([["trust"], ["reset"]]);
 });
 
@@ -184,7 +184,7 @@ test("no line is wider than the screen, at any size, in every tab", async () => 
 			const lines = h.lines(width);
 			for (const line of lines) expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);
 			expect(lines.length).toBeLessThanOrEqual(34);
-			expect(lines.join("")).toContain("esc close");
+			expect(lines.join("")).toContain("Close");
 		}
 		h.screen.handleInput(KEYS.tab);
 	}

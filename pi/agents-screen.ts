@@ -4,7 +4,11 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { stripEscapes } from "./strip-escapes.ts";
+import { spinNow } from "./board.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
+import { button, lit, type Row, row, type Segment, space } from "./kit.ts";
+import { lead, type Tone } from "./look.ts";
+import type { At } from "./pointer.ts";
 import { briefOf, findRuns, type Run, running } from "./runs.ts";
 
 const SHORTCUT = "ctrl+alt+w"; // no Pi default binds it (docs/keybindings.md)
@@ -88,7 +92,7 @@ function detailOf(item: Item): string {
 		// removed since it was listed
 	}
 	const output = item.run ? latestOutput(item.run.dir) : "";
-	return clean(`BRIEF\n${brief || "(not saved)"}\n\nLATEST OUTPUT\n${output || "(nothing saved yet)"}`);
+	return clean(`Latest output\n${output || "Nothing saved yet."}\n\nBrief\n${brief || "Not saved."}`);
 }
 
 /** The runner that stops a worker lives with the runner that starts it; loaded on the first stop. */
@@ -122,7 +126,7 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 					let note = "";
 					let scroll = 0;
 					let top = 0; // first list row on screen
-					let shown = 0; // list rows on screen, for clicks
+					let drawn: Row[] = [];
 
 					const index = () => Math.max(0, items.findIndex((i) => i.id === selected));
 					const move = (step: number) => {
@@ -147,32 +151,69 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 					timer.unref?.();
 					close = () => done(undefined);
 
-					const draw = (width: number): string[] => {
-						const rows = tui.terminal.rows;
-						const height = Math.max(4, Math.min(Math.floor(rows * 0.85), rows - 2) - FRAME_ROWS);
-						const room = height - 2; // the heading and the key hint
-						let head: string;
-						let body: string[];
-						let hint: string;
+					const open = (item: Item) => {
+						selected = item.id;
+						detail = { item, text: detailOf(item) };
+						scroll = 0;
+						note = "";
+					};
+					const askStop = (item: Item) => {
+						if (item.state === "running") confirm = item;
+						else note = "Only an agent that is working can be stopped";
+					};
+					const resume = (item: Item) => {
+						if (item.state !== "unfinished") note = "Only a run that was cut off can be resumed";
+						else done(`Call atlas_agent with resume: "${item.id}" to continue the cut-off ${item.title} run (${item.rest}).`);
+					};
+					const MARK: Record<Item["state"], [string, Tone, string]> = { running: ["●", "accent", "Working"], unfinished: ["▲", "warn", "Cut off"], done: ["✓", "ok", "Done"] };
+
+					const draw = (width: number): Row[] => {
+						const line = (...segments: Segment[]) => row(segments, width, visibleWidth);
+						const cut = (text: string, cells: number) => (cells > 1 ? truncateToWidth(text, cells, "…").replace(/\x1b\[[0-9;]*m/g, "") : "");
+						const height = Math.max(8, Math.min(Math.floor(tui.terminal.rows * 0.8), tui.terminal.rows - 2) - FRAME_ROWS);
+						const room = height - 3;
+						const out: Row[] = [];
+						const chosen = detail?.item ?? items[index()];
 						if (detail) {
 							const { item } = detail;
-							head = `${item.state}  ${item.title}  ${item.time}`;
+							const [mark, tone, word] = MARK[item.state];
+							out.push(line({ text: `${item.state === "running" ? spinNow() : mark} `, ink: tone, bold: true }, { text: item.title, ink: "text", bold: true }, { text: `  ${word}, ${item.time}`, ink: "sub" }), line());
 							const all = wrapTextWithAnsi(detail.text, Math.max(1, width));
-							scroll = Math.max(0, Math.min(scroll, all.length - room));
-							body = all.slice(scroll, scroll + room);
-							hint = `up/down scroll  esc back  ${scroll + body.length}/${all.length}`;
+							scroll = Math.max(0, Math.min(scroll, all.length - room + 2));
+							const title = /^(Latest output|Brief)$/;
+							for (const text of all.slice(scroll, scroll + room - 2)) out.push(line({ text: cut(text, width), ink: title.test(text) ? "text" : "sub", bold: title.test(text) }));
+						} else if (!items.length) {
+							out.push(line({ text: "No agent has worked in this project yet.", ink: "text" }), line({ text: cut("Atlas sends one when parts can run side by side, or for an independent check.", width), ink: "sub" }));
 						} else {
-							head = "Atlas agents";
 							top = Math.max(0, Math.min(index(), Math.max(top, index() - room + 1), items.length - room));
-							const visible = items.slice(top, top + room);
-							shown = visible.length;
-							body = visible.map((i) => `${i.id === selected ? ">" : " "} ${i.state.padEnd(10)} ${i.time}  ${i.title}  ${i.rest}`);
-							if (!items.length) body = ["No agent runs in this project yet.", "Workers started with atlas_agent show here."];
-							hint = "enter open  s stop  r resume  esc close";
+							items.slice(top, top + room).forEach((i) => {
+								const here = i.id === selected;
+								const [mark, tone, word] = MARK[i.state];
+								const base = { listed: true, ...(here ? { fill: "s2" } : {}), act: () => (here ? open(i) : void ((selected = i.id), (confirm = undefined))) };
+								const right = `  ${i.state === "done" || width < 60 ? i.time : `${word}, ${i.time}`} `;
+								const title = cut(i.title, Math.floor(width * 0.4));
+								const rest = cut(i.rest, width - visibleWidth(title) - right.length - 7);
+								out.push(line({ ...base, text: here ? "▌ " : "  ", ink: "accent" }, { ...base, text: `${i.state === "running" ? spinNow() : mark} `, ink: tone, bold: true }, { ...base, text: title, ink: "text", bold: here }, { ...base, text: `  ${rest}`, ink: "sub" }, { ...base, text: " ".repeat(Math.max(0, width - 6 - visibleWidth(title) - visibleWidth(rest) - right.length)) }, { ...base, text: right, ink: "faint" }));
+							});
 						}
-						if (confirm) hint = `Stop ${confirm.title}? y / n`;
-						else if (note) hint = note;
-						return [head, ...body, hint].map((line) => truncateToWidth(line, width));
+						while (out.length < Math.min(room, 6)) out.push(line());
+						out.push(line());
+						if (confirm) {
+							const item = confirm;
+							const answer = (yes: boolean) => () => {
+								confirm = undefined;
+								if (yes) void stop(item);
+							};
+							out.push(line({ text: `Stop ${cut(item.title, 40)}?  `, ink: "text", bold: true }, button("Stop it", "bad", answer(true)), space(), button("Keep it working", "plain", answer(false))));
+						} else {
+							const buttons: Segment[] = [];
+							if (detail) buttons.push(button("‹ Back", "plain", () => void (detail = undefined)), space());
+							else if (chosen) buttons.push(button("Read", "main", () => open(chosen)), space());
+							if (chosen?.state === "running") buttons.push(button(`${lead("stop")}Stop`, "plain", () => askStop(chosen)), space());
+							if (chosen?.state === "unfinished") buttons.push(button("Resume", detail ? "main" : "plain", () => resume(chosen)), space());
+							out.push(line(...buttons, { text: note ? ` ${cut(note, width - 30)}` : "", ink: "warn" }));
+						}
+						return out;
 					};
 
 					const stop = async (item: Item) => {
@@ -203,43 +244,34 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 							if (detail) scroll += step;
 							else move(step);
 						} else if (!item) return;
-						else if (is("enter")) {
-							detail ??= { item, text: detailOf(item) };
-							scroll = 0;
-						} else if (is("s")) {
-							if (item.state === "running") confirm = item;
-							else note = "Only a running agent can be stopped";
-						} else if (is("r")) {
-							if (item.state !== "unfinished") note = "Only an unfinished run can be resumed";
-							else done(`Call atlas_agent with resume: "${item.id}" to continue the cut-off ${item.title} run (${item.rest}).`);
-						}
+						else if (is("enter")) detail || open(item);
+						else if (is("s")) askStop(item);
+						else if (is("r")) resume(item);
 					};
 
 					return framed({
-						render(width: number) {
+						render(width: number, at?: At) {
 							try {
-								return draw(width);
+								return lit((drawn = draw(width)), at);
 							} catch {
-								return [truncateToWidth("atlas agents unavailable (esc closes)", width)];
+								return [truncateToWidth("The agents cannot be drawn.", width)];
 							}
 						},
 						handleInput(data: string) {
 							onKey(data);
 							tui.requestRender();
 						},
-						handleMouse(event: { type: string; button: string; y: number; wheelDelta?: number }) {
+						handleMouse(event: { type: string; button: string; x: number; y: number; wheelDelta?: number }): any {
+							if (event.type === "move") return { handled: true, hot: !!drawn[event.y]?.hot(event.x) };
 							if (event.type === "wheel") {
 								if (detail) scroll += event.wheelDelta ?? 0;
 								else move(Math.sign(event.wheelDelta ?? 0));
-							} else if (event.type === "click" && event.button === "left" && !detail && event.y >= 1 && event.y <= shown) {
-								selected = items[top + event.y - 1]?.id;
-								confirm = undefined;
-							} else return;
+							} else if (event.type !== "click" || event.button !== "left" || !drawn[event.y]?.click(event.x)) return;
 							tui.requestRender();
 							return { handled: true };
 						},
 						invalidate() {},
-					}, theme, visibleWidth);
+					}, theme, visibleWidth, { title: "Agents", close: () => done(undefined) });
 				},
 				{ overlay: true, overlayOptions: { anchor: "center", width: "80%", minWidth: 40, maxHeight: "85%", margin: 1 } },
 			);

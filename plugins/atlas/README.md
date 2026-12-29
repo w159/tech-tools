@@ -1203,10 +1203,14 @@ python3 "$ATLAS/scripts/atlas_statusline.py" uninstall
 
 ### Card and board
 
-One card stands above the prompt in Claude Code, omp and Pi, drawn by one shared core (`mod/ui/`), so all three show the
-same figures in the same words. `mod/host/` connects it to Claude Code, `omp/panel.ts` to omp and `pi/panel.ts` to Pi.
+One card stands above the prompt in Claude Code and omp. Pi puts the same facts in a panel beside the conversation. One
+shared core (`mod/ui/`) works them out, so all three show the same figures. `mod/host/` connects it to Claude Code,
+`omp/panel.ts` to omp and `pi/board.ts` to Pi.
 
-![The card on Pi while Atlas works: the request, the phases, the plan, tests, checks, context and quality](../../img/showcase/pi-work.png)
+![Atlas on Pi in Ghostty while it works: the conversation, the side panel with the plan, and the prompt](../../img/showcase/pi-work.png)
+
+**On Pi** the whole interface is Atlas's: the side panel, one line per tool call, buttons that follow what is going on, and
+screens for commands, home, proof and agents. All of it: [pi/README.md](../../pi/README.md#the-screen).
 
 **What the card says.** Its first line is what you asked for and how it stands; under it come the phases, the plan with
 the current step lit, and a few figures. It takes a third of the screen at most and gets shorter with it, down to one line.
@@ -1238,9 +1242,9 @@ that is still open keeps a finished turn from reading as done.
 
 | | Claude Code | omp | Pi |
 |---|---|---|---|
-| Open the board | `Details`, `/atlas` | `Details`, `/atlas` | `Details`, `/atlas` |
-| Fold the card | `Less`, or the `ATLAS` mark | the same | the same |
-| Hide and show | `/atlas hide`, `/atlas show` | the same: folds it | the same: folds it |
+| Open the board | `Details`, `/atlas` | `Details`, `/atlas` | the state in the panel, `/atlas` |
+| Fold the card | `Less`, or the `ATLAS` mark | the same | `Hide panel` in the bar at the bottom |
+| Hide and show | `/atlas hide`, `/atlas show` | the same: folds it | the same: leaves one row above the prompt |
 | Pointer | always | with omp's `tui.mouse` on (off as omp ships it) | in Pi's full-screen mode |
 | Where the board stands | beside the transcript, above the prompt when narrow | full screen | over the prompt |
 
@@ -1306,9 +1310,10 @@ State: `.atlas/.run/loops/<session>.json`; ended loops: `.atlas/.run/loops.jsonl
 | `ATLAS_ASCII` | off | `1` draws plain ASCII; it is also used where the locale is not UTF-8 |
 | `NO_COLOR` | unset | Any value: no colour and no motion |
 | `ATLAS_REDUCED_MOTION` | off | `1`: no spinner and no moving light |
+| `ATLAS_GLYPHS` | auto | Pi: `on` or `off` for round buttons and icons, which need a Nerd Font; unset, on in Ghostty, kitty and WezTerm |
 | `ATLAS_LOOP_CHECK_S` | 570 | Seconds the check of a loop may run |
 | `ATLAS_PROJECT_ROOT` | unset | The project whose `.atlas` is read; it wins over the search |
-| `ATLAS_STATUSLINE` | on | `off` leaves out the usage status line on omp and Atlas's entry in Pi's footer |
+| `ATLAS_STATUSLINE` | on | `off` leaves out the usage status line on omp and Atlas's status entry on Pi |
 | `ATLAS_ADVISOR_GATE` | on | omp only: `off` disables the advisor gate (`omp/advisor.ts`) |
 
 The omp advisor gate (`omp/advisor.ts`) turns every advisor note, of any severity,

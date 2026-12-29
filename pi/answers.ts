@@ -1,0 +1,50 @@
+// The answers a reply offers, for the buttons above the prompt (moves.ts): its numbered options, or yes and no to "Should I ...?".
+import { stripEscapes } from "./strip-escapes.ts";
+
+export interface Answer {
+	label: string;
+	/** What a click sends. */
+	text: string;
+	/** The text is a command of Pi's. */
+	command?: boolean;
+}
+/** What helps after a request that broke off with an error. */
+export const RESCUE: readonly Answer[] = [
+	{ label: "Try again", text: "The last request broke off with an error. Continue where you stopped." },
+	{ label: "Make room", text: "/compact", command: true },
+	{ label: "Change model", text: "/model", command: true },
+];
+const plain = (text: string) => stripEscapes(text).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+/** A label is a few words: the name before a colon, or as many words as fit. */
+function short(text: string, most = 30): string {
+	const name = /^(.{2,30}?)(?::| - )\s/.exec(text)?.[1];
+	if (name) return name;
+	if (text.length <= most) return text.replace(/[.,;]$/, "");
+	return `${text.slice(0, most - 1).replace(/\s+\S*$/, "")}…`;
+}
+
+/** Up to five answers to what the reply asks; none when it asks nothing, or offers nothing to choose from. */
+export function answersOf(reply: string): Answer[] {
+	const text = reply.replace(/```[\s\S]*?(```|$)/g, "").trim();
+	if (!text.includes("?")) return [];
+	const lines = text.split("\n");
+	const options: string[] = [];
+	let from = 0;
+	let at = 0;
+	for (const [i, line] of lines.entries()) {
+		const [, no, words] = /^\s{0,3}(\d)[.)]\s+(.+)$/.exec(line) ?? [];
+		if (!no) continue;
+		// a list that starts again is another list: the last one is what is asked about
+		if (no === "1") [options.length, from] = [0, i];
+		if (Number(no) !== options.length + 1) return [];
+		options.push(plain(words!));
+		at = i;
+	}
+	// the question stands right before the options or after them, and the options end the reply or nearly
+	const before = lines.slice(Math.max(0, from - 4), from).join(" ");
+	const after = lines.slice(at + 1).join(" ").trim();
+	if (options.length > 1 && options.length <= 5 && (/\?/.test(before) || /\?/.test(after)) && after.length < 400) return options.map((o, i) => ({ label: short(o), text: `Option ${i + 1}: ${o}` }));
+	const last = plain(text.split(/(?<=[.!?])\s+|\n/).filter((s) => s.trim()).at(-1) ?? "");
+	if (/^(should i|shall i|may i|can i|do you want me to|would you like me to|want me to|ok to|okay to)\b[^?]*\?$/i.test(last) && !/\bor\b/i.test(last)) return [{ label: "Yes, go ahead", text: "Yes, go ahead." }, { label: "No", text: "No, leave it as it is." }];
+	return [];
+}

@@ -27,6 +27,8 @@ export interface LivePanelOptions {
 	loop?(verb: string): void;
 	/** The board covers the screen instead of standing above the prompt. */
 	full?: boolean;
+	/** The board stands in a dialog of the host, which has the height for it and a way to close of its own. */
+	inside?: boolean;
 }
 
 /** The card never takes more than a third of the screen, and at least its title line. */
@@ -42,12 +44,12 @@ export class LivePanel {
 
 	/** The lines at `cols`, on a screen `tall` rows high. */
 	draw(cols: number, tall: number, ui: Ui): Line[] {
-		const { live, state, full } = this.o;
+		const { live, state, full, inside } = this.o;
 		const view = live.view(state.tab === "agents" || state.tab === "checks");
 		this.#animate(live.moving && ui.motion);
 		if (state.tab) {
-			const rows = full ? tall : Math.max(8, Math.min(36, tall - 12));
-			const drawn = board(view, { cols, rows, tab: state.tab, scroll: state.scroll, close: true, ...(full ? { fill: true } : {}) }, ui);
+			const rows = full || inside ? tall : Math.max(8, Math.min(36, tall - 12));
+			const drawn = board(view, { cols, rows, tab: state.tab, scroll: state.scroll, ...(inside ? { bare: true } : { close: true }), ...(full ? { fill: true } : {}) }, ui);
 			state.scroll = drawn.scroll;
 			this.#lines = drawn.lines;
 		} else this.#lines = card(view, { cols, rows: cardRows(tall), folded: state.folded }, ui);

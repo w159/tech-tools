@@ -10,7 +10,8 @@ import { boardRoot } from "../plugins/atlas/omp/board-root.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
 import { framed, FRAME_ROWS } from "./frame.ts";
-import { type Ink, pill, row, type Row, type Segment, setBoard, space } from "./kit.ts";
+import { button, type Ink, lit, pill, row, type Row, type Segment, setBoard, space } from "./kit.ts";
+import type { At } from "./pointer.ts";
 
 const COMMAND = "atlas-learn";
 const SHORTCUT = "ctrl+alt+l"; // no Pi default binds it (docs/keybindings.md)
@@ -81,17 +82,17 @@ const runScript: Run = (root, ...args) =>
 
 const STATE_INK: Record<Rule["state"], Ink> = { proposed: "cyan", kept: "green", trial: "yellow", paused: "soft", dropped: "red" };
 const VERBS: Record<Rule["state"], [verb: string, label: string, ink: Ink][]> = {
-	proposed: [["resume", "try it", "green"], ["drop", "drop", "red"]],
-	trial: [["keep", "keep", "green"], ["pause", "pause", "yellow"], ["drop", "drop", "red"]],
-	kept: [["resume", "try again", "yellow"], ["pause", "pause", "yellow"], ["drop", "drop", "red"]],
-	paused: [["resume", "resume", "green"], ["keep", "keep", "green"], ["drop", "drop", "red"]],
-	dropped: [["resume", "try again", "yellow"], ["keep", "keep", "green"]],
+	proposed: [["resume", "Try it", "green"], ["drop", "Drop", "red"]],
+	trial: [["keep", "Keep", "green"], ["pause", "Pause", "yellow"], ["drop", "Drop", "red"]],
+	kept: [["resume", "Try again", "yellow"], ["pause", "Pause", "yellow"], ["drop", "Drop", "red"]],
+	paused: [["resume", "Resume", "green"], ["keep", "Keep", "green"], ["drop", "Drop", "red"]],
+	dropped: [["resume", "Try again", "yellow"], ["keep", "Keep", "green"]],
 };
-const TABS = ["rules", "failures", "how it learns"] as const;
+const TABS = ["Rules", "Failures", "How it learns"] as const;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const of = ([failed, sessions]: Arm) => (sessions ? `failed in ${failed} of ${sessions}` : "no session yet");
 /** One mark per session: a full one failed. */
-const marks = (failed: readonly unknown[]): Segment[] => failed.map((f) => ({ text: f ? "■" : "□", ink: f ? "red" : "green" }));
+const marks = (failed: readonly unknown[]): Segment[] => failed.map((f) => ({ text: f ? "▮" : "▯", ink: f ? "red" : "green" }));
 const armMarks = ([failed, sessions]: Arm) => marks(Array.from({ length: Math.min(20, sessions) }, (_, i) => i < Math.round((failed / sessions) * Math.min(20, sessions))));
 const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
 
@@ -225,7 +226,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 						};
 						const script = (done: string, ...args: string[]) => act("", async () => (await run(root, ...args)).replace(/^ok$/, done));
 
-						const draw = (width: number): string[] => {
+						const draw = (width: number, at?: At): string[] => {
 							const pic = picture!;
 							const line = (...segments: Segment[]) => row(segments, width, visibleWidth);
 							const fit = (text: string, used = 0) => truncateToWidth(text, Math.max(0, width - used));
@@ -236,15 +237,15 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 							const height = Math.max(8, Math.floor(tui.terminal.rows * 0.85) - FRAME_ROWS);
 							const counts = [pic.rules.length, pic.failures.length, 0];
 							const out: Row[] = [
-								line(...TABS.flatMap((name, i): Segment[] => [{ ...pill(`${name}${counts[i] ? ` ${counts[i]}` : ""}`, "purple", () => turn(i)), ...(i === tab ? {} : { ink: "text", fill: "fill" }) }, space()])),
+								line(...TABS.flatMap((name, i): Segment[] => [button(`${name}${counts[i] ? ` ${counts[i]}` : ""}`, i === tab ? "main" : "ghost", () => turn(i)), space()])),
 								line(),
 							];
-							const end = [pill("esc close", "blue", () => done(undefined), 0), space()];
+							const end: Segment[] = [];
 
 							if (!pic.trusted) {
 								out.push(...wrapped("The learning file is not as Atlas left it: something else changed it. Its rules are not used until you say so.", "yellow", 4), line());
 								for (const r of pic.rules.slice(0, Math.max(0, height - out.length - 3))) out.push(line({ text: fit(`  ${r.state.padEnd(8)}${r.text}`), ink: "soft" }));
-								out.push(line(), line(...end, pill("trust these rules", "green", () => script("These rules are in use from the next session.", "trust")), space(), pill("start over", "red", () => script("Started over.", "reset"))));
+								out.push(line(), line(...end, pill("Trust these rules", "green", () => script("These rules are in use from the next session.", "trust")), space(), pill("Start over", "red", () => script("Started over.", "reset"))));
 							} else if (tab === 2) {
 								out.push(line({ text: "Ways to write a rule", ink: "cyan", bold: true }, { text: fit("  a way that worked before is drawn more often", 22), ink: "soft" }));
 								for (const m of pic.methods) {
@@ -254,7 +255,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								out.push(line(), line({ text: "Solved failures", ink: "cyan", bold: true }, { text: fit(pic.solved.length ? "  sessions each one took, oldest first" : "  none yet", 17), ink: "soft" }));
 								for (const s of pic.solved.slice(-Math.max(1, height - out.length - 8))) out.push(line({ text: `  ${day(s.at)}  ${String(s.sessions).padStart(3)} `, ink: "text" }, { text: "■".repeat(Math.min(30, s.sessions)), ink: "purple" }, { text: s.rules > 1 ? `  ${s.rules} wordings tried` : "", ink: "soft", drop: 1 }));
 								out.push(line(), ...wrapped("A rule is kept when it is at least 99.5% likely that the failure is rarer with it, and dropped when 8 sessions on each side show no difference. A kept rule sits out one session in ten so that it stays checked. A rule your model writes is tried only after you say yes to it.", "soft", 4));
-								out.push(...tail(line, fit), line(...end, pill(`ask my model by itself: ${pic.suggest ? "on" : "off"}`, pic.suggest ? "green" : "yellow", () => script(pic.suggest ? "Your model is asked only when you click." : "At most one short model call a session, only for a failure the built-in wordings did not fix.", "suggest", pic.suggest ? "off" : "on"))));
+								out.push(...tail(line, fit), line(...end, pill(`Ask my model by itself: ${pic.suggest ? "on" : "off"}`, pic.suggest ? "green" : "yellow", () => script(pic.suggest ? "Your model is asked only when you click." : "At most one short model call a session, only for a failure the built-in wordings did not fix.", "suggest", pic.suggest ? "off" : "on"))));
 							} else {
 								const all = items();
 								move(0);
@@ -263,10 +264,10 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								const buttons = !chosen
 									? []
 									: tab === 0
-										? [...VERBS[chosen.state], ...(chosen.state === "dropped" && chosen.history.at(-1)!.by === "atlas" ? [["drop", "stop trying", "red"] as const] : []), ...(chosen.history.at(-1)!.from ? [["undo", "undo", "cyan"] as const] : [])].flatMap(([verb, label, ink]) => [pill(label, ink, () => script("Done.", verb, chosen.id)), space()])
+										? [...VERBS[chosen.state], ...(chosen.state === "dropped" && chosen.history.at(-1)!.by === "atlas" ? [["drop", "Stop trying", "red"] as const] : []), ...(chosen.history.at(-1)!.from ? [["undo", "Undo", "cyan"] as const] : [])].flatMap(([verb, label, ink]) => [pill(label, ink, () => script("Done.", verb, chosen.id)), space()])
 										: chosen.rule
-											? [pill("show its rule", "cyan", () => { turn(0); selected = pic.rules.findIndex((r) => r.id === chosen.rule); })]
-											: [pill("ask my model for a rule", "green", () => act("Asking your model...", () => askModel(ctx, chosen.key))), space(), pill("write a rule", "yellow", () => done(chosen))];
+											? [pill("Show its rule", "cyan", () => { turn(0); selected = pic.rules.findIndex((r) => r.id === chosen.rule); })]
+											: [pill("Ask my model for a rule", "green", () => act("Asking your model...", () => askModel(ctx, chosen.key))), space(), pill("Write a rule", "yellow", () => done(chosen))];
 								const said = tail(line, fit);
 								const room = Math.max(1, height - out.length - about.length - said.length - 2);
 								if (!all.length) out.push(...wrapped(tab === 0 ? "No rules yet. When the same failure comes back in a second session, Atlas writes a rule for it and tries it out." : "No failures seen yet: commands that cannot run, edits and reads that miss, and Stop gate refusals show here.", "soft", 3));
@@ -275,23 +276,23 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								list = { from: out.length, count: visible.length };
 								visible.forEach((item, i) => {
 									const here = top + i === selected;
-									const mark = here ? "> " : "  ";
-									if (tab === 0) out.push(line({ text: mark, ink: "pink", bold: true }, { text: item.state.padEnd(9), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(item.text, 11), ink: here ? "text" : "soft", bold: here }));
-									else out.push(line({ text: mark, ink: "pink", bold: true }, { text: `${item.failed} of ${plural(item.sessions, "session")}`.padEnd(18), ink: "red", bold: here }, { text: fit(item.title, 20), ink: here ? "text" : "soft", bold: here }));
+									const mark = here ? "▌ " : "  ";
+									if (tab === 0) out.push(line({ text: mark, ink: "accent" }, { text: item.state.padEnd(9), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(item.text, 11), ink: here ? "text" : "soft", bold: here }));
+									else out.push(line({ text: mark, ink: "accent" }, { text: `${item.failed} of ${plural(item.sessions, "session")}`.padEnd(18), ink: "red", bold: here }, { text: fit(item.title, 20), ink: here ? "text" : "soft", bold: here }));
 								});
 								out.push(...about, ...said, line(...end, ...buttons));
 							}
 							drawn = out;
-							return out.map((r) => r.line);
+							return lit(out, at);
 						};
 
 						const screen = framed(
 							{
-								render(width: number) {
+								render(width: number, at?: At) {
 									try {
-										return draw(width);
+										return draw(width, at);
 									} catch {
-										return [truncateToWidth("learning unavailable (esc closes)", width)];
+										return [truncateToWidth("What was learned cannot be drawn.", width)];
 									}
 								},
 								handleInput(data: string) {
@@ -302,7 +303,8 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 									else if (matchesKey(data, "shift+tab") || matchesKey(data, "left")) turn(tab - 1);
 									tui.requestRender();
 								},
-								handleMouse(event: { type: string; button: string; x: number; y: number; wheelDelta?: number }) {
+								handleMouse(event: { type: string; button: string; x: number; y: number; wheelDelta?: number }): any {
+									if (event.type === "move") return { handled: true, hot: !!drawn[event.y]?.hot(event.x) };
 									if (event.type === "wheel") move(Math.sign(event.wheelDelta ?? 0));
 									else if (event.type !== "click" || event.button !== "left") return;
 									else if (event.y >= list.from && event.y < list.from + list.count) selected = top + event.y - list.from;
@@ -314,6 +316,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 							},
 							theme,
 							visibleWidth,
+							{ title: "What Atlas learned here", close: () => done(undefined) },
 						);
 						return screen;
 					},

@@ -1,13 +1,16 @@
 // Transcript cards on Pi: the `atlas-stop` entry hooks.ts writes, and the atlas_agent / atlas_team tool rows.
 // Display only: a renderer never changes the stored message or what the model reads. ATLAS_PI_CARDS=off skips it.
-import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { clock } from "../plugins/atlas/mod/ui/words.ts";
+import { clip } from "../plugins/atlas/mod/ui/line.ts";
+import { problemOf } from "../plugins/atlas/mod/ui/model.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { stripEscapes } from "./strip-escapes.ts";
+import { paint } from "./kit.ts";
+import { refusal } from "./rows.ts";
+import { callRow, drawn, heldBack, measureWith, under } from "./tools.ts";
 
-/** One painted line before clipping: plain text and the theme colour it takes. */
-type Line = [color: Parameters<Theme["fg"]>[0], text: string];
+type Color = "success" | "warning" | "error";
 
 const clean = (s: string) => stripEscapes(s.replace(/\t/g, "  "));
 
@@ -50,35 +53,17 @@ function wrap(text: string, width: number): string[] {
 	return out;
 }
 
-/** Theme colour goes on after clipping, so no escape is ever cut. */
-const card = (theme: Theme, build: (width: number) => Line[]) => ({
-	render: (width: number) => (width < 2 ? [] : build(width).map(([color, text]) => theme.fg(color, truncateToWidth(clean(text).replace(/\n/g, " "), width, "…")))),
-	invalidate() {},
-});
-
-const full = (text: string, width: number): Line[] => wrap(text.trim(), width).map((line) => ["toolOutput", line]);
-
 const firstLine = (text: string) => text.split("\n").find((l) => l.trim())?.trim() ?? "";
 
 const textOf = (content: unknown): string =>
 	typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).join("\n") : "";
 
-/** The first three wrapped lines of the rule, and a hint when there is more to see. */
-function collapsedRule(firstDetail: string | undefined, gate: string, detailCount: number, width: number): Line[] {
-	const rule = wrap(firstDetail?.trim() ?? gate, width);
-	const shown: Line[] = rule.slice(0, 3).map((line) => ["muted", line]);
-	if (rule.length > 3 || detailCount > 1) shown.push(["dim", "expand for the full text"]);
-	return shown;
-}
-
-/** The gate's reason: its headline names the gate, the first line under it names the rule and the fix. */
-function stopLines(reason: string, expanded: boolean, width: number): Line[] {
-	const [head = "", ...rest] = reason.trim().split("\n");
-	const gate = head.replace(/^\[atlas\]\s*/, "");
-	const title: Line = ["warning", `■ Atlas sent the reply back: ${gate}`];
-	if (expanded) return [title, ...full(reason, width)];
-	const body = rest.filter((l) => l.trim());
-	return [title, ...collapsedRule(body[0], gate, body.length, width)];
+/** The gate's reason: what it wants, without the gate's own letters; all of it when opened. */
+function stopLines(reason: string, expanded: boolean, width: number): string[] {
+	const [title, ...open] = refusal(reason);
+	const lines = open.length ? open.map((o) => problemOf(o)).map((p) => (p.fix ? `${p.title}: ${p.fix}` : p.title)) : [title.replace(/^BLOCK\s*\([a-z]\)\s*-\s*/i, "")];
+	const said = expanded ? wrap(reason.trim(), Math.max(1, width - 4)) : lines.slice(0, 3).flatMap((l) => wrap(l, Math.max(1, width - 4)).slice(0, 2));
+	return [`${paint(" ▲ ", { ink: "warn" })}${paint(clip("Atlas sent the reply back", width - 4), { ink: "text", bold: true })}`, ...said.flatMap((l) => under([l], width, "sub")), ...(!expanded && lines.length > 3 ? under([`and ${lines.length - 3} more`], width) : [])];
 }
 
 const shortName = (agent: unknown) => String(agent ?? "").replace(/^(atlas|armada|programmer):/, "");
@@ -91,15 +76,6 @@ function goalOf(brief: unknown): string {
 	const task = String(brief ?? "");
 	// a one-line brief keeps going after GOAL: stop at the next ALL-CAPS label
 	return /^\s*GOAL:\s*(.+?)(?=\s+[A-Z][A-Z ]*[A-Z]:|$)/m.exec(task)?.[1] ?? firstLine(task);
-}
-
-function callLines(tool: string, args: any): Line[] {
-	const a = args ?? {};
-	const who = tool === "atlas_agent" ? agentSubject(a) : teamSubject(a);
-	const goal = goalOf(a.task);
-	const lines: Line[] = [["toolTitle", [tool, ...who.filter(Boolean)].join(" ")]];
-	if (goal) lines.push(["muted", goal]);
-	return lines;
 }
 
 /** What the report delivered: its DELIVERABLE line, else the first line that says something besides the STATUS word. */
@@ -115,38 +91,56 @@ function statusWord(tool: string, status: unknown): string {
 	return status.toLowerCase();
 }
 
-const WORD_COLORS = new Map<string, Line[0]>([
+const WORD_COLORS = new Map<string, Color>([
 	["done", "success"],
 	["failed", "error"],
 ]);
 
-function stateOf(tool: string, text: string, status: unknown, isError: boolean): { word: string; color: Line[0] } {
+function stateOf(tool: string, text: string, status: unknown, isError: boolean): { word: string; color: Color } {
+	if (isError && heldBack(text)) return { word: "held back by Atlas", color: "warning" };
 	if (hasFailed(tool, text, isError)) return { word: "failed", color: "error" };
 	const word = statusWord(tool, status);
 	return { word, color: WORD_COLORS.get(word) ?? "warning" };
 }
 
-const elapsed = (durationMs: number | undefined) => (durationMs === undefined ? "" : ` ${clock(durationMs / 1000)}`);
-
+const VERB: Record<string, string> = { atlas_agent: "Agent", atlas_team: "Team" };
+/** The same quiet line as every other tool (tools.ts): who was sent, for what, and what came back. */
 function renderers(tool: string): ToolRenderers {
+	const who = (args: any) => (tool === "atlas_agent" ? agentSubject(args ?? {}) : teamSubject(args ?? {})).filter(Boolean).join("  ");
 	return {
-		renderCall: (args, theme) => card(theme, () => callLines(tool, args)),
-		renderResult: (result, options, theme, context) =>
-			card(theme, (width) => {
-				const text = textOf(result.content);
-				if (options.isPartial) return [["warning", `● running  ${firstLine(text)}`]];
+		renderShell: "self",
+		renderCall: (args: any, _theme, context: any) => {
+			const goal = goalOf(args?.task);
+			return drawn(
+				(width) => {
+					const { text = "", status } = context.state;
+					const { color } = stateOf(tool, text, status, context.isError);
+					const state = context.isPartial ? "running" : color === "error" ? "failed" : color === "warning" ? "warned" : "done";
+					return [callRow({ verb: VERB[tool]!, target: who(args), state, ms: context.durationMs }, width), ...(goal ? under([goal], width) : [])];
+				},
+				() => context.isPartial,
+			);
+		},
+		renderResult: (result, options, _theme, context: any) => {
+			const text = textOf(result.content);
+			Object.assign(context.state, { text, status: (result.details as any)?.status });
+			return drawn((width) => {
+				if (options.isPartial) return under([firstLine(text)].filter(Boolean), width);
 				const { word, color } = stateOf(tool, text, (result.details as any)?.status, context.isError);
-				const head: Line = [color, `● ${word}${elapsed(context.durationMs)}  ${outcomeOf(text)}`.trimEnd()];
-				return options.expanded ? [head, ...full(text, width)] : [head];
-			}),
+				const said = heldBack(text) ?? outcomeOf(text);
+				const head = under([word === "done" ? said : `${word}  ${said}`.trimEnd()].filter(Boolean), width, color === "error" ? "bad" : color === "warning" ? "warn" : "sub");
+				return options.expanded ? [...head, ...wrap(text.trim(), Math.max(1, width - 4)).map((l) => under([l], width)[0]!)] : head;
+			});
+		},
 	};
 }
 
 export function registerCards(_view: unknown, pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_CARDS")) return;
-	pi.registerMessageRenderer("atlas-stop", (message, { expanded }, theme) => {
+	measureWith({ visibleWidth: (text) => visibleWidth(text), truncateToWidth: (text, cells, end) => truncateToWidth(text, cells, end) });
+	pi.registerMessageRenderer("atlas-stop", (message, { expanded }) => {
 		const reason = textOf(message.content);
-		return reason.trim() ? card(theme, (width) => stopLines(reason, expanded, width)) : undefined;
+		return reason.trim() ? drawn((width) => stopLines(reason, expanded, width)) : undefined;
 	});
 	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? { ...next(), ...renderers(name) } : next()));
 }

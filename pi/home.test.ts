@@ -15,6 +15,7 @@ delete process.env.ATLAS_PROJECT_ROOT;
 
 const { openTodos, registerHome } = await import("./home.ts");
 const { lendSubmit } = await import("./kit.ts");
+const { noticeOf } = await import("./notices.ts");
 
 const tmp = mkdtempSync(join(tmpdir(), "atlas-pi-home-"));
 afterAll(() => {
@@ -35,7 +36,8 @@ const SESSIONS = [
 ];
 const REPO = { branch: "main", files: [" M pi/home.ts", "?? notes.md"], ahead: 2, behind: 1, worktrees: [{ path: "/wt/x", branch: "worker/x", changed: 3, unmerged: 1 }], unchecked: 0, stashes: 1 };
 const RUN = { id: "r-77", dir: "/r", agent: "implementer", goal: "wire the header", started: Date.now() - 3_600_000, done: false };
-const FULL = { sessions: async () => SESSIONS, repo: async () => REPO, runs: () => [RUN, { ...RUN, id: "old", done: true }], todos: async () => ["write the docs", "ship it"] };
+const LATELY = [60, 120, 240, 90].map((secs, i) => ({ asked: `q${i}`, at: i, secs, model: "", effort: "", score: 90, tests: i === 1 ? "red" : "green", ok: i !== 1, gates: 0, tokens: 0, context: 0, start: "" }));
+const FULL = { sessions: async () => SESSIONS, repo: async () => REPO, runs: () => [RUN, { ...RUN, id: "old", done: true }], todos: async () => ["[docs] write the docs", "ship it"], lately: async () => LATELY };
 
 function host(deps: any = FULL, { messages = false, mode = "tui", idle = true, confirm = true, command = false } = {}) {
 	const events: Record<string, any> = {};
@@ -97,48 +99,65 @@ test("off in a worker and by knob", () => {
 	}
 });
 
-test("the header fits 14 rows and its width, and shows the facts", async () => {
+test("the header fits the screen, and shows what to go back to, what is open, the repository and how it went", async () => {
 	const h = await started(host());
 	for (const width of [20, 24, 40, 60, 89, 90, 100, 160]) {
 		const lines = screen(h.header, width);
-		expect(lines.length).toBeLessThanOrEqual(14);
+		expect(lines.length).toBeLessThanOrEqual(24); // of the 30 rows, the prompt stays on screen
 		for (const line of lines) expect(Bun.stringWidth(line)).toBeLessThanOrEqual(width);
 	}
 	for (const width of [60, 100, 160]) {
 		const text = screen(h.header, width).join("\n");
-		for (const want of ["tech-tools", "CONTINUE", "REPO", "OPEN", "1 fix the", "3 third", "4 main ↑2 ↓1", "2 changed files, 1 stash", "1 worktree with work", "5 implementer", "todo: ship it"]) expect(text).toContain(want);
+		for (const want of ["tech-tools", "Pick up where you left off", "fix the footer", "5m ago", "third", "2d ago", "Left open", "implementer: wire the header", "cut off 1h ago", "write the docs", "to do", "Repository", "main", "2 changed files", "Lately", "3 of 4 requests passed the checks"]) expect(text).toContain(want);
+		expect(text).not.toMatch(/\[docs\]|ctrl|⌃|\besc\b/i);
 		expect(text).not.toContain("this one");
-		expect(text).not.toContain("too old");
 		expect(text).not.toContain("\x1b");
 	}
-	expect(screen(h.header, 100)[1]).toMatch(/CONTINUE.*REPO.*OPEN/);
 });
 
-test("narrow shows only cards with content; nothing is called clean when git failed", async () => {
-	const empty = await started(host({ sessions: async () => [], repo: async () => undefined, runs: () => [], todos: async () => [] }));
-	expect(screen(empty.header, 60)).toHaveLength(1);
-	expect(screen(empty.header, 100).join("\n")).toContain("nothing open");
+test("a first session gets requests to start with; nothing is called clean when git failed, or empty when it could not be read", async () => {
+	const none = { sessions: async () => [], repo: async () => undefined, runs: () => [], todos: async () => [], lately: async () => [] };
+	const fresh = await started(host(none));
+	const first = screen(fresh.header).join("\n");
+	expect(first).toContain("A good first request");
+	expect(first).not.toMatch(/Left open|Lately|Repository|uncommitted|not committed/);
+	expect(click(fresh.header, "Run the checks")).toBe(true);
+	await tick();
+	expect(fresh.editor).toBe("Run the checks and fix what fails"); // in the prompt, not sent
+	const dirty = await started(host({ ...none, repo: async () => REPO }));
+	expect(screen(dirty.header).join("\n")).toContain("Review the changes that are not committed yet");
+
 	const broken = await started(host({ ...FULL, repo: async () => ({ branch: "main", unchecked: 0 }), todos: async () => Promise.reject(new Error("bad")) }));
-	const text = screen(broken.header, 100).join("\n");
+	const text = screen(broken.header).join("\n");
 	expect(text).toContain("status unknown");
-	expect(text).not.toContain("clean");
+	expect(text).not.toMatch(/clean|nothing changed/);
 	expect(text).toContain("implementer");
 	const unread = await started(host({ ...FULL, sessions: async () => Promise.reject(new Error("x")), runs: () => [], todos: async () => Promise.reject(new Error("x")) }));
-	const failed = screen(unread.header, 100).join("\n");
-	expect(failed).toContain("could not read");
-	expect(failed).not.toContain("no earlier sessions");
-	expect(failed).not.toContain("nothing open");
+	const failed = screen(unread.header).join("\n");
+	expect(failed).toContain("The earlier sessions could not be read.");
+	expect(failed).toContain("What was left open could not be read.");
+	expect(failed).not.toContain("first request");
 });
 
-test("a session with messages gets one line, and the first message collapses the header", async () => {
+test("a session with messages has no header, and the first message takes it away", async () => {
 	let reads = 0;
 	const h = await started(host({ ...FULL, sessions: async () => (reads++, SESSIONS) }, { messages: true }));
-	expect(screen(h.header)).toHaveLength(1);
+	expect(screen(h.header)).toEqual([]);
 	expect(reads).toBe(0);
 	const fresh = await started(host());
 	expect(screen(fresh.header).length).toBeGreaterThan(1);
 	fresh.events.message_start({}, fresh.ctx);
-	expect(screen(fresh.header)).toHaveLength(1);
+	expect(screen(fresh.header)).toEqual([]);
+});
+
+test("an unfinished setup is a button beside the name", async () => {
+	noticeOf("Atlas ready (run /skill:atlas-setup to complete setup)");
+	const lines: string[] = [];
+	const h = await started(host());
+	lendSubmit((line) => void lines.push(line));
+	expect(click(h.header, "Finish setting up")).toBe(true);
+	expect(lines).toEqual(["/skill:atlas-setup"]);
+	lendSubmit(undefined);
 });
 
 test("header clicks: session submits /home open and keeps the draft, run fills the prompt, repo opens detail", async () => {
@@ -156,32 +175,24 @@ test("header clicks: session submits /home open and keeps the draft, run fills t
 	expect(click(h.header, "implementer")).toBe(true);
 	await tick();
 	expect(h.editor).toBe('half typed\nCall atlas_agent with resume: "r-77" to continue the cut-off implementer run (wire the header).');
-	expect(click(h.header, "CONTINUE")).toBe(false);
+	expect(click(h.header, "Pick up")).toBe(false);
 	expect(click(h.header, "changed files")).toBe(true);
 	await tick();
 	const detail = screen(h.overlay).join("\n");
-	for (const want of ["?? notes.md", "worker/x: 3 changed, 1 unmerged", "STASHES 1"]) expect(detail).toContain(want);
+	for (const want of ["?? notes.md", "worker/x: 3 changed, 1 unmerged", "Stashes: 1"]) expect(detail).toContain(want);
 	lendSubmit(undefined);
-});
-
-test("the header's /home pill opens the overlay", async () => {
-	const h = await started(host(FULL, { messages: true }));
-	expect(click(h.header, "/home")).toBe(true);
-	await tick();
-	expect(screen(h.overlay).join("\n")).toContain("esc close");
 });
 
 test("overlay: boxed, within width, digits and arrows pick, esc leaves detail then closes", async () => {
 	const h = host();
 	const o = await overlay(h);
 	for (const width of [60, 100, 160]) for (const line of screen(o.c, width)) expect(Bun.stringWidth(line)).toBeLessThanOrEqual(width);
-	expect(screen(o.c)[0]).toStartWith("╭");
-	o.press("4");
-	expect(screen(o.c).join("\n")).toContain("CHANGED FILES");
+	o.press("8");
+	expect(screen(o.c).join("\n")).toContain("Changed files");
 	o.press("\x1b");
 	expect(h.closed).toBe(0);
 	o.press("\x1b[B");
-	expect(screen(o.c).join("\n")).toContain("▸2 add a home");
+	expect(screen(o.c).join("\n")).toMatch(/▌ ?add a home/);
 	o.press("\r");
 	await o.done;
 	expect(h.switched).toEqual(["/s/2"]);
@@ -195,7 +206,7 @@ test("overlay: mouse picks through the frame, and close is clickable", async () 
 		await o.done;
 		expect(h.switched).toEqual(["/s/3"]);
 		const again = await overlay(h);
-		expect(click(again.c, "esc close", width)).toBe(true);
+		expect(click(again.c, "Close", width)).toBe(true);
 		await again.done;
 		expect(h.closed).toBe(2);
 	}

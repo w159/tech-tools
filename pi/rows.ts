@@ -1,14 +1,14 @@
 // Atlas's own rows in Pi's transcript: one quiet line where Pi would print raw arguments or the gate's full text.
 // ctrl+o (Pi's own "expand") still shows everything.
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
-import { planLine } from "../plugins/atlas/mod/ui/card.ts";
-import { bold, clip, ends, gap, type Line, run } from "../plugins/atlas/mod/ui/line.ts";
+import { bold, clip, gap, type Line, run } from "../plugins/atlas/mod/ui/line.ts";
 import { M } from "../plugins/atlas/mod/ui/marks.ts";
 import { type BoardRow, planRows, problemOf } from "../plugins/atlas/mod/ui/model.ts";
 import { plain } from "../plugins/atlas/mod/ui/words.ts";
 import { roundLine } from "../plugins/atlas/mod/ui/loop.ts";
 import { LOOP, roundOf } from "../plugins/atlas/mod/ui/loop-driver.ts";
 import { Lines } from "./panel.ts";
+import { callRow, drawn, under } from "./tools.ts";
 
 export const textOf = (content: unknown): string =>
 	typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
@@ -61,16 +61,17 @@ export function refusal(text: string): [string, ...string[]] {
 	return open.length ? [`Atlas sent the work back: ${open.length} ${open.length === 1 ? "check" : "checks"} still open`, ...open] : [plain(text.split("\n")[0] ?? "") || "Atlas sent the work back"];
 }
 
-/** Renderer of `todo_write` (style.ts): one quiet row instead of raw JSON. */
+/** Renderer of `todo_write` (style.ts): one quiet row, like the other tools' (tools.ts), instead of raw JSON. */
 export const todoRow = {
 	renderShell: "self" as const,
-	renderCall: (args: { todos?: BoardRow[] }, theme: Theme, context?: { expanded?: boolean }) =>
-		new Lines(theme, (cols, ui) => {
+	renderCall: (args: { todos?: BoardRow[] }, _theme: Theme, context?: { expanded?: boolean }) =>
+		drawn((width) => {
 			const rows = planRows(args.todos ?? [], true, Date.now());
 			const done = rows.filter((r) => r.state === "done").length;
 			const now = rows.find((r) => r.state === "now");
-			if (context?.expanded) return [[run("Plan  ", "sub"), run(`${done} of ${rows.length} done`)], ...rows.map((r) => [gap(2), ...planLine({ ...r, state: r.state === "now" ? "now" : r.state }, cols - 2, ui)])];
-			return [ends([run("Plan  ", "sub"), run(`${done} of ${rows.length} done`), ...(now ? [run("  now  ", "faint"), run(now.text, "sub")] : [])], [], cols)];
+			const all = rows.length > 0 && done === rows.length;
+			const head = callRow({ verb: "Plan", target: all ? "every step done" : (now?.text ?? ""), state: "done", mark: all ? undefined : "◇", note: [{ text: `${done} of ${rows.length}`, ink: "faint" }] }, width);
+			return context?.expanded ? [head, ...under(rows.map((r) => `${r.state === "done" ? "✓" : r.state === "now" ? "●" : "○"} ${r.text}`), width, "sub")] : [head];
 		}),
-	renderResult: (_result: unknown, _options: unknown, theme: Theme) => new Lines(theme, () => []),
+	renderResult: () => drawn(() => []),
 };

@@ -1,20 +1,22 @@
 import { expect, test } from "bun:test";
 import { PHASE_TABLE } from "../plugins/atlas/mod/contract-pattern";
-import { isDark, paintHeader, registerHeader } from "./header";
+import { paintHeader, registerHeader } from "./header";
+import { isDark } from "./look";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
-test("a contract header becomes the branded line in the phase tone, the body its own paragraph", () => {
+test("a contract header becomes a small phase label and the reply's own words, the body its own paragraph", () => {
 	const out = paintHeader("**ATLAS** | 🔍 research | reading the code\nbody line");
-	expect(strip(out)).toBe("▌ ATLAS 🔍 research | reading the code\n\nbody line");
-	expect(out).toContain("\x1b[38;2;95;175;215m"); // research is cyan (#5fafd7)
-	expect(out).toContain("\x1b[1m▌ ATLAS"); // the head is bold
+	expect(strip(out)).toMatch(/^.Research. {2}reading the code\n\nbody line$/);
+	expect(out).toContain("\x1b[1mreading the code"); // what it says about the work stands out, not the label
 });
 
-test("every phase takes its own tone; a count is kept", () => {
-	const tones = new Set(PHASE_TABLE.map((p) => paintHeader(`**ATLAS** | ${p.glyph} ${p.id} | x`).slice(0, 20)));
-	expect(tones.size).toBe(PHASE_TABLE.length);
-	expect(strip(paintHeader("**ATLAS** | 🔧 implement 2/5 | building"))).toBe("▌ ATLAS 🔧 implement 2/5 | building");
+test("every phase is named, a count is kept, and only done and blocked take a color of their own", () => {
+	for (const p of PHASE_TABLE) expect(strip(paintHeader(`**ATLAS** | ${p.glyph} ${p.id} | x`)).toLowerCase()).toContain(p.id);
+	expect(strip(paintHeader("**ATLAS** | 🔧 implement 2/5 | building"))).toMatch(/Implement 2\/5.*building/);
+	const look = (id: string) => /48;2;[\d;]+/.exec(paintHeader(`**ATLAS** | ${PHASE_TABLE.find((p) => p.id === id)!.glyph} ${id} | x`))![0];
+	expect(look("research")).toBe(look("implement"));
+	expect(new Set([look("research"), look("done"), look("blocked")]).size).toBe(3);
 });
 
 test("text that is not a header, or a header past the first line, is unchanged", () => {

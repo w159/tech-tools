@@ -228,6 +228,8 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_ASCII` | off | 1 | Plain ASCII glyphs in the mod (mod/ui/marks.ts). |
 | `ATLAS_CARD` | on | off | Starts with the card above the prompt hidden; `/atlas show` brings it back (mod/host/hooks.ts, omp/panel.ts). |
 | `ATLAS_MOD` | on | off | The mod in Claude Code: off draws nothing (mod/host/hooks.ts, scripts/doctor_display_checks.py). |
+| `ATLAS_GLYPHS` | auto | on, off | Pi: round buttons and icons from a Nerd Font; unset, on in Ghostty, kitty and WezTerm (pi/look.ts). |
+| `ATLAS_PI_TOOLS`, `ATLAS_PI_THEME`, `ATLAS_PI_PROGRESS` | on | off | Pi: one line per tool call, the tuning of Pi's default theme, the terminal's own progress bar (pi/README.md). |
 | `ATLAS_REDUCED_MOTION` | off | 1 | No spinner and no moving light in the panels (mod/ui/marks.ts). |
 | `ATLAS_STATUSLINE_CONFIG` | ~/.atlas/statusline.json | file path | Statusline config file (scripts/atlas_statusline.py:205). |
 | `ATLAS_THEME` | auto | light, dark, auto | Colours of the panels; unset, Pi and omp follow their own theme and Claude Code follows COLORFGBG (mod/host/feed.ts, omp/live-panel.ts, pi/header.ts). |

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { keyLabel } from "./keys.ts";
 import { resetBoard, submitLine } from "./kit.ts";
 import { registerPrompt } from "./prompt.ts";
 import * as helpers from "./tui-stub.ts";
@@ -82,42 +81,50 @@ async function mount(options: { commands?: string[]; load?: "missing"; open?: ()
 	const editor = set[0]({}, {}, {});
 	editor.onSubmit = (line: string) => void sent.push(line);
 	const lines = (width: number) => editor.render(width).map((line: string) => Bun.stripANSI(line)) as string[];
-	const click = (text: string, width = 100) => {
-		const out = lines(width);
-		const y = out.findIndex((line) => line.includes(text));
-		return editor.handleMouse({ type: "click", button: "left", x: visibleWidth(out[y]!.slice(0, out[y]!.indexOf(text))), y, width });
-	};
-	return { handlers, ctx, set, editor, opened, used, sent, lines, click };
+	return { handlers, ctx, set, editor, opened, used, sent, lines };
 }
 const settle = () => Bun.sleep(0);
 
-test.each([60, 100, 160])("at %i columns: project on top, prompt mark, hints only while empty", async (width) => {
+test.each([24, 60, 100, 160])("at %i columns: one raised field, its mark, and what it is for only while empty", async (width) => {
 	const { editor, lines } = await mount();
 	const empty = lines(width);
-	expect(empty[0]).toContain("■ app");
-	expect(empty[1]!.startsWith("❯ ")).toBe(true);
-	expect(empty[2]).toContain("/ commands");
-	expect(empty[2]).toContain(`${keyLabel("ctrl+alt+h")} home`);
-	for (const line of empty) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+	expect(empty).toHaveLength(3);
+	expect(empty[1]).toContain("❯ ");
+	expect(empty[1]).toContain(width < 60 ? "Ask" : "Ask for a change, a fix or an answer");
+	expect(empty.join("\n")).not.toMatch(/ctrl|⌃|commands|app/i); // no keys to learn, no project name: the panel has it
+	for (const line of empty) expect(visibleWidth(line)).toBe(width);
 	editor.setText("hi");
-	expect(lines(width)[2]).not.toContain("commands");
+	expect(lines(width)[1]).toMatch(/❯ hi/);
+	expect(lines(width).join("")).not.toContain("Ask");
 });
 
-test("very narrow stays inside the width and no home command means no home hint", async () => {
-	const { lines } = await mount({ commands: [] });
-	expect(lines(100).join("\n")).not.toContain("home");
+test("very narrow stays inside the width; a shell line has its own mark", async () => {
+	const { editor, lines } = await mount();
 	for (const width of [2, 8, 20]) for (const line of lines(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+	editor.setText("!ls");
+	expect(lines(80)[1]).toContain("$ !ls");
 });
 
-test("the hints are clickable and other clicks reach the editor shifted past the mark", async () => {
-	const { editor, click, opened, sent } = await mount();
-	expect(click("/ commands")).toEqual({ handled: true, focus: true });
-	await settle();
-	expect(opened).toHaveLength(1);
-	click(keyLabel("ctrl+alt+h"));
-	expect(sent).toEqual(["/home"]);
+test("text scrolled out of the field is counted on its edges", async () => {
+	const { editor, lines } = await mount();
+	editor.setText("x");
+	const pi = FakeEditor.prototype.render;
+	FakeEditor.prototype.render = function (width: number) {
+		return [this.renderTopBorder(width, 4), "x", this.renderBottomBorder(width, 2)];
+	};
+	try {
+		const [top, , bottom] = lines(60);
+		expect(top).toContain("4 more above");
+		expect(bottom).toContain("2 more below");
+	} finally {
+		FakeEditor.prototype.render = pi;
+	}
+});
+
+test("a click reaches the editor shifted past the mark", async () => {
+	const { editor } = await mount();
 	editor.handleMouse({ type: "click", button: "left", x: 7, y: 1, width: 100 });
-	expect(editor.mouse.at(-1)).toMatchObject({ x: 5, width: 98 });
+	expect(editor.mouse.at(-1)).toMatchObject({ x: 3, width: 94 });
 });
 
 test.each(["/", "\x1b[47u"])("%j on an empty prompt opens the deck with the editor's commands", async (key) => {

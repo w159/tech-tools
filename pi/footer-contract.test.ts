@@ -48,11 +48,9 @@ test("the footer names a missing or mismatched header, and nothing else", async 
 		process.env.ATLAS_GATE_HEADER = "off"; // otherwise Atlas adds the header itself and nothing is missing
 		reply(cwd, "no header");
 		delete process.env.ATLAS_GATE_HEADER;
-		expect(await render()).toContain("ATLAS header missing");
-		const full = await render(120, "verify | 1 live");
-		for (const part of ["ATLAS header missing", "verify", "1 live"]) expect(full).toContain(part);
-		reply(cwd, "**ATLAS** | 🏁 done | shipped");
-		expect(await render()).toContain("header mismatch (ledger: verify)");
+		expect(await render()).toContain("The reply has no Atlas header");
+				reply(cwd, "**ATLAS** | 🏁 done | shipped");
+		expect(await render()).toContain("The Atlas header is wrong, the phase is verify");
 		for (const line of (await render(20)).split("\n")) expect(Bun.stringWidth(line)).toBeLessThanOrEqual(20);
 		reply(cwd, "**ATLAS** | ✅ verify | checking");
 		expect(await render()).not.toContain("header");

@@ -2,9 +2,8 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { footerOnScreen, loadCfg, registerFooter, saying, tallies } from "./footer.ts";
+import { footerOnScreen, notesNow, registerFooter, saying, tallies, usageNow } from "./footer.ts";
 import { lendSubmit, resetBoard, setBoard } from "./kit.ts";
-import { track } from "./runs.ts";
 import { atlasFacts, registerStatusline } from "./statusline.ts";
 import * as helpers from "./tui-stub.ts";
 
@@ -16,13 +15,11 @@ const dir = mkdtempSync(join(tmpdir(), "footer-"));
 let sent: string[] = [];
 beforeEach(() => {
 	delete process.env.ATLAS_PI_WORKER;
-	process.env.ATLAS_STATUSLINE_CONFIG = join(dir, "no-knobs.json");
 	sent = [];
 	lendSubmit((line) => void sent.push(line));
 	resetBoard();
 });
 afterEach(() => {
-	delete process.env.ATLAS_STATUSLINE_CONFIG;
 	delete process.env.ATLAS_PI_FOOTER;
 	lendSubmit(undefined);
 	resetBoard();
@@ -57,8 +54,8 @@ async function mount(options: Options = {}) {
 	const set: any[] = [];
 	const asked: string[] = [];
 	const appended: [string, unknown][] = [];
-	const pi: any = { appendEntry: (type: string, data: unknown) => void appended.push([type, data]), getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "proof", "atlas-agents", "atlas"]).map((name) => ({ name })) };
-	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, pi, { limitsFile, countChanges: async () => 3 });
+	const pi: any = { appendEntry: (type: string, data: unknown) => void appended.push([type, data]), getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "deck", "atlas"]).map((name) => ({ name })) };
+	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, pi, { limitsFile });
 	const ui = {
 		setFooter: (f: unknown) => (set.push(f), (factory = f)),
 		confirm: async (title: string) => (asked.push(title), options.confirm ?? false),
@@ -74,7 +71,6 @@ async function mount(options: Options = {}) {
 		onBranchChange: () => () => {},
 	};
 	const component = factory({ requestRender: () => void renders++ }, {}, data);
-	await Bun.sleep(0); // the change count lands
 	const lines = (width: number) => component.render(width).map((line: string) => Bun.stripANSI(line)) as string[];
 	const click = (text: string, width = 160) => {
 		const all = lines(width);
@@ -86,17 +82,26 @@ async function mount(options: Options = {}) {
 }
 const later = () => Date.now() + 3_700_000;
 
-test("draws the grid: project line, three meters beside the spend, a gap, the state line", async () => {
+test("one row: what can be opened on the left, the model and what is used on the right", async () => {
 	const footer = await mount({ limits: { provider: "anthropic", fiveHour: { pct: 42, resetsAt: later() }, sevenDay: { pct: 90, resetsAt: later() } } });
 	const out = footer.lines(160);
-	expect(out).toHaveLength(6);
-	for (const part of ["app", "X", "high"]) expect(out[0]).toContain(part);
-	expect(out[1]).toMatch(/ctx +12% .*24\.0k \/ 200k.*session +\$3\.00/);
-	expect(out[2]).toMatch(/5h +42% .*1h1m anthropic.*anthropic +\$2\.00/);
-	expect(out[3]).toMatch(/7d +90% .*openai +\$1\.00.*gpt-x/);
-	expect(out[4]!.trim()).toBe("");
-	expect(out[5]).toContain("⏵⏵ ⎇ main · 3 changed");
+	expect(out).toHaveLength(1);
+	expect(out[0]).toMatch(/Commands +Home .*12% context +5 hours 42% +7 days 90% +\$3\.00 +X +high $/);
+	expect(out[0]).not.toMatch(/app|main|⎇/); // the project and the branch are the panel's
 	footer.handlers.session_shutdown({}, footer.ctx);
+});
+
+test("the panel gets the figures with what they are a share of, and each provider's part", async () => {
+	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: later() } } });
+	const usage = usageNow()!;
+	expect(usage.meters).toEqual([
+		{ label: "Context", percent: 12, detail: "24.0k of 200k" },
+		{ label: "5 hours", percent: 42, detail: "resets in 1h1m" },
+	]);
+	expect([usage.spent, usage.spend.rows.map((r) => [r.provider, r.label])]).toEqual(["$3.00", [["anthropic", "$2.00"], ["openai", "$1.00"]]]);
+	expect(usage.tokens).toMatch(/k tokens$/);
+	footer.handlers.session_shutdown({}, footer.ctx);
+	expect(usageNow()).toBeUndefined();
 });
 
 const spent = (provider: string, cost = 1, id = "m") => ({ type: "message", message: { role: "assistant", provider, model: id, usage: usage(cost) } });
@@ -148,69 +153,46 @@ test("a response records its billing once, and extra usage as billed", async () 
 	expect(footer.appended).toEqual([true, false, true].map((plan) => ["atlas-billing", { provider: "anthropic", plan }]));
 });
 
-test.each([20, 40, 60, 69, 100, 160])("at %i columns nothing is wider and three meter rows stay", async (width) => {
-	const footer = await mount({ status: [["atlas", "verify | run 1:02, 3 tools | tasks 2/6 · gates ✔"], ["other", "調査担当🧑‍🚀é-レビュー".repeat(6)]] });
-	setBoard({ proof: { state: "unproven", files: ["a", "b"], check: "" } });
+test.each([20, 40, 60, 69, 100, 160])("at %i columns it is one row that fits, and the model stays longest", async (width) => {
+	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: later() } }, status: [["other", "調査担当🧑‍🚀é-レビュー".repeat(6)]] });
 	const out = footer.lines(width);
-	for (const line of out) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
-	if (width >= 60) for (const label of ["ctx", "5h", "7d"]) expect(out.filter((line) => line.includes(label)).length).toBeGreaterThan(0);
-	expect(out.some((line) => line.includes("tok"))).toBe(width >= 100);
+	expect(out).toHaveLength(1);
+	expect(visibleWidth(out[0]!)).toBeLessThanOrEqual(width);
+	expect(out[0]).toContain("X");
+	expect(out[0]).toContain("% context");
 });
 
-test("without room for the table the first line has the model, its provider and what it cost", async () => {
-	const plan = { modelRegistry: { ...baseCtx.modelRegistry, isUsingOAuth: (m: any) => m.provider === "anthropic" } };
-	expect((await mount()).lines(80)[0]).toMatch(/X .*anthropic \$2\.00 · \$3\.00 total/);
-	expect((await mount({ ctx: plan })).lines(80)[0]).toMatch(/X .*anthropic plan · \$1\.00 total/);
-	expect((await mount({ ctx: plan })).lines(40)[0]).toMatch(/X .*plan/);
-	expect((await mount()).lines(160)[0]).not.toContain("anthropic");
+test("a limit that runs low outlives one that does not", async () => {
+	const footer = await mount({ limits: { fiveHour: { pct: 91, resetsAt: later() }, sevenDay: { pct: 7, resetsAt: later() } } });
+	expect(footer.lines(70)[0]).toContain("5 hours 91%");
+	expect(footer.lines(70)[0]).not.toContain("7 days");
 });
 
-test("a limit window shows no number once its reset passed, or with no reset time on disk", async () => {
-	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: Date.now() - 1000 }, sevenDay: { pct: 90 } } });
-	const out = footer.lines(160).join("\n");
-	expect(out).toMatch(/5h +--%/);
-	expect(out).toMatch(/7d +--%/);
-	expect(out).not.toMatch(/42%|90%/);
+test("a limit window shows no number once its reset passed, and nothing in its place", async () => {
+	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: Date.now() - 1000 }, } });
+	expect(footer.lines(160)[0]).not.toMatch(/5 hours|42%|--/);
 });
 
 test("response headers update the meters and the cache file", async () => {
 	const footer = await mount();
 	footer.handlers.after_provider_response({ headers: { "anthropic-ratelimit-unified-5h-utilization": "0.25", "anthropic-ratelimit-unified-5h-reset": String(Math.floor(later() / 1000)) } }, footer.ctx);
-	expect(footer.lines(160).join("\n")).toMatch(/5h +25%/);
+	expect(footer.lines(160).join("\n")).toMatch(/5 hours 25%/);
 	expect(JSON.parse(readFileSync(footer.limitsFile, "utf8")).fiveHour.pct).toBe(25);
 	expect(footer.renders()).toBeGreaterThan(0);
 });
 
-test("every segment opens its command", async () => {
-	const stop = track({ id: "1", name: "n", role: "scout", startedAt: Date.now() });
-	setBoard({ proof: { state: "unproven", files: ["a"], check: "" } });
-	const footer = await mount({ status: [["atlas", "verify | 5h 42% 7d 7% | 2 live"]] });
-	try {
-		for (const [text, command] of [
-			["app", "/home"],
-			["X", "/model"],
-			["high", "/thinking"],
-			["session", "/session"],
-			["5h", "/session"],
-			["openai", "/model"],
-			["main", "/home"],
-			["verify", "/atlas"],
-			["1 agent", "/atlas-agents"],
-			["unproven 1 file", "/proof"],
-		] as const) {
-			sent = [];
-			expect(footer.click(text)).toEqual({ handled: true });
-			expect([text, ...sent]).toEqual([text, command]);
-		}
-		expect(footer.lines(160).at(-1)).not.toMatch(/2 live|42%/); // the agents pill and the meters already say them
-	} finally {
-		stop();
+test("every part opens its command", async () => {
+	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: later() } } });
+	for (const [text, command] of [["Commands", "/deck"], ["Home", "/home"], ["5 hours", "/session"], ["$3.00", "/session"], ["X", "/model"], ["high", "/thinking"]] as const) {
+		sent = [];
+		expect(footer.click(text)).toEqual({ handled: true });
+		expect([text, ...sent]).toEqual([text, command]);
 	}
 });
 
-test.each([true, false])("ctx compacts only when confirmed (%p)", async (confirm) => {
+test.each([true, false])("the context compacts only when confirmed (%p)", async (confirm) => {
 	const footer = await mount({ confirm });
-	footer.click("ctx");
+	footer.click("% context");
 	await Bun.sleep(0);
 	expect(footer.asked).toEqual(["Compact the context?"]);
 	expect(sent).toEqual(confirm ? ["/compact"] : []);
@@ -218,26 +200,17 @@ test.each([true, false])("ctx compacts only when confirmed (%p)", async (confirm
 
 test("a command that does not exist is never sent, or the model would be paid to read it", async () => {
 	const footer = await mount({ commands: [] });
-	expect(footer.click("main")).toBeUndefined();
+	expect(footer.lines(160)[0]).not.toMatch(/Commands|Home/);
 	expect(sent).toEqual([]);
 });
 
-test("proof and statuses: only what says something", async () => {
-	const status: [string, string][] = [["fallow", "fallow impact off"], ["lsp", "LSP Inactive"], ["gates", "gates ?"], ["atl", "atlas  idle"], ["ok", "lint: 3 warnings"]];
+test("another extension's status shows only when it says something", async () => {
+	const status: [string, string][] = [["fallow", "fallow impact off"], ["lsp", "LSP Inactive"], ["gates", "gates ?"], ["atl", "atlas  idle"], ["ok", "lint: 3 warnings"], ["atlas", "verify | run 1:02 | gates ✖ 2"]];
 	const footer = await mount({ status });
-	expect(footer.lines(160).join("\n")).not.toMatch(/fallow|LSP|gates|idle|proven|failed/);
-	expect(footer.lines(160).join("\n")).toContain("lint: 3 warnings");
-	setBoard({ proof: { state: "failed", files: [], check: "" } });
-	expect(footer.lines(160).at(-1)).toContain("failed");
-	setBoard({ proof: { state: "proven", files: [], check: "" } });
-	expect(footer.lines(160).at(-1)).toContain("proven");
+	expect(footer.lines(160)[0]).toContain("lint: 3 warnings");
+	expect(notesNow()).toEqual(["gates ✖ 2", "lint: 3 warnings"]);
 	expect(["", "  ", "Sync: idle", "x: unknown", "ctx 40%"].map(saying)).toEqual(["", "", "", "", ""]);
 	expect(saying("2 errors off by one")).toBe("2 errors off by one");
-});
-
-test("with nothing to say there is no blank line and no state line", async () => {
-	const footer = await mount({ branch: null });
-	expect(footer.lines(160)).toHaveLength(4);
 });
 
 test("sets the footer, forgets it on dispose and restores Pi's on shutdown", async () => {
@@ -253,10 +226,10 @@ test("sets the footer, forgets it on dispose and restores Pi's on shutdown", asy
 	expect(footer.set.at(-1)).toBeUndefined();
 });
 
-test("a render that throws shows one line naming the footer", async () => {
+test("a row that cannot be drawn is absent, never an error in Pi", async () => {
 	const footer = await mount({ ctx: { getContextUsage: () => { throw new Error("gone"); } } });
-	expect(footer.lines(80)).toEqual(["atlas footer: render failed"]);
-	expect(visibleWidth(footer.lines(10)[0]!)).toBeLessThanOrEqual(10);
+	expect(footer.lines(80)).toEqual([]);
+	expect(footerOnScreen()).toBe(false); // so a broken header is told another way
 });
 
 test("the knob and a worker process register nothing", () => {
@@ -269,13 +242,6 @@ test("the knob and a worker process register nothing", () => {
 	registerFooter(view, {} as any);
 	delete process.env.ATLAS_PI_WORKER;
 	expect(names).toEqual([]);
-});
-
-test("the layout knobs file is the statusline's own", () => {
-	const file = join(dir, "knobs.json");
-	writeFileSync(file, JSON.stringify({ widget: { showRight: false, barStyle: "seg", barCells: 5, nameW: "x" } }));
-	expect(loadCfg(file)).toMatchObject({ showRight: false, barStyle: "seg", barCells: 5, nameW: 10 });
-	expect(loadCfg(join(dir, "none.json")).showRight).toBe(true);
 });
 
 test("the Atlas facts drop what says nothing", () => {
