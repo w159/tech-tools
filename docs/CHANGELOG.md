@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased -- the push check gives one answer in every terminal, and lets deletions through
+
+- Fixed, Pi tests (repo): 8 tests in 4 files failed when run in Ghostty, kitty or WezTerm, because Atlas draws icons there and the tests expected the plain buttons. More failed with `NO_COLOR` or `ATLAS_ASCII`. `pi/tui-stub.ts` now gives every test the same terminal, also when one file is run by hand.
+- Added, Pi tests (repo): the icon buttons of the command deck, the learning screen, the footer and the row above the prompt are drawn and clicked.
+- Fixed, push check (repo): a push that only deletes branches or tags runs no step. A push with any code, or a run by hand, still runs them all.
+- Fixed, `scripts/test_gate_sh.py` (repo): three tests failed on a machine without Pi.
+
 ## atlas 19.6.0, marketplace 6.21.0 - 2026-12-29: Atlas owns the outcome
 
 ### Changed

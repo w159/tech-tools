@@ -17,6 +17,7 @@ const { answersOf, RESCUE } = await import("./answers.ts");
 const { barOf, missingAlong, momentOf, movesOf, readBoard, readCustom, readGit } = await import("./move-data.ts");
 type Habits = import("./move-data.ts").Habits;
 const { setBoard, resetBoard } = await import("./kit.ts");
+const { can } = await import("./look.ts");
 
 const dir = mkdtempSync(join(tmpdir(), "moves-"));
 const saved = { agent: process.env.PI_CODING_AGENT_DIR, root: process.env.ATLAS_PROJECT_ROOT };
@@ -30,7 +31,10 @@ afterAll(() => {
 	}
 	resetBoard();
 });
-beforeEach(() => resetBoard());
+beforeEach(() => {
+	can(process.env);
+	resetBoard();
+});
 
 const run = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args], { cwd, stdio: "pipe" });
 const repo = join(dir, "repo");
@@ -107,6 +111,25 @@ test("row fits 60, 100 and 160 columns, keeps the most urgent and 'More', and cl
 		expect([sent, more]).toEqual([["Fix push"], 1]);
 		// five moves and no sixth
 		expect(line).not.toContain("Clean up");
+	}
+});
+
+test("with icons the row has round ends, fits, and each button acts from end to end", () => {
+	can({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty" });
+	const moves = movesOf(facts({ git: gitFacts }));
+	for (const width of [20, 60, 100, 160]) {
+		const sent: string[] = [];
+		const drawn = barRow(moves, width, tuiStub.visibleWidth, (m) => sent.push(m.label), () => sent.push("More"));
+		const line = plain(drawn.line);
+		expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);
+		expect(line).toContain("\ue0b6\uf141  More\ue0b4");
+		for (const [drawnAs, label] of line.matchAll(/\ue0b6(?:\uf141  )?([^\ue0b4]+)\ue0b4/g)) {
+			const from = line.indexOf(drawnAs);
+			sent.length = 0;
+			for (const x of [from, from + 1, from + drawnAs.length - 1]) expect(drawn.click(x)).toBe(true);
+			expect(sent).toEqual([label!, label!, label!]);
+			expect(drawn.click(from - 1)).toBe(false);
+		}
 	}
 });
 

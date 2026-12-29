@@ -3,11 +3,15 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandsOf, deckScreen, finishDeck, groupOf, groupsOf, match, noteUse, readStore, registerDeck, search, setStorePath, sortCommands, togglePin, type Choice } from "./deck.ts";
+import { can } from "./look.ts";
 import * as stub from "./tui-stub.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "atlas-deck-"));
 let n = 0;
-beforeEach(() => setStorePath(join(dir, `${n++}.json`)));
+beforeEach(() => {
+	can(process.env);
+	setStorePath(join(dir, `${n++}.json`));
+});
 afterAll(() => {
 	setStorePath(undefined);
 	rmSync(dir, { recursive: true, force: true });
@@ -131,6 +135,26 @@ for (const columns of [60, 100, 160]) {
 		expect(readStore().pins).toEqual([]);
 	});
 }
+
+test.each([60, 100, 160])("with icons at %p columns: the buttons have them, stay inside, and act from end to end", (columns) => {
+	can({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty" });
+	const h = open(columns);
+	const foot = "\ue0b6Run\ue0b4 \ue0b6\uf040  Edit first\ue0b4  \uf08d  Pin "; // Pin has no fill, so blanks for ends
+	expect(h.lines().at(-1)).toContain(foot);
+	for (const line of h.lines()) expect(stub.visibleWidth(line)).toBeLessThanOrEqual(h.width);
+	const y = h.lines().length - 1;
+	const from = stub.visibleWidth(h.lines()[y]!.slice(0, h.lines()[y]!.indexOf(foot)));
+	const press = (x: number) => h.screen.handleMouse({ type: "click", button: "left", x: from + x, y });
+	const does = [...foot].map((_, x) => {
+		h.chosen.length = 0;
+		const pins = readStore().pins.length;
+		press(x);
+		const pinned = readStore().pins.length !== pins;
+		if (pinned) togglePin(readStore().pins[0]!); // as it was
+		return pinned ? "p" : h.chosen[0] ? (h.chosen[0].insert ? "e" : "r") : "-";
+	});
+	expect(does.join("")).toBe(`${"r".repeat(5)}-${"e".repeat(15)}-${"p".repeat(8)}`);
+});
 
 test("keys: typing searches, esc clears then closes, enter inserts a required argument, pin persists", () => {
 	const h = open(100);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local test gate.
 #   scripts/gate.sh commit  the fast set the staged files can affect (hook, under 30 s)
-#   scripts/gate.sh push    the whole fast set (hook, under 30 s)
+#   scripts/gate.sh push    the whole fast set (hook, under 30 s); a push that only deletes refs runs nothing
 #   scripts/gate.sh full    everything: the slow list (scripts/gate-slow.txt) and the live mod gate included;
 #                           run it by hand before a release, no hook calls it
 # Every mode runs independent steps concurrently: one line per step with its seconds, a failing step's output,
@@ -25,15 +25,25 @@ cd "$root" || exit 2
 # Only push mode reads stdin: a hand-run `full` has no ref lines and would block on an open stdin.
 ranges=()
 if [ "$mode" = push ]; then
+  deleted=0
   zero=0000000000000000000000000000000000000000
   while read -r _lref lsha _rref rsha; do
     [ -n "${lsha:-}" ] || continue
-    case "$lsha" in "$zero"*) continue ;; esac # branch deletion
+    case "$lsha" in "$zero"*) # a deleted branch or tag
+      deleted=$((deleted + 1))
+      continue
+      ;;
+    esac
     case "${rsha:-$zero}" in
       "$zero"*) ranges+=("origin/main..$lsha") ;;
       *) ranges+=("$rsha..$lsha") ;;
     esac
   done
+  # Nothing but deletions: no code leaves this machine. No ref line at all (a hand run) still checks everything.
+  if [ "$deleted" -gt 0 ] && [ "${#ranges[@]}" -eq 0 ]; then
+    echo "gate: only deletes $deleted remote ref(s), no code to check"
+    exit 0
+  fi
 fi
 # Hooks export git's repo vars; tests that build fixture repos must not inherit them (commit mode unsets after reading the index).
 [ "$mode" = commit ] || unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES

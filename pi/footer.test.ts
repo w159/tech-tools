@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { footerOnScreen, notesNow, registerFooter, saying, tallies, usageNow } from "./footer.ts";
 import { lendSubmit, resetBoard, setBoard } from "./kit.ts";
+import { can } from "./look.ts";
 import { atlasFacts, registerStatusline } from "./statusline.ts";
 import * as helpers from "./tui-stub.ts";
 
@@ -20,6 +21,7 @@ beforeEach(() => {
 	resetBoard();
 });
 afterEach(() => {
+	can(process.env);
 	delete process.env.ATLAS_PI_FOOTER;
 	lendSubmit(undefined);
 	resetBoard();
@@ -187,6 +189,18 @@ test("response headers update the meters and the cache file", async () => {
 test("every part opens its command", async () => {
 	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: later() } } });
 	for (const [text, command] of [["Commands", "/deck"], ["Home", "/home"], ["5-hour limit", "/session"], ["$3.00", "/session"], ["X", "/model"], ["high", "/thinking"]] as const) {
+		sent = [];
+		expect(footer.click(text)).toEqual({ handled: true });
+		expect([text, ...sent]).toEqual([text, command]);
+	}
+});
+
+test("with icons the buttons on the left have theirs, and the icon is part of the button", async () => {
+	can({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty" });
+	const footer = await mount();
+	expect(footer.lines(160)[0]).toMatch(/^ *\uf120  Commands +\uf015  Home +app/);
+	for (const width of [40, 60, 100, 160]) for (const line of footer.lines(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+	for (const [text, command] of [["\uf120", "/deck"], ["Commands", "/deck"], ["\uf015", "/home"], ["Home", "/home"]] as const) {
 		sent = [];
 		expect(footer.click(text)).toEqual({ handled: true });
 		expect([text, ...sent]).toEqual([text, command]);
