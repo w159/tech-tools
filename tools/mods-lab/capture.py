@@ -35,7 +35,7 @@ GOAL = "fix add() in app.py: order totals are off by a cent, the test fails"
 # ---- the scripted model ---------------------------------------------------------------------------------------------
 
 VERIFY = "SCOPE: verify/low\nTOOLS: read, grep, bash.\nGOAL: PROVE-IT, confirm add() returns the sum.\nDELIVERABLE: a verdict on app.py:2\nSUCCESS CRITERIA: the report names what was run.\nOUT OF SCOPE: everything else.\nSTOP CONDITIONS: two failed tries.\nREPORT: STATUS, STEPS, EVIDENCE, DELIVERABLE, NEXT."
-EXPLORE = "SCOPE: audit/low\nTOOLS: read, grep.\nGOAL: MAP-THE-CODE, find every place that rounds a total.\nDELIVERABLE: a list.\nSUCCESS CRITERIA: every place is named.\nOUT OF SCOPE: edits.\nSTOP CONDITIONS: two failed tries.\nREPORT: STATUS, STEPS, EVIDENCE, DELIVERABLE, NEXT."
+EXPLORE = "SCOPE: audit/low\nWHY: context\nTOOLS: read, grep.\nGOAL: MAP-THE-CODE, find every place that rounds a total.\nDELIVERABLE: a list.\nSUCCESS CRITERIA: every place is named.\nOUT OF SCOPE: edits.\nSTOP CONDITIONS: two failed tries.\nREPORT: STATUS, STEPS, EVIDENCE, DELIVERABLE, NEXT."
 
 
 class Model(http.server.ThreadingHTTPServer):

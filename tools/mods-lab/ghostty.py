@@ -244,14 +244,14 @@ def scenes(t):
     fix = [t.fix(), {**t.bash(TEST), "sleep": 1}]
     log, tested = steps[15], t.bash(TEST)
     say = "**ATLAS** | \U0001f3c1 done | voucher totals round once\n\nA voucher order now adds up to the cent, and refunds use the same rounding.\n\n- `app.py` rounds once, on the order total\n- the failing test from the ticket passes\n- a second agent checked the fix on its own"
-    two = {"calls": [*t.agent("explorer", "map-rounding", EXPLORE)["calls"], *t.agent("explorer", "read-refunds", EXPLORE.replace("every place that rounds a total", "how refunds are computed"))["calls"]]}
+    sent = t.agent("explorer", "map-rounding", EXPLORE)
     slow = {**agent, "MAP-THE-CODE": [t.read("app.py"), {**t.bash("grep -rn round . | head"), "sleep": 1}, {**agent["MAP-THE-CODE"][2], "sleep": 40}]}
     pages = "\n\n".join(f"Step {n}. The cart module reads the price list, applies the voucher and adds the lines. Refunds take the same path with a negative quantity." for n in range(1, 30))
     return {
         "fresh": ([], agent),
         "rest": ([], agent),
         "work": ([*look, todos(0), *red, todos(2), *fix, todos(3), {**t.read("shop/refund.py"), "mark": "work", "sleep": 12}, log, tested, phase("advance"), t.agent("verifier", "verify-add", VERIFY), phase("advance"), todos(6), {"text": say, "mark": "done"}], agent),
-        "agents": ([*look, todos(0), {**two, "mark": "agents"}, {"text": "**ATLAS** | \U0001f50d research | one place rounds"}], slow),
+        "agents": ([*look, todos(0), {**sent, "mark": "agents"}, {"text": "**ATLAS** | \U0001f50d research | one place rounds"}], slow),
         "ask": ([*look, todos(1), {"text": "**ATLAS** | ⛔ blocked | one choice is yours\n\nRefunds round per line today. Which do you want?\n\n1. One rounding for refunds too\n2. Refunds left as they are", "mark": "ask"}], agent),
         "unproven": ([*look, todos(0), *red, todos(2), t.fix(), {"text": "**ATLAS** | \U0001f528 implement | the fix is in, not checked yet\n\nThe order total is now rounded once.", "mark": "unproven"}], agent),
         "failed": ([*look, todos(1), {"http": 400, "error": "The request is too large for this model", "mark": "failed"}], agent),
@@ -284,6 +284,8 @@ def run(a, scene, size):
             settings = {k: v for k, v in json.load(f).items() if k != "theme"}  # Pi's default: the terminal's colours
         with open(os.path.join(kept, "settings.json"), "w", encoding="utf-8") as f:
             json.dump(settings, f)
+        # what a person's terminal hands to Pi, not what the shell that started this rig has
+        env["PATH"] = os.pathsep.join([os.path.dirname(a.bin), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
         env.update(dict(e.split("=", 1) for e in a.env))
         screen = Ghostty(a, a.out, size, argv, env, proj)
         time.sleep(3)
