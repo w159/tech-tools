@@ -12,7 +12,9 @@ mock.module("@earendil-works/pi-tui", () => ({ ...tuiStub, matchesKey: (data: st
 delete process.env.ATLAS_PI_WORKER;
 delete process.env.ATLAS_PI_MOVES;
 
-const { movesOf, barRow, readCustom, readGit, readBoard, registerMoves } = await import("./moves.ts");
+const { barRow, registerMoves } = await import("./moves.ts");
+const { barOf, missingAlong, momentOf, movesOf, readBoard, readCustom, readGit } = await import("./move-data.ts");
+type Habits = import("./move-data.ts").Habits;
 const { setBoard, resetBoard } = await import("./kit.ts");
 
 const dir = mkdtempSync(join(tmpdir(), "moves-"));
@@ -46,11 +48,11 @@ writeFileSync(join(repo, "new.txt"), "x");
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const facts = (patch = {}) => ({ todos: [] as string[], notes: [] as string[], custom: [], ...patch });
-const gitFacts = { changed: 2, branch: "feature", merged: ["old-work"], trees: [], github: true };
+const gitFacts = { changed: 2, branch: "feature", merged: ["old-work"], trees: [], github: true, ahead: 0, conflicts: [] };
 const ready = (f: ReturnType<typeof facts>) => movesOf(f).filter((m) => !m.off).map((m) => m.label);
 
 test("reads the repository", async () => {
-	expect(await readGit(repo)).toEqual({ changed: 1, files: ["new.txt"], branch: "feature", merged: ["old-work"], trees: [], github: true, release: { tag: "v1.0.0", commits: 1, files: ["package.json"] } });
+	expect(await readGit(repo)).toEqual({ changed: 1, files: ["new.txt"], branch: "feature", merged: ["old-work"], trees: [], github: true, ahead: 0, conflicts: [], release: { tag: "v1.0.0", commits: 1, files: ["package.json"] } });
 	expect(await readGit(dir)).toBeUndefined();
 });
 
@@ -127,8 +129,16 @@ test("open todos and this session's advisor notes come from the board", () => {
 	expect(readBoard(at, "s")).toEqual({ todos: ["do it"], notes: ["advisor[a] look"] });
 });
 
-function harness(env: Record<string, string> = {}) {
+function harness(env: Record<string, string> = {}, habits?: Habits) {
+	const all: Record<string, ((e: unknown, ctx: any) => unknown)[]> = {};
 	const handlers: Record<string, (e: unknown, ctx: any) => unknown> = {};
+	const on = (name: string, handler: (e: any, ctx: any) => unknown) => {
+		(all[name] ??= []).push(handler);
+		handlers[name] = async (e, at) => {
+			for (const one of all[name]!) await one(e, at);
+		};
+	};
+	const told: any[] = [];
 	const sent: unknown[][] = [];
 	const commands: Record<string, any> = {};
 	const shortcuts: Record<string, any> = {};
@@ -155,10 +165,13 @@ function harness(env: Record<string, string> = {}) {
 		registerShortcut: (key: string, s: any) => (shortcuts[key] = s),
 	};
 	Object.assign(process.env, env);
-	registerMoves({ on: (name, handler) => (handlers[name] = handler) }, pi as never);
+	registerMoves({ on }, pi as never, async (_root, notes) => {
+		told.push(...notes);
+		return habits;
+	});
 	for (const key of Object.keys(env)) delete process.env[key];
 	return {
-		handlers, sent, commands, shortcuts, ctx,
+		handlers, sent, told, commands, shortcuts, ctx,
 		widget: () => widget,
 		editor: () => editor,
 		type: (text: string) => (editor = text),
@@ -197,13 +210,13 @@ test("row: click sends, shift or right click edits, gone while busy", async () =
 	h.widget().handleMouse(mouse(x, { button: "right" }));
 	expect(h.editor().startsWith("draft\nCommit and push")).toBe(true);
 	expect(h.sent.length).toBe(1);
-	h.fire("agent_start");
+	await h.fire("agent_start");
 	expect(h.widget()).toBeUndefined();
 	setBoard({ push: { cause: "c", fix: "f" } });
 	expect(h.widget()).toBeUndefined();
 	await h.fire("agent_settled");
 	expect(plain(h.widget().render(100)[0])).toContain("Fix push");
-	h.fire("session_shutdown");
+	await h.fire("session_shutdown");
 	expect(h.widget()).toBeUndefined();
 });
 
@@ -222,11 +235,11 @@ test("list: keys and mouse send or edit, unavailable says why, busy queues", asy
 	let done = h.commands.moves.handler("", h.ctx);
 	await Bun.sleep(0);
 	for (const width of [60, 100, 160]) for (const line of h.overlay().render(width)) expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);
-	// opens on the first move that can be sent; the ones above have nothing to send
-	for (let i = 0; i < 4; i++) h.overlay().handleInput(KEYS.up!);
+	// the ones with nothing to send are last
+	for (let i = 0; i < 20; i++) h.overlay().handleInput(KEYS.down!);
 	h.overlay().handleInput("\r");
-	expect(plain(h.overlay().render(100).join("\n"))).toContain("Cannot send: no failed push");
-	for (let i = 0; i < 4; i++) h.overlay().handleInput(KEYS.down!);
+	expect(plain(h.overlay().render(100).join("\n"))).toContain("Cannot send: ");
+	for (let i = 0; i < 20; i++) h.overlay().handleInput(KEYS.up!);
 	h.busy();
 	h.overlay().handleInput("\r");
 	await done;
@@ -243,4 +256,81 @@ test("list: keys and mouse send or edit, unavailable says why, busy queues", asy
 	await done;
 	expect(h.editor()).toStartWith("Commit and push");
 	expect(h.sent.length).toBe(1);
+});
+
+// ---------- what was learned ----------
+const none: Habits = { rates: {}, asks: [], words: {}, project: { checks: [], along: [], branch: "", commit: "" } };
+const dirty = { git: { ...gitFacts, files: ["pi/a.ts", "x"] }, edited: true };
+const labels = (patch: object) => barOf(movesOf(facts(patch) as never)).map((m) => m.id);
+
+test("the moment decides which use counts, and use decides the order", () => {
+	setBoard({ proof: { state: "proven", files: ["pi/a.ts"], check: "t" }, asks: [{ id: 1, text: "t", at: 0, done: false }] });
+	expect(momentOf(facts(dirty) as never)).toBe("to-commit");
+	expect(labels(dirty).slice(0, 2)).toEqual(["finish", "commit"]);
+	expect(labels({ ...dirty, habits: { ...none, rates: { "to-commit": { commit: [9, 10], finish: [0, 3] } } } }).slice(0, 2)).toEqual(["commit", "finish"]);
+	// use at another moment says nothing about this one
+	expect(labels({ ...dirty, habits: { ...none, rates: { quiet: { commit: [9, 10] } } } }).slice(0, 2)).toEqual(["finish", "commit"]);
+});
+
+test("a button nobody uses leaves the row, never the one that asks for proof or says what is broken", () => {
+	setBoard({ proof: { state: "unproven", files: ["pi/a.ts"], check: "" }, asks: [{ id: 1, text: "t", at: 0, done: false }] });
+	const rates = { unproven: { finish: [0, 12], prove: [0, 50], commit: [1, 12] } } as Habits["rates"];
+	const moves = movesOf(facts({ ...dirty, habits: { ...none, rates } }) as never);
+	expect(moves.find((m) => m.id === "finish")).toMatchObject({ state: "resting", learned: "Not used in the last 12 times it was here, so it left the row." });
+	expect(barOf(moves).map((m) => m.id)).toEqual(["prove", "clean", "commit", "alerts"]);
+	setBoard({ push: { cause: "c", fix: "f" } });
+	expect(labels({ ...dirty, habits: { ...none, rates: { "push-failed": { "fix-push": [0, 99] } } } })[0]).toBe("fix-push");
+});
+
+test("the text names what this project uses, and the commit rules stay under the owner's own words", () => {
+	setBoard({ proof: { state: "proven", files: ["pi/a.ts"], check: "bun test ./pi/a.test.ts" } });
+	const project: Habits["project"] = {
+		checks: [{ cmd: "bun test ./pi", kind: "test", secs: 14, whole: false }, { cmd: "scripts/gate.sh full", kind: "test", secs: 449, whole: true }],
+		along: [{ when: "pi/", also: "pi/README.md", n: 9, of: 10 }], branch: "develop", commit: "fix(pi): keep the row",
+	};
+	const at = (patch: object) => movesOf(facts({ ...dirty, ...patch }) as never);
+	const text = (moves: ReturnType<typeof at>, id: string) => moves.find((m) => m.id === id)!;
+	const moves = at({ habits: { ...none, project } });
+	for (const part of ["`bun test ./pi`", "`scripts/gate.sh full`", "`develop`", "`fix(pi): keep the row`", "`pi/README.md` changed in 9 of the last 10 commits"]) expect(text(moves, "commit").text).toContain(part);
+	expect(text(moves, "along")).toMatchObject({ label: "Update README.md", state: "ready" });
+	expect(text(moves, "check")).toMatchObject({ label: "Full check (7m)", state: "ready" });
+	expect(text(moves, "check").text).toContain("in the background");
+	expect(missingAlong(facts({ ...dirty, git: { ...dirty.git, files: ["pi/a.ts", "pi/README.md"] }, habits: { ...none, project } }) as never)).toEqual([]);
+	const mine = text(at({ habits: { ...none, project, words: { commit: "ship it" } } }), "commit").text;
+	expect(mine).toStartWith("ship it\n");
+	expect(mine).toContain("Never commit or push to main");
+});
+
+test("commits the remote lacks, and files in conflict", () => {
+	const git = { ...gitFacts, changed: 0, files: [], ahead: 2 };
+	expect(movesOf(facts({ git }) as never)[0]).toMatchObject({ id: "push", label: "Push 2 commits" });
+	expect(movesOf(facts({ git: { ...git, branch: "main" } }) as never).find((m) => m.id === "push")!.off).toBe("this branch is yours to push");
+	const stopped = movesOf(facts({ git: { ...gitFacts, conflicts: ["a.ts"] } }) as never);
+	expect([stopped[0]!.id, stopped.find((m) => m.id === "commit")!.off]).toEqual(["conflicts", "there are conflicts"]);
+});
+
+test("a request the owner keeps typing is a button at the moment they type it", () => {
+	const ask = { id: "learned:a", label: "Update the docs", text: "update the docs please", moments: { "to-commit": 3 }, times: 3, everywhere: false };
+	setBoard({ proof: { state: "proven", files: ["pi/a.ts"], check: "t" } });
+	const habits = { ...none, asks: [ask, { ...ask, id: "learned:b", everywhere: true, moments: { quiet: 4 } }] };
+	const moves = movesOf(facts({ ...dirty, habits }) as never);
+	expect(moves.find((m) => m.id === "learned:a")).toMatchObject({ state: "ready", source: "learned", about: "you asked this 3 times here" });
+	expect(moves.find((m) => m.id === "learned:b")).toMatchObject({ state: "resting", source: "everywhere" });
+});
+
+test("what is shown, used, typed and rewritten is told, nothing is sent by itself", async () => {
+	const h = harness();
+	await h.fire("session_start");
+	h.handlers.tool_result!({ toolName: "edit", isError: false }, h.ctx);
+	await h.fire("agent_settled");
+	const line = plain(h.widget().render(100)[0]);
+	h.widget().handleMouse(mouse(line.indexOf("Commit and push"), { shift: true }));
+	await h.handlers.input!({ source: "extension", text: "not theirs" }, h.ctx);
+	await h.handlers.input!({ source: "interactive", text: "/moves" }, h.ctx);
+	await h.handlers.input!({ source: "interactive", text: "commit it my way" }, h.ctx);
+	h.widget().handleMouse(mouse(line.indexOf("Commit and push")));
+	await h.fire("session_shutdown");
+	expect(h.sent.length).toBe(1);
+	expect(h.told.filter((n) => n.k !== "shown")).toEqual([{ k: "typed", moment: "to-commit", text: "commit it my way", from: "commit" }, { k: "used", moment: "to-commit", id: "commit" }]);
+	expect(h.told.findLast((n) => n.k === "shown")).toMatchObject({ moment: "to-commit", ids: expect.arrayContaining(["commit"]) });
 });
