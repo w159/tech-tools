@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 19.3.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.4.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -23,7 +23,7 @@ Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in 
 | Skills | 27 (2 manual) | `plugins/atlas/skills/` |
 | Role agents (`atlas:*`) | 11 | `plugins/atlas/agents/` |
 | Hooks | 21 programs, 28 bindings, 10 lifecycle events | `plugins/atlas/hooks/hooks.json` |
-| Scripts | 99 non-test Python files | `plugins/atlas/scripts/` |
+| Scripts | 101 non-test Python files | `plugins/atlas/scripts/` |
 | MCP connectors | 11, each off until credentials exist | `plugins/armada/.mcp.json` (shipped by the optional armada plugin) |
 | omp agents | 11, generated | `plugins/atlas/omp/agents/` |
 
@@ -129,6 +129,12 @@ the rounds are used up or when nothing moves any more, and pauses when you press
 [one main agent](#2-one-main-agent-does-the-work): that is who does the work in a turn, a repeating loop sends the next turn.
 
 ![A loop in its first round on Pi: the last result of the check and the buttons to pause and end it in the panel](img/showcase/pi-loop.png)
+
+**Learning that changes what Atlas does.** In each project Atlas works out which checks run there and how long they take,
+which files change together, and which commands this machine cannot run, and acts on it: it says when to run which check,
+tells about a file left out of a commit, and on Pi starts the command the way that works. The quick buttons on Pi follow the
+moment and what you use, and a request you keep typing becomes a button. What is about your machine and not about one
+project holds in all of them ([how it works](docs/architecture/learning-loop.md)).
 
 **Learning from failures.** A command that fails in session after session becomes a one-line rule. Atlas tries it in half of
 the sessions, keeps it only if the failure gets rarer, and keeps checking it. `/atlas-learn` on Pi shows each rule with its
@@ -393,6 +399,8 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 | Audits | [docs/audits/](docs/audits/) |
 
 ## Releases
+
+Atlas 19.4.0 acts on what it learned: each project gets its own checks, commit hints and quick buttons, and what is about your machine and not one project reaches all of them ([audit](docs/audits/2026-12-29_pi-learning-per-project.md)).
 
 Atlas 19.3.0 learns from failures that come back: it writes a one-line rule, tries it in half of the sessions, and keeps it only if it works. On Pi, `/atlas-learn` shows and steers it ([audit](docs/audits/2026-12-29_pi-learning-loop.md)).
 

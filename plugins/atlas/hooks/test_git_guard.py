@@ -190,6 +190,23 @@ class LearningGuardTests(GuardBase):
                     "python3 atlas_learn.py --root . lookback", "python3 -c \"import atlas_moves; atlas_moves.take('.', [], 's')\"", "python3 -c 'from atlas_habits import note_checks'", "cat ~/.atlas/learn/everywhere/rules.json",
                     "cd ~/.atlas && cat learn/seen.json"], "deny")
 
+
+    def test_the_store_is_known_by_where_a_path_leads(self):
+        with tempfile.TemporaryDirectory() as home:
+            home = os.path.realpath(home)
+            for env, base in (({"HOME": home}, f"{home}/.atlas"), ({"HOME": home, "ATLAS_HOME": f"{home}/state"}, f"{home}/state")):
+                os.makedirs(f"{base}/learn/everywhere")
+                os.makedirs(f"{base}/pi-transcripts")
+                os.symlink(f"{base}/learn", f"{base}/other")
+                with mock.patch.dict(os.environ, env):
+                    if "ATLAS_HOME" not in env:
+                        os.environ.pop("ATLAS_HOME", None)
+                    self.check([f"cd {base} && rm -rf learn", f"rm -rf {base}", f"find {base} -name rules.json -delete", f"mv {base} /tmp/x", f"cd {home} && rm -r {os.path.basename(base)}/lear*",
+                                f"rm {base}/pi-transcripts/../learn/everywhere/rules.json", f"cp /tmp/x {base}/other/key"], "deny")
+                    self.check([f"rm -rf {base}/pi-transcripts/old.jsonl", f"rm -rf {home}/project/build", "rm -rf node_modules", f"find {base} -name '*.json'", "cp learn/a.md learn/b.md"], None)
+                    for path, want in ((f"{base}/learn/everywhere/rules.json", "deny"), (f"{base}/other/x/rules.json", "deny"), (f"{home}/notes.txt", None)):
+                        self.assertEqual(self.kind({"tool_name": "Write", "tool_input": {"file_path": path, "content": "{}"}, "cwd": home}), want, path)
+
     def test_file_tools_are_refused_too(self):
         for name, given in (("Write", {"file_path": "/h/.atlas/learn/ab/rules.json"}), ("Edit", {"path": "~/.atlas/learn/ways.json"}),
                             ("Write", {"file_path": "/tmp/x.py", "content": "import atlas_learn\natlas_learn.trust('.')\n"})):

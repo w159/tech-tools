@@ -25,6 +25,7 @@ import subprocess
 from pathlib import Path
 
 import atlas_learn as learn
+from atlas_lazyre import lre
 
 HABITS = {
     "checks": "Runs this project's own checks, by how long they take",
@@ -40,19 +41,28 @@ SOON, STEP = 12, 75
 # ---------------------------------------------------------------- checks
 
 _KIND = (
-    ("types", re.compile(r"^(?:type-?check|tsc|tsgo|mypy|pyright|types)$", re.I)),
-    ("lint", re.compile(r"^(?:lint|eslint|biome|ruff|shellcheck|actionlint|golangci-lint|clippy|flake8|vet)$", re.I)),
-    ("test", re.compile(r"^(?:t|tests?|pytest|unittest|vitest|jest|mocha|ava|tox|nox|nextest|playwright)$", re.I)),
-    ("all", re.compile(r"^(?:checks?|gate|verify|validate|ci|precommit|pre-commit)$", re.I)),
-    ("build", re.compile(r"^(?:build|compile|xcodebuild)$", re.I)),
+    ("types", lre(r"^(?:type-?check|tsc|tsgo|mypy|pyright|types)$", re.I)),
+    ("lint", lre(r"^(?:lint|eslint|biome|ruff|shellcheck|actionlint|golangci-lint|clippy|flake8|vet)$", re.I)),
+    ("test", lre(r"^(?:t|tests?|pytest|unittest|vitest|jest|mocha|ava|tox|nox|nextest|playwright)$", re.I)),
+    ("all", lre(r"^(?:checks?|gate|verify|validate|ci|precommit|pre-commit)$", re.I)),
+    ("build", lre(r"^(?:build|compile|xcodebuild)$", re.I)),
 )
-_SCRIPT = re.compile(r"(?:^|/)(?:run[-_])?([a-z]+)(?:[-_.][\w.-]*)?\.(?:sh|py|ts|js|mjs|ps1)$", re.I)
+_SCRIPT = lre(r"(?:^|/)(?:run[-_])?([a-z]+)(?:[-_.][\w.-]*)?\.(?:sh|py|ts|js|mjs|ps1)$", re.I)
 _ONE = frozenset({"-k", "-t", "-m", "--testNamePattern", "-run", "--run", "--filter", "--grep", "-g", "--only-testing"})  # it runs only some tests
-_NO_CHECK = frozenset({"--help", "-h", "--version", "--collect-only", "--co", "--watch", "-c", "-e", "-n", "--fix", "--write"})
+_NO_CHECK = frozenset({"--help", "-h", "--version", "--collect-only", "--co", "--watch", "-c", "-e", "-n", "--fix", "--write", "--exit-zero", "--no-run", "--passWithNoTests", "--if-present", "--list",
+                       "--dry-run", "--show-config", "--showConfig", "--init", "-u", "--updateSnapshot", "--update-snapshots", "--snapshot-update", "--fix-only", "--unsafe-fixes", "--allow-no-tests", "--pass-with-no-tests"})
+# options that change what is printed or how fast it runs; any other one makes it another check
+_SAME = lre(r"^(?:-q+|-v+|-x|-s|--quiet|--verbose|--silent|--maxfail|--tb|--bail|--color|--colour|--no-color|--no-header|--durations|--reporters?|--pretty|--noEmit|-r\w*|--no-summary|--ci|--workspace|--all-targets|--all-features|-j\d*|--jobs|--parallel|--cov[\w-]*|--strict)(?:=|$)")
 _TOOLS = frozenset({"make", "just", "cargo", "go", "swift", "dotnet", "deno", "mvn", "gradle", "gradlew", "ruff", "biome"})
 
 
+# a script that changes something is no check, whatever its name begins with
+_ACTS = lre(r"(?:^|[:_.\-/])(?:deploy|push|publish|release|ship|fix|write|update|updat\w*|snapshots?|clean|prod(?:uction)?|install|watch|seed|migrate|apply|upload|send|sync|commit|tag|rollback|reset|delete|remove|dev|serve|start)(?:$|[:_.\-])", re.I)
+
+
 def _kind_of(word: str) -> str:
+    if _ACTS.search(word):
+        return ""
     base = re.split(r"[:_-]", word)[0] if not word.startswith("-") else ""
     return next((k for k, rx in _KIND if rx.match(word) or base and k != "build" and rx.match(base)), "")
 
@@ -73,6 +83,8 @@ def check_of(words: list, root=None) -> tuple | None:
         n = words.index(sub) + 1 if kind else n
         if name == "ruff" and sub == "format" and "--check" in words:
             kind, n = "lint", words.index(sub) + 1
+    if any(_ACTS.search(w) for w in words[:n]):
+        return None
     m = _SCRIPT.search(words[n - 1])
     if not kind and m:
         kind = _kind_of(m.group(1))
@@ -85,7 +97,8 @@ def check_of(words: list, root=None) -> tuple | None:
         elif w.split("=")[0] in _ONE:
             one, skip = True, "=" not in w
         elif w.startswith("-"):
-            continue
+            if not _SAME.match(w):
+                form.append(w)
         elif re.search(r"\.\w{1,5}(?:::.*)?$", w) or "::" in w or re.match(r"^[\w.]+\.[\w.]+$", w):
             one = True
             if "<file>" not in form:
@@ -95,22 +108,25 @@ def check_of(words: list, root=None) -> tuple | None:
     return kind, " ".join(form), one
 
 
-def _runs(transcript_path: str):
+def _runs(transcript_path: str, root):
     """(directory, words, green, seconds) of each shell command of a session, one by one, that ran on its own or as the
     last part of a line: the exit code and the time of a longer line are those of its parts together."""
     import gate_rerun as gr
 
     for tool, given, output, is_error, ran, secs in learn._tool_calls(transcript_path):
-        if tool not in gr.SHELL_TOOLS or not ran:
+        if tool not in gr.SHELL_TOOLS or not ran or given.get("run_in_background") or "Command running in background" in output[:200]:
             continue
         for command in gr.shell_commands(tool, given):
             if "<<" in command or "||" in command or re.search(r"(?<!&)&(?!&)\s*$", command):
                 continue
-            where, parts = "", []
+            began = os.path.relpath(os.path.realpath(str(given.get(learn.WHERE) or root)), os.path.realpath(root))
+            if began.startswith(".."):
+                continue  # another project's
+            where, parts = "" if began == "." else began, []
             for seg in gr._segments(command):
                 cd = re.match(r"^\s*cd\s+([\w./@+-]+)\s*$", seg)
                 if cd and not parts and not cd.group(1).startswith(("/", "..")):
-                    where = cd.group(1)
+                    where = os.path.normpath(os.path.join(where, cd.group(1)))
                 elif seg.strip():
                     parts.append(seg)
             if len(parts) == 1 and not re.search(r"(?<!\|)\|(?!\|)", re.sub(r"\|\s*(?:tail|head|cat)\b[^|]*$", "", parts[0])):
@@ -120,19 +136,22 @@ def _runs(transcript_path: str):
                     yield where, words, not is_error and not learn._EXIT.match(output), output if piped else "", secs
 
 
+_WENT_WRONG = lre(r"\bError \d|\bFAILED\b|\bFAIL\b|^\s*(?:error|fatal|panic)\b|\*\*\* |npm (?:ERR!|error)|exited with code [1-9]|Traceback", re.M | re.I)
+
+
 def session_checks(transcript_path: str, root) -> dict:
     """{form: {kind, cmd, one, green, secs}} of the checks a session ran; the last run of each counts."""
     import atlas_quality
 
     out = {}
-    for where, words, green, piped, secs in _runs(transcript_path):
+    for where, words, green, piped, secs in _runs(transcript_path, root):
         found = check_of(words, root)
         cmd = learn._plain(words)
         if not found or not cmd or learn._could_not_run([words], "Exit code 127\n" + piped if piped else ""):
             continue
         if piped:
             counts = atlas_quality.parse_counts(piped)
-            green = bool(counts and not counts["failed"] and counts["passed"])
+            green = found[0] == "test" and bool(counts and not counts["failed"] and counts["passed"]) and not _WENT_WRONG.search(piped)
         kind, form, one = found
         into = f"cd {where} && " if where and where != "." else ""
         if one:
@@ -202,10 +221,10 @@ def _when(c: dict) -> str:
 
 # ---------------------------------------------------------------- git history
 
-_NAME = re.compile(r"^[\w.@+-]+(?:/[\w.@+-]+)*$")
+_NAME = lre(r"^[\w.@+-]+(?:/[\w.@+-]+)*$")
 _COMMITS, _BIG = 400, 40  # commits looked at, and files above which a commit says nothing about what belongs together
 _SURE, _HELD = 0.8, 0.75
-_CONVENTIONAL = re.compile(r"^(feat|fix|docs|chore|test|refactor|perf|build|ci|style|release|revert)(\([\w./ ,-]{1,30}\))?!?: \S")
+_CONVENTIONAL = lre(r"^(feat|fix|docs|chore|test|refactor|perf|build|ci|style|release|revert)(\([\w./ ,-]{1,30}\))?!?: \S")
 
 
 def _git(root, *args) -> str:
@@ -246,6 +265,11 @@ def _counted(commits: list, wanted=None) -> dict:
     return {k: (n, changed[k[0]] - alone.get(k, 0)) for k, n in with_.items()}
 
 
+def _tellable(name: str) -> bool:
+    """A file name is somebody's text: one that is long, or that says what no rule may say, is not repeated to a model."""
+    return len(name) <= 80 and all(len(p) <= 40 for p in name.split("/")) and not learn.lint(re.sub(r"[/_.+@-]+", " ", name).strip() or "x") and not learn.lint(name)
+
+
 def mine(commits: list) -> list:
     """[{when, also, n, of}] from commits newest first: found in the older three quarters, and true in the newest quarter."""
     cut = len(commits) // 4
@@ -262,7 +286,7 @@ def mine(commits: list) -> list:
         if ho >= 3 and hn >= _HELD * ho and _NAME.match(also) and (not when or _NAME.match(when.rstrip("/"))):
             good.setdefault(also, []).append({"when": when, "also": also, "n": n + hn, "of": of + ho})
     out = []
-    for pairs in good.values():
+    for pairs in (p for also, p in good.items() if _tellable(also)):
         pairs.sort(key=lambda p: (p["when"].count("/") + (not p["when"].endswith("/") and p["when"] != "") * 9, p["when"]))
         kept = []  # the widest place that holds; a folder inside it adds nothing
         for p in pairs:
@@ -272,8 +296,9 @@ def mine(commits: list) -> list:
     return sorted(out, key=lambda p: -p["of"])[:12]
 
 
-def history(root) -> dict:
-    """{head, along, branch, commit}, worked out again only when HEAD moved."""
+def history(root, stale_ok: bool = False) -> dict:
+    """{head, along, branch, commit}, worked out again only when HEAD moved. `stale_ok`: somebody waits, and what was
+    worked out some commits ago is as good."""
     head = _git(root, "rev-parse", "HEAD").strip()
     none = {"head": head, "along": [], "branch": "", "commit": ""}
     if not head:
@@ -281,7 +306,7 @@ def history(root) -> dict:
     path = learn._folder(root) / "history.json"
     try:
         old = learn.json.loads(path.read_text(encoding="utf-8"))
-        if learn._signed(root, old) and old.get("head") == head:
+        if learn._signed(root, old) and (stale_ok or old.get("head") == head):
             return old
     except (OSError, ValueError):
         pass
@@ -296,7 +321,7 @@ def history(root) -> dict:
     styled = [m for m in map(_CONVENTIONAL.match, subjects[:30]) if m]
     branches = {b.split("/", 1)[-1] for b in _git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin").split("\n") if b}
     out = {
-        "head": head, "along": [p for p in mine(commits) if p["also"] in tree],
+        "head": head, "along": [p for p in mine(commits) if p["also"] in tree and _tellable(p["when"])],
         "branch": next((b for b in ("develop", "development", "dev") if b in branches or f"origin/{b}" in branches), ""),
         # the form alone: a subject is somebody's text and is not repeated to a model
         "commit": f"{styled[0].group(1)}{styled[0].group(2) or ''}: ..." if len(styled) >= 5 and len(styled) >= 0.7 * len(subjects[:30]) else "",
@@ -308,7 +333,7 @@ def history(root) -> dict:
 def left_behind(root, files: list) -> list:
     """The pairs of `along` that these changed files leave half done."""
     names = set(files)
-    return [p for p in history(root)["along"] if p["also"] not in names and any(f.startswith(p["when"]) for f in names)]
+    return [p for p in history(root, stale_ok=True)["along"] if p["also"] not in names and any(f.startswith(p["when"]) for f in names)]
 
 
 def _say_pair(p: dict) -> str:
@@ -367,10 +392,14 @@ def _swap(command: str, bad: str, fix: str) -> str:
     return "".join(out) + command[at:]
 
 
+# where a word is not simply the start of a command, or where the shell may find the program after all
+_LEAVE = lre(r"\$\(|`|\$'|#|\bcase\b|=\(|\[\[|\(\)|\w[ \t]+\(|[<>]\(|\bactivate\b|\bPATH=|\bconda\b|\balias\b|\bfunction\b")
+
+
 def correct(root, session: str, command: str) -> tuple[str, list]:
     """(the command as it can run here, [what was changed]) by the rules this session has."""
     done = []
-    if len(command) > 20_000:
+    if len(command) > 20_000 or _LEAVE.search(command):
         return command, done
     for bad, fix in learn.corrections(root, session):
         new = _swap(command, bad, fix)
@@ -394,7 +423,7 @@ def at_shell(root, session: str, command: str, corrects: bool) -> tuple[str | No
     if corrects:
         new, done = correct(root, session, command)
         said += [f"[atlas] `{bad}` does not run on this machine; Atlas ran `{fix}` in its place. Use that from now on." for bad, fix in done]
-    if _committing(command):
+    if _committing(command) and not re.search(r"\bgit[ \t]+(?:-\S+[ \t]+\S+[ \t]+)*-C\b|\b(?:cd|pushd)\b|--git-dir|GIT_DIR|--work-tree", _bare(command)):
         data, trusted = learn.load(root)
         mark = learn._folder(root) / "sessions" / f"{learn._hash(session)}.along"
         if trusted and on(data, "along") and not mark.exists():

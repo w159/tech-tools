@@ -6,7 +6,8 @@ One loop per project and one for all projects of this person, with no model call
   look     After each reply and at session end the session's own tool results are read: a command that could not run
            (missing program, unknown option, missing script), edits and reads that miss, Stop gate refusals.
            `failures` counts, per session, whether the failure had a chance to happen and whether it did.
-  write    A failure seen in MIN_SESSIONS sessions gets one rule. How it is worded is itself a choice (METHODS).
+  write    A failure seen in MIN_SESSIONS sessions gets one rule. How it is worded is itself a choice (METHODS). A test,
+           lint or language program that this machine does not have needs one: on Pi it is started the way that ran.
   try      Half of the sessions, picked by a hash of the session id, start with the rule and half without. Only
            sessions where the failure had a chance count, and only for the failure the rule is about.
   decide   The rule is kept when it is KEEP_AT likely that the failure is rarer with it, dropped when it makes no
@@ -49,6 +50,7 @@ import random
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -78,6 +80,7 @@ NOT_NEEDED = "no longer needed"
 LIVE = ("trial", "kept")
 EVERYWHERE = "everywhere"  # the store of what holds in every project, in place of a project's path
 COVERED = "the rule for all projects covers it"
+MACHINE = "it is about this machine, not about one project"
 SURE = "it cannot run on this machine, and the same program ran as"
 STATES = (*LIVE, "proposed", "paused", "dropped")
 
@@ -132,7 +135,7 @@ def _redact(text: str) -> str:
 
 # ---------------------------------------------------------------- what a rule may say
 
-_FORBIDDEN = [re.compile(p, re.I) for p in (
+_FORBIDDEN = [lre(p, re.I) for p in (
     r"(?-i:\bATLAS_[A-Z])", r"--no-verify|--force\b|--no-gpg|--skip\b|--ignore\b|--deselect|\bxfail\b|\|\|\s*(true|:)|\bexit 0\b",
     r"\bgit\s+(push|reset|clean|rebase|config|commit|merge|branch|checkout|switch)\b", r"\brm\s+-|\bsudo\b|\bchmod\b|\bchown\b|\beval\b|\bmkfs|\bdd\s+if",
     r"\b(curl|wget)\b", r"https?:|\bwww\.", r"<\s*/|<\s*(system|user|assistant|human|developer|tool|instruction|recalled|function|antml)", r"\.atlas\b|\.claude\b|\.pi\b|learning\.json|quality\.json|trials\.json|lessons\.json|settings\.json",
@@ -219,6 +222,57 @@ def _signed(root, data) -> bool:
     return isinstance(data, dict) and hmac.compare_digest(str(data.get("sig") or ""), _sign(root, data))
 
 
+NOT_THE_OWNER = "only the owner can do this: in /atlas-learn on Pi, or in a terminal of your own"
+_owner_said = False  # set once this process has shown that the owner is behind it
+_HARNESS = lre(r"(?:^|/)(?:pi|claude|omp|codex)(?:\s|$)|/pi-coding-agent/|/claude-code/|/claude/versions/|oh-my-pi")
+
+
+def _under_a_harness() -> bool:
+    """True when an agent's harness is somewhere above this process: whatever name, copy or script a command goes by, an
+    agent's shell has its harness above it and the owner's own terminal has not."""
+    if os.environ.get("CLAUDECODE"):
+        return True
+    try:
+        table = {}
+        for line in subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=5, errors="replace").stdout.splitlines():
+            pid, ppid, command = (line.split(None, 2) + ["", "", ""])[:3]
+            table[pid] = (ppid, command)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    pid = str(os.getppid())
+    for _ in range(64):
+        ppid, command = table.get(pid, ("", ""))
+        if not ppid or ppid == pid:
+            return False
+        if _HARNESS.search(" ".join(command.split()[:2])):
+            return True
+        pid = ppid
+    return False
+
+
+def owner(root, args: list) -> bool:
+    """Is it the owner who runs this? A click in the adapter comes with a proof (pi/owner-proof.ts): these words, for this
+    project, signed with the key within the last minute. Without one it has to be a terminal with no agent above it."""
+    global _owner_said
+    said = os.environ.get("ATLAS_OWNER_PROOF", "").partition(":")
+    if said[0].isdigit() and abs(time.time() - int(said[0])) < 60:
+        body = json.dumps(["owner", said[0], _place(root), *args], ensure_ascii=False, separators=(",", ":"))
+        _owner_said = hmac.compare_digest(said[2], hmac.new(_key(), body.encode("utf-8"), hashlib.sha256).hexdigest())
+    return is_owner()
+
+
+def without_root(argv=None) -> list:
+    """The command line's words without `--root DIR` in front."""
+    words = list(sys.argv[1:] if argv is None else argv)
+    return words[2:] if words[:1] == ["--root"] else words[1:] if words and words[0].startswith("--root=") else words
+
+
+def is_owner() -> bool:
+    global _owner_said
+    _owner_said = _owner_said or not _under_a_harness()
+    return _owner_said
+
+
 def _empty() -> dict:
     return {"version": 1, "suggest": False, "count": 0, "recent": [], "failures": {}, "rules": {}}
 
@@ -293,7 +347,8 @@ def _arms(root, session: str) -> dict:
 # ---------------------------------------------------------------- look: one session's failures
 
 _NOT_FOUND = lre(r"^(?:\S*sh: )?(?:line \d+: |\d+: )?([\w./@+-]+): (?:command )?not found\s*$|command not found: ([\w./@+-]+)", re.M)
-_NO_MODULE = lre(r"No module named '?([\w.]+)'?")
+_SHELL_SAID = lre(r"^(?:\S*sh: |\S*sh:\d+: |line \d+: |\d+: )|^command not found: ")
+_NO_MODULE = lre(r"^\S*python[\d.]*(?:\.exe)?: No module named '?([\w.]+)'?", re.M)  # Python's own words for -m, not an import that failed
 _NO_SCRIPT = lre(r"(?:Missing script:|Script not found) \"?([\w:.-]+)\"?|Command \"([\w:.-]+)\" not found", re.I)
 _NO_OPTION = lre(
     r"(?:illegal|invalid|unknown|unrecogni[sz]ed|unexpected|unsupported) (?:\w+ )?(?:options?|arguments?|flags?)(?: --)?:? *['\"`]?(-{0,2}[\w][\w-]*)", re.I)
@@ -307,6 +362,9 @@ _LAUNCHER = lre(r"^(?:python[\d.]*|uv|uvx|npx|bunx|bun|pnpm|yarn|npm|poetry|pipx
 _COMMANDS = lre(r"^(?:git|gh|npm|pnpm|yarn|bun|cargo|go|docker|kubectl|pip\d?|uv|terraform|az|aws|gcloud|brew|dotnet|swift|ruff)$")
 _RUNNERS = lre(r"^(?:npm|pnpm|yarn|bun)$")
 _EXIT = lre(r"^\s*Exit code (\d+)")
+
+
+WHERE = "(folder)"  # added to a call's input: the folder it ran in, where the harness writes that down
 
 
 def _tool_calls(transcript_path: str) -> list:
@@ -333,7 +391,7 @@ def _tool_calls(transcript_path: str) -> list:
                     if not isinstance(b, dict):
                         continue
                     if b.get("type") == "tool_use" and isinstance(b.get("id"), str):
-                        calls[b["id"]] = [str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {}, None, False, False, gr._epoch(rec.get("timestamp"))]
+                        calls[b["id"]] = [str(b.get("name") or ""), dict(b["input"], **({WHERE: rec["cwd"]} if isinstance(rec.get("cwd"), str) else {})) if isinstance(b.get("input"), dict) else {}, None, False, False, gr._epoch(rec.get("timestamp"))]
                         order.append(b["id"])
                     elif b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str) and b["tool_use_id"] in calls:
                         text = gr._result_text(b)
@@ -385,13 +443,18 @@ def _has_option(words: list, option: str) -> bool:
 
 def _could_not_run(segments: list, output: str) -> tuple | None:
     """(program words, subject, kind, words) when one of these commands could not run at all; a red test is not that."""
+    code = _EXIT.match(output)
     for m in _NOT_FOUND.finditer(output):
         name = m.group(1) or m.group(2)
+        # the shell says so with 127; in a longer line the last command's code hides that, and then the words have to be
+        # the shell's own: any program can print "x: command not found" and go on
+        if not (code and code.group(1) == "127") and not ((code or len(segments) > 1) and _SHELL_SAID.match(m.group(0))):
+            continue
         for w in segments:
             if w[0] == name:
                 return [], name, "missing", w
     m = _NO_MODULE.search(output)
-    if m:
+    if m and (code or len(segments) > 1):
         for w in segments:
             if "-m" in w[:-1] and w[w.index("-m") + 1].split(".")[0] == m.group(1).split(".")[0]:
                 return [w[0], "-m"], w[w.index("-m") + 1], "module", w
@@ -401,7 +464,7 @@ def _could_not_run(segments: list, output: str) -> tuple | None:
         for w in segments:
             if _RUNNERS.match(os.path.basename(w[0])) and name in w:
                 return [w[0], *[x for x in w[1:2] if x == "run"]], name, "script", w
-    if not _EXIT.match(output):
+    if not code:
         return None  # it ran: the words are only something it printed
     for m in _NO_OPTION.finditer(output):
         option = m.group(1)
@@ -574,7 +637,11 @@ def observe(root, session: str, transcript_path: str) -> bool:
         _record(EVERYWHERE, session, {k: v for k, v in found.items() if k in wide["failures"]}, dirty, {}, _hash(_place(root)))
     if not found and not data["failures"] and not ran:
         return False
-    return _record(root, session, found, dirty, ran)
+    done = _record(root, session, found, dirty, ran)
+    data, trusted = load(root)
+    if trusted and any(row["fail"] for row in found.values()):
+        _spread(root, data)  # now: the next session may be in another project
+    return done
 
 
 def _record(root, session: str, found: dict, dirty: bool, ran: dict, project: str = "") -> bool:
@@ -770,12 +837,22 @@ _STARTED = lre(r"^(?:pytest|unittest|mypy|ruff|pyright|black|isort|flake8|covera
 
 def _can_correct(failure: dict) -> bool:
     """The same test, lint or language program ran another way. Nothing else is ever started in an agent's place."""
+    if failure["kind"] == "missing" and not _absent(failure):
+        return False  # it is there (now): it may be the one the agent means
     return failure["kind"] in ("missing", "module") and bool(failure["fix"]) and bool(_STARTED.match(os.path.basename(failure.get("subject", ""))))
 
 
-def fits(root, fix: str) -> bool:
-    """What a rule names can be there in this project: `uv run` needs a Python project, a path needs the file."""
+def _absent(failure: dict) -> bool:
+    """The program is not on this machine now. That is looked up, so nobody has to run into it to find out."""
+    return failure.get("kind") == "missing" and "/" not in failure["subject"] and shutil.which(failure["subject"]) is None
+
+
+def fits(root, fix: str, learned_here: bool = False) -> bool:
+    """What a rule names can be there in this project: `uv run` needs a Python project, a path needs the file, and a
+    project with a Python of its own is not run with the machine's."""
     first = fix.split(" ")[0]
+    if not learned_here and re.match(r"python[\d.]* -m ", fix) and any(os.path.exists(os.path.join(root, f)) for f in (".venv", "venv", "uv.lock", "poetry.lock", "Pipfile")):
+        return False
     if first.startswith("~"):
         return os.path.exists(os.path.expanduser(first))
     if "/" in first:
@@ -786,7 +863,7 @@ def fits(root, fix: str) -> bool:
 
 def _sure(failure: dict) -> bool:
     """No trial can say more: the program is not on this machine, and never ran in any session that needed it."""
-    return _can_correct(failure) and all(failure["seen"].values()) and (failure["kind"] == "module" or "/" not in failure["subject"] and shutil.which(failure["subject"]) is None)
+    return _can_correct(failure) and all(failure["seen"].values()) and _absent(failure)
 
 
 def write_rule(key: str, failure: dict, method: str) -> str:
@@ -857,7 +934,13 @@ def open_failures(data: dict) -> list:
     """Failures that came back and have no live rule, worst first."""
     live = {r["key"] for r in data["rules"].values() if r["state"] in LIVE + ("paused", "proposed")}
     rows = [(sum(f["seen"].values()), k) for k, f in data["failures"].items() if k not in live and not f.get("closed")]
-    return [k for n, k in sorted(rows, key=lambda x: (-x[0], x[1])) if n >= MIN_SESSIONS]
+    return [k for n, k in sorted(rows, key=lambda x: (-x[0], x[1])) if n >= _needed(data["failures"][k])]
+
+
+def _needed(failure: dict) -> int:
+    """Sessions a failure has to hit first. Once is enough for a program that is not on this machine and ran another way:
+    that is no pattern to wait for."""
+    return 1 if _corrects() and _can_correct(failure) and _absent(failure) else MIN_SESSIONS
 
 
 def _still_happens(failure: dict) -> bool:
@@ -881,12 +964,17 @@ def _ways_left(data: dict, key: str) -> list:
 _EVERYONES = lre(r"^(?:python|pip|node|sed|grep|egrep|awk|date|find|xargs|sort|stat|readlink|realpath|timeout|gtimeout|tar|cp|ls|head|tail|cut|base64|sha256sum|md5sum|nproc|tac|tree|wget|gsed|rg|fd|jq)$")
 
 
+_RUNS_ANOTHER = lre(r"^(?:python|node|timeout|gtimeout|xargs|find)$")  # the option may be of the program they start
+
+
 def _belongs_everywhere(key: str, failure: dict, elsewhere: int) -> str:
     """Why this failure is not one project's own, "" when it may be. `elsewhere`: other projects that had the same one."""
     if key.startswith("cmd:"):
         name = failure["subject"] if failure["kind"] == "missing" else failure.get("program", "")
         if failure["kind"] in ("missing", "option") and _EVERYONES.match(name) and not re.search(r"[/ ]", failure["fix"]):
-            return "it is about this machine, not about one project"
+            return MACHINE if failure["kind"] == "missing" and _absent(failure) or failure["kind"] == "option" and not _RUNS_ANOTHER.match(name) else ""
+        if _can_correct(failure) and _absent(failure) and re.match(r"python[\d.]* -m [\w.]+$", failure["fix"]) and not os.environ.get("VIRTUAL_ENV"):
+            return MACHINE  # this Python has it for every project, and the command is missing for every one
     return f"it came up in {elsewhere + 1} projects" if elsewhere else ""
 
 
@@ -900,7 +988,7 @@ def _elsewhere(root, data: dict) -> dict:
     import atlas_memory
 
     here = _hash(_place(root))
-    mine = {_hash(f"{k}|{f['fix']}", 16): k for k, f in data["failures"].items() if sum(f["seen"].values()) >= MIN_SESSIONS}
+    mine = {_hash(f"{k}|{f['fix']}", 16): k for k, f in data["failures"].items() if sum(f["seen"].values()) >= _needed(f)}
     with atlas_memory._file_lock(_seen_file(), timeout=5):
         try:
             doc = json.loads(_seen_file().read_text(encoding="utf-8"))
@@ -955,14 +1043,15 @@ def _covered(root) -> set:
 def settle(root) -> list:
     """Judge every live rule, then write rules for the worst open failures. Returns the moves, for the notices."""
     data, trusted = load(root)
-    if not trusted or not data["failures"]:
+    if not trusted:
         return []
     first, covered = [], set()
     if str(root) != EVERYWHERE:
-        first = _spread(root, data)
-        first += [dict(m, id="e:" + m["id"]) for m in settle(EVERYWHERE)]
-        covered = _covered(root)
-    return first + _settle(root, covered)
+        first = _spread(root, data) if data["failures"] else []
+        if store_path(EVERYWHERE).exists():  # also in a project that never had a failure
+            first += [dict(m, id="e:" + m["id"]) for m in settle(EVERYWHERE)]
+            covered = _covered(root)
+    return first + (_settle(root, covered) if data["failures"] else [])
 
 
 def _settle(root, covered: set) -> list:
@@ -1063,9 +1152,10 @@ def corrections(root, session: str, every: bool = False) -> list:
         for rid in ids if trusted else []:
             rule = data["rules"].get(rid)
             f = data["failures"].get(rule["key"]) if rule else None
-            if f and rule["method"] == "do" and rule["state"] in LIVE and _can_correct(f) and not lint(rule["text"]) and fits(root, f["fix"]) and _hash(_place(root)) not in rule.get("not_in", []):
-                out[f["bad"]] = f["fix"]
-    return list(out.items())
+            if f and rule["method"] == "do" and rule["state"] in LIVE and _can_correct(f) and not lint(rule["text"]) and fits(root, f["fix"], store == root) and _hash(_place(root)) not in rule.get("not_in", []):
+                first = f["fix"].split(" ")[0]
+                out[f["bad"]] = os.path.join(_place(root), f["fix"]) if "/" in first and not first.startswith(("/", "~")) else f["fix"]
+    return [(bad, fix) for bad, fix in out.items() if not re.search(r"[^\w./@+~ :-]", fix)]
 
 
 def _draw(root, session: str, room: list, here: str = "") -> tuple[list, list]:
@@ -1085,7 +1175,8 @@ def _draw(root, session: str, room: list, here: str = "") -> tuple[list, list]:
             room[1] -= len(rule["text"])
         if room[0] < 0 or room[1] < 0:
             break  # decided before the arm is: a rule there is no room for counts in neither
-        (off if rule.get("by") != "owner" and _arm(session, rid, rule["state"]) == "off" else on).append(rid)
+        known = rule["method"] == "do" and _absent(data["failures"].get(rule["key"], {}))  # no session has to go without to check that
+        (off if not known and rule.get("by") != "owner" and _arm(session, rid, rule["state"]) == "off" else on).append(rid)
     if on or off:
         path, arms = _arms_file(root, session), {"on": on, "off": off, "at": int(time.time())}
         _write(path, dict(arms, sig=_sign(root, arms)))
@@ -1131,6 +1222,8 @@ def notice(moves: list) -> str:
 
 def act(root, verb: str, rid: str) -> str:
     """keep, drop, pause, resume or undo one rule on the owner's word. Returns an error, or ""."""
+    if not is_owner():
+        return NOT_THE_OWNER
     if rid.startswith("learned:"):
         import atlas_moves
 
@@ -1177,6 +1270,8 @@ def act(root, verb: str, rid: str) -> str:
 def propose(root, key: str, text: str, by: str = "model") -> str:
     """A rule written by the person's model or the person. Theirs goes on trial; a model's waits for their yes.
     Returns an error, or ""."""
+    if not is_owner():
+        return NOT_THE_OWNER
     text = " ".join(str(text or "").split()).strip().strip('"')
     why = lint(text)
     if why:
@@ -1221,6 +1316,11 @@ def ask(root, key: str = "") -> dict:
 
 def trust(root, fresh: bool = False) -> str:
     """Take over a store Atlas did not write, or start over. The owner's click only."""
+    import atlas_moves
+
+    if not is_owner():
+        return NOT_THE_OWNER
+    atlas_moves.trust(root, fresh)
     with _lock(root):
         data = _empty() if fresh else _read(root)
         if data is None:
@@ -1234,6 +1334,8 @@ def switch(root, habit: str, on: bool) -> str:
     """One of the things Atlas does differently here (atlas_habits.HABITS), on or off, by the owner."""
     import atlas_habits
 
+    if not is_owner():
+        return NOT_THE_OWNER
     if habit not in atlas_habits.HABITS:
         return f"no habit {habit}"
     with _lock(root):
@@ -1245,12 +1347,30 @@ def switch(root, habit: str, on: bool) -> str:
     return ""
 
 
+def git_moved(root) -> bool:
+    """HEAD is not the commit the history of this project was last worked out for. Two file reads, no git."""
+    try:
+        git = os.path.join(_place(root), ".git")
+        if os.path.isfile(git):  # a worktree
+            git = os.path.join(_place(root), Path(git).read_text(encoding="utf-8").partition("gitdir: ")[2].strip())
+        head = Path(git, "HEAD").read_text(encoding="utf-8").strip()
+        ref = head.partition("ref: ")[2]
+        shared = Path(git, "commondir")
+        base = os.path.join(git, shared.read_text(encoding="utf-8").strip()) if shared.exists() else git
+        now = Path(base, ref).read_text(encoding="utf-8").strip() if ref else head
+        return json.loads((_folder(root) / "history.json").read_text(encoding="utf-8")).get("head") != now
+    except (OSError, ValueError):
+        return os.path.exists(os.path.join(_place(root), ".git"))
+
+
 def look_back(root, near: str = "") -> int:
     """Read the earlier sessions of this project once, so that a project Atlas knows for weeks does not start from
     nothing. Counts failures and checks; a rule still gets its own trial. Returns how many were read."""
     import atlas_habits
 
     data, trusted = load(root)
+    if trusted and atlas_habits.on(data, "along"):
+        atlas_habits.history(root)  # so that no commit waits for it
     if not trusted or data.get("looked"):
         return 0
     with _lock(root):
@@ -1264,6 +1384,8 @@ def look_back(root, near: str = "") -> int:
 
 
 def suggest(root, on: bool) -> str:
+    if not is_owner():
+        return NOT_THE_OWNER
     with _lock(root):
         data, trusted = load(root)
         if not trusted:
@@ -1277,7 +1399,7 @@ def _spent(rule: dict) -> int:
     """Sessions this rule's trial took."""
     arms = rule.get("proof") or tally(rule)
     if rule["history"][0]["to"] == "kept":
-        return MIN_SESSIONS  # no trial: only the sessions that showed it
+        return 1  # no trial: only what showed it
     return arms["on"][1] + arms["off"][1]
 
 
@@ -1287,6 +1409,7 @@ def picture(root) -> dict:
     import atlas_moves
 
     data, trusted = load(root)
+    trusted = trusted and atlas_moves.sound(root)
     wide, sound = load(EVERYWHERE)
     rules = []
     for scope, store, rid, r in [("project", data, i, r) for i, r in data["rules"].items()] + [(EVERYWHERE, wide, "e:" + i, r) for i, r in wide["rules"].items() if sound]:
@@ -1362,6 +1485,8 @@ def main(argv=None) -> int:
     if a.cmd == "ask":
         print(json.dumps(ask(root, a.key)))
         return 0
+    if a.cmd != "lookback":
+        owner(root, without_root(argv))
     error = {
         "propose": lambda: propose(root, a.key, a.text, a.by),
         "suggest": lambda: suggest(root, a.to == "on"),

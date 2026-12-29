@@ -6,6 +6,7 @@ Newest activity on top. Items move from Backlog -> In Progress -> Done.
 
 ## Done
 
+- [done 2026-12-29] atlas 19.4.0: what Atlas learns changes what it does in each project (checks, files that go together, commands, quick buttons), and what is about the machine holds in all of them. Evidence: `docs/audits/2026-12-29_pi-learning-per-project.md`.
 - [done 2026-12-29] atlas 19.3.0: a learning loop that turns repeated failures into rules, tests each against sessions without it and keeps or drops it, with a screen on Pi. Evidence: `docs/audits/2026-12-29_pi-learning-loop.md`.
 - [done 2026-12-25] atlas 19.0.0: one main agent loop by default; nine roles are methods the main agent loads, the verifier and the browser tester stay subagents, teams start for a stated reason, `ATLAS_MODE=team` keeps the 18.x rules. Evidence: `docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md`.
 - [done 2026-12-23] Atlas phase gates (added 2026-12-21): phase ledger, capture, PreToolUse gate, Stop rule x, status surfaces, docs, integration and the full gate (`scripts/gate.sh full` exit 0), per `docs/plans/2026-12-21-phase-gates.md`. Evidence: `docs/CHANGELOG.md`, Unreleased 2026-12-23. Reference: `docs/architecture/phase-gates.md`. omp coverage done 2026-12-23 (released in 18.10.0; limits: `docs/architecture/phase-gates.md`, On omp).

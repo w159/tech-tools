@@ -12,6 +12,7 @@ import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
 import { framed, FRAME_ROWS } from "./frame.ts";
 import { button, type Ink, lit, pill, row, type Row, type Segment, setBoard, space } from "./kit.ts";
 import type { At } from "./pointer.ts";
+import { ownerEnv } from "./owner-proof.ts";
 
 const COMMAND = "atlas-learn";
 const SHORTCUT = "ctrl+alt+l"; // no Pi default binds it (docs/keybindings.md)
@@ -73,7 +74,7 @@ type Run = (root: string, ...args: string[]) => Promise<string>;
 /** The script's output; its refusals (exit 1) are output too. */
 const runScript: Run = (root, ...args) =>
 	new Promise((resolve, reject) => {
-		execFile("python3", [join(pluginRoot(), "scripts/atlas_learn.py"), "--root", root, ...args], { timeout: 15_000, maxBuffer: 8 << 20 }, (error, out) => {
+		execFile("python3", [join(pluginRoot(), "scripts/atlas_learn.py"), "--root", root, ...args], { timeout: 15_000, maxBuffer: 8 << 20, env: ownerEnv(root, args) }, (error, out) => {
 			const text = String(out).trim();
 			if (error && !text) reject(error);
 			else resolve(text);

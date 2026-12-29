@@ -714,10 +714,14 @@ def _commit_nudge(data: dict, command: str) -> str | None:
         return None
 
 
+# all that can be corrected, and a commit; for anything else the learning modules are not even loaded
+_LEARNED_FOR = lre(r"\b(?:pytest|unittest|mypy|ruff|pyright|black|isort|flake8|coverage|tox|nox|tsc|tsgo|eslint|vitest|jest|biome|prettier|playwright|python[\d.]*|node)\b|\bcommit\b")
+
+
 def _learned(data, command) -> tuple[str | None, str]:
     """(corrected command or None, what the agent is told) from what this project taught Atlas."""
     home = os.environ.get("ATLAS_HOME") or os.path.join(os.path.expanduser("~"), ".atlas")
-    if not data.get("session_id") or not os.path.isdir(os.path.join(home, "learn")):
+    if not data.get("session_id") or not _LEARNED_FOR.search(command) or not os.path.isdir(os.path.join(home, "learn")):
         return None, ""
     try:
         import atlas_habits

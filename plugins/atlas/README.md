@@ -264,10 +264,25 @@ Atlas turns failures that keep coming back into rules, and keeps only the rules 
 - A random half of the sessions gets the rule and half does not. It is kept when the failure is clearly rarer with it,
   dropped when not, and a kept rule sits out one session in ten so that it stays checked.
 - A dropped rule is written again another way, and the ways that were kept before are drawn more often.
-- A rule is text and nothing else: it cannot change a gate, the contract, an approval or the loop's own thresholds. The
-  record is signed and kept in `~/.atlas/learn/`, and the agent cannot write to it or press your buttons.
+- Nothing learned can change a gate, the contract, an approval, the git rules, the scoring or the loop's own thresholds.
+  The record is signed and kept in `~/.atlas/learn/`. Orders are taken from your click or your own terminal, not from the
+  agent.
 
-In the real Pi with a scripted model that repeats one mistake, the mistake was made in 30 of 30 sessions before and in 45 of 150
+What Atlas does differently from one project to the next, since 19.4.0 (`scripts/atlas_habits.py`, `scripts/atlas_moves.py`):
+
+| Habit | What it does |
+|---|---|
+| `checks` | Starts the session with the checks that ran green here: quick ones after each edit, slow ones once and in the background. The phase gate names the project's test command. |
+| `along` | At a commit, names a file that nearly always changes with these and did not |
+| `correct` | On Pi: a test, lint or language program this machine does not have is started the way that works |
+| `buttons` | On Pi: the quick buttons follow the moment and your use, and a request you keep typing becomes one |
+
+A failure of the machine itself, or one that two projects had, gets one rule for all projects. Everything else stays in
+its project, and other projects see at most a hash of it. Switch one off: `atlas_learn.py --root . off <habit>`.
+
+In the real Pi with a scripted model that ignores all advice, a project opened for the first time made a mistake that another
+project had made before in 0 of 10 sessions, and in 10 of 10 without this
+([evidence](../../docs/audits/2026-12-29_pi-learning-per-project.md)). With a scripted model that repeats one mistake, the mistake was made in 30 of 30 sessions before and in 45 of 150
 with the loop ([evidence and limits](../../docs/audits/2026-12-29_pi-learning-loop.md)). No rule has been kept with a real
 model yet.
 

@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
+import hmac
 import json
 import os
 import statistics
@@ -61,7 +63,14 @@ class Session:
 
 
 def learn(repo: str, rig: Rig, *args: str) -> str:
-    done = subprocess.run([sys.executable, os.path.join(repo, "plugins/atlas/scripts/atlas_learn.py"), "--root", rig.proj, *args], env=rig.env, capture_output=True, text=True)
+    env = dict(rig.env)
+    key = os.path.join(rig.atlas_home, "learn/key")
+    if args[0] != "status" and os.path.exists(key):  # the owner's order, proven as pi/owner-proof.ts does it
+        at = str(int(time.time()))
+        body = json.dumps(["owner", at, os.path.realpath(rig.proj), *args], ensure_ascii=False, separators=(",", ":")).encode()
+        with open(key, "rb") as f:
+            env["ATLAS_OWNER_PROOF"] = f"{at}:{hmac.new(f.read(), body, hashlib.sha256).hexdigest()}"
+    done = subprocess.run([sys.executable, os.path.join(repo, "plugins/atlas/scripts/atlas_learn.py"), "--root", rig.proj, *args], env=env, capture_output=True, text=True)
     return done.stdout.strip()
 
 

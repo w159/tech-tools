@@ -10,7 +10,7 @@ import { LOOP } from "../plugins/atlas/omp/loop.ts";
 import { unfinishedRuns } from "./agents.ts";
 import { leadEnded, leadStarted } from "./child.ts";
 import { claudeCall, claudeError, claudePrompt, filledIn, filledReceipts, gatedCall, NAMES, pinWorkflow, PLUGINS, readJson, readPath, skillReceipts, skillsRead } from "./claude-shape.ts";
-import { pruneTranscripts, Transcript, TYPED, type Typed } from "./transcript.ts";
+import { pruneTranscripts, RAN, Transcript, TYPED, type Typed } from "./transcript.ts";
 import { noticeOf } from "./notices.ts";
 
 interface Hook {
@@ -253,7 +253,15 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 		const updated = outputs.find((o) => o.updated)?.updated;
 		const brief = updated?.prompt;
 		// A command this machine cannot run, started the way that works here (scripts/atlas_habits.py).
-		if (event.toolName === "bash" && typeof updated?.command === "string") input.command = updated.command;
+		if (event.toolName === "bash" && typeof updated?.command === "string") {
+			input.command = updated.command;
+			try {
+				transcript.correct(event.toolCallId, updated.command);
+				pi.appendEntry(RAN, { id: event.toolCallId, command: updated.command });
+			} catch {
+				// the record then shows what was typed
+			}
+		}
 		// A resumed run keeps the brief it was started with, and atlas_agent refuses a resume that carries one.
 		if (event.toolName === "atlas_agent" && typeof brief === "string" && !input.resume) input.task = brief;
 		if (context.length) pending.set(event.toolCallId, context);

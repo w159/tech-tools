@@ -520,7 +520,9 @@ messages to a worker), and `validate-readonly-query.sh` (helper).
 
 `plugins/atlas/scripts/atlas_learn.py` turns failures that come back into one-line rules, tries each in half of the
 sessions and keeps or drops it. Commands: `status`, `keep`, `pause`, `drop`, `resume`, `undo`, `propose`, `ask`,
-`suggest`, `trust`, `reset`; all but `status` and `ask` are the owner's and refused to an agent. Off:
+`suggest`, `trust`, `reset`, `on|off checks|along|correct|buttons`; all but `status` and `ask` are the owner's and refused
+to an agent. `atlas_habits.py` works out what Atlas does differently in a project (its checks, files that change together,
+commands that cannot run here); `atlas_moves.py` keeps what the owner does with Pi's quick buttons. Off:
 `ATLAS_LEARN=off`. Design: `docs/architecture/learning-loop.md`.
 
 ## Lesson trials
@@ -593,7 +595,7 @@ retires a user correction. It writes only `.atlas/memory/trials.json`, its lock 
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 99 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 101 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -1004,7 +1006,7 @@ tech-tools/
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
 |  |  |- hooks/              # 21 hook programs / 30 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 99 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- scripts/            # 101 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator

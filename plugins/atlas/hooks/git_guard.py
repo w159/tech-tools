@@ -837,6 +837,41 @@ def _names_learning(text: str) -> bool:
     return "atlas_learn" in text or "atlas_moves" in text or "atlas_habits" in text
 
 
+_WIPES = frozenset({"rm", "mv", "shred", "truncate", "rsync", "unlink", "trash", "dd", "ln", "chmod", "chown", "tee", "cp", "install", "rmdir"})
+
+
+def _in_store(path: str, cwd: str, over: bool = False) -> bool:
+    """Is this path, links and patterns followed, in the learning store? `over`: or is the store inside of it?"""
+    store = os.path.realpath(os.path.join(os.environ.get("ATLAS_HOME") or os.path.join(os.path.expanduser("~"), ".atlas"), "learn"))
+    if over and not os.path.isdir(store):
+        return False  # nothing learned, nothing to lose
+    path = os.path.join(cwd or os.getcwd(), os.path.expanduser(os.path.expandvars(path)))
+    if "*" in path or "?" in path or "[" in path:
+        import glob
+
+        found = glob.glob(path)[:200]
+    else:
+        found = [path]
+    return any((p + os.sep).startswith(store + os.sep) or over and (store + os.sep).startswith(p.rstrip(os.sep) + os.sep) for p in map(os.path.realpath, found))
+
+
+def _wipes_store(command: str, cwd: str) -> bool:
+    """A command that removes, moves or writes over the store, by where its paths lead and not by how they are spelled."""
+    import phase_gate_pre as pre
+
+    if not any(re.search(rf"(?<![\w-]){w}(?![\w-])", command) for w in (*_WIPES, "find")):
+        return False
+    for line in pre._segments(_without_prose(command)):
+        words = _bare(line)
+        head = os.path.basename(words[0])
+        if head in ("cd", "pushd") and len(words) > 1:
+            cwd = os.path.join(cwd or os.getcwd(), os.path.expanduser(os.path.expandvars(words[1])))
+        elif head in _WIPES or head == "find" and {"-delete", "-exec", "-execdir", "-ok"} & set(words):
+            if any(_in_store(w, cwd, True) for w in words[1:] if not w.startswith("-") and w not in ("/", "{}", ";", "+", "\\;")):
+                return True
+    return False
+
+
 def _learning_command(command: str) -> bool:
     """True when a shell command opens the learning folder, or runs atlas_learn for anything but reading."""
     import phase_gate_pre as pre
@@ -875,18 +910,19 @@ def _learning_write(payload: dict) -> bool:
     if not isinstance(ti, dict):
         return False
     if tool in _FILE_WRITERS:
-        items = [ti, *(o for o in ti.get("ops") or [] if isinstance(o, dict))]
+        items = [ti, *(o for o in [*(ti.get("ops") or []), *(ti.get("edits") or [])] if isinstance(o, dict))]
         targets = [str(i[k]) for i in items for k in ("file_path", "path", "notebook_path") if isinstance(i.get(k), str)]
         if isinstance(ti.get("input"), str):
             targets += re.findall(r"^\[([^\]\n#]+)(?:#\w+)?\]", ti["input"], re.M)
-        if any(_LEARN_FOLDER.search(t) for t in targets):
+        if any(_LEARN_FOLDER.search(t) or _in_store(t, str(payload.get("cwd") or "")) for t in targets):
             return True
         # a script that would do it when it is run; the project's own source and tests may name the module
-        written = "\n".join(str(i[k]) for i in items for k in ("content", "new_string", "new_text", "text") if isinstance(i.get(k), str))
+        written = "\n".join(str(i[k]) for i in items for k in ("content", "new_string", "new_text", "text", "newText") if isinstance(i.get(k), str))
         return _names_learning(written) and not all(_LEARN_SOURCE.search(t) or _PROSE.search(t) for t in targets) and bool(_LEARN_MODULE.search(written))
     if tool not in _RUNNERS:
         return False
-    return any(_learning_command(text) if shell else bool(_LEARN_FOLDER.search(text) or _names_learning(text) and (_LEARN_MODULE.search(text) or _LEARN_VERBS.search(text)))
+    cwd = str(payload.get("cwd") or "")
+    return any(_learning_command(text) or _wipes_store(text, cwd) if shell else bool(_LEARN_FOLDER.search(text) or _names_learning(text) and (_LEARN_MODULE.search(text) or _LEARN_VERBS.search(text)))
                for shell, text in _commands(ti))
 
 

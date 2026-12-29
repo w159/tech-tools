@@ -36,6 +36,9 @@ GOOD = MISS[1:]
 
 class Base(unittest.TestCase):
     def setUp(self):
+        said = mock.patch.object(learn, "_owner_said", True)  # these tests are the owner, whoever runs them
+        said.start()
+        self.addCleanup(said.stop)
         self.tmp = Path(tempfile.mkdtemp())
         self.root = self.tmp / "proj"
         (self.root / ".atlas" / ".run").mkdir(parents=True)

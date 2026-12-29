@@ -8,6 +8,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { boardRoot } from "../plugins/atlas/omp/board-root.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
+import { ownerEnv } from "./owner-proof.ts";
 import { stripEscapes } from "./strip-escapes.ts";
 import { ownPlan } from "../plugins/atlas/mod/ui/plan.ts";
 import { board, hexOf, type Ink, onBoard, submitLine } from "./kit.ts";
@@ -410,7 +411,9 @@ export type Learn = (root: string, notes: Note[], session: string) => Promise<Ha
 
 const runLearn: Learn = (root, notes, session) =>
 	new Promise((resolve) => {
-		const child = execFile("python3", [join(pluginRoot(), "scripts/atlas_moves.py"), "--root", root, "sync", "--session", session], { timeout: 10_000, maxBuffer: 4 << 20 }, (error, out) => {
+		const input = JSON.stringify(notes);
+		const args = ["sync", "--session", session];
+		const child = execFile("python3", [join(pluginRoot(), "scripts/atlas_moves.py"), "--root", root, ...args], { timeout: 10_000, maxBuffer: 4 << 20, env: ownerEnv(root, args, input) }, (error, out) => {
 			try {
 				resolve(error ? undefined : JSON.parse(out));
 			} catch {
@@ -418,7 +421,7 @@ const runLearn: Learn = (root, notes, session) =>
 			}
 		});
 		child.stdin?.on("error", () => {}); // it may be gone before it read
-		child.stdin?.end(JSON.stringify(notes));
+		child.stdin?.end(input);
 	});
 
 export interface Moves {

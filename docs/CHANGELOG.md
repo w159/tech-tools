@@ -1,5 +1,20 @@
 # Changelog
 
+## atlas 19.4.0, marketplace 6.19.0 - 2026-12-29: Atlas learns how each project works and acts on it
+
+### Added
+- What Atlas learns now changes what it does in a project (atlas, `atlas_habits.py`): the session starts with the project's own checks and says when to run which by how long they take, the phase gate names its test command, a commit that leaves out a file that usually changes too is told, and on Pi a test, lint or language program that this machine does not have is started the way that works.
+- A failure of the machine, or one that two projects had, gets one rule for all projects (atlas). In the real Pi, a project opened for the first time made a mistake another project had made in 0 of 10 sessions; without this it was 10 of 10 (scripted model that ignores advice). Until a second project has it, others see a hash.
+- Quick buttons on Pi follow the moment and what you do (atlas, `atlas_moves.py`): what you use at a moment comes first, what you never use rests, a request you typed three times becomes a button, and what you keep adding to a button's words is added for you. New ones: resolve conflicts, update the files that usually go along, the full check, push.
+- `atlas_learn.py off|on checks|along|correct|buttons` (atlas), and `drop` or `undo` for a learned button or a rule for all projects (`e:<id>`).
+
+### Fixed
+- A finished team stayed open for good when tmux did not record its panes' time of death, as it does on a busy machine (atlas).
+- A program that only prints "x: command not found" and goes on no longer counts as a command that cannot run (atlas).
+
+### Security
+- Orders about what was learned are taken only from a click, which Pi signs, or from a terminal with no agent above it (atlas).
+
 ## atlas 19.3.0, marketplace 6.18.0 - 2026-12-29: rules that Atlas learns and tests by itself
 
 ### Added

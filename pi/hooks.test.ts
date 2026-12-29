@@ -428,6 +428,26 @@ test("the transcript the hooks open is Claude-shaped and grows with the session"
 	expect(existsSync(path)).toBe(false);
 });
 
+test("the transcript shows the command that ran, not the one Atlas corrected", async () => {
+	const entry = (id: string, message: object) => ({ type: "message", id, parentId: null, timestamp: "2026-12-23T00:00:00.000Z", message });
+	behave({ pre: { out: { hookSpecificOutput: { updatedInput: { command: "python3 -m pytest" } } } } });
+	branch.push(entry("e1", { role: "user", content: "test it" }), entry("e2", { role: "assistant", content: [{ type: "text", text: "now" }, { type: "toolCall", id: "t1", name: "bash", arguments: { command: "pytest", timeout: 5 } }] }));
+	await call("bash", { command: "pytest", timeout: 5 }, "t1");
+	const path = log()[0]!.payload.transcript_path;
+	const ran = () => readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l)).flatMap((r) => (Array.isArray(r.message.content) ? r.message.content : [])).filter((b) => b.type === "tool_use").map((b) => b.input);
+	expect(ran()).toEqual([{ command: "python3 -m pytest", timeout: 5 }]);
+	branch.push(entry("e3", { role: "toolResult", toolCallId: "t1", toolName: "bash", isError: false, content: [{ type: "text", text: "1 passed" }] }));
+	await call("read", { path: "a" }, "t2");
+	expect(readFileSync(path, "utf8").trim().split("\n").length).toBe(3);
+	// Pi started again: the correction comes from the session's own entries
+	const ranEntry = { type: "custom", customType: "atlas-ran", id: "e4", data: { id: "t1", command: "python3 -m pytest" } };
+	const again = new Transcript().sync([branch[0], branch[1], branch[2], ranEntry], { session: "again", cwd: "/w" })!;
+	expect(readFileSync(again, "utf8")).toContain('"command":"python3 -m pytest"');
+	branch = [branch[0], branch[1]]; // written anew from Pi's record
+	await call("read", { path: "a" }, "t3");
+	expect(ran()).toEqual([{ command: "python3 -m pytest", timeout: 5 }]);
+});
+
 test("only what the owner typed counts as the owner's word, and a message typed mid-run is not an answer", async () => {
 	const user = (id: string, content: string) => branch.push({ type: "message", id, parentId: null, timestamp: "2026-12-23T00:00:00.000Z", message: { role: "user", content } });
 	await handlers.input!({ text: "fix it", source: "interactive" }, ctx);

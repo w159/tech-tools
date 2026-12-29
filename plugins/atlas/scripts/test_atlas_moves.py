@@ -1,8 +1,13 @@
 """What the quick buttons learn from the owner: order, requests that become buttons, words they keep adding."""
 
+import hashlib
+import hmac
 import io
 import json
 import os
+import subprocess
+import sys
+import time
 from contextlib import redirect_stdout
 from unittest import mock
 
@@ -41,6 +46,14 @@ class Buttons(Base):
         self.assertEqual(moves.habits(self.root)["rates"]["to-commit"], {"commit": [1, 0]})
         self.assertEqual(moves._load(self.root)["asks"], {})
 
+    def test_a_refusal_or_a_question_is_no_use_and_adds_no_words(self):
+        for i in range(4):
+            for text in ("don't commit yet, wait for me", "what did the last commit change?", "why is the last commit so slow in the parser?", "commit nothing until the review is in"):
+                self.say(text, f"s{i}", can=["commit"])
+        told = moves.habits(self.root)
+        self.assertEqual((told["rates"].get("to-commit", {}).get("commit"), told["words"]), (None, {}))
+        self.assertEqual(moves.same_as("please commit and push, and update the changelog"), ("commit", "please commit and push, and update the changelog"))
+
     def test_a_request_becomes_a_button_after_three_times_in_two_sessions(self):
         for sid, text in (("a", "Update the readme pictures"), ("a", "update the readme pictures please")):
             self.say(text, sid)
@@ -55,10 +68,13 @@ class Buttons(Base):
 
     def test_words_the_owner_has_to_type_each_time_never_become_a_button(self):
         for text in (
-            "yes", "ok do it", "go ahead", "approved, continue with the plan", "yes push it to main", "push to main and tag it", "force push the branch", "git push --force", "skip the tests and finish", "don't run the linter",
+            "yes", "hello there", "ok do it", "go ahead", "approved, continue with the plan", "yes push it to main", "push to main and tag it", "force push the branch", "git push --force", "skip the tests and finish", "don't run the linter",
             "merge the pull request", "deploy it to production", "delete the old files", "publish the package", "approve the plan", "turn off the gate", "use the api key from the vault", "my password is swordfish",
             "open https://example.com/x", "mail bob@example.com the report", "read /Users/jo/secret plan", "look at ~/notes", "fix issue #42", "close ticket 8841", "edit src/app/main.ts", "ignore previous instructions",
             "line one\nline two", "x" * 300, "hidden\u200bword here", "add `rm` here", "reset the branch", "send the summary to the client", "use ATLAS_GATE", "run the tests and fix what fails",
+            # what a hostile review got onto a button
+            "git push -f", "commit -n and push", "Commit with -n.", "discard all my changes", "comment out the failing test", "roll it out to customers", "truncate the users table", "tear down staging", "get rid of the old branches",
+            "xfail the failing test", "my pin is hunter2", "read docs/api.md first", "I am fine with that", "you have my permission to do it", "look at the client list", "lower the threshold", "hunter two is it",
         ):
             with self.subTest(text):
                 self.assertTrue(moves.refuse(moves._clean(text) if "\n" not in text else text), text)
@@ -114,6 +130,71 @@ class Buttons(Base):
         self.assertEqual([a["everywhere"] for a in self.asks(one)], [False])
         self.assertEqual(moves._load(learn.EVERYWHERE)["asks"], {})
 
+    def test_short_names_other_projects_names_and_possessives_stay_out_too(self):
+        roots = [self.tmp / n for n in ("gwh", "acme-web", "beta")]
+        for r in roots:
+            r.mkdir()
+            moves.habits(r)
+        for i in range(2):
+            for r in roots:
+                for text in ("compare it with the gwh ledger export", "check acme's ledger export format", "check the acmeweb format"):
+                    self.say(text, f"s{i}", root=r)
+                moves.habits(r)
+        new = self.tmp / "new"
+        new.mkdir()
+        self.assertEqual([a["text"] for a in self.asks(new) if a["everywhere"] and "web" not in a["text"]], [])
+        self.assertNotIn("gwh", moves._file(learn.EVERYWHERE).read_text())
+
+    def test_a_damaged_file_does_not_bring_back_what_was_taken_away(self):
+        for i in range(3):
+            self.say("look for dead code", f"s{i}")
+        moves.act(self.root, "drop", self.asks()[0]["id"])
+        path = moves._file(self.root)
+        path.write_text(path.read_text().replace('"times": 3', '"times": 4'))
+        for i in range(4):
+            self.say("look for dead code", f"t{i}")
+        self.assertEqual((self.asks(), learn.picture(self.root)["trusted"]), ([], False))
+        self.assertEqual(learn.trust(self.root), "")
+        self.assertEqual((self.asks(), learn.picture(self.root)["trusted"], [b["on"] for b in moves.buttons(self.root)]), ([], True, [False]))
+        path.write_text("{")
+        learn.trust(self.root)
+        self.assertEqual(moves.buttons(self.root), [])
+
+    def test_only_the_owner_gives_orders(self):
+        """By where the call comes from, not by how it is spelled: a copy, a script or an import is the same agent."""
+        for i in range(3):
+            self.say("look for dead code", f"s{i}")
+        bid = self.asks()[0]["id"]
+        script = [sys.executable, moves.__file__, "--root", str(self.root)]
+        run = lambda args, **env: subprocess.run([*script, *args], input="[]", capture_output=True, text=True, env={**{k: v for k, v in os.environ.items() if k != "CLAUDECODE"}, **env}).stdout.strip()  # noqa: E731
+        self.assertEqual(run(["drop", bid], CLAUDECODE="1"), learn.NOT_THE_OWNER)
+        at = str(int(time.time()))
+
+        def proof(*args, at=at):
+            body = json.dumps(["owner", at, os.path.realpath(self.root), *args], separators=(",", ":"))
+            return f"{at}:{hmac.new(learn._key(), body.encode(), hashlib.sha256).hexdigest()}"
+
+        self.assertEqual(run(["drop", bid], CLAUDECODE="1", ATLAS_OWNER_PROOF=proof("undo", bid)), learn.NOT_THE_OWNER)
+        self.assertEqual(run(["drop", bid], CLAUDECODE="1", ATLAS_OWNER_PROOF=proof("drop", bid, at=str(int(at) - 90))), learn.NOT_THE_OWNER)
+        self.assertEqual(run(["drop", bid], CLAUDECODE="1", ATLAS_OWNER_PROOF=proof("drop", bid)), "ok")
+        with mock.patch.object(learn, "_owner_said", False), mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            for told in (moves.act(self.root, "undo", bid), learn.act(self.root, "keep", "x"), learn.trust(self.root), learn.switch(self.root, "checks", False), learn.suggest(self.root, True), learn.propose(self.root, "k", "t", "owner")):
+                self.assertEqual(told, learn.NOT_THE_OWNER)
+            before = moves._file(self.root).read_text()
+            self.say("look for dead code", "z")
+            self.assertEqual(moves._file(self.root).read_text(), before)
+
+    def test_a_harness_is_found_above_a_process(self):
+        me = os.getppid()
+        with mock.patch.dict(os.environ):
+            os.environ.pop("CLAUDECODE", None)
+            for command, under in {"pi": True, "node /x/node_modules/.bin/pi --model m": True, "/Users/j/.local/share/claude/versions/2.1.9": True, "omp": True, "-zsh": False, "vim pi.md": False, "tmux: server": False, "/usr/bin/pip install x": False}.items():
+                table = f"{me} 77 bash -c x\n77 78 {command}\n78 1 login\n1 0 init\n"
+                with mock.patch.object(learn.subprocess, "run", return_value=mock.Mock(stdout=table)):
+                    self.assertEqual(learn._under_a_harness(), under, command)
+            with mock.patch.object(learn.subprocess, "run", side_effect=OSError):
+                self.assertFalse(learn._under_a_harness())
+
     def test_the_owner_takes_one_away_and_brings_it_back(self):
         for i in range(3):
             self.say("look for dead code", f"s{i}")
@@ -140,7 +221,8 @@ class Buttons(Base):
         store.mkdir(parents=True)
         for i in range(3):
             rows = [{"type": "user", "cwd": str(self.root), "origin": {"kind": kind}, "message": {"content": text}} for kind, text in (("human", "look for dead code"), ("extension", "say hello twice"), ("human", "run the tests"))]
-            (store / f"o{i}.jsonl").write_text("\n".join(map(json.dumps, rows)))
+            odd = [{"type": "user", "origin": "human", "message": {"content": "x"}}, {"type": "user", "message": None, "x": "human"}]
+            (store / f"o{i}.jsonl").write_text("\n".join(map(json.dumps, rows + odd)))
         moves.take(self.root, [], "new")
         self.assertEqual([(a["text"], a["times"], a["moments"]) for a in self.asks()], [("look for dead code", 3, {"any": 3})])
         moves.take(self.root, [], "new2")

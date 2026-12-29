@@ -96,7 +96,7 @@ which is its default.
 
 | Part | What it does |
 |---|---|
-| Moves | A click sends; shift-click or right-click puts the text in the prompt first. `Commit and push` stays away while the changed files are the ones the session started with. Add your own in `atlas-moves.json` in Pi's agent folder: a list of `{label, text, ink?}`. |
+| Moves | What is wrong comes first, then what you use at such a moment in this project; one you never use there rests, and a request you typed three times becomes one ([how](../docs/architecture/learning-loop.md#the-quick-buttons)). A click sends; shift-click or right-click puts the text in the prompt first. `Commit and push` stays away while the changed files are the ones the session started with. Add your own in `atlas-moves.json` in Pi's agent folder: a list of `{label, text, ink?}`. |
 | Plan | An item counts as done only when it is completed, has evidence, and (for test, implement and verify items) no edit is waiting for a passing check. The agent is told to write a plan by its third tool call, and edits and dispatches after that without one are refused. |
 | Proof warning | A reply that claims done while code has no passing check gets a line under it; the model is not told. |
 | Push doctor | A failed `git push` gets its cause and fix appended to the tool result, and a `Fix push` move. It never pushes or fetches. |
@@ -139,6 +139,10 @@ out. The other terminal variables: [Atlas README](../plugins/atlas/README.md#ter
 Atlas counts commands that could not run, edits that missed and Stop gate refusals. A failure seen in two sessions gets a
 one-line rule, half of the sessions start with it, and it is kept or dropped by the result
 ([design](../docs/architecture/learning-loop.md), [evidence](../docs/audits/2026-12-29_pi-learning-loop.md)).
+
+On Pi Atlas also acts on what it learned: a test, lint or language program that this machine does not have is started the
+way that works, and the agent is told. `atlas_learn.py --root . status` lists what is different in this project, and
+`off checks|along|correct|buttons` switches one of them off.
 
 - `rules`: each rule with its count with and without it, its history, and `keep`, `pause`, `drop`, `try again` and `undo`.
 - `failures`: what came back and how often. `ask my model for a rule` sends the failure to the model you have selected and

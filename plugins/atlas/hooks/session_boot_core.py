@@ -1259,11 +1259,12 @@ def _learning():
 
 
 def _look_back(root, near):
-    """The first session with the loop reads this project's earlier ones, on its own time: nobody waits for it."""
+    """The first session with the loop reads this project's earlier ones, and each one looks through commits made since
+    the last, on its own time: nobody waits for it."""
     import atlas_learn
 
     data, trusted = atlas_learn.load(root)
-    if trusted and not data.get("looked"):
+    if trusted and (not data.get("looked") or atlas_learn.git_moved(root)):
         import subprocess
 
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "atlas_learn.py")

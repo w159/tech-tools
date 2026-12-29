@@ -1,7 +1,7 @@
 // The Claude-shaped transcript the hooks read. The Stop gates, the phase gate's red-run harvest, the session ingest and
 // the done-claim check all open `transcript_path`, and Pi's own session file has another format. This keeps one file per
 // session next to the Atlas state and appends to it as the session grows.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { claudeNested, claudeRecord, flat, type TranscriptInfo } from "./claude-shape.ts";
@@ -9,6 +9,8 @@ import { claudeNested, claudeRecord, flat, type TranscriptInfo } from "./claude-
 /** The session entry hooks.ts writes for each message the owner typed. Pi's own user entries don't say who sent them (an
  * extension's sendUserMessage looks the same), and only the owner's words may approve a commit (hooks/owner_answer.py). */
 export const TYPED = "atlas-typed";
+/** The session entry for a command Atlas changed before it ran: {id, command}. */
+export const RAN = "atlas-ran";
 export interface Typed {
 	text: string;
 	/** Typed while the lead was working: an order or a refusal, never the answer to its last question. */
@@ -32,7 +34,26 @@ export class Transcript {
 	/** Whole text of results the model got cut, until their entry is written.
 	 * shortcut: a rewrite after /tree has only the cut text; keep these per branch if a gate ever needs more. */
 	readonly fullResults = new Map<string, string>();
+	/** Commands Atlas changed before they ran, by call. Pi's own record keeps what the model typed. */
+	private readonly corrected = new Map<string, string>();
 	constructor(private plugins?: string) {}
+
+	/** The gates that run a check again, and what is learned from it, go by the command that ran. */
+	correct(id: string, command: string) {
+		this.corrected.set(id, command);
+		if (!this.path || !existsSync(this.path)) return;
+		const lines = readFileSync(this.path, "utf8").split("\n");
+		const at = lines.findLastIndex((line) => line.includes('"tool_use"') && line.includes(JSON.stringify(id)));
+		if (at < 0) return;
+		lines[at] = JSON.stringify(this.withCorrections(JSON.parse(lines[at]!)));
+		writeFileSync(this.path, lines.join("\n"), { mode: 0o600 });
+	}
+
+	private withCorrections(record: any) {
+		for (const block of Array.isArray(record?.message?.content) ? record.message.content : [])
+			if (block?.type === "tool_use" && this.corrected.has(block.id)) block.input = { ...block.input, command: this.corrected.get(block.id) };
+		return record;
+	}
 
 	/** Bring the file up to date with the session's current branch and return its path; undefined when it cannot be written. */
 	sync(entries: readonly any[], info: TranscriptInfo): string | undefined {
@@ -43,6 +64,8 @@ export class Transcript {
 			if (!kept) {
 				this.ids = [];
 				this.typed = [];
+				// a resumed session: what ran stands after the call in Pi's record, and the call is written first
+				for (const entry of entries) if (entry.type === "custom" && entry.customType === RAN) this.corrected.set(entry.data.id, entry.data.command);
 			}
 			const fresh = entries.slice(this.ids.length);
 			const lines = fresh.flatMap((entry) => this.records(entry, info)).map((record) => `${JSON.stringify(record)}\n`);
@@ -68,7 +91,7 @@ export class Transcript {
 			content[content.findIndex((c: any) => c.type === "text")] = { type: "text", text: full };
 			entry = { ...entry, message: { ...entry.message, content } };
 		}
-		const record = claudeRecord(entry, info, this.plugins) as Record<string, unknown> | undefined;
+		const record = this.withCorrections(claudeRecord(entry, info, this.plugins)) as Record<string, unknown> | undefined;
 		const nested = entry.type === "message" ? claudeNested(entry, info, this.plugins, this.nestedArgs) : [];
 		if (nested.length && record) return [...nested, { ...record, parentUuid: nested.at(-1)!.uuid }];
 		if (entry.type !== "message" || entry.message.role !== "user" || !record) return record ? [record] : [];
