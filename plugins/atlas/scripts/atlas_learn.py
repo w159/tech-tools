@@ -761,7 +761,7 @@ def next_share(m: dict, among=TEMPLATES, draws: int = 400) -> dict:
 
 def _pick_method(m: dict, key: str, left: list) -> str:
     """Draw a way of writing by its record (Thompson sampling); the same record gives the same draw."""
-    rng = random.Random(f"{key}:{sorted(left)}:{sorted((k, *v.values()) for k, v in m.items() if k != "do")}")
+    rng = random.Random(f"{key}:{sorted(left)}:{sorted((k, *v.values()) for k, v in m.items() if k != 'do')}")
     return max(left, key=lambda k: rng.betavariate(1 + m[k]["kept"], 1 + m[k]["dropped"]))
 
 
