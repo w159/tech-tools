@@ -1983,17 +1983,19 @@ class BootDoesNotRepeatTheStyle(unittest.TestCase):
     """Hosts with the output style (Claude Code, omp) get it once; Codex and Pi keep it in boot."""
 
     def _boot(self, **extra):
-        with tempfile.TemporaryDirectory() as home:
-            env = {
-                "PATH": os.environ.get("PATH", ""), "HOME": home, "ATLAS_HOME": os.path.join(home, "a"),
-                "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), "ATLAS_DASHBOARD": "off",
-                "ATLAS_UPDATE_CHECK": "off", "ATLAS_ANALYTICS": "off", **extra,
-            }
-            out = subprocess.run(
-                [sys.executable, str(HOOKS_DIR / "session_boot.py")],
-                input=json.dumps({"cwd": home, "session_id": "s", "source": "startup"}),
-                capture_output=True, text=True, env=env, cwd=home, timeout=60,
-            ).stdout
+        home = tempfile.mkdtemp()
+        # boot leaves its housekeeping running, which may still write here while the folder goes
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        env = {
+            "PATH": os.environ.get("PATH", ""), "HOME": home, "ATLAS_HOME": os.path.join(home, "a"),
+            "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), "ATLAS_DASHBOARD": "off",
+            "ATLAS_UPDATE_CHECK": "off", "ATLAS_ANALYTICS": "off", **extra,
+        }
+        out = subprocess.run(
+            [sys.executable, str(HOOKS_DIR / "session_boot.py")],
+            input=json.dumps({"cwd": home, "session_id": "s", "source": "startup"}),
+            capture_output=True, text=True, env=env, cwd=home, timeout=60,
+        ).stdout
         return json.loads(out)["hookSpecificOutput"]["additionalContext"]
 
     def test_claude_boot_leaves_routing_and_progress_to_the_style(self):

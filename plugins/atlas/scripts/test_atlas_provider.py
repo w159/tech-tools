@@ -1476,6 +1476,9 @@ class BenchTests(Base):
     def setUp(self):
         super().setUp()
         self.roots, self.stubs_seen, self.plans = [], [], []
+        slow_machine = mock.patch.object(P.health, "__defaults__", (30.0, True))  # a busy test run is not a daemon that is down
+        slow_machine.start()
+        self.addCleanup(slow_machine.stop)
 
     def args(self, models, runs=3, out=None):
         return argparse.Namespace(models=models, runs=runs, task=None, check=None, timeout=60, out=out)
@@ -1585,7 +1588,8 @@ class BenchTests(Base):
         rc, _, _ = self.run_bench(self.args("ollama:qwen3:8b", runs=1, out=str(out_path)), self.fake(9.0, provider="claude"))
         rep = json.loads(out_path.read_text())
         self.assertEqual(rep["runs"][0]["fallback"], "provider_mismatch")
-        rc, _, _ = self.run_bench(self.args("ollama:qwen3:8b", runs=1, out=str(out_path)), self.fake(9.0), checker=lambda r, c: False)
+        rc, _, err = self.run_bench(self.args("ollama:qwen3:8b", runs=1, out=str(out_path)), self.fake(9.0), checker=lambda r, c: False)
+        self.assertEqual(rc, 0, err)
         rep = json.loads(out_path.read_text())
         self.assertEqual((rep["runs"][0]["pass"], rep["summary"][0]["passed"]), (False, 0))
 
