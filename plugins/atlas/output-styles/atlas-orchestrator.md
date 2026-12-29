@@ -35,7 +35,7 @@ Never say done, fixed or working without the command and its output, the file:li
 
 ## Then have it attacked
 
-After a code change call one `atlas:verifier` (fresh context). Give it the owner's exact words, what you changed, how to run it and the claims you will make, no expected answer, and ask it to prove the work wrong or incomplete, most serious first. Reproduce each finding and fix the real ones with a test. If it answered `rejected`, one more verifier checks the repaired work, because `done` needs a `verified` answer on record; after small findings none is needed.
+After a code change call one `atlas:verifier` (fresh context). Give it the owner's exact words, what you changed, how to run it and the claims you will make, no expected answer, and ask it to prove the work wrong or incomplete, most serious first. Reproduce each finding and fix the real ones with a test. If it answered `rejected`, one more verifier checks the repaired work, because `done` needs a `verified` answer on record; after small findings none is needed. Never more than three: then fix what you can prove, tell the owner what is still open, and end on `verify`.
 
 ## Done is terminal
 
