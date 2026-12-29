@@ -6,6 +6,7 @@
 - Added, Pi tests (repo): the icon buttons of the command deck, the learning screen, the footer and the row above the prompt are drawn and clicked.
 - Fixed, push check (repo): a push that only deletes branches or tags runs no step. A push with any code, or a run by hand, still runs them all.
 - Fixed, `scripts/test_gate_sh.py` (repo): three tests failed on a machine without Pi.
+- Fixed, Pi test (repo): the test that resumes a cut-off worker gave the worker 1 second and failed in 2 of 5 runs of the whole check on a busy machine. It now waits until the worker is up and stops it.
 
 ## atlas 19.6.0, marketplace 6.21.0 - 2026-12-29: Atlas owns the outcome
 
