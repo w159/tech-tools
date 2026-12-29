@@ -1,11 +1,14 @@
 // The default loop on Pi, driven through the REAL Atlas hooks (plugins/atlas/omp/loop-mode.test.ts runs the same steps on
 // omp, plugins/atlas/hooks/test_loop_mode.py on Claude Code). No Pi install needed: a fake ExtensionAPI and no model.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useCleanEnv } from "../plugins/atlas/omp/test-team-mode.ts";
 import { registerHooks } from "./hooks.ts";
+import { usePi } from "./installed-pi.ts";
+
+await usePi(mock);
 
 const SPEC = (scope: string) =>
 	`GOAL: g\nDELIVERABLE: d\nSUCCESS CRITERIA: s\nOUT OF SCOPE: o\nSTOP CONDITIONS: c\nREPORT: r\nSCOPE: ${scope}\nTOOLS: first load them with ToolSearch, then use lean-ctx for code navigation.\n`;

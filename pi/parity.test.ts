@@ -1,12 +1,15 @@
 // Run: bun test ./pi/parity.test.ts
 // The contract: every hook in every plugin's real hooks.json can be reached on Pi, with the payload it reads, and what it
 // decides takes effect. The wiring is the real one; only each command is swapped for a recorder.
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { NAMES, PLUGINS, readJson } from "./claude-shape.ts";
 import { registerHooks } from "./hooks.ts";
+import { usePi } from "./installed-pi.ts";
+
+await usePi(mock);
 
 const FAKE = `import json, os, sys, uuid
 root = os.path.dirname(os.path.abspath(__file__))

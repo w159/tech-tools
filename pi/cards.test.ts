@@ -1,6 +1,9 @@
 import { expect, mock, test } from "bun:test";
 import { textWidth } from "../plugins/atlas/mod/ui/width.ts";
+import { piTui } from "./installed-pi.ts";
 import * as helpers from "./tui-stub";
+
+const installedTui = piTui(); // before another test file moves HOME
 
 mock.module("@earendil-works/pi-tui", () => ({ ...helpers, matchesKey: (data: string, id: string) => data === id, }));
 const { registerCards } = await import("./cards");
@@ -86,8 +89,6 @@ test("other tools keep their renderers, and the knob and workers register nothin
 		delete process.env[name];
 	}
 });
-
-const installedTui = `${process.env.HOME}/.pi/agent/install/releases/1.11.0/node_modules/@earendil-works/pi-tui/dist/index.js`;
 
 function expectLinesFit(lines: string[], width: number, measure: (line: string) => number) {
 	for (const line of lines) expect(measure(line)).toBeLessThanOrEqual(width);

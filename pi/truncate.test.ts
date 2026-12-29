@@ -1,16 +1,11 @@
 import { expect, mock, test } from "bun:test";
-import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { usePi } from "./installed-pi.ts";
 
 // Pi provides its package to extensions at run time; under bun the real truncate functions come from the installed Pi.
-const pkg = process.env.ATLAS_PI_PACKAGE ?? join(execSync("npm root -g").toString().trim(), "@earendil-works/pi-coding-agent");
-const installed = [join(process.env.HOME!, ".pi/agent/install/releases/1.11.0/node_modules/@earendil-works/pi-coding-agent"), pkg].find((p) =>
-	existsSync(join(p, "dist/core/tools/truncate.js")),
-)!;
-const real = await import(join(installed, "dist/core/tools/truncate.js"));
-mock.module("@earendil-works/pi-coding-agent", () => ({ ...real }));
+await usePi(mock);
 const { registerTruncation, takeFullText } = await import("./truncate.ts");
 const { registerHooks } = await import("./hooks.ts");
 

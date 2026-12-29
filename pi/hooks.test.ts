@@ -1,5 +1,5 @@
 // Run: bun test ./pi/   (no Pi install needed: a fake ExtensionAPI and a temp plugin root)
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,6 +7,9 @@ import { claudeCall, skillRead } from "./claude-shape.ts";
 import { isPackageChild, leadEnded, leadStarted } from "./child.ts";
 import { registerGates, registerHooks } from "./hooks.ts";
 import { Transcript } from "./transcript.ts";
+import { usePi } from "./installed-pi.ts";
+
+await usePi(mock);
 
 const FAKE = `import json, os, sys, time
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")

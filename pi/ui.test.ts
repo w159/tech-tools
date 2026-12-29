@@ -3,12 +3,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { piPackage, piTui } from "./installed-pi.ts";
 import { registerUi } from "./ui";
 
 // Pi provides these packages to extensions at run time; under bun they come from the installed Pi.
-const installed = join(process.env.HOME!, ".pi/agent/install/releases/1.11.0/node_modules/@earendil-works");
-const tui = join(installed, "pi-tui/dist/index.js");
-const agent = join(installed, "pi-coding-agent/dist/index.js");
+const tui = piTui();
+const agent = join(piPackage(), "dist/index.js");
 const realTui = await import(tui);
 mock.module("@earendil-works/pi-tui", () => ({ ...realTui }));
 
