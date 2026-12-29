@@ -86,6 +86,9 @@ test("atlas_agent rows show role, name, state, duration and outcome", () => {
 	const lost = context({ isError: true });
 	expect(draw(r.renderResult(failed, { expanded: false, isPartial: false }, theme, lost))[0]).toBe("   failed  explorer timed out after 900s");
 	expect(draw(r.renderCall(args, theme, lost))[0]).toContain("✕ Agent");
+	const off = context({ isError: true });
+	expect(draw(r.renderResult({ content: [{ type: "text", text: "explorer aborted" }] }, { expanded: false, isPartial: false }, theme, off))).toEqual(["   stopped"]);
+	expect(draw(r.renderCall(args, theme, off))[0]).toContain("▲ Agent"); // the owner stopped it; nothing broke
 });
 
 test("a dispatch a gate turned away reads as steering, not as a failure", () => {

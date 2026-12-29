@@ -164,7 +164,7 @@ export function saying(status: string): string {
 }
 /** What the other extensions say, and what of Atlas's own entry (statusline.ts) has gone wrong. */
 export function notesOf(statuses: ReadonlyMap<string, string>): string[] {
-	const own = plain(statuses.get(KEY) ?? "").split(/ \| | · /).filter((fact) => fact.includes("✖"));
+	const own = plain(statuses.get(KEY) ?? "").split(/ \| | · /).filter((fact) => fact.includes("✖")).map((fact) => fact.replace(/^gates ✖\s*(\d+)$/, (_, n) => `${n} ${n === "1" ? "check" : "checks"} still open`));
 	return [...own, ...[...statuses].filter(([key]) => key !== KEY).sort(([a], [b]) => a.localeCompare(b)).map(([, text]) => saying(text)).filter(Boolean)];
 }
 

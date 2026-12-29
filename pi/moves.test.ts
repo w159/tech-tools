@@ -317,6 +317,7 @@ test("the row fits how the turn ended: nothing to finish when all is done, no co
 test("after an error the ways out come first, compacting when the request was too large", () => {
 	const labels = (picture: any, answers: any[] = []) => offersFor(answers, picture).map((a) => a.label);
 	expect(labels({ status: "failed", next: "Compact the session or pick another model, then send it again." })).toEqual(["Compact the session", "Change model", "Try again"]);
+	expect(offersFor([], { status: "failed", next: "Compact the session" }, 9).map((a) => a.label)).toEqual(["Change model", "Try again"]);
 	expect(labels({ status: "failed" })).toEqual(["Try again", "Change model"]);
 	expect(labels({ status: "done" })).toEqual([]);
 	const row = barRow([], 90, tuiStub.visibleWidth, () => {}, () => {}, [RESCUE[1]!, RESCUE[0]!]);

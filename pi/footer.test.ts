@@ -211,7 +211,7 @@ test("another extension's status shows only when it says something", async () =>
 	const status: [string, string][] = [["fallow", "fallow impact off"], ["lsp", "LSP Inactive"], ["gates", "gates ?"], ["atl", "atlas  idle"], ["ok", "lint: 3 warnings"], ["atlas", "verify | run 1:02 | gates ✖ 2"]];
 	const footer = await mount({ status });
 	expect(footer.lines(160)[0]).toContain("lint: 3 warnings");
-	expect(notesNow()).toEqual(["gates ✖ 2", "lint: 3 warnings"]);
+	expect(notesNow()).toEqual(["2 checks still open", "lint: 3 warnings"]);
 	expect(["", "  ", "Sync: idle", "x: unknown", "ctx 40%"].map(saying)).toEqual(["", "", "", "", ""]);
 	expect(saying("2 errors off by one")).toBe("2 errors off by one");
 });

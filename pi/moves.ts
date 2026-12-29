@@ -7,6 +7,7 @@ import { type Answer, answersOf, RESCUE } from "./answers.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { pictureNow } from "./board.ts";
 import type { View as Picture } from "../plugins/atlas/mod/ui/model.ts";
+import { usageNow } from "./footer.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
 import { board, type Button, button, lit, paint, type Row, row, type Segment, space, submitLine } from "./kit.ts";
 import { lead, tokens } from "./look.ts";
@@ -42,11 +43,13 @@ export function barRow(moves: Move[], width: number, visibleWidth: Tui["visibleW
 }
 
 /** The answers to a question, or the ways out of an error. */
-export function offersFor(answers: readonly Answer[], picture: { status: Picture["status"]; next?: string } | undefined): readonly Answer[] {
+export function offersFor(answers: readonly Answer[], picture: { status: Picture["status"]; next?: string } | undefined, context = 100): readonly Answer[] {
 	if (answers.length || picture?.status !== "failed") return answers;
 	// the same request into a full context fails again, so there compacting comes first
 	const [again, compact, model] = RESCUE as [Answer, Answer, Answer];
-	return /compact/i.test(picture.next ?? "") ? [compact, model, again] : [again, model];
+	if (!/compact/i.test(picture.next ?? "")) return [again, model];
+	// a session that is nearly empty has nothing to compact
+	return context >= 20 ? [compact, model, again] : [model, again];
 }
 /** The moves that fit how the turn ended; the list behind "More" has them all. */
 export function fitting(moves: Move[], status: Picture["status"] | undefined, plan: readonly { state: string }[], proof: string): Move[] {
@@ -63,7 +66,7 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 	let ctx: ExtensionContext | undefined;
 	let answers: Answer[] = [];
 	const data = startMoves(view, pi, learn);
-	const offers = () => offersFor(answers, pictureNow());
+	const offers = () => offersFor(answers, pictureNow(), usageNow()?.meters.find((m) => m.label === "Context")?.percent);
 	const bar = () => fitting(data.bar(), pictureNow()?.status, steps(), board().proof.state);
 	const answer = (chosen: Answer, edit: boolean) => {
 		if (!ctx) return;

@@ -9,7 +9,7 @@ scripted one of capture.py; the hooks, the gates, the tools and the files are re
              [--then STEP]... [--root DIR] [--font 20] [--tmux]
 
 Scenes: fresh, rest, work (goes on to done), agents, ask, unproven, failed, long. A STEP runs after a scene's last picture and
-takes one more: `click:LABEL`, `hover:LABEL`, `key:ctrl+alt+k`, `type:/moves`, `line:/moves` (with Enter), `size:100x40`.
+takes one more: `click:LABEL`, `hover:LABEL`, `drag:LABEL>LABEL`, `key:ctrl+alt+k`, `type:/moves`, `line:/moves` (with Enter), `size:100x40`.
 --root is a folder with a Linux that has Ghostty, for a machine whose own release is too old for it (see README.md).
 """
 import json
@@ -144,6 +144,12 @@ class Ghostty(capture.Screen):
         kind, _, what = step.partition(":")
         if kind == "click" or kind == "hover":
             return self.click(what, kind == "click")
+        if kind == "drag":
+            a, b = (self.at(label) for label in what.split(">", 1))
+            if not (a and b):
+                return False
+            self.x("xdotool", "mousemove", *map(str, a), "mousedown", "1", "mousemove", *map(str, b), "sleep", "0.2", "mouseup", "1")
+            return True
         if kind == "key":
             self.x("xdotool", "key", what)
         elif kind == "line":

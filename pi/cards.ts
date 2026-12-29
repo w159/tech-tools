@@ -101,6 +101,7 @@ const WORD_COLORS = new Map<string, Color>([
 
 function stateOf(tool: string, text: string, status: unknown, isError: boolean): { word: string; color: Color } {
 	if (isError && heldBack(text)) return { word: "held back by Atlas", color: "warning" };
+	if (isError && /\b(aborted|stopped by the owner)\b/.test(firstLine(text))) return { word: "stopped", color: "warning" };
 	if (hasFailed(tool, text, isError)) return { word: "failed", color: "error" };
 	const word = statusWord(tool, status);
 	return { word, color: WORD_COLORS.get(word) ?? "warning" };
@@ -131,7 +132,7 @@ function renderers(tool: string): ToolRenderers {
 				// the name and the clock are in the row above
 				if (options.isPartial) return under([firstLine(text).replace(/^[\w-]+: (?:[\d:hms ]+, )?/, "")].filter(Boolean), width);
 				const { word, color } = stateOf(tool, text, (result.details as any)?.status, context.isError);
-				const said = heldBack(text) ?? outcomeOf(text);
+				const said = word === "stopped" ? "" : (heldBack(text) ?? outcomeOf(text));
 				const head = under([word === "done" ? said : `${word}  ${said}`.trimEnd()].filter(Boolean), width, color === "error" ? "bad" : color === "warning" ? "warn" : "sub");
 				return options.expanded ? [...head, ...wrap(text.trim(), Math.max(1, width - 4)).map((l) => under([l], width)[0]!)] : head;
 			});
