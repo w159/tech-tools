@@ -45,6 +45,7 @@ test("a failure says why, an edit shows its lines", () => {
 test("a gate's word is steering, and Atlas's own scripts are named without their paths", () => {
 	const held = drawn("bash", { command: "git push" }, text("DENY - not on main: use a branch. More."), { isError: true });
 	expect(held).toEqual([" ▲ Run git push  held back by Atlas", "   not on main"]);
+	expect(heldBack("DENY (phase gate) - editing product code (/x/app.py) needs ledger phase `implement`; at `theory`. Do that.")).toBe("Edits wait for a failing test");
 	expect(heldBack("ERROR - disk full")).toBeUndefined();
 	expect(heldBack("bash: no such file")).toBeUndefined();
 	const script = "python3 /home/me/.claude/plugins/atlas/19.3.0/scripts/atlas_phase.py advance --session 0d0b";

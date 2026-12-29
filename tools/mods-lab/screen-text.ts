@@ -12,7 +12,7 @@ export default function (pi: any) {
 		if (ctx.mode !== "tui") return;
 		clearInterval(timer);
 		ctx.ui.setWidget("lab", (tui: any) => {
-			const frames: number[] = [];
+			const frames: number[] = (tui.labFrames ??= []); // kept when another session is opened
 			if (!tui.labTimed && typeof tui.doRender === "function") {
 				const draw = tui.doRender.bind(tui);
 				tui.labTimed = true;

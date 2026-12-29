@@ -8,7 +8,7 @@ scripted one of capture.py; the hooks, the gates, the tools and the files are re
   ghostty.py --out DIR [--repo PATH] [--scene NAME]... [--size 150x42]... [--theme light] [--env NAME=VALUE]...
              [--then STEP]... [--root DIR] [--font 20] [--tmux]
 
-Scenes: fresh, rest, work (goes on to done), agents, ask, unproven, failed, long. A STEP runs after a scene's last picture and
+Scenes: fresh, rest, work (goes on to done), agents, ask, unproven, failed, long, held, loop. A STEP runs after a scene's last picture and
 takes one more: `click:LABEL`, `hover:LABEL`, `drag:LABEL>LABEL`, `key:ctrl+alt+k`, `type:/moves`, `line:/moves` (with Enter), `size:100x40`.
 --root is a folder with a Linux that has Ghostty, for a machine whose own release is too old for it (see README.md).
 """
@@ -58,6 +58,7 @@ class Ghostty(capture.Screen):
         # Ghostty says what terminal it is; the rest of the environment is Pi's
         own = [f"{k}={v}" for k, v in {**env, "ATLAS_LAB_SCREEN": self.file}.items() if k not in ("TERM", "COLORTERM")]
         argv = [*argv, "-e", os.path.join(capture.HERE, "screen-text.ts")]
+        self.status = int(a.tmux)
         if a.tmux:
             argv = ["tmux", "-f", "/dev/null", "-L", "lab", "new-session", *[x for e in own for x in ("-e", e)], *argv]
         self.start("dbus-run-session", "--", "ghostty", "--config-default-files=false", f"--config-file={config}", "--gtk-single-instance=false", f"--working-directory={cwd}", "-e", "env", *own, *argv)
@@ -93,7 +94,7 @@ class Ghostty(capture.Screen):
         self.w, self.h = int(shape["WIDTH"]), int(shape["HEIGHT"])
         doc = self.read()
         self.cols, self.rows = doc.get("columns", self.cols), doc.get("rows", self.rows)
-        self.cw, self.ch = (self.w - 2 * PAD) // self.cols, (self.h - 2 * PAD) // self.rows
+        self.cw, self.ch = (self.w - 2 * PAD) // self.cols, (self.h - 2 * PAD) // (self.rows + self.status)  # tmux keeps a row for itself
 
     def read(self):
         try:
@@ -260,6 +261,8 @@ def scenes(t):
         "agents": ([*look, todos(0), {**sent, "mark": "agents"}, {"text": "**ATLAS** | \U0001f50d research | one place rounds"}], slow),
         "ask": ([*look, todos(1), {"text": "**ATLAS** | ⛔ blocked | one choice is yours\n\nRefunds round per line today. Which do you want?\n\n1. One rounding for refunds too\n2. Refunds left as they are", "mark": "ask"}], agent),
         "unproven": ([*look, todos(0), *red, todos(2), t.fix(), {"text": "**ATLAS** | \U0001f528 implement | the fix is in, not checked yet\n\nThe order total is now rounded once.", "mark": "unproven"}], agent),
+        "held": ([*look, t.fix(), {**t.read("tests/test_app.py"), "mark": "held", "sleep": 12}, {"text": "**ATLAS** | \U0001f50d research | the test comes first"}], agent),
+        "loop": ([*look, {"text": "**ATLAS** | \U0001f50d research | the subtraction is the cause"}, *look, {**t.bash("grep -rn 'add(' ."), "mark": "loop", "sleep": 12}, {"text": "**ATLAS** | \U0001f50d research | one caller"}], agent),
         "failed": ([*look, todos(1), {"http": 400, "error": "The request is too large for this model", "mark": "failed"}], agent),
         "long": ([*look, todos(1), {"text": f"**ATLAS** | \U0001f50d research | how totals are made\n\n{pages}", "mark": "long"}], agent),
     }
@@ -288,6 +291,7 @@ def run(a, scene, size):
             json.dump({"providers": {"lab": {"baseUrl": model.url, "api": "anthropic-messages", "apiKey": "lab-fake-key", "models": [spec]}}}, f)
         with open(os.path.join(kept, "settings.json"), encoding="utf-8") as f:
             settings = {k: v for k, v in json.load(f).items() if k != "theme"}  # Pi's default: the terminal's colours
+        settings.update(s.split("=", 1) for s in a.setting)
         with open(os.path.join(kept, "settings.json"), "w", encoding="utf-8") as f:
             json.dump(settings, f)
         # what a person's terminal hands to Pi, not what the shell that started this rig has
@@ -297,11 +301,11 @@ def run(a, scene, size):
         time.sleep(3)
         screen.still()
         if steps:
-            screen.say("voucher totals are off by a cent, and refunds may be too: " + GOAL.split(":")[0])
+            screen.say(f"/atlas-loop --until '{TEST}' fix add() in app.py" if scene == "loop" else "voucher totals are off by a cent, and refunds may be too: " + GOAL.split(":")[0])
             for name in {"work": ["work", "done"]}.get(scene, [scene]):
                 if not model.wait(name, 120):
                     print(f"{scene}: never reached {name}", file=sys.stderr)
-                if name in ("work", "agents"):
+                if name in ("work", "agents", "held", "loop"):
                     time.sleep(9 if name == "agents" else 4)
                 else:
                     screen.still(60)
@@ -336,6 +340,7 @@ def main():
     ap.add_argument("--root", default="", help="chroot that holds Ghostty, Xvfb, openbox, xdotool and ImageMagick")
     ap.add_argument("--font", type=float, default=15)
     ap.add_argument("--ghostty", action="append", default=[], help="a line of Ghostty configuration")
+    ap.add_argument("--setting", action="append", default=[], help="a setting of Pi, e.g. tuiMode=regular")
     ap.add_argument("--tmux", action="store_true", help="run Pi in tmux inside Ghostty")
     a = capture.settle(ap.parse_args())
     from concurrent.futures import ThreadPoolExecutor

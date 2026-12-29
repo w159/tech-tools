@@ -4,7 +4,7 @@
 import { stripEscapes } from "./strip-escapes.ts";
 import type { View } from "../plugins/atlas/mod/ui/model.ts";
 import { clock, sentence } from "../plugins/atlas/mod/ui/words.ts";
-import { type Board, type Proof, type Row, row, type Segment, space } from "./kit.ts";
+import { type Board, button, type Proof, type Row, row, type Segment, space } from "./kit.ts";
 import { can, icon, lead, type Tone } from "./look.ts";
 import type { Repo } from "./repo.ts";
 import type { Step } from "./todos.ts";
@@ -149,7 +149,10 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 	const { loop } = view;
 	if (loop && (loop.status === "running" || loop.status === "waiting" || loop.status === "paused")) {
 		now.push(blank(), head("Loop", [{ text: loop.status === "paused" ? "paused" : `round ${Math.max(1, loop.round)} of ${loop.max}`, ink: loop.status === "paused" ? "warn" : "sub" }], board));
+		const turn = open(`atlas-loop ${loop.status === "paused" ? "resume" : "pause"}`);
+		const end = open("atlas-loop stop");
 		if (loop.last) now.push(line({ text: cut(loop.last.exit === 0 ? "Last check passed" : `Last check: ${loop.last.said}`, inner), ink: loop.last.exit === 0 ? "ok" : "sub" }));
+		if (turn && end) now.push(blank(), line(button(loop.status === "paused" ? "Resume the loop" : "Pause", loop.status === "paused" ? "main" : "plain", turn), space(), button("End the loop", "plain", end)));
 	}
 
 	// ---- the foot: what it uses ----

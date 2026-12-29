@@ -451,6 +451,8 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 			} else {
 				const text = tui.decodePrintableKey(data) ?? data.replace(/\x1b\[20[01]~/g, "");
 				if (!text || /[\x00-\x1f\x7f]/.test(text)) return;
+				// a whole name and a space: what follows is for the command, so it goes on in the prompt
+				if (text === " " && commands.some((c) => c.name === query)) return done({ name: query, insert: true });
 				query += text;
 				reset();
 			}

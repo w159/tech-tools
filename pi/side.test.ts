@@ -74,6 +74,18 @@ test("the usage stays at the foot at any height, and a long plan keeps the step 
 	expect(spent).toMatch(/openai +\$0\.50/);
 });
 
+test("a loop can be paused, taken up again and ended from the panel", () => {
+	const loop = { status: "running", round: 2, max: 10, last: { exit: 1, said: "FAILED (failures=1)" } };
+	for (const [status, words, command] of [["running", "Pause", "atlas-loop pause"], ["running", "End the loop", "atlas-loop stop"], ["paused", "Resume the loop", "atlas-loop resume"]] as const) {
+		const opened: string[] = [];
+		const { rows, text } = draw(facts({ view: run({ loop: { ...loop, status } }) }), 42, opened);
+		expect(text.join("\n")).toMatch(status === "paused" ? /Loop +paused/ : /Loop +round 2 of 10/);
+		const y = text.findIndex((l) => l.includes(words));
+		rows[y]!.click(text[y]!.indexOf(words));
+		expect(opened).toEqual([command]);
+	}
+});
+
 test("one line says the most important part where there is no panel, and loses the least of it first", () => {
 	const f = facts({ view: run(), steps: steps(6, 3), proof: { state: "unproven", files: ["a"], check: "" } });
 	const line = (width: number) => Bun.stripANSI(summaryRow(f, width, lib, () => () => {})!.line);

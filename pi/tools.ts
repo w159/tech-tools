@@ -5,6 +5,7 @@ import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-codi
 import { clip } from "../plugins/atlas/mod/ui/line.ts";
 import { textWidth } from "../plugins/atlas/mod/ui/width.ts";
 import { doingOf } from "../plugins/atlas/mod/ui/model.ts";
+import { denialOf } from "../plugins/atlas/mod/ui/sources.ts";
 import { clock } from "../plugins/atlas/mod/ui/words.ts";
 import { laneToolOf } from "../plugins/atlas/mod/ui/workers.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
@@ -69,6 +70,8 @@ export const under = (lines: string[], width: number, ink: Tone = "faint"): stri
 
 /** What a gate of Atlas said in place of running a call. It steers the model and is no failure of the work. */
 export function heldBack(text: string): string | undefined {
+	// "DENY (phase gate) - ..." has words of its own in the board
+	if (/^\s*DENY\s*\(/.test(text)) return denialOf(text);
 	const said = /^(?!ERROR|FAIL|FATAL|WARN|PANIC)[A-Z][A-Z_]{2,}(?: \([a-z]\))? - ([^\n]+)/.exec(text.trim())?.[1];
 	return said && said.replace(/`/g, "").replace(/(?<=\w{3}[.:;])\s.*$/, "").replace(/[.:;]$/, "");
 }

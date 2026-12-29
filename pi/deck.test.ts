@@ -147,6 +147,16 @@ test("keys: typing searches, esc clears then closes, enter inserts a required ar
 	expect(h.chosen.length).toBe(2);
 });
 
+test("a whole name and a space goes on in the prompt, where the rest of the command is typed", () => {
+	const h = open(100);
+	const name = commands()[0]!.name;
+	for (const key of `${name} `) h.type(key);
+	expect(h.chosen).toEqual([{ name, insert: true }]);
+	const other = open(100);
+	for (const key of "no such command") other.type(key);
+	expect(other.chosen).toEqual([]);
+});
+
 test("an empty search offers nothing to press", () => {
 	const h = open(100, "/zzzz");
 	expect(h.lines().join("\n")).toContain('Nothing matches "zzzz"');
