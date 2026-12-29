@@ -778,15 +778,58 @@ def _transcript_write(payload: dict) -> bool:
     return any(_writes(text, named, home) if shell else named(text) for shell, text in _commands(ti))
 
 
-_LEARN_FILES = re.compile(r"learning\.json|learn\.key|learn-methods\.json")
-# in shell text the bare name is too common a word: its folder has to be near. The store is signed for the rest.
-_LEARN_PATHS = re.compile(r"\bmemory/[^\s;|&]*learning\.json|\.atlas/memory\b[^\n]*\blearning\.json|\.atlas/learn(?:\.key|-methods\.json)")
-_LEARN_VERBS = lre(r"\batlas_learn\.py\b[\"']?\s+(?:--root(?:=|\s+)\S+\s+)?(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset)\b")
-_GIT_RECORDS = lre(r"^\s*(?:cd\s+\S+\s*&&\s*)?git\s+(?:-C\s+\S+\s+)?(?:add|commit|diff|log|show|status|blame|ls-files)\b[^;&|<>]*$")
+_LEARN_FOLDER = re.compile(r"(?:\.atlas|ATLAS_HOME\}?)[\"']?/+learn\b(?![\w-])")
+_LEARN_SCRIPT = re.compile(r"(?<![\w-])atlas_learn\.py\b")
+# the module used from code: its functions do what the owner's verbs do
+_LEARN_MODULE = re.compile(r"\b(?:import|from)\s[^\n;]*(?<![\w-])atlas_learn\b|import_module\(\s*[\"']atlas_learn|(?<![\w-])atlas_learn\s*\.\s*(?:act|trust|propose|suggest|_\w+)\b"
+                           r"|(?:^|\s)-m\s+[\"']?atlas_learn\b")
+_LEARN_VERBS = lre(r"(?<![\w-])atlas_learn(?:\.py)?\b[^\n;|&]*\b(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset)\b")
+_MENTIONS = ("git", "gh", "echo", "printf")  # what they are given is text to them, not a file they open
+_SOURCE_TOOLS = frozenset({"cat", "ls", "head", "tail", "wc", "stat", "grep", "rg", "less", "file", "test", "sed", "awk", "nl", "diff", "cp", "mv", "find", "fd", "ruff", "mypy", "pytest", *_MENTIONS})
+_LEARN_SOURCE = re.compile(r"(?:^|/)(?:plugins/atlas|tools|pi|docs|scripts|hooks)/|(?:^|/)test_\w+\.py$")
+
+
+def _only_reads_learning(words) -> bool:
+    """`python3 .../atlas_learn.py [--root DIR] status [--json]`, `ask` or the help, and nothing after it."""
+    at = next((i for i, w in enumerate(words) if os.path.basename(w) == "atlas_learn.py"), None)
+    if at is None or not all(re.match(r"\S*python[\d.]*$|\w+=\S*$|env$", w) for w in words[:at]):
+        return False
+    rest = [w for w in words[at + 1:] if not w.startswith("--root=")]
+    if rest[:1] == ["--root"]:
+        rest = rest[2:]
+    return rest[:1] in (["status"], ["ask"], ["--help"], ["-h"]) and not {"keep", "drop", "pause", "resume", "undo", "propose", "suggest", "trust", "reset"} & set(rest)
+
+
+def _learning_command(command: str) -> bool:
+    """True when a shell command opens the learning folder, or runs atlas_learn for anything but reading."""
+    import phase_gate_pre as pre
+
+    command = re.sub(r"\\\n", " ", command)
+    for words in pre._segments(command):
+        while len(words) > 1 and (words[0] in _LEADING or re.match(r"\w+=", words[0]) and not re.search(r"atlas_learn|learn\b", words[0])):
+            words = words[1:]
+        head, text = os.path.basename(words[0]), " ".join(words)
+        targets = [words[i + 1] for i, w in enumerate(words[:-1]) if ">" in w and set(w) <= set("<>&|")]
+        if head in _MENTIONS:
+            opened = targets
+        elif head in ("grep", "rg"):  # the first operand is the pattern
+            operands = [w for w in words[1:] if not w.startswith("-")]
+            opened = operands[1:] + targets
+        else:
+            opened = words
+        if any(_LEARN_FOLDER.search(w) for w in opened) or any(("$(" in w or "`" in w) and (_LEARN_FOLDER.search(w) or _LEARN_VERBS.search(w)) for w in words):
+            return True
+        if head in _SOURCE_TOOLS:
+            continue
+        if _LEARN_MODULE.search(text):
+            return True
+        if _LEARN_SCRIPT.search(text) and not _only_reads_learning(words) and not re.match(r"\S*python[\d.]*\s+-m\s+(?:pytest|unittest|ruff|mypy|py_compile)\b", text):
+            return True
+    return bool(re.search(r"\.atlas\b[\s\S]*\blearn/+(?:key|ways|\w{10}\b)", command))  # `cd ~/.atlas && cat learn/key`
 
 
 def _learning_write(payload: dict) -> bool:
-    """A write to the learning loop's evidence, or an owner's command run by the agent: the agent would grade itself."""
+    """The agent at the learning loop's evidence, or doing what is the owner's to do: it would grade itself."""
     ti = payload.get("tool_input")
     tool = str(payload.get("tool_name") or "").rsplit("__", 1)[-1]
     if not isinstance(ti, dict):
@@ -796,17 +839,15 @@ def _learning_write(payload: dict) -> bool:
         targets = [str(i[k]) for i in items for k in ("file_path", "path", "notebook_path") if isinstance(i.get(k), str)]
         if isinstance(ti.get("input"), str):
             targets += re.findall(r"^\[([^\]\n#]+)(?:#\w+)?\]", ti["input"], re.M)
-        return any(_LEARN_FILES.fullmatch(os.path.basename(t)) for t in targets)
+        if any(_LEARN_FOLDER.search(t) for t in targets):
+            return True
+        # a script that would do it when it is run; the project's own source and tests may name the module
+        return not any(_LEARN_SOURCE.search(t) for t in targets) and bool(_LEARN_MODULE.search("\n".join(
+            str(i[k]) for i in items for k in ("content", "new_string", "new_text", "text") if isinstance(i.get(k), str))))
     if tool not in _RUNNERS:
         return False
-    def judged(shell, text):
-        if _LEARN_VERBS.search(text):
-            return True
-        if not _LEARN_PATHS.search(text) or _GIT_RECORDS.match(text):
-            return False
-        return not shell or _writes(text, lambda w: bool(_LEARN_FILES.search(w)))
-
-    return any(judged(shell, text) for shell, text in _commands(ti))
+    return any(_learning_command(text) if shell else bool(_LEARN_FOLDER.search(text) or _LEARN_MODULE.search(text) or _LEARN_VERBS.search(text))
+               for shell, text in _commands(ti) if "learn" in text)
 
 
 def verdict(payload: dict, g=None) -> dict | None:

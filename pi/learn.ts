@@ -20,7 +20,8 @@ type Arm = [failed: number, sessions: number];
 export interface Rule {
 	id: string;
 	text: string;
-	state: "trial" | "kept" | "paused" | "dropped";
+	/** proposed: a model wrote it and no session sees it before the owner says yes. */
+	state: "proposed" | "trial" | "kept" | "paused" | "dropped";
 	method: string;
 	about: string;
 	on: Arm;
@@ -44,6 +45,7 @@ export interface Failure {
 	stuck: boolean;
 }
 export interface Picture {
+	file: string;
 	on: boolean;
 	trusted: boolean;
 	suggest: boolean;
@@ -64,8 +66,9 @@ const runScript: Run = (root, ...args) =>
 		});
 	});
 
-const STATE_INK: Record<Rule["state"], Ink> = { kept: "green", trial: "yellow", paused: "soft", dropped: "red" };
+const STATE_INK: Record<Rule["state"], Ink> = { proposed: "cyan", kept: "green", trial: "yellow", paused: "soft", dropped: "red" };
 const VERBS: Record<Rule["state"], [verb: string, label: string, ink: Ink][]> = {
+	proposed: [["resume", "try it", "green"], ["drop", "drop", "red"]],
 	trial: [["keep", "keep", "green"], ["pause", "pause", "yellow"], ["drop", "drop", "red"]],
 	kept: [["resume", "try again", "yellow"], ["pause", "pause", "yellow"], ["drop", "drop", "red"]],
 	paused: [["resume", "resume", "green"], ["keep", "keep", "green"], ["drop", "drop", "red"]],
@@ -86,6 +89,7 @@ export function pillOf(pic: Picture | undefined, since: number): { text: string;
 	const moved = pic.rules.find((r) => r.at >= since && r.history.at(-1)?.by === "atlas" && (r.state === "kept" || r.state === "dropped"));
 	if (moved) return { text: `rule ${moved.state}`, ink: STATE_INK[moved.state], news: true };
 	const count = (state: Rule["state"]) => pic.rules.filter((r) => r.state === state).length;
+	if (count("proposed")) return { text: `${plural(count("proposed"), "rule")} to approve`, ink: "cyan", news: true };
 	const said = [count("kept") && `${plural(count("kept"), "rule")} learned`, count("trial") && `${plural(count("trial"), "rule")} on trial`].filter(Boolean).join(", ");
 	return said ? { text: said, ink: "soft", news: false } : undefined;
 }
@@ -106,20 +110,16 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 		redraw();
 	};
 	async function refresh(root: string, always = false) {
-		let now = 0;
-		try {
-			now = statSync(join(root, ".atlas/memory/learning.json")).mtimeMs;
-		} catch {
-			// nothing learned yet
-		}
-		if (!always && now === stamp) return;
-		if (!always && !now) {
-			picture = undefined;
-			stamp = 0;
-			return publish();
-		}
+		const written = () => {
+			try {
+				return statSync(picture!.file).mtimeMs;
+			} catch {
+				return 0; // nothing learned yet
+			}
+		};
+		if (!always && picture && written() === stamp) return;
 		picture = JSON.parse(await run(root, "status", "--json"));
-		stamp = now;
+		stamp = written();
 		publish();
 	}
 
@@ -141,13 +141,13 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 		const text = reply.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
 		const said = await run(root, "propose", "--key", about, "--text", text);
 		await refresh(root, true);
-		return said === "ok" ? "Your model's rule is on trial." : `Not used, ${said}`;
+		return said === "ok" ? `Your model wrote: ${text}` : `Not used, ${said}`;
 	}
 
 	view.on("session_start", async (_event, ctx) => {
 		// the SessionStart hook decides on trials just before or after this
 		since = Math.floor(Date.now() / 1000) - 60;
-		stamp = -1;
+		picture = undefined;
 		asked = opened = false;
 		await refresh(rootOf(ctx));
 	});
@@ -157,7 +157,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 		if (asked || !picture?.suggest || !picture.trusted || !picture.failures.some((f) => f.stuck)) return;
 		asked = true; // once a session: a failure that stays stuck must not cost a call per reply
 		void askModel(ctx)
-			.then((said) => void (said && ctx.ui.notify(`Atlas learning: ${said}`, "info")))
+			.then((said) => void (said && ctx.ui.notify(`Atlas learning: ${said}${picture?.rules.some((r) => r.state === "proposed") ? " It waits for your yes in /atlas-learn." : ""}`, "info")))
 			.catch(() => {});
 	});
 	view.on("session_shutdown", () => {
@@ -229,7 +229,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 							const end = [pill("esc close", "blue", () => done(undefined), 0), space()];
 
 							if (!pic.trusted) {
-								out.push(...wrapped("The learning file was not written by Atlas on this computer: it came with a pull or a copy, or something changed it. Its rules are not used until you say so.", "yellow", 4), line());
+								out.push(...wrapped("The learning file is not as Atlas left it: something else changed it. Its rules are not used until you say so.", "yellow", 4), line());
 								for (const r of pic.rules.slice(0, Math.max(0, height - out.length - 3))) out.push(line({ text: fit(`  ${r.state.padEnd(8)}${r.text}`), ink: "soft" }));
 								out.push(line(), line(...end, pill("trust these rules", "green", () => script("These rules are in use from the next session.", "trust")), space(), pill("start over", "red", () => script("Started over.", "reset"))));
 							} else if (tab === 2) {
@@ -240,13 +240,13 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								}
 								out.push(line(), line({ text: "Solved failures", ink: "cyan", bold: true }, { text: fit(pic.solved.length ? "  sessions each one took, oldest first" : "  none yet", 17), ink: "soft" }));
 								for (const s of pic.solved.slice(-Math.max(1, height - out.length - 8))) out.push(line({ text: `  ${day(s.at)}  ${String(s.sessions).padStart(3)} `, ink: "text" }, { text: "■".repeat(Math.min(30, s.sessions)), ink: "purple" }, { text: s.rules > 1 ? `  ${s.rules} wordings tried` : "", ink: "soft", drop: 1 }));
-								out.push(line(), ...wrapped("A rule is kept when it is at least 98% likely that the failure is rarer with it, and dropped when 8 sessions on each side show no difference. A kept rule sits out one session in ten so that it stays checked.", "soft", 4));
+								out.push(line(), ...wrapped("A rule is kept when it is at least 99.5% likely that the failure is rarer with it, and dropped when 8 sessions on each side show no difference. A kept rule sits out one session in ten so that it stays checked. A rule your model writes is tried only after you say yes to it.", "soft", 4));
 								out.push(...tail(line, fit), line(...end, pill(`ask my model by itself: ${pic.suggest ? "on" : "off"}`, pic.suggest ? "green" : "yellow", () => script(pic.suggest ? "Your model is asked only when you click." : "At most one short model call a session, only for a failure the built-in wordings did not fix.", "suggest", pic.suggest ? "off" : "on"))));
 							} else {
 								const all = items();
 								move(0);
 								const chosen = all[selected];
-								const about = !chosen ? [] : tab === 0 ? ruleDetail(chosen, visibleWidth(chosen.text) + 10 > width, wrapped, line) : failureDetail(chosen, pic, visibleWidth(chosen.title) + 18 > width, wrapped, line);
+								const about = !chosen ? [] : tab === 0 ? ruleDetail(chosen, visibleWidth(chosen.text) + 11 > width, wrapped, line) : failureDetail(chosen, pic, visibleWidth(chosen.title) + 20 > width, wrapped, line);
 								const buttons = !chosen
 									? []
 									: tab === 0
@@ -263,8 +263,8 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								visible.forEach((item, i) => {
 									const here = top + i === selected;
 									const mark = here ? "> " : "  ";
-									if (tab === 0) out.push(line({ text: mark, ink: "pink", bold: true }, { text: item.state.padEnd(8), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(item.text, 10), ink: here ? "text" : "soft", bold: here }));
-									else out.push(line({ text: mark, ink: "pink", bold: true }, { text: `${item.failed} of ${plural(item.sessions, "session")}`.padEnd(16), ink: "red", bold: here }, { text: fit(item.title, 18), ink: here ? "text" : "soft", bold: here }));
+									if (tab === 0) out.push(line({ text: mark, ink: "pink", bold: true }, { text: item.state.padEnd(9), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(item.text, 11), ink: here ? "text" : "soft", bold: here }));
+									else out.push(line({ text: mark, ink: "pink", bold: true }, { text: `${item.failed} of ${plural(item.sessions, "session")}`.padEnd(18), ink: "red", bold: here }, { text: fit(item.title, 20), ink: here ? "text" : "soft", bold: here }));
 								});
 								out.push(...about, ...said, line(...end, ...buttons));
 							}
@@ -332,12 +332,12 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 			arm("with it", r.on),
 			arm("without it", r.off),
 			...(r.since ? [line({ text: `  since then   with it ${of(r.since.on)}, without it ${of(r.since.off)}`, ink: "soft" })] : []),
-			...r.history.slice(-3).map((h) => line({ text: `  ${day(h.at)}  `, ink: "soft" }, { text: h.to.padEnd(8), ink: STATE_INK[h.to as Rule["state"]] ?? "soft" }, { text: h.why, ink: "soft", drop: 1 })),
+			...r.history.slice(-3).map((h) => line({ text: `  ${day(h.at)}  `, ink: "soft" }, { text: h.to.padEnd(9), ink: STATE_INK[h.to as Rule["state"]] ?? "soft" }, { text: h.why, ink: "soft", drop: 1 })),
 		];
 	}
 	function failureDetail(f: Failure, pic: Picture, cut: boolean, wrapped: Wrap, line: Line): Row[] {
 		const rule = pic.rules.find((r) => r.id === f.rule);
-		const next = rule ? `Its rule is ${rule.state === "kept" ? "kept" : "on trial"}: ${rule.text}` : f.stuck ? "The built-in wordings did not fix this one. Your model can write the next rule from the evidence." : f.failed < 2 ? "A rule is written when it comes back in a second session." : "It has no rule now.";
+		const next = rule ? `Its rule is ${rule.state === "kept" ? "kept" : rule.state === "proposed" ? "waiting for your yes" : "on trial"}: ${rule.text}` : f.stuck ? "The built-in wordings did not fix this one. Your model can write the next rule from the evidence." : f.failed < 2 ? "A rule is written when it comes back in a second session." : "It has no rule now.";
 		return [line(), ...(cut ? wrapped(f.title, "text", 2) : []), line({ text: "  last sessions ", ink: "soft" }, ...marks(f.recent)), ...(f.fix ? wrapped(`What worked in its place: ${f.fix}`, "green", 2) : []), ...wrapped(next, "soft", 3)];
 	}
 

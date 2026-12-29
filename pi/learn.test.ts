@@ -1,6 +1,6 @@
 import { afterAll, expect, mock, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as tuiStub from "./tui-stub.ts";
@@ -23,14 +23,12 @@ const plain = (lines: string[]) => lines.map((l) => l.replace(/\x1b\[[0-9;]*m/g,
 const now = Math.floor(Date.now() / 1000);
 const rule = (over: object = {}) => ({ id: "r1", text: "Use `uv run pytest`, not `pytest`.", state: "trial", method: "order", about: "`pytest` does not run", on: [0, 3], off: [2, 2], since: null, p: 0.96, by: "", at: now - 999, why: "", history: [{ at: now - 999, from: "", to: "trial", why: "written after it failed in 2 of 2 sessions", by: "atlas" }], ...over });
 const failure = (over: object = {}) => ({ key: "cmd:pytest", title: "`pytest` does not run", fix: "uv run pytest", failed: 4, sessions: 7, recent: [1, 1, 0, 1, 1, 0, 0], rule: "r1", stuck: false, ...over });
-const pic = (over: object = {}): any => ({ on: true, trusted: true, suggest: false, rules: [rule()], failures: [failure()], methods: [{ id: "fact", what: "says what fails", next: 0.25, kept: 0, dropped: 1 }, { id: "order", what: "says what to do", next: 0.75, kept: 2, dropped: 0 }], solved: [{ at: now, rules: 2, sessions: 17 }], ...over });
+const pic = (over: object = {}): any => ({ file: "/nowhere", on: true, trusted: true, suggest: false, rules: [rule()], failures: [failure()], methods: [{ id: "fact", what: "says what fails", next: 0.25, kept: 0, dropped: 1 }, { id: "order", what: "says what to do", next: 0.75, kept: 2, dropped: 0 }], solved: [{ at: now, rules: 2, sessions: 17 }], ...over });
 
 /** A project whose script answers `status` with `state.pic` and records every other call. */
 async function started(picture: any, model?: (prompt: string) => object) {
 	const cwd = mkdtempSync(join(home, "p-"));
 	mkdirSync(join(cwd, ".git"));
-	mkdirSync(join(cwd, ".atlas/memory"), { recursive: true });
-	writeFileSync(join(cwd, ".atlas/memory/learning.json"), "{}");
 	const h = { state: { pic: picture, say: "ok" }, ran: [] as string[][], used: [] as any[], notes: [] as string[], events: {} as any, asked: [] as string[], typed: undefined as string | undefined } as any;
 	const run = async (_root: string, ...args: string[]) => {
 		if (args[0] === "status") return JSON.stringify(h.state.pic);
@@ -112,10 +110,19 @@ test("a stuck failure: the owner's model writes a rule on a click, its cost is c
 	expect(h.asked).toEqual(["WRITE ONE"]);
 	expect(h.ran).toEqual([["ask", "--key", "cmd:pytest"], ["propose", "--key", "cmd:pytest", "--text", "Run uv."]]);
 	expect(h.used).toEqual([{ kind: "atlas-learn", provider: "p", model: "m", usage: { input: 3 } }]);
-	expect(h.lines().join("\n")).toContain("Your model's rule is on trial.");
+	expect(h.lines().join("\n")).toContain("Your model wrote: Run uv.");
 	h.state.say = "refused: it is empty";
 	await h.click("ask my model for a rule");
 	expect(h.lines().join("\n")).toContain("Not used, refused: it is empty");
+});
+
+test("a rule a model wrote waits for the owner's yes", async () => {
+	const h = await started(pic({ rules: [rule({ state: "proposed" })] }));
+	expect(board().learned).toMatchObject({ text: "1 rule to approve", news: true });
+	await h.open();
+	expect(h.lines().join("\n")).not.toContain(" keep ");
+	await h.click(" try it ");
+	expect(h.ran).toEqual([["resume", "r1"]]);
 });
 
 test("the owner writes a rule in a dialog and lands back on the screen", async () => {
@@ -149,7 +156,7 @@ test("the model is asked by itself only when the owner turned that on, once a se
 	for (let i = 0; i < 3; i++) await on.events.agent_settled({}, on.ctx);
 	await Bun.sleep(5);
 	expect([off.asked.length, calm.asked.length, on.asked.length]).toEqual([0, 0, 1]);
-	expect(on.notes).toEqual(["Atlas learning: Your model's rule is on trial."]);
+	expect(on.notes).toEqual(["Atlas learning: Your model wrote: Run uv."]);
 	const failing = await started(pic({ ...stuck, suggest: true }), () => ({ stopReason: "error", errorMessage: "no key", content: [] }));
 	await failing.events.agent_settled({}, failing.ctx);
 	await Bun.sleep(5);
@@ -161,7 +168,7 @@ test("a store from elsewhere offers trust and start over, and no rule button", a
 	const h = await started(pic({ trusted: false }));
 	await h.open();
 	const text = h.lines().join("\n");
-	expect(text).toContain("not written by Atlas on this computer");
+	expect(text).toContain("something else changed it");
 	expect(text).not.toContain(" keep ");
 	await h.click("trust these rules");
 	await h.click("start over");

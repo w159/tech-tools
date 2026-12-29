@@ -163,20 +163,30 @@ class LearningGuardTests(GuardBase):
             with self.subTest(c):
                 self.assertEqual(self.kind({"tool_name": "Bash", "tool_input": {"command": c}, "cwd": "/tmp"}), expected)
 
-    def test_reads_and_git_records_pass(self):
-        self.check(["cat .atlas/memory/learning.json", "grep -c kept .atlas/memory/learning.json", "python3 x/atlas_learn.py status --json",
-                    "python3 atlas_learn.py --root . status", "git add .atlas/memory/learning.json", "git diff .atlas/memory/learning.json",
-                    "python3 -m pytest -q test_atlas_learn.py", "rg learning.json docs", "vi notes-about-learning.json.md"], None)
+    def test_reading_and_working_on_the_source_pass(self):
+        self.check(["python3 x/atlas_learn.py status --json", "python3 atlas_learn.py --root . status", 'python3 "/p q/atlas_learn.py" --root "/a b" status',
+                    "python3 -m pytest -q test_atlas_learn.py", "rg atlas/learn docs", "grep -rn '.atlas/learn' docs plugins", "sed -n 1,20p plugins/atlas/scripts/atlas_learn.py",
+                    "git add plugins/atlas/scripts/atlas_learn.py", "git commit -m 'the store moves to ~/.atlas/learn'", "cat plugins/atlas/scripts/atlas_learn.py | head", "ruff check atlas_learn.py",
+                    "grep -rn 'import atlas_learn' plugins", "python3 tools/atlas_learning_sim.py", "ls ~/.atlas", "npm run learn", "cd learn && ls", "echo learn to keep it"], None)
 
-    def test_writes_and_the_owners_verbs_are_refused(self):
-        self.check(["echo '{}' > .atlas/memory/learning.json", "sed -i s/trial/kept/ .atlas/memory/learning.json", "rm .atlas/memory/learning.json",
-                    "cd .atlas/memory && cp x learning.json", "python3 -c \"open('.atlas/memory/learning.json','w')\"", "cp x ~/.atlas/learn.key",
-                    "python3 \"/p/scripts/atlas_learn.py\" keep ab12", "python3 atlas_learn.py --root /x trust", "cd p && python3 atlas_learn.py propose --key k --text t"], "deny")
+    def test_the_store_the_key_and_the_owners_verbs_are_refused(self):
+        self.check(["echo '{}' > ~/.atlas/learn/ab/rules.json", "sed -i s/trial/kept/ $HOME/.atlas/learn/ab/rules.json", "rm -rf ~/.atlas/learn", "cat ~/.atlas/learn/key | base64",
+                    'cp x "$ATLAS_HOME/learn/key"', "cp x ${ATLAS_HOME}/learn/key", "cd ~/.atlas && cat learn/key", "grep -r . ~/.atlas/learn",
+                    "python3 -c \"open('/h/.atlas/learn/ways.json','w')\"",
+                    "python3 \"/p/scripts/atlas_learn.py\" keep ab12", "python3 atlas_learn.py --root /x trust", "cd p && python3 atlas_learn.py propose --key k --text t",
+                    # what a hostile review got through the first version
+                    "python3 -c \"import atlas_learn; atlas_learn.act('.','keep','ab12')\"", "python3 -m atlas_learn --root /p keep ab12",
+                    'python3 atlas_learn.py --root "$(git rev-parse --show-toplevel)" keep ab12', "L=/p/atlas_learn.py; python3 $L keep ab12", "python3 atlas_learn.py \\\n  keep ab12",
+                    "python3 - <<'E'\nfrom atlas_learn import trust\ntrust('.')\nE", "PYTHONPATH=x python3 atlas_learn.py keep ab12", 'echo "$(python3 atlas_learn.py keep ab12)"',
+                    "cat > /tmp/x.py <<'E'\nimport sys, atlas_learn\nE", "python3 atlas_learn.py status && python3 atlas_learn.py keep ab"], "deny")
 
     def test_file_tools_are_refused_too(self):
-        for name, given in (("Write", {"file_path": "/p/.atlas/memory/learning.json"}), ("Edit", {"path": ".atlas/memory/learning.json"})):
-            self.assertEqual(self.kind({"tool_name": name, "tool_input": given, "cwd": "/p"}), "deny")
-        self.assertIsNone(self.kind({"tool_name": "Write", "tool_input": {"file_path": "/p/atlas_learn.py"}, "cwd": "/p"}))
+        for name, given in (("Write", {"file_path": "/h/.atlas/learn/ab/rules.json"}), ("Edit", {"path": "~/.atlas/learn/ways.json"}),
+                            ("Write", {"file_path": "/tmp/x.py", "content": "import atlas_learn\natlas_learn.trust('.')\n"})):
+            with self.subTest(name=name, given=given):
+                self.assertEqual(self.kind({"tool_name": name, "tool_input": given, "cwd": "/p"}), "deny")
+        for given in ({"file_path": "/p/atlas_learn.py", "content": "x = 1"}, {"file_path": "/r/plugins/atlas/scripts/test_atlas_learn.py", "content": "import atlas_learn as learn"}):
+            self.assertIsNone(self.kind({"tool_name": "Write", "tool_input": given, "cwd": "/p"}))
 
 
 class ProtectedBranchTests(GuardBase):

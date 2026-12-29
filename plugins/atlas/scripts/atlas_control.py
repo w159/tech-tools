@@ -243,7 +243,7 @@ _k(
     "Learn from failures",
     "Turn commands and edits that keep failing in a project into rules, try each rule against sessions without it, and keep or drop it.",
     default="on",
-    details="Off shows no learned rule and records nothing; what was learned stays in .atlas/memory/learning.json. See and steer it in Pi with /atlas-learn, or run scripts/atlas_learn.py status.",
+    details="Off shows no learned rule and records nothing; what was learned stays in ATLAS_HOME/learn. See and steer it in Pi with /atlas-learn, or run scripts/atlas_learn.py status.",
 )
 _k(
     "ATLAS_CONNECTOR_WATCH",
