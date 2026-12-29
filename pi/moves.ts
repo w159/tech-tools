@@ -137,7 +137,12 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 				(screen, theme, _keys, done) => {
 					close = () => done(undefined);
 					let every = false; // the ones with nothing to send now, too
-					const moves = () => (every ? data.list() : data.list().filter((m) => !m.off));
+					const moves = () => {
+						const list = data.list();
+						// what fits how the turn ended comes first
+						const fit = fitting(list.filter((m) => !m.off), pictureNow()?.status, steps(), board().proof.state);
+						return [...fit, ...list.filter((m) => !fit.includes(m) && (every || !m.off))];
+					};
 					let selected = 0;
 					let top = 0; // first move on screen
 					let shown = 0;

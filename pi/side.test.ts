@@ -51,9 +51,9 @@ test("while work runs every fact is there once, and opens what it is about", () 
 
 test("each end of a run has its own word, and a reply is not called done when a check says otherwise", () => {
 	const word = (v: object, proof = "clean") => draw(facts({ view: view(v), proof: { state: proof, files: [], check: "bun test" } })).text.join("\n");
-	expect(word({ status: "waiting", about: "Fix it", headline: "Which one?" })).toMatch(/◆ Waiting for you[\s\S]*Which one\?/);
+	expect(word({ status: "waiting", about: "Fix it", headline: "Which one?" })).toContain("◆ Waiting for you"); // the question is in the conversation, right there
 	expect(word({ status: "failed", headline: "529: overloaded", next: "Try again" })).toMatch(/✕ Failed[\s\S]*529: overloaded[\s\S]*Try again/);
-	expect(word({ status: "blocked", problems: [{ title: "No proof", fix: "Run it" }] })).toMatch(/▲ Not finished[\s\S]*No proof[\s\S]*Run it/);
+	expect(word({ status: "blocked", problems: [{ title: "No proof", fix: "Run it" }, { title: "No docs", fix: "Write it" }] })).toMatch(/▲ Not finished[\s\S]*No proof\s+Run it\s+No docs\s+Write it/);
 	expect(word({ status: "done" }, "proven")).toContain("✓ Done");
 	expect(word({ status: "done" }, "unproven")).toContain("Finished, not checked");
 	expect(word({ status: "done" }, "failed")).toContain("Finished, check failing");

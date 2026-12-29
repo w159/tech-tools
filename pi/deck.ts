@@ -187,7 +187,7 @@ export interface Group {
 /** Non-empty groups in display order. All holds every command; Frequent and Pinned repeat commands that also sit in their own group. */
 export function groupsOf(commands: Command[], sort: Sort, store: Store): Group[] {
 	const sorted = sortCommands(commands, sort, store);
-	const frequent = sortCommands(commands.filter((c) => store.uses[c.name]?.count), "used", store).slice(0, FREQUENT);
+	const frequent = sortCommands(commands.filter((c) => store.uses[c.name]?.count && c.name !== "deck"), "used", store).slice(0, FREQUENT);
 	const packages = [...new Set(commands.map((c) => c.group))].filter((g) => !FIXED.includes(g)).sort();
 	const members = (name: string) => (name === "Frequent" ? frequent : name === "Pinned" ? sorted.filter((c) => store.pins.includes(c.name)) : sorted.filter((c) => c.group === name));
 	const rest = [...FIXED, ...packages].map((name) => ({ name, commands: members(name) }));
@@ -231,8 +231,8 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 	let tallFor = "";
 
 	const groups = () => groupsOf(commands, sort, store);
-	// All opens only for a first run; after that the first of Frequent and Pinned does
-	groupName = groups().find((g) => g.name === "Frequent" || g.name === "Pinned")?.name ?? "All";
+	// Frequent or Pinned opens once it saves a search; a list of one or two only hides the rest
+	groupName = groups().find((g) => g.name === "Pinned" || (g.name === "Frequent" && g.commands.length > 3))?.name ?? "All";
 	const current = () => {
 		const all = groups();
 		return all.find((g) => g.name === groupName) ?? all[0];

@@ -86,7 +86,7 @@ function remark(view: View): { text: string; tone: Tone }[] {
 		case "waiting":
 			return view.about ? [{ text: view.headline, tone: "text" }] : [];
 		case "blocked":
-			return [...view.problems.slice(0, 2).map((p) => ({ text: p.title, tone: "warn" as Tone })), ...(view.problems[0]?.fix ? [{ text: view.problems[0].fix, tone: "sub" as Tone }] : next)];
+			return [...view.problems.slice(0, 2).flatMap((p) => [{ text: p.title, tone: "warn" as Tone }, ...(p.fix ? [{ text: p.fix, tone: "sub" as Tone }] : [])]), ...(view.problems.some((p) => p.fix) ? [] : next)];
 		default:
 			return [];
 	}
@@ -114,7 +114,10 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 	const ends = (left: Segment[], right: Segment[]) => line(...left, space(Math.max(1, inner - size(left) - size(right))), ...right);
 	const wrap = (text: string, cells: number, most: number): string[] => {
 		const all = m.wrapTextWithAnsi(text, Math.max(4, cells)).map((l) => l.trimEnd());
-		return all.length <= most ? all : [...all.slice(0, most - 1), cut(`${all[most - 1]} ${all[most]}`, cells)];
+		if (all.length <= most) return all;
+		// ends on a whole word where there is one
+		const last = cut(`${all[most - 1]} ${all[most]}`, cells);
+		return [...all.slice(0, most - 1), last.includes(" ") ? last.replace(/[\s,;:]+\S*…$/, "…") : last];
 	};
 	/** A section's title, which opens what it is about. */
 	const head = (title: string, value: Segment[], act: (() => void) | undefined) => ends([{ text: title, ink: "text", bold: true, act }], [...value.map((s) => ({ ...s, act: s.act ?? act })), ...(act && icon("open") ? [{ text: ` ${icon("open")}`, ink: "faint", act }] : [])]);
@@ -138,7 +141,8 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 		const phase = running && view.phase ? [{ text: `  ${sentence(view.phase)}`, ink: "sub", act: board }] : [];
 		now.push(ends([{ text: `${running ? f.spin : state.mark} `, ink: state.tone, bold: true, act: board }, { text: state.word, ink: state.tone, bold: true, act: board }, ...phase], view.secs === undefined ? [] : [{ text: clock(view.secs), ink: "sub", act: board }]));
 		for (const text of wrap(subject(view), inner, 2)) if (text) now.push(line({ text, ink: "text", act: board }));
-		const said = remark(view);
+		// the question itself stands at the end of the conversation, with its answers under it
+		const said = view.status === "waiting" ? [] : remark(view);
 		if (said.length) now.push(blank());
 		for (const { text, tone } of said) for (const part of wrap(text, inner, 3)) now.push(line({ text: part, ink: tone }));
 	}

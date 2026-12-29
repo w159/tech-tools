@@ -130,7 +130,7 @@ test("the side panel follows a turn from the project at rest to the question at 
 	expect(see()).toContain("Checking the work");
 	await h.emit("agent_settled", ctx, { aborted: false });
 	expect(see()).toContain("Waiting for you");
-	expect(see()).toMatch(/Which theme do you want, light or\s+dark\?/);
+	expect(see()).not.toContain("Which theme"); // it stands at the end of the conversation
 	await h.emit("session_shutdown", ctx);
 });
 
