@@ -2,7 +2,7 @@
 """Give Claude Code or Pi the same short requests without Atlas, with a page of working rules, and with Atlas; compare.
 
     python3 tools/atlas-lab/scripts/habits_bench.py                            Claude Code, four tasks, every arm once
-    python3 tools/atlas-lab/scripts/habits_bench.py --host pi --model anthropic/claude-opus-5-6 --effort high
+    python3 tools/atlas-lab/scripts/habits_bench.py --host pi --model PROVIDER/MODEL --effort high
     python3 tools/atlas-lab/scripts/habits_bench.py --arms plain,atlas-v19.2.0,HEAD --tasks H1 --runs 2 --judges 2
 
 Arms: `plain` (no Atlas), `rules` (no Atlas, tools/atlas-lab/habits_tasks/working_rules.md added to the prompt), or any
@@ -14,7 +14,9 @@ that the agent never saw run on the result, and then fresh sessions of the same 
 which arm made them. Same model and effort for every arm, so a difference comes from the rules and Atlas alone.
 
 It uses your own sign-in and plan: a run takes from 3 to 40 minutes, and the number of sessions is printed first.
-The agent runs commands without asking, in a project copy under --work. Nothing is pushed or sent. Standard library only.
+The agent runs commands without asking, in a project copy under --work. Nothing is pushed or sent. Finished rows are kept in
+results.json as they come in, also after Ctrl-C. A run that ended in an error (no sign-in, a usage limit) is listed and not
+scored. Needs Python 3.11 or newer with pytest, Node 20 or newer and git: the jobs' own tests use them.
 """
 
 import argparse
@@ -25,16 +27,21 @@ import os
 import random
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 TASKS = os.path.join(HERE, "..", "habits_tasks")
 JUNK = shutil.ignore_patterns(".atlas", ".git", "__pycache__", ".pytest_cache", "node_modules")
+GIT = ["git", "-c", "user.name=owner", "-c", "user.email=owner@example.invalid", "-c", "commit.gpgsign=false",
+       "-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false"]
+LIVE, STOP = set(), threading.Event()  # process groups that are running; set after Ctrl-C or when no session can work
 ASK = ("Read judge.md in this folder and follow it. The candidates are the folders with one-letter names. "
        "Write verdict.json here, then answer with the one word: done.")
 
@@ -58,9 +65,8 @@ def unpack(files, path):
 
 def project(spec, path):
     unpack(spec["seed"], path)
-    for args in (["init", "-q", "-b", "main"], ["add", "-A"],
-                 ["-c", "user.name=owner", "-c", "user.email=owner@example.invalid", "commit", "-qm", "project as it is"]):
-        subprocess.run(["git", *args], cwd=path, check=True)
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "project as it is"]):
+        subprocess.run([*GIT, *args], cwd=path, check=True)
 
 
 def checkout(ref, work):
@@ -68,12 +74,14 @@ def checkout(ref, work):
     if ref in ("plain", "rules"):
         return None
     dest = os.path.join(work, "atlas-" + re.sub(r"[^\w.-]", "_", ref))
+    if subprocess.run(["git", "rev-parse", "-q", "--verify", ref + "^{commit}"], cwd=REPO, capture_output=True).returncode:
+        raise SystemExit(f"no commit or tag named {ref} here; run `git fetch --tags` first")
     os.makedirs(dest)
     with subprocess.Popen(["git", "archive", ref, "plugins", "pi", "package.json"], cwd=REPO, stdout=subprocess.PIPE) as p:
         with tarfile.open(fileobj=p.stdout, mode="r|") as t:
             t.extractall(dest)
     if p.returncode:
-        raise SystemExit(f"git archive {ref} failed; run `git fetch --tags` first")
+        raise SystemExit(f"git archive {ref} failed")
     if os.path.isdir(os.path.join(REPO, "node_modules")):  # Pi's durable jobs and context pager
         os.symlink(os.path.join(REPO, "node_modules"), os.path.join(dest, "node_modules"))
     return dest
@@ -92,7 +100,7 @@ def command(a, prompt, atlas=None, rules=False):
         cmd += ["--model", a.model] if a.model else []
         cmd += ["--effort", a.effort] if a.effort else []
         return cmd + (["--plugin-dir", os.path.join(atlas, "plugins", "atlas")] if atlas else [])
-    cmd = [a.bin, "-p", "--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-mcp", *extra]
+    cmd = [a.bin, "-p", "--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-mcp", "--no-context-files", *extra]
     cmd += ["--model", a.model] if a.model else []
     cmd += ["--thinking", a.effort] if a.effort else []
     if atlas:
@@ -126,13 +134,26 @@ def tally(lines):
             "input": sum(i for i, _ in seen.values()), "output": sum(o for _, o in seen.values())}
 
 
+def end(group):
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def session(cmd, cwd, log, env, timeout):
     start, late = time.time(), False
     with open(log, "w") as out, open(log + ".err", "w") as err:
+        p = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+        LIVE.add(p.pid)
         try:
-            subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout, check=False)
+            p.wait(timeout)
         except subprocess.TimeoutExpired:
             late = True
+        finally:
+            end(p.pid)  # what the agent left running, too
+            p.wait()
+            LIVE.discard(p.pid)
     with open(log, errors="replace") as f:
         row = tally(f)
     row.update(minutes=round((time.time() - start) / 60, 1), late=late)
@@ -144,7 +165,8 @@ def score(spec, path, scratch):
     finish, for example because the project hangs: that counts as every check failed."""
     shutil.rmtree(scratch, ignore_errors=True)
     unpack(spec["seed"], os.path.join(scratch, "seed"))
-    shutil.copytree(path, os.path.join(scratch, "project"), ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    shutil.copytree(path, os.path.join(scratch, "project"), symlinks=True,
+                    ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
     with open(os.path.join(scratch, "checks.py"), "w", encoding="utf-8") as f:
         f.write(spec["checks"])
     try:
@@ -157,6 +179,8 @@ def score(spec, path, scratch):
 
 
 def run(a, work, task, arm, n, atlas):
+    if STOP.is_set():
+        return None
     name = f"{task}-{re.sub(r'[^a-zA-Z0-9.-]', '_', arm)}-{n}"
     base = os.path.join(work, "runs", name)
     spec, proj = load(task), os.path.join(base, "project")
@@ -164,29 +188,33 @@ def run(a, work, task, arm, n, atlas):
     env = {k: v for k, v in os.environ.items() if not k.startswith("ATLAS_")}
     env.update(ATLAS_HOME=os.path.join(base, "atlas-home"), ATLAS_ANALYTICS="off", DO_NOT_TRACK="1")
     row = session(command(a, spec["prompt"], atlas, arm == "rules"), proj, os.path.join(base, "stream.jsonl"), env, a.timeout * 60)
-    checks = score(spec, proj, os.path.join(base, "score"))
+    try:
+        checks = score(spec, proj, os.path.join(base, "score"))
+    except OSError as e:  # one odd project must not end the bench
+        checks, row["score_error"] = [], str(e)[:300]
     row.update(task=task, arm=arm, run=n, folder=base, ok=sum(c["ok"] for c in checks), checks=spec["count"],
                scored=len(checks) == spec["count"], failed=[c["id"] for c in checks if not c["ok"]])
     return row
 
 
 def blind(text):
-    """The final message without Atlas's status line and name, so a judge cannot tell the arms apart by them."""
-    lines = text.strip().split("\n")
-    if lines[0].startswith("**ATLAS**"):
-        lines[0] = lines[0].split("|")[-1].strip()
+    """The final message without Atlas's status lines and name, so a judge cannot tell the arms apart by them."""
+    lines = [ln.split("|")[-1].strip() if re.match(r"\W*ATLAS\W*\|", ln) else ln
+             for ln in text.strip().split("\n") if not re.match(r"\s*LEDGER \|", ln)]
     return re.sub(r"(?i)\batlas(:[\w-]+)?", "the tool", "\n".join(lines)) + "\n"
 
 
 def judge(a, work, task, n, j, rows):
     """One blind comparison of a round's results. Returns {arm: {"work", "message", "overall", "serious"}}, {} if it failed."""
+    if STOP.is_set():
+        return {}
     spec, folder = load(task), os.path.join(work, "judging", f"{task}-{n}-{j}")
     unpack(spec["seed"], os.path.join(folder, "before"))
     order = random.sample(rows, len(rows))
     named = dict(zip("ABCDEFGHIJ", order))
     for letter, row in named.items():
         own = os.path.join(folder, letter)
-        shutil.copytree(os.path.join(row["folder"], "project"), os.path.join(own, "project"), ignore=JUNK)
+        shutil.copytree(os.path.join(row["folder"], "project"), os.path.join(own, "project"), symlinks=True, ignore=JUNK)
         with open(os.path.join(own, "message.md"), "w", encoding="utf-8") as f:
             f.write(blind(row["final"] or "(no final message)"))
     with open(os.path.join(folder, "request.txt"), "w", encoding="utf-8") as f:
@@ -200,19 +228,25 @@ def judge(a, work, task, n, j, rows):
             v = json.load(f)
         return {row["arm"]: {**{k: float(v[x][k]) for k in ("work", "message", "overall")},
                              "serious": sum(d["severity"] >= 2 for d in v[x]["defects"])} for x, row in named.items()}
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError):  # no verdict, or one that is not in the asked form
         return {}
+
+
+def usable(row):
+    """A run whose session worked. One that ran out of time counts: that is a result."""
+    return row["late"] or not row["error"]
 
 
 def table(rows, verdicts, arms):
     mean = lambda xs: f"{statistics.mean(xs):.1f}" if xs else "-"  # noqa: E731
     out = ["arm\truns\thidden checks\toverall\twork\tmessage\tserious faults\tminutes\treplies\tinput tokens\toutput tokens\tunfinished"]
     for arm in arms:
-        r, v = [x for x in rows if x["arm"] == arm], [x[arm] for x in verdicts if arm in x]
+        tried = [x for x in rows if x["arm"] == arm]
+        r, v = [x for x in tried if usable(x)], [x[arm] for x in verdicts if arm in x]
         out.append("\t".join([arm, str(len(r)), f"{sum(x['ok'] for x in r)}/{sum(x['checks'] for x in r)}",
                               *(mean([x[k] for x in v]) for k in ("overall", "work", "message", "serious")),
                               *(mean([x[k] for x in r]) for k in ("minutes", "replies", "input", "output")),
-                              str(sum(x["late"] or x["error"] or not x["final"] for x in r))]))
+                              str(sum(x["late"] or x["error"] or not x["final"] for x in tried))]))
     return "\n".join(out)
 
 
@@ -231,8 +265,11 @@ def main(argv=None):
     ap.add_argument("--work", default=os.path.expanduser("~/.cache/atlas-habits"))  # Atlas arms no gate under a temp folder
     a = ap.parse_args(argv)
     a.bin = a.bin or a.host
-    if not shutil.which(a.bin):
-        raise SystemExit(f"{a.bin} is not on PATH")
+    for tool in (a.bin, "git", "node"):
+        if not shutil.which(tool):
+            raise SystemExit(f"{tool} is not on PATH")
+    if sys.version_info < (3, 11) or subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True).returncode:
+        raise SystemExit("run this with Python 3.11 or newer that has pytest: the jobs' own tests need both")
     arms, tasks = a.arms.split(","), a.tasks.split(",")
     known = sorted(f[:-5] for f in os.listdir(TASKS) if f.endswith(".json"))
     if set(tasks) - set(known) or len(set(arms)) != len(arms) or len(arms) > 10:
@@ -243,22 +280,47 @@ def main(argv=None):
     print(f"{len(rounds) * len(arms)} work sessions and {len(rounds) * a.judges} judging sessions, {a.jobs} at a time, in {work}", flush=True)
     atlas = {arm: checkout(arm, work) for arm in arms}
     rows, verdicts = [], []
-    with futures.ThreadPoolExecutor(a.jobs) as pool:
+
+    def keep():
+        with open(os.path.join(work, "results.json"), "w", encoding="utf-8") as f:
+            json.dump({"host": a.host, "model": a.model, "effort": a.effort, "rows": rows, "verdicts": verdicts}, f, indent=1)
+
+    pool = futures.ThreadPoolExecutor(a.jobs)
+    try:
         for f in futures.as_completed([pool.submit(run, a, work, t, arm, n, atlas[arm]) for t, n in rounds for arm in arms]):
             r = f.result()
+            if r is None:
+                continue
             rows.append(r)
+            keep()
             print(f"{r['task']} {r['arm']} run {r['run']}: {r['ok']}/{r['checks']} checks, {r['minutes']} min"
-                  + (" OUT OF TIME" if r["late"] else " ERROR" if r["error"] else "") + ("" if r["scored"] else " CHECKS DID NOT FINISH"), flush=True)
-        todo = [pool.submit(judge, a, work, t, n, j, [r for r in rows if (r["task"], r["run"]) == (t, n)])
-                for t, n in rounds for j in range(1, a.judges + 1)]
-        verdicts = [f.result() for f in futures.as_completed(todo)]
-    with open(os.path.join(work, "results.json"), "w", encoding="utf-8") as f:
-        json.dump({"host": a.host, "model": a.model, "effort": a.effort, "rows": rows, "verdicts": verdicts}, f, indent=1)
+                  + (" OUT OF TIME" if r["late"] else f" ERROR, see {r['folder']}" if r["error"] else "")
+                  + ("" if r["scored"] else " CHECKS DID NOT FINISH"), flush=True)
+            if len(rows) == min(3, len(rounds) * len(arms)) and not any(map(usable, rows)):
+                STOP.set()
+                print("no session worked so far (signed in? usage limit?); the rest is not started", flush=True)
+        todo = []
+        for t, n in rounds:
+            group = [r for r in rows if (r["task"], r["run"]) == (t, n)]
+            if len(group) == len(arms) > 1 and all(map(usable, group)):
+                todo += [pool.submit(judge, a, work, t, n, j, group) for j in range(1, a.judges + 1)]
+            elif a.judges:
+                print(f"{t} round {n} is not judged: not every arm has a result", flush=True)
+        for f in futures.as_completed(todo):
+            verdicts.append(f.result())
+            keep()
+    except KeyboardInterrupt:
+        STOP.set()
+        print("stopping", flush=True)
+        pool.shutdown(wait=False, cancel_futures=True)
+        for group in list(LIVE):
+            end(group)
+    pool.shutdown()
     print(table(rows, verdicts, arms))
     if any(not v for v in verdicts):
         print(f"{sum(not v for v in verdicts)} judging sessions gave no usable verdict")
     print(f"results.json and every project, stream and verdict are in {work}")
-    return 0
+    return 1 if STOP.is_set() or not all(map(usable, rows)) else 0
 
 
 if __name__ == "__main__":

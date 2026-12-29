@@ -4607,17 +4607,45 @@ class GateHelperPinsTest(unittest.TestCase):
             (root / "docs" / "plans").mkdir(parents=True)
             (root / "docs" / "commands.md").write_text("old\n")
             (root / "docs" / "plans" / "roadmap-ideas.md").write_text("old\n")
+            (root / "docs" / "plans" / "olddir").mkdir()
+            (root / "docs" / "plans" / "olddir" / "a.md").write_text("old\n")
             git("init", "-q")
             git("add", "-A")
             git("commit", "-qm", "base")
             (root / "docs" / "commands.md").write_text("new\n")
             (root / "docs" / "plans" / "roadmap-ideas.md").write_text("new\n")
+            (root / "docs" / "plans" / "olddir" / "a.md").write_text("new\n")
             self.assertEqual(completion_gate._docs_name_violations(root), [])
             (root / "docs" / "plans" / "next.md").write_text("x\n")
             (root / "docs" / "review.md").write_text("x\n")
             git("mv", "docs/plans/roadmap-ideas.md", "docs/plans/ideas.md")  # a new name is this run's
             self.assertEqual(sorted(p for p, _ in completion_gate._docs_name_violations(root)),
                              ["docs/plans/ideas.md", "docs/plans/next.md", "docs/review.md"])
+
+    def test_docs_name_the_run_committed_itself_is_still_the_runs(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def git(*a, at=None):
+                env = {**os.environ, **({"GIT_COMMITTER_DATE": f"@{at} +0000"} if at else {})}
+                subprocess.run(["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True, env=env)
+
+            (root / "docs" / "plans").mkdir(parents=True)
+            (root / "docs" / "commands.md").write_text("old\n")
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-qm", "base", at=1000000000)
+            run = root / ".atlas" / ".run"
+            run.mkdir(parents=True)
+            (run / "dirty-snapshot-s1.json").write_text(json.dumps({"session": "s1", "paths": {}, "git": {"at": 1000000100}}))
+            (root / "docs" / "plans" / "next.md").write_text("x\n")
+            git("add", "docs")
+            git("commit", "-qm", "mine", at=1000000200)
+            (root / "docs" / "plans" / "next.md").write_text("y\n")
+            (root / "docs" / "commands.md").write_text("y\n")
+            self.assertEqual([p for p, _ in completion_gate._docs_name_violations(root, "s1")], ["docs/plans/next.md"])
 
     def test_docs_name_violations_fails_open_to_empty_list(self):
         import lint_docs_names

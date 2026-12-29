@@ -1,7 +1,7 @@
 # atlas-lab
 
 Maintainer-only tooling moved out of the shipped plugin: done-claim eval (`hooks/done_claim_eval.py`, rubric),
-verifier and decision evals, parity rig, the small-fix request count (`scripts/small_fix_bench.py`, real model), the single-loop fold cases (`scripts/loop_fold_bench.py`) and hook replay (`scripts/loop_replay_bench.py`), history and isolation benches, the scorecard and its probes (`scripts/`), the shared-checkout team jobs (`team_share/run.py`; `team_share/live.py` with a real model),
+verifier and decision evals, parity rig, the small-fix request count (`scripts/small_fix_bench.py`, real model), short owner messages with and without Atlas, reviewed blind (`scripts/habits_bench.py`, real model, jobs in `habits_tasks/`), the single-loop fold cases (`scripts/loop_fold_bench.py`) and hook replay (`scripts/loop_replay_bench.py`), history and isolation benches, the scorecard and its probes (`scripts/`), the shared-checkout team jobs (`team_share/run.py`; `team_share/live.py` with a real model),
 and the atlas-prompt evals (`skills/atlas-prompt/evals/`). Nothing here ships with `plugins/atlas`.
 
 Run from the repo root; tests resolve plugin modules from `plugins/atlas` via `conftest.py`:

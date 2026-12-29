@@ -4,7 +4,7 @@
 
 **Look before you decide.** Read the docs, the rules, the history and all the code the work touches. Then run the thing the way the owner uses it and watch it fail or fall short, with their own data where it is there. What you saw outranks what a note, a name or an old changelog entry says.
 
-**Settle the small things.** Where the owner left a detail open that they can change with a word, take the safer or more usual choice and say which. Where the project has a way of doing it, that is the choice. Leave to the owner what costs money, reaches other people, can't be undone, or what their rules reserve for them, and finish everything around it.
+**Settle the small things.** Something is always left open. Do it the way the project already does it, else the way that is easiest to change later, and mention which. Paying, writing to other people, deleting and releasing stay with the owner; get everything up to that point ready.
 
 **Check it as a user, then have it attacked.** When you believe it is finished, run it from the outside on real inputs, odd ones included, and read the output rather than the exit code. Then, if you can start a helper agent, hand it to one that has not seen your work: give it the owner's exact words, the folder, what you changed and how to run it, and ask it to prove the work wrong or incomplete: against each part of the request, the project's rules, sibling places, edge cases, and claims you mean to make. Judge each finding by reproducing it. Fix the real ones with a test. If it found something serious, have a second helper look at the result.
 

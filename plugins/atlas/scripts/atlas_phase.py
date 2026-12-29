@@ -362,6 +362,9 @@ def hook_capture_red(root, sid, exit_code, passed=0, failed=1, failures=None, to
     """Record the red run of the named check (the caller already matched cmd/key/raw and saw a nonzero exit)."""
     def fn(doc):
         doc["check"] = {**(doc.get("check") or {}), "red": _result(doc, exit_code, passed, failed, failures, tool_use_id, tail), "green": None}  # a fresh red invalidates an older green
+        art = ((doc.get("phases") or {}).get("validate") or {}).get("artifact") or {}
+        if art.get("regex_ok") and not _reason_hits(doc["check"]["red"], art.get("reason_regex")):
+            art["regex_ok"] = False  # the accepted reason was about another failure
 
     return update(root, sid, fn)
 
@@ -659,13 +662,14 @@ def _missing(root, doc, to_edit=False, no_code=False):
         late_go = after is not None and any(g.get("kind") == "go_ahead" for g in doc.get("grants", [])[after:])
         # a regex recorded with the plan is judged here, against the red run the hook captured
         planned = art.get("reason_regex")
+        if check.get("cmd") and not check.get("red") and not owner and doc["class"] != "build" and not (_granted(doc, "validate") or late_go):
+            # the check was renamed here: nothing has failed yet under its new name, so no reason can be about it
+            return "a red run of the named check", f"run `{check.get('cmd', '<named check>')}` with the Bash tool and let it fail"
         if _granted(doc, "validate") or late_go or (
                 not owner and (doc["class"] == "build" or art.get("regex_ok") or (planned and _reason_hits(check.get("red"), planned)))):
             return None
         if owner:
             return "owner approval", "ask the owner; any plain go-ahead reply counts (or `validate: approve`)"
-        if not check.get("red"):  # the check was renamed here: nothing has failed yet under its new name
-            return "a red run of the named check", f"run `{check.get('cmd', '<named check>')}` with the Bash tool and let it fail"
         why = " (the regex recorded with the plan does not match the captured red failure)" if planned else ""
         return "a validate reason" + why, \
             _cli("record-validate", sid) + ' --reason-regex "<text of the failure>"'
@@ -687,7 +691,7 @@ def _missing(root, doc, to_edit=False, no_code=False):
         if not _verified_finding(root, doc):
             script = os.path.join(_HERE, "atlas_finding.py")
             return "a verified finding recorded through atlas_finding.py by a verifier seat (a signed row stamped by a token-verified verifier-<id>) or by an in-process atlas:verifier subagent (the hook notes its call); lead, implementer, hand-written or unsigned rows do not count", \
-                f'dispatch atlas:verifier (`SCOPE: verify/low`); it runs python3 "{script}" --status verified'
+                f'dispatch atlas:verifier (`SCOPE: verify/medium`); it runs python3 "{script}" --status verified'
     # docs -> done is judged by the existing Stop rules a..w, so the ledger does not block it.
     return None
 

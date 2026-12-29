@@ -11,6 +11,7 @@ import _test_isolation  # noqa: F401,E402  (redirects ~/.atlas to a tempdir)
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -389,9 +390,13 @@ class CheckReportTest(Tmp):
 
     def test_a_verifier_reports_done_with_the_failure_it_reproduced(self):
         """DONE says that the checking is finished; the failing run is the finding (duet-habits bench: one bounce, 9 minutes)."""
-        text = report(evidence="1. pytest -> 2 failed")
-        self.assertEqual(self.check(text, agent="atlas:verifier"), [])
-        self.assertEqual(len(self.check(text, agent="atlas:implementer")), 1)
+        def text(deliverable):
+            return re.sub(r"(?m)^DELIVERABLE:.*", "DELIVERABLE: " + deliverable, report(evidence="1. pytest -> 2 failed"))
+        for found in ("rejected: the total is wrong", "Verdict: rejected. The total is wrong", "`needs-evidence`: no browser here"):
+            self.assertEqual(self.check(text(found), agent="atlas:verifier"), [], found)
+        for closed in ("verified, all tests pass", "none", "verified: what was rejected before is right now"):
+            self.assertEqual(len(self.check(text(closed), agent="atlas:verifier")), 1, closed)
+        self.assertEqual(len(self.check(text("rejected: x"), agent="atlas:implementer")), 1)
 
     def test_writers_files_changed_checked_readers_not(self):
         out = self.check(report(files="ghost.py"), agent="atlas:implementer")

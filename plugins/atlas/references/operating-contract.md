@@ -71,6 +71,8 @@ work," because the reader acts on what you report.
   Tried: [A, B, C]
   Need: [decision / credential / access / clarification]
   ```
+  Finished work whose last fixes no verifier has seen is not such a stop: the header says `blocked`, and
+  the reply is the normal report with one sentence on what is unchecked.
   A dispatched atlas worker does not use this block: its final message is always the
   fixed report container (contracts/worker-protocol.json) with `STATUS: BLOCKED`, the
   blocker and what was tried in DELIVERABLE, and the question in NEXT.

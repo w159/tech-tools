@@ -189,6 +189,22 @@ class ReasonAfterTheRun(Base):
         self.run_failure(error=self.NEWER, tuid="toolu_renamed")
         self.assertIsNotNone(self.red())
 
+    def test_an_accepted_reason_does_not_cover_another_failure(self):
+        self.at_validate()
+        self.run_failure(error=self.NEWER, tuid="toolu_newer")
+        self.validate("4825 == 6075")
+        self.assertIsNone(atlas_phase._missing(self.root, self.ledger()))
+        self.run_failure(error=self.NEWER.replace("AssertionError: assert 4825 == 6075", "KeyError: 'week'"), tuid="toolu_third")
+        self.assertIn("a validate reason", atlas_phase._missing(self.root, self.ledger())[0])
+
+    def test_an_accepted_reason_does_not_cover_a_renamed_check(self):
+        self.at_validate()
+        self.run_failure(error=self.NEWER, tuid="toolu_newer")
+        self.validate("4825 == 6075")
+        atlas_phase.update(self.root, SID, lambda d: d["check"].update(red=None))
+        self.assertIn("a red run of the named check", atlas_phase._missing(self.root, self.ledger())[0])
+        self.assertEqual(atlas_phase.settle(self.root, SID, "implement")["phase"], "validate")
+
     def test_a_passing_or_unrelated_run_at_validate_changes_nothing(self):
         self.at_validate()
         before = self.red()

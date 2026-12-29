@@ -86,11 +86,25 @@ class ParseTest(unittest.TestCase):
         # `node --test` prints TAP when its output is a pipe and the spec form on a terminal; a cancelled test did not pass
         tap = "not ok 4 - x\n1..11\n# tests 11\n# suites 0\n# pass 9\n# fail 2\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 127.1\n"
         self.assertEqual(Q.parse_counts(tap), {"passed": 9, "failed": 2})
-        spec = "\u2139 tests 25\n\u2139 suites 0\n\u2139 pass 24\n\u2139 fail 0\n\u2139 cancelled 1\n\u2139 duration_ms 5\n"
+        spec = tap.replace("not ok 4 - x\n1..11\n", "").replace("# ", "\u2139 ").replace("pass 9", "pass 24").replace("fail 2", "fail 0").replace(
+            "cancelled 0", "cancelled 1")
         self.assertEqual(Q.parse_counts(spec), {"passed": 24, "failed": 1})
+        colour = "".join("\x1b[34m" + ln + "\x1b[39m\n" for ln in spec.splitlines())
+        self.assertEqual(Q.parse_counts(colour), {"passed": 24, "failed": 1})
         two = tap + tap.replace("# pass 9", "# pass 3").replace("# fail 2", "# fail 0")  # npm workspaces: one summary each
-        self.assertEqual(Q.parse_counts(two), {"passed": 12, "failed": 2})
+        self.assertEqual(Q.parse_counts(two), {"passed": 3, "failed": 2}, "an earlier failure is not outweighed")
         self.assertIsNone(Q.parse_counts("# pass 9\n# a comment\n"), "a lone line is no summary")
+
+    def test_node_lines_a_test_prints_do_not_count(self):
+        block = "# tests 9\n# suites 0\n# pass 9\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1.0\n"
+        self.assertEqual(Q.parse_counts(block + "FAILED t.py::t - x\n1 failed in 0.1s"), {"passed": 0, "failed": 1})
+        self.assertEqual(Q.parse_counts(block + "1 skipped in 0.1s"), {"passed": 0, "failed": 0})
+        self.assertEqual(Q.parse_counts(block.replace("# fail 0", "# fail 1") + "3 passed in 0.1s"), {"passed": 3, "failed": 0})
+        self.assertEqual(Q.parse_counts(block + "--- FAIL: TestX (0.00s)\nFAIL\tx/y\t0.1s\n"), {"passed": 0, "failed": 1})
+        one = block.replace("tests 9", "tests 1").replace("pass 9", "pass 1")
+        self.assertEqual(Q.parse_counts("# pass 100\nok 1 - x\n1..1\n" + one), {"passed": 1, "failed": 0})
+        none = block.replace("tests 9", "tests 0").replace("pass 9", "pass 0")
+        self.assertEqual(Q.parse_counts(block + none), {"passed": 0, "failed": 0}, "the run's own block is the last")
 
     def test_jest_vitest_cargo_go(self):
         self.assertEqual(Q.parse_counts("Tests:       1 failed, 12 passed, 13 total\n"), {"passed": 12, "failed": 1})

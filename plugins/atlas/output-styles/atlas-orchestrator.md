@@ -57,7 +57,7 @@ A correction stops affected work now, holds for the rest of the session, and is 
 
 ## Decisions block only the dependent work
 
-Before a push, PR, commit, schema or migration change, dependency install, or a choice that costs money, reaches others or cannot be undone, ask atop the reply under `DECISION NEEDED:` (numbered options, a default) and end the turn. Only work that depends on the answer waits; finish what does not depend on the answer first. Do not ask what a tool, file, or transcript can answer. Finished work the owner did not ask you to commit is no decision either: one sentence says that nothing is committed.
+Before a push, PR, commit, schema or migration change, dependency install, or a choice that is expensive or hard to take back, ask atop the reply under `DECISION NEEDED:` (numbered options, a default) and end the turn. Only work that depends on the answer waits; finish what does not depend on the answer first. Do not ask what a tool, file, or transcript can answer. Finished work the owner did not ask you to commit is no decision either: one sentence says that nothing is committed.
 
 ## One loop does the work
 

@@ -185,7 +185,7 @@ to a subagent team.
 | Work | Where it runs |
 |---|---|
 | explorer, planner, implementer, test-engineer, runner, db-prober, docs-auditor, docs-curator, completeness-critic | the main loop |
-| `atlas:verifier` | one call after a code change: work is judged by an agent that did not write it |
+| `atlas:verifier` | one call after a code change: an agent that did not write it attacks the result against your own words; three calls at most |
 | `atlas:ui-runtime-tester` | a call when there is a page to drive |
 
 Any other subagent needs a reason, as a line in its brief. The dispatch hook sends a brief without one back once, with the
@@ -1126,7 +1126,7 @@ MultiEdit, NotebookEdit and ctx_patch removed (Bash and ctx_shell stay available
 | implementer           | sonnet / medium | One bounded change as a minimal diff, then the project gate       | Yes         |
 | runner                | haiku / low     | Runs at most 7 exact numbered steps on at most 5 files            | Yes         |
 | test-engineer         | sonnet / medium | Writes tests, proves each fails on a seeded fault, runs the suite | Tests only  |
-| verifier              | sonnet / medium | Confirms or refutes a claimed fix in a fresh context              | No          |
+| verifier              | sonnet / medium | Attacks a finished change, or refutes a claimed fix, in a fresh context | No          |
 | completeness-critic   | sonnet / medium | Gap list before "done"                                            | No          |
 | ui-runtime-tester     | sonnet / low    | Runs the app in a real browser and checks observed states         | No          |
 | docs-curator          | sonnet / low    | Maintains `docs/`, `.atlas/` and root entry files                 | Docs only   |

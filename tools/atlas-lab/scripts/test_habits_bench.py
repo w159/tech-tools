@@ -3,8 +3,10 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
 import habits_bench as hb
 import pytest
@@ -29,6 +31,14 @@ if "judge.md" in prompt:
     json.dump(v, open("verdict.json", "w"))
     final = "done"
 else:
+    if os.path.exists(os.path.dirname(os.path.abspath(sys.argv[0])) + "/broken"):
+        print(json.dumps({"type": "result", "is_error": True, "result": "usage limit reached"}))
+        sys.exit(1)
+    if os.path.exists(os.path.dirname(os.path.abspath(sys.argv[0])) + "/slow"):
+        import subprocess, time
+        subprocess.Popen(["sleep", "300"])
+        time.sleep(300)
+    os.symlink("nowhere", "dangling")
     helped = "--append-system-prompt" in a or "--plugin-dir" in a or "-e" in a
     if helped:
         open("a.txt", "w").write("good\\n")
@@ -53,6 +63,7 @@ def bench(tmp_path, monkeypatch):
         {"prompt": "make a.txt good", "points": ["a.txt says good"], "count": 2, "checks": CHECKS,
          "seed": {"a.txt": "bad\n", "run.sh": {"text": "#!/bin/sh\n", "exec": True}, "b": {"b64": "/wA="}}, "ref": {"a.txt": "good\n"}}))
     monkeypatch.setattr(hb, "TASKS", str(tasks))
+    hb.STOP.clear()
     host = tmp_path / "host"
     host.write_text(HOST % sys.executable)
     host.chmod(0o755)
@@ -79,6 +90,43 @@ def test_a_project_the_checks_cannot_finish_counts_as_failed(bench, tmp_path, ca
     bench("--arms", "plain", "--judges", "0")
     out = capsys.readouterr().out
     assert "0/2 checks" in out and "CHECKS DID NOT FINISH" in out
+
+
+def test_sessions_that_cannot_work_are_not_scored(bench, tmp_path, capsys):
+    (tmp_path / "broken").write_text("")
+    assert bench("--runs", "3", "--jobs", "1", "--judges", "1") == 1
+    out = capsys.readouterr().out
+    assert "the rest is not started" in out and out.count("ERROR, see") <= 4 and "is not judged" in out
+    rows = [line.split("\t") for line in out.splitlines() if "\t" in line][1:]
+    assert all(r[1:4] == ["0", "0/0", "-"] for r in rows)
+
+
+def test_a_timeout_and_ctrl_c_end_what_the_agent_started(bench, tmp_path):
+    (tmp_path / "slow").write_text("")
+    code = ("import sys, habits_bench as hb; hb.TASKS = sys.argv[1]; "
+            "sys.exit(hb.main(['--bin', sys.argv[2], '--work', sys.argv[3], '--tasks', 'T1', '--runs', '4']))")
+    p = subprocess.Popen([sys.executable, "-c", code, hb.TASKS, str(tmp_path / "host"), str(tmp_path / "w2")],
+                         cwd=os.path.dirname(hb.__file__), stdout=subprocess.PIPE, text=True)
+    deadline = time.time() + 30
+    while time.time() < deadline and len(list((tmp_path / "w2").glob("*/runs/*/stream.jsonl"))) < 2:
+        time.sleep(0.2)
+    time.sleep(1)
+    p.send_signal(signal.SIGINT)
+    out = p.communicate(timeout=30)[0]
+    assert p.returncode == 1 and "stopping" in out
+    assert len(list((tmp_path / "w2").glob("*/runs/*/stream.jsonl"))) == 2, "no further session was started"
+    here = subprocess.run(["pgrep", "-f", str(tmp_path / "host")], capture_output=True, text=True).stdout.split()
+    assert not here
+
+
+def test_an_unknown_ref_is_named(bench):
+    with pytest.raises(SystemExit, match="no commit or tag named no-such-tag"):
+        bench("--arms", "plain,no-such-tag")
+
+
+def test_a_judge_sees_no_atlas_lines():
+    text = hb.blind("Fixed.\n\n**ATLAS** | x done | all good\nLEDGER | 3/3 | now: - | left: -\nThe atlas:verifier agreed.")
+    assert text == "Fixed.\n\nall good\nthe tool agreed.\n".replace("the tool agreed", "The the tool agreed")
 
 
 def test_wrong_names_stop_before_a_session_starts(bench):
