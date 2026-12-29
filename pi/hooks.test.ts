@@ -200,6 +200,9 @@ test("atlas_agent is Agent, and a hook's updatedInput prompt rewrites the task",
 	const input = { agent: "explorer", task: "look" };
 	await call("atlas_agent", input);
 	expect(input.task).toBe("look\nCHANNEL: x");
+	const resumed = { resume: "run-1" };
+	await call("atlas_agent", resumed);
+	expect(resumed).toEqual({ resume: "run-1" }); // a brief beside the id would make atlas_agent refuse it
 });
 
 test("post hooks add context, failures go to PostToolUseFailure, async hooks do not block", async () => {

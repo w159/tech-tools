@@ -24,7 +24,7 @@ function host(branch: any[] = []) {
 	const events: Record<string, any> = {};
 	const commands: Record<string, any> = {};
 	const renderers: Record<string, any> = {};
-	const h = { events, commands, renderers, branch, component: undefined as any, closed: false } as any;
+	const h = { events, commands, renderers, branch, component: undefined as any, closed: false, labels: {} } as any;
 	registerProof(
 		{ on: (name: string, handler: any) => void (events[name] = handler) } as any,
 		{
@@ -32,12 +32,13 @@ function host(branch: any[] = []) {
 			registerEntryRenderer: (type: string, renderer: any) => (renderers[type] = renderer),
 			registerCommand: (name: string, command: any) => (commands[name] = command),
 			registerShortcut: (key: string) => (h.shortcut = key),
+			setLabel: (id: string, label: string) => (h.labels[id] = label),
 		} as any,
 	);
 	h.ctx = {
 		cwd: home,
 		mode: "tui",
-		sessionManager: { getBranch: () => branch },
+		sessionManager: { getBranch: () => branch, getLabel: (id: string) => h.labels[id] },
 		ui: {
 			custom: (factory: any) =>
 				new Promise<void>((done) => {
@@ -188,4 +189,27 @@ test("workers and the knob register nothing", () => {
 			delete process.env[name];
 		}
 	}
+});
+
+test("a turn that proved the work gets one mark in the tree, and the owner's label stays", async () => {
+	const h = await started();
+	const turn = (id: string) => h.events.turn_end({ messageEntryId: id }, h.ctx);
+	turn("e0");
+	h.tool("edit", { path: join(home, "a.ts") });
+	turn("e1");
+	h.run("bun test", 1);
+	turn("e2");
+	h.run("bun test");
+	turn("e3");
+	turn("e4");
+	expect(h.labels).toEqual({ e3: "checks passed: bun test" });
+	h.labels.e5 = "mine";
+	h.tool("edit", { path: join(home, "a.ts") });
+	h.run("bun test");
+	turn("e5");
+	expect(h.labels.e5).toBe("mine");
+	// a session opened again does not mark the same proof twice
+	const again = await started(h.branch);
+	again.events.turn_end({ messageEntryId: "e6" }, again.ctx);
+	expect(again.labels).toEqual({});
 });

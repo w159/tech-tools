@@ -83,6 +83,15 @@ class Scan(Base):
             with self.subTest(bad):
                 self.assertEqual(self.one(sh(bad, output, 1), sh(good)), want)
 
+    def test_without_a_fix_what_ran_next_is_kept_for_the_model(self):
+        found = learn.scan(transcript(self.tmp / "t.jsonl", [sh("pytest", "sh: pytest: command not found", 127), sh("ls nowhere", "ls: no", 2), sh("make check", "ok"), sh("make check", "ok")]))
+        self.assertEqual((found["cmd:pytest"]["fix"], found["cmd:pytest"]["after"]), ("", ["make check"]))
+
+    def test_a_second_guess_that_failed_too_is_not_the_fix(self):
+        calls = sh("pytest -q", "bash: pytest: command not found", 127), sh("python3 -m pytest", "python3: No module named pytest", 1), sh(".venv/bin/python -m pytest", "2 passed")
+        fix = (True, ".venv/bin/python -m pytest")
+        self.assertEqual(self.one(*calls), {"cmd:pytest": fix, "cmd:python3 -m pytest": fix})
+
     def test_a_red_test_is_not_a_command_that_could_not_run(self):
         self.assertEqual(self.one(sh("python3 -m pytest", "E ModuleNotFoundError: No module named 'app'\n1 failed", 1), sh("python3 -m pytest -k other", "1 passed")), {})
 

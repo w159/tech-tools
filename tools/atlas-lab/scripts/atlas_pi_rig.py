@@ -472,7 +472,18 @@ def kept_branch(rig, rows):
     check(rows, "the lead's own branch is gone", "helper" in r[3] and "helper" not in r[5], f"{r[3]} {r[5]}")
 
 
-@scenario("Stop gate: header missing, refused as often as Claude Code refuses it")
+@scenario("Todo list habit: an edit without a list is refused, and goes through once there is one", env={"ATLAS_PI_HABITS": "on", "ATLAS_PHASE_GATE": "off"})
+def habits(rig, rows):
+    edit = call("write", path="extra.py", content="X = 1\n")
+    look = call("read", path="app.py")  # a lookup or a one-line fix needs no list: three calls are free
+    model = Model({"": [look, look, look, edit, call("todo_write", todos=[{"content": "[implement] add extra.py", "status": "in_progress"}]), edit, text("**ATLAS** | ⛔ blocked | stopped")]})
+    rig.run("add extra.py", model)
+    r = model.results()[3:] + [""] * 3
+    check(rows, "the edit without a list is refused and names the tool", "todo_write" in r[0], r[0])
+    check(rows, "the same edit then lands", rig.read("extra.py") == "X = 1\n" and "no todo list" not in r[2], r[2])
+
+
+@scenario("Stop gate: a reply without the header gets one, marked as added, and is not sent back for it")
 def stop_header(rig, rows):
     task = brief("audit/low", "say what app.py holds.", "one line on app.py:1")
     model = Model({
@@ -481,16 +492,14 @@ def stop_header(rig, rows):
             bash(script("atlas_todo.py", "set", """'[{"content":"[research] look","status":"in_progress"}]'""", f"--session {rig.sid}")),
             call("atlas_agent", agent="atlas:explorer", name="look", task=task),
             text("It defines add."),
-            text("It still defines add."),
-            text("**ATLAS** | 🔍 research | app.py:1 defines add; one board item open"),
+            text("**ATLAS** | ⛔ blocked | app.py:1 defines add; one board item open"),
         ],
     })
     rig.run("what is in app.py? use an agent", model)
-    users = "\n".join(model.users())
     check(rows, "the explorer agent's report reached the lead", any("defines add" in x for x in model.results()), model.results()[-1:])
-    check(rows, "a reply without the header is sent back", "header" in users.lower() and len(model.seen()) >= 4, f"{len(model.seen())} lead requests")
-    check(rows, "a second reply without it is sent back too", len(model.seen()) >= 5, f"{len(model.seen())} lead requests")
-    check(rows, "the reply with the header ends the turn", len(model.seen()) == 5, f"{len(model.seen())} lead requests")
+    check(rows, "the reply without a header gets one that says Atlas added it", "header added by Atlas" in rig.out)
+    sent = model.users()[1:]
+    check(rows, "only an unfinished phase is sent back, never the missing header", len(sent) == 1 and "header says research" in sent[0], [u[:200] for u in sent])
 
 
 @scenario("Dispatch gates: no board and a brief without SCOPE are refused, a full brief runs")
@@ -797,7 +806,15 @@ def lead_killed(rig, rows):
     check(rows, "the new session is told about the cut-off run and its id", runs and runs[0] in again.system() and "cut off" in again.system())
     check(rows, "resuming finishes it, each step done once", "STATUS: DONE" in r[1] and rig.read("steps.txt") == "one\ntwo\n", f"{rig.read('steps.txt')!r} {r[1]}")
     calls = len(again.seen(STEPS))
-    check(rows, "a second resume returns the stored report without a model call", "STATUS: DONE" in r[2] and calls == 2, f"{calls} worker requests: {r[2]}")
+    check(rows, "a second resume says the report was already delivered, without a model call", "already delivered" in r[2] and calls == 2, f"{calls} worker requests: {r[2]}")
+
+
+def _file(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
 
 
 def team_steps(rig: Rig, scope: str, tasks: dict[str, str], *then: dict) -> list[dict]:
@@ -829,7 +846,8 @@ def team(rig, rows):
     check(rows, "a seat may read but not edit", "read" in seat_tools and "edit" not in seat_tools and "write" not in seat_tools, seat_tools)
     check(rows, "a seat's force push is refused", not parity.remote_has_main(rig.remote) and "force" in (model.results("say what app.py") or [""])[0].lower())
     check(rows, "a seat's bare reply is sent back for the report block", len(model.seen("say what app.py")) == 4, f"{len(model.seen('say what app.py'))} requests")
-    check(rows, "the lead reads the repaired report", "defines add" in r[2] and "It has add" not in r[2], r[2])
+    reports = "".join(_file(p) for p in re.findall(r"report: (\S+)", r[2]))
+    check(rows, "the lead is pointed at the repaired report", "defines add" in reports and "It has add" not in r[2] + reports, r[2])
     check(rows, "the killed seat did each step once", rig.read("steps.txt") == "one\ntwo\n", repr(rig.read("steps.txt")))
 
 
@@ -856,7 +874,7 @@ def team_lost(rig, rows):
     r = model.results() + [""] * 5
     check(rows, "wait says what was lost and how to continue it", f"resume --team {rig.team}" in r[2], r[2])
     check(rows, "resume starts the seat again", "continue in their saved session" in r[3], r[3])
-    check(rows, "the team then finishes", "1/1" in r[4] and "steps.txt:2" in r[4], r[4])
+    check(rows, "the team then finishes", "1/1" in r[4] and "steps.txt:2" in "".join(_file(p) for p in re.findall(r"report: (\S+)", r[4])), r[4])
     check(rows, "each step ran exactly once", rig.read("steps.txt") == "one\ntwo\n", repr(rig.read("steps.txt")))
 
 
@@ -977,23 +995,24 @@ def save_credentials(rig: Rig, **values: str) -> str:
 ACCOUNT = [call("tool_search", query="knowbe4 account"), call("mcp__knowbe4__knowbe4_account_get")]
 
 
-@scenario("Armada sign-in: a rejected key is named, /armada-config replaces it, and the connector works again in the same session",
+@scenario("Armada sign-in: a rejected key is named, outside the terminal no key is asked for, and a new one in the file works in the next session",
           env={"ATLAS_GATES": "off", "ATLAS_PI_CONNECTORS": ""})
 def armada_sign_in(rig, rows):
     old, new = "old-key-1111", "new-key-2222"
     vendor = Vendor(new)
     path = save_credentials(rig, KNOWBE4_API_KEY=old, KNOWBE4_BASE_URL=vendor.url)
     model = Model({"": [*ACCOUNT, text("the key was rejected"), ACCOUNT[1], text("done")]})
-    events = rig.talk(model, ("get the account", []), ("/armada-config knowbe4", ["Change its sign-in", new, "", ""]), ("again", []))
+    events = rig.talk(model, ("get the account", []), ("/armada-config knowbe4", ["Change its sign-in", new, "", ""]))
+    kept = _file(path)
+    save_credentials(rig, KNOWBE4_API_KEY=new, KNOWBE4_BASE_URL=vendor.url)
+    rig.talk(model, ("again", []))
     seen = model.results() + [""] * 3
     sent = json.dumps([r["body"] for r in model.requests])
-    saved = open(path, encoding="utf-8").read()
     notes = [e.get("message", "") for e in events if e.get("method") == "notify"]
     check(rows, "the vendor's 401 reaches the model", "401" in seen[1], seen[1])
     check(rows, "Atlas names the stale credential and the command that replaces it", "STALE CREDENTIAL" in sent and "/armada-config knowbe4" in sent, seen[1])
-    check(rows, "the command saves the new key and keeps the rest of the file", f"KNOWBE4_API_KEY={new}" in saved and old not in saved and "# mine" in saved and vendor.url in saved, notes)
-    check(rows, "only the owner can read the file", os.stat(path).st_mode & 0o777 == 0o600, oct(os.stat(path).st_mode))
-    check(rows, "the same call works after it, with no restart", "Contoso" in seen[2] and vendor.calls[-1][1], seen[2])
+    check(rows, "a session without a terminal asks for no key and says where to type it", any("only typed in the terminal UI" in n for n in notes) and old in kept and new not in kept, notes)
+    check(rows, "with the new key in the file the same call works", "Contoso" in seen[2] and vendor.calls[-1][1], seen[2])
     check(rows, "neither key was ever sent to the model", new not in sent and old not in sent)
 
 
@@ -1001,10 +1020,11 @@ def armada_sign_in(rig, rows):
           env={"ATLAS_GATES": "off", "ATLAS_PI_CONNECTORS": ""})
 def armada_setup(rig, rows):
     vendor = Vendor("first-key-3333")
+    save_credentials(rig, KNOWBE4_API_KEY="first-key-3333", KNOWBE4_BASE_URL=vendor.url)
     model = Model({"": [*ACCOUNT, text("done"), text("done"), text("done")]})
     events = rig.talk(
         model,
-        ("/armada-config", ["knowbe4", "first-key-3333", "", vendor.url]),
+        ("/armada-config", ["knowbe4"]),
         ("get the account", []),
         ("/armada-config gateway", ["http://plain.example/mcp"]),
         ("/armada-config gateway", ["https://gateway.example.test/mcp"]),
@@ -1012,12 +1032,10 @@ def armada_setup(rig, rows):
         ("say done", []),
     )
     seen = model.results() + [""] * 2
-    asked = [e.get("title", "") for e in events if e.get("method") == "input"]
     menu = next((e["options"] for e in events if e.get("method") == "select"), [])
     config = json.loads(open(os.path.join(rig.agent, "mcp.json"), encoding="utf-8").read() or "{}")
     listed = re.search(r"<mcp_servers.*?</mcp_servers>", model.requests[-1]["body"]["messages"][0]["content"] if model.requests else "", re.S)
-    check(rows, "the menu shows what each connector still needs", any(o.startswith("knowbe4 - needs") for o in menu) and any(o.startswith("vanta") for o in menu), menu)
-    check(rows, "it asks for each value in armada's own words", len(asked) >= 3 and "KnowBe4" in asked[0], asked[:3])
+    check(rows, "the menu shows what each connector still needs", any(o.startswith("ninjaone - needs") for o in menu) and any(o.startswith("vanta") for o in menu), menu)
     check(rows, "the connector works in the same session", "Contoso" in seen[1], seen[1])
     check(rows, "a gateway address without https is refused", any("starts with https" in e.get("message", "") for e in events))
     check(rows, "the gateway lands in Pi's own MCP config", config.get("mcpServers", {}).get("company-gateway", {}).get("url") == "https://gateway.example.test/mcp", config)
@@ -1109,7 +1127,8 @@ def main(argv: list[str] | None = None) -> int:
         """A scenario on its own throwaway machine, so they can run side by side."""
         spec, rows, started, rig = SCENARIOS[name], [], time.time(), None
         try:
-            rig = Rig(a.pi, {**env, **spec.get("env", {})})
+            # the todo list habit answers an edit before the gate a scenario asks about; `habits` tests it by itself
+            rig = Rig(a.pi, {"ATLAS_PI_HABITS": "off", **env, **spec.get("env", {})})
             spec["fn"](rig, rows)
         except Exception as error:  # noqa: BLE001 -- one broken scenario must not hide the others
             check(rows, "the scenario ran", False, f"{type(error).__name__}: {error}")

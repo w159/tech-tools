@@ -341,6 +341,8 @@ def _could_not_run(segments: list, output: str) -> tuple | None:
 def _worked_instead(kind: str, subject: str, words: list, later: list) -> list | None:
     """The words of the command that did run in place of the failed one, or None."""
     for segments, output in later:
+        if _could_not_run(segments, output):
+            continue  # a second guess that failed too
         ok = not _EXIT.match(output)
         for w in segments:
             head = os.path.basename(w[0])
@@ -406,6 +408,9 @@ def scan(transcript_path: str) -> dict:
         fix = _worked_instead(kind, subject, sig if kind == "module" else words, shell[i + 1: i + 1 + FIX_WITHIN])
         row = found.setdefault("cmd:" + bad, {"fail": True, "kind": kind, "title": f"`{bad}` does not run", "bad": bad, "fix": ""})
         row["fix"] = _plain(fix) if fix else row["fix"]
+        if not row["fix"]:  # no rule can be written from this alone; what ran next is evidence for a model that is asked
+            ran = [w for s, out in shell[i + 1: i + 1 + FIX_WITHIN] if not _EXIT.match(out) and not _could_not_run(s, out) for w in s]
+            row["after"] = [x for x in dict.fromkeys(_plain(w[:6]) for w in ran) if x][:3]
     for key, (n, bad) in miss.items():
         if n:  # one slip in a long session is normal; one in ten calls is a habit
             found[key] = {"fail": bad * 10 >= n and bad > 0, "kind": "habit", "title": HABITS[key]["title"], "bad": "", "fix": ""}
@@ -475,6 +480,7 @@ def observe(root, session: str, transcript_path: str) -> bool:
                     continue  # nothing is kept about what never failed
                 f = data["failures"][key] = {"kind": row["kind"], "title": row["title"], "bad": row["bad"], "fix": "", "first": now, "seen": {}}
             f["fix"] = row["fix"] or f["fix"]
+            f["after"] = row.get("after") or f.get("after") or []
             f["seen"][sid] = int(row["fail"])
             f["last"] = now
             f["seen"] = dict(list(f["seen"].items())[-SEEN_CAP:])
@@ -832,13 +838,13 @@ def ask(root, key: str = "") -> dict:
     f = data["failures"][key]
     was = [r for r in data["rules"].values() if any(h["to"] in ("kept", "dropped") for h in r["history"])]
     good = [r["text"] for r in was if r["state"] == "kept"][-5:]
-    bad = [f"{r['text']} ({r['history'][-1]['why']})" for r in was if r["state"] == "dropped"][-5:]
+    bad = [f"{r['text']} ({r['history'][-1]['why']})" for r in was if r["state"] == "dropped" and r["key"] == key][-5:]
     lines = [
         "A coding agent keeps making the same mistake in one project. Write ONE rule it reads at the start of a session so the mistake stops.",
         f"The mistake: {f['title']}. " + _times(f).capitalize() + ".",
-        f"What worked in its place: `{f['fix']}`." if f["fix"] else "Nothing that worked in its place was seen.",
+        f"What worked in its place: `{f['fix']}`." if f["fix"] else "What ran right after it: " + ", ".join(f"`{x}`" for x in f["after"]) + "." if f.get("after") else "Nothing that worked in its place was seen.",
         "Rules that worked in this project:\n" + "\n".join(f"- {t}" for t in good) if good else "",
-        "Rules that were tried and dropped:\n" + "\n".join(f"- {t}" for t in bad) if bad else "",
+        "Rules for this mistake that were tried and dropped:\n" + "\n".join(f"- {t}" for t in bad) if bad else "",
         f"At most {TEXT_CAP} characters, one line, plain words. Say what to do, not what to avoid. Name no gate, hook, test to skip, approval, link or setting: such a rule is refused.",
         "Reply with the rule and nothing else.",
     ]
