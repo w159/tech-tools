@@ -184,7 +184,7 @@ test("progress and usage of the child reach the lead", async () => {
 	usage.length = 0;
 	const updates: any[] = [];
 	await tool().execute("call2", { agent: "explorer", name: "look", task: "do it" }, undefined, (u: any) => updates.push(u.content[0].text), ctx);
-	expect(updates).toEqual(["look: 0s, 1 tool call, now read app.py"]);
+	expect(updates).toEqual([expect.stringMatching(/^look: \d+s, 1 tool call, now read app\.py$/)]); // the seconds are the machine's
 	expect(running()).toEqual([]);
 	expect(usage).toEqual([{ kind: "subagent", provider: "p", model: "m", usage: { input: 7 }, note: "explorer" }]);
 });

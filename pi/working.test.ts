@@ -1,5 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
-import { registerWorking } from "./working";
+import { afterEach, expect, mock, test } from "bun:test";
+import * as tuiStub from "./tui-stub.ts";
+
+mock.module("@earendil-works/pi-tui", () => ({ ...tuiStub }));
+const { registerWorking } = await import("./working.ts");
 
 const saved = { ...process.env };
 afterEach(() => {

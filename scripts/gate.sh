@@ -126,7 +126,22 @@ leftover_pytest() {
 }
 bun_test() { need bun && in_dir "$ATLAS" bun test --timeout 20000 "$@"; }
 # the Pi adapter lives at the repo root, outside the atlas bun runner
-bun_pi() { need bun && bun test --timeout 20000 ./pi; } # ./ because a bare filter matches any path containing "pi"
+# One process per file, four at a time: 45 s in one process, about 15 s this way. ./ because a bare filter matches any
+# path containing "pi".
+bun_pi() {
+  need bun || return 1
+  local d
+  d=$(mktemp -d "$OUT/bunpi.XXXXXX") || return 1
+  printf '%s\n' ./pi/*.test.ts | D="$d" xargs -P 4 -n 1 bash -c '
+    log="$D/$(basename "$1").log"
+    bun test --timeout 20000 "$1" > "$log" 2>&1 || mv "$log" "$log.failed"
+  ' _
+  if compgen -G "$d/*.failed" > /dev/null; then
+    tail -n 60 "$d"/*.failed
+    return 1
+  fi
+  echo "PASS $(cat "$d"/*.log | awk '/^ *[0-9]+ pass$/ { n += $1 } END { print n + 0 }') Pi tests"
+}
 node_test() { need node && in_dir telemetry/server node --test ${NODE_JOBS:+--test-concurrency="$NODE_JOBS"}; }
 
 # Fast Python files (repo-relative, one per line) from stdin -> one pytest process per file, $JOBS at a time,
