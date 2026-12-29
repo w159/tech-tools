@@ -325,6 +325,13 @@ run() {
 		sleep 0.2
 	done
 	status=$(tm display-message -p -t s '#{pane_dead}:#{pane_dead_status}')
+	# A busy tmux can miss that its pane's shell ended and then holds it as a zombie with no exit code: have it look
+	for ((i = 0; i < 25; i++)); do
+		[ "$status" = "1:" ] || break
+		kill -CHLD "$(tm display-message -p '#{pid}')"
+		sleep 0.2
+		status=$(tm display-message -p -t s '#{pane_dead}:#{pane_dead_status}')
+	done
 	[ "$status" = "1:0" ] && ok "/quit exits 0" || bad "/quit did not exit cleanly (dead:status = $status)"
 	sleep 1
 	left=""
