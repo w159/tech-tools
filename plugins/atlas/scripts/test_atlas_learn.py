@@ -73,9 +73,9 @@ class Scan(Base):
             "python -V": ("bash: python: command not found", "python3.13 -V", {"cmd:python": (True, "python3.13")}),
             "python3 -m pytest x": ("/usr/bin/python3: No module named pytest", ".venv/bin/python -m pytest x", {"cmd:python3 -m pytest": (True, ".venv/bin/python -m pytest")}),
             "python3 -m unittest --silent tests.t": ("error: unrecognized arguments: --silent", "python3 -m unittest -q tests.t", {"cmd:python3 -m unittest --silent": (True, "")}),
-            "git log --onelin main": ("fatal: unrecognized argument: --onelin", "git log --oneline main", {"cmd:git log --onelin": (True, "git log --oneline")}),
+            "git log --onelin main": ("fatal: unrecognized argument: --onelin", "git log --oneline main", {"cmd:git log --onelin": (True, "")}),
             "npx tsc --noemitt src": ("error TS5023: Unknown compiler option '--noemitt'.", "npx tsc --noEmit src", {"cmd:npx tsc --noemitt": (True, "")}),
-            "grep -oP 'a' f.txt": ("grep: invalid option -- P\nusage: grep", "grep -oE 'a' f.txt", {"cmd:grep -P": (True, "grep -oE")}),
+            "grep -oP 'a' f.txt": ("grep: invalid option -- P\nusage: grep", "grep -oE 'a' f.txt", {"cmd:grep -P": (True, "")}),
             "npm run tests": ('npm ERR! Missing script: "tests"', "npm run test", {"cmd:npm run tests": (True, "")}),
             "sed -i 's/a/b/' f": ('sed: 1: "f": invalid command code f', "sed -i '' 's/a/b/' f", {"cmd:sed -i": (True, "sed -i ''")}),
             "herdr pane closes 1": ("error: unknown command 'closes'", "herdr pane close 1", {"cmd:herdr pane closes": (True, "")}),
@@ -286,6 +286,61 @@ class Owner(Base):
         self.assertEqual(self.rules()[rid]["state"], "kept")
         self.assertEqual([h["by"] for h in self.rules()[rid]["history"]], ["atlas", "owner", "owner", "owner"])
 
+    def test_a_dropped_rule_is_not_followed_by_another_wording(self):
+        for _ in range(3):
+            self.session(lambda _: MISS)
+        rid = next(iter(self.rules()))
+        learn.act(self.root, "drop", rid)
+        for _ in range(10):
+            self.session(lambda _: MISS)
+        self.assertEqual((self.states(), learn.stuck(learn.load(self.root)[0])), (["dropped"], []))
+        self.assertTrue(learn.picture(self.root)["failures"][0]["closed"])
+        learn.act(self.root, "resume", rid)
+        self.assertEqual(self.states(), ["trial"])
+
+    def test_undo_gives_the_evidence_back_and_goes_further_back_each_time(self):
+        for _ in range(8):
+            self.session(lambda _: MISS)
+        rid, before = next(iter(self.rules().items()))
+        for verb in ("pause", "drop"):
+            learn.act(self.root, verb, rid)
+        for state in ("paused", "trial"):
+            self.assertEqual(learn.act(self.root, "undo", rid), "")
+            self.assertEqual(self.rules()[rid]["state"], state)
+        self.assertEqual((self.rules()[rid]["on"], self.rules()[rid]["off"]), (before["on"], before["off"]))
+        self.assertEqual(learn.act(self.root, "undo", rid), "nothing to undo")
+
+    def test_a_rule_taken_up_again_after_a_quiet_time_gets_its_trial(self):
+        for _ in range(3):
+            self.session(lambda _: MISS)
+        rid = next(iter(self.rules()))
+        learn.act(self.root, "pause", rid)
+        for _ in range(learn.IDLE_AFTER + 5):
+            self.session(lambda _: [sh("ls")])
+        learn.act(self.root, "resume", rid)
+        self.session(lambda _: [sh("ls")])
+        self.assertEqual(self.states(), ["trial"])
+
+    def test_atlas_dropping_a_rule_leaves_the_owner_the_last_word(self):
+        for _ in range(3):
+            self.session(lambda _: MISS)
+        data = learn.load(self.root)[0]
+        rid, rule = next(iter(data["rules"].items()))
+        learn._move(rule, "dropped", learn.NOT_NEEDED)
+        learn._save(self.root, data)
+        self.assertEqual(learn.act(self.root, "drop", rid), "")
+        for _ in range(5):
+            self.session(lambda _: MISS)
+        self.assertEqual(self.states(), ["dropped"])
+
+    def test_more_kept_rules_than_fit_take_turns(self):
+        self.session(lambda _: MISS)
+        data = learn.load(self.root)[0]
+        for i in range(12):
+            data["rules"][f"k{i}"] = {"key": "cmd:x", "text": f"Kept rule {i}.", "method": "fact", "state": "kept", "made": 1, "on": {}, "off": {}, "history": [{"at": 1, "from": "", "to": "kept", "why": "", "by": "atlas"}]}
+        learn._save(self.root, data)
+        self.assertEqual(len({i for n in range(40) for i in learn.start(self.root, f"t{n}")["on"]}), 12)
+
     def test_the_owners_choice_is_not_credited_to_the_way_it_was_written(self):
         for _ in range(3):
             self.session(lambda _: MISS)
@@ -387,6 +442,29 @@ class Hostile(Base):
         learn._record_file().write_text('{"p": {"fact": {"kept": -5, "dropped": 0}}, "q": 3}')
         learn.start(self.root, "c")
         self.session(lambda _: [sh("pytest \udc80", "bash: pytest: command not found", 127)])
+
+    def test_an_error_is_read_for_what_it_says(self):
+        """A second review: false rules from words that were arguments, output or another program's."""
+        for bad, output, code in (
+            ("cargo build --release release", "error: unexpected argument 'release' found", 1), ("python3 report.py acmebank", "error: unrecognized arguments: acmebank", 2),
+            ("terraform apply --dry-run", "unknown flag: --dry-run", 1), ("git log --oneline -5", "ab12 fix: unknown option --oneline", 0),
+            ("tool login --check", "unknown option: --check", 2), ("grep -E x f | cut -E 1", "error: invalid option -- E", 1),
+        ):
+            with self.subTest(bad):
+                self.setUp()
+                self.assertEqual(self.after(sh(bad, output, code)), set())
+                self.assertNotIn("acmebank", learn.store_path(self.root).read_text() if learn.store_path(self.root).exists() else "")
+        found = learn.scan(transcript(self.tmp / "t.jsonl", [sh("grep -E x f | sed -E s/a/b/", "sed: illegal option -- E", 1)]))
+        self.assertIn("cmd:sed -E", found)
+        for output in ("This is not the tsc command you are looking for", "npm error 404 Not Found"):
+            found = learn.scan(transcript(self.tmp / "t.jsonl", [sh("tsc", "sh: tsc: command not found", 127), sh("npx tsc", output, 1)]))
+            self.assertEqual(found["cmd:tsc"]["fix"], "")
+
+    def test_odd_records_do_not_lose_the_session(self):
+        path = transcript(self.tmp / "t.jsonl", MISS)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write('{"type":"tool_use","message":"hello"}\n{"message":{"content":[{"type":"tool_use","id":["x"]},{"type":"tool_result","tool_use_id":["x"]}]}}\n"tool_use"\n')
+        self.assertIn("cmd:pytest", learn.scan(path))
 
     def test_a_long_session_is_read_in_time(self):
         self.after(*MISS)

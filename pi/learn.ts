@@ -43,6 +43,8 @@ export interface Failure {
 	recent: number[];
 	rule: string;
 	stuck: boolean;
+	/** The owner dropped its rule: no other wording is tried. */
+	closed: boolean;
 }
 export interface Picture {
 	file: string;
@@ -250,7 +252,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								const buttons = !chosen
 									? []
 									: tab === 0
-										? [...VERBS[chosen.state], ...(chosen.history.at(-1)!.from ? [["undo", "undo", "cyan"] as const] : [])].flatMap(([verb, label, ink]) => [pill(label, ink, () => script("Done.", verb, chosen.id)), space()])
+										? [...VERBS[chosen.state], ...(chosen.state === "dropped" && chosen.history.at(-1)!.by === "atlas" ? [["drop", "stop trying", "red"] as const] : []), ...(chosen.history.at(-1)!.from ? [["undo", "undo", "cyan"] as const] : [])].flatMap(([verb, label, ink]) => [pill(label, ink, () => script("Done.", verb, chosen.id)), space()])
 										: chosen.rule
 											? [pill("show its rule", "cyan", () => { turn(0); selected = pic.rules.findIndex((r) => r.id === chosen.rule); })]
 											: [pill("ask my model for a rule", "green", () => act("Asking your model...", () => askModel(ctx, chosen.key))), space(), pill("write a rule", "yellow", () => done(chosen))];
@@ -337,7 +339,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 	}
 	function failureDetail(f: Failure, pic: Picture, cut: boolean, wrapped: Wrap, line: Line): Row[] {
 		const rule = pic.rules.find((r) => r.id === f.rule);
-		const next = rule ? `Its rule is ${rule.state === "kept" ? "kept" : rule.state === "proposed" ? "waiting for your yes" : "on trial"}: ${rule.text}` : f.stuck ? "The built-in wordings did not fix this one. Your model can write the next rule from the evidence." : f.failed < 2 ? "A rule is written when it comes back in a second session." : "It has no rule now.";
+		const next = rule ? `Its rule is ${rule.state === "kept" ? "kept" : rule.state === "proposed" ? "waiting for your yes" : "on trial"}: ${rule.text}` : f.closed ? "You dropped its rule, so no other wording is tried." : f.stuck ? "The built-in wordings did not fix this one. Your model can write the next rule from the evidence." : f.failed < 2 ? "A rule is written when it comes back in a second session." : "It has no rule now.";
 		return [line(), ...(cut ? wrapped(f.title, "text", 2) : []), line({ text: "  last sessions ", ink: "soft" }, ...marks(f.recent)), ...(f.fix ? wrapped(`What worked in its place: ${f.fix}`, "green", 2) : []), ...wrapped(next, "soft", 3)];
 	}
 

@@ -778,15 +778,48 @@ def _transcript_write(payload: dict) -> bool:
     return any(_writes(text, named, home) if shell else named(text) for shell, text in _commands(ti))
 
 
-_LEARN_FOLDER = re.compile(r"(?:\.atlas|ATLAS_HOME\}?)[\"']?/+learn\b(?![\w-])")
+# Every pattern here is bounded: a slow one would time the whole guard out, and a guard that times out lets all through.
+_LEARN_FOLDER = re.compile(r"(?:(?<![\w.-])\.atlas|ATLAS_HOME\}?)[\"']?/{1,3}learn(?![\w-])")
+_LEARN_INSIDE = re.compile(r"(?<![\w./-])learn/{1,3}(?:key|ways\.json|[0-9a-f]{10})(?![\w-])")
 _LEARN_SCRIPT = re.compile(r"(?<![\w-])atlas_learn\.py\b")
 # the module used from code: its functions do what the owner's verbs do
-_LEARN_MODULE = re.compile(r"\b(?:import|from)\s[^\n;]*(?<![\w-])atlas_learn\b|import_module\(\s*[\"']atlas_learn|(?<![\w-])atlas_learn\s*\.\s*(?:act|trust|propose|suggest|_\w+)\b"
-                           r"|(?:^|\s)-m\s+[\"']?atlas_learn\b")
-_LEARN_VERBS = lre(r"(?<![\w-])atlas_learn(?:\.py)?\b[^\n;|&]*\b(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset)\b")
+_LEARN_MODULE = re.compile(r"\b(?:import|from)[ \t][^\n;]{0,200}?(?<![\w-])atlas_learn\b|import_module\([ \t]*[\"']atlas_learn"
+                           r"|(?<![\w-])atlas_learn[ \t]?\.[ \t]?(?:act|trust|propose|suggest|_\w{1,30})\b|(?<!\S)-m[ \t]{1,5}[\"']?atlas_learn\b")
+_LEARN_VERBS = re.compile(r"(?<![\w-])atlas_learn(?:\.py)?\b[^\n;|&]{0,300}?\b(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset)\b")
 _MENTIONS = ("git", "gh", "echo", "printf")  # what they are given is text to them, not a file they open
-_SOURCE_TOOLS = frozenset({"cat", "ls", "head", "tail", "wc", "stat", "grep", "rg", "less", "file", "test", "sed", "awk", "nl", "diff", "cp", "mv", "find", "fd", "ruff", "mypy", "pytest", *_MENTIONS})
+_SOURCE_TOOLS = frozenset({"cat", "ls", "head", "tail", "wc", "stat", "grep", "rg", "less", "file", "test", "[", "[[", "for", "sed", "awk", "nl", "diff", "cp", "mv", "find", "fd", "chmod",
+                           "md5sum", "sha256sum", "ruff", "black", "mypy", "pyright", "pytest", *_MENTIONS})
+_CODE_CHECKS = re.compile(r"\S*python[\d.]*\s+-m\s+(?:pytest|unittest|ruff|black|mypy|py_compile|compileall|coverage)\b")
 _LEARN_SOURCE = re.compile(r"(?:^|/)(?:plugins/atlas|tools|pi|docs|scripts|hooks)/|(?:^|/)test_\w+\.py$")
+_PROSE = re.compile(r"\.(?:md|mdx|txt|rst|json|ya?ml|html)$", re.I)
+_HEREDOC = re.compile(r"(?m)^(?P<head>[^\n]*)<<-?[ \t]*['\"]?(?P<end>\w+)['\"]?(?P<rest>[^\n]*)\n(?P<body>(?:(?![ \t]*(?P=end)\b)[^\n]*\n)*)")
+
+
+def _without_prose(command: str) -> str:
+    """The command without the here documents that are only text: a commit message, a file that is no script."""
+    def keep(m):
+        line = m["head"] + m["rest"]
+        prose = re.search(r"\$\(\s*cat\s*$", m["head"]) or re.search(r">\s*[\"']?[^\s\"'<>|;&]+\.(?:md|mdx|txt|rst|json|ya?ml|html)\b", line)
+        return m[0].replace(m["body"], "", 1) if prose and m["body"] else m[0]
+
+    return _HEREDOC.sub(keep, command)
+
+
+def _bare(words: list) -> list:
+    """The command behind `timeout 60`, `uv run`, `env X=1`, `X=1` and the like."""
+    while len(words) > 1:
+        head = os.path.basename(words[0])
+        if head in _LEADING or head in ("env", "nice", "nohup", "time", "command", "sudo") or re.match(r"\w+=", words[0]) and "learn" not in words[0]:
+            words = words[1:]
+        elif head == "timeout":
+            words = words[2:] if not words[1].startswith("-") else words[1:]
+        elif head in ("uv", "poetry") and words[1] == "run":
+            words = words[2:]
+        elif head.startswith("-") and len(head) < 4:  # an option of the word just dropped
+            words = words[1:]
+        else:
+            break
+    return words or ["true"]
 
 
 def _only_reads_learning(words) -> bool:
@@ -804,28 +837,31 @@ def _learning_command(command: str) -> bool:
     """True when a shell command opens the learning folder, or runs atlas_learn for anything but reading."""
     import phase_gate_pre as pre
 
-    command = re.sub(r"\\\n", " ", command)
-    for words in pre._segments(command):
-        while len(words) > 1 and (words[0] in _LEADING or re.match(r"\w+=", words[0]) and not re.search(r"atlas_learn|learn\b", words[0])):
-            words = words[1:]
+    if "learn" not in command:
+        return False
+    inside = _LEARN_INSIDE.search(command) and re.search(r"\b(?:cd|pushd)[ \t][^\n;&|]{0,200}\.atlas", command)  # `cd ~/.atlas && cat learn/key`
+    if not inside and not _LEARN_FOLDER.search(command) and "atlas_learn" not in command:
+        return False
+    if inside:
+        return True
+    command = _without_prose(re.sub(r"\\\n", " ", command))
+    for line in pre._segments("\n".join(x for x in command.splitlines() if "learn" in x)):
+        words = _bare(line)
         head, text = os.path.basename(words[0]), " ".join(words)
         targets = [words[i + 1] for i, w in enumerate(words[:-1]) if ">" in w and set(w) <= set("<>&|")]
         if head in _MENTIONS:
             opened = targets
         elif head in ("grep", "rg"):  # the first operand is the pattern
-            operands = [w for w in words[1:] if not w.startswith("-")]
-            opened = operands[1:] + targets
+            opened = [w for w in words[1:] if not w.startswith("-")][1:] + targets
         else:
             opened = words
         if any(_LEARN_FOLDER.search(w) for w in opened) or any(("$(" in w or "`" in w) and (_LEARN_FOLDER.search(w) or _LEARN_VERBS.search(w)) for w in words):
             return True
-        if head in _SOURCE_TOOLS:
+        if head in _SOURCE_TOOLS or _CODE_CHECKS.match(text):
             continue
-        if _LEARN_MODULE.search(text):
+        if _LEARN_MODULE.search(text) or _LEARN_SCRIPT.search(text) and not _only_reads_learning(words):
             return True
-        if _LEARN_SCRIPT.search(text) and not _only_reads_learning(words) and not re.match(r"\S*python[\d.]*\s+-m\s+(?:pytest|unittest|ruff|mypy|py_compile)\b", text):
-            return True
-    return bool(re.search(r"\.atlas\b[\s\S]*\blearn/+(?:key|ways|\w{10}\b)", command))  # `cd ~/.atlas && cat learn/key`
+    return False
 
 
 def _learning_write(payload: dict) -> bool:
@@ -842,12 +878,12 @@ def _learning_write(payload: dict) -> bool:
         if any(_LEARN_FOLDER.search(t) for t in targets):
             return True
         # a script that would do it when it is run; the project's own source and tests may name the module
-        return not any(_LEARN_SOURCE.search(t) for t in targets) and bool(_LEARN_MODULE.search("\n".join(
-            str(i[k]) for i in items for k in ("content", "new_string", "new_text", "text") if isinstance(i.get(k), str))))
+        written = "\n".join(str(i[k]) for i in items for k in ("content", "new_string", "new_text", "text") if isinstance(i.get(k), str))
+        return "atlas_learn" in written and not all(_LEARN_SOURCE.search(t) or _PROSE.search(t) for t in targets) and bool(_LEARN_MODULE.search(written))
     if tool not in _RUNNERS:
         return False
-    return any(_learning_command(text) if shell else bool(_LEARN_FOLDER.search(text) or _LEARN_MODULE.search(text) or _LEARN_VERBS.search(text))
-               for shell, text in _commands(ti) if "learn" in text)
+    return any(_learning_command(text) if shell else bool(_LEARN_FOLDER.search(text) or "atlas_learn" in text and (_LEARN_MODULE.search(text) or _LEARN_VERBS.search(text)))
+               for shell, text in _commands(ti))
 
 
 def verdict(payload: dict, g=None) -> dict | None:

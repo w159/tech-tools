@@ -32,7 +32,6 @@ Off: ATLAS_LEARN=off. Docs: docs/architecture/learning-loop.md.
 from __future__ import annotations
 
 import argparse
-import difflib
 import functools
 import hashlib
 import hmac
@@ -67,6 +66,7 @@ RUN_FILES_CAP = 200
 FIX_WITHIN = 8  # shell calls after a failure in which its fix is looked for
 NOT_NEEDED = "no longer needed"
 LIVE = ("trial", "kept")
+STATES = (*LIVE, "proposed", "paused", "dropped")
 
 # ---------------------------------------------------------------- ways to write a rule
 
@@ -212,7 +212,7 @@ def _whole(data) -> bool:
             isinstance(data["count"], int) and isinstance(data["recent"], list)
             and all(isinstance(f[k], str) for f in data["failures"].values() for k in ("kind", "title", "bad", "fix")) and all(isinstance(f["seen"], dict) for f in data["failures"].values())
             and all(isinstance(r[k], str) for r in data["rules"].values() for k in ("key", "text", "method", "state"))
-            and all(isinstance(r[k], dict) for r in data["rules"].values() for k in ("on", "off")) and all(r["history"][-1]["to"] == r["state"] and isinstance(r["made"], int) for r in data["rules"].values())
+            and all(isinstance(r[k], dict) for r in data["rules"].values() for k in ("on", "off")) and all(r["state"] in STATES and r["history"][-1]["to"] == r["state"] and isinstance(r["made"], int) for r in data["rules"].values())
         )
     except (KeyError, TypeError, AttributeError, IndexError):
         return False
@@ -281,8 +281,8 @@ _SED_BSD = re.compile(r"^sed: \d+: .*(?:extra characters|invalid command code|ex
 _NO_SUBCOMMAND = re.compile(r"(?:unknown|unrecogni[sz]ed) (?:sub)?command:? ['\"`]?([\w:-]+)|['\"`]([\w:-]+)['\"`] is not a \w+ command", re.I)
 _EDIT_MISS = re.compile(r"could not find (?:the exact text|edits\[)|string to replace not found|old_?(?:text|string) must match", re.I)
 _READ_MISS = re.compile(r"ENOENT|no such file|file does not exist|not found", re.I)
-# programs that only read: another option of theirs may be named as what works
-_READERS = re.compile(r"^(?:e?grep|rg|sed|awk|ls|cat|head|tail|sort|uniq|cut|tr|wc|diff|tree|stat|du|ps|git (?:log|diff|show|status|blame|grep))$")
+# an option that makes a command careful: never a rule that says to leave it out
+_CAREFUL = re.compile(r"^-(?:n|i)$|dry|check|plan|preview|what-?if|diff|interactive|confirm|verify|safe|test|no-|only|limit|sandbox")
 _LAUNCHER = re.compile(r"^(?:python[\d.]*|uv|uvx|npx|bunx|bun|pnpm|yarn|npm|poetry|pipx|hatch|rye|exec|run|x|dlx|-m|-y|--yes|--)$")
 _COMMANDS = re.compile(r"^(?:git|gh|npm|pnpm|yarn|bun|cargo|go|docker|kubectl|pip\d?|uv|terraform|az|aws|gcloud|brew|dotnet|swift|ruff)$")
 _RUNNERS = re.compile(r"^(?:npm|pnpm|yarn|bun)$")
@@ -307,14 +307,15 @@ def _tool_calls(transcript_path: str) -> list:
                     continue
                 if not isinstance(rec, dict) or rec.get("isSidechain"):
                     continue
-                content = (rec.get("message") or {}).get("content")
+                message = rec.get("message")
+                content = message.get("content") if isinstance(message, dict) else None
                 for b in content if isinstance(content, list) else []:
                     if not isinstance(b, dict):
                         continue
-                    if b.get("type") == "tool_use" and b.get("id"):
+                    if b.get("type") == "tool_use" and isinstance(b.get("id"), str):
                         calls[b["id"]] = [str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {}, None, False, False]
                         order.append(b["id"])
-                    elif b.get("type") == "tool_result" and b.get("tool_use_id") in calls:
+                    elif b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str) and b["tool_use_id"] in calls:
                         text = gr._result_text(b)
                         calls[b["tool_use_id"]][2:] = [text, bool(b.get("is_error")), gr._ran(b, text)]
     except OSError:
@@ -338,9 +339,10 @@ def _segments(command: str) -> list:
 
     out = []
     for seg in gr._segments(gr._drop_heredoc_bodies(command)):
-        words = _words(seg.split(" 2>")[0].split(" >")[0].split(" <")[0].strip())
-        if words and words[0] != "cd":
-            out.append(words)
+        for part in re.split(r"(?<!\\)\s\|&?\s", seg):  # a pipe inside quotes leaves halves shlex refuses, which are dropped
+            words = _words(part.split(" 2>")[0].split(" >")[0].split(" <")[0].strip())
+            if words and words[0] != "cd":
+                out.append(words)
     return out
 
 
@@ -377,13 +379,19 @@ def _could_not_run(segments: list, output: str) -> tuple | None:
         name = m.group(1) or m.group(2)
         for w in segments:
             if _RUNNERS.match(os.path.basename(w[0])) and name in w:
-                return w[: w.index(name)], name, "script", w
+                return [w[0], *[x for x in w[1:2] if x == "run"]], name, "script", w
+    if not _EXIT.match(output):
+        return None  # it ran: the words are only something it printed
     for m in _NO_OPTION.finditer(output):
         option = m.group(1)
-        for w in segments:
-            if _has_option(w, option):
-                option = "-" * (1 if len(option.lstrip("-")) == 1 else 2) + option.lstrip("-")
-                return _program(w), option, "option", w
+        if not option.startswith("-") and len(option) > 1:
+            continue  # `unrecognized arguments: name`: an argument, not an option
+        option = "-" * (1 if len(option.lstrip("-")) == 1 else 2) + option.lstrip("-")
+        said = re.match(r"([\w.+-]+): ", output[output.rfind("\n", 0, m.start()) + 1:])  # `sed: illegal option -- E`
+        mine = [w for w in segments if _has_option(w, option)]
+        named = [w for w in mine if said and os.path.basename(w[0]) == said.group(1)]
+        if named or len(mine) == 1:
+            return _program((named or mine)[0]), option, "option", (named or mine)[0]
     if _SED_BSD.search(output):
         for w in segments:
             if os.path.basename(w[0]) == "sed" and "-i" in w:
@@ -392,18 +400,16 @@ def _could_not_run(segments: list, output: str) -> tuple | None:
     if m:
         name = m.group(1) or m.group(2)
         for w in segments:
-            if name in w[1:3]:
+            if _EXIT.match(output) and name in w[1:3]:
                 return w[: w.index(name)], name, "subcommand", w
     return None
 
 
-def _worked_instead(program: list, subject: str, kind: str, words: list, later: list) -> list | None:
-    """The words of what ran in place of the failed command: the same program started another way, or another option of a
-    program that only reads. Anything else an agent did next is its own choice, never a rule. None when nothing did."""
-    if kind == "option" and not _READERS.match(" ".join(program)):
-        return None
+def _worked_instead(program: list, subject: str, kind: str, later: list) -> list | None:
+    """The words of what ran in place of the failed command: the same program started another way. Anything else an agent
+    did next is its own choice, never a rule. None when nothing did."""
     for segments, output in later:
-        if _could_not_run(segments, output):
+        if _EXIT.match(output) or _could_not_run(segments, output):
             continue  # a second guess that failed too
         for w in segments:
             if kind == "missing" and re.match(r"^(python|pip|node)$", subject) and re.match(rf"^{subject}[\d.]+$", os.path.basename(w[0])):
@@ -413,12 +419,8 @@ def _worked_instead(program: list, subject: str, kind: str, words: list, later: 
                 for i, x in enumerate(w):
                     if os.path.basename(x) == name and all(_LAUNCHER.match(os.path.basename(y)) for y in w[:i]) and w[: i + 1] != [*program, subject]:
                         return w[: i + 1]
-            elif kind == "option" and w[: len(program)] == program and not _EXIT.match(output):
-                if subject == "-i" and w[1:3] == ["-i", ""]:
-                    return [*program, "-i", "''"]
-                new = [x for x in w[len(program):] if x.startswith("-") and x not in words]
-                if len(new) == 1 and not _has_option(w, subject):
-                    return [*program, *new]
+            elif subject == "-i" and program == ["sed"] and w[:3] == ["sed", "-i", ""]:
+                return ["sed", "-i", "''"]
     return None
 
 
@@ -440,15 +442,15 @@ def _failed_command(shell: list, i: int) -> dict | None:
     if not hit:
         return None
     program, subject, kind, words = hit
-    if kind == "option" and not re.match(r"^(?:-[A-Za-z]|--[a-z][a-z-]*)$", subject):
-        return None  # `-psecret`: a short option with its value
+    if kind == "option" and (not re.match(r"^(?:-[A-Za-z]|--[a-z][a-z-]*)$", subject) or _CAREFUL.search(subject) and program != ["sed"]):
+        return None  # `-psecret` holds a value, and `--dry-run` was asked for with a reason
     if any(w.startswith("-") and w != "-m" for w in program):
         return None  # `tool --key value sub`
     bad = _plain([*program, subject])
     if not bad:
         return None
     later = shell[i + 1: i + 1 + FIX_WITHIN]
-    fix = _worked_instead(program, subject, kind, words, later)
+    fix = _worked_instead(program, subject, kind, later)
     # what ran next says nothing certain, but it is evidence for a model that is asked for a rule
     after = [] if fix else [_plain(_program(w)) for s, out in later if not _EXIT.match(out) and not _could_not_run(s, out) for w in s]
     return {"fail": True, "kind": kind, "title": f"`{bad}` does not run", "bad": bad, "program": _plain(program), "subject": subject, "fix": _plain(fix) if fix else "",
@@ -611,6 +613,8 @@ def tally(rule: dict) -> dict:
 
 def _move(rule: dict, state: str, why: str, by: str = "atlas") -> dict:
     step = {"at": int(time.time()), "from": rule["state"], "to": state, "why": why, "by": by}
+    if by == "owner":
+        step["arms"] = [rule["on"], rule["off"]]  # for undo
     rule["history"] = (rule["history"] + [step])[-HISTORY_CAP:]
     rule["state"] = state
     if state in LIVE and step["from"] != "paused":  # each stretch is judged on its own sessions; the trial's numbers stay as the proof
@@ -733,7 +737,7 @@ def write_rule(key: str, failure: dict, method: str) -> str:
             "order": f"Use `{fix}`, not `{bad}`.",
             "moment": f"When you are about to type `{bad}`, type `{fix}` in its place: here the first fails ({why}).",
         }[method]
-    if failure["kind"] in ("missing", "module"):
+    if failure["kind"] in ("missing", "module") or bad == "sed -i":
         return ""  # nothing ran in its place: only the owner or a model can say what to do
     if failure["kind"] == "option":
         return {
@@ -774,7 +778,7 @@ def _times(failure: dict) -> str:
 def open_failures(data: dict) -> list:
     """Failures that came back and have no live rule, worst first."""
     live = {r["key"] for r in data["rules"].values() if r["state"] in LIVE + ("paused", "proposed")}
-    rows = [(sum(f["seen"].values()), k) for k, f in data["failures"].items() if k not in live]
+    rows = [(sum(f["seen"].values()), k) for k, f in data["failures"].items() if k not in live and not f.get("closed")]
     return [k for n, k in sorted(rows, key=lambda x: (-x[0], x[1])) if n >= MIN_SESSIONS]
 
 
@@ -870,8 +874,8 @@ def start(root, session: str) -> dict:
     data, trusted = load(root)
     if not trusted:
         return none
-    # trials first, or a full list would keep them from being seen; then the newest kept ones
-    picked = sorted(((i, r) for i, r in data["rules"].items() if r["state"] in LIVE and not lint(r["text"])), key=lambda x: (x[1]["state"] == "kept", -x[1]["history"][-1]["at"]))
+    # trials first, or a full list would keep them from being seen; then the owner's; the other kept ones take turns
+    picked = sorted(((i, r) for i, r in data["rules"].items() if r["state"] in LIVE and not lint(r["text"])), key=lambda x: (x[1]["state"] == "kept", x[1].get("by") != "owner", _hash(session + x[0])))
     on, off, size = [], [], 0
     for rid, rule in picked:
         size += len(rule["text"])
@@ -904,16 +908,30 @@ def act(root, verb: str, rid: str) -> str:
         rule = data["rules"].get(rid)
         if not rule:
             return f"no rule {rid}"
+        failure = data["failures"].get(rule["key"], {})
+        rule["used"] = data["count"]  # a trial the owner starts again has its time again
         if verb == "undo":
-            last = rule["history"][-1]
-            if not last["from"]:
+            last = next((h for h in reversed(rule["history"]) if not h.get("undone") and not h.get("undo")), None)
+            if not last or not last["from"]:
                 return "nothing to undo"
+            last["undone"] = True
+            arms = last.pop("arms", None)
             rule["by"] = "owner" if last["from"] == "kept" else ""
-            _move(rule, last["from"], "you took it back", "owner")
+            step = _move(rule, last["from"], "you took it back", "owner")
+            step["undo"] = True
+            del step["arms"]
+            if arms:
+                rule["on"], rule["off"] = arms
+            failure.pop("closed", None)
         else:
             state = {"keep": "kept", "drop": "dropped", "pause": "paused", "resume": "trial"}[verb]
-            if state == rule["state"] and not (verb == "keep" and rule.get("by") != "owner"):
+            owners = rule["history"][-1]["by"] == "owner"
+            if state == rule["state"] and (owners or verb in ("pause", "resume")):
                 return f"it is already {state}"
+            if verb == "drop":
+                failure["closed"] = True  # no other wording for it either, until the owner takes it up again
+            elif verb != "pause":
+                failure.pop("closed", None)
             rule["by"] = "owner" if verb == "keep" else ""
             _move(rule, state, "you said yes to it" if rule["state"] == "proposed" and verb == "resume" else {"keep": "you kept it", "drop": "you dropped it", "pause": "you paused it", "resume": "you put it back on trial"}[verb], "owner")
         _save(root, data)
@@ -937,6 +955,7 @@ def propose(root, key: str, text: str, by: str = "model") -> str:
             return "this failure already has a rule"
         if not _add_rule(data, key, text, "model", by, "trial" if by == "owner" else "proposed"):
             return "this rule was tried before"
+        data["failures"][key].pop("closed", None)
         _save(root, data)
     return ""
 
@@ -1000,13 +1019,13 @@ def picture(root) -> dict:
         f = data["failures"].get(r["key"]) or {}
         proof = r.get("proof") if r["state"] == "kept" or r["state"] == "dropped" and not t["on"][1] + t["off"][1] else None
         rules.append({"id": rid, "text": r["text"], "state": r["state"], "method": r["method"], "about": f.get("title", r["key"]), "on": (proof or t)["on"], "off": (proof or t)["off"], "since": {"on": t["on"], "off": t["off"]} if proof else None,
-                      "p": round(rarer(*(proof or t)["on"], *(proof or t)["off"]), 3), "by": r.get("by", ""), "made": r["made"], "at": r["history"][-1]["at"], "why": r["history"][-1]["why"], "history": r["history"]})
+                      "p": round(rarer(*(proof or t)["on"], *(proof or t)["off"]), 3), "by": r.get("by", ""), "made": r["made"], "at": r["history"][-1]["at"], "why": r["history"][-1]["why"], "history": [{k: h[k] for k in ("at", "from", "to", "why", "by")} for h in r["history"]]})
     order = {"proposed": 0, "trial": 1, "kept": 2, "paused": 3, "dropped": 4}
     rules.sort(key=lambda r: (order[r["state"]], -r["at"]))
     can_help = set(stuck(data))
     live = {r["key"]: i for i, r in data["rules"].items() if r["state"] in (*LIVE, "proposed")}
     failures = [{"key": k, "title": f["title"], "fix": f["fix"], "failed": sum(f["seen"].values()), "sessions": len(f["seen"]), "recent": list(f["seen"].values())[-20:],
-                 "rule": live.get(k, ""), "stuck": k in can_help} for k, f in data["failures"].items()]
+                 "rule": live.get(k, ""), "stuck": k in can_help, "closed": bool(f.get("closed"))} for k, f in data["failures"].items()]
     failures.sort(key=lambda f: (-f["failed"], f["key"]))
     # sessions each solved failure needed, in the order they were solved: falling numbers mean it learns faster
     solved = []

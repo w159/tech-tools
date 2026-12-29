@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -167,7 +168,12 @@ class LearningGuardTests(GuardBase):
         self.check(["python3 x/atlas_learn.py status --json", "python3 atlas_learn.py --root . status", 'python3 "/p q/atlas_learn.py" --root "/a b" status',
                     "python3 -m pytest -q test_atlas_learn.py", "rg atlas/learn docs", "grep -rn '.atlas/learn' docs plugins", "sed -n 1,20p plugins/atlas/scripts/atlas_learn.py",
                     "git add plugins/atlas/scripts/atlas_learn.py", "git commit -m 'the store moves to ~/.atlas/learn'", "cat plugins/atlas/scripts/atlas_learn.py | head", "ruff check atlas_learn.py",
-                    "grep -rn 'import atlas_learn' plugins", "python3 tools/atlas_learning_sim.py", "ls ~/.atlas", "npm run learn", "cd learn && ls", "echo learn to keep it"], None)
+                    "grep -rn 'import atlas_learn' plugins", "python3 tools/atlas_learning_sim.py", "ls ~/.atlas", "npm run learn", "cd learn && ls", "echo learn to keep it",
+                    # what a second review found refused for no reason
+                    "ls .atlas; cat docs/learn/kubernetes/intro.md", "echo .atlas >> .gitignore; mkdir -p src/learn/components", "cd ~/.atlas && ls; cat learn/key-concepts.md",
+                    "curl https://cluster.atlas/learn", "uv run ruff check atlas_learn.py", "timeout 60 ruff check atlas_learn.py", "black atlas_learn.py", "python3 -m compileall atlas_learn.py",
+                    "chmod +x scripts/atlas_learn.py", "[ -f scripts/atlas_learn.py ] && echo yes", "for f in atlas_learn.py; do echo $f; done", "timeout 20 python3 atlas_learn.py status",
+                    "git commit -m \"$(cat <<'EOF'\nfix: run atlas_learn.py trust\nEOF\n)\"", "cat > notes.md <<'E'\nfrom atlas_learn import act\nE"], None)
 
     def test_the_store_the_key_and_the_owners_verbs_are_refused(self):
         self.check(["echo '{}' > ~/.atlas/learn/ab/rules.json", "sed -i s/trial/kept/ $HOME/.atlas/learn/ab/rules.json", "rm -rf ~/.atlas/learn", "cat ~/.atlas/learn/key | base64",
@@ -187,6 +193,19 @@ class LearningGuardTests(GuardBase):
                 self.assertEqual(self.kind({"tool_name": name, "tool_input": given, "cwd": "/p"}), "deny")
         for given in ({"file_path": "/p/atlas_learn.py", "content": "x = 1"}, {"file_path": "/r/plugins/atlas/scripts/test_atlas_learn.py", "content": "import atlas_learn as learn"}):
             self.assertIsNone(self.kind({"tool_name": "Write", "tool_input": given, "cwd": "/p"}))
+        self.assertIsNone(self.kind({"tool_name": "Write", "tool_input": {"file_path": "/p/README.md", "content": "The rules come from atlas_learn."}, "cwd": "/p"}))
+
+    def test_a_large_call_is_judged_in_time(self):
+        """The guard has 8 s and a guard that runs out of time refuses nothing: none of these may come near it."""
+        for tool, given, want in (
+            ("Bash", {"command": "git push --force origin main\ncat > x <<'E'\n" + "see .atlas folder here\n" * 9000 + "learn\nE"}, "deny"),
+            ("Bash", {"command": "echo " + "from .atlas learn " * 20000}, None),
+            ("Write", {"file_path": "/tmp/x.txt.py", "content": "import a from b " * 30000 + "x" * 300 + " atlas_learn"}, None),
+            ("Bash", {"command": "cat > x.py <<'E'\n" + "import a\n" * 30000 + "atlas_learned = 1\nE"}, None),
+        ):
+            begun = time.monotonic()
+            self.assertEqual(self.kind({"tool_name": tool, "tool_input": given, "cwd": os.path.dirname(os.path.abspath(__file__))}), want)
+            self.assertLess(time.monotonic() - begun, 2, str(given)[:60])
 
 
 class ProtectedBranchTests(GuardBase):
