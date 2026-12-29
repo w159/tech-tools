@@ -114,6 +114,16 @@ class AutoReap(unittest.TestCase):
         self.assertFalse(self.alive())
         self.assertFalse(self.record().exists())
 
+    def test_a_dead_pane_without_a_time_of_death_goes_by_the_last_note(self):
+        """tmux 3.4 under load leaves #{pane_dead_time} empty for good; such a team was never closed."""
+        rec = {"team_id": "t", "created": 100.0, "members": [{"name": "a"}]}
+        tmux = mock.Mock(return_value=mock.Mock(returncode=0, stdout="1\t\n"))
+        with mock.patch.object(mux, "_tmux", tmux), mock.patch.object(mux.time, "time", lambda: 1000.0), mock.patch.object(mux, "team_watched", return_value=False):
+            for ts, closed in ((900.0, False), (200.0, True), (None, False)):
+                notes = [{"owner": "a", "ts": ts, "text": "STATUS: DONE\nexited 0"}] if ts else []
+                with mock.patch.object(mux.atlas_todo, "notes", return_value=notes), mock.patch.object(mux, "_exited", return_value=True), mock.patch.object(mux, "_all_reported_ok", return_value=True):
+                    self.assertEqual(mux._finished_dead(self.root, rec), closed, ts)
+
     def test_the_sweep_keeps_a_failed_team_for_thirty_minutes(self):
         self.spawn(stub="sleep 2; exit 3")
         self.until_dead()

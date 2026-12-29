@@ -4467,13 +4467,21 @@ def _announce_waiting(root: str, rec: dict, line: str) -> None:
 
 def _finished_dead(root: str, rec: dict) -> bool:
     """True when a live session is held open only by long-dead panes (remain-on-exit) of a finished, unwatched team
-    with nothing left to resume. Any doubt (tmux error, no death time) is False."""
+    with nothing left to resume. Any doubt is False. Under load tmux (seen in 3.4) can leave a dead pane without a time of
+    death for good; the last word of the seats on the board stands in for it."""
     res = _tmux("list-panes", "-s", "-t", f"={_session(rec['team_id'])}:", "-F", "#{pane_dead}\t#{pane_dead_time}")
     rows = [line.split("\t") for line in res.stdout.splitlines()] if res.returncode == 0 else []
-    if not rows or any(len(r) != 2 or r[0] != "1" or not r[1].isdigit() for r in rows):
+    if not rows or any(len(r) != 2 or r[0] != "1" for r in rows):
         return False
+    died = [int(r[1]) for r in rows if r[1].isdigit()]
+    if len(died) < len(rows):
+        seats = {m["name"] for m in rec.get("members") or []}
+        said = [float(n.get("ts") or 0) for n in atlas_todo.notes(root, since=rec.get("created")) if str(n.get("owner")) in seats]
+        if not said:
+            return False
+        died.append(max(said))
     after = REAP_REPORTED_AFTER_S if _all_reported_ok(root, rec) else REAP_DEAD_AFTER_S
-    if time.time() - max(int(r[1]) for r in rows) < after or team_watched(root, rec["team_id"]):
+    if time.time() - max(died) < after or team_watched(root, rec["team_id"]):
         return False
     never = set(rec.get("held_members") or []) | set(rec.get("failed_members") or {})
     if any(m["name"] not in never and not _exited(root, m["name"], rec.get("created")) for m in rec.get("members") or []):
