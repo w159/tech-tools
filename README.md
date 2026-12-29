@@ -136,12 +136,14 @@ tells about a file left out of a commit, and on Pi starts the command the way th
 moment and what you use, and a request you keep typing becomes a button. What is about your machine and not about one
 project holds in all of them ([how it works](docs/architecture/learning-loop.md)).
 
+![The learning screen on Pi: what Atlas does differently in this project, with a switch for each](img/showcase/pi-this-project.png)
+
 **Learning from failures.** A command that fails in session after session becomes a one-line rule. Atlas tries it in half of
 the sessions, keeps it only if the failure gets rarer, and keeps checking it. `/atlas-learn` on Pi shows each rule with its
 counts; you can keep, pause, drop or undo it with a click. A rule is only text and cannot change a gate
 ([how it works](docs/architecture/learning-loop.md)).
 
-![A kept rule on Pi: failed in 0 of 5 sessions with it and 5 of 5 without](img/showcase/pi-learn.png)
+![A kept rule on Pi: failed in 0 of 5 sessions with it and 9 of 9 without](img/showcase/pi-learn.png)
 
 **Parallel teams.** Two or more workers run side by side in one tmux window,
 each pane headed by its role, with tool and peer chips.
@@ -400,7 +402,7 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 
 ## Releases
 
-Atlas 19.4.0 acts on what it learned: each project gets its own checks, commit hints and quick buttons, and what is about your machine and not one project reaches all of them ([audit](docs/audits/2026-12-29_pi-learning-per-project.md)).
+Atlas 19.4.0 acts on what it learned: each project gets its own checks, commit hints and quick buttons, and what is about your machine and not one project reaches all of them ([audit](docs/audits/2026-12-29_pi-learning-per-project.md)). On Pi it has a new interface: one side panel and buttons that follow the work, in place of 19 widgets ([audit](docs/audits/2026-12-29_pi-tui-redesign.md)).
 
 Atlas 19.3.0 learns from failures that come back: it writes a one-line rule, tries it in half of the sessions, and keeps it only if it works. On Pi, `/atlas-learn` shows and steers it ([audit](docs/audits/2026-12-29_pi-learning-loop.md)).
 

@@ -8,6 +8,11 @@
 - Quick buttons on Pi follow the moment and what you do (atlas, `atlas_moves.py`): what you use at a moment comes first, what you never use rests, a request you typed three times becomes a button, and what you keep adding to a button's words is added for you. New ones: resolve conflicts, update the files that usually go along, the full check, push.
 - `atlas_learn.py off|on checks|along|correct|buttons` (atlas), and `drop` or `undo` for a learned button or a rule for all projects (`e:<id>`).
 
+### Changed
+- Pi has a new interface (atlas). A side panel holds the facts (state, plan, agents, changes and whether they are checked, usage), one row says what happens this second, each tool call takes one line, and the buttons follow how the turn ended: the answers a reply offers, a way out of an error, or the next move. 19 widgets that repeated each other are gone; what they said is in the panel or one click away. Six blind critics chose it over 19.3.0 in every moment (7.1 to 7.9 against 2.9 to 3.6).
+- Atlas's screens on Pi (atlas) (home, commands, quick actions, proof, agents, learning, board) share one frame, close with a click and print no keys. Narrow windows, light themes, tmux, `NO_COLOR` and plain ASCII have their own layouts.
+- `ATLAS_CARD=off` closes the side panel on Pi, `ATLAS_GLYPHS` chooses round buttons and icons, `ATLAS_PI_THEME=off` leaves Pi's colors alone, and `ATLAS_PI_PROGRESS=on` shows the plan in the terminal's own progress bar (atlas).
+
 ### Fixed
 - A finished team stayed open for good when tmux did not record its panes' time of death, as it does on a busy machine (atlas).
 - A program that only prints "x: command not found" and goes on no longer counts as a command that cannot run (atlas).

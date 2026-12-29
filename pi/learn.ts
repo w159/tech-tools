@@ -12,6 +12,7 @@ import { pluginRoot } from "../plugins/atlas/omp/plugin-path.ts";
 import { framed, FRAME_ROWS } from "./frame.ts";
 import { button, type Ink, lit, pill, row, type Row, type Segment, setBoard, space } from "./kit.ts";
 import type { At } from "./pointer.ts";
+import { stripEscapes } from "./strip-escapes.ts";
 import { ownerEnv } from "./owner-proof.ts";
 
 const COMMAND = "atlas-learn";
@@ -82,12 +83,13 @@ const runScript: Run = (root, ...args) =>
 	});
 
 const STATE_INK: Record<Rule["state"], Ink> = { proposed: "cyan", kept: "green", trial: "yellow", paused: "soft", dropped: "red" };
+/** One main button where something waits for the owner; red only for what throws a rule away. */
 const VERBS: Record<Rule["state"], [verb: string, label: string, ink: Ink][]> = {
-	proposed: [["resume", "Try it", "green"], ["drop", "Drop", "red"]],
-	trial: [["keep", "Keep", "green"], ["pause", "Pause", "yellow"], ["drop", "Drop", "red"]],
-	kept: [["resume", "Try again", "yellow"], ["pause", "Pause", "yellow"], ["drop", "Drop", "red"]],
-	paused: [["resume", "Resume", "green"], ["keep", "Keep", "green"], ["drop", "Drop", "red"]],
-	dropped: [["resume", "Try again", "yellow"], ["keep", "Keep", "green"]],
+	proposed: [["resume", "Try it", "cyan"], ["drop", "Drop", "red"]],
+	trial: [["keep", "Keep", "soft"], ["pause", "Pause", "soft"], ["drop", "Drop", "red"]],
+	kept: [["resume", "Try again", "soft"], ["pause", "Pause", "soft"], ["drop", "Drop", "red"]],
+	paused: [["resume", "Resume", "cyan"], ["keep", "Keep", "soft"], ["drop", "Drop", "red"]],
+	dropped: [["resume", "Try again", "soft"], ["keep", "Keep", "soft"]],
 };
 const TABS = ["This project", "Rules", "Failures", "How it learns"] as const;
 const [HERE, RULES, FAILURES, HOW] = [0, 1, 2, 3];
@@ -105,10 +107,13 @@ const localOf = (pic: Picture): Local[] => [
 ];
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const of = ([failed, sessions]: Arm) => (sessions ? `failed in ${failed} of ${sessions}` : "no session yet");
-/** One mark per session: a full one failed. */
-const marks = (failed: readonly unknown[]): Segment[] => failed.map((f) => ({ text: f ? "▮" : "▯", ink: f ? "red" : "green" }));
+/** One square per session: a red one failed. */
+const marks = (failed: readonly unknown[]): Segment[] => failed.map((f) => ({ text: "■ ", ink: f ? "red" : "green" }));
 const armMarks = ([failed, sessions]: Arm) => marks(Array.from({ length: Math.min(20, sessions) }, (_, i) => i < Math.round((failed / sessions) * Math.min(20, sessions))));
-const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
+const day = (at: number) => new Date(at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/** Code quotes are for the model; a title reads better without. */
+const bare = (text: string) => text.replace(/`([^`]+)`/g, "$1");
+const sentence = (text: string) => text.replace(/^[a-z]+(?= )/, (word) => (/^(no|nothing|by)$/.test(word) ? word[0]!.toUpperCase() + word.slice(1) : word));
 
 /** What the footer says about it, or undefined when there is nothing to say. */
 export function pillOf(pic: Picture | undefined, since: number): { text: string; ink: Ink; news: boolean } | undefined {
@@ -215,7 +220,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 					(tui, theme, _keys, done) => {
 						let top = 0;
 						let drawn: Row[] = [];
-						let list = { from: 0, count: 0 };
+						let list = { from: 0, count: 0, each: 1 };
 						redraw = () => tui.requestRender();
 
 						const items = () => (tab === HERE ? localOf(picture!) : tab === RULES ? picture!.rules : tab === FAILURES ? picture!.failures : []) as (Rule & Failure & Local)[];
@@ -241,13 +246,19 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 						};
 						const script = (done: string, ...args: string[]) => act("", async () => (await run(root, ...args)).replace(/^ok$/, done));
 
+						const switchOf = (item: Local): Segment =>
+							item.kind === "habit"
+								? pill(item.on ? "On" : "Off", item.on ? "green" : "soft", () => script(item.on ? "Off in this project." : "On again.", item.on ? "off" : "on", item.id))
+								: pill(item.on ? "Remove" : "Bring it back", item.on ? "red" : "soft", () => script(item.on ? "Removed. It does not come back by itself." : "It is back.", item.on ? "drop" : "undo", item.id));
+
 						const draw = (width: number, at?: At): string[] => {
 							const pic = picture!;
 							const line = (...segments: Segment[]) => row(segments, width, visibleWidth);
-							const fit = (text: string, used = 0) => truncateToWidth(text, Math.max(0, width - used));
+							const fit = (text: string, used = 0) => stripEscapes(truncateToWidth(text, Math.max(0, width - used), "…"));
+							const ends = (left: Segment[], right: Segment[]) => line(...left, space(Math.max(1, width - [...left, ...right].reduce((sum, seg) => sum + visibleWidth(seg.text), 0))), ...right);
 							const wrapped = (text: string, ink: Ink, most: number) => {
 								const all = wrapTextWithAnsi(text, Math.max(1, width - 2));
-								return all.slice(0, most).map((t, i) => line({ text: fit(`  ${t.trimEnd()}${i === most - 1 && all.length > most ? " ..." : ""}`), ink }));
+								return all.slice(0, most).map((t, i) => line({ text: fit(`  ${t.trimEnd()}${i === most - 1 && all.length > most ? "…" : ""}`), ink }));
 							};
 							const height = Math.max(8, Math.floor(tui.terminal.rows * 0.85) - FRAME_ROWS);
 							const counts = [0, pic.rules.length, pic.failures.length, 0];
@@ -260,47 +271,53 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 							if (!pic.trusted) {
 								out.push(...wrapped("The learning file is not as Atlas left it: something else changed it. Its rules are not used until you say so.", "yellow", 4), line());
 								for (const r of pic.rules.slice(0, Math.max(0, height - out.length - 3))) out.push(line({ text: fit(`  ${r.state.padEnd(8)}${r.text}`), ink: "soft" }));
-								out.push(line(), line(...end, pill("Trust these rules", "green", () => script("These rules are in use from the next session.", "trust")), space(), pill("Start over", "red", () => script("Started over.", "reset"))));
+								out.push(line(), line(...end, pill("Trust these rules", "cyan", () => script("These rules are in use from the next session.", "trust")), space(), pill("Start over", "red", () => script("Started over.", "reset"))));
 							} else if (tab === HOW) {
-								out.push(line({ text: "Ways to write a rule", ink: "cyan", bold: true }, { text: fit("  a way that worked before is drawn more often", 22), ink: "soft" }));
+								out.push(line({ text: "Ways to write a rule", ink: "text", bold: true }, { text: fit("  a way that worked before is drawn more often", 22), ink: "soft" }));
 								for (const m of pic.methods) {
 									const cells = Math.round(m.next * 20);
 									out.push(line({ text: `  ${m.id.padEnd(8)}`, ink: "text", bold: true }, { text: "━".repeat(cells), ink: "green" }, { text: "─".repeat(20 - cells), ink: "line" }, { text: ` ${String(Math.round(m.next * 100)).padStart(3)}% next`, ink: "text" }, { text: `   kept ${m.kept}, dropped ${m.dropped}`, ink: "soft", drop: 1 }, { text: `   ${m.what}`, ink: "soft", drop: 2 }));
 								}
-								out.push(line(), line({ text: "Solved failures", ink: "cyan", bold: true }, { text: fit(pic.solved.length ? "  sessions each one took, oldest first" : "  none yet", 17), ink: "soft" }));
-								for (const s of pic.solved.slice(-Math.max(1, height - out.length - 8))) out.push(line({ text: `  ${day(s.at)}  ${String(s.sessions).padStart(3)} `, ink: "text" }, { text: "■".repeat(Math.min(30, s.sessions)), ink: "purple" }, { text: s.rules > 1 ? `  ${s.rules} wordings tried` : "", ink: "soft", drop: 1 }));
+								out.push(line(), line({ text: "Solved failures", ink: "text", bold: true }, { text: fit(pic.solved.length ? "  sessions each one took, oldest first" : "  none yet", 17), ink: "soft" }));
+								for (const s of pic.solved.slice(-Math.max(1, height - out.length - 10))) out.push(line({ text: `  ${day(s.at)}  ${String(s.sessions).padStart(3)} `, ink: "text" }, { text: "■".repeat(Math.min(30, s.sessions)), ink: "purple" }, { text: s.rules > 1 ? `  ${s.rules} wordings tried` : "", ink: "soft", drop: 1 }));
 								out.push(line(), ...wrapped("A rule is kept when it is at least 99.5% likely that the failure is rarer with it, and dropped when 8 sessions on each side show no difference. A kept rule sits out one session in ten so that it stays checked. A rule your model writes is tried only after you say yes to it.", "soft", 4));
-								out.push(...tail(line, fit), line(...end, pill(`Ask my model by itself: ${pic.suggest ? "on" : "off"}`, pic.suggest ? "green" : "yellow", () => script(pic.suggest ? "Your model is asked only when you click." : "At most one short model call a session, only for a failure the built-in wordings did not fix.", "suggest", pic.suggest ? "off" : "on"))));
+								out.push(...tail(line, wrapped), line(...end, pill(`Ask my model by itself: ${pic.suggest ? "on" : "off"}`, pic.suggest ? "green" : "soft", () => script(pic.suggest ? "Your model is asked only when you click." : "At most one short model call a session, only for a failure the built-in wordings did not fix.", "suggest", pic.suggest ? "off" : "on"))));
 							} else {
 								const all = items();
 								move(0);
 								const chosen = all[selected];
-								const about = !chosen ? [] : tab === HERE ? [line(), ...wrapped(chosen.why.replace(/^(no|nothing|by) /, (word) => word[0]!.toUpperCase() + word.slice(1)), "soft", 6)] : tab === RULES ? ruleDetail(chosen, visibleWidth(chosen.text) + 11 > width, wrapped, line) : failureDetail(chosen, pic, visibleWidth(chosen.title) + 20 > width, wrapped, line);
-								const buttons = !chosen
+								const each = tab === HERE ? 3 : 1; // this project: a title with its switch, what it rests on, an empty row
+								const about = !chosen ? [] : tab === HERE ? (visibleWidth(chosen.why) > width - 4 ? wrapped(sentence(chosen.why), "soft", 6) : []) : tab === RULES ? ruleDetail(chosen, wrapped, line) : failureDetail(chosen, pic, visibleWidth(chosen.title) + 20 > width, wrapped, line);
+								const buttons = !chosen || tab === HERE
 									? []
-									: tab === HERE
-										? [chosen.kind === "habit"
-											? pill(chosen.on ? "Turn off here" : "Turn on", chosen.on ? "yellow" : "green", () => script(chosen.on ? "Off in this project." : "On again.", chosen.on ? "off" : "on", chosen.id))
-											: pill(chosen.on ? "Remove this button" : "Bring it back", chosen.on ? "red" : "green", () => script(chosen.on ? "Removed. It does not come back by itself." : "It is back.", chosen.on ? "drop" : "undo", chosen.id))]
 									: tab === RULES
-										? [...VERBS[chosen.state], ...(chosen.state === "dropped" && chosen.history.at(-1)!.by === "atlas" ? [["drop", "Stop trying", "red"] as const] : []), ...(chosen.history.at(-1)!.from ? [["undo", "Undo", "cyan"] as const] : [])].flatMap(([verb, label, ink]) => [pill(label, ink, () => script("Done.", verb, chosen.id)), space()])
+										? [...VERBS[chosen.state], ...(chosen.state === "dropped" && chosen.history.at(-1)!.by === "atlas" ? [["drop", "Stop trying", "red"] as const] : []), ...(chosen.history.at(-1)!.from ? [["undo", "Undo", "soft"] as const] : [])].flatMap(([verb, label, ink]) => [pill(label, ink, () => script("Done.", verb, chosen.id)), space()])
 										: chosen.rule
-											? [pill("Show its rule", "cyan", () => { turn(RULES); selected = pic.rules.findIndex((r) => r.id === chosen.rule); })]
-											: [pill("Ask my model for a rule", "green", () => act("Asking your model...", () => askModel(ctx, chosen.key))), space(), pill("Write a rule", "yellow", () => done(chosen))];
-								const said = tail(line, fit);
-								const room = Math.max(1, height - out.length - about.length - said.length - 2);
+											? [pill("Show its rule", "soft", () => { turn(RULES); selected = pic.rules.findIndex((r) => r.id === chosen.rule); })]
+											: [pill("Ask my model for a rule", "cyan", () => act("Asking your model...", () => askModel(ctx, chosen.key))), space(), pill("Write a rule", "soft", () => done(chosen))];
+								const said = tail(line, wrapped);
+								const room = Math.max(1, Math.floor((height - out.length - about.length - said.length - 2) / each));
 								if (!all.length) out.push(...wrapped(tab === HERE ? "Nothing yet: Atlas needs a few sessions here first." : tab === RULES ? "No rules yet. When the same failure comes back in a second session, Atlas writes a rule for it and tries it out." : "No failures seen yet: commands that cannot run, edits and reads that miss, and Stop gate refusals show here.", "soft", 3));
 								top = Math.max(0, Math.min(selected, Math.max(top, selected - room + 1), all.length - room));
 								const visible = all.slice(top, top + room);
-								list = { from: out.length, count: visible.length };
+								list = { from: out.length, count: visible.length, each };
 								visible.forEach((item, i) => {
 									const here = top + i === selected;
 									const mark = here ? "▌ " : "  ";
-									if (tab === HERE) out.push(line({ text: mark, ink: "accent" }, { text: (item.on ? "on" : "off").padEnd(5), ink: item.on ? "green" : "soft", bold: here }, { text: fit(item.title, 7), ink: here ? "text" : "soft", bold: here }));
-									else if (tab === RULES) out.push(line({ text: mark, ink: "accent" }, { text: item.state.padEnd(9), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(`${item.scope === "everywhere" ? "All projects: " : ""}${item.text}`, 11), ink: here ? "text" : "soft", bold: here }));
-									else out.push(line({ text: mark, ink: "accent" }, { text: `${item.failed} of ${plural(item.sessions, "session")}`.padEnd(18), ink: "red", bold: here }, { text: fit(item.title, 20), ink: here ? "text" : "soft", bold: here }));
+									const ink: Ink = here ? "text" : "soft";
+									if (tab === HERE) {
+										const flip = switchOf(item);
+										out.push(ends([{ text: mark, ink: "accent" }, { text: fit(item.title, 5 + visibleWidth(flip.text)), ink: item.on ? "text" : "soft", bold: here }], [flip]), line({ text: `  ${fit(sentence(item.why), 2)}`, ink: "soft" }), line());
+									} else if (tab === RULES) {
+										const tag = item.scope === "everywhere" ? "all projects" : "";
+										out.push(ends([{ text: mark, ink: "accent" }, { text: item.state.padEnd(10), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(bare(item.about), 14 + tag.length), ink, bold: here }], [{ text: tag, ink: "soft", drop: 1 }]));
+									}
+									else out.push(line({ text: mark, ink: "accent" }, { text: `${item.failed} of ${plural(item.sessions, "session")}`.padEnd(18), ink: "red", bold: here }, { text: fit(bare(item.title), 20), ink, bold: here }));
 								});
-								out.push(...about, ...said, line(...end, ...buttons));
+								if (tab === HERE) {
+									out.push(...about, ...(note ? wrapped(note, "yellow", 2) : []));
+									if (!about.length && !note && all.length) out.pop(); // the empty row under the last one
+								} else out.push(...about, ...said, line(...end, ...buttons));
 							}
 							drawn = out;
 							return lit(out, at);
@@ -327,8 +344,10 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 									if (event.type === "move") return { handled: true, hot: !!drawn[event.y]?.hot(event.x) };
 									if (event.type === "wheel") move(Math.sign(event.wheelDelta ?? 0));
 									else if (event.type !== "click" || event.button !== "left") return;
-									else if (event.y >= list.from && event.y < list.from + list.count) selected = top + event.y - list.from;
-									else if (!drawn[event.y]?.click(event.x)) return;
+									else if (drawn[event.y]?.click(event.x)) {
+										// a button in the row
+									} else if (event.y >= list.from && event.y < list.from + list.count * list.each) selected = top + Math.floor((event.y - list.from) / list.each);
+									else return;
 									tui.requestRender();
 									return { handled: true };
 								},
@@ -357,25 +376,27 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 	let busy = false;
 	type Line = (...segments: Segment[]) => Row;
 	type Wrap = (text: string, ink: Ink, most: number) => Row[];
-	const tail = (line: Line, fit: (text: string) => string): Row[] => [note ? line({ text: fit(`  ${note}`), ink: "yellow" }) : line()];
+	/** The row between a screen and its buttons, with what the last click did. */
+	const tail = (line: Line, wrapped: Wrap): Row[] => [line(), ...(note ? [...wrapped(note, "yellow", 2), line()] : [])];
 
-	function ruleDetail(r: Rule, cut: boolean, wrapped: Wrap, line: Line): Row[] {
-		const arm = (name: string, a: Arm): Row => line({ text: `  ${name.padEnd(13)}`, ink: "soft" }, ...armMarks(a), { text: `${a[1] ? "  " : ""}${of(a)}`, ink: "text" });
+	function ruleDetail(r: Rule, wrapped: Wrap, line: Line): Row[] {
+		const arm = (name: string, a: Arm): Row => line({ text: `  ${name.padEnd(13)}`, ink: "soft" }, ...armMarks(a), { text: `${a[1] ? " " : ""}${of(a)}`, ink: a[1] ? "text" : "soft" });
 		return [
 			line(),
-			...(cut ? wrapped(r.text, "text", 3) : []),
-			line({ text: `  ${r.about}`, ink: "soft" }),
-			...(r.scope === "everywhere" ? wrapped(`It holds in all your projects: ${r.spread || "it came up in several"}.${r.here === false ? " Off in this one, where it did not help." : ""}${r.method === "do" ? " Atlas starts the command that way by itself." : ""}`, "cyan", 2) : r.method === "do" ? wrapped("Atlas starts the command that way by itself.", "cyan", 1) : []),
-			arm("with it", r.on),
-			arm("without it", r.off),
-			...(r.since ? [line({ text: `  since then   with it ${of(r.since.on)}, without it ${of(r.since.off)}`, ink: "soft" })] : []),
-			...r.history.slice(-3).map((h) => line({ text: `  ${day(h.at)}  `, ink: "soft" }, { text: h.to.padEnd(9), ink: STATE_INK[h.to as Rule["state"]] ?? "soft" }, { text: h.why, ink: "soft", drop: 1 })),
+			...wrapped(r.text, "text", 3),
+			...(r.scope === "everywhere" ? wrapped(`It holds in all your projects: ${r.spread || "it came up in several"}.${r.here === false ? " Off in this one, where it did not help." : ""}${r.method === "do" ? " Atlas starts the command that way by itself." : ""}`, "soft", 2) : r.method === "do" ? wrapped("Atlas starts the command that way by itself.", "soft", 1) : []),
+			line(),
+			arm("With it", r.on),
+			arm("Without it", r.off),
+			...(r.since ? [line({ text: `  ${"Since then".padEnd(13)}with it ${of(r.since.on)}, without it ${of(r.since.off)}`, ink: "soft" })] : []),
+			line(),
+			...r.history.slice(-3).map((h) => line({ text: `  ${day(h.at).padEnd(13)}`, ink: "soft" }, { text: h.to.padEnd(10), ink: STATE_INK[h.to as Rule["state"]] ?? "soft" }, { text: h.why, ink: "soft", drop: 1 })),
 		];
 	}
 	function failureDetail(f: Failure, pic: Picture, cut: boolean, wrapped: Wrap, line: Line): Row[] {
 		const rule = pic.rules.find((r) => r.id === f.rule);
 		const next = rule ? `Its rule is ${rule.state === "kept" ? "kept" : rule.state === "proposed" ? "waiting for your yes" : "on trial"}: ${rule.text}` : f.closed ? "You dropped its rule, so no other wording is tried." : f.stuck ? "The built-in wordings did not fix this one. Your model can write the next rule from the evidence." : f.failed < 2 ? "A rule is written when it comes back in a second session." : "It has no rule now.";
-		return [line(), ...(cut ? wrapped(f.title, "text", 2) : []), line({ text: "  last sessions ", ink: "soft" }, ...marks(f.recent)), ...(f.fix ? wrapped(`What worked in its place: ${f.fix}`, "green", 2) : []), ...wrapped(next, "soft", 3)];
+		return [line(), ...(cut ? wrapped(bare(f.title), "text", 2) : []), line({ text: `  ${"Lately".padEnd(13)}`, ink: "soft" }, ...marks(f.recent)), line(), ...(f.fix ? wrapped(`What worked in its place: ${f.fix}`, "text", 2) : []), ...wrapped(next, "soft", 3)];
 	}
 
 	pi.registerCommand(COMMAND, { description: "What Atlas learned here: rules, their evidence, and your say", handler: async (_args, ctx) => open(ctx) });

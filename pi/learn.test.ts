@@ -75,7 +75,7 @@ test("the footer says how many rules there are, and that a trial just ended unti
 	const h = await started(pic({ rules: [kept] }));
 	expect(board().learned).toMatchObject({ text: "rule kept", ink: "green", news: true });
 	await h.open("");
-	expect(h.lines().join("\n")).toContain("with it"); // news opens at the rules
+	expect(h.lines().join("\n")).toContain("With it"); // news opens at the rules
 	expect(board().learned).toMatchObject({ text: "1 rule learned", news: false });
 	// what the owner did is no news to the owner
 	expect(pillOf(pic({ rules: [rule({ ...kept, history: [{ at: now, from: "trial", to: "kept", why: "", by: "owner" }] })] }), now - 5)?.news).toBe(false);
@@ -87,35 +87,38 @@ test("this project: what Atlas does differently here, each with a switch, and th
 	const h = await started(pic({ habits, buttons, rules: [rule({ id: "e:r9", state: "kept", scope: "everywhere", method: "do", spread: "it is about this machine, not about one project" })] }));
 	await h.open("");
 	const text = h.lines().join("\n");
-	expect(text).toMatch(/on\s+Runs this project's own checks/);
-	expect(text).toMatch(/off\s+Says which files/);
+	expect(text).toMatch(/▌ Runs this project's own checks, by how long they take\s+On\s/);
+	expect(text).toMatch(/Says which files usually change together\s+Off\s/);
 	expect(text).toContain("bun test (4 s): after each edit");
-	await h.click(" Turn off here ");
-	await h.click("Says which files");
-	await h.click(" Turn on ");
-	await h.click("Explain the change");
-	expect(h.lines().join("\n")).toContain("in several projects, so it is in all of them");
-	await h.click(" Remove this button ");
+	expect(text).toContain("No files that nearly always change together");
+	expect(text).toContain("in several projects, so it is in all of them");
+	await h.click("No files that nearly"); // anywhere on a thing but its switch only selects it
+	expect(h.lines().join("\n")).toMatch(/▌ Says which files/);
+	expect(h.ran).toEqual([]);
+	await h.click("On ");
+	await h.click("Off ");
+	await h.click("Remove ");
 	expect(h.ran).toEqual([["off", "checks"], ["on", "along"], ["drop", "learned:e1"]]);
 	await h.click("Rules 1");
-	expect(h.lines().join("\n")).toContain("All projects: Use");
+	expect(h.lines().join("\n")).toMatch(/kept\s+pytest does not run\s+all projects/);
 	expect(h.lines(160).join("\n")).toContain("Atlas starts the command that way by itself.");
 	await h.click(" Drop ");
 	expect(h.ran.at(-1)).toEqual(["drop", "e:r9"]);
 });
 
 test("a rule shows its evidence, and each button runs one verb on it", async () => {
-	const h = await started(pic({ rules: [rule(), rule({ id: "r2", state: "kept", text: "Second rule.", since: { on: [0, 6], off: [0, 1] } })] }));
+	const h = await started(pic({ rules: [rule(), rule({ id: "r2", state: "kept", text: "Second rule.", about: "`tsc` does not run", since: { on: [0, 6], off: [0, 1] } })] }));
 	await h.open();
 	const text = h.lines().join("\n");
 	expect(text).toContain("Rules 2");
-	expect(text).toMatch(/with it\s+▯▯▯ {2}failed in 0 of 3/);
-	expect(text).toMatch(/without it\s+▮▮ {2}failed in 2 of 2/);
+	expect(text).toMatch(/With it\s+■ ■ ■ {2}failed in 0 of 3/);
+	expect(text).toMatch(/Without it\s+■ ■ {2}failed in 2 of 2/);
 	await h.click(" Keep ");
 	expect(h.ran).toEqual([["keep", "r1"]]);
 	expect(h.lines().join("\n")).toContain("Done.");
 	expect(h.lines().join("\n")).not.toContain(" Undo "); // a rule that was only written has nothing to undo
-	await h.click("Second rule.");
+	await h.click("tsc does not run");
+	expect(h.lines().join("\n")).toContain("Second rule.");
 	expect(h.lines().join("\n")).toContain("with it failed in 0 of 6, without it failed in 0 of 1");
 	h.state.say = "it is already dropped";
 	await h.click(" Drop ");
@@ -202,9 +205,9 @@ test("a store from elsewhere offers trust and start over, and no rule button", a
 
 test("no line is wider than the screen, at any size, in every tab", async () => {
 	const long = "Read the lines you are about to change right before each edit, and copy the old text from that output, every single time. ".repeat(2).slice(0, 240);
-	const h = await started(pic({ rules: Array.from({ length: 30 }, (_, i) => rule({ id: `r${i}`, text: long, about: long, state: ["trial", "kept", "paused", "dropped"][i % 4] })), failures: Array.from({ length: 30 }, () => failure({ title: long, fix: long })) }));
+	const h = await started(pic({ rules: Array.from({ length: 30 }, (_, i) => rule({ id: `r${i}`, text: long, about: long, state: ["trial", "kept", "paused", "dropped"][i % 4] })), failures: Array.from({ length: 30 }, () => failure({ title: long, fix: long })), habits: Array.from({ length: 9 }, (_, i) => ({ id: `h${i}`, title: long, why: long, on: i % 2 > 0 })), buttons: [{ id: "b", label: long, text: long, moments: {}, times: 3, everywhere: false, on: true }] }));
 	await h.open();
-	for (let tab = 0; tab < 3; tab++) {
+	for (let tab = 0; tab < 4; tab++) {
 		for (const width of [30, 60, 100, 200]) {
 			const lines = h.lines(width);
 			for (const line of lines) expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);

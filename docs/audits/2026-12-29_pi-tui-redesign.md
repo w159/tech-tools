@@ -119,7 +119,7 @@ Named and still there:
 Pressed with a real pointer (X events) in Ghostty, each result checked in the next picture: the panel's changes, plan, limits
 and state; `Close`; a click outside; `Hide panel` and back; an answer button, which sends `Option 2: ...`; `Change model`;
 `Compact the session`; `Stop`, which ended the agent and the run; a session row, which resumed it; `Home`; `Commands`; `More`;
-`Pause`, `Resume the loop` and `End the loop`; the tabs of `/atlas-learn`. Text was selected by dragging beside the panel, and long sessions
+`Pause`, `Resume the loop` and `End the loop`; in `/atlas-learn` the tabs, a switch, `Pause` and `Undo`. Text was selected by dragging beside the panel, and long sessions
 scrolled. The same clicks work inside tmux and after the window changed size.
 
 Frame times are Pi's own drawing of one frame, median and 95th percentile in ms, one scene at a time on the same machine:

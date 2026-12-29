@@ -144,10 +144,12 @@ On Pi Atlas also acts on what it learned: a test, lint or language program that 
 way that works, and the agent is told. The first tab, `This project`, lists what is different here: its checks, files that go
 together, corrected commands, and buttons made of what you keep typing. Each has a switch.
 
-- `rules`: each rule with its count with and without it, its history, and `keep`, `pause`, `drop`, `try again` and `undo`.
-- `failures`: what came back and how often. `ask my model for a rule` sends the failure to the model you have selected and
-  shows the cost with your other spend; the rule waits until you press `try it`. `write a rule` takes your own words.
-- `how it learns`: which way of writing rules is drawn next, and how many sessions each solved failure took.
+![What is different in this project, with a switch for each](../img/showcase/pi-this-project.png)
+
+- `Rules`: each rule with its count with and without it, its history, and `Keep`, `Pause`, `Drop`, `Try again` and `Undo`.
+- `Failures`: what came back and how often. `Ask my model for a rule` sends the failure to the model you have selected and
+  shows the cost with your other spend; the rule waits until you press `Try it`. `Write a rule` takes your own words.
+- `How it learns`: which way of writing rules is drawn next, and how many sessions each solved failure took.
 
 The side panel names a rule when one was just written, kept or dropped, and otherwise how many are in use. The same loop runs
 in omp and Claude Code without this screen.
