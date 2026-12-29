@@ -779,20 +779,20 @@ def _transcript_write(payload: dict) -> bool:
 
 
 # Every pattern here is bounded: a slow one would time the whole guard out, and a guard that times out lets all through.
-_LEARN_FOLDER = re.compile(r"(?:(?<![\w.-])\.atlas|ATLAS_HOME\}?)[\"']?/{1,3}learn(?![\w-])")
-_LEARN_INSIDE = re.compile(r"(?<![\w./-])learn/{1,3}(?:key|ways\.json|[0-9a-f]{10})(?![\w-])")
-_LEARN_SCRIPT = re.compile(r"(?<![\w-])atlas_learn\.py\b")
+_LEARN_FOLDER = lre(r"(?:(?<![\w.-])\.atlas|ATLAS_HOME\}?)[\"']?/{1,3}learn(?![\w-])")
+_LEARN_INSIDE = lre(r"(?<![\w./-])learn/{1,3}(?:key|ways\.json|[0-9a-f]{10})(?![\w-])")
+_LEARN_SCRIPT = lre(r"(?<![\w-])atlas_learn\.py\b")
 # the module used from code: its functions do what the owner's verbs do
-_LEARN_MODULE = re.compile(r"\b(?:import|from)[ \t][^\n;]{0,200}?(?<![\w-])atlas_learn\b|import_module\([ \t]*[\"']atlas_learn"
+_LEARN_MODULE = lre(r"\b(?:import|from)[ \t][^\n;]{0,200}?(?<![\w-])atlas_learn\b|import_module\([ \t]*[\"']atlas_learn"
                            r"|(?<![\w-])atlas_learn[ \t]?\.[ \t]?(?:act|trust|propose|suggest|_\w{1,30})\b|(?<!\S)-m[ \t]{1,5}[\"']?atlas_learn\b")
-_LEARN_VERBS = re.compile(r"(?<![\w-])atlas_learn(?:\.py)?\b[^\n;|&]{0,300}?\b(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset)\b")
+_LEARN_VERBS = lre(r"(?<![\w-])atlas_learn(?:\.py)?\b[^\n;|&]{0,300}?\b(?:keep|drop|pause|resume|undo|propose|suggest|trust|reset)\b")
 _MENTIONS = ("git", "gh", "echo", "printf")  # what they are given is text to them, not a file they open
 _SOURCE_TOOLS = frozenset({"cat", "ls", "head", "tail", "wc", "stat", "grep", "rg", "less", "file", "test", "[", "[[", "for", "sed", "awk", "nl", "diff", "cp", "mv", "find", "fd", "chmod",
                            "md5sum", "sha256sum", "ruff", "black", "mypy", "pyright", "pytest", *_MENTIONS})
-_CODE_CHECKS = re.compile(r"\S*python[\d.]*\s+-m\s+(?:pytest|unittest|ruff|black|mypy|py_compile|compileall|coverage)\b")
-_LEARN_SOURCE = re.compile(r"(?:^|/)(?:plugins/atlas|tools|pi|docs|scripts|hooks)/|(?:^|/)test_\w+\.py$")
-_PROSE = re.compile(r"\.(?:md|mdx|txt|rst|json|ya?ml|html)$", re.I)
-_HEREDOC = re.compile(r"(?m)^(?P<head>[^\n]*)<<-?[ \t]*['\"]?(?P<end>\w+)['\"]?(?P<rest>[^\n]*)\n(?P<body>(?:(?![ \t]*(?P=end)\b)[^\n]*\n)*)")
+_CODE_CHECKS = lre(r"\S*python[\d.]*\s+-m\s+(?:pytest|unittest|ruff|black|mypy|py_compile|compileall|coverage)\b")
+_LEARN_SOURCE = lre(r"(?:^|/)(?:plugins/atlas|tools|pi|docs|scripts|hooks)/|(?:^|/)test_\w+\.py$")
+_PROSE = lre(r"\.(?:md|mdx|txt|rst|json|ya?ml|html)$", re.I)
+_HEREDOC = lre(r"(?m)^(?P<head>[^\n]*)<<-?[ \t]*['\"]?(?P<end>\w+)['\"]?(?P<rest>[^\n]*)\n(?P<body>(?:(?![ \t]*(?P=end)\b)[^\n]*\n)*)")
 
 
 def _without_prose(command: str) -> str:

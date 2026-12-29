@@ -371,6 +371,7 @@ so a plugin update no longer leaves the statusline on an old version folder.
 | `ATLAS_NOTE_MAX_BYTES` | largest board note body (default 8192 bytes); a longer `report`, `wrapup` or `kickoff` note keeps its start and closing `exit` line and names the full copy saved under `.atlas/.run/board/reports/`; any other note kind is refused with `body_too_large` |
 | `ATLAS_NOTE_ARCHIVE_BYTES` | size an owner's note file may reach before notes older than 14 days move to `board/archive` (default 2097152 bytes) |
 | `ATLAS_CHECK_INSTALL_PARITY=1` | opt in to the two contract tests that compare the repo with the installed plugin cache (default off, so a suite run never depends on the install) |
+| `ATLAS_LEARN` | `off` stops the learning loop (`scripts/atlas_learn.py`): no failure is counted, no rule is written or shown (default on; store `$ATLAS_HOME/learn/`). |
 | `ATLAS_QUALITY` | `off` stops the run quality loop (`scripts/atlas_quality.py`): no per-prompt score, no test ratchet (rule t), no quality feed or terminal line (default on; store `.atlas/memory/quality.json`; see `docs/architecture/quality-loop.md`) |
 | `ATLAS_PHASE_GATE` | `off` disables the phase gates (ledger capture, PreToolUse denies, mux spawn check, Stop rule x). Read at hook start from the launch environment, so set it before the session starts (default on; see `docs/architecture/phase-gates.md`) |
 | `ATLAS_CREW_LEARN` | `off` stops the crew's lesson loop (`scripts/atlas_lessons.py`): no capture of failing check output, no lessons in worker prompts, no scoring (default on; store `.atlas/memory/lessons.json`) |
@@ -514,6 +515,13 @@ Also in `hooks/` but not bound: `docs_drift.py` (library for the gate's drift
 condition), `prompt_decision.py` (model-answer band for the prompt rewriter),
 `worker_inbox.py` (library the tripwire uses to deliver dashboard-queued
 messages to a worker), and `validate-readonly-query.sh` (helper).
+
+## Learning loop
+
+`plugins/atlas/scripts/atlas_learn.py` turns failures that come back into one-line rules, tries each in half of the
+sessions and keeps or drops it. Commands: `status`, `keep`, `pause`, `drop`, `resume`, `undo`, `propose`, `ask`,
+`suggest`, `trust`, `reset`; all but `status` and `ask` are the owner's and refused to an agent. Off:
+`ATLAS_LEARN=off`. Design: `docs/architecture/learning-loop.md`.
 
 ## Lesson trials
 

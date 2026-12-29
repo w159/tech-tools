@@ -1,5 +1,23 @@
 # Changelog
 
+## atlas 19.3.0, marketplace 6.18.0 - 2026-12-29: rules that Atlas learns and tests by itself
+
+### Added
+- Learning loop (atlas): a command that cannot run in two sessions becomes a one-line rule. Half of the sessions start with it, and it is kept or dropped by the result. A dropped rule is written another way, and ways that worked before are drawn more often. In the real Pi with a scripted model that repeats one mistake: 30 of 30 sessions before, 45 of 150 with the loop. `ATLAS_LEARN=off` stops it.
+- `/atlas-learn` on Pi (atlas) (`ctrl+alt+l`, or a click on the rules in the footer): rules with their counts, failures, how it learns, and buttons to keep, pause, drop, try again, undo, write a rule or ask your model for one. `ATLAS_PI_LEARN=off` leaves the screen out.
+- A mark in Pi's `/tree` on the reply whose checks passed (atlas).
+
+### Changed
+- A contract reminder no longer graduates on prompts that changed no code (atlas). Before, five of them were enough.
+- The gate runs Pi's tests one process per file, four at a time: 14 s instead of 45 s.
+
+### Fixed
+- On Pi a hook that rewrote an agent's brief put it into a `resume` call too, and the resume was refused (atlas).
+- Pi's tests find the installed Pi instead of one version's path.
+
+### Security
+- The git guard refuses an agent's writes to the learning record and the commands that are the owner's (atlas).
+
 ## atlas 19.2.0, marketplace 6.17.0 - 2026-12-28: silent failures, and a git guard that follows the command
 
 ### Added

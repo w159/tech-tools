@@ -18,7 +18,7 @@ One loop per project, with no model call of its own:
 What keeps it from loosening anything:
   - A rule is one line of text at session start. It changes no gate, no check, no setting and no file.
   - A rule Atlas writes is a fixed sentence with the failed command in it. It names another command only when that is
-    the same program started another way, or another option of a program that only reads.
+    the same program started another way.
   - A rule a model wrote is a proposal: it reaches no session before the owner has read it and said yes.
   - `lint` refuses texts that touch checks, gates, approvals, pushes, deletions or secrets, whoever wrote them, each
     time a rule is shown. It is a second net: a list of forbidden phrases never catches every wording.
@@ -49,6 +49,8 @@ HERE = Path(__file__).resolve().parent
 for _p in (HERE, HERE.parent / "hooks"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+
+from atlas_lazyre import lre  # noqa: E402
 
 MIN_SESSIONS = 2  # sessions a failure must hit before a rule is written for it
 MAX_TRIALS = 3  # rules on trial at once: more would split the evidence
@@ -272,21 +274,21 @@ def _arms(root, session: str) -> dict:
 
 # ---------------------------------------------------------------- look: one session's failures
 
-_NOT_FOUND = re.compile(r"^(?:\S*sh: )?(?:line \d+: |\d+: )?([\w./@+-]+): (?:command )?not found\s*$|command not found: ([\w./@+-]+)", re.M)
-_NO_MODULE = re.compile(r"No module named '?([\w.]+)'?")
-_NO_SCRIPT = re.compile(r"(?:Missing script:|Script not found) \"?([\w:.-]+)\"?|Command \"([\w:.-]+)\" not found", re.I)
-_NO_OPTION = re.compile(
+_NOT_FOUND = lre(r"^(?:\S*sh: )?(?:line \d+: |\d+: )?([\w./@+-]+): (?:command )?not found\s*$|command not found: ([\w./@+-]+)", re.M)
+_NO_MODULE = lre(r"No module named '?([\w.]+)'?")
+_NO_SCRIPT = lre(r"(?:Missing script:|Script not found) \"?([\w:.-]+)\"?|Command \"([\w:.-]+)\" not found", re.I)
+_NO_OPTION = lre(
     r"(?:illegal|invalid|unknown|unrecogni[sz]ed|unexpected|unsupported) (?:\w+ )?(?:options?|arguments?|flags?)(?: --)?:? *['\"`]?(-{0,2}[\w][\w-]*)", re.I)
-_SED_BSD = re.compile(r"^sed: \d+: .*(?:extra characters|invalid command code|expects|undefined label)", re.M)
-_NO_SUBCOMMAND = re.compile(r"(?:unknown|unrecogni[sz]ed) (?:sub)?command:? ['\"`]?([\w:-]+)|['\"`]([\w:-]+)['\"`] is not a \w+ command", re.I)
-_EDIT_MISS = re.compile(r"could not find (?:the exact text|edits\[)|string to replace not found|old_?(?:text|string) must match", re.I)
-_READ_MISS = re.compile(r"ENOENT|no such file|file does not exist|not found", re.I)
+_SED_BSD = lre(r"^sed: \d+: .*(?:extra characters|invalid command code|expects|undefined label)", re.M)
+_NO_SUBCOMMAND = lre(r"(?:unknown|unrecogni[sz]ed) (?:sub)?command:? ['\"`]?([\w:-]+)|['\"`]([\w:-]+)['\"`] is not a \w+ command", re.I)
+_EDIT_MISS = lre(r"could not find (?:the exact text|edits\[)|string to replace not found|old_?(?:text|string) must match", re.I)
+_READ_MISS = lre(r"ENOENT|no such file|file does not exist|not found", re.I)
 # an option that makes a command careful: never a rule that says to leave it out
-_CAREFUL = re.compile(r"^-(?:n|i)$|dry|check|plan|preview|what-?if|diff|interactive|confirm|verify|safe|test|no-|only|limit|sandbox")
-_LAUNCHER = re.compile(r"^(?:python[\d.]*|uv|uvx|npx|bunx|bun|pnpm|yarn|npm|poetry|pipx|hatch|rye|exec|run|x|dlx|-m|-y|--yes|--)$")
-_COMMANDS = re.compile(r"^(?:git|gh|npm|pnpm|yarn|bun|cargo|go|docker|kubectl|pip\d?|uv|terraform|az|aws|gcloud|brew|dotnet|swift|ruff)$")
-_RUNNERS = re.compile(r"^(?:npm|pnpm|yarn|bun)$")
-_EXIT = re.compile(r"^\s*Exit code (\d+)")
+_CAREFUL = lre(r"^-(?:n|i)$|dry|check|plan|preview|what-?if|diff|interactive|confirm|verify|safe|test|no-|only|limit|sandbox")
+_LAUNCHER = lre(r"^(?:python[\d.]*|uv|uvx|npx|bunx|bun|pnpm|yarn|npm|poetry|pipx|hatch|rye|exec|run|x|dlx|-m|-y|--yes|--)$")
+_COMMANDS = lre(r"^(?:git|gh|npm|pnpm|yarn|bun|cargo|go|docker|kubectl|pip\d?|uv|terraform|az|aws|gcloud|brew|dotnet|swift|ruff)$")
+_RUNNERS = lre(r"^(?:npm|pnpm|yarn|bun)$")
+_EXIT = lre(r"^\s*Exit code (\d+)")
 
 
 def _tool_calls(transcript_path: str) -> list:
@@ -424,7 +426,7 @@ def _worked_instead(program: list, subject: str, kind: str, later: list) -> list
     return None
 
 
-_WORD = re.compile(r"^(?:[\w./@+:~-]{1,80}|'')$")
+_WORD = lre(r"^(?:[\w./@+:~-]{1,80}|'')$")
 
 
 def _plain(words: list, cap: int = 120) -> str:
@@ -614,7 +616,7 @@ def tally(rule: dict) -> dict:
 def _move(rule: dict, state: str, why: str, by: str = "atlas") -> dict:
     step = {"at": int(time.time()), "from": rule["state"], "to": state, "why": why, "by": by}
     if by == "owner":
-        step["arms"] = [rule["on"], rule["off"]]  # for undo
+        step["arms"] = [rule["on"], rule["off"], rule.get("by", "")]  # for undo
     rule["history"] = (rule["history"] + [step])[-HISTORY_CAP:]
     rule["state"] = state
     if state in LIVE and step["from"] != "paused":  # each stretch is judged on its own sessions; the trial's numbers stay as the proof
@@ -916,24 +918,24 @@ def act(root, verb: str, rid: str) -> str:
                 return "nothing to undo"
             last["undone"] = True
             arms = last.pop("arms", None)
-            rule["by"] = "owner" if last["from"] == "kept" else ""
             step = _move(rule, last["from"], "you took it back", "owner")
             step["undo"] = True
             del step["arms"]
+            rule["by"] = "owner" if last["from"] == "kept" else ""  # taking back a move of Atlas is a word of its own
             if arms:
-                rule["on"], rule["off"] = arms
+                rule["on"], rule["off"], rule["by"] = arms
             failure.pop("closed", None)
         else:
             state = {"keep": "kept", "drop": "dropped", "pause": "paused", "resume": "trial"}[verb]
-            owners = rule["history"][-1]["by"] == "owner"
+            owners = (rule.get("by") if verb == "keep" else rule["history"][-1]["by"]) == "owner"
             if state == rule["state"] and (owners or verb in ("pause", "resume")):
                 return f"it is already {state}"
             if verb == "drop":
                 failure["closed"] = True  # no other wording for it either, until the owner takes it up again
             elif verb != "pause":
                 failure.pop("closed", None)
-            rule["by"] = "owner" if verb == "keep" else ""
             _move(rule, state, "you said yes to it" if rule["state"] == "proposed" and verb == "resume" else {"keep": "you kept it", "drop": "you dropped it", "pause": "you paused it", "resume": "you put it back on trial"}[verb], "owner")
+            rule["by"] = "owner" if verb == "keep" else ""
         _save(root, data)
     return ""
 

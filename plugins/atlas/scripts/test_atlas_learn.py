@@ -310,6 +310,19 @@ class Owner(Base):
         self.assertEqual((self.rules()[rid]["on"], self.rules()[rid]["off"]), (before["on"], before["off"]))
         self.assertEqual(learn.act(self.root, "undo", rid), "nothing to undo")
 
+    def test_undo_does_not_turn_a_rule_atlas_kept_into_the_owners(self):
+        for _ in range(3):
+            self.session(lambda _: MISS)
+        data = learn.load(self.root)[0]
+        rid, rule = next(iter(data["rules"].items()))
+        learn._move(rule, "kept", "it worked")
+        learn._save(self.root, data)
+        learn.act(self.root, "pause", rid)
+        learn.act(self.root, "undo", rid)
+        self.assertEqual((self.rules()[rid]["state"], self.rules()[rid].get("by")), ("kept", ""))
+        learn.act(self.root, "keep", rid)
+        self.assertEqual(self.rules()[rid]["by"], "owner")
+
     def test_a_rule_taken_up_again_after_a_quiet_time_gets_its_trial(self):
         for _ in range(3):
             self.session(lambda _: MISS)

@@ -6,6 +6,7 @@ Newest activity on top. Items move from Backlog -> In Progress -> Done.
 
 ## Done
 
+- [done 2026-12-29] atlas 19.3.0: a learning loop that turns repeated failures into rules, tests each against sessions without it and keeps or drops it, with a screen on Pi. Evidence: `docs/audits/2026-12-29_pi-learning-loop.md`.
 - [done 2026-12-25] atlas 19.0.0: one main agent loop by default; nine roles are methods the main agent loads, the verifier and the browser tester stay subagents, teams start for a stated reason, `ATLAS_MODE=team` keeps the 18.x rules. Evidence: `docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md`.
 - [done 2026-12-23] Atlas phase gates (added 2026-12-21): phase ledger, capture, PreToolUse gate, Stop rule x, status surfaces, docs, integration and the full gate (`scripts/gate.sh full` exit 0), per `docs/plans/2026-12-21-phase-gates.md`. Evidence: `docs/CHANGELOG.md`, Unreleased 2026-12-23. Reference: `docs/architecture/phase-gates.md`. omp coverage done 2026-12-23 (released in 18.10.0; limits: `docs/architecture/phase-gates.md`, On omp).
 - [done 2026-11-16] atlas 17.28.0: simple task inline with no denial (`ATLAS_INLINE_SIMPLE`), every in-process working dispatch routed to a tmux team, role colour on every worker row, completion lines pending until a refused Stop, run-scoped tripwire and routing rows, stale board rows archived, decision model and Ollama plugin settings (`atlas_settings.py`).
@@ -180,6 +181,13 @@ Branch `worker/w3-polish` is in flight for the first four; none is verified yet.
   gemini-cli/, github-copilot/, pi/, windsurf/, frameworks/, vendors/) still live in docs/.
   Decision needed: move to `reference/` at repo root, or keep in docs/ as reference material.
   These carry their own nested .git dirs and are not project documentation.
+
+### Atlas 19.3.0 follow-ups (added 2026-12-29)
+
+- [planned] After some weeks of real work, read `/atlas-learn` on Jerry's Mac: which rules were kept with a real model, and whether one way of writing them wins.
+- [planned] Try Pi's virtual models with paid models: a cheap one for reading, a strong one for edits, compared on the same tasks.
+- [planned] Try `cache_warming_decision` with real billing: cost of keeping the cache warm against cold starts after a pause.
+- [planned] Check the learning loop in a real omp and a real Claude Code session.
 
 ### Atlas 18.13.0 follow-ups (added 2026-12-26)
 

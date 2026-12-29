@@ -106,6 +106,22 @@ The mods draw in the interactive TUI only. Print, JSON and RPC modes stay silent
 With the card off, a running loop is named in the footer; `ATLAS_STATUSLINE=off` leaves that out. Light and dark, plain
 ASCII, `NO_COLOR` and reduced motion: [Atlas README](../plugins/atlas/README.md#terminal-variables).
 
+## Learning
+
+![A kept rule, its counts and its buttons](../img/showcase/pi-learn.png)
+
+Atlas counts commands that could not run, edits that missed and Stop gate refusals. A failure seen in two sessions gets a
+one-line rule, half of the sessions start with it, and it is kept or dropped by the result
+([design](../docs/architecture/learning-loop.md), [evidence](../docs/audits/2026-12-29_pi-learning-loop.md)).
+
+- `rules`: each rule with its count with and without it, its history, and `keep`, `pause`, `drop`, `try again` and `undo`.
+- `failures`: what came back and how often. `ask my model for a rule` sends the failure to the model you have selected and
+  shows the cost with your other spend; the rule waits until you press `try it`. `write a rule` takes your own words.
+- `how it learns`: which way of writing rules is drawn next, and how many sessions each solved failure took.
+
+The footer names a rule when one was just written, kept or dropped, and otherwise how many are in use. The same loop runs
+in omp and Claude Code without this screen.
+
 ## Loops
 
 ![A loop on Pi in its second round](../img/showcase/pi-loop.png)

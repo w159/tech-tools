@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 19.2.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.3.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -23,7 +23,7 @@ Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in 
 | Skills | 27 (2 manual) | `plugins/atlas/skills/` |
 | Role agents (`atlas:*`) | 11 | `plugins/atlas/agents/` |
 | Hooks | 21 programs, 28 bindings, 10 lifecycle events | `plugins/atlas/hooks/hooks.json` |
-| Scripts | 98 non-test Python files | `plugins/atlas/scripts/` |
+| Scripts | 99 non-test Python files | `plugins/atlas/scripts/` |
 | MCP connectors | 11, each off until credentials exist | `plugins/armada/.mcp.json` (shipped by the optional armada plugin) |
 | omp agents | 11, generated | `plugins/atlas/omp/agents/` |
 
@@ -126,6 +126,13 @@ the rounds are used up or when nothing moves any more, and pauses when you press
 [one main agent](#2-one-main-agent-does-the-work): that is who does the work in a turn, a repeating loop sends the next turn.
 
 ![A loop in its second round: the check, the last result and the buttons to pause and stop it](img/showcase/pi-loop.png)
+
+**Learning from failures.** A command that fails in session after session becomes a one-line rule. Atlas tries it in half of
+the sessions, keeps it only if the failure gets rarer, and keeps checking it. `/atlas-learn` on Pi shows each rule with its
+counts; you can keep, pause, drop or undo it with a click. A rule is only text and cannot change a gate
+([how it works](docs/architecture/learning-loop.md)).
+
+![A kept rule on Pi: failed in 0 of 5 sessions with it and 8 of 8 without](img/showcase/pi-learn.png)
 
 **Parallel teams.** Two or more workers run side by side in one tmux window,
 each pane headed by its role, with tool and peer chips.
@@ -383,6 +390,8 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 | Audits | [docs/audits/](docs/audits/) |
 
 ## Releases
+
+Atlas 19.3.0 learns from failures that come back: it writes a one-line rule, tries it in half of the sessions, and keeps it only if it works. On Pi, `/atlas-learn` shows and steers it ([audit](docs/audits/2026-12-29_pi-learning-loop.md)).
 
 Atlas 19.1.0 gives Pi its own screens (command deck, home, proof, moves, agents screen), one footer and prompt box, and a todo list that counts an item done only with evidence. See [pi/README.md](pi/README.md).
 

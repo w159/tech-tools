@@ -254,6 +254,29 @@ working tree, with no model call (`scripts/atlas_quality.py`):
 Store: `.atlas/memory/quality.json`. Off: `ATLAS_QUALITY=off`. Design:
 `docs/architecture/quality-loop.md`.
 
+### Learning loop (19.3.0)
+
+Atlas turns failures that keep coming back into rules, and keeps only the rules that work
+(`scripts/atlas_learn.py`, no model call):
+
+- A command that cannot run (missing program or module, unknown option, missing script), seen in two sessions, becomes a
+  one-line rule at session start.
+- A random half of the sessions gets the rule and half does not. It is kept when the failure is clearly rarer with it,
+  dropped when not, and a kept rule sits out one session in ten so that it stays checked.
+- A dropped rule is written again another way, and the ways that were kept before are drawn more often.
+- A rule is text and nothing else: it cannot change a gate, the contract, an approval or the loop's own thresholds. The
+  record is signed and kept in `~/.atlas/learn/`, and the agent cannot write to it or press your buttons.
+
+In the real Pi with a scripted model that repeats one mistake, the mistake was made in 30 of 30 sessions before and in 45 of 150
+with the loop ([evidence and limits](../../docs/audits/2026-12-29_pi-learning-loop.md)). No rule has been kept with a real
+model yet.
+
+On Pi, `/atlas-learn` shows the rules, their counts and the buttons. Elsewhere, in your own terminal:
+`python3 scripts/atlas_learn.py --root <project> status` (then `keep`, `pause`, `drop`, `resume` or `undo` with the
+rule's id). Off: `ATLAS_LEARN=off`. Design: `docs/architecture/learning-loop.md`.
+
+![A kept rule on Pi with its counts and the buttons to try it again, pause, drop or undo](../../img/showcase/pi-learn.png)
+
 ### Lesson trials (18.0.0)
 
 Atlas tests whether each captured lesson helps before it keeps injecting it
