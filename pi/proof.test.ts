@@ -200,6 +200,7 @@ test("a turn that proved the work gets one mark in the tree, and the owner's lab
 	h.run("bun test", 1);
 	turn("e2");
 	h.run("bun test");
+	h.events.turn_end({ messageEntryId: "tools", toolResultEntryIds: ["r"] }, h.ctx);
 	turn("e3");
 	turn("e4");
 	expect(h.labels).toEqual({ e3: "checks passed: bun test" });
