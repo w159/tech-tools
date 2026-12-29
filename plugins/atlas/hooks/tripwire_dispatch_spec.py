@@ -576,7 +576,6 @@ def _team_note(root, session, tinput, run_key, cwd=None):
     or as one seat of that role when the scope has one seat. Without tmux, under omp or with ATLAS_TEAM_GATE=off
     the 2nd in-process working dispatch of a run whose resolved team has 2+ working seats gets an advisory.
     Closing roles and read-only roles follow _in_process_note instead. Fail-open."""
-    import shutil
 
     if _runs_in_process(tinput):
         return _in_process_note(tinput, root, session, cwd)
@@ -590,7 +589,7 @@ def _team_note(root, session, tinput, run_key, cwd=None):
         return False, ""
     off = atlas_env.knob_off("ATLAS_TEAM_GATE")
     omp = _omp_harness()
-    tmux = bool(shutil.which("tmux"))
+    tmux = bool(atlas_env.find_tmux())
     blocked = tmux and not off and not omp
     if foreign and not blocked:
         return False, ""  # route only: no in-process advisory count for foreign types

@@ -244,7 +244,13 @@ def team_gate_routes():
         return False
     if os.environ.get("ATLAS_HARNESS") == "omp" or os.environ.get("ATLAS_TOOLKIT_LOAD") == "omp":
         return False
-    return bool(shutil.which("tmux"))
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import atlas_env
+
+        return bool(atlas_env.find_tmux())
+    except ImportError:
+        return bool(shutil.which("tmux"))
 
 
 def read_payload():

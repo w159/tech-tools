@@ -4521,7 +4521,8 @@ _GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COM
 
 
 class IsolationSelectorTests(unittest.TestCase):
-    """ATLAS_ISOLATION=auto|shared|worktree: auto picks worktrees when 2+ editors could write the same files."""
+    """ATLAS_ISOLATION=auto|shared|worktree: auto shares one checkout (file leases keep editors apart); worktrees
+    only on ATLAS_ISOLATION=worktree or a worktree cell."""
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
@@ -4543,11 +4544,11 @@ class IsolationSelectorTests(unittest.TestCase):
             atlas_mux.resolve_isolation(rec, root or self.repo)
         return rec
 
-    def test_auto_picks_worktree_for_two_implementers_with_overlapping_paths(self):
+    def test_auto_shares_one_checkout_when_paths_overlap(self):
         ms = [{"name": "i1", "role": "implementer", "paths": ["src/a"]}, {"name": "i2", "role": "implementer", "paths": ["src/a/b.py"]}]
         rec = self._select(self._rec(ms))
-        self.assertEqual("worktree", rec["isolation"])
-        self.assertIn("overlap", rec["isolation_reason"])
+        self.assertEqual("shared", rec["isolation"])
+        self.assertIn("leases", rec["isolation_reason"])
 
     def test_sequential_team_with_overlapping_paths_resolves_shared(self):
         import atlas_mux
@@ -4558,7 +4559,7 @@ class IsolationSelectorTests(unittest.TestCase):
         self.assertIn("one member at a time", rec["isolation_reason"])
         self.assertEqual({}, atlas_mux.worktree_plan(rec, self.repo))
         rec = self._select(dict(self._rec(ms), max_parallel=2))
-        self.assertEqual("worktree", rec["isolation"])
+        self.assertIn("leases", rec["isolation_reason"])
 
     def test_sequential_attempts_still_get_worktrees(self):
         import atlas_mux
@@ -4568,16 +4569,13 @@ class IsolationSelectorTests(unittest.TestCase):
         rec["max_parallel"] = 1
         self.assertEqual("worktree", self._select(rec)["isolation"])
 
-    def test_auto_picks_worktree_when_an_editor_declares_no_paths(self):
+    def test_auto_shares_one_checkout_when_an_editor_declares_no_paths(self):
         ms = [{"name": "i1", "role": "implementer", "paths": ["src/a"]}, {"name": "i2", "role": "implementer"}]
-        rec = self._select(self._rec(ms))
-        self.assertEqual("worktree", rec["isolation"])
-        self.assertIn("no declared paths", rec["isolation_reason"])
+        self.assertEqual("shared", self._select(self._rec(ms))["isolation"])
 
-    def test_auto_picks_worktree_when_team_scope_is_shared_by_both(self):
+    def test_auto_shares_one_checkout_when_team_scope_is_shared_by_both(self):
         ms = [{"name": "i1", "role": "implementer"}, {"name": "i2", "role": "implementer"}]
-        rec = self._select(self._rec(ms, scope=["src"]))
-        self.assertEqual("worktree", rec["isolation"])
+        self.assertEqual("shared", self._select(self._rec(ms, scope=["src"]))["isolation"])
 
     def test_auto_picks_shared_for_disjoint_paths(self):
         ms = [{"name": "i1", "role": "implementer", "paths": ["src/a"]}, {"name": "i2", "role": "implementer", "paths": ["src/ab", "docs"]}]
@@ -4621,8 +4619,8 @@ class IsolationSelectorTests(unittest.TestCase):
                                    "--paths", "src", "--root", self.repo, "--dry-run"])
         self.assertEqual(0, code)
         head = buf.getvalue().splitlines()[0]
-        self.assertIn("isolation worktree", head)
-        self.assertIn("overlap", head)
+        self.assertIn("isolation shared", head)
+        self.assertIn("leases", head)
 
     def test_member_paths_line_in_task_file_declares_disjoint_slices(self):
         import atlas_mux

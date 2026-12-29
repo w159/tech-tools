@@ -818,9 +818,9 @@ def _file(path: str) -> str:
 
 
 def team_steps(rig: Rig, scope: str, tasks: dict[str, str], *then: dict) -> list[dict]:
-    """A lead that starts a tmux team of explorer seats with one slice each, and waits for it."""
+    """A lead that starts a tmux team with one slice for each seat (explorers, or the role the slices name), and waits for it."""
     rig.write(".atlas/.run/briefs/team.md", "".join(f"## member: {name}\n{task}\n\n" for name, task in tasks.items()))
-    spawn = script("atlas_mux.py", "spawn-team", "--harness", "pi", "--role", "explorer", "--count", str(len(tasks)), "--team-id", rig.team, "--task-file", ".atlas/.run/briefs/team.md", "--session", rig.sid)
+    spawn = script("atlas_mux.py", "spawn-team", "--harness", "pi", "--role", next(iter(tasks)), "--count", str(len(tasks)), "--team-id", rig.team, "--task-file", ".atlas/.run/briefs/team.md", "--session", rig.sid)
     return [
         call("todo_write", todos=[{"content": f"[research] {t[-30:]}", "status": "in_progress"} for t in tasks.values()]),
         bash(spawn),
@@ -849,6 +849,29 @@ def team(rig, rows):
     reports = "".join(_file(p) for p in re.findall(r"report: (\S+)", r[2]))
     check(rows, "the lead is pointed at the repaired report", "defines add" in reports and "It has add" not in r[2] + reports, r[2])
     check(rows, "the killed seat did each step once", rig.read("steps.txt") == "one\ntwo\n", repr(rig.read("steps.txt")))
+
+
+@scenario("tmux team: two editors in one checkout wait for each other's file and cannot stash each other's work", env={"ATLAS_PHASE_GATE": "off"})
+def team_share(rig, rows):
+    rig.write("app.py", "def one():\n    return 0\n\n\ndef two():\n    return 0\n")
+    first, second = "make one return 1.", "make two return 2."
+    edit = lambda name, n: call("edit", path="app.py", edits=[{"oldText": f"def {name}():\n    return 0", "newText": f"def {name}():\n    return {n}"}])
+    wait = bash(script("atlas_mux.py", "lease", "--team", rig.team, "--path", "app.py", "--wait", "60"))
+    model = Model({
+        first: [edit("one", 1), text(REPORT.format("one in app.py"))],
+        second: [bash("until grep -q 'return 1' app.py; do sleep 0.2; done"), edit("two", 2), bash("git stash"), wait, call("read", path="app.py"),
+                 edit("two", 2), text(REPORT.format("two in app.py"))],
+        "": team_steps(rig, "implement/medium", {"implementer": brief("implement/medium", first, "app.py"), "implementer-2": brief("implement/medium", second, "app.py")}),
+    })
+    rig.run("change both functions with a team", model)
+    r, seat = model.results() + [""] * 4, model.results(second) + [""] * 7
+    check(rows, "both seats finish", "2/2" in r[2], r[1] + r[2])
+    check(rows, "a peer's file is refused, with the holder and the command that waits", "is held by implementer" in seat[1] and "--wait" in seat[1], seat[1])
+    check(rows, "git stash is refused", "unsaved work" in seat[2], seat[2])
+    check(rows, "the wait gets the file", '"ok": true' in seat[3], seat[3])
+    check(rows, "both edits are in the checkout", "return 1" in rig.read("app.py") and "return 2" in rig.read("app.py"), rig.read("app.py"))
+    left = subprocess.run(["git", "-C", rig.proj, "branch", "--list", "worker/*"], capture_output=True, text=True).stdout + "".join(glob.glob(os.path.join(rig.proj, ".atlas/wt/*")))
+    check(rows, "no worktree or worker branch", not left, left)
 
 
 @scenario("tmux team: the tmux server dies; `resume` starts the seat again and its finished step is not redone")

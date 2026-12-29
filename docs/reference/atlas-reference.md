@@ -475,9 +475,9 @@ edit code; fresh agents start without the leader's assumptions. Source:
 
 ## Hooks
 
-Wired in `plugins/atlas/hooks/hooks.json`: 21 hook programs / 30 bindings.
-The file holds 16 commands; three are `event_dispatch.py`, which runs 15 hook bindings
-in-process, so the bindings are the 13 other commands plus those 15. They fire
+Wired in `plugins/atlas/hooks/hooks.json`: 22 hook programs / 31 bindings.
+The file holds 16 commands; three are `event_dispatch.py`, which runs 16 hook bindings
+in-process, so the bindings are the 13 other commands plus those 16. They fire
 on 10 lifecycle events (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse,
 PostToolUseFailure, Stop, SubagentStart, SubagentStop, SessionEnd, PreCompact). All are
 stdlib Python. Most fail open on internal errors; `dispatch_tripwire.py`,
@@ -494,6 +494,7 @@ stdlib Python. Most fail open on internal errors; `dispatch_tripwire.py`,
 | `bash_advisor.py` | PreToolUse (Bash) | Warns on catastrophic commands; one ponytail-before-commit nudge per session. Advisory only. | n/a |
 | `git_guard.py` | PreToolUse (Bash, Write, Agent, Task, mcp__*) | Keeps commits and pushes off protected branches while other branches are in use, and caps local branches and linked worktrees. A commit, push, merge or PR that needs the owner is denied (never a permission prompt) and passes once the session transcript shows the owner answered the lead's question about it, or told it to, within 30 minutes (`hooks/owner_answer.py`). Seats, and sessions that give no transcript, stay denied. Policy: `.atlas/git-policy.json`. | `ATLAS_GIT_GUARD=off` |
 | `edit_read_nudge.py` | PreToolUse (Edit) + PostToolUse (Read, ctx_read) | Nudges when an edit targets a file read only through `ctx_read`. | n/a |
+| `team_lease_guard.py` | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, Bash, ctx tools) | In a seat of a tmux team that shares the lead's checkout: denies a write to a file a peer is editing, and git commands that discard unsaved work; inert in the lead, crew workers and worktree teams. | `ATLAS_ISOLATION=worktree` |
 | `standards_nudge.py` | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, ctx_patch) | Injects the `## Rule` section of a `docs/standards/*.md` whose `applies_to:` glob matches the edited file, once per session per agent; never denies. | n/a (no `docs/standards/`: no-op) |
 | `fallow_gate.py` | PreToolUse (Bash) | On `git commit`/`git push`, runs `fallow audit`; denies on `verdict: fail`. Fail-open when the CLI is absent. | `ATLAS_FALLOW=off` |
 | `dispatch_tripwire.py` | PreToolUse + PostToolUse + PostToolUseFailure + SubagentStart | Denies covered in [the operating contract](#the-operating-contract); mirrors dispatch state. | `ATLAS_TRIPWIRE_HARD=off`, `ATLAS_TRIPWIRE=off` |
@@ -595,7 +596,7 @@ retires a user correction. It writes only `.atlas/memory/trials.json`, its lock 
 
 ## Scripts
 
-Source: `plugins/atlas/scripts/`: 101 non-test Python scripts (counted as `*.py`
+Source: `plugins/atlas/scripts/`: 102 non-test Python scripts (counted as `*.py`
 excluding `test_*.py` and the `_test_isolation.py` helper); unit tests sit beside
 them. The table lists the main entry points, not every module.
 
@@ -620,6 +621,7 @@ them. The table lists the main entry points, not every module.
 | `atlas_dash_irc.py` | Dashboard v2 routes: IRC board notes (`/api/v2/irc`). |
 | `atlas_dash_insights.py` | Dashboard v2 routes: overview, health, activity, improve, prefs. |
 | `atlas_control.py` | Dashboard control plane: behavior knobs, ecosystem inventory, connector writes (allowlisted keys only). |
+| `atlas_lease.py` | File leases of a tmux team that shares the lead's checkout: who holds which file, and when it moves on (used by `spawn-team`, `reap`, `atlas_mux.py lease` and `hooks/team_lease_guard.py`) |
 | `atlas_mux.py` | Colony workers, on by default (`ATLAS_MUX=off` disables); tmux teams (fallback claude-bg), `ATLAS_COLONY_TRANSPORT=tmux|claude-bg` (see [below](#colony-mode-mux)). |
 | `atlas_rounds.py` | Loops by goal and by time (`/atlas-loop`): starts, checks, counts, pauses, resumes and ends them; `show` prints the one of a session. |
 | `atlas_launch.py` | Starts one agent session as a detached tmux window; used by the dashboard and `atlas_mux`. |
@@ -694,20 +696,21 @@ Every `atlas:*` dispatch prompt must contain `GOAL:`, `DELIVERABLE:`, `SUCCESS
 CRITERIA:`, `OUT OF SCOPE:`, and `STOP CONDITIONS:` (exactly one GOAL); the full
 spec shape lives in
 `plugins/atlas/skills/atlas-orchestrate/references/subagent-kit.md`. Parallel
-writers get `isolation: "worktree"`. For tmux teams `ATLAS_ISOLATION=auto|shared|worktree`
-(default `auto`) decides: auto uses one worktree per edit-capable member (`implementer`,
-`test-engineer`, `docs-curator`) when 2 or more of them could write the same files
-(overlapping or undeclared `--paths` or per-member `PATHS:` lines, git repo required),
-else one shared tree; a cell value of `worktree` always wins, an env value of `shared`
-or `worktree` overrides auto, and a `--sequential` team (one member at a time) is always one
-shared tree, so each member starts on the tree the previous one left. `atlas_mux.py reap` merges each worker branch into the
-lead's current branch one at a time, removes a merged worker's worktree and branch,
-and on a conflict aborts that merge, keeps the branch and worktree, and reports the
-files (`worktrees_merged`, `worktrees_conflicted`, `worktrees_skipped`). Measured by
-`scripts/atlas_isolation_bench.py`, a simulation (not `spawn-team` with real workers) with Edit
-semantics for the shared tree; per edit over 40 edits: naive overwrite 26 merged 14 lost, shared 26
-merged 14 refused for retry 0 lost, worktree 34 merged 6 conflicted (kept branch) 0 lost. Worktrees
-avoid 14 retries and leave 6 same-line conflicts on kept branches for the lead.
+in-process writers of the same files get `isolation: "worktree"`. A tmux team shares the lead's
+checkout (`ATLAS_ISOLATION=auto|shared|worktree`, default `auto`): with 2 or more editing members
+(`implementer`, `test-engineer`, `docs-curator`) `spawn-team` writes a lease table,
+`.atlas/.run/teams/leases/<team>.json` (`scripts/atlas_lease.py`), seeded from per-member `PATHS:`
+lines, and the hook `team_lease_guard.py` enforces it. The first member to edit a file holds it; a
+peer gets it once the holder finished or left the file alone for 10 s
+(`atlas_mux.py lease --team T [--path P --wait S]` lists or waits); git commands that discard
+unsaved work are refused in a seat. A `worktree` cell always wins, `ATLAS_ISOLATION=worktree` gives
+each editor its own worktree and branch, and a `--sequential` team needs no leases. For worktree
+teams `atlas_mux.py reap` merges each worker branch into the lead's current branch one at a time,
+removes a merged worker's worktree and branch, and on a conflict aborts that merge, keeps the branch
+and worktree, and reports the files (`worktrees_merged`, `worktrees_conflicted`,
+`worktrees_skipped`). Measured in
+[2026-12-29_shared-checkout-teams.md](../audits/2026-12-29_shared-checkout-teams.md) with
+`tools/atlas-lab/team_share/`.
 
 You normally never touch the board by hand; say `atlas-orchestrate ship X
 across API and cache` and the workers use these commands automatically. The
@@ -1005,8 +1008,8 @@ tech-tools/
 |  |  |- package.json        # omp.extensions entry
 |  |  |- skills/             # 27 skills
 |  |  |- agents/             # 11 agents
-|  |  |- hooks/              # 21 hook programs / 30 bindings (20 in hooks/; atlas_doctor.py, the 21st, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
-|  |  |- scripts/            # 101 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
+|  |  |- hooks/              # 22 hook programs / 31 bindings (21 in hooks/; atlas_doctor.py, the 22nd, is in scripts/), incl. event_dispatch.py, helpers, hooks.json, tests
+|  |  |- scripts/            # 102 non-test Python scripts + tests; dashboard_ui/ holds the Workboard v2 static assets
 |  |  |- contracts/          # shared JSON contracts (Python hooks + omp modules)
 |  |  |- omp/                # omp extension package incl. generated agents/
 |  |  |- output-styles/      # atlas-orchestrator
