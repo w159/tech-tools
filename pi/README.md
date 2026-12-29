@@ -86,7 +86,7 @@ which is its default.
 | Quick actions | `More`, `/moves`, `ctrl+alt+m` | Every move that can be sent now; the others are behind `Show more`, with the reason. |
 | Proof | The changes in the panel, `/proof`, `ctrl+alt+p` | Files changed, the last checks and your open asks. A click marks an ask done. |
 | Agents | The agents in the panel, `/atlas-agents`, `ctrl+alt+w` | Running, unfinished and recent `atlas_agent` runs: read, stop, resume. |
-| Learning | `/atlas-learn`, `ctrl+alt+l` | The rules Atlas wrote in this project and what each one did ([below](#learning)). |
+| Learning | `/atlas-learn`, `ctrl+alt+l` | What Atlas does differently in this project, with a switch for each, then the rules it wrote and what each one did ([below](#learning)). |
 | Board | The state in the panel, `/atlas [overview\|plan\|agents\|checks\|activity]`, `ctrl+alt+a` | The five tabs that Claude Code and omp have too. |
 
 `Close`, a click outside or Esc closes any of them. The arrow keys, Enter, Tab and the wheel work everywhere.
@@ -141,8 +141,8 @@ one-line rule, half of the sessions start with it, and it is kept or dropped by 
 ([design](../docs/architecture/learning-loop.md), [evidence](../docs/audits/2026-12-29_pi-learning-loop.md)).
 
 On Pi Atlas also acts on what it learned: a test, lint or language program that this machine does not have is started the
-way that works, and the agent is told. `atlas_learn.py --root . status` lists what is different in this project, and
-`off checks|along|correct|buttons` switches one of them off.
+way that works, and the agent is told. The first tab, `This project`, lists what is different here: its checks, files that go
+together, corrected commands, and buttons made of what you keep typing. Each has a switch.
 
 - `rules`: each rule with its count with and without it, its history, and `keep`, `pause`, `drop`, `try again` and `undo`.
 - `failures`: what came back and how often. `ask my model for a rule` sends the failure to the model you have selected and

@@ -11,6 +11,7 @@ import time
 from contextlib import redirect_stdout
 from unittest import mock
 
+import _test_isolation  # noqa: F401  (redirects ~/.atlas to a tempdir)
 import atlas_learn as learn
 import atlas_moves as moves
 from test_atlas_learn import Base

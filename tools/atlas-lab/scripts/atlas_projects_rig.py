@@ -206,6 +206,12 @@ def shots(m: Machine, rows: list, out: str) -> dict:
             if tag:
                 screen.shot(f"buttons-{tag}")
             row = next((line for line in reversed(screen.text().splitlines()) if "Commit" in line or "ore" in line), "")
+            if tag.endswith("later"):
+                screen.say("/atlas-learn")
+                time.sleep(2.5)
+                screen.shot(f"learned-{name}")
+                screen.tmux("send-keys", "-t", "s", "Escape")
+                time.sleep(1)
             if click and not screen.click(click):
                 row += f" (nothing to click: {click})"
             screen.still(30)

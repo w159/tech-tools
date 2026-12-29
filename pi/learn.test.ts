@@ -48,9 +48,10 @@ async function started(picture: any, model?: (prompt: string) => object) {
 		},
 	};
 	await h.events.session_start({}, h.ctx);
-	h.open = async () => {
+	h.open = async (tab = "Rules") => {
 		h.done = h["atlas-learn"]("", h.ctx);
 		await Bun.sleep(5);
+		if (tab && h.state.pic.trusted) await h.click(tab);
 	};
 	h.lines = (width = 110) => plain(h.screen.render(width));
 	h.click = async (label: string) => {
@@ -73,10 +74,34 @@ test("the footer says how many rules there are, and that a trial just ended unti
 	const kept = rule({ state: "kept", at: now, history: [{ at: now, from: "trial", to: "kept", why: "", by: "atlas" }] });
 	const h = await started(pic({ rules: [kept] }));
 	expect(board().learned).toMatchObject({ text: "rule kept", ink: "green", news: true });
-	await h.open();
+	await h.open("");
+	expect(h.lines().join("\n")).toContain("with it"); // news opens at the rules
 	expect(board().learned).toMatchObject({ text: "1 rule learned", news: false });
 	// what the owner did is no news to the owner
 	expect(pillOf(pic({ rules: [rule({ ...kept, history: [{ at: now, from: "trial", to: "kept", why: "", by: "owner" }] })] }), now - 5)?.news).toBe(false);
+});
+
+test("this project: what Atlas does differently here, each with a switch, and the owner's own buttons", async () => {
+	const habits = [{ id: "checks", title: "Runs this project's own checks, by how long they take", why: "bun test (4 s): after each edit", on: true }, { id: "along", title: "Says which files usually change together", why: "no files that nearly always change together", on: false }];
+	const buttons = [{ id: "learned:e1", label: "Explain the change", text: "explain the change in two sentences", moments: {}, times: 5, everywhere: true, on: true }];
+	const h = await started(pic({ habits, buttons, rules: [rule({ id: "e:r9", state: "kept", scope: "everywhere", method: "do", spread: "it is about this machine, not about one project" })] }));
+	await h.open("");
+	const text = h.lines().join("\n");
+	expect(text).toMatch(/on\s+Runs this project's own checks/);
+	expect(text).toMatch(/off\s+Says which files/);
+	expect(text).toContain("bun test (4 s): after each edit");
+	await h.click(" Turn off here ");
+	await h.click("Says which files");
+	await h.click(" Turn on ");
+	await h.click("Explain the change");
+	expect(h.lines().join("\n")).toContain("in several projects, so it is in all of them");
+	await h.click(" Remove this button ");
+	expect(h.ran).toEqual([["off", "checks"], ["on", "along"], ["drop", "learned:e1"]]);
+	await h.click("Rules 1");
+	expect(h.lines().join("\n")).toContain("All projects: Use");
+	expect(h.lines(160).join("\n")).toContain("Atlas starts the command that way by itself.");
+	await h.click(" Drop ");
+	expect(h.ran.at(-1)).toEqual(["drop", "e:r9"]);
 });
 
 test("a rule shows its evidence, and each button runs one verb on it", async () => {

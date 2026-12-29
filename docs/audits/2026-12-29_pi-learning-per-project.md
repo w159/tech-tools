@@ -33,6 +33,10 @@ The quick buttons, in the same state of the project (changes to commit), after t
 What was real and what was not: Pi, every hook, file, command, test run, commit and mouse click were real. The model was
 scripted. No real model was used for this part, so nothing here says how much better a real model works with it.
 
+`/atlas-learn` opens with what is different in this project, and a switch for each:
+
+![](img/2026-12-29-learning/this-project.png)
+
 ## How a project's lesson is told from everybody's
 
 | What came up | Where it goes |

@@ -89,7 +89,20 @@ const VERBS: Record<Rule["state"], [verb: string, label: string, ink: Ink][]> = 
 	paused: [["resume", "Resume", "green"], ["keep", "Keep", "green"], ["drop", "Drop", "red"]],
 	dropped: [["resume", "Try again", "yellow"], ["keep", "Keep", "green"]],
 };
-const TABS = ["Rules", "Failures", "How it learns"] as const;
+const TABS = ["This project", "Rules", "Failures", "How it learns"] as const;
+const [HERE, RULES, FAILURES, HOW] = [0, 1, 2, 3];
+/** A row of the first tab: something Atlas does differently in this project, or a button made of what the owner keeps typing. */
+interface Local {
+	id: string;
+	kind: "habit" | "button";
+	title: string;
+	why: string;
+	on: boolean;
+}
+const localOf = (pic: Picture): Local[] => [
+	...(pic.habits ?? []).map((h) => ({ ...h, kind: "habit" as const })),
+	...(pic.buttons ?? []).map((b) => ({ id: b.id, kind: "button" as const, title: `Button "${b.label}"`, why: `You typed it ${b.times} times${b.everywhere ? ", in several projects, so it is in all of them" : " here"}. It sends: ${b.text}`, on: b.on })),
+];
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const of = ([failed, sessions]: Arm) => (sessions ? `failed in ${failed} of ${sessions}` : "no session yet");
 /** One mark per session: a full one failed. */
@@ -186,6 +199,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 		try {
 			const root = rootOf(ctx);
 			await refresh(root, true);
+			if (pillOf(picture, since)?.news) tab = RULES; // a rule that waits or just moved is what the click was about
 			since = Number.POSITIVE_INFINITY; // seen
 			publish();
 			const { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } = await import("@earendil-works/pi-tui");
@@ -204,7 +218,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 						let list = { from: 0, count: 0 };
 						redraw = () => tui.requestRender();
 
-						const items = () => (tab === 0 ? picture!.rules : tab === 1 ? picture!.failures : []) as (Rule & Failure)[];
+						const items = () => (tab === HERE ? localOf(picture!) : tab === RULES ? picture!.rules : tab === FAILURES ? picture!.failures : []) as (Rule & Failure & Local)[];
 						const move = (step: number) => void (selected = Math.max(0, Math.min(items().length - 1, selected + step)));
 						const turn = (to: number) => {
 							tab = (to + TABS.length) % TABS.length;
@@ -236,7 +250,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								return all.slice(0, most).map((t, i) => line({ text: fit(`  ${t.trimEnd()}${i === most - 1 && all.length > most ? " ..." : ""}`), ink }));
 							};
 							const height = Math.max(8, Math.floor(tui.terminal.rows * 0.85) - FRAME_ROWS);
-							const counts = [pic.rules.length, pic.failures.length, 0];
+							const counts = [0, pic.rules.length, pic.failures.length, 0];
 							const out: Row[] = [
 								line(...TABS.flatMap((name, i): Segment[] => [button(`${name}${counts[i] ? ` ${counts[i]}` : ""}`, i === tab ? "main" : "ghost", () => turn(i)), space()])),
 								line(),
@@ -247,7 +261,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								out.push(...wrapped("The learning file is not as Atlas left it: something else changed it. Its rules are not used until you say so.", "yellow", 4), line());
 								for (const r of pic.rules.slice(0, Math.max(0, height - out.length - 3))) out.push(line({ text: fit(`  ${r.state.padEnd(8)}${r.text}`), ink: "soft" }));
 								out.push(line(), line(...end, pill("Trust these rules", "green", () => script("These rules are in use from the next session.", "trust")), space(), pill("Start over", "red", () => script("Started over.", "reset"))));
-							} else if (tab === 2) {
+							} else if (tab === HOW) {
 								out.push(line({ text: "Ways to write a rule", ink: "cyan", bold: true }, { text: fit("  a way that worked before is drawn more often", 22), ink: "soft" }));
 								for (const m of pic.methods) {
 									const cells = Math.round(m.next * 20);
@@ -261,24 +275,29 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 								const all = items();
 								move(0);
 								const chosen = all[selected];
-								const about = !chosen ? [] : tab === 0 ? ruleDetail(chosen, visibleWidth(chosen.text) + 11 > width, wrapped, line) : failureDetail(chosen, pic, visibleWidth(chosen.title) + 20 > width, wrapped, line);
+								const about = !chosen ? [] : tab === HERE ? [line(), ...wrapped(chosen.why.replace(/^(no|nothing|by) /, (word) => word[0]!.toUpperCase() + word.slice(1)), "soft", 6)] : tab === RULES ? ruleDetail(chosen, visibleWidth(chosen.text) + 11 > width, wrapped, line) : failureDetail(chosen, pic, visibleWidth(chosen.title) + 20 > width, wrapped, line);
 								const buttons = !chosen
 									? []
-									: tab === 0
+									: tab === HERE
+										? [chosen.kind === "habit"
+											? pill(chosen.on ? "Turn off here" : "Turn on", chosen.on ? "yellow" : "green", () => script(chosen.on ? "Off in this project." : "On again.", chosen.on ? "off" : "on", chosen.id))
+											: pill(chosen.on ? "Remove this button" : "Bring it back", chosen.on ? "red" : "green", () => script(chosen.on ? "Removed. It does not come back by itself." : "It is back.", chosen.on ? "drop" : "undo", chosen.id))]
+									: tab === RULES
 										? [...VERBS[chosen.state], ...(chosen.state === "dropped" && chosen.history.at(-1)!.by === "atlas" ? [["drop", "Stop trying", "red"] as const] : []), ...(chosen.history.at(-1)!.from ? [["undo", "Undo", "cyan"] as const] : [])].flatMap(([verb, label, ink]) => [pill(label, ink, () => script("Done.", verb, chosen.id)), space()])
 										: chosen.rule
-											? [pill("Show its rule", "cyan", () => { turn(0); selected = pic.rules.findIndex((r) => r.id === chosen.rule); })]
+											? [pill("Show its rule", "cyan", () => { turn(RULES); selected = pic.rules.findIndex((r) => r.id === chosen.rule); })]
 											: [pill("Ask my model for a rule", "green", () => act("Asking your model...", () => askModel(ctx, chosen.key))), space(), pill("Write a rule", "yellow", () => done(chosen))];
 								const said = tail(line, fit);
 								const room = Math.max(1, height - out.length - about.length - said.length - 2);
-								if (!all.length) out.push(...wrapped(tab === 0 ? "No rules yet. When the same failure comes back in a second session, Atlas writes a rule for it and tries it out." : "No failures seen yet: commands that cannot run, edits and reads that miss, and Stop gate refusals show here.", "soft", 3));
+								if (!all.length) out.push(...wrapped(tab === HERE ? "Nothing yet: Atlas needs a few sessions here first." : tab === RULES ? "No rules yet. When the same failure comes back in a second session, Atlas writes a rule for it and tries it out." : "No failures seen yet: commands that cannot run, edits and reads that miss, and Stop gate refusals show here.", "soft", 3));
 								top = Math.max(0, Math.min(selected, Math.max(top, selected - room + 1), all.length - room));
 								const visible = all.slice(top, top + room);
 								list = { from: out.length, count: visible.length };
 								visible.forEach((item, i) => {
 									const here = top + i === selected;
 									const mark = here ? "▌ " : "  ";
-									if (tab === 0) out.push(line({ text: mark, ink: "accent" }, { text: item.state.padEnd(9), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(item.text, 11), ink: here ? "text" : "soft", bold: here }));
+									if (tab === HERE) out.push(line({ text: mark, ink: "accent" }, { text: (item.on ? "on" : "off").padEnd(5), ink: item.on ? "green" : "soft", bold: here }, { text: fit(item.title, 7), ink: here ? "text" : "soft", bold: here }));
+									else if (tab === RULES) out.push(line({ text: mark, ink: "accent" }, { text: item.state.padEnd(9), ink: STATE_INK[(item as Rule).state], bold: here }, { text: fit(`${item.scope === "everywhere" ? "All projects: " : ""}${item.text}`, 11), ink: here ? "text" : "soft", bold: here }));
 									else out.push(line({ text: mark, ink: "accent" }, { text: `${item.failed} of ${plural(item.sessions, "session")}`.padEnd(18), ink: "red", bold: here }, { text: fit(item.title, 20), ink: here ? "text" : "soft", bold: here }));
 								});
 								out.push(...about, ...said, line(...end, ...buttons));
@@ -332,7 +351,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 		}
 	}
 	// kept while the screen is closed for the input dialog, and for the next time it opens
-	let tab = 0;
+	let tab: number = HERE;
 	let selected = 0;
 	let note = "";
 	let busy = false;
@@ -346,6 +365,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 			line(),
 			...(cut ? wrapped(r.text, "text", 3) : []),
 			line({ text: `  ${r.about}`, ink: "soft" }),
+			...(r.scope === "everywhere" ? wrapped(`It holds in all your projects: ${r.spread || "it came up in several"}.${r.here === false ? " Off in this one, where it did not help." : ""}${r.method === "do" ? " Atlas starts the command that way by itself." : ""}`, "cyan", 2) : r.method === "do" ? wrapped("Atlas starts the command that way by itself.", "cyan", 1) : []),
 			arm("with it", r.on),
 			arm("without it", r.off),
 			...(r.since ? [line({ text: `  since then   with it ${of(r.since.on)}, without it ${of(r.since.off)}`, ink: "soft" })] : []),
