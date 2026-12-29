@@ -1,4 +1,4 @@
-# Learning that changes what Atlas does in each project (Atlas 19.4.1)
+# Learning that changes what Atlas does in each project (Atlas 19.4.4)
 
 2026-12-29. Base: Atlas 19.3.0 (`624ee48`). Pi 1.12.0. Design: [learning-loop.md](../architecture/learning-loop.md).
 
@@ -10,7 +10,7 @@ project, and must change the quick buttons.
 Five projects with nothing in common on one throwaway machine, real Pi, the same scripted model before and after. The model
 is deaf: it types the same first command in every session whatever it was told. So what changes is what Atlas does.
 
-| Project | What is special about it | 19.3.0 | 19.4.1 |
+| Project | What is special about it | 19.3.0 | 19.4.4 |
 |---|---|---|---|
 | ledger | Python; the machine has no `pytest` command, `python3 -m pytest` works | First command failed in 10 of 10 sessions | 1 of 10: the first session. After that Atlas starts it the way that works |
 | newcomer | Python, opened for the first time after the others | 10 of 10 | 0 of 10. It never met the failure, because it is about the machine |
@@ -69,7 +69,7 @@ What still holds only as far as the machine is trusted: a program running as the
 
 ## Cost
 
-| | 19.3.0 | 19.4.1 |
+| | 19.3.0 | 19.4.4 |
 |---|---|---|
 | Prompt of a project with nothing learned | the same text | the same text |
 | Prompt of a project with checks | | one line, 620 characters at most |

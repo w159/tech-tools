@@ -1,6 +1,6 @@
 # Changelog
 
-## atlas 19.4.1, marketplace 6.19.1 - 2026-12-29: a new interface on Pi, and Atlas learns how each project works
+## atlas 19.4.4, marketplace 6.19.4 - 2026-12-29: a new interface on Pi, and Atlas learns how each project works
 
 ### Added
 - What Atlas learns now changes what it does in a project (atlas, `atlas_habits.py`): the session starts with the project's own checks and says when to run which by how long they take, the phase gate names its test command, a commit that leaves out a file that usually changes too is told, and on Pi a test, lint or language program that this machine does not have is started the way that works.
@@ -14,6 +14,7 @@
 - `ATLAS_CARD=off` closes the side panel on Pi, `ATLAS_GLYPHS` chooses round buttons and icons, `ATLAS_PI_THEME=off` leaves Pi's colors alone, and `ATLAS_PI_PROGRESS=on` shows the plan in the terminal's own progress bar (atlas).
 
 ### Fixed
+- A hook started by a test with `ATLAS_ANALYTICS_TEST=1` started a detached usage sender at session start, which now and then broke the test (atlas).
 - A finished team stayed open for good when tmux did not record its panes' time of death, as it does on a busy machine (atlas).
 - A program that only prints "x: command not found" and goes on no longer counts as a command that cannot run (atlas).
 

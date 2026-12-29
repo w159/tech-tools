@@ -1,4 +1,4 @@
-# Learning loop (Atlas 19.3.0, per project since 19.4.1)
+# Learning loop (Atlas 19.3.0, per project since 19.4.4)
 
 Source: `plugins/atlas/scripts/atlas_learn.py` (rules), `atlas_habits.py` (what Atlas does differently in a project) and
 `atlas_moves.py` (the quick buttons). Read at session start by `hooks/session_boot_core.py` and before a shell command by

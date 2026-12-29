@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 19.4.1, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.4.4, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -402,7 +402,7 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 
 ## Releases
 
-Atlas 19.4.1 acts on what it learned: each project gets its own checks, commit hints and quick buttons, and what is about your machine and not one project reaches all of them ([audit](docs/audits/2026-12-29_pi-learning-per-project.md)). On Pi it has a new interface: one side panel and buttons that follow the work, in place of 19 widgets ([audit](docs/audits/2026-12-29_pi-tui-redesign.md)).
+Atlas 19.4.4 acts on what it learned: each project gets its own checks, commit hints and quick buttons, and what is about your machine and not one project reaches all of them ([audit](docs/audits/2026-12-29_pi-learning-per-project.md)). On Pi it has a new interface: one side panel and buttons that follow the work, in place of 19 widgets ([audit](docs/audits/2026-12-29_pi-tui-redesign.md)).
 
 Atlas 19.3.0 learns from failures that come back: it writes a one-line rule, tries it in half of the sessions, and keeps it only if it works. On Pi, `/atlas-learn` shows and steers it ([audit](docs/audits/2026-12-29_pi-learning-loop.md)).
 
