@@ -52,6 +52,7 @@ __all__ = [
     "is_dated_name",
     "violations",
     "changed_paths",
+    "committed_paths",
     "all_artifact_paths",
     "derive_date",
     "plan_renames",
@@ -364,6 +365,21 @@ def changed_paths(root: Path) -> list:
             if line:
                 found.add(line)
     return sorted(found)
+
+
+def committed_paths(root: Path, paths) -> set:
+    """Those of `paths` (repo-relative) the last commit has, a file as itself and a folder as itself. Empty without a commit."""
+    repo_root = _repo_root(root)
+    wanted = sorted({p for q in paths for p in (q, *map(str, Path(q).parents)) if p not in ("", ".")})
+    if repo_root is None or not wanted:
+        return set()
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", repo_root, "ls-tree", "-z", "--name-only", "HEAD", "--", *wanted],
+            stderr=subprocess.DEVNULL, timeout=5)
+    except Exception:
+        return set()
+    return {p for p in out.decode(errors="replace").split("\0") if p}
 
 
 def all_artifact_paths(root: Path) -> list:

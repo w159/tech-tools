@@ -387,6 +387,12 @@ class CheckReportTest(Tmp):
             self.check(report("FAILED", evidence="1. pytest -> 2 failed")), []
         )
 
+    def test_a_verifier_reports_done_with_the_failure_it_reproduced(self):
+        """DONE says that the checking is finished; the failing run is the finding (duet-habits bench: one bounce, 9 minutes)."""
+        text = report(evidence="1. pytest -> 2 failed")
+        self.assertEqual(self.check(text, agent="atlas:verifier"), [])
+        self.assertEqual(len(self.check(text, agent="atlas:implementer")), 1)
+
     def test_writers_files_changed_checked_readers_not(self):
         out = self.check(report(files="ghost.py"), agent="atlas:implementer")
         self.assertEqual(

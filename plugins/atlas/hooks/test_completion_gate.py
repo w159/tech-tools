@@ -4595,6 +4595,30 @@ class DelegationMandateTest(unittest.TestCase):
 class GateHelperPinsTest(unittest.TestCase):
     """Return-value and cleanup contracts of small gate helpers."""
 
+    def test_docs_name_gate_judges_only_names_this_run_gave(self):
+        """A project's own docs/commands.md, edited because the feature changed it, was refused in every run that
+        touched one (2026-12-29): the project named it, links point to it, and the gate asked to rename it."""
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            git = lambda *a: subprocess.run(  # noqa: E731
+                ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+            (root / "docs" / "plans").mkdir(parents=True)
+            (root / "docs" / "commands.md").write_text("old\n")
+            (root / "docs" / "plans" / "roadmap-ideas.md").write_text("old\n")
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-qm", "base")
+            (root / "docs" / "commands.md").write_text("new\n")
+            (root / "docs" / "plans" / "roadmap-ideas.md").write_text("new\n")
+            self.assertEqual(completion_gate._docs_name_violations(root), [])
+            (root / "docs" / "plans" / "next.md").write_text("x\n")
+            (root / "docs" / "review.md").write_text("x\n")
+            git("mv", "docs/plans/roadmap-ideas.md", "docs/plans/ideas.md")  # a new name is this run's
+            self.assertEqual(sorted(p for p, _ in completion_gate._docs_name_violations(root)),
+                             ["docs/plans/ideas.md", "docs/plans/next.md", "docs/review.md"])
+
     def test_docs_name_violations_fails_open_to_empty_list(self):
         import lint_docs_names
 

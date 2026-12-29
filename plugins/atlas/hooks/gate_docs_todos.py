@@ -448,13 +448,17 @@ def _docs_name_violations(root: Path) -> list:
     date-first, via scripts/lint_docs_names.py.
 
     Run-scoped, not a whole-tree scan: blocking on names nobody is touching
-    would wedge every run in a repo with pre-convention history. Fail-open to
-    [] on any error -- a linter that cannot load must not stop a stop.
+    would wedge every run in a repo with pre-convention history. A file the last
+    commit already has under this name is the project's own, whatever the run
+    changed in it: links and readers know that name. Fail-open to [] on any
+    error -- a linter that cannot load must not stop a stop.
     """
     try:
         import lint_docs_names
 
-        return lint_docs_names.violations(lint_docs_names.changed_paths(root))
+        changed = lint_docs_names.changed_paths(root)
+        named_before = lint_docs_names.committed_paths(root, changed)
+        return [v for v in lint_docs_names.violations(changed) if v[0] not in named_before]
     except Exception:
         return []
 

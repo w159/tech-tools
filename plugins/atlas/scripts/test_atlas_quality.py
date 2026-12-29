@@ -82,6 +82,16 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(Q.parse_counts("Ran 7 tests in 0.01s\n\nFAILED (failures=2, errors=1)\n"),
                          {"passed": 4, "failed": 3})
 
+    def test_node_test_runner_counts(self):
+        # `node --test` prints TAP when its output is a pipe and the spec form on a terminal; a cancelled test did not pass
+        tap = "not ok 4 - x\n1..11\n# tests 11\n# suites 0\n# pass 9\n# fail 2\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 127.1\n"
+        self.assertEqual(Q.parse_counts(tap), {"passed": 9, "failed": 2})
+        spec = "\u2139 tests 25\n\u2139 suites 0\n\u2139 pass 24\n\u2139 fail 0\n\u2139 cancelled 1\n\u2139 duration_ms 5\n"
+        self.assertEqual(Q.parse_counts(spec), {"passed": 24, "failed": 1})
+        two = tap + tap.replace("# pass 9", "# pass 3").replace("# fail 2", "# fail 0")  # npm workspaces: one summary each
+        self.assertEqual(Q.parse_counts(two), {"passed": 12, "failed": 2})
+        self.assertIsNone(Q.parse_counts("# pass 9\n# a comment\n"), "a lone line is no summary")
+
     def test_jest_vitest_cargo_go(self):
         self.assertEqual(Q.parse_counts("Tests:       1 failed, 12 passed, 13 total\n"), {"passed": 12, "failed": 1})
         self.assertEqual(Q.parse_counts("      Tests  2 failed | 9 passed (11)\n"), {"passed": 9, "failed": 2})

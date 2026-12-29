@@ -514,6 +514,18 @@ def _verified_finding(root, doc=None):
         for r in rows)
 
 
+def red_excerpt(red, tests=3, chars=240):
+    """The captured failure in a few lines, for the lead who has to name its reason. Redacted like the lessons."""
+    import atlas_lessons
+
+    rows = [f"{f.get('test', '')}: {f.get('text', '')}" for f in (red or {}).get("failures", [])]
+    if not rows:  # not pytest: the last lines that say something
+        rows = [ln for ln in str((red or {}).get("tail") or "").splitlines() if re.search(r"[A-Za-z]{3}", ln)]
+        rows = [ln for ln in rows if re.search(r"error|assert|expected|not ok|fail", ln, re.I)][-tests:] or rows[-tests:]
+    more = f" (and {len(rows) - tests} more)" if len(rows) > tests else ""
+    return " | ".join(atlas_lessons._redact(r.strip())[:chars] for r in rows[:tests]) + more
+
+
 def _red_text(red):
     """The captured failure a validate reason is matched against."""
     text = " ".join(str(f.get("text", "")) + " " + str(f.get("test", "")) for f in (red or {}).get("failures", []))
@@ -628,6 +640,8 @@ def _missing(root, doc, to_edit=False, no_code=False):
             return None
         if owner:
             return "owner approval", "ask the owner; any plain go-ahead reply counts (or `validate: approve`)"
+        if not check.get("red"):  # the check was renamed here: nothing has failed yet under its new name
+            return "a red run of the named check", f"run `{check.get('cmd', '<named check>')}` with the Bash tool and let it fail"
         why = " (the regex recorded with the plan does not match the captured red failure)" if planned else ""
         return "a validate reason" + why, \
             _cli("record-validate", sid) + ' --reason-regex "<text of the failure>"'
@@ -891,8 +905,10 @@ def _cmd_name_check(a):
 
 def _cmd_validate(a):
     doc = _need_doc(a.root, a.session)
-    if not _reason_hits((doc.get("check") or {}).get("red"), a.reason_regex):
-        raise PhaseError("the regex does not match the captured red failure text")
+    red = (doc.get("check") or {}).get("red")
+    if not _reason_hits(red, a.reason_regex):
+        raise PhaseError("the regex does not match the captured red failure text. " + (
+            f"Captured: {red_excerpt(red)}" if red else "Nothing is captured: run the named check and let it fail"))
 
     def fn(d):
         art = d["phases"].setdefault("validate", {}).setdefault("artifact", {})

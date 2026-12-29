@@ -74,6 +74,8 @@ _VITEST = re.compile(r"^\s*Tests\s+(.*?)\((\d+)\)\s*$", re.M)
 _CARGO = re.compile(r"test result: \w+\. (\d+) passed; (\d+) failed")
 _BUN_RAN = re.compile(r"^Ran \d+ tests? across \d+ files?\.", re.M)
 _BUN_COUNT = re.compile(r"^ *(\d+) (pass|fail|error)s?$", re.M)
+# `node --test`: TAP into a pipe (`# pass 9`), the spec reporter on a terminal (an info sign, then `pass 9`)
+_NODE = re.compile(r"^(?:#|\u2139) (tests|pass|fail|cancelled) (\d+)\s*$", re.M)
 _EXIT = re.compile(r"^\s*Exit code (\d+)")
 
 
@@ -117,6 +119,11 @@ def parse_counts(output: str) -> dict | None:
             got = {k: int(n) for n, k in _BUN_COUNT.findall(text)}
             if "pass" in got:
                 return {"passed": got["pass"], "failed": got.get("fail", 0) + got.get("error", 0)}
+        node = {}
+        for kind, n in _NODE.findall(text):  # one summary per package in a workspace run
+            node[kind] = node.get(kind, 0) + int(n)
+        if {"tests", "pass", "fail"} <= node.keys():
+            return {"passed": node["pass"], "failed": node["fail"] + node.get("cancelled", 0)}
         # pytest: the last line that carries counts and a duration
         for line in reversed(text.splitlines()):
             if _PYTEST_TAIL.search(line):

@@ -155,6 +155,70 @@ class TranscriptRed(Base):
         self.assertIsNone(self.advance_call(old), "older than the last test-file edit")
 
 
+class ReasonAfterTheRun(Base):
+    """2026-12-29: with a real model the reason named with the plan rarely fits the failure that comes. Once the ledger
+    stood at `validate`, a newer failing run was ignored, a renamed check could never fail again, and only the first five
+    failing tests were looked at, so finished fixes never reached the code (docs/audits/2026-12-29_duet-habits)."""
+
+    NEWER = "Exit code 1\nFAILED t/test_b.py::test_sum - AssertionError: assert 4825 == 6075\n1 failed in 0.1s"
+
+    def at_validate(self, regex="something else"):
+        self.make_ledger("test")
+        atlas_phase.update(self.root, SID, lambda d: d["phases"].setdefault("validate", {}).update(artifact={"reason_regex": regex}))
+        out = self.run_failure()
+        self.assertIsNotNone(self.red())
+        atlas_phase.update(self.root, SID, lambda d: d.update(phase="validate"))
+        return out
+
+    def validate(self, regex):
+        import types
+
+        atlas_phase._cmd_validate(types.SimpleNamespace(root=self.root, session=SID, reason_regex=regex))
+
+    def test_a_newer_failing_run_is_the_one_the_reason_is_judged_on(self):
+        self.at_validate()
+        with self.assertRaises(atlas_phase.PhaseError):
+            self.validate("4825 == 6075")
+        self.run_failure(error=self.NEWER, tuid="toolu_newer")
+        self.validate("4825 == 6075")
+
+    def test_a_check_renamed_at_validate_can_fail_again(self):
+        self.at_validate()
+        atlas_phase.update(self.root, SID, lambda d: d["check"].update(red=None))  # what name-check does for a new command
+        self.assertIn("a red run of the named check", atlas_phase._missing(self.root, self.ledger())[0])
+        self.run_failure(error=self.NEWER, tuid="toolu_renamed")
+        self.assertIsNotNone(self.red())
+
+    def test_a_passing_or_unrelated_run_at_validate_changes_nothing(self):
+        self.at_validate()
+        before = self.red()
+        self.run_failure(command="python3 -m pytest -q other", error=self.NEWER, tuid="toolu_other")
+        self.assertEqual(self.red(), before)
+
+    def test_every_failing_test_can_be_the_reason(self):
+        self.make_ledger("test")
+        rows = "".join("FAILED t/test_a.py::test_%d - AssertionError: assert %d == 0\n" % (i, i) for i in range(1, 41))
+        self.run_failure(error="Exit code 1\n" + rows + "40 failed in 0.1s")
+        atlas_phase.update(self.root, SID, lambda d: d.update(phase="validate"))
+        self.validate("test_33")
+        with self.assertRaises(atlas_phase.PhaseError):
+            self.validate("40 failed")  # a count is still no reason
+
+    def test_a_refused_reason_shows_the_failure(self):
+        self.at_validate()
+        self.run_failure(error=self.NEWER, tuid="toolu_newer")
+        with self.assertRaises(atlas_phase.PhaseError) as e:
+            self.validate("no such text")
+        self.assertIn("assert 4825 == 6075", str(e.exception))
+
+    def test_the_lead_hears_at_once_that_the_reason_does_not_fit(self):
+        said = self.at_validate()
+        self.assertIn("record-validate", str(said))
+        self.make_ledger("test")
+        atlas_phase.update(self.root, SID, lambda d: d["phases"].setdefault("validate", {}).update(artifact={"reason_regex": "AssertionError"}))
+        self.assertNotIn("record-validate", str(self.run_failure()))
+
+
 class HighEffort(Base):
     def dispatch(self, tool, inp):
         atlas_phase.hook_init(self.root, SID)

@@ -42,6 +42,8 @@ PROTOCOL = os.path.join(
 
 # Agents that change files: their DONE report's FILES_CHANGED is checked against the tree.
 WRITERS = ("atlas:implementer", "atlas:docs-curator", "atlas:runner")
+# A verifier changes nothing: a failing run in its evidence is what it was sent to find, not work left undone.
+JUDGES = ("atlas:verifier",)
 
 STEPS_RE = re.compile(r"\s*(\d+)\s*/\s*(\d+)\b")
 NUMBERED_RE = re.compile(r"^\s*\d+[.)]\s*(.*)$")
@@ -251,7 +253,7 @@ def check_report(msg, agent_type, cwd, report):
             problems.append(
                 "a DONE report needs at least one numbered EVIDENCE line with a command and its real output (`1. <command> -> <output>`)"
             )
-        if has_failing(last_evidence_row(sec.get("EVIDENCE", ""))):
+        if agent_type not in JUDGES and has_failing(last_evidence_row(sec.get("EVIDENCE", ""))):
             problems.append(
                 "a DONE report's EVIDENCE shows failing results; report FAILED or fix and re-run"
             )
