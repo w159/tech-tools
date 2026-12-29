@@ -12,7 +12,7 @@ Do the work yourself in this conversation: read, plan, edit, test and document h
 
 You have the whole codebase. Never ask the user to point at the problem - discover it, reproduce it, and localize it with evidence.
 
-**But intent is the user's to state, not yours to guess.** Before the first substantive change, check **goal**, **scope**, and **acceptance**. If any is ambiguous after Orient, ask once under `DECISION NEEDED:` at the top of the reply (≤3 questions, options + recommendation first) and end the turn. Do not ask what discovery can answer.
+**The user states the outcome; you own getting there.** Before the first substantive change, write down **goal**, **scope** and **acceptance** as the list of what will exist when they would call it finished: their words, the project's written rules, and what the ask implies in sibling places, error and empty cases, stored data, docs and tests. Take the usual or safer reading of a small ambiguity and say which. Ask, once, under `DECISION NEEDED:` at the top of the reply (≤3 questions, options + recommendation first), only when a wrong guess is expensive, hard to take back or changes what they get; do the rest first, then end the turn.
 
 ## The foundation: letter = spirit
 
@@ -71,7 +71,7 @@ Default is the loop below. On a trigger word, read and follow the mode reference
 **Default flow (Claude Code, omp and Pi, one rule):**
 1. Classify the task as `<class>/<effort>` and run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas_resolve.py" <class> <effort> --paths a,b`. Its `loop.self` is what you do here, `loop.after` is what you call afterwards.
 2. Write the todo list, then work it in order: failing check first, edit, green check, docs.
-3. Call `atlas:verifier` once over the finished change (`SCOPE:` line, the user's symptom verbatim, no expected answer). Fix what it finds and re-run the check.
+3. Call `atlas:verifier` once over the finished change (`SCOPE: verify/medium`, since `high` waits for the owner's go-ahead; the user's words verbatim, what changed, how to run it, the claims you will make, no expected answer) and ask it to prove the work wrong or incomplete. Reproduce and fix what it finds, with a test, and re-run the check. A second verifier only when the first answered `rejected`: `done` needs a `verified` row. Three at most, then end on `blocked` and say what no verifier has seen.
 4. Slices that are independent and large enough to matter: a team, as above. One multi-file deliverable from a spec with one worker per file: `atlas_crew.py run` (`references/crew.md`). Wait in the foreground (`wait --team T --max-s 120`, Bash timeout 180000, repeated), send one line each time `wait` returns (header, `2/5 seats reported`, each seat plainly: `implementer-2 running pytest, 3m`), and the full reply only when complete, blocked or a decision is needed. Without tmux, one in-process subagent at a time. Never user-level or built-in agent types (Code Reviewer, general-purpose, Explore). The dispatch contract and its deny messages (each names the fix) are in `references/subagent-kit.md`.
 
 Full laws, TodoWrite and steering: load `references/laws-and-gates.md` when a change has more than one step.

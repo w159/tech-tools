@@ -67,10 +67,11 @@ to install it). Explain to the operator, with the file open:
 - The header counts verified plan items when one exists (the verified-progress
   rule in the Status header section of `atlas-orchestrator.md`), so progress
   on that line is real, not decorative.
-- Two rules from the style matter most to a human reader: "deliver the literal
-  ask" (a table means a table, not a summary - the "Deliver the literal ask"
-  section of `atlas-orchestrator.md`) and "scope is what was named" (nothing
-  unasked gets changed - the "Scope is what was named" section).
+- Two rules from the style matter most to a human reader: a message is taken as
+  the outcome it asks for, which includes what the project's own rules and the
+  ask itself imply (the "The outcome is yours" section of
+  `atlas-orchestrator.md`), and finished work is attacked by a second agent
+  before it is called done (the "Then have it attacked" section).
 
 Point out: if a reply ever lacks the header, that is a bug worth naming.
 

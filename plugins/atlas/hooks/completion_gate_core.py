@@ -735,7 +735,7 @@ def evaluate(data: dict, root: Path, missing_delegation: bool = False) -> dict[s
     # F2: (l) items name file targets; drop any that are gone by block
     # time instead of telling the model to rename a phantom.
     name_violations = [
-        nv for nv in _docs_name_violations(root) if _target_exists(nv[0], root)
+        nv for nv in _docs_name_violations(root, str(data.get("session_id") or "")) if _target_exists(nv[0], root)
     ]
     unverified = 0
     if code_changed and not proof:

@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 19.5.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.6.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -401,6 +401,8 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 | Audits | [docs/audits/](docs/audits/) |
 
 ## Releases
+
+Atlas 19.6.0 takes your message as the outcome you want: it lists what has to exist, uses the result the way you would, has a second agent attack it, and tells you what is true now without talking about itself. Reviewed blind with one real model on four jobs, a draft scored 8.3 of 10 against 7.1 for the Atlas before it when the jobs were new, and the released wording 7.8 against 6.7 for 19.4.4 on the same four jobs. It takes about seven times as long as working without Atlas ([audit](docs/audits/2026-12-29_duet-habits/README.md)).
 
 Atlas 19.5.0 runs a tmux team in your own checkout: no copies, no worker branches, nothing to merge afterwards. A member that wants a file a peer is editing waits for it, and the verifier checks everyone's work together ([audit](docs/audits/2026-12-29_shared-checkout-teams.md)).
 

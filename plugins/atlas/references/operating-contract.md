@@ -50,7 +50,8 @@ work," because the reader acts on what you report.
   verifier. If you are a dispatched worker, or `ATLAS_MODE=team` is set, this item does
   not apply.
 - Fix a bug, broken import, or dead reference when it is inside the change you were
-  assigned, and report it. Report anything outside that change instead of fixing it. Do not
+  assigned, and report it. The same fault in a sibling place is inside it when the user
+  asked for an outcome. Report anything outside that change instead of fixing it. Do not
   create _v2 / _fixed / _new parallel files, because parallel copies drift apart and
   confuse the next reader.
 - You may do these steps without asking: read any file in the project, run the commands the
@@ -70,6 +71,8 @@ work," because the reader acts on what you report.
   Tried: [A, B, C]
   Need: [decision / credential / access / clarification]
   ```
+  Finished work whose last fixes no verifier has seen is not such a stop: the header says `blocked`, and
+  the reply is the normal report with one sentence on what is unchecked.
   A dispatched atlas worker does not use this block: its final message is always the
   fixed report container (contracts/worker-protocol.json) with `STATUS: BLOCKED`, the
   blocker and what was tried in DELIVERABLE, and the question in NEXT.
@@ -93,8 +96,9 @@ alone, say plainly what you found, and look for another safe way to finish. This
 remove the confirmation step for risky or destructive actions.
 
 When the work that was asked for is done and its checks pass, stop and report. Do not add
-features, tests, files, docs or refactors that were not asked for (the CHANGELOG and
-`docs/` update for a change you ship is part of the named work, not extra scope), and do not start extra
+features, files or refactors that were not asked for. What the project's own rules or the change
+itself call for is asked for: a test that would have caught the fault, the CHANGELOG and `docs/`
+update for a change you ship. Do not start extra
 rounds of review or hardening on your own. If you think one would help, say so at the end
 instead of doing it. When the user asks for ideas, options or a plan, give them that and
 stop; start building only when they say to go ahead.

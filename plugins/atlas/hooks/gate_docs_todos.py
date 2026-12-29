@@ -443,18 +443,30 @@ def _has_todo_plan(transcript_path: str, root: Path, session_id: str) -> bool:
     return core._has_ledger_line(transcript_path)
 
 
-def _docs_name_violations(root: Path) -> list:
+def _docs_name_violations(root: Path, session: str = "") -> list:
     """(l) [(path, reason)] for dated artifacts this run touched that are not
     date-first, via scripts/lint_docs_names.py.
 
     Run-scoped, not a whole-tree scan: blocking on names nobody is touching
-    would wedge every run in a repo with pre-convention history. Fail-open to
-    [] on any error -- a linter that cannot load must not stop a stop.
+    would wedge every run in a repo with pre-convention history. A file that was
+    committed under this name before the session started is the project's own,
+    whatever the run changed in it: links and readers know that name. One this
+    run committed is still the run's. Fail-open to [] on any error -- a linter
+    that cannot load must not stop a stop.
     """
     try:
         import lint_docs_names
 
-        return lint_docs_names.violations(lint_docs_names.changed_paths(root))
+        started = 0
+        if session:
+            import session_boot_core
+
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                with open(session_boot_core.snapshot_path(root, session), encoding="utf-8") as fh:
+                    started = int(json.load(fh)["git"]["at"])
+        changed = lint_docs_names.changed_paths(root)
+        named_before = lint_docs_names.committed_paths(root, changed, started)
+        return [v for v in lint_docs_names.violations(changed) if v[0] not in named_before]
     except Exception:
         return []
 

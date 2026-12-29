@@ -74,6 +74,12 @@ _VITEST = re.compile(r"^\s*Tests\s+(.*?)\((\d+)\)\s*$", re.M)
 _CARGO = re.compile(r"test result: \w+\. (\d+) passed; (\d+) failed")
 _BUN_RAN = re.compile(r"^Ran \d+ tests? across \d+ files?\.", re.M)
 _BUN_COUNT = re.compile(r"^ *(\d+) (pass|fail|error)s?$", re.M)
+# `node --test`: TAP into a pipe (`# pass 9`), the spec reporter on a terminal (an info sign, then `pass 9`). Only the whole
+# block counts: a test may print a line that looks like one of these.
+_NODE = re.compile(
+    r"^(?:#|\u2139) tests \d+\n(?:(?:#|\u2139) suites \d+\n)?(?:#|\u2139) pass (\d+)\n(?:#|\u2139) fail (\d+)\n"
+    r"(?:#|\u2139) cancelled (\d+)\n(?:#|\u2139) skipped \d+\n(?:#|\u2139) todo \d+\n(?:#|\u2139) duration_ms [\d.]+[ \t]*$", re.M)
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _EXIT = re.compile(r"^\s*Exit code (\d+)")
 
 
@@ -128,8 +134,11 @@ def parse_counts(output: str) -> dict | None:
                     return {"passed": got.get("passed", 0), "failed": got.get("failed", 0) + got.get("errors", 0)}
         fails = len(re.findall(r"^--- FAIL: ", text, re.M))
         passes = len(re.findall(r"^--- PASS: ", text, re.M))
-        if fails or passes or re.search(r"^(ok|FAIL)\s+\S+", text, re.M):
-            pkg_fails = len(re.findall(r"^FAIL\s+\S+", text, re.M))
+        pkg_fails = len(re.findall(r"^FAIL\s+\S+", text, re.M))
+        node = _NODE.findall(_ANSI.sub("", text).replace("\r\n", "\n"))
+        if node and not (fails or passes or pkg_fails):  # a run's own block is its last; an older failure is not outweighed
+            return {"passed": int(node[-1][0]), "failed": sum(int(f) + int(c) for _, f, c in node)}
+        if fails or passes or pkg_fails or re.search(r"^ok\s+\S+", text, re.M):
             return {"passed": passes, "failed": fails or pkg_fails}
     except Exception:  # noqa: BLE001 -- an odd output is no summary
         return None

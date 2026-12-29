@@ -16,6 +16,22 @@
 ### Fixed
 - `Ask my model` in `/atlas-learn` (atlas) failed with HTTP 400 on models that refuse a request with thinking turned off. It now asks for low thinking.
 
+## atlas 19.6.0, marketplace 6.21.0 - 2026-12-29: Atlas owns the outcome
+
+### Changed
+- Atlas takes your message as the outcome you want (atlas): before the first edit it lists what must exist when you would call it finished (your words, the project's own rules, the same fault in sibling places, stored data, docs, a test), uses the result the way you would, and settles small open details itself. It asks only when a wrong guess is expensive or hard to take back. Blind reviewers, one real model, four jobs: a draft got 8.3 of 10 against 7.1 for the Atlas before it, on jobs that were new to it. The released wording got 7.8 against 6.7 for 19.4.4 on the same jobs, better in all 8 reviews ([audit](audits/2026-12-29_duet-habits/README.md)). It is slower: in the two rounds where both ran, about seven times as long as no Atlas (52 and 57 minutes a job against 7 and 8).
+- The verifier attacks the finished change against your own words, most serious first, instead of confirming one claim (atlas). It rejects only for faults you would meet, and one job gets at most three verifiers.
+- The closing message says what is true now, what behaves differently and what is yours to do (atlas). It leaves out gates, phases and setup, and no longer asks whether to commit work you did not ask to commit.
+
+### Fixed
+- The test gate no longer locks up (atlas): a newer failing run replaces the old one, a reason that does not fit is told right after the run, and the refusal shows the failure it compared with. A reason accepted for one failure does not cover a later, different one, and a check renamed at that step needs its own failing run. Before, one of six jobs with a real model ended there with nothing delivered.
+- The results of Node's built-in test runner are read, so such a project can reach `done` (atlas).
+- The rule on names in `docs/` judges only files named since the session started, not your own older ones (atlas).
+- A verifier that rejects may finish with a failing run as its evidence, and its instructions hold the form of its report, so the first one is no longer sent back (atlas).
+
+### Added
+- Bench (repo): `tools/atlas-lab/scripts/habits_bench.py` runs the same short messages in the real Claude Code or Pi without Atlas, with a page of rules and with any Atlas version, checks the results with tests the agent never saw, and has them reviewed blind.
+
 ## atlas 19.5.0, marketplace 6.20.0 - 2026-12-29: a tmux team works in your checkout
 
 ### Changed

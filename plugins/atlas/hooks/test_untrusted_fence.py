@@ -63,7 +63,8 @@ SITES: dict[str, int] = {
     "tripwire_dispatch_spec.py": 1,
     "tripwire_payload.py": 4,
     "event_dispatch.py": 4,
-    "phase_gate.py": 2,  # the credit note, and the owner approval or waiver note main() prints under omp
+    # the credit note, the reason note (fixed words, no test output), and the owner approval or waiver note main() prints under omp
+    "phase_gate.py": 3,
     "prompt_optimizer_core.py": 1,
     "recall_gate.py": 1,
     "session_boot_core.py": 1,

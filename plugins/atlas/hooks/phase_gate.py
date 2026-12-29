@@ -199,7 +199,11 @@ def _mentions_check(data, root, check):
         for cmd in gate_rerun.shell_commands(data.get("tool_name") or "", data.get("tool_input")))
 
 
-def _red(data, root, sid, doc, phases=("test",)):
+# At `validate` a newer failing run replaces the older one: the reason is about the failure the lead sees now.
+_RED_PHASES = ("test", "validate")
+
+
+def _red(data, root, sid, doc, phases=_RED_PHASES):
     import atlas_lessons
     import atlas_phase
     import atlas_quality
@@ -236,10 +240,31 @@ def _red(data, root, sid, doc, phases=("test",)):
         root, sid, int(m.group(1)),
         passed=counts["passed"] if counts else 0,
         failed=counts["failed"] if counts else 1,
-        failures=atlas_lessons.parse_failures(err, root)[:5],
+        failures=_failures(atlas_lessons.parse_failures(err, root)),
         tool_use_id=tuid,
         tail=err,
     )
+
+
+def _failures(rows):
+    """What the ledger keeps of a red run: the first five in full, the rest cut short, so that any test that failed
+    can be the reason and the ledger stays small."""
+    return rows[:5] + [{"test": r["test"], "text": r["text"][:120]} for r in rows[5:200]]
+
+
+def _reason_note(root, sid):
+    """Right after a failing run: the reason named with the plan does not fit it. Said here and not at the first edit,
+    because a lead that has its edits ready gets every one of them refused."""
+    import atlas_phase
+
+    doc = atlas_phase.load(root, sid) or {}
+    planned = ((doc.get("phases") or {}).get("validate") or {}).get("artifact") or {}
+    red = (doc.get("check") or {}).get("red")
+    if not red or not planned.get("reason_regex") or planned.get("regex_ok") or atlas_phase._reason_hits(red, planned["reason_regex"]):
+        return ""
+    return ("[atlas] phase gate: this failing run is recorded, and the reason in your plan does not match it. If it fails for "
+            "the reason you meant, say so before the first edit: "
+            + atlas_phase._cli("record-validate", sid) + ' --reason-regex "<text of this failure>"')
 
 
 def _failed(out):
@@ -300,7 +325,7 @@ def _harvest(data):
         return
     root, sid, doc = live
     check = doc.get("check") or {}
-    if doc.get("phase") not in ("theory", "test") or check.get("red") or not check.get("key"):
+    if doc.get("phase") not in ("theory", *_RED_PHASES) or check.get("red") or not check.get("key"):
         return
     import gate_rerun
 
@@ -345,7 +370,7 @@ def _harvest(data):
         atlas_phase.hook_note_uncredited(root, sid, "the last failing run is older than the last test-file edit")
         return
     err = gate_rerun._result_text(block)
-    _red({**call, "error": err, "tool_use_id": block["tool_use_id"]}, root, sid, doc, ("theory", "test"))
+    _red({**call, "error": err, "tool_use_id": block["tool_use_id"]}, root, sid, doc, ("theory", *_RED_PHASES))
 
 
 def catch_up(data, root, sid, need, no_code=False):
@@ -355,7 +380,7 @@ def catch_up(data, root, sid, need, no_code=False):
     import atlas_phase
 
     doc = atlas_phase.settle(root, sid, need, no_code)
-    if doc and doc["phase"] in ("theory", "test") and not (doc.get("check") or {}).get("red"):
+    if doc and doc["phase"] in ("theory", *_RED_PHASES) and not (doc.get("check") or {}).get("red"):
         _harvest(data)
         doc = atlas_phase.settle(root, sid, need, no_code)
     return doc
@@ -488,7 +513,12 @@ def _post(data, event):
     root, sid, doc = live
     tool = data.get("tool_name") or ""
     if event == "PostToolUseFailure":
+        before = (doc.get("check") or {}).get("red")
         _red(data, root, sid, doc)
+        import atlas_phase
+
+        if ((atlas_phase.load(root, sid) or {}).get("check") or {}).get("red") != before and (note := _reason_note(root, sid)):
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": note}}))
         return
     import atlas_phase
 

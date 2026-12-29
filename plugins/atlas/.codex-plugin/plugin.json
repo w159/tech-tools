@@ -1,6 +1,6 @@
 {
     "name": "atlas",
-    "version": "19.5.0",
+    "version": "19.6.0",
     "description": "Coding agent discipline for Claude Code, Codex, omp and Pi: one main agent does the work, a separate verifier checks it, parallel slices run as tmux teams, and 'done' is blocked until the evidence exists.",
     "author": {
         "name": "w159",
