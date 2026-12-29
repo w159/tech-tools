@@ -205,7 +205,7 @@ def shots(m: Machine, rows: list, out: str) -> dict:
                 screen.still(40)
             if tag:
                 screen.shot(f"buttons-{tag}")
-            row = next((line for line in reversed(screen.text().splitlines()) if "Commit" in line or "more" in line), "")
+            row = next((line for line in reversed(screen.text().splitlines()) if "Commit" in line or "ore" in line), "")
             if click and not screen.click(click):
                 row += f" (nothing to click: {click})"
             screen.still(30)
