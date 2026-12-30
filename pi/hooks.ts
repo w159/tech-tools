@@ -3,7 +3,6 @@
 // docs/extensions.md (https://unpkg.com/@earendil-works/pi-coding-agent@1.11.0/).
 import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { recordFault } from "../plugins/atlas/omp/fault-log.ts";
 import { LOOP } from "../plugins/atlas/omp/loop.ts";
@@ -11,6 +10,7 @@ import { unfinishedRuns } from "./agents.ts";
 import { leadEnded, leadStarted } from "./child.ts";
 import { claudeCall, claudeError, claudePrompt, filledIn, filledReceipts, gatedCall, NAMES, pinWorkflow, PLUGINS, readJson, readPath, skillReceipts, skillsRead } from "./claude-shape.ts";
 import { pruneTranscripts, RAN, Transcript, TYPED, type Typed } from "./transcript.ts";
+import { jobsOf } from "./jobs.ts";
 import { noticeOf } from "./notices.ts";
 
 interface Hook {
@@ -48,27 +48,11 @@ interface Output {
 	updated?: Record<string, unknown>;
 }
 
-/** Claude's Stop payload names the jobs still running. On Pi they are the bg_run tasks, which
- * pi-background-tasks records as one JSON file each, in a folder per session and Pi process. */
-function backgroundTasks(ctx: ExtensionContext) {
-	const dir = join(ctx.cwd, ".pi", "tasks", `${ctx.sessionManager.getSessionId().replace(/[^a-zA-Z0-9_.-]+/g, "-")}-${process.pid}`);
-	let files: string[];
-	try {
-		files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
-	} catch {
-		return []; // no job was started
-	}
-	return files.flatMap((file) => {
-		try {
-			const task = readJson(join(dir, file));
-			if (task.status !== "running") return [];
-			if (task.pid) process.kill(task.pid, 0); // throws when the process is gone
-			return [{ id: task.id, type: task.isAgent ? "subagent" : "shell", status: "running", description: task.name }];
-		} catch {
-			return [];
-		}
-	});
-}
+/** Claude's Stop payload names the jobs still running. */
+const backgroundTasks = (ctx: ExtensionContext) =>
+	jobsOf(ctx.cwd, ctx.sessionManager.getSessionId())
+		.filter((job) => job.state === "running")
+		.map((job) => ({ id: job.id, type: job.isAgent ? "subagent" : "shell", status: "running", description: job.name }));
 
 /** The hooks print the team command as Claude runs it; a Pi lead's workers must be Pi. */
 const forPi = (text?: string) => text?.replace(/(atlas_mux\.py["']? spawn-team)(?! --harness)/g, "$1 --harness pi");

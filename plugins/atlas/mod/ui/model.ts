@@ -69,6 +69,8 @@ export interface Raw {
   stuck?: boolean;
   todos: readonly BoardRow[];
   agents: readonly AgentIn[];
+  /** Commands that run on while the lead is at rest; their end wakes it. */
+  jobs?: readonly AgentIn[];
   tools: readonly ToolEvent[];
   toolCount: number;
   files: number;
@@ -120,6 +122,7 @@ export interface View {
   plan: PlanRow[];
   planDone: number;
   agents: AgentRow[];
+  jobs: AgentRow[];
   problems: Problem[];
   /** What the person can do, once the turn ended with something left. */
   next?: string;
@@ -253,6 +256,8 @@ function statusOf(raw: Raw, plan: PlanRow[]): Status {
   if (raw.question) return 'waiting';
   if (raw.stuck) return 'blocked';
   if (loopShort(shownLoop(raw))) return 'stopped';
+  // A server that stays up after a finished plan is no work left; anything else that runs is what the lead waits for.
+  if (raw.jobs?.length && !(plan.length && plan.every((p) => p.state === 'done'))) return 'between';
   // A turn that left plan rows open did not finish the job, whatever the reply says.
   return plan.some((p) => p.state !== 'done') ? 'stopped' : 'done';
 }
@@ -262,7 +267,7 @@ function headlineOf(raw: Raw, status: Status, plan: PlanRow[], problems: Problem
   const now = plan.find((p) => p.state === 'now') ?? open[0];
   switch (status) {
     case 'ready': return 'Ready';
-    case 'between': return sentence(plain(raw.loop!.task));
+    case 'between': return loopLive(raw.loop) ? sentence(plain(raw.loop!.task)) : `Waiting for ${raw.jobs!.length === 1 ? raw.jobs![0]!.name : `${raw.jobs!.length} background jobs`}`;
     case 'checking': return raw.loop?.checking ? 'Checking whether it is done' : 'Checking the work';
     case 'working': return raw.goal ? sentence(plain(raw.goal)) : now?.text ?? (raw.toolCount ? 'Working on it' : 'Reading your request');
     case 'waiting': return raw.question ? sentence(plain(raw.question)) : 'Waiting for you';
@@ -275,6 +280,7 @@ function headlineOf(raw: Raw, status: Status, plan: PlanRow[], problems: Problem
 /** What gets it going again. A loop that ended says so in its own line. */
 function nextOf(raw: Raw, status: Status): string | undefined {
   if (shownLoop(raw)?.status === 'paused') return undefined; // its own line has the way back in
+  if (raw.jobs?.length && status !== 'failed') return undefined;
   const e = raw.error ?? '';
   if (status === 'failed') {
     return /too (?:large|long|many tokens)|context (?:length|window)/i.test(e) ? 'Compact the session or pick another model, then send it again.'
@@ -293,6 +299,8 @@ export function viewOf(raw: Raw): View {
   const loop = shownLoop(raw);
   // a finished loop took all its rounds, not only the last one
   const from = status === 'done' && loop?.ended !== undefined ? loop.started ?? raw.startedAt : raw.startedAt;
+  // a job's clock runs on while the turn's stands still
+  const job = status === 'between' && !loopLive(raw.loop) ? raw.jobs![0]!.startedAt : undefined;
   const groups = raw.gates ?? [];
   const open = openChecks(groups);
   // While work runs, unmet conditions are simply work to do. They are problems once the gate has sent the turn back.
@@ -311,9 +319,9 @@ export function viewOf(raw: Raw): View {
     ...(raw.goal && !live && status !== 'ready' && status !== 'between' ? { about: sentence(plain(raw.goal)) } : {}),
     ...(step && raw.goal ? { step } : {}),
     ...(nextOf(raw, status) ? { next: nextOf(raw, status)! } : {}),
-    word: status === 'between' ? `next in ${clock(untilNext(raw.loop, raw.now)!)}` : WORDS[status],
+    word: status === 'between' && !loopLive(raw.loop) ? 'running in the background' : status === 'between' ? `next in ${clock(untilNext(raw.loop, raw.now)!)}` : WORDS[status],
     ...(raw.startedAt === undefined ? {} : { startedAt: raw.startedAt }),
-    ...(from !== undefined ? { secs: Math.max(0, Math.floor(((live ? raw.now : raw.endedAt ?? raw.now) - from) / 1000)) } : {}),
+    ...(job !== undefined ? { secs: Math.max(0, Math.floor((raw.now - job) / 1000)) } : from !== undefined ? { secs: Math.max(0, Math.floor(((live ? raw.now : raw.endedAt ?? raw.now) - from) / 1000)) } : {}),
     ...(plan.length ? { progress: planDone / plan.length } : {}),
     ...(phaseAt >= 0 ? { phase: PHASES[phaseAt] } : {}),
     phaseAt,
@@ -321,6 +329,7 @@ export function viewOf(raw: Raw): View {
     plan,
     planDone,
     agents: raw.agents.map((a) => agentRow(a, raw.now)).sort((a, b) => AGENT_ORDER[a.state] - AGENT_ORDER[b.state]),
+    jobs: (raw.jobs ?? []).map((j) => agentRow(j, raw.now)),
     problems,
     ...(live && raw.checking ? { doing: 'Reading the evidence' } : live && running ? { doing: doingOf(running) } : live && raw.awaiting ? { doing: waitingFor(raw.agents) } : live ? { doing: last && raw.now - (last.endedAt ?? last.at) < 1500 ? doingOf(last) : 'Thinking' } : {}),
     tools: raw.tools,

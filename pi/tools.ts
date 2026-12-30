@@ -1,5 +1,5 @@
-// Tool calls in the conversation: one quiet line each (what was done, to what, how it went) in place of Pi's colored
-// blocks. An edit shows its changed lines, a failure shows why. A click or ctrl+o still opens Pi's own full view.
+// Tool calls in the conversation. steps.ts folds a run of them into one line of pills; a call on its own is one quiet
+// line (what was done, to what, how it went). An edit shows its changed lines, a failure shows why. A click or ctrl+o still opens Pi's own full view.
 // ATLAS_PI_TOOLS=off gives Pi's drawing back. Display only: the message and what the model reads stay as they are.
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { clip } from "../plugins/atlas/mod/ui/line.ts";
@@ -12,6 +12,7 @@ import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { spinNow } from "./board.ts";
 import { paint, row, type Segment, space } from "./kit.ts";
 import { mix, onSurface, type Tone, tokens } from "./look.ts";
+import { folding, tidy } from "./steps.ts";
 import { stripEscapes } from "./strip-escapes.ts";
 
 /** How a call went, and the words for it. */
@@ -27,13 +28,13 @@ export interface Call {
 }
 type Drawn = { render(width: number): string[]; invalidate(): void };
 
-const clean = (text: string) => stripEscapes(text.replace(/\t/g, "  ")).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
+export const clean = (text: string) => stripEscapes(text.replace(/\t/g, "  ")).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
 /** Pi throws on a line its own measure calls too wide, so that measure is used once Pi has handed it over (screen.ts,
  * cards.ts). Until then, as in tests without Pi, the shared one. */
 let measure = { visibleWidth: (text: string) => textWidth(stripEscapes(text)), truncateToWidth: (text: string, cells: number, _end?: string) => clip(text, cells) };
 export const measureWith = (lib: typeof measure) => void (measure = lib);
-const visibleWidth = (text: string) => measure.visibleWidth(text);
-const cut = (text: string, cells: number) => (visibleWidth(text) <= cells ? text : cells < 2 ? "" : measure.truncateToWidth(text, cells, "…").replace(/\x1b\[[0-9;]*m/g, ""));
+export const visibleWidth = (text: string) => measure.visibleWidth(text);
+export const cut = (text: string, cells: number) => (visibleWidth(text) <= cells ? text : cells < 2 ? "" : measure.truncateToWidth(text, cells, "…").replace(/\x1b\[[0-9;]*m/g, ""));
 const MARK: Record<Exclude<Call["state"], "running">, [string, Tone]> = { done: ["✓", "ok"], failed: ["✕", "bad"], warned: ["▲", "warn"] };
 /** Cells before the words of a line that belongs to a call: they sit under its verb. */
 const IN = 3;
@@ -76,7 +77,7 @@ export function heldBack(text: string): string | undefined {
 	return said && said.replace(/`/g, "").replace(/(?<=\w{3}[.:;])\s.*$/, "").replace(/[.:;]$/, "");
 }
 const linesOf = (text: string) => text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
-const textOf = (content: unknown): string => (Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).join("\n") : "");
+export const textOf = (content: unknown): string => (Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).join("\n") : "");
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The changed lines of an edit, on their own ground like in a review. */
@@ -105,12 +106,27 @@ const ownScript = (command: string): string | undefined => {
 	const [, script, sub = ""] = /^\s*(?:python3?|uv run)\s+(?:"[^"]*|'[^']*|\S*)\/atlas\/[^\s"']*scripts\/atlas_(\w+)\.py["']?(?:\s+([a-z][\w-]*))?[^;&|\n]*$/.exec(command) ?? [];
 	return script && `${script} ${sub}`.replace(/[_-]/g, " ").trim();
 };
+/** pi-mcp-adapter's own tools: `mcp`, and `mcp__<server>` for one server. Both name the tool they reach in `tool`. */
+const ADAPTER = /^mcp(?:__(?!.*__).+)?$/;
+function reached(args: unknown): unknown {
+	if (typeof args !== "string") return args;
+	try {
+		return JSON.parse(args);
+	} catch {
+		return {}; // still being written
+	}
+}
 /** "Editing cart.py" for a call of any tool, as the verb and what it is done to. */
-function wordsOf(name: string, args: any): Pick<Call, "verb" | "target"> {
+export function wordsOf(name: string, args: any): Pick<Call, "verb" | "target"> {
 	const a = args ?? {};
+	if (ADAPTER.test(name) && typeof a.tool === "string") return wordsOf(`mcp__${a.server ?? "server"}__${a.tool}`, reached(a.args));
+	if (name === "mcp") return { verb: "Search", target: String(a.search ?? a.describe ?? a.instructions ?? a.connect ?? a.server ?? "MCP servers") };
 	const own = name === "bash" ? ownScript(String(a.command ?? "")) : undefined;
 	if (own) return { verb: "Atlas", target: own };
-	if (name === "bash") return { verb: "Run", target: String(a.command ?? "").split("\n").find((l) => l.trim() && !l.trim().startsWith("#")) ?? "" };
+	if (name === "bash") return { verb: "Run", target: tidy(String(a.command ?? "")) };
+	if (Array.isArray(a.commands)) return { verb: "Run", target: a.commands.length === 1 ? tidy(String(a.commands[0])) : `${a.commands.length} commands` };
+	if (typeof a.code === "string" && /(execute|codemode)$/.test(name)) return { verb: "Run", target: /^(shell|bash|sh)$/.test(a.language ?? "") ? tidy(a.code) : `a ${a.language ?? "tool"} script` };
+	if (typeof a.command === "string" && /shell$/.test(name)) return { verb: "Run", target: tidy(a.command) };
 	const path = String(a.path ?? a.file_path ?? "");
 	if (name === "grep" || name === "find") return { verb: VERBS[name]!, target: `${a.pattern ?? ""}${path && path !== "." ? ` in ${path}` : ""}` };
 	if (VERBS[name]) return { verb: VERBS[name]!, target: path || "." };
@@ -122,13 +138,25 @@ function wordsOf(name: string, args: any): Pick<Call, "verb" | "target"> {
 	return { verb: name.split("__").at(-1)!.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), target: first };
 }
 
+/** At most three lines of a failure: the ones that name what broke, else the last ones of a command, the first ones of another tool. */
+export function reasonOf(lines: string[], command: boolean): string[] {
+	// what passed, the counts at the end, a ruler and a marker under code are no reason
+	const telling = lines.filter((l) => /[\p{L}\p{N}]/u.test(l) && !/^\s*(?:\(pass\)|✓|\d+ (?:pass|fail|skip|expect\(\) calls)$|Ran \d+ tests?\b|FAILED \((?:failures|errors)|Traceback \(|File ".*", line \d+|npm (?:ERR!|error) (?:code|path|A complete log)|(?:FAIL|ERROR): \w+ \()/.test(l));
+	const from = telling.length ? telling : lines;
+	const named = from.filter((l) => /\b(?:\w*(?:Error|Exception)\b|error\b|fail(?:ed|ure)?\b|expected\b|received\b|cannot\b|can't\b|could not\b|denied\b|not found\b|no such\b|undefined\b|fatal\b|panic\w*)/i.test(l));
+	const best = named.length ? named : from;
+	return (command ? best.slice(-3) : best.slice(0, 3)).map((l) => l.trim());
+}
+
 /** What the result adds to the line, and the lines under it. */
-function outcomeOf(name: string, args: any, result: any, failed: boolean, width: number): { note: Segment[]; body: string[] } {
+export function outcomeOf(name: string, args: any, result: any, failed: boolean, width: number): { note: Segment[]; body: string[] } {
 	const text = textOf(result?.content);
-	const lines = linesOf(clean(text));
+	const lines = linesOf(clean(text)).filter((l, _i, all) => all.length === 1 || !/^Command exited with code \d+$/.test(l));
 	const held = failed ? heldBack(text) : undefined;
 	if (held) return { note: [{ text: "held back by Atlas", ink: "warn" }], body: under([held], width) };
-	if (failed) return { note: [], body: under(lines.slice(name === "bash" ? -6 : 0).slice(0, 6), width, "sub") };
+	if (failed) {
+		return { note: [], body: under(reasonOf(lines, name === "bash"), width, "sub") };
+	}
 	if (name === "edit" && typeof result?.details?.diff === "string") {
 		const diff: string = result.details.diff;
 		const added = (diff.match(/^\+/gm) ?? []).length;
@@ -189,17 +217,24 @@ export function quiet(name: string, own: ToolRenderers | undefined): ToolRendere
 }
 
 /** Atlas's bookkeeping of its phases: the panel says the phase, so a call that went well is seen only when opened. */
-const silent = (name: string, args: any) => name === "bash" && !!ownScript(String(args?.command ?? ""))?.startsWith("phase ");
+export const silent = (name: string, args: any) => name === "bash" && !!ownScript(String(args?.command ?? ""))?.startsWith("phase ");
 
 /** Tools that draw themselves in one line already, or whose drawing is the point. */
-const OWN = new Set(["atlas_agent", "atlas_team", "todo_write"]);
+const OWN = new Set(["atlas_agent", "atlas_team"]);
 
-export function registerTools(_view: unknown, pi: ExtensionAPI) {
+export function registerTools(view: Parameters<ReturnType<typeof folding>["listen"]>[0], pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_TOOLS")) return;
-	pi.registerToolRenderer?.((name, next) => {
+	if (!pi.registerToolRenderer) return;
+	const steps = folding();
+	steps.listen(view);
+	pi.registerToolRenderer((name, next) => {
 		const own = next();
-		// another package's tool with a drawing of its own keeps it
-		if (OWN.has(name) || (own?.renderShell === "self" && !VERBS[name])) return own;
-		return quiet(name, own);
+		// another package's tool with a drawing of its own keeps it; an MCP call is a step like any other
+		if (name === "todo_write" && own?.renderCall && own.renderResult) return steps.fold(name, own, own);
+		if (OWN.has(name) || (own?.renderShell === "self" && !VERBS[name] && !name.startsWith("mcp__") && name !== "mcp")) {
+			// cards.ts comes after this and draws Atlas's own; it asks for the same itself
+			return own && !OWN.has(name) ? steps.apart(name, own) : own;
+		}
+		return steps.fold(name, own, quiet(name, own));
 	});
 }

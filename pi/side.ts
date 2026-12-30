@@ -30,6 +30,8 @@ export interface SideFacts {
 	proof: Proof;
 	learned?: Board["learned"];
 	agents: { name: string; doing: string; secs: number }[];
+	/** Commands that run in the background, with the last line each printed. */
+	jobs: { name: string; doing: string; secs: number }[];
 	meters: Meter[];
 	/** "plan", "$1.20", or "" when nothing was spent. */
 	spent: string;
@@ -186,6 +188,12 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 	const agents = f.agents.length
 		? [blank(), head("Agents", [{ text: `${f.agents.length} working`, ink: "sub" }], open("atlas-agents")), ...f.agents.slice(0, 4).map((a) => ends([{ text: `${f.spin} `, ink: "accent" }, { text: cut(a.name, inner - 10), ink: "text" }, { text: `  ${cut(a.doing, inner - 14 - m.visibleWidth(a.name))}`, ink: "faint" }], [{ text: clock(a.secs), ink: "faint" }]))]
 		: [];
+	const jobs = f.jobs.length
+		? [blank(), head("Background", [{ text: `${f.jobs.length} running`, ink: "sub" }], open("atlas-agents")), ...f.jobs.slice(0, 3).flatMap((j) => [
+				ends([{ text: `${f.spin} `, ink: "accent" }, { text: cut(j.name, inner - 10), ink: "text" }], [{ text: clock(j.secs), ink: "faint" }]),
+				...(j.doing ? [line({ text: `  ${cut(j.doing, inner - 2)}`, ink: "faint" })] : []),
+			])]
+		: [];
 	const changes = changeRows();
 	const learned = f.learned ? [blank(), line({ text: `${lead("learn")}${cut(sentence(f.learned.text), inner - 2)}`, ink: f.learned.news ? f.learned.ink : "sub", act: open("atlas-learn") })] : [];
 
@@ -193,9 +201,10 @@ export function sideRows(f: SideFacts, width: number, height: number, m: Measure
 		const plan = open("atlas plan");
 		const finished = f.steps.filter((s) => s.state === "done").length;
 		const heading = [blank(), head("Plan", [{ text: `${finished} of ${f.steps.length}`, ink: "sub" }], plan), line(...bar(finished / f.steps.length, inner, finished === f.steps.length ? "ok" : "accent").map((s) => ({ ...s, act: plan })))];
-		const list = Math.max(1, room - heading.length - Math.min(agents.length + changes.length, Math.floor(room * 0.4)));
+		const list = Math.max(1, room - heading.length - Math.min(jobs.length + agents.length + changes.length, Math.floor(room * 0.4)));
 		add([...heading, ...planRows(list, plan)]);
 	} else if (f.planMissing) add([blank(), head("Plan", [{ text: "none yet", ink: "warn" }], open("atlas plan"))]);
+	add(jobs);
 	add(agents);
 	add(changes) || add(changes.slice(0, 3));
 	if (view.looks) add([blank(), head("Looks", [{ text: plural(view.looks.count, "picture"), ink: "sub" }], open("atlas")), ...(looksName(view) ? [line({ text: cut(sentence(looksName(view)), inner), ink: "sub" })] : [])]);
@@ -261,7 +270,8 @@ function shortPath(path: string, cells: number, m: Measure): string {
 /** The session in one line, for a window without the panel. Nothing before the first request. */
 export function summaryRow(f: SideFacts, width: number, m: Measure, open: Open): Row | undefined {
 	const { view } = f;
-	if (view.status === "ready") return undefined;
+	// a question and a finished turn with nothing left to check are told by the reply above it
+	if (view.status === "ready" || view.status === "waiting" || (view.status === "done" && (f.proof.state === "proven" || f.proof.state === "clean"))) return undefined;
 	const state = stateOf(f);
 	const act = open("atlas");
 	const right: Segment[] = [];
@@ -272,6 +282,7 @@ export function summaryRow(f: SideFacts, width: number, m: Measure, open: Open):
 		say(`${finished} of ${f.steps.length}`, "sub", "atlas plan", 1);
 	}
 	if (f.agents.length) say(plural(f.agents.length, "agent"), "accent", "atlas-agents", 2);
+	if (f.jobs.length) say(plural(f.jobs.length, "job"), "accent", "atlas-agents", 2);
 	if (f.proof.state !== "clean") say(f.proof.state === "proven" ? (view.status === "working" ? "Passing so far" : "Checked") : f.proof.state === "failed" ? "Check failed" : "Not checked", f.proof.state === "proven" ? "ok" : f.proof.state === "failed" ? "bad" : "warn", "proof", 2);
 	if (view.secs !== undefined) say(clock(view.secs), "faint", "atlas", 4);
 	const size = (segments: readonly Segment[]) => segments.reduce((sum, s) => sum + m.visibleWidth(s.text), 0);
@@ -281,7 +292,7 @@ export function summaryRow(f: SideFacts, width: number, m: Measure, open: Open):
 		right.splice(0, right.length, ...right.filter((s) => (s.drop ?? 0) !== worst));
 	}
 	const cells = width - size(start) - size(right) - 3;
-	const about = cells >= 12 ? remark(view)[0]?.text ?? (view.status === "stopped" ? `${view.headline}. ${view.about ?? ""}` : subject(view)) : "";
+	const about = cells >= 12 ? remark(view)[0]?.text ?? (view.status === "stopped" ? `${sentence(view.headline.replace(/^Paused with /, ""))}. ${view.about ?? ""}` : subject(view)) : "";
 	const said = about ? `  ${m.truncateToWidth(about, cells, "…").replace(/\x1b\[[0-9;]*m/g, "")}` : "";
 	return row([...start, { text: said, ink: "sub", act }, space(Math.max(0, width - size(start) - size(right) - m.visibleWidth(said) - 1)), ...right], width, m.visibleWidth);
 }

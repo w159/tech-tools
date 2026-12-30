@@ -30,7 +30,7 @@ run files  ──┘   (counts)           (one picture)└─ board(view, size) 
 | Events, card and board | `mod/host/hooks.ts` | `omp/panel.ts` | `pi/ui.ts`, `pi/board.ts`, `pi/panel.ts`; a side panel takes the card's place ([pi-tui.md](pi-tui.md)) |
 | Files and timers | `mod/host/feed.ts` (`$.fs`, `$.clock`) | `omp/live.ts` (Node) | the same `omp/live.ts` |
 | Clicks and keys | `mod/host/draw.ts` (Buttons) | `omp/live-panel.ts` | the same `omp/live-panel.ts` |
-| Transcript rows | `mod/host/transcript.ts` | omp's own | `pi/tools.ts`, `pi/rows.ts`, `pi/cards.ts`, `pi/header.ts` |
+| Transcript rows | `mod/host/transcript.ts` | omp's own | `pi/steps.ts`, `pi/tools.ts`, `pi/rows.ts`, `pi/cards.ts`, `pi/header.ts` |
 | Loops | `mod/host/loop.ts` | `omp/loops.ts`, `omp/loop.ts` | `pi/loop.ts`, `omp/loop.ts` |
 
 ## What the card decides

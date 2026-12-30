@@ -163,7 +163,7 @@ export function registerLearn(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI, 
 		if (!prompt) return "";
 		if (!ctx.model) return "No model is selected.";
 		const reply = await ctx.modelRegistry
-			.streamSimple(ctx.model, { messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() }] }, { cacheRetention: "none", signal: AbortSignal.timeout(ASK_MS) })
+			.streamSimple(ctx.model, { messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() }] }, { cacheRetention: "none", reasoning: "low", signal: AbortSignal.timeout(ASK_MS) })
 			.result();
 		try {
 			pi.appendUsage({ kind: "atlas-learn", provider: reply.provider, model: reply.model, usage: reply.usage });

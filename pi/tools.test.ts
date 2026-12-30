@@ -34,7 +34,7 @@ test("a failure says why, an edit shows its lines", () => {
 	const failed = drawn("bash", { command: "bun test" }, text(Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n")), { isError: true });
 	expect(failed[0]).toContain("✕ Run bun test");
 	expect(failed.at(-1)).toContain("line 19"); // the end of the output has the verdict
-	expect(failed.length).toBe(7);
+	expect(failed.length).toBe(4); // three lines say why; a click shows the rest
 	const diff = " 1 def add(a, b):\n-2     return a - b\n+2     return a + b\n 3 \n 4 far";
 	const edit = drawn("edit", { path: "app.py" }, text("ok", { diff }));
 	expect(edit[0]).toBe(" ✓ Edit app.py  +1 −1");
@@ -69,12 +69,27 @@ test("escape codes in arguments and output never reach the screen; any width fit
 	}
 });
 
+test("a call through an MCP adapter is one of the steps, named by the tool it reaches", () => {
+	const seen: any[] = [];
+	registerTools(undefined, { registerToolRenderer: (f: any) => seen.push(f) } as any);
+	const own = { renderShell: "self", renderCall() {} };
+	for (const name of ["mcp", "mcp__tickets"]) expect(seen[0](name, () => own)).not.toBe(own); // MCP adapter
+	const args = { board: "Help Desk" };
+	expect(drawn("mcp", { tool: "tickets_list_open", args: JSON.stringify(args) }, text("x"))[0]).toBe(" ✓ Tickets list open Help Desk");
+	expect(drawn("mcp__tickets", { tool: "list_open", args }, text("x"))[0]).toBe(" ✓ List open Help Desk");
+	expect(drawn("mcp", { tool: "list_open", args: "{torn" }, text("x"))[0]!.trim()).toBe("✓ List open");
+	expect(drawn("mcp", { search: "open tickets" }, text("x"))[0]).toBe(" ✓ Search open tickets");
+	expect(drawn("mcp", {}, text("x"))[0]).toBe(" ✓ Search MCP servers");
+});
+
 test("off switches, and tools that draw themselves, keep their own look", () => {
 	const seen: any[] = [];
 	registerTools(undefined, { registerToolRenderer: (f: any) => seen.push(f) } as any);
 	const own = { renderShell: "self" };
 	expect(seen[0]("other_tool", () => own)).toBe(own);
-	expect(seen[0]("todo_write", () => own)).toBe(own);
+	expect(seen[0]("atlas_agent", () => own)).toBe(own);
+	const plan = { ...own, renderCall() {}, renderResult() {} };
+	expect(seen[0]("todo_write", () => plan)).not.toBe(plan); // the plan is one of the steps (steps.ts)
 	expect(seen[0]("bash", () => ({}))).not.toEqual({});
 	process.env.ATLAS_PI_TOOLS = "off";
 	registerTools(undefined, { registerToolRenderer: (f: any) => seen.push(f) } as any);

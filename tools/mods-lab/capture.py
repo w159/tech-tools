@@ -38,6 +38,12 @@ VERIFY = "SCOPE: verify/low\nTOOLS: read, grep, bash.\nGOAL: PROVE-IT, confirm a
 EXPLORE = "SCOPE: audit/low\nWHY: context\nTOOLS: read, grep.\nGOAL: MAP-THE-CODE, find every place that rounds a total.\nDELIVERABLE: a list.\nSUCCESS CRITERIA: every place is named.\nOUT OF SCOPE: edits.\nSTOP CONDITIONS: two failed tries.\nREPORT: STATUS, STEPS, EVIDENCE, DELIVERABLE, NEXT."
 
 
+OPTIMIZED = """Make refunds round the way voucher totals do: once, on the order total.
+
+- Keep every order that is stored today unchanged.
+- Done when a test shows a refund and its order adding up to the cent."""
+
+
 class Model(http.server.ThreadingHTTPServer):
     """Plays `steps`: a conversation gets the step whose number is the count of assistant messages it already holds.
     A sub agent's conversation (its first message holds a key of `agents`) plays that script instead."""
@@ -46,6 +52,7 @@ class Model(http.server.ThreadingHTTPServer):
     def __init__(self, steps, agents):
         super().__init__(("127.0.0.1", 0), Handler)
         self.steps, self.agents, self.marks, self.proj = steps, agents, {}, ""
+        self.optimized = {"text": OPTIMIZED, "sleep": 2.5}
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def handle_error(self, request, client_address):
@@ -99,7 +106,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         tools = [t.get("name") or (t.get("function") or {}).get("name") for t in body.get("tools") or []]
         main = bool(tools) and any(str(t).lower() in ("bash", "read") for t in tools)
         guess = "<composer-prediction>" in json.dumps((body.get("messages") or [""])[-1])  # omp asks what the person types next
-        step = {"text": "NO_PREDICTION"} if guess else self.server.step(body) if main else {"text": "Voucher rounding"}
+        draft = "<draft>" in json.dumps((body.get("messages") or [""])[-1])  # Optimize asks for a better prompt
+        step = {"text": "NO_PREDICTION"} if guess else self.server.step(body) if main else self.server.optimized if draft else {"text": "Voucher rounding"}
         if step.get("mark"):
             self.server.marks.setdefault(step["mark"], time.time())
         time.sleep(step.get("sleep", 0.2))
@@ -124,7 +132,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send("text/event-stream", b"".join(f"data: {json.dumps(c)}\n\n".encode() for c in chunks) + b"data: [DONE]\n\n")
 
     def anthropic(self, body, step, size):
-        blocks = ([{"type": "text", "text": step["text"]}] if step.get("text") else []) + [
+        blocks = ([{"type": "thinking", "thinking": step["think"], "signature": "lab"}] if step.get("think") else []) + ([{"type": "text", "text": step["text"]}] if step.get("text") else []) + [
             {"type": "tool_use", "id": f"toolu_{uuid.uuid4().hex[:20]}", "name": n, "input": a} for n, a in step.get("calls", [])]
         stop = "tool_use" if step.get("calls") else "end_turn"
         message = {"id": f"msg_{uuid.uuid4().hex[:20]}", "type": "message", "role": "assistant", "model": body.get("model"), "stop_sequence": None}
@@ -133,10 +141,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send("application/json", json.dumps({**message, "content": blocks, "stop_reason": stop, "usage": {"input_tokens": size, "output_tokens": 40}}).encode(), headers=limits)
         events = [("message_start", {"message": {**message, "content": [], "stop_reason": None, "usage": {"input_tokens": size, "output_tokens": 1}}})]
         for i, b in enumerate(blocks):
-            text = b["type"] == "text"
+            empty, delta = {
+                "text": lambda: ({"type": "text", "text": ""}, {"type": "text_delta", "text": b["text"]}),
+                "thinking": lambda: ({"type": "thinking", "thinking": "", "signature": ""}, {"type": "thinking_delta", "thinking": b["thinking"]}),
+                "tool_use": lambda: ({**b, "input": {}}, {"type": "input_json_delta", "partial_json": json.dumps(b["input"])}),
+            }[b["type"]]()
             events += [
-                ("content_block_start", {"index": i, "content_block": {"type": "text", "text": ""} if text else {**b, "input": {}}}),
-                ("content_block_delta", {"index": i, "delta": {"type": "text_delta", "text": b["text"]} if text else {"type": "input_json_delta", "partial_json": json.dumps(b["input"])}}),
+                ("content_block_start", {"index": i, "content_block": empty}),
+                ("content_block_delta", {"index": i, "delta": delta}),
+                *([("content_block_delta", {"index": i, "delta": {"type": "signature_delta", "signature": "lab"}})] if b["type"] == "thinking" else []),
                 ("content_block_stop", {"index": i}),
             ]
         events += [("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 40}}), ("message_stop", {})]

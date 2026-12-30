@@ -2,13 +2,13 @@
 // Display only: a renderer never changes the stored message or what the model reads. ATLAS_PI_CARDS=off skips it.
 import type { ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { clip } from "../plugins/atlas/mod/ui/line.ts";
 import { problemOf } from "../plugins/atlas/mod/ui/model.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { stripEscapes } from "./strip-escapes.ts";
-import { paint } from "./kit.ts";
+import { button, row, type Segment, space } from "./kit.ts";
 import { refusal } from "./rows.ts";
-import { callRow, drawn, heldBack, measureWith, under } from "./tools.ts";
+import { besides } from "./steps.ts";
+import { callRow, cut, drawn, heldBack, measureWith, under } from "./tools.ts";
 
 type Color = "success" | "warning" | "error";
 
@@ -60,13 +60,15 @@ const textOf = (content: unknown): string =>
 
 /** The first refusal with each set of open points; one that says the same again takes one line. */
 const refused = new Map<string, unknown>();
-/** The gate's reason: what it wants, without the gate's own letters; all of it when opened. */
+/** One line: a pill, and the first thing the gate wants, without its own letters. All of it when opened. */
 function stopLines(reason: string, expanded: boolean, width: number, again = false): string[] {
 	const [title, ...open] = refusal(reason);
 	const lines = open.length ? open.map((o) => problemOf(o)).map((p) => (p.fix ? `${p.title}: ${p.fix}` : p.title)) : [title.replace(/^BLOCK\s*\([a-z]\)\s*-\s*/i, "")];
-	if (again && !expanded) return [`${paint(" ▲ ", { ink: "warn" })}${paint(clip("Atlas sent the reply back again", width - 4), { ink: "sub" })}`];
-	const said = expanded ? wrap(reason.trim(), Math.max(1, width - 4)) : lines.slice(0, 3).flatMap((l) => wrap(l, Math.max(1, width - 4)).slice(0, 2));
-	return [`${paint(" ▲ ", { ink: "warn" })}${paint(clip("Atlas sent the reply back", width - 4), { ink: "text", bold: true })}`, ...said.flatMap((l) => under([l], width, "sub")), ...(!expanded && lines.length > 3 ? under([`and ${lines.length - 3} more`], width) : [])];
+	const label = button(cut(`▲ Atlas sent the reply back${again ? " again" : ""}`, Math.max(1, width - 4)), "warn");
+	const more = lines.length > 1 ? ` and ${lines.length - 1} more` : "";
+	const room = width - visibleWidth(label.text) - visibleWidth(more) - 3;
+	const said: Segment[] = again || expanded || room < 12 ? [] : [space(), { text: cut(clean(lines[0]!), room), ink: "sub" }, { text: more, ink: "faint" }];
+	return [row([space(), label, ...said], width, visibleWidth).line, ...(expanded ? wrap(reason.trim(), Math.max(1, width - 4)).flatMap((l) => under([l], width, "sub")) : [])];
 }
 
 const shortName = (agent: unknown) => String(agent ?? "").replace(/^(atlas|armada|programmer):/, "");
@@ -83,6 +85,10 @@ function goalOf(brief: unknown): string {
 
 /** What the report delivered: its DELIVERABLE line, else the first line that says something besides the STATUS word. */
 const outcomeOf = (report: string) => /^\s*DELIVERABLE:[ \t]*(\S.*)$/m.exec(report)?.[1] ?? firstLine(report.replace(/^\s*STATUS:[ \t]*[A-Z_]*[ \t.:;-]*/, ""));
+
+/** A checker's answer, when its report opens with one. */
+const VERDICT = /^(PASS|FAIL)(?:ED)?\b[\s.:-]*/;
+const unmarked = (text: string) => text.replace(/^\s*(?:#+|>)\s+/gm, "").replace(/\*\*|`/g, "");
 
 const TEAM_FAILED = /^\s*\{[^\n]*"ok":\s*false/;
 
@@ -104,9 +110,12 @@ function stateOf(tool: string, text: string, status: unknown, isError: boolean):
 	if (isError && /\b(aborted|stopped by the owner)\b/.test(firstLine(text))) return { word: "stopped", color: "warning" };
 	if (hasFailed(tool, text, isError)) return { word: "failed", color: "error" };
 	const word = statusWord(tool, status);
+	const verdict = word === "done" && tool === "atlas_agent" ? VERDICT.exec(outcomeOf(unmarked(text)))?.[1] : undefined;
+	if (verdict) return verdict === "PASS" ? { word: "passed", color: "success" } : { word: "not passed", color: "warning" };
 	return { word, color: WORD_COLORS.get(word) ?? "warning" };
 }
 
+const KIND = { success: "ok", warning: "warn", error: "bad" } as const;
 const VERB: Record<string, string> = { atlas_agent: "Agent", atlas_team: "Team" };
 /** The same quiet line as every other tool (tools.ts): who was sent, for what, and what came back. */
 function renderers(tool: string): ToolRenderers {
@@ -118,9 +127,9 @@ function renderers(tool: string): ToolRenderers {
 			return drawn(
 				(width) => {
 					const { text = "", status } = context.state;
-					const { color } = stateOf(tool, text, status, context.isError);
+					const { word, color } = stateOf(tool, text, status, context.isError);
 					const state = context.isPartial ? "running" : color === "error" ? "failed" : color === "warning" ? "warned" : "done";
-					return [callRow({ verb: VERB[tool]!, target: who(args), state, ms: context.durationMs }, width), ...(goal ? under([goal], width) : [])];
+					return [callRow({ verb: VERB[tool]!, target: who(args), state, ms: context.durationMs, ...(context.isPartial ? {} : { note: [button(word, KIND[color])] }) }, width), ...(goal && context.expanded ? under([goal], width) : [])];
 				},
 				() => context.isPartial,
 			);
@@ -131,14 +140,23 @@ function renderers(tool: string): ToolRenderers {
 			return drawn((width) => {
 				// the name and the clock are in the row above
 				if (options.isPartial) return under([firstLine(text).replace(/^[\w-]+: (?:[\d:hms ]+, )?/, "")].filter(Boolean), width);
-				const { word, color } = stateOf(tool, text, (result.details as any)?.status, context.isError);
-				const said = word === "stopped" ? "" : (heldBack(text) ?? outcomeOf(text));
-				const head = under([word === "done" ? said : `${word}  ${said}`.trimEnd()].filter(Boolean), width, color === "error" ? "bad" : color === "warning" ? "warn" : "sub");
+				const { word } = stateOf(tool, text, (result.details as any)?.status, context.isError);
+				const report = unmarked(text);
+				const line = outcomeOf(report);
+				// "FAIL" alone on its line: the next one says what
+				const said = word === "stopped" ? "" : (heldBack(text) ?? (line.replace(VERDICT, "") || firstLine(report.slice(report.indexOf(line) + line.length))));
+				const head = under([said].filter(Boolean), width, "sub");
 				return options.expanded ? [...head, ...wrap(text.trim(), Math.max(1, width - 4)).map((l) => under([l], width)[0]!)] : head;
 			});
 		},
 	};
 }
+
+/** The same outcome in two words, for the pill that stands for the row once the turn is over. */
+const told = (tool: string) => ({ args, text, details, isError }: { args: any; text: string; details: any; isError: boolean }) => {
+	const { word, color } = stateOf(tool, text, details?.status, isError);
+	return { name: (tool === "atlas_agent" ? shortName(args?.agent) : `team ${args?.action ?? ""}`).trim() || "agent", word, tone: KIND[color] };
+};
 
 export function registerCards(view: { on?(event: string, handler: () => void): void } | undefined, pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_CARDS")) return;
@@ -152,5 +170,5 @@ export function registerCards(view: { on?(event: string, handler: () => void): v
 		if (points && !refused.has(points)) refused.set(points, id);
 		return drawn((width) => stopLines(reason, expanded, width, !!points && refused.get(points) !== id));
 	});
-	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? { ...next(), ...renderers(name) } : next()));
+	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? besides(name, { ...next(), ...renderers(name) }, told(name)) : next()));
 }

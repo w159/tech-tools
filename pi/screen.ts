@@ -6,6 +6,7 @@ import { harmonize, lookAt } from "./look.ts";
 import { errorOf } from "../plugins/atlas/mod/ui/sources.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { letGo, watch } from "./pointer.ts";
+import { foldedAway, refusalGone } from "./steps.ts";
 import { measureWith } from "./tools.ts";
 
 type View = { on(event: string, handler: (event: any, ctx: ExtensionContext) => unknown): void };
@@ -31,6 +32,46 @@ function followTheme(screen: any, theme: object) {
 	if (apply()) screen.invalidate?.();
 }
 
+const FOLDED = Symbol.for("atlas.pi.folded");
+const NONE: string[] = [];
+/**
+ * What the agent says between two calls stands as the heading of the calls after it (steps.ts), and what it thinks is not
+ * part of the conversation until it is asked for: Pi's own ctrl+t shows it, ATLAS_PI_THINKING=on always does.
+ * Display only: the messages stay as they are. Pi loads this file again for /reload and for another session, while its
+ * own components stay patched: so the patch asks what the newest load put in FOLDED.
+ */
+export function foldMessages(pi: { AssistantMessageComponent?: { prototype: any }; CustomMessageComponent?: { prototype: any } }) {
+	const host = globalThis as any;
+	host[FOLDED] = { foldedAway, refusalGone };
+	const said = pi.AssistantMessageComponent?.prototype;
+	if (typeof said?.render === "function" && typeof said.updateContent === "function" && !said[FOLDED]) {
+		said[FOLDED] = true;
+		const { render, updateContent, setHideThinkingBlock } = said;
+		let thinking = false;
+		said.render = function (width: number) {
+			return host[FOLDED].foldedAway(this.lastMessage) ? NONE : render.call(this, width);
+		};
+		said.updateContent = function (message: any, ...rest: unknown[]) {
+			const quiet = !thinking && !/^(?:1|on|true)$/i.test(process.env.ATLAS_PI_THINKING ?? "") && Array.isArray(message?.content) && message.content.some((c: any) => c?.type === "thinking");
+			const out = updateContent.call(this, quiet ? { ...message, content: message.content.filter((c: any) => c?.type !== "thinking") } : message, ...rest);
+			this.lastMessage = message;
+			return out;
+		};
+		said.setHideThinkingBlock = function (hide: boolean) {
+			thinking = !hide;
+			return setHideThinkingBlock.call(this, hide);
+		};
+	}
+	const card = pi.CustomMessageComponent?.prototype;
+	if (typeof card?.render === "function" && !card[FOLDED]) {
+		card[FOLDED] = true;
+		const { render } = card;
+		card.render = function (width: number) {
+			return this.message?.customType === "atlas-stop" && host[FOLDED].refusalGone(this, !!this._expanded) ? NONE : render.call(this, width);
+		};
+	}
+}
+
 const WORDS = Symbol.for("atlas.pi.errors");
 /** Pi prints a provider's error as the JSON it came in; its message is what says something. The stored text stays whole. */
 export function plainErrors(pi: { AssistantMessageComponent?: { prototype: any } }) {
@@ -49,7 +90,10 @@ export function registerScreen(view: View) {
 		const { theme } = ctx.ui;
 		const [pi, tui] = await Promise.all([import("@earendil-works/pi-coding-agent"), import("@earendil-works/pi-tui")]);
 		measureWith(tui);
-		if (!knobOff("ATLAS_PI_TOOLS")) plainErrors(pi as any);
+		if (!knobOff("ATLAS_PI_TOOLS")) {
+			plainErrors(pi as any);
+			foldMessages(pi as any);
+		}
 		let read: { colors: unknown; hex?: string } | undefined;
 		lookAt({
 			theme,

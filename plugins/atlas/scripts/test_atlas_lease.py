@@ -287,6 +287,7 @@ class FindTmuxTests(unittest.TestCase):
 
     def test_none_when_nowhere_or_when_a_test_stubs_which(self):
         self.assertIsNone(self.find()[0])
+        self.assertIsNone(self.find(dirs=(self.bin,), ATLAS_TMUX_BIN="off")[0])
         with mock.patch("shutil.which", lambda *_a, **_k: None):
             self.assertIsNone(atlas_env.find_tmux())
 

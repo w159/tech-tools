@@ -1,5 +1,41 @@
 # Changelog
 
+## 19.8.0 - 2026-12-30: a clean conversation on Pi, and Optimize always at hand
+
+### Changed
+- `Optimize` is the first button under the prompt on Pi and always there, not only from 50 characters on. After a rewrite the same button says `Undo optimize`, and once you changed the new words `My first words` brings yours back. With nothing or one word typed it says what it needs. When the model fails, refuses, or leaves out a file, a link or most of a long paste, your words stay and it says why. Also `/optimize <request>`.
+- A finished request on Pi is one line above the answer: what was read, run and edited, and how the checks went. While Atlas works, the calls between two remarks are one such line under the remark, and older ones gather above it. Blue is looking, violet is changing, teal is another agent, grey is routine, and green, amber and red are only for how it went. Click a line for the steps, a step for all of it.
+- A failure on Pi says why in up to three lines while it is the last thing that happened, and is gone once the same thing worked, also later in the request. A check that still fails stays red. Nothing found, a program that is not installed and a request you stopped are no longer called failures.
+- A check on Pi is told as it was: amber `Tests: result unclear` when a pipe or a loop hides how it went, `No tests ran`, and grey `5 tests passed before the last edit` once the code changed after it. The results of mocha, Go, Playwright and unittest are read too.
+- The row above the prompt on Pi says what runs in words (`Running the tests`), once. The model's thinking, its remarks between steps and replaced replies fold away with the work, except a question or a warning to you; ctrl+t brings thinking back, `ATLAS_PI_THINKING=on` keeps it.
+- Every option of a question on Pi has a button in windows of any width, and a reply that says `DECISION NEEDED` gets them without a question mark. A numbered list beside a question that asks for no choice no longer does.
+
+### Added
+- Home on Pi shows which Atlas version runs. When `pi update` brought a newer one while Pi was open, `Load Atlas <version>` above the prompt loads it.
+
+### Fixed
+- After `/reload`, `/new` or `/resume` in one Pi, the background behind a dialog stayed bright and a lit button could stay lit.
+
+## 19.7.0 - 2026-12-29: Optimize your prompt, and one line of pills for tool calls on Pi
+
+### Added
+- `Optimize` on Pi, right of `Hide panel`: once the prompt has 50 characters, a click has the model in use rewrite it in place. Nothing is sent, undo brings yours back, and what you type meanwhile is kept. Off: `ATLAS_PI_OPTIMIZE=off`.
+- Buttons above the prompt on Pi for the work at hand: pick up tasks an earlier session left open, review the changes or the last commit, write its missing tests, refactor its longest file.
+- Background jobs on Pi (`bg_run`, `bg_delegate`, Fusion) show while they run: name, time and the last line printed, in the side panel, the Activity tab and `/atlas-agents`, where you can read the output as it comes.
+
+### Changed
+- Tool calls on Pi fold into one line of colored pills between two replies: what was read, run and edited, the plan, and the test result. Click the line for the steps, a step for all of it. Commands show without folders, redirects and long paths, scripts without their code.
+- A failure or a held back call on Pi says why while it is the last thing that happened, and stays as a count until the same thing worked. A narrow window drops other pills first. Tests count as passed only when nothing in the command could hide a failure.
+- Agents on Pi show their result as a pill, without the brief or Markdown marks. The phase label has a color for finding out, making and proving. The empty "Thinking..." lines are gone.
+- MCP calls on Pi are pills like any other step, named by the tool they reach. "Atlas sent the reply back" is one line: a pill and the first thing it wants. `ctrl+o` shows the rest.
+- The buttons above the prompt on Pi are there whenever Atlas is at rest. They used to vanish when nothing was urgent.
+- `Bump and release` also shows for uncommitted changes, finds changelogs outside the top folder, names the ones the last release wrote in, and asks before it pushes to a protected branch, tags or publishes.
+
+### Fixed
+- `ATLAS_TMUX_BIN=off` makes Atlas look for tmux on `PATH` only.
+- Pi no longer says "Paused" and "Nothing runs now" while a background job runs. It says "Running in the background", with the job's clock.
+- `Ask my model` in `/atlas-learn` failed with HTTP 400 on models that refuse a request with thinking turned off. It now asks for low thinking.
+
 ## 19.6.0 - 2026-12-29: Atlas owns the outcome
 
 ### Changed

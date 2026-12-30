@@ -6,15 +6,15 @@ How the screens of Atlas on Pi are put together, and the rules a new one follows
 
 ## Rules
 
-1. **One home per fact.** The side panel has the state, the plan, the agents, the changes and the usage. The working row
-   has what happens this second. The bar at the bottom has ways to go somewhere. Nothing is in two of them.
+1. **One home per fact.** The side panel has the state, the plan, the background jobs, the agents, the changes and the usage. The working row
+   has what happens this second. The conversation has what was done and the answer. The bar at the bottom has ways to go somewhere. Nothing is in two of them.
 2. **Nothing without content.** No heading over an empty list, no `--%`, no `0 agents`. A new session says where the
    project stands and what to do first.
 3. **What can be clicked looks it**: a filled button, or a row that ends in `›`, and both light up under the pointer.
    Keys work, but no key is printed in place of a button.
 4. **A role, never a color.** Screens name `text`, `sub`, `faint`, `accent`, `ok`, `warn`, `bad`; `look.ts` works them out
    from the theme in use so that text keeps a contrast of 4.4 on every surface, light or dark.
-5. **State has one color.** `accent` for what runs, `warn` for what waits on the person, `bad` for what broke, `ok` for
+5. **State has one color.** Pills in the conversation add three for the kind of step (blue looks, violet changes, teal is another agent); green, amber and red stay for how it went. `accent` for what runs, `warn` for what waits on the person, `bad` for what broke, `ok` for
    what is proven. A finished turn without a passing check is `warn`, not `ok`.
 6. **Motion means work.** One spinner and one passing light while Atlas works; nothing moves at rest, under `NO_COLOR` or
    with `ATLAS_REDUCED_MOTION`.
@@ -23,7 +23,7 @@ How the screens of Atlas on Pi are put together, and the rules a new one follows
 
 | Layer | Files | Job |
 |---|---|---|
-| Data | `plugins/atlas/omp/live.ts`, `repo.ts`, `proof.ts`, `todos.ts`, `footer.ts`, `move-data.ts` | Read files, git and Pi's session. No drawing |
+| Data | `plugins/atlas/omp/live.ts`, `repo.ts`, `proof.ts`, `todos.ts`, `footer.ts`, `move-data.ts`, `optimize.ts` | Read files, git and Pi's session. No drawing |
 | Look | `look.ts` | Theme to roles, and what the terminal can draw |
 | Building blocks | `kit.ts` (rows, buttons, click targets), `frame.ts` (the one dialog), `pointer.ts` (hover) | Every screen is made of these |
 | Pi's own screen | `screen.ts`, `side.ts` (`dockSide`), `backdrop.ts`, `tools.ts` | The few places where Pi is asked for more than its extension API gives |
@@ -42,6 +42,7 @@ Checked on Pi 1.12.0. Each one is guarded: where the part is missing, the screen
 | Hover | `tui.handleMouseEvent` is watched to see that the pointer left | No light |
 | The dimmed screen behind a dialog | `tui.compositeOverlays` | The screen stays bright |
 | Atlas's tones in Pi's default theme | The color maps of the theme named `system` are edited in place; any other theme is left alone | Pi's own tones |
+| Remarks as headings, thinking out of the way, a refusal that is over | `AssistantMessageComponent` and `CustomMessageComponent` draw nothing for a message that `steps.ts` shows in its line; the messages are untouched. The patch asks the newest load, as Pi loads extensions again for `/reload` and `/new` while its own classes stay | Pi's own messages |
 | A provider's error without its JSON | `AssistantMessageComponent.updateContent` gets a copy of the message; the stored one is untouched | The JSON |
 | A click outside closes | `tui.dispatchMouseToOverlay` | `Close` and Esc |
 

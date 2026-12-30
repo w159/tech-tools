@@ -12,12 +12,13 @@ test("a contract header becomes a small phase label and the reply's own words, t
 	expect(out).toContain("\x1b[1mreading the code"); // what it says about the work stands out, not the label
 });
 
-test("every phase is named, a count is kept, and only done and blocked take a color of their own", () => {
+test("every phase is named, a count is kept, and the color says which part of the work it is", () => {
 	for (const p of PHASE_TABLE) expect(strip(paintHeader(`**ATLAS** | ${p.glyph} ${p.id} | x`)).toLowerCase()).toContain(p.id);
 	expect(strip(paintHeader("**ATLAS** | 🔧 implement 2/5 | building"))).toMatch(/Implement 2\/5.*building/);
 	const look = (id: string) => /48;2;[\d;]+/.exec(paintHeader(`**ATLAS** | ${PHASE_TABLE.find((p) => p.id === id)!.glyph} ${id} | x`))![0];
-	expect(look("research")).toBe(look("implement"));
-	expect(new Set([look("research"), look("done"), look("blocked")]).size).toBe(3);
+	expect(look("research")).toBe(look("theory")); // finding out
+	expect(look("test")).toBe(look("implement")); // making it
+	expect(new Set(["research", "implement", "verify", "done", "blocked"].map(look)).size).toBe(5);
 });
 
 test("a reply blocked on a question waits for you, in the words of the side panel", () => {

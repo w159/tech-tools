@@ -107,7 +107,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_IRC_CHANNEL` | #team | channel name | Default IRC bus channel (scripts/atlas_irc.py:596). |
 | `ATLAS_ISOLATION` | auto | auto, shared, worktree | Per-team isolation mode; auto and shared keep a team with two or more editors in one checkout with file leases, worktree gives each editor a worktree and branch (scripts/atlas_mux.py resolve_isolation). |
 | `ATLAS_TEAM_ID` | unset | team id | Set by atlas_mux run-worker in each team worker; with `ATLAS_WORKER_NAME` it turns on the team file-lease guard (hooks/team_lease_guard.py). |
-| `ATLAS_TMUX_BIN` | unset | path to tmux | tmux to use when it is not on PATH; otherwise the usual install folders are searched (scripts/atlas_env.py find_tmux). |
+| `ATLAS_TMUX_BIN` | unset | path to tmux, off | tmux to use when it is not on PATH; otherwise the usual install folders are searched; `off` looks on PATH only (scripts/atlas_env.py find_tmux). |
 | `ATLAS_LEAD_AGENT` | unset | any non-empty | Marks the lead agent for the mux tasks mirror (scripts/atlas_mux.py:1249). |
 | `ATLAS_LEAD_IDLE_TTL` | 7200 | number | A lead channel with no exit code and no activity for this long is treated as a crashed session. Read at scripts/atlas_todo.py:1245; default LEAD_IDLE_TTL_S = 7200. |
 | `ATLAS_LEAD_NAME` | unset | name | Lead's board name; set by the launcher (scripts/atlas_launch.py:133, scripts/atlas_mux.py:1284). |
@@ -231,7 +231,8 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_CARD` | on | off | Starts with the card above the prompt hidden; `/atlas show` brings it back (mod/host/hooks.ts, omp/panel.ts). |
 | `ATLAS_MOD` | on | off | The mod in Claude Code: off draws nothing (mod/host/hooks.ts, scripts/doctor_display_checks.py). |
 | `ATLAS_GLYPHS` | auto | on, off | Pi: round buttons and icons from a Nerd Font; unset, on in Ghostty, kitty and WezTerm (pi/look.ts). |
-| `ATLAS_PI_TOOLS`, `ATLAS_PI_THEME` | on | off | Pi: one line per tool call, the tuning of Pi's default theme (pi/README.md). |
+| `ATLAS_PI_TOOLS`, `ATLAS_PI_THEME` | on | off | Pi: one line of pills for each request, the tuning of Pi's default theme (pi/README.md). |
+| `ATLAS_PI_THINKING` | off | on | Pi: keeps the model's thinking in the conversation. |
 | `ATLAS_PI_PROGRESS` | off | on | Pi: the plan in the progress bar of Ghostty and kitty (pi/working.ts). |
 | `ATLAS_REDUCED_MOTION` | off | 1 | No spinner and no moving light in the panels (mod/ui/marks.ts). |
 | `ATLAS_STATUSLINE_CONFIG` | ~/.atlas/statusline.json | file path | Statusline config file (scripts/atlas_statusline.py:205). |

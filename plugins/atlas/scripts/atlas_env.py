@@ -63,12 +63,12 @@ _REAL_WHICH = shutil.which
 
 
 def find_tmux(environ=None):
-    """Path of the tmux binary, or None: PATH first, then ATLAS_TMUX_BIN, then TMUX_DIRS. A hit outside PATH
+    """Path of the tmux binary, or None: PATH first, then ATLAS_TMUX_BIN (off: PATH only), then TMUX_DIRS. A hit outside PATH
     is prepended to PATH, so every bare `tmux` subprocess finds the same binary. When shutil.which is stubbed
     (tests), the stub alone answers."""
     env = os.environ if environ is None else environ
     hit = shutil.which("tmux")
-    if hit or shutil.which is not _REAL_WHICH:
+    if hit or shutil.which is not _REAL_WHICH or knob_off("ATLAS_TMUX_BIN", env):
         return hit
     cands = [(env.get("ATLAS_TMUX_BIN") or "").strip()]
     cands += [os.path.join(os.path.expanduser(d), "tmux") for d in TMUX_DIRS]

@@ -98,13 +98,13 @@ overlapping reads).
 | Part | What it shows | Off switch |
 |---|---|---|
 | Side panel (`pi/side.ts`, `pi/board.ts`) | Beside the conversation from 118 columns on: project, state, plan, agents, changes, usage. One row above the prompt in a narrower window. Same data as the card of Claude Code and omp | `ATLAS_CARD=off` |
-| Bar at the bottom (`pi/footer.ts`) | Replaces Pi's footer: buttons for commands, home and the panel, a missing or wrong reply header, the model; context, spend and low limits where there is no panel | `ATLAS_PI_FOOTER=off` |
+| Bar at the bottom (`pi/footer.ts`) | Replaces Pi's footer: buttons for commands, home, the panel and optimizing the prompt (`pi/optimize.ts`), a missing or wrong reply header, the model; context, spend and low limits where there is no panel | `ATLAS_PI_FOOTER=off` |
 | Board (`pi/board.ts`) | `/atlas` or `ctrl+alt+a`: the tabs overview, plan, agents, checks and activity. Arrow keys and Tab move, Esc closes | none |
 | Agents screen (`pi/agents-screen.ts`) | `/atlas-agents` or `ctrl+alt+w`: running, unfinished and recent `atlas_agent` runs; read, stop, or prepare a resume | `ATLAS_PI_AGENTS_SCREEN=off` |
 | Autocomplete (`pi/autocomplete.ts`) | `%` completes agents, unfinished runs, live teams and open findings | `ATLAS_PI_AUTOCOMPLETE=off` |
-| Tool rows (`pi/tools.ts`, `pi/cards.ts`) | One line for each tool call, agent, team and Stop gate refusal; expanding shows Pi's own view. Stored text is unchanged | `ATLAS_PI_TOOLS=off`, `ATLAS_PI_CARDS=off` |
+| Tool rows (`pi/steps.ts`, `pi/tools.ts`, `pi/cards.ts`) | One line of pills for the tool calls between two replies, opened by a click; one line for each agent, team and Stop gate refusal. Expanding shows Pi's own view. Stored text is unchanged | `ATLAS_PI_TOOLS=off`, `ATLAS_PI_CARDS=off` |
 | Working row (`pi/working.ts`) | What Atlas does now, for how long, and a Stop button; phase in the terminal title, plan in the progress bar of Ghostty and kitty with `ATLAS_PI_PROGRESS=on` | `ATLAS_PI_WORKING=off` |
-| Header (`pi/header.ts`) | The `**ATLAS**` header line as a small label with the phase | `ATLAS_HEADER=off`, `NO_COLOR` |
+| Header (`pi/header.ts`) | The `**ATLAS**` header line as a small label with the phase, colored by the part of the work it belongs to | `ATLAS_HEADER=off`, `NO_COLOR` |
 
 The other screens, `/atlas-core` and `/atlas-tui` are listed in [pi/README.md](../../pi/README.md#the-screen).
 

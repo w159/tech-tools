@@ -1,7 +1,7 @@
 // The quick buttons: which ones there are now, in what order, and what each one sends. moves.ts draws them.
 // The interface for a screen: docs/architecture/pi-screen-data.md.
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -35,12 +35,24 @@ export interface Git {
 	ahead: number;
 	/** Files with conflict marks from a merge, a rebase or a cherry-pick that stopped. */
 	conflicts: string[];
-	release?: { tag: string; commits: number; files: string[] };
+	/** There when something came after the last tag, committed or not. `logs`: its changelogs. */
+	release?: { tag: string; commits: number; files: string[]; logs: string[] };
+	/** What is being worked on: the changed files, or those of the last commit when nothing is changed. */
+	work?: {
+		/** Its code files, longest first, tests left out. */
+		files: { path: string; lines: number }[];
+		/** A test is part of it. */
+		tested: boolean;
+		/** The subject of the last commit, "" in a repository without one. */
+		last: string;
+	};
 }
 export interface Facts {
 	git?: Git;
 	todos: string[];
 	notes: string[];
+	/** Open todos of earlier sessions. */
+	left?: string[];
 	custom: Custom[];
 	/** The text proof.ts gives for "prove it", when that module is there. */
 	reminder?: () => unknown;
@@ -87,7 +99,7 @@ export interface Move {
 	learned?: string;
 	/** Why it cannot be sent now. */
 	off?: string;
-	/** Always there to send, so it does not by itself put the row on screen. */
+	/** Always there to send, so it only fills what the others leave of the row. */
 	standing?: boolean;
 	/** Sendable from /moves, but nothing of this session to offer, so the row leaves it out. */
 	quiet?: boolean;
@@ -139,6 +151,8 @@ export function missingAlong(facts: Facts) {
 	return (facts.habits?.project.along ?? []).filter((p) => !files.includes(p.also) && files.some((f) => f.startsWith(p.when) && f !== p.also));
 }
 
+const LONG = 150; // lines from which a file is worth a refactor
+
 /** Every button there could be, in Atlas's own order. `state`, `priority` and what was learned are added by movesOf. */
 type Draft = Omit<Move, "state" | "priority" | "source"> & { source?: Move["source"]; urgent?: boolean; /** First of the ready ones, whatever the owner does with it. */ stays?: boolean };
 function drafts(facts: Facts): Draft[] {
@@ -158,6 +172,15 @@ function drafts(facts: Facts): Draft[] {
 	const along = old ? [] : missingAlong(facts);
 	const alongText = along.map((p) => `${code(p.also)} changed in ${p.n} of the last ${p.of} commits that touched ${p.when ? code(p.when) : "this repository"}`);
 	const first = checks.length ? `Run these first and stop if one fails: ${checks.map((c) => code(c.cmd)).join(", ")}.` : "Run the repository's own checks first and stop if they fail.";
+	const left = facts.todos.length || open.length ? [] : (facts.left ?? []);
+	const work = git?.work;
+	const broken = push || git?.conflicts?.length || proof.state === "failed" ? "something is broken, that comes first" : undefined;
+	const [largest] = work?.files ?? [];
+	const name = oneLine(largest?.path.split("/").at(-1), 15);
+	const about = git?.changed ? "the uncommitted changes" : `the last commit, ${code(oneLine(work?.last, 100))}`;
+	const verify = checks.length ? `Check with ${checks.map((c) => code(c.cmd)).join(", ")}` : "Run the repository's own checks";
+	const unreleased = !!release && (release.commits > 0 || (!!git?.changed && !old));
+	const since = release ? [release.commits && `${release.commits} commit${release.commits === 1 ? "" : "s"} since ${release.tag}`, git?.changed && !old && `${git.changed} uncommitted change${git.changed === 1 ? "" : "s"}`].filter(Boolean).join(" and ") : "";
 	const pushable = !!git && git.ahead > 0 && !!branch && !PROTECTED.test(branch);
 	return [
 		{
@@ -205,6 +228,14 @@ function drafts(facts: Facts): Draft[] {
 			off: rest.length ? undefined : "no open asks or todos",
 		},
 		{
+			id: "resume",
+			label: left.length === 1 ? "Pick up the open task" : `Pick up ${left.length} open tasks`,
+			ink: "orange",
+			about: "left open by an earlier session",
+			text: left.length ? `An earlier session left these tasks open:\n${bullets(left)}\nCheck each one against the code first and close what is already done or no longer applies. Then finish the others, or say why one cannot be done.` : "",
+			off: broken ?? (left.length ? undefined : "nothing left by an earlier session, or this one has its own"),
+		},
+		{
 			id: "notes",
 			label: "Advisor notes",
 			ink: "purple",
@@ -241,13 +272,14 @@ function drafts(facts: Facts): Draft[] {
 		},
 		{
 			id: "release",
-			label: "Release",
+			label: "Bump and release",
 			ink: "pink",
-			about: release ? `${release.commits} commits since ${release.tag}` : "bump, changelog, commit",
+			about: unreleased ? since : "bump, changelog, commit, push",
+			quiet: !!release && !unreleased,
 			text: release
-				? `Prepare a release: ${release.commits} commits since tag ${release.tag}. Bump the version in ${release.files.join(", ")}, write the CHANGELOG entry from those commits, run the checks and commit. Then ask me before you create or push a tag.`
+				? `Prepare the next release: ${since || "changes from before this session"}. Look at how ${code(release.tag)} was released and do it the same way. Pick the version from what changed (major, minor or patch) and say why. Bump it in ${release.files.join(", ")} and in every other file that holds the same version, and write the entry in ${release.logs.join(", ")} from what really changed. ${first} Commit only what belongs to the release, no AI attribution. Then ask me before you push to a protected branch, create a tag or publish anything.`
 				: "",
-			off: !git ? noGit : release ? undefined : "needs a version file, a CHANGELOG and commits since a tag",
+			off: !git ? noGit : broken ?? (release ? undefined : "needs a version file, a changelog and something new since a tag"),
 		},
 		...facts.custom.map((c) => ({ id: `own:${c.label}`, label: c.label, ink: c.ink, about: "your own move", text: c.text, source: "yours" as const })),
 		...(facts.habits?.asks ?? []).map((a) => ({
@@ -269,6 +301,33 @@ function drafts(facts: Facts): Draft[] {
 				? `Clean up merged worktrees and branches. Candidates:\n${bullets(stale)}\nFirst list what you would remove and check each for unmerged commits and uncommitted changes, then wait for my go-ahead. Never delete unmerged work and never use --force.`
 				: "",
 			off: !git ? noGit : stale.length ? undefined : "nothing merged to remove",
+		},
+		{
+			id: "review",
+			label: git?.changed ? `Review ${git.changed} change${git.changed === 1 ? "" : "s"}` : "Review last commit",
+			ink: "blue",
+			about: "a second look, changes nothing",
+			text: git ? `Review ${about} as a strict reviewer, not as its author. Read the diff and the code around it. Look for wrong behavior, missed callers, unhandled errors, security problems and missing tests. For each finding give the file and line, what goes wrong and when, and the fix, worst first. Leave out matters of taste, say so if there is nothing, and change no file.` : "",
+			off: !git ? noGit : broken ?? (git.changed || work?.last ? undefined : "nothing to review yet"),
+			standing: true,
+		},
+		{
+			id: "tests",
+			label: `Test ${name}`,
+			ink: "blue",
+			about: "code of this work, no test in it",
+			text: largest ? `Add the missing tests for ${about}. The code: ${work!.files.slice(0, 5).map((f) => code(f.path)).join(", ")}. First read the tests that are there and follow their style. Cover the behavior that changed and the edge cases that could really break, not the lines. Show that each new test fails when the behavior is broken. ${verify} and show me the result.` : "",
+			off: !git ? noGit : broken ?? (!largest ? "no code in this work" : work!.tested ? "this work has tests" : undefined),
+			standing: true,
+		},
+		{
+			id: "refactor",
+			label: `Refactor ${name}`,
+			ink: "purple",
+			about: largest ? `${largest.lines} lines, the longest file of this work` : "the longest file of this work",
+			text: largest ? `Refactor ${code(largest.path)} (${largest.lines} lines) without changing what it does. Read it and its callers first. Remove dead code and repetition, and split only what does more than one job. Keep public names, the style of the code around it and other work in the tree. No new dependency and no abstraction for later. ${verify} before you start and after each step. Tell me what got simpler, and leave the file alone if nothing is worth it.` : "",
+			off: !git ? noGit : broken ?? (!largest ? "no code in this work" : largest.lines < LONG ? "its files are short" : undefined),
+			standing: true,
 		},
 		{
 			id: "alerts",
@@ -318,12 +377,37 @@ const git = (cwd: string, ...args: string[]) =>
 		}
 	});
 const lines = (text: string | undefined) => (text ? text.split("\n") : []);
-const VERSION_FILES = ["package.json", "pyproject.toml", "Cargo.toml", "VERSION", ".claude-plugin/plugin.json"];
+const VERSION_FILES = ["package.json", "pyproject.toml", "Cargo.toml", "VERSION", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"];
+const CODE = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|kt|swift|cs|cc?|cpp|hh?|hpp|php|scala|sh|ps1|sql|vue|svelte)$/i;
+const TEST = /(?:^|[/_.-])(?:tests?|specs?|__tests__|fixtures?|testdata)(?=[/_.-])/i;
+const MADE = /(?:^|\/)(?:node_modules|dist|build|vendor|generated)\/|\.min\./;
 
+/** The code files among these paths, longest first. */
+function codeOf(root: string, paths: string[]) {
+	return paths
+		.filter((p) => CODE.test(p) && !TEST.test(p) && !MADE.test(p))
+		.flatMap((path) => {
+			const size = statSync(join(root, path), { throwIfNoEntry: false })?.size ?? 0; // 0: deleted, or moved since
+			return size && size <= 2 << 20 ? [{ path, size }] : [];
+		})
+		.sort((a, b) => b.size - a.size)
+		.slice(0, 40) // only the largest are read
+		.flatMap(({ path }) => {
+			try {
+				return [{ path, lines: readFileSync(join(root, path), "utf8").trimEnd().split("\n").length }];
+			} catch {
+				return []; // gone, or not readable
+			}
+		})
+		.sort((a, b) => b.lines - a.lines);
+}
+
+const STATUS = ["-c", "core.quotePath=false", "status", "--porcelain", "--branch"];
 export async function readGit(cwd: string): Promise<Git | undefined> {
 	const [root, status, head, remotes, origin, trees, tag] = await Promise.all([
 		git(cwd, "rev-parse", "--show-toplevel"),
-		git(cwd, "status", "--porcelain", "--branch"),
+		// file by file inside new folders; the short form when there are too many of them
+		git(cwd, ...STATUS, "-uall").then((all) => all ?? git(cwd, ...STATUS)),
 		git(cwd, "symbolic-ref", "--short", "-q", "HEAD"),
 		git(cwd, "remote", "-v"),
 		git(cwd, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"),
@@ -348,30 +432,45 @@ export async function readGit(cwd: string): Promise<Git | undefined> {
 	});
 	let release: Git["release"];
 	const files = VERSION_FILES.filter((f) => existsSync(join(root, f)));
-	if (tag && files.length && existsSync(join(root, "CHANGELOG.md"))) {
-		const commits = Number(await git(cwd, "rev-list", "--count", `${tag}..HEAD`));
-		if (commits > 0) release = { tag, commits, files };
-	}
 	const [first = "", ...rows] = lines(status);
 	const paths = rows.map((line) => line.slice(3));
+	const [count, found, tagged, last] = await Promise.all([
+		tag && files.length ? git(cwd, "rev-list", "--count", `${tag}..HEAD`) : undefined,
+		tag && files.length ? git(root, "ls-files", "--", ":(icase,glob)**/changelog.md") : undefined,
+		tag && files.length ? git(root, "show", "-m", "--first-parent", "--format=", "--name-only", tag) : undefined,
+		git(cwd, "-c", "core.quotePath=false", "log", "-1", "-m", "--first-parent", "--format=%s", "--name-only"),
+	]);
+	// packages can have their own: the ones the last release wrote in, else those nearest the top
+	const all = lines(found).filter((p) => !TEST.test(p) && !MADE.test(p));
+	const wrote = all.filter((p) => lines(tagged).includes(p));
+	const depth = (p: string) => p.split("/").length;
+	const logs = wrote.length ? wrote : all.filter((p) => depth(p) === Math.min(...all.map(depth)));
+	const commits = Number(count ?? 0);
+	if (tag && logs.length && (commits > 0 || paths.length)) release = { tag, commits, files, logs: logs.slice(0, 5) };
+	const [subject = "", ...committed] = lines(last);
+	// a renamed file is printed as "old -> new", and one with a space in its name in quotes
+	const touched = (paths.length ? paths.map((p) => p.split(" -> ").at(-1)!.replace(/^"|"$/g, "")) : committed).filter(Boolean);
 	return {
 		changed: paths.length, files: paths, branch, merged, trees: extra, github: /github\.com[:/]/.test(remotes ?? ""),
 		ahead: Number(/\[ahead (\d+)/.exec(first)?.[1] ?? 0), conflicts: rows.filter((line) => /^(DD|AU|UD|UA|DU|AA|UU) /.test(line)).map((line) => line.slice(3)), release,
+		work: { files: codeOf(root, touched), tested: touched.some((p) => TEST.test(p) && existsSync(join(root, p))), last: subject },
 	};
 }
 
-/** Open todos and advisor notes of this session, from the Atlas board. */
-export function readBoard(cwd: string, sessionId: string | undefined): { todos: string[]; notes: string[] } {
+/** Open todos and advisor notes of this session, and the todos earlier ones left open, from the Atlas board. */
+export function readBoard(cwd: string, sessionId: string | undefined): { todos: string[]; notes: string[]; left: string[] } {
 	try {
 		const all: any[] = JSON.parse(readFileSync(join(boardRoot(cwd, process.env), ".atlas", ".run", "todos.json"), "utf8")).items ?? [];
 		const live = all.filter((i) => i && !i.archived && i.status !== "completed");
 		const advisor = (i: any) => i.origin === "advisor" || String(i.content ?? "").startsWith("advisor[");
 		return {
 			todos: ownPlan(live.filter((i) => !advisor(i)), sessionId || undefined).map((i: any) => String(i.content ?? "")),
+			// the start of a session marks what earlier ones left open
+			left: live.filter((i) => !advisor(i) && i.origin === "carried").map((i) => String(i.content ?? "")),
 			notes: live.filter((i) => advisor(i) && !!sessionId && i.session_id === sessionId).map((i) => String(i.content ?? "")),
 		};
 	} catch {
-		return { todos: [], notes: [] };
+		return { todos: [], notes: [], left: [] };
 	}
 }
 
@@ -427,7 +526,7 @@ const runLearn: Learn = (root, notes, session) =>
 export interface Moves {
 	/** Every button now, first to last. */
 	list(): Move[];
-	/** At most five for the row, or none while the agent works or when nothing but standing ones is left. */
+	/** At most five for the row, or none while the agent works. */
 	bar(): Move[];
 	/** Sends a button's text, or puts it in the editor. */
 	use(move: Move, edit?: boolean): void;
@@ -458,8 +557,7 @@ export function startMoves(view: View, pi: ExtensionAPI, learn: Learn = knobOff(
 	};
 	const bar = () => {
 		if (!ctx || busy || board().busy) return [];
-		const moves = barOf(movesOf(facts));
-		return moves.some((m) => m.state !== "standing") ? moves : [];
+		return barOf(movesOf(facts));
 	};
 
 	async function sync(at: ExtensionContext) {

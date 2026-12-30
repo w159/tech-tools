@@ -7,8 +7,10 @@ import { basename, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import type { ContractState } from "./contract.ts";
+import { spinNow } from "./board.ts";
 import { board, button, onBoard, type Row, row, type Segment, space, submitLine } from "./kit.ts";
-import { icon, lead, type Tone } from "./look.ts";
+import { lead, type Tone, tokens } from "./look.ts";
+import { type OptimizeButton, optimizer, registerOptimize } from "./optimize.ts";
 import { clickable } from "./pointer.ts";
 import { bar, loadTone, type Meter, panel, panelShown } from "./side.ts";
 
@@ -197,6 +199,10 @@ export interface Facts {
 	beside: boolean;
 	/** The panel could be there: the button that opens or closes it. */
 	toggle?: () => void;
+	/** Reworks what is in the prompt box (optimize.ts). */
+	optimize?: OptimizeButton;
+	/** The words from before, once the rewritten ones were changed. */
+	original?: OptimizeButton;
 }
 export interface Actions {
 	/** A click target for a slash command; undefined when the command does not exist. */
@@ -212,6 +218,15 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 	const left: Segment[] = [];
 	const push = (segment: Segment, drop: number) => left.push({ ...segment, drop });
 	const alert = headerAlert(facts.contract);
+	// First and the only filled one, because it is about the words right above it. It outlasts the ways to other screens.
+	if (facts.optimize) {
+		left.push({ ...space(), drop: 3 });
+		const { label, state, act } = facts.optimize;
+		const mark = state === "busy" ? `${spinNow()} ` : lead(state === "undo" ? "history" : "optimize");
+		push({ ...button(`${mark}${label}`, "plain", act), ...(state === "idle" ? {} : { ink: tokens()[state === "undo" ? "warn" : "accent"] }) }, 0);
+		left.push({ ...space(), drop: 3 });
+		if (facts.original) push(button(`${lead("history")}${facts.original.label}`, "ghost", facts.original.act), 1);
+	}
 	const deck = actions.run("deck");
 	if (deck) push(button(`${lead("commands")}Commands`, "ghost", deck), 3);
 	const home = actions.run("home");
@@ -251,6 +266,7 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 
 export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?: string } = {}) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_FOOTER")) return;
+	registerOptimize(pi);
 	const limitsFile = deps.limitsFile ?? join(process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi/agent"), "statusline-limits.json");
 	let limits: Limits = {};
 	let redraw = () => {};
@@ -309,12 +325,13 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 			(timer as { unref?(): void }).unref?.();
 			onScreen = false;
 			const actions = actionsOf(pi, ctx);
+			const optimize = optimizer(ctx, pi, () => redraw());
 			/** The home screen fills an empty session and has the name in its title. */
 			const named = () => !ctx.sessionManager.getEntries().some((e: any) => e?.type === "message");
 			const part = clickable((width) => {
 				const beside = panelShown(terminal);
 				const toggle = panel.fits(terminal) && !panel.off ? () => panel.show(!panel.wanted) : undefined;
-				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), where: named() ? "" : [plain(basename(ctx.cwd)), plain(data.getGitBranch() ?? "")].filter(Boolean).join("  "), beside, toggle }, actions);
+				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), where: named() ? "" : [plain(basename(ctx.cwd)), plain(data.getGitBranch() ?? "")].filter(Boolean).join("  "), beside, toggle, optimize: optimize.button(), original: optimize.original() }, actions);
 				onScreen = drawn.alertShown;
 				return [drawn.row];
 			});
@@ -325,6 +342,7 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 					return part.render(width);
 				},
 				dispose() {
+					optimize.stop();
 					onScreen = false;
 					source = undefined;
 					clearInterval(timer);
