@@ -24,7 +24,7 @@ python3 tools/mods-lab/loops.py --harness pi --out /tmp/loops --case met --case 
 `ghostty.py` needs Ghostty, Xvfb, openbox, xdotool and ImageMagick. Where the machine's own release has no Ghostty, put them
 in a folder with one that does (Ubuntu 26.04 has it as a package) and name that folder with `--root`; this needs root.
 
-The scene `busy` is a request with 30 calls of every kind, a failure that is fixed, a program that is missing and thinking
+The scene `busy` is a request with 36 calls of every kind, a failure that is fixed, a program that is missing and thinking
 between the steps: the one to judge noise by. `--optimize-fails` lets the model answer `Optimize` with an error.
 
 `--help` lists the scenes and switches (light theme, environment, resize, another plugin beside Atlas, no mouse). The

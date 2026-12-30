@@ -11,7 +11,7 @@ files are real. No commercial model and no Mac took part.
 
 ## Result
 
-The same request with 30 tool calls, 110 columns by 36 rows:
+The same request with 36 tool calls, 110 columns by 36 rows:
 
 ![While it works: 19.6.0 shows diffs, thinking and commands in full, 19.8.0 two colored lines](img/2026-12-30-pi-clean/before-after-busy.png)
 
