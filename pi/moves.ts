@@ -14,6 +14,7 @@ import { lead, tokens } from "./look.ts";
 import { barOf, type Learn, type Move, startMoves } from "./move-data.ts";
 import { type At, claim, over } from "./pointer.ts";
 import { steps } from "./todos.ts";
+import { newer } from "./version.ts";
 
 const SHORTCUT = "ctrl+alt+m"; // no Pi default binds it (docs/keybindings.md)
 const WIDGET = "atlas-moves";
@@ -30,7 +31,7 @@ function look(move: Move, first: boolean): Button {
 }
 
 /** The row above the prompt: the answers Atlas waits for, or at most five moves; then "More". */
-export function barRow(moves: Move[], width: number, visibleWidth: Tui["visibleWidth"], act: (move: Move) => void, more: () => void, answers: readonly Answer[] = [], answer: (chosen: Answer) => void = () => {}): Row {
+export function barRow(moves: Move[], width: number, visibleWidth: Tui["visibleWidth"], act: (move: Move) => void, more: () => void, answers: readonly Answer[] = [], answer: (chosen: Answer) => void = () => {}, update?: Answer): Row {
 	const segments: Segment[] = [space()];
 	// a choice is the owner's: none of the answers to a question is drawn as the one to take
 	// They stand out as a group, because the work waits for one of them.
@@ -38,6 +39,7 @@ export function barRow(moves: Move[], width: number, visibleWidth: Tui["visibleW
 	answers.forEach((a, i) => segments.push(rescue ? button(a.label, i ? "plain" : "main", () => answer(a), i + 1) : { ...button(a.label, "plain", () => answer(a), i + 1), ink: tokens().accent }, { ...space(), drop: i + 1 }));
 	// while Atlas waits for an answer only trouble is worth a button of its own
 	barOf(answers.length ? moves.filter((m) => m.state === "urgent") : moves).forEach((m, i) => segments.push(button(m.label, look(m, i === 0), () => act(m), i + 1), { ...space(), drop: i + 1 }));
+	if (update) segments.push({ ...button(update.label, "ok", () => answer(update), 1), drop: 1 }, { ...space(), drop: 1 });
 	segments.push(button(`${lead("more")}More`, "plain", more));
 	return row(segments, width, visibleWidth);
 }
@@ -66,6 +68,8 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 	let ctx: ExtensionContext | undefined;
 	let answers: Answer[] = [];
 	const data = startMoves(view, pi, learn);
+	/** An update that came while this Pi runs, read when Atlas comes to rest. */
+	let update: Answer | undefined;
 	const offers = () => offersFor(answers, pictureNow(), usageNow()?.meters.find((m) => m.label === "Context")?.percent);
 	const bar = () => fitting(data.bar(), pictureNow()?.status, steps(), board().proof.state);
 	const answer = (chosen: Answer, edit: boolean) => {
@@ -82,7 +86,9 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 	function show() {
 		try {
 			if (!ctx || !tui) return;
-			if (!bar().length && !offers().length) {
+			const ready = newer();
+			update = ready ? { label: `Load Atlas ${ready}`, text: "/reload", command: true } : undefined;
+			if (!bar().length && !offers().length && !update) {
 				if (onScreen) ctx.ui.setWidget(WIDGET, undefined);
 				onScreen = false;
 				return;
@@ -98,7 +104,7 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 					const part = {
 						render(width: number) {
 							try {
-								drawn = barRow(bar(), width, visibleWidth, (m) => data.use(m, edit), () => void open(at), offers(), (a) => answer(a, edit));
+								drawn = barRow(bar(), width, visibleWidth, (m) => data.use(m, edit), () => void open(at), offers(), (a) => answer(a, edit), update);
 								return ["", drawn.draw(over(part)?.x)];
 							} catch {
 								return [];

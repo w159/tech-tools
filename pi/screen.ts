@@ -37,16 +37,19 @@ const NONE: string[] = [];
 /**
  * What the agent says between two calls stands as the heading of the calls after it (steps.ts), and what it thinks is not
  * part of the conversation until it is asked for: Pi's own ctrl+t shows it, ATLAS_PI_THINKING=on always does.
- * Display only: the messages stay as they are.
+ * Display only: the messages stay as they are. Pi loads this file again for /reload and for another session, while its
+ * own components stay patched: so the patch asks what the newest load put in FOLDED.
  */
 export function foldMessages(pi: { AssistantMessageComponent?: { prototype: any }; CustomMessageComponent?: { prototype: any } }) {
+	const host = globalThis as any;
+	host[FOLDED] = { foldedAway, refusalGone };
 	const said = pi.AssistantMessageComponent?.prototype;
 	if (typeof said?.render === "function" && typeof said.updateContent === "function" && !said[FOLDED]) {
 		said[FOLDED] = true;
 		const { render, updateContent, setHideThinkingBlock } = said;
 		let thinking = false;
 		said.render = function (width: number) {
-			return foldedAway(this.lastMessage) ? NONE : render.call(this, width);
+			return host[FOLDED].foldedAway(this.lastMessage) ? NONE : render.call(this, width);
 		};
 		said.updateContent = function (message: any, ...rest: unknown[]) {
 			const quiet = !thinking && !/^(?:1|on|true)$/i.test(process.env.ATLAS_PI_THINKING ?? "") && Array.isArray(message?.content) && message.content.some((c: any) => c?.type === "thinking");
@@ -64,7 +67,7 @@ export function foldMessages(pi: { AssistantMessageComponent?: { prototype: any 
 		card[FOLDED] = true;
 		const { render } = card;
 		card.render = function (width: number) {
-			return this.message?.customType === "atlas-stop" && refusalGone(this, !!this._expanded) ? NONE : render.call(this, width);
+			return this.message?.customType === "atlas-stop" && host[FOLDED].refusalGone(this, !!this._expanded) ? NONE : render.call(this, width);
 		};
 	}
 }

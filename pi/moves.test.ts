@@ -292,6 +292,15 @@ test("a reply that asks puts its answers on the row, and a click sends the one c
 	await h.fire("session_shutdown");
 });
 
+test("an update that came while Pi runs is a button that loads it, beside the moves", () => {
+	const done: string[] = [];
+	const row = barRow([], 90, tuiStub.visibleWidth, () => {}, () => {}, [], (a) => done.push(a.text), { label: "Load Atlas 99.0.0", text: "/reload", command: true });
+	expect(plain(row.line)).toMatch(/Load Atlas 99\.0\.0 .*More/);
+	row.click(plain(row.line).indexOf("Load"));
+	expect(done).toEqual(["/reload"]);
+	expect(plain(barRow([], 12, tuiStub.visibleWidth, () => {}, () => {}, [], () => {}, { label: "Load Atlas 99.0.0", text: "/reload" }).line)).not.toContain("Load");
+});
+
 test("which replies offer answers", () => {
 	const options = (text: string) => answersOf(text).map((a) => a.label);
 	expect(options("Which one?\n1. **Fast:** no checks\n2. **Safe:** all checks")).toEqual(["Fast", "Safe"]);
