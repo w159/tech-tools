@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { resetBoard } from "./kit.ts";
-import { cleaned, optimizer, requestFor } from "./optimize.ts";
+import { cleaned, optimizer, registerOptimize, requestFor } from "./optimize.ts";
 
 afterEach(() => {
 	delete process.env.ATLAS_PI_OPTIMIZE;
@@ -40,38 +40,68 @@ function mount(options: { reply?: any; fail?: boolean; entries?: any[] } = {}) {
 	};
 }
 
-test("there from 50 characters on, not for a command, a shell line or without a model", () => {
+test("always in the bar; loud once there is something to rewrite, and a click on nothing says what is missing", () => {
 	const m = mount();
-	expect(m.optimize.button()?.label).toBe("Optimize");
-	for (const none of ["", "x".repeat(49), `   ${"x".repeat(49)}   `, `/deck ${"x".repeat(60)}`, `!ls ${"x".repeat(60)}`]) {
-		m.type(none);
-		expect(m.optimize.button()).toBeUndefined();
+	expect(m.optimize.button()).toMatchObject({ label: "Optimize", state: "ready" });
+	for (const [typed, said] of [["", "Type what you want first"], ["fix", "too short"], ["abcdefghijkl", "too short"], ["/deck and more words", "A command is run as it is"], ["!ls -la /tmp", "A command is run as it is"]] as const) {
+		m.type(typed);
+		expect(m.optimize.button()).toMatchObject({ label: "Optimize", state: "idle" });
+		m.optimize.button()!.act();
+		expect(m.told.at(-1)).toContain(said);
+		expect(m.text()).toBe(typed);
 	}
+	expect(m.asked).toHaveLength(0);
 	// a path at the start is part of a request, not a command
 	m.type("/Users/me/shot.png shows the sidebar on top of the text, fix it");
-	expect(m.optimize.button()).toBeDefined();
-	m.type("x".repeat(50));
-	expect(m.optimize.button()).toBeDefined();
-	process.env.ATLAS_PI_OPTIMIZE = "off";
-	expect(m.optimize.button()).toBeUndefined();
-	delete process.env.ATLAS_PI_OPTIMIZE;
+	expect(m.optimize.button()?.state).toBe("ready");
+	m.type("fix the login");
+	expect(m.optimize.button()?.state).toBe("ready");
 	m.ctx.model = undefined;
+	m.optimize.button()!.act();
+	expect(m.told.at(-1)).toContain("no model is selected");
+	process.env.ATLAS_PI_OPTIMIZE = "off";
 	expect(m.optimize.button()).toBeUndefined();
 });
 
-test("a click puts the reworked prompt in the box and sends nothing", async () => {
+test("a click puts the reworked prompt in the box, sends nothing, and the same button brings the old words back", async () => {
 	const m = mount({ entries: [{ type: "message", message: { role: "user", content: "the checkout is next" } }] });
 	m.optimize.button()!.act();
-	expect(m.optimize.button()?.label).toBe("Stop optimizing");
+	expect(m.optimize.button()).toMatchObject({ label: "Stop optimizing", state: "busy" });
 	expect(m.asked[0].opts.reasoning).toBe("low"); // without a level Pi turns thinking off, which some models refuse
 	const request = m.asked[0].context.messages[0].content[0].text;
 	for (const part of [DRAFT, "shop", "the checkout is next"]) expect(request).toContain(part);
 	await m.answer("Make login faster and fix the error in src/auth.ts.");
 	expect(m.text()).toBe("Make login faster and fix the error in src/auth.ts.");
-	expect(m.told[0]).toContain("ctrl+-");
+	expect(m.told).toEqual([]); // the new words are in front of the owner
 	expect(m.usage).toHaveLength(1);
-	expect(m.optimize.button()?.label).toBe("Optimize");
-	expect(m.draws()).toBeGreaterThanOrEqual(2);
+	expect(m.optimize.button()).toMatchObject({ label: "Undo optimize", state: "undo" });
+	m.optimize.button()!.act();
+	expect([m.text(), m.optimize.button()?.label]).toEqual([DRAFT, "Optimize"]);
+	expect(m.draws()).toBeGreaterThanOrEqual(3);
+
+	// once the new words are changed there is nothing to undo, and the button works on what stands there
+	const edited = mount();
+	edited.optimize.button()!.act();
+	await edited.answer("Make login faster.");
+	edited.type("Make login faster, today.");
+	expect(edited.optimize.button()).toMatchObject({ label: "Optimize", state: "ready" });
+});
+
+test("/optimize and the shortcut do what the button does", async () => {
+	const commands: Record<string, any> = {};
+	const shortcuts: Record<string, any> = {};
+	registerOptimize({ registerCommand: (name: string, c: any) => (commands[name] = c), registerShortcut: (key: string, s: any) => (shortcuts[key] = s) } as any);
+	const m = mount();
+	await commands.optimize.handler("make the export faster pls");
+	expect(m.text()).toBe("make the export faster pls");
+	expect(m.optimize.button()?.state).toBe("busy");
+	await m.answer("Make the export faster.");
+	expect(m.text()).toBe("Make the export faster.");
+	await shortcuts["ctrl+alt+o"].handler();
+	expect(m.optimize.button()?.state).toBe("busy");
+	m.optimize.stop();
+	await commands.optimize.handler("one more thing"); // the session is gone
+	expect(m.asked).toHaveLength(2);
 });
 
 test("what was typed is never lost: a change meanwhile, a stop, an error or half an answer leave it alone", async () => {

@@ -8,6 +8,7 @@ import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { stripEscapes } from "./strip-escapes.ts";
 import { button, paint } from "./kit.ts";
 import { refusal } from "./rows.ts";
+import { besides } from "./steps.ts";
 import { callRow, drawn, heldBack, measureWith, under } from "./tools.ts";
 
 type Color = "success" | "warning" | "error";
@@ -150,6 +151,12 @@ function renderers(tool: string): ToolRenderers {
 	};
 }
 
+/** The same outcome in two words, for the pill that stands for the row once the turn is over. */
+const told = (tool: string) => ({ args, text, details, isError }: { args: any; text: string; details: any; isError: boolean }) => {
+	const { word, color } = stateOf(tool, text, details?.status, isError);
+	return { name: (tool === "atlas_agent" ? shortName(args?.agent) : `team ${args?.action ?? ""}`).trim() || "agent", word, tone: KIND[color] };
+};
+
 export function registerCards(view: { on?(event: string, handler: () => void): void } | undefined, pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_CARDS")) return;
 	measureWith({ visibleWidth: (text) => visibleWidth(text), truncateToWidth: (text, cells, end) => truncateToWidth(text, cells, end) });
@@ -162,5 +169,5 @@ export function registerCards(view: { on?(event: string, handler: () => void): v
 		if (points && !refused.has(points)) refused.set(points, id);
 		return drawn((width) => stopLines(reason, expanded, width, !!points && refused.get(points) !== id));
 	});
-	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? { ...next(), ...renderers(name) } : next()));
+	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? besides(name, { ...next(), ...renderers(name) }, told(name)) : next()));
 }

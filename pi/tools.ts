@@ -126,6 +126,16 @@ export function wordsOf(name: string, args: any): Pick<Call, "verb" | "target"> 
 	return { verb: name.split("__").at(-1)!.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), target: first };
 }
 
+/** At most three lines of a failure: the ones that name what broke, else the last ones of a command, the first ones of another tool. */
+export function reasonOf(lines: string[], command: boolean): string[] {
+	// what passed, the counts at the end, a ruler and a marker under code are no reason
+	const telling = lines.filter((l) => /[\p{L}\p{N}]/u.test(l) && !/^\s*(?:\(pass\)|✓|\d+ (?:pass|fail|skip|expect\(\) calls)$|Ran \d+ tests?\b|FAILED \((?:failures|errors)|Traceback \(|File ".*", line \d+|npm (?:ERR!|error) (?:code|path|A complete log)|(?:FAIL|ERROR): \w+ \()/.test(l));
+	const from = telling.length ? telling : lines;
+	const named = from.filter((l) => /\b(?:\w*(?:Error|Exception)\b|error\b|fail(?:ed|ure)?\b|expected\b|received\b|cannot\b|can't\b|could not\b|denied\b|not found\b|no such\b|undefined\b|fatal\b|panic\w*)/i.test(l));
+	const best = named.length ? named : from;
+	return (command ? best.slice(-3) : best.slice(0, 3)).map((l) => l.trim());
+}
+
 /** What the result adds to the line, and the lines under it. */
 export function outcomeOf(name: string, args: any, result: any, failed: boolean, width: number): { note: Segment[]; body: string[] } {
 	const text = textOf(result?.content);
@@ -133,9 +143,7 @@ export function outcomeOf(name: string, args: any, result: any, failed: boolean,
 	const held = failed ? heldBack(text) : undefined;
 	if (held) return { note: [{ text: "held back by Atlas", ink: "warn" }], body: under([held], width) };
 	if (failed) {
-		// what passed, and the counts at the end, are no reason
-		const telling = lines.filter((l) => !/^\s*(?:\(pass\)|✓|\d+ (?:pass|fail|skip|expect\(\) calls)$|Ran \d+ tests? across)/.test(l));
-		return { note: [], body: under((telling.length ? telling : lines).slice(name === "bash" ? -6 : 0).slice(0, 6), width, "sub") };
+		return { note: [], body: under(reasonOf(lines, name === "bash"), width, "sub") };
 	}
 	if (name === "edit" && typeof result?.details?.diff === "string") {
 		const diff: string = result.details.diff;
@@ -212,8 +220,8 @@ export function registerTools(view: Parameters<ReturnType<typeof folding>["liste
 		// another package's tool with a drawing of its own keeps it
 		if (name === "todo_write" && own?.renderCall && own.renderResult) return steps.fold(name, own, own);
 		if (OWN.has(name) || (own?.renderShell === "self" && !VERBS[name])) {
-			steps.apart(name);
-			return own;
+			// cards.ts comes after this and draws Atlas's own; it asks for the same itself
+			return own && !OWN.has(name) ? steps.apart(name, own) : own;
 		}
 		return steps.fold(name, own, quiet(name, own));
 	});

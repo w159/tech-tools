@@ -1,13 +1,16 @@
-// "Optimize", in the bar under the prompt: the model in use rewrites what is in the prompt box, and nothing is sent.
+// "Optimize", the first button under the prompt: the model in use rewrites what is in the prompt box, and nothing is sent.
+// While the new words stand there untouched the same button brings the old ones back.
 import { basename } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { SPIN_MS } from "../plugins/atlas/mod/ui/line.ts";
+import { errorOf } from "../plugins/atlas/mod/ui/sources.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { board } from "./kit.ts";
 import { textOf } from "./rows.ts";
 import { stripEscapes } from "./strip-escapes.ts";
 
-/** Shorter than this there is nothing to rework. */
-const ENOUGH = 50;
+/** Characters: shorter than this there is nothing to rework. */
+const LEAST = 8;
 const ASK_MS = 90_000;
 const TALK = 4; // messages of the conversation that go along
 const SAID = 1200; // characters of each
@@ -49,15 +52,31 @@ export function cleaned(reply: string, draft: string): string {
 	return text.trim();
 }
 
+/** Two words say something that can be said better; one does not. */
+const enough = (text: string) => text.trim().length >= LEAST && /\S\s+\S/.test(text.trim());
+/** Pi's prompt box changes tabs and line ends, so two texts are compared as it would keep them. */
+const same = (a: string, b: string) => a.replace(/\r\n?/g, "\n").replace(/\t/g, "    ") === b.replace(/\r\n?/g, "\n").replace(/\t/g, "    ");
+const EMPTY = "Type what you want first. Optimize then rewrites it in place, and nothing is sent.";
+
+/** What the bar under the prompt shows for it. `state` says how loud. */
+export interface OptimizeButton {
+	label: string;
+	state: "idle" | "ready" | "busy" | "undo";
+	act: () => void;
+}
+
 export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendUsage">, redraw: () => void) {
 	let running: AbortController | undefined;
+	/** The owner's own words, while the box still holds what took their place. */
+	let before: { draft: string; better: string } | undefined;
+	let spin: ReturnType<typeof setInterval> | undefined;
 
-	async function rework(mine: AbortController): Promise<string | undefined> {
-		const draft = ctx.ui.getEditorText();
+	async function rework(mine: AbortController, draft: string): Promise<string | undefined> {
 		const talk = ctx.sessionManager.getBranch().flatMap((e: any) => (e?.type === "message" ? [e.message] : []));
 		const text = requestFor(draft, { project: basename(ctx.cwd), files: board().proof.files, talk });
+		const late = AbortSignal.timeout(ASK_MS);
 		const reply = await ctx.modelRegistry
-			.streamSimple(ctx.model!, { messages: [{ role: "user", content: [{ type: "text", text }], timestamp: Date.now() }] }, { cacheRetention: "none", reasoning: "low", signal: AbortSignal.any([mine.signal, AbortSignal.timeout(ASK_MS)]) })
+			.streamSimple(ctx.model!, { messages: [{ role: "user", content: [{ type: "text", text }], timestamp: Date.now() }] }, { cacheRetention: "none", reasoning: "low", signal: AbortSignal.any([mine.signal, late]) })
 			.result();
 		try {
 			pi.appendUsage({ kind: "atlas-optimize", provider: reply.provider, model: reply.model, usage: reply.usage });
@@ -66,42 +85,80 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 		}
 		if (mine.signal.aborted) return;
 		// only a whole answer may take the place of what was typed
-		if (reply.stopReason !== "stop") return `Not optimized: ${reply.errorMessage ?? (reply.stopReason === "length" ? "the prompt is too long" : reply.stopReason)}`;
+		if (reply.stopReason !== "stop") return `Not optimized: ${late.aborted ? "the model took too long" : reply.stopReason === "length" ? "the prompt is too long" : errorOf(reply.errorMessage ?? "") || "the model gave no answer"}`;
 		const better = cleaned(textOf(reply.content), draft);
 		if (!better || COMMAND.test(better)) return "Not optimized: the model gave no usable prompt";
-		if (ctx.ui.getEditorText() !== draft) return "Not optimized: the prompt changed in the meantime";
+		const now = ctx.ui.getEditorText();
+		if (!same(now, draft)) return now.trim() ? "Not optimized: you changed the prompt in the meantime" : undefined; // sent or cleared
+		if (same(better, draft)) return "The prompt is good as it is.";
 		ctx.ui.setEditorText(better);
-		return "Prompt optimized. Undo (ctrl+-) brings yours back.";
+		before = { draft, better };
+		return undefined; // the new words are in front of the owner, and the button says Undo
 	}
 
 	function start() {
+		if (running) return;
+		const draft = ctx.ui.getEditorText();
+		if (COMMAND.test(draft) || !enough(draft)) return ctx.ui.notify(COMMAND.test(draft) ? "A command is run as it is: there is nothing to optimize." : draft.trim() ? "That is too short to optimize. Say what you want in a few words." : EMPTY, "info");
+		if (!ctx.model) return ctx.ui.notify("Not optimized: no model is selected", "warning");
 		const mine = (running = new AbortController());
+		before = undefined;
+		spin = setInterval(redraw, SPIN_MS);
+		(spin as { unref?(): void }).unref?.();
 		redraw();
-		void rework(mine)
-			.catch((error) => `Not optimized: ${error?.message ?? error}`)
+		void rework(mine, draft)
+			.catch((error) => `Not optimized: ${errorOf(String(error?.message ?? error))}`)
 			.then((said) => {
 				if (said && !mine.signal.aborted) ctx.ui.notify(said, said.startsWith("Not") ? "warning" : "info");
 			})
 			.finally(() => {
-				if (running === mine) running = undefined;
+				if (running === mine) stop();
 				redraw();
 			})
 			.catch(() => {}); // the session is gone
 	}
 	function stop() {
+		clearInterval(spin);
 		running?.abort();
 		running = undefined;
 		redraw();
 	}
+	function undo() {
+		const draft = before?.draft;
+		before = undefined;
+		if (draft !== undefined) ctx.ui.setEditorText(draft);
+		redraw();
+	}
 
-	return {
-		/** The button for the bar now, or undefined while there is too little to work on. */
-		button(): { label: string; act: () => void } | undefined {
+	const it = {
+		/** The button for the bar now; undefined only when it is switched off. */
+		button(): OptimizeButton | undefined {
 			if (knobOff("ATLAS_PI_OPTIMIZE")) return;
-			if (running) return { label: "Stop optimizing", act: stop };
+			if (running) return { label: "Stop optimizing", state: "busy", act: stop };
 			const text = ctx.ui.getEditorText();
-			return ctx.model && !COMMAND.test(text) && text.trim().length >= ENOUGH ? { label: "Optimize", act: start } : undefined;
+			if (before && same(text, before.better)) return { label: "Undo optimize", state: "undo", act: undo };
+			return { label: "Optimize", state: !COMMAND.test(text) && enough(text) ? "ready" : "idle", act: start };
 		},
-		stop,
+		/** The same from the keyboard: starts, or stops what runs. With words of its own those go into the box first. */
+		run(words = "") {
+			if (knobOff("ATLAS_PI_OPTIMIZE")) return;
+			if (running) return stop();
+			if (words.trim()) ctx.ui.setEditorText(words.trim());
+			start();
+		},
+		stop() {
+			stop();
+			if (here === it) here = undefined;
+		},
 	};
+	here = it;
+	return it;
+}
+let here: { run(words?: string): void } | undefined;
+
+/** `/optimize <words>` and the shortcut do what the button does. */
+export function registerOptimize(pi: Partial<Pick<ExtensionAPI, "registerCommand" | "registerShortcut">>) {
+	if (knobOff("ATLAS_PI_OPTIMIZE")) return;
+	pi.registerCommand?.("optimize", { description: "Rewrite a request into a better prompt; nothing is sent (<your request>)", handler: async (words) => here?.run(words) });
+	pi.registerShortcut?.("ctrl+alt+o", { description: "Optimize what is in the prompt", handler: async () => here?.run() });
 }

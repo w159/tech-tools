@@ -34,7 +34,7 @@ test("a failure says why, an edit shows its lines", () => {
 	const failed = drawn("bash", { command: "bun test" }, text(Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n")), { isError: true });
 	expect(failed[0]).toContain("✕ Run bun test");
 	expect(failed.at(-1)).toContain("line 19"); // the end of the output has the verdict
-	expect(failed.length).toBe(7);
+	expect(failed.length).toBe(4); // three lines say why; a click shows the rest
 	const diff = " 1 def add(a, b):\n-2     return a - b\n+2     return a + b\n 3 \n 4 far";
 	const edit = drawn("edit", { path: "app.py" }, text("ok", { diff }));
 	expect(edit[0]).toBe(" ✓ Edit app.py  +1 −1");

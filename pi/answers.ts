@@ -26,7 +26,9 @@ function short(text: string, most = 30): string {
 /** Up to five answers to what the reply asks; none when it asks nothing, or offers nothing to choose from. */
 export function answersOf(reply: string): Answer[] {
 	const text = reply.replace(/```[\s\S]*?(```|$)/g, "").trim();
-	if (!text.includes("?")) return [];
+	// Atlas asks with these words for what it may not decide itself, with or without a question mark
+	const asks = /\bDECISION NEEDED\b/.test(text);
+	if (!text.includes("?") && !asks) return [];
 	const lines = text.split("\n");
 	const options: string[] = [];
 	let from = 0;
@@ -43,7 +45,7 @@ export function answersOf(reply: string): Answer[] {
 	// the question stands right before the options or after them, and the options end the reply or nearly
 	const before = lines.slice(Math.max(0, from - 4), from).join(" ");
 	const after = lines.slice(at + 1).join(" ").trim();
-	if (options.length > 1 && options.length <= 5 && (/\?/.test(before) || /\?/.test(after)) && after.length < 400) return options.map((o, i) => ({ label: short(o), text: `Option ${i + 1}: ${o}` }));
+	if (options.length > 1 && options.length <= 5 && (/\?/.test(before) || /\?/.test(after) || (asks && /\bDECISION NEEDED\b/.test(lines.slice(0, from).join("\n")))) && (asks || after.length < 400)) return options.map((o, i) => ({ label: short(o), text: `Option ${i + 1}: ${o}` }));
 	const last = plain(text.split(/(?<=[.!?])\s+|\n/).filter((s) => s.trim()).at(-1) ?? "");
 	if (/^(should i|shall i|may i|can i|do you want me to|would you like me to|want me to|ok to|okay to)\b[^?]*\?$/i.test(last) && !/\bor\b/i.test(last)) return [{ label: "Yes, go ahead", text: "Yes, go ahead." }, { label: "No", text: "No, leave it as it is." }];
 	return [];

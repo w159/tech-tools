@@ -13,6 +13,7 @@ import { can, lead, mix, tokens } from "./look.ts";
 import { current, subscribe } from "./live.ts";
 import { clickable } from "./pointer.ts";
 import { bar, type Measure, panel, panelShown } from "./side.ts";
+import { stepNow } from "./steps.ts";
 import { steps } from "./todos.ts";
 
 type View = { on(event: any, handler: (event: any, ctx: ExtensionContext) => unknown): void };
@@ -90,13 +91,19 @@ export function registerWorking(view: View, pi: ExtensionAPI, live = { current, 
 	};
 	const showing = () => busy || asking;
 
-	const doing = (): Doing => {
+	const doing = (beside = false): Doing => {
 		const picture = pictureNow();
 		const secs = picture?.secs;
 		if (asking && !dialogShown()) return { text: "Waiting for your answer", secs, asking };
 		const seats = live.current()?.seats ?? [];
+		const step = stepNow();
+		if (step) {
+			const took = Math.floor((Date.now() - step.since) / 1000);
+			// the panel has the clock of the whole request; here it is the step's own, once it takes a while
+			return { text: step.text, secs: beside ? (took >= 3 ? took : undefined) : secs, asking, stop: ctx?.abort ? () => ctx?.abort() : undefined };
+		}
 		const text = picture?.doing && picture.doing !== "Thinking" ? picture.doing : ([...tools.values()].at(-1) ? `Using ${[...tools.values()].at(-1)}` : seats.length ? `Waiting for ${seats.length === 1 ? seats[0] : `${seats.length} agents`}` : "Thinking");
-		return { text, secs, asking, stop: ctx?.abort ? () => ctx?.abort() : undefined };
+		return { text, secs: beside ? undefined : secs, asking, stop: ctx?.abort ? () => ctx?.abort() : undefined };
 	};
 	const place = () => {
 		if (!ctx || !lib) return;
@@ -105,8 +112,9 @@ export function registerWorking(view: View, pi: ExtensionAPI, live = { current, 
 		ctx.ui.setWidget(WIDGET, (screen: any) => {
 			tui = screen;
 			return clickable((width) => {
-				const list = panelShown(screen) ? [] : steps(true);
-				const now = doing();
+				const beside = panelShown(screen);
+				const list = beside ? [] : steps(true);
+				const now = doing(beside);
 				// without the panel nothing else names the step
 				if (now.text === "Thinking") now.text = list.find((s) => s.state === "now")?.text ?? now.text;
 				return [row([], width, m.visibleWidth), doingRow({ ...now, ...(list.length ? { plan: { done: list.filter((s) => s.state === "done").length, of: list.length } } : {}) }, width, m)];

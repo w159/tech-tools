@@ -302,6 +302,9 @@ test("which replies offer answers", () => {
 	expect(long.label.length).toBeLessThanOrEqual(30);
 	expect(long.text.length).toBeGreaterThan(90);
 	expect(answersOf("Which?\n1. a\x1b[2J\n2. b")[0]!.text).toBe("Option 1: a");
+	// Atlas asks with these words, with or without a question mark, and may say why after the options
+	expect(options(`**DECISION NEEDED**: where the rounding goes.\n1. In the cart\n2. In the invoice\n\n${"Why it matters. ".repeat(40)}`)).toEqual(["In the cart", "In the invoice"]);
+	expect(options("What I did:\n1. Read it\n2. Fixed it\n\nNo DECISION NEEDED from you.")).toEqual([]);
 });
 
 // ---------- what was learned ----------

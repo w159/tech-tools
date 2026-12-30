@@ -199,6 +199,9 @@ const ICONS = {
 	learn: ["\uf0eb", ""],
 	history: ["\uf1da", ""],
 	agent: ["\uf544", ""],
+	optimize: ["\u{f0674}", "✦"],
+	shut: ["\uf0da", "▸"],
+	opened: ["\uf0d7", "▾"],
 } as const;
 export type Icon = keyof typeof ICONS;
 export const icon = (name: Icon): string => {

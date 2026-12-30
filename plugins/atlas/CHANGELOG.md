@@ -3,13 +3,14 @@
 ## Unreleased
 
 ### Added
-- `Optimize` on Pi, right of `Hide panel`: once the prompt has 50 characters, a click has the model in use rewrite it in place. Nothing is sent, undo brings yours back, and what you type meanwhile is kept. Off: `ATLAS_PI_OPTIMIZE=off`.
+- `Optimize`, the first button under the prompt on Pi, always there: the model in use rewrites what you typed in place and nothing is sent. The same button then says `Undo optimize`. With nothing or one word typed it says what it needs; when the model fails your words stay and it says why. Also `/optimize <request>`. Off: `ATLAS_PI_OPTIMIZE=off`.
 - Buttons above the prompt on Pi for the work at hand: pick up tasks an earlier session left open, review the changes or the last commit, write its missing tests, refactor its longest file.
 
 ### Changed
-- Tool calls on Pi fold into one line of colored pills between two replies: what was read, run and edited, the plan, and the test result. Click the line for the steps, a step for all of it. Commands show without folders, redirects and long paths, scripts without their code.
-- A failure or a held back call on Pi says why while it is the last thing that happened, and stays as a count until the same thing worked. A narrow window drops other pills first. Tests count as passed only when nothing in the command could hide a failure.
-- Agents on Pi show their result as a pill, without the brief or Markdown marks. The phase label has a color for finding out, making and proving. The empty "Thinking..." lines are gone.
+- A finished request on Pi is one line above the answer: what was read, run and edited, and how the checks went. While Atlas works, the calls between two remarks are one such line under the remark, and older ones gather above it. Blue is looking, violet is changing, teal is another agent, grey is routine, and green, amber and red are only for how it went. Click a line for the steps, a step for all of it.
+- A failure on Pi says why in up to three lines while it is the last thing that happened, and is gone once the same thing worked. A check that still fails stays red. Nothing found, a program that is not installed and a request you stopped are no longer called failures. A narrow window drops the least telling pills first. Tests count as passed only when nothing in the command could hide a failure.
+- The row above the prompt on Pi says what runs in words (`Running the tests`), once. The model's thinking, its remarks between steps and replaced replies fold away with the work; ctrl+t brings thinking back, `ATLAS_PI_THINKING=on` keeps it.
+- The options of a reply that says `DECISION NEEDED` are buttons on Pi, with or without a question mark.
 - The buttons above the prompt on Pi are there whenever Atlas is at rest. They used to vanish when nothing was urgent.
 - `Bump and release` also shows for uncommitted changes, finds changelogs outside the top folder, names the ones the last release wrote in, and asks before it pushes to a protected branch, tags or publishes.
 
