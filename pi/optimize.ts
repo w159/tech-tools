@@ -1,54 +1,29 @@
-// "Optimize", the first button under the prompt: the model in use rewrites what is in the prompt box, and nothing is sent.
+// "Optimize", the first button under the prompt: the model in use rewrites what is in
+// the prompt box, in one call, with the project's own file names. Nothing is sent.
 // While the new words stand there untouched the same button brings the old ones back.
 import { basename } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { SPIN_MS } from "../plugins/atlas/mod/ui/line.ts";
 import { errorOf } from "../plugins/atlas/mod/ui/sources.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
+import { flat as textOf } from "./claude-shape.ts";
 import { board } from "./kit.ts";
-import { textOf } from "./rows.ts";
+import { likely, projectAt, unknownPaths } from "./optimize-files.ts";
+import { RULES, requestFor } from "./optimize-rules.ts";
 import { stripEscapes } from "./strip-escapes.ts";
 
 /** Characters: shorter than this there is nothing to rework. */
 const LEAST = 8;
-const ASK_MS = 90_000;
-const TALK = 4; // messages of the conversation that go along
-const SAID = 1200; // characters of each
+const ASK_MS = 60_000;
 
 /** A slash command or a shell line, not a request. A path has a second slash. */
 const COMMAND = /^\s*(?:!|\/[^\s/]*(?:\s|$))/;
-
-export function requestFor(draft: string, about: { project: string; files: readonly string[]; talk: readonly any[] }): string {
-	const talk = about.talk
-		.filter((m) => m?.role === "user" || m?.role === "assistant")
-		.map((m) => ({ who: m.role === "user" ? "User" : "Agent", said: textOf(m.content).trim() }))
-		.filter((m) => m.said)
-		.slice(-TALK)
-		.map((m) => `${m.who}: ${m.said.length > SAID ? `...${m.said.slice(-SAID)}` : m.said}`);
-	return `Rewrite the draft below into the best prompt for a coding agent that works in the project "${about.project}". Do not answer it and do not do the work: your whole reply replaces the draft in the user's prompt box.
-
-Rules:
-- Keep what the user wants, all of it. Add no feature, requirement, file name or fact that is not in the draft or the background.
-- Keep paths, names, commands, code, URLs, @mentions, pasted text and quoted words exactly as they are.
-- Lead with the goal. Then what matters for it: where it is, what is wrong or wanted, limits, and how to tell that it is done, as far as the draft or the background says so.
-- Use the background only to say what "it" or "that" in the draft means. Where it does not, leave the user's words. The agent knows which project it is in, so do not name it.
-- Fix spelling and grammar, cut repetition and filler, and put several requests in a short list. A simple request stays short.
-- Write as the user, in the draft's language and plain words. No heading, preamble, quotes or code fence around the result.
-
-<background>
-${[about.files.length ? `Files changed in this session: ${about.files.slice(0, 20).join(", ")}` : "", ...talk].filter(Boolean).join("\n\n") || "Nothing has happened in this session yet."}
-</background>
-
-<draft>
-${draft}
-</draft>`;
-}
 
 /** The prompt without the wrapping some models put around it. */
 export function cleaned(reply: string, draft: string): string {
 	let text = stripEscapes(reply).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").trim();
 	text = /^<(prompt|draft)>\s*([\s\S]*?)\s*<\/\1>$/.exec(text)?.[2] ?? text;
-	if (!draft.trimStart().startsWith("```")) text = /^```\w*\n([\s\S]*?)\n```$/.exec(text)?.[1] ?? text;
+	if (!draft.trimStart().startsWith("```")) text = /^(`{3,})\w*\n([\s\S]*?)\n\1$/.exec(text)?.[2] ?? text;
 	// "Sure, here is the improved prompt:" is said to the owner, not to the agent
 	text = /^(?:sure|certainly|of course|okay|ok|here(?:'s| is| you go))\b[^\n]*:[ \t]*\n+([\s\S]+)$/i.exec(text)?.[1] ?? text;
 	return text.trim();
@@ -82,11 +57,12 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 
 	async function rework(mine: AbortController, draft: string, origin?: string): Promise<string | undefined> {
 		const talk = ctx.sessionManager.getBranch().flatMap((e: any) => (e?.type === "message" ? [e.message] : []));
-		const text = requestFor(draft, { project: basename(ctx.cwd), files: board().proof.files, talk });
+		const project = await projectAt(ctx.cwd);
+		if (mine.signal.aborted) return;
+		const request = requestFor(draft, { project: basename(project.cwd), from: project.from, likely: likely(draft, project.files), files: board().proof.files, talk });
 		const late = AbortSignal.timeout(ASK_MS);
-		const reply = await ctx.modelRegistry
-			.streamSimple(ctx.model!, { messages: [{ role: "user", content: [{ type: "text", text }], timestamp: Date.now() }] }, { cacheRetention: "none", reasoning: "low", signal: AbortSignal.any([mine.signal, late]) })
-			.result();
+		// one call a click, and the least effort: every round and every thought is money and waiting
+		const reply = await ctx.modelRegistry.streamSimple(ctx.model!, { systemPrompt: RULES, messages: [{ role: "user", content: [{ type: "text", text: request }], timestamp: Date.now() }] }, { reasoning: "low", signal: AbortSignal.any([mine.signal, late]) }).result();
 		try {
 			pi.appendUsage({ kind: "atlas-optimize", provider: reply.provider, model: reply.model, usage: reply.usage });
 		} catch {
@@ -105,7 +81,9 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 		if (same(better, draft)) return "The prompt is good as it is.";
 		ctx.ui.setEditorText(better);
 		before = { draft: origin ?? draft, better };
-		return undefined; // the new words are in front of the owner, and the button says Undo
+		// otherwise nothing: the new words are in front of the owner, and the button says Undo
+		const unknown = unknownPaths(better, request, project);
+		return unknown.length ? `Check the new prompt: the project has no ${unknown.join(", ")}` : undefined;
 	}
 
 	function start() {
@@ -116,14 +94,13 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 		const mine = (running = new AbortController());
 		// a second round on its own result still goes back to the owner's words, also when it comes to nothing
 		const origin = before && same(draft, before.better) ? before.draft : undefined;
-		if (!origin) before = undefined;
 		spin = setInterval(redraw, SPIN_MS);
 		(spin as { unref?(): void }).unref?.();
 		redraw();
 		void rework(mine, draft, origin)
 			.catch((error) => `Not optimized: ${errorOf(String(error?.message ?? error))}`)
 			.then((said) => {
-				if (said && !mine.signal.aborted) ctx.ui.notify(said, said.startsWith("Not") ? "warning" : "info");
+				if (said && !mine.signal.aborted) ctx.ui.notify(said, /^(?:Not|Check) /.test(said) ? "warning" : "info");
 			})
 			.finally(() => {
 				if (running === mine) stop();
@@ -145,6 +122,13 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 		redraw();
 	}
 
+	/** Another request takes the box, so the words kept for the last one go. */
+	function take(words: string) {
+		if (!words) return;
+		before = undefined;
+		ctx.ui.setEditorText(words);
+	}
+
 	const it = {
 		/** The button for the bar now; undefined only when it is switched off. */
 		button(): OptimizeButton | undefined {
@@ -164,9 +148,10 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 		/** The same from the keyboard: starts, or stops what runs. With words of its own those go into the box first. */
 		run(words = "") {
 			if (knobOff("ATLAS_PI_OPTIMIZE")) return;
-			if (running) return stop();
-			if (words.trim()) ctx.ui.setEditorText(words.trim());
-			start();
+			const goOn = !running || words.trim();
+			stop();
+			take(words.trim());
+			if (goOn) start();
 		},
 		stop() {
 			stop();

@@ -10,6 +10,7 @@
 - `atlas-doctor` warns when Ollama runs but lacks the model Atlas asks to classify prompts (`decision-model`). Until now it fell back to its code rules without a word.
 
 ### Fixed
+- `Optimize` on Pi only polished the wording: it was told not to name a file that was not in the draft. It now writes a finished prompt by the owner's prompt optimizer rules: outcome first, no blanks to fill in, assumptions in plain sight, a way to tell that it is done. Atlas finds files whose names share words with the draft, on your machine, and sends up to 25 of the names along, so the prompt can say where to start; no file is opened. In a git project you are told when the prompt names a path that does not exist. Still one call, about 1 to 6 seconds and at most about 2 cents with Opus 5.6. Your first words also survive a failed second round, and `/optimize <request>` during a run starts on the new request.
 - Pi: with its MCP support off no tool can reach claude-mem, and the gates still asked for the search, so no edit went through.
 - Pi: a remark above its calls was cut after five lines.
 - Pi: a failed agent vanished when another one of its role came back well; a refusal by the git, fallow or claude-mem gate looked like a failed command; names like `__init__` lost their marks in a remark.

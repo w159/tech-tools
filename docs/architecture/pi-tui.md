@@ -23,7 +23,7 @@ How the screens of Atlas on Pi are put together, and the rules a new one follows
 
 | Layer | Files | Job |
 |---|---|---|
-| Data | `plugins/atlas/omp/live.ts`, `repo.ts`, `proof.ts`, `todos.ts`, `footer.ts`, `move-data.ts`, `optimize.ts` | Read files, git and Pi's session. No drawing |
+| Data | `plugins/atlas/omp/live.ts`, `repo.ts`, `proof.ts`, `todos.ts`, `footer.ts`, `move-data.ts`, `optimize.ts` with `optimize-files.ts` and `optimize-rules.ts` ([how it writes](pi-optimize-prompting.md)) | Read files, git and Pi's session. No drawing |
 | Look | `look.ts` | Theme to roles, and what the terminal can draw |
 | Building blocks | `kit.ts` (rows, buttons, click targets), `frame.ts` (the one dialog), `pointer.ts` (hover) | Every screen is made of these |
 | Pi's own screen | `screen.ts`, `side.ts` (`dockSide`), `backdrop.ts`, `tools.ts` | The few places where Pi is asked for more than its extension API gives |
