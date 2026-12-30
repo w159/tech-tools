@@ -373,8 +373,10 @@ function pillsOf(steps: Step[], all: Step[], told: Map<string, Told>): { pills: 
 	// the work went on after it, so it is told without alarm; red is for a check that still fails and for what just broke
 	if (before) add(`✕ ${several(before, broken.every((s) => words(s).verb === "Run") ? "command" : "step")} failed`, 0);
 	if (bad) add(`✕ ${checks.get(bad)!.label}`, 0, "bad");
+	// the last word of the checks; a pass beside a failure of another one still says something
 	const check = [...checks.values()].at(-1);
-	if (check?.good) add(`✓ ${check.label}`, 1, "ok");
+	const pass = check?.good ? check : [...checks.values()].filter((c) => c.good).at(-1);
+	if (pass) add(`✓ ${pass.label}`, check?.good ? 1 : 2, "ok");
 	if (last && held(last) && open.has(last)) add("▲ held back by Atlas", 0, "warn");
 	else if (last && broken.includes(last) && !checks.has(last)) {
 		const { verb, target } = words(last);

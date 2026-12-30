@@ -292,6 +292,7 @@ test("no trouble is lost: another check passing, another folder, a narrow line",
 		return c.see(width)[0]![0]!;
 	};
 	expect(line(100, ran("bun test", " 3 pass\n 2 fail", true), ran("tsc --noEmit", ""))).toMatch(/✕ 2 of 5 tests failed +✓ tsc passed$/);
+	expect(line(100, ran("bun test", " 3 pass\n 0 fail"), ran("tsc --noEmit", "a.ts(1,1): error", true))).toMatch(/✕ tsc failed +✓ 3 tests passed$/);
 	expect(line(100, ran("cd /tmp/a && npm install", "boom", true), ran("cd /tmp/b && npm install"))).toContain("✕ 1 command failed");
 	expect(line(100, ran("python3 -c 'a'", "boom", true), ran("python3 -c 'b'"))).toContain("✕ 1 command failed");
 	expect(line(30, ran("make all", "boom", true), edited("aaaaaaaaaa.py"), read("b.py"))).toContain("✕ 1 command failed");
