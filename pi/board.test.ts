@@ -165,6 +165,45 @@ test("a subagent shows while it runs, with what it does", async () => {
 	await h.emit("session_shutdown", ctx);
 });
 
+test("a background job shows while the lead rests, with what it prints, and goes when it ends", async () => {
+	const dir = join(work, ".pi/tasks", `s1-${process.pid}`);
+	const save = (fields: object) => writeFileSync(join(dir, "b1.json"), JSON.stringify({ id: "b1", name: "full gate", command: "scripts/gate.sh full", status: "running", pid: process.pid, isAgent: false, startTime: Date.now() - 65_000, outputPath: ".pi/tasks/b1.log", ...fields }));
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(work, ".pi/tasks/b1.log"), "ok tsc-pi\n\x1b[32mrunning bun-pi\x1b[0m\n");
+	const h = host();
+	registerBoard(h.pi);
+	const { ctx, see } = context("tui");
+	await placed(h, ctx);
+	await h.emit("agent_start", ctx);
+	save({});
+	await h.emit("agent_settled", ctx, { aborted: false });
+	expect(see()).toMatch(/Running in the background +1:0\d/);
+	expect(see()).toMatch(/Background +1 running/);
+	expect(see()).toContain("full gate");
+	expect(see()).toContain("running bun-pi");
+	expect(see()).not.toMatch(/Paused|Nothing runs now|Agents +1/);
+	save({ status: "completed", exitCode: 0, endTime: Date.now() });
+	await Bun.sleep(1200); // seen without any event of Pi
+	expect(see()).not.toContain("full gate");
+	expect(see()).toContain("Paused");
+	await h.emit("session_shutdown", ctx);
+	rmSync(join(work, ".pi"), { recursive: true, force: true });
+});
+
+test("a background job the person starts while the lead rests shows by itself", async () => {
+	const dir = join(work, ".pi/tasks", `s1-${process.pid}`);
+	const h = host();
+	registerBoard(h.pi);
+	const { ctx, see } = context("tui");
+	await placed(h, ctx);
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "b2.json"), JSON.stringify({ id: "b2", name: "dev server", command: "yarn dev", status: "running", pid: process.pid, isAgent: false, startTime: Date.now(), outputPath: ".pi/tasks/b2.log" }));
+	await Bun.sleep(1100); // no event of Pi tells of it
+	expect(see()).toContain("dev server");
+	await h.emit("session_shutdown", ctx);
+	rmSync(join(work, ".pi"), { recursive: true, force: true });
+});
+
 test("Pi's own layout stays whole beside the panel, and comes back when it goes", async () => {
 	const h = host();
 	registerBoard(h.pi);

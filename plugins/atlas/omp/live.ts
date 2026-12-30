@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import * as nodePath from "node:path";
 import { readGates } from "../mod/ui/gates";
-import type { GateGroup, Raw } from "../mod/ui/model";
+import type { AgentIn, GateGroup, Raw } from "../mod/ui/model";
 import { Session } from "../mod/ui/session";
 import { leadName, type RunFiles, TAIL_BYTES } from "../mod/ui/workers";
 import { boardRoot } from "./board-root";
@@ -22,6 +22,7 @@ export interface LiveOptions {
 	/** The picture may have changed: ask the host for a repaint. */
 	changed?: () => void;
 	context?: () => Raw["context"];
+	jobs?: () => AgentIn[];
 	now?: () => number;
 	/** Reads the gates; the default runs scripts/atlas_gates.py. */
 	gates?: (session: string, root: string) => Promise<GateGroup[]>;
@@ -130,7 +131,7 @@ export class LiveSession extends Session {
 	refresh(): void {
 		this.read();
 		this.#refreshGates();
-		super.touched();
+		this.touched();
 	}
 	dispose(): void {
 		this.#disposed = true;

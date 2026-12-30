@@ -133,8 +133,9 @@ function checksTab(v: View, cols: number): Line[] {
   return out;
 }
 
-function activityTab(v: View, cols: number): Line[] {
-  const out: Line[] = [head('Tool calls', [run(v.toolCount ? `${v.toolCount} this turn` : '', 'faint')], cols)];
+function activityTab(v: View, cols: number, ui: Ui): Line[] {
+  const out: Line[] = v.jobs.length ? [head('Running in the background', [run(String(v.jobs.length), 'faint')], cols), ...v.jobs.map((j) => agentLine(j, cols, ui)), []] : [];
+  out.push(head('Tool calls', [run(v.toolCount ? `${v.toolCount} this turn` : '', 'faint')], cols));
   if (!v.tools.length) out.push(empty('Each tool call shows here with its target and time.'));
   for (const t of [...v.tools].reverse().slice(0, 30)) {
     const took = t.endedAt === undefined ? 'running' : t.endedAt - t.at >= 1000 ? clock((t.endedAt - t.at) / 1000) : '';

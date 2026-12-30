@@ -80,7 +80,7 @@ class DispatchArmingTest(unittest.TestCase):
         return d
 
     def _env(self, with_tmux=True, **extra):
-        return dict(self.env, PATH=self._path(with_tmux), **extra)
+        return dict(self.env, PATH=self._path(with_tmux), ATLAS_TMUX_BIN="" if with_tmux else "off", **extra)
 
     def _dispatch(self, env, agent="atlas:implementer", scope="fix/medium", spec=None, name="auth-slice"):
         spec = T.SPEC_BLOCK.replace("SCOPE: fix/medium\n", "") if spec is None else spec

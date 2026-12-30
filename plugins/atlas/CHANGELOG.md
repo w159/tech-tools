@@ -5,6 +5,7 @@
 ### Added
 - `Optimize` on Pi, right of `Hide panel`: once the prompt has 50 characters, a click has the model in use rewrite it in place. Nothing is sent, undo brings yours back, and what you type meanwhile is kept. Off: `ATLAS_PI_OPTIMIZE=off`.
 - Buttons above the prompt on Pi for the work at hand: pick up tasks an earlier session left open, review the changes or the last commit, write its missing tests, refactor its longest file.
+- Background jobs on Pi (`bg_run`, `bg_delegate`, Fusion) show while they run: name, time and the last line printed, in the side panel, the Activity tab and `/atlas-agents`, where you can read the output as it comes.
 
 ### Changed
 - Tool calls on Pi fold into one line of colored pills between two replies: what was read, run and edited, the plan, and the test result. Click the line for the steps, a step for all of it. Commands show without folders, redirects and long paths, scripts without their code.
@@ -15,6 +16,8 @@
 - `Bump and release` also shows for uncommitted changes, finds changelogs outside the top folder, names the ones the last release wrote in, and asks before it pushes to a protected branch, tags or publishes.
 
 ### Fixed
+- `ATLAS_TMUX_BIN=off` makes Atlas look for tmux on `PATH` only.
+- Pi no longer says "Paused" and "Nothing runs now" while a background job runs. It says "Running in the background", with the job's clock.
 - `Ask my model` in `/atlas-learn` failed with HTTP 400 on models that refuse a request with thinking turned off. It now asks for low thinking.
 
 ## 19.6.0 - 2026-12-29: Atlas owns the outcome

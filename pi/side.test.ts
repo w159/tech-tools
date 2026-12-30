@@ -9,7 +9,7 @@ afterAll(() => void can(process.env));
 const view = (over: object = {}): any => ({ status: "ready", headline: "", word: "", problems: [], agents: [], ...over });
 const facts = (over: object = {}): SideFacts => ({
 	project: "shop-api", repo: { branch: "voucher-rounding", files: [" M app.py", "?? new.py"], ahead: 2, behind: 0, unchecked: 0, last: { subject: "Round once", at: Date.now() - 7_200_000 } },
-	view: view(), steps: [], planMissing: false, proof: { state: "clean", files: [], check: "" }, agents: [],
+	view: view(), steps: [], planMissing: false, proof: { state: "clean", files: [], check: "" }, agents: [], jobs: [],
 	meters: [{ label: "Context", percent: 12, detail: "24k of 200k" }, { label: "5 hours", percent: 80, detail: "resets in 1h" }],
 	spent: "$1.20", tokens: "304k tokens", notes: [], spin: "⠋", ...over,
 });

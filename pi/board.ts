@@ -20,6 +20,7 @@ import { fetchFallowSegment } from "../plugins/atlas/omp/status-segments.ts";
 import { actionsOf, notesNow, usageNow } from "./footer.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
 import { board, onBoard } from "./kit.ts";
+import { jobsOf, lastLine, outputOf } from "./jobs.ts";
 import { limitsOf } from "./limits.ts";
 import { can, onSurface, tokens } from "./look.ts";
 import { Loops } from "./loop.ts";
@@ -28,6 +29,7 @@ import { clickable } from "./pointer.ts";
 import { readRepo, type Repo } from "./repo.ts";
 import { registerRows, textOf } from "./rows.ts";
 import { running } from "./runs.ts";
+import { stripEscapes } from "./strip-escapes.ts";
 import { dockSide, type Measure, panel, panelShown, type SideFacts, sideRows, summaryRow } from "./side.ts";
 import { onPlan, planMissing, steps } from "./todos.ts";
 
@@ -60,6 +62,13 @@ let shownSession: Session | undefined;
 /** The picture of the session on screen, for the row that says what happens (working.ts). */
 export const pictureNow = (): Picture | undefined => shownSession?.live?.view();
 
+/** What runs in the background now, with the last line each job printed. */
+const jobsNow = (ctx: ExtensionContext) =>
+	jobsOf(ctx.cwd, ctx.sessionManager.getSessionId())
+		.filter((job) => job.state === "running")
+		.map((job) => ({ name: oneLine(job.name), state: "running" as const, startedAt: job.startedAt, doing: oneLine(lastLine(outputOf(job))) }));
+const oneLine = (text: string) => stripEscapes(text).replace(/\s+/g, " ").trim();
+
 /** The session's live data and what draws it. */
 class Session {
 	live: LiveSession | undefined;
@@ -82,8 +91,12 @@ class Session {
 		this.close();
 		this.ctx = ctx;
 		shownSession = this;
-		const live = new LiveSession({ cwd: ctx.cwd, session: ctx.sessionManager.getSessionId(), context: contextOf(ctx), changed: () => this.#changed() });
+		const live = new LiveSession({ cwd: ctx.cwd, session: ctx.sessionManager.getSessionId(), context: contextOf(ctx), jobs: () => jobsNow(ctx), changed: () => this.#changed() });
 		this.live = live;
+		// a job the person starts with /bg comes with no event; once it is seen, the session reads on by itself
+		const watch = setInterval(() => !live.moving && jobsNow(ctx).length && live.refresh(), 1000);
+		watch.unref?.();
+		this.#stops.push(() => clearInterval(watch));
 		Object.assign(this.state, { tab: undefined, scroll: 0 });
 		panel.off = !this.#card;
 		panel.wanted = readChoice();
@@ -122,6 +135,7 @@ class Session {
 			proof: board().proof,
 			learned: board().learned,
 			agents: [...workers, ...seats],
+			jobs: view.jobs.map((j) => ({ name: j.name, doing: j.doing ?? "", secs: j.secs ?? 0 })),
 			meters: usage?.meters ?? [],
 			spent: usage?.spent ?? "",
 			tokens: usage?.tokens ?? "",
@@ -152,7 +166,8 @@ class Session {
 	}
 	/** Frames for the spinner and the clock while work runs, where the row above the prompt (working.ts) does not make them. */
 	#animate() {
-		if (!this.live?.moving) {
+		// a job that only runs on is redrawn each second, when the session reads it again
+		if (!this.live?.busy) {
 			clearInterval(this.#motion);
 			this.#motion = undefined;
 			return;

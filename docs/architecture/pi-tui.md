@@ -6,7 +6,7 @@ How the screens of Atlas on Pi are put together, and the rules a new one follows
 
 ## Rules
 
-1. **One home per fact.** The side panel has the state, the plan, the agents, the changes and the usage. The working row
+1. **One home per fact.** The side panel has the state, the plan, the background jobs, the agents, the changes and the usage. The working row
    has what happens this second. The bar at the bottom has ways to go somewhere. Nothing is in two of them.
 2. **Nothing without content.** No heading over an empty list, no `--%`, no `0 agents`. A new session says where the
    project stands and what to do first.
