@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## atlas 19.8.0, marketplace 6.23.0 - 2026-12-30: a clean conversation on Pi, and Optimize always at hand
 
 ### Changed
 - `Optimize` (atlas) is the first button under the prompt on Pi and always there, not only from 50 characters on. After a rewrite the same button says `Undo optimize`. With nothing or one word typed it says what it needs, and when the model fails your words stay and it says why. Also `/optimize <request>`.
@@ -8,6 +8,12 @@
 - A failure on Pi (atlas) says why in up to three lines while it is the last thing that happened, and is gone once the same thing worked, also later in the request. A check that still fails stays red. Nothing found, a program that is not installed and a request you stopped are no longer called failures.
 - The row above the prompt on Pi (atlas) says what runs in words (`Running the tests`), once. The model's thinking, its remarks between steps and replaced replies fold away with the work; ctrl+t brings thinking back, `ATLAS_PI_THINKING=on` keeps it.
 - The options of a reply that says `DECISION NEEDED` are buttons on Pi (atlas), with or without a question mark.
+
+### Added
+- Home on Pi (atlas) shows which Atlas version runs. When `pi update` brought a newer one while Pi was open, `Load Atlas <version>` above the prompt loads it.
+
+### Fixed
+- After `/reload`, `/new` or `/resume` in one Pi (atlas), the background behind a dialog stayed bright and a lit button could stay lit.
 
 ## atlas 19.7.0, marketplace 6.22.0 - 2026-12-29: Optimize your prompt, and one line of pills for tool calls on Pi
 
