@@ -21,7 +21,7 @@ const text = (t: string, details?: object) => ({ content: [{ type: "text", text:
 type Said = { name: string; args: any; result?: any; isError?: boolean };
 
 /** Pi's conversation as far as these rows see it: messages come in, each call gets a component of its own. */
-function chat(cards = (_name: string, own: any) => own) {
+function chat(cards = (_name: string, own: any) => own, bare = false) {
 	const on: Record<string, ((event: any, ctx: any) => void)[]> = {};
 	let renderer: any;
 	registerTools({ on: (name: string, f: any) => (on[name] ??= []).push(f) } as any, { registerToolRenderer: (f: any) => (renderer = f) } as any);
@@ -33,7 +33,7 @@ function chat(cards = (_name: string, own: any) => own) {
 	const calls: { id: string; said: Said; state: any; expanded: boolean }[] = [];
 	const own = { renderCall: (args: any) => ({ render: () => [`$ ${args.command ?? args.path}`] }), renderResult: (r: any) => ({ render: () => r.content[0].text.split("\n") }) };
 	const parts = (c: (typeof calls)[number]) => {
-		const r = cards(c.said.name, renderer(c.said.name, () => own));
+		const r = cards(c.said.name, renderer(c.said.name, () => (bare ? undefined : own)));
 		const context = { state: c.state, args: c.said.args, isError: !!c.said.isError, isPartial: !c.said.result, expanded: c.expanded, durationMs: 10, toolCallId: c.id, invalidate() {} };
 		const out = [r.renderCall(c.said.args, theme, context)];
 		if (c.said.result) out.push(r.renderResult(c.said.result, { expanded: c.expanded, isPartial: false }, theme, context));
@@ -162,20 +162,50 @@ test("a click lists the steps, a click on a step shows all of it, and both close
 	c.say("", read("src/a.ts"), ran("git log", "one\ntwo"));
 	c.see();
 	expect(c.click(0, 0)).toMatchObject({ handled: true });
-	expect(c.see()[0]).toEqual([expect.stringMatching(/Read +a\.ts +▾$/), expect.stringMatching(/^ {10,}✓ src\/a\.ts {2}2 lines$/), expect.stringMatching(/Search +git log +▸$/)]);
+	expect(c.see()[0]).toEqual([expect.stringMatching(/Read +a\.ts +▾$/), expect.stringMatching(/^ {10,}✓ src\/a\.ts {2}2 lines +▸$/), expect.stringMatching(/Search +git log +▸$/)]);
 	c.click(0, 0);
 	c.see();
 	c.click(0, 1);
 	expect(c.see()[0]).toHaveLength(3);
 	c.click(0, 2);
 	const open = c.see()[0]!.map((l) => l.trim());
-	expect(open.slice(2)).toEqual(["✓ git log", "$ git log", "one", "two"]);
+	expect(open.slice(2)).toEqual([expect.stringMatching(/^✓ git log +▾$/), "$ git log", "one", "two"]);
 	expect(c.click(0, 4)).toMatchObject({ handled: true }); // the text does nothing, and Pi must not open the whole call over it
 	expect(c.see()[0]!.map((l) => l.trim())).toEqual(open);
 	c.click(0, 2);
 	expect(c.see()[0]).toHaveLength(3);
 	c.click(0, 1);
 	expect(c.see()[0]).toHaveLength(2);
+});
+
+test("a tool without a drawing of its own opens to its whole call and whole output", () => {
+	const c = chat(undefined, true);
+	const long = `${"word ".repeat(60)}the end`;
+	c.say("", { name: "ctx_execute", args: { language: "shell", code: `make all\necho ${long}`, limits: { rows: 5 } }, result: text(`first\n  ${long}`) });
+	c.see();
+	c.click(0, 0);
+	expect(c.see()[0]![1]).toMatch(/ ▸$/); // a step says that it opens, like the line above it
+	c.click(0, 1);
+	const open = c.see()[0]!;
+	expect(open[1]).toMatch(/ ▾$/);
+	const words = (lines: string[]) => lines.map((l) => l.trim()).join(" ");
+	const all = words(open.slice(2));
+	for (const part of ["language: shell", "make all", 'limits: {"rows":5}']) expect(all).toContain(part);
+	expect(all.split(long)).toHaveLength(3); // in the call and in the output
+	expect(open.some((l) => /^ +first$/.test(l))).toBe(true);
+	c.expand(0); // ctrl+o hides nothing either
+	expect(words(c.see()[0]!).split(long)).toHaveLength(3);
+});
+
+test("a click on the reason under a failure opens the line it belongs to", () => {
+	const c = chat();
+	c.ask();
+	c.say("", ran("make all", "one\ntwo\nthree\nerror: four\nfive", true));
+	expect(c.see()[0]).toHaveLength(2);
+	c.click(0, 1);
+	expect(c.see()[0]![0]).toMatch(/ ▾$/);
+	c.click(0, 1);
+	expect(c.see()[0]!.map((l) => l.trim())).toContain("three");
 });
 
 test("a failure is red and says why while it is the last word; one that was put right is gone", () => {

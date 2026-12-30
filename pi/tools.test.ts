@@ -1,7 +1,7 @@
 import "./tui-stub.ts";
 import { afterEach, expect, test } from "bun:test";
 import { can } from "./look.ts";
-import { diffLines, heldBack, quiet, registerTools } from "./tools.ts";
+import { diffLines, heldBack, quiet, registerTools, wrap } from "./tools.ts";
 
 afterEach(() => {
 	delete process.env.ATLAS_PI_TOOLS;
@@ -66,7 +66,7 @@ test("a gate's word is steering, and Atlas's own scripts are named without their
 test("opened, Pi's own view is shown whole; without one the full text", () => {
 	const own = { renderCall: () => ({ render: () => ["$ the whole command"] }), renderResult: () => ({ render: () => ["all", "of", "it"] }) };
 	expect(drawn("bash", { command: "x" }, text("t"), { expanded: true, own }).slice(-4).map((l) => l.trim())).toEqual(["$ the whole command", "all", "of", "it"]);
-	expect(drawn("bash", { command: "x" }, text("a\nb\nc"), { expanded: true }).slice(1).map((l) => l.trim())).toEqual(["a", "b", "c"]);
+	expect(drawn("bash", { command: "x" }, text("a\nb\nc"), { expanded: true }).slice(1).map((l) => l.trim())).toEqual(["command: x", "a", "b", "c"]);
 });
 
 test("escape codes in arguments and output never reach the screen; any width fits", () => {
@@ -101,4 +101,15 @@ test("off switches, and tools that draw themselves, keep their own look", () => 
 	process.env.ATLAS_PI_TOOLS = "off";
 	registerTools(undefined, { registerToolRenderer: (f: any) => seen.push(f) } as any);
 	expect(seen).toHaveLength(1);
+});
+
+test("a word that exactly fills the line leaves no space or empty line behind", () => {
+	expect(wrap("abcdefghij kl", 5)).toEqual(["abcde", "fghij", "kl"]);
+	expect(wrap("abcdefghij ", 5)).toEqual(["abcde", "fghij"]);
+	expect(wrap("abcdefg kl m", 5)).toEqual(["abcde", "fg kl", "m"]);
+	expect(wrap("a\n\nb", 5)).toEqual(["a", "", "b"]);
+	expect(wrap("abcd  ef", 4)).toEqual(["abcd", "ef"]);
+	expect(wrap("abcd  ", 4)).toEqual(["abcd"]);
+	expect(wrap("    longword", 8)).toEqual(["longword"]);
+	expect(wrap("  if x", 8)).toEqual(["  if x"]);
 });

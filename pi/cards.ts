@@ -9,50 +9,11 @@ import { badge, indent, isNarrow } from "./badge.ts";
 import { button, row, type Segment, space } from "./kit.ts";
 import { refusal } from "./rows.ts";
 import { besides } from "./steps.ts";
-import { callRow, cut, drawn, heldBack, measureWith, under } from "./tools.ts";
+import { callRow, cut, drawn, foldable, foldMark, heldBack, measureWith, under, wrapped } from "./tools.ts";
 
 type Color = "success" | "warning" | "error";
 
 const clean = (s: string) => stripEscapes(s.replace(/\t/g, "  "));
-
-// Pi's own measure: it throws on a wider line, and counts emoji with a variation selector as 2 cells.
-const graphemes = new Intl.Segmenter();
-
-const fits = (text: string, width: number) => visibleWidth(text) <= width;
-
-/** Cuts a word that is wider than the line across lines; returns the unfinished line. */
-function cutWord(out: string[], start: string, word: string, width: number): string {
-	let line = start;
-	for (const { segment: char } of graphemes.segment(word)) {
-		if (!fits(line + char, width)) {
-			out.push(line);
-			line = "";
-		}
-		line += char;
-	}
-	return line;
-}
-
-/** Appends a word, pushing full lines to `out`; returns the unfinished line. */
-function addWord(out: string[], current: string, word: string, width: number): string {
-	let line = current;
-	if (line && !fits(line + word.trimEnd(), width)) {
-		out.push(line.trimEnd());
-		line = "";
-	}
-	return fits(line + word.trimEnd(), width) ? line + word : cutWord(out, line, word, width);
-}
-
-/** Word wrap by terminal cells; a word wider than the line is cut across lines. */
-function wrap(text: string, width: number): string[] {
-	const out: string[] = [];
-	for (const source of clean(text).split("\n")) {
-		let line = "";
-		for (const word of source.split(/(?<= )/)) line = addWord(out, line, word, width);
-		out.push(line.trimEnd());
-	}
-	return out;
-}
 
 const firstLine = (text: string) => text.split("\n").find((l) => l.trim())?.trim() ?? "";
 
@@ -68,9 +29,9 @@ function stopLines(reason: string, expanded: boolean, width: number, again = fal
 	const label = badge("gate", { small: isNarrow(width) });
 	const head = cut(`Reply sent back${again ? " again" : ""}`, Math.max(1, width - indent(width) - 1));
 	const more = lines.length > 1 ? ` and ${lines.length - 1} more` : "";
-	const room = width - indent(width) - visibleWidth(head) - visibleWidth(more) - 3;
+	const room = width - indent(width) - visibleWidth(head) - visibleWidth(more) - 6;
 	const said: Segment[] = again || expanded || room < 12 ? [] : [space(2), { text: cut(clean(lines[0]!), room), ink: "sub" }, { text: more, ink: "faint" }];
-	return [row([space(), label, space(2), { text: head, ink: "text", bold: true }, ...said], width, visibleWidth).line, ...(expanded ? wrap(reason.trim(), Math.max(1, width - indent(width) - 1)).flatMap((l) => under([l], width, "sub")) : [])];
+	return [row([space(), label, space(2), { text: head, ink: "text", bold: true }, ...said, foldMark(expanded)], width, visibleWidth).line, ...(expanded ? wrapped(reason.trim(), width, "sub") : [])];
 }
 
 const shortName = (agent: unknown) => String(agent ?? "").replace(/^(atlas|armada|programmer):/, "");
@@ -148,7 +109,7 @@ function renderers(tool: string): ToolRenderers {
 				// "FAIL" alone on its line: the next one says what
 				const said = word === "stopped" ? "" : (heldBack(text) ?? (line.replace(VERDICT, "") || firstLine(report.slice(report.indexOf(line) + line.length))));
 				const head = under([said].filter(Boolean), width, "sub");
-				return options.expanded ? [...head, ...wrap(text.trim(), Math.max(1, width - indent(width) - 1)).map((l) => under([l], width)[0]!)] : head;
+				return options.expanded ? [...head, ...wrapped(text.trim(), width)] : head;
 			});
 		},
 	};
@@ -170,7 +131,7 @@ export function registerCards(view: { on?(event: string, handler: () => void): v
 		const points = refusal(reason).slice(1).map((o) => problemOf(o).title).sort().join("\n");
 		const id = (message as any).timestamp ?? message;
 		if (points && !refused.has(points)) refused.set(points, id);
-		return drawn((width) => stopLines(reason, expanded, width, !!points && refused.get(points) !== id));
+		return foldable(id, expanded, (open) => drawn((width) => stopLines(reason, open, width, !!points && refused.get(points) !== id)));
 	});
 	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? besides(name, { ...next(), ...renderers(name) }, told(name)) : next()));
 }

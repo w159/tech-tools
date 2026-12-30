@@ -12,7 +12,7 @@ import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { badge, indent, isNarrow, type Kind } from "./badge.ts";
 import { spinNow } from "./board.ts";
 import { paint, row, type Segment, space } from "./kit.ts";
-import { mix, onSurface, type Tone, tokens } from "./look.ts";
+import { icon, mix, onSurface, type Tone, tokens } from "./look.ts";
 import { folding, tidy } from "./steps.ts";
 import { stripEscapes } from "./strip-escapes.ts";
 
@@ -56,6 +56,29 @@ export function drawn(build: (width: number) => string[], live = () => false): D
 	};
 }
 
+/** The mark of a line that a click opens or closes. */
+export const foldMark = (open: boolean): Segment => ({ text: `  ${icon(open ? "opened" : "shut") || (open ? "v" : ">")}`, ink: "faint", drop: 1 });
+/** The messages a click has opened; Pi makes a new component for one when it draws the conversation again. */
+const opened = new Set<unknown>();
+/** A message that a click opens and closes. Pi's own ctrl+o (`expanded`) opens it too, and then a click changes nothing. */
+export function foldable(id: unknown, expanded: boolean, make: (open: boolean) => Drawn) {
+	let kept: { open: boolean; view: Drawn } | undefined;
+	const view = () => {
+		const open = expanded || opened.has(id);
+		if (kept?.open !== open) kept = { open, view: make(open) };
+		return kept.view;
+	};
+	return {
+		render: (width: number) => view().render(width),
+		invalidate: () => view().invalidate(),
+		handleMouse(event: { type: string; button: string }) {
+			if (expanded || event.type !== "click" || event.button !== "left") return undefined;
+			if (!opened.delete(id)) opened.add(id);
+			return { handled: true };
+		},
+	};
+}
+
 /** One call: its badge and what it was about. `listed` is a line of the list under a badge, which needs none of its own. */
 export function callRow(call: Call, width: number, listed = false): string {
 	const [mark, tone] = call.state === "running" ? [spinNow(), "accent" as Tone] : MARK[call.state];
@@ -73,6 +96,43 @@ export function callRow(call: Call, width: number, listed = false): string {
 }
 /** Lines under a call, in the column of what it was about. */
 export const under = (lines: string[], width: number, ink: Tone = "faint"): string[] => lines.map((l) => `${" ".repeat(indent(width))}${paint(cut(clean(l), width - indent(width) - 1), { ink })}`);
+
+const graphemes = new Intl.Segmenter();
+const fits = (text: string, width: number) => visibleWidth(text) <= width;
+/** Cuts a word that is wider than the line across lines; returns the unfinished line. */
+function cutWord(out: string[], word: string, width: number): string {
+	let line = "";
+	for (const { segment: char } of graphemes.segment(word)) {
+		if (line && !fits(line + char, width)) {
+			out.push(line);
+			line = "";
+		}
+		line += char;
+	}
+	return line;
+}
+/** Appends a word, pushing full lines to `out`; returns the unfinished line. */
+function addWord(out: string[], current: string, word: string, width: number): string {
+	// the spaces after a word may hang over the edge: they are trimmed with the line
+	const bare = word.trimEnd();
+	if (fits(current + bare, width)) return current + word;
+	if (current.trim()) out.push(current.trimEnd());
+	return (fits(bare, width) ? bare : cutWord(out, bare, width)) + word.slice(bare.length);
+}
+/** Word wrap by terminal cells; a word wider than the line is cut across lines. */
+export function wrap(text: string, width: number): string[] {
+	const out: string[] = [];
+	for (const source of clean(text).split("\n")) {
+		let line = "";
+		for (const word of source.split(/(?<= )(?! )/)) line = addWord(out, line, word, width);
+		out.push(line.trimEnd());
+	}
+	return out;
+}
+/** All of a text under a call: what is opened is never cut. */
+export const wrapped = (text: string, width: number, ink: Tone = "faint"): string[] => under(wrap(text, Math.max(1, width - indent(width) - 1)), width, ink);
+/** What a tool without a drawing of its own was asked, one argument after the other. */
+export const askedOf = (args: any): string => Object.entries(args ?? {}).map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`).join("\n");
 
 /** How the refusals of Atlas's gates begin: "DENY - ", "NOT_READY (a) - ", or the name of the gate. */
 const REFUSALS = [/^(?:DENY|BLOCK|STOP|LOOP|ROUTE|RETRYABLE|NOT_READY|UNAVAILABLE)(?: \([a-z]\))? - ([^\n]+)/, /^\[atlas (?:gate|advisor)\] ([^\n]+)/, /^(?:atlas (?:git policy|learning)|fallow-gate)(?: \([^)\n]*\))?: ([^\n]+)/];
@@ -202,7 +262,8 @@ export function quiet(name: string, own: ToolRenderers | undefined): ToolRendere
 				const full = own.renderCall(args, theme, { ...context, state: ((context.state as any).own ??= {}), lastComponent: undefined });
 				return { render: (width: number) => [callRow({ ...head, target: "" }, width), ...full.render(Math.max(1, width - indent(width) - 1)).map((l) => " ".repeat(indent(width)) + l)], invalidate: () => full.invalidate?.() };
 			}
-			return drawn((width) => [callRow(shared.call ?? head, width)], () => head.state === "running" || shared.call !== undefined && shared.call.note !== undefined && head.note === undefined);
+			const asked = context.expanded ? askedOf(args) : "";
+			return drawn((width) => [callRow(shared.call ?? head, width), ...(asked ? wrapped(asked, width) : [])], () => head.state === "running" || shared.call !== undefined && shared.call.note !== undefined && head.note === undefined);
 		},
 		renderResult(result: any, options: any, theme: Theme, context: any) {
 			const shared: Shared = context.state;
@@ -219,7 +280,7 @@ export function quiet(name: string, own: ToolRenderers | undefined): ToolRendere
 				if (context.isError && heldBack(textOf(result?.content))) shared.call.state = "warned";
 			}
 			if (silent(name, context.args) && !context.isError && !options.expanded) return drawn(() => []);
-			if (options.expanded) return drawn((width) => under(clean(textOf(result?.content)).split("\n"), width, "sub"));
+			if (options.expanded) return drawn((width) => wrapped(textOf(result?.content), width, "sub"));
 			return drawn((width) => outcomeOf(name, context.args, result, context.isError, width).body);
 		},
 	};

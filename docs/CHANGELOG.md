@@ -23,6 +23,10 @@
 - Fixed, `scripts/test_gate_sh.py` (repo): three tests failed on a machine without Pi.
 - Fixed, Pi test (repo): the test that resumes a cut-off worker gave the worker 1 second and failed in 2 of 5 runs of the whole check on a busy machine. It now waits until the worker is up and stops it.
 - Known: an extension that limits each collapsed call to a few rows cuts these lines too.
+- Fixed, steps on Pi (atlas): a tool without a drawing of its own (`ctx_execute`, `ctx_search`, MCP tools) opened without what it was asked, and its long lines ended in `...`. A click on its step, and ctrl+o, now show every argument and the whole output, wrapped.
+- Fixed, cards on Pi (atlas): a click on a refused reply or on a loop's round did nothing, only ctrl+o opened them. A click now opens and closes them.
+- Changed, steps on Pi (atlas): each step says with the same mark as the line above it that it opens, and a click on the reason under a failure opens its line.
+- Fixed, wrapped text on Pi (atlas): a word that exactly filled a line left a space at the start of the next line, or an empty line.
 
 ## atlas 19.8.0, marketplace 6.23.0 - 2026-12-30: a clean conversation on Pi, and Optimize always at hand
 

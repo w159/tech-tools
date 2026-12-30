@@ -10,10 +10,9 @@ import { badge, indent, isNarrow, type Kind, KINDS, sign } from "./badge.ts";
 import { spinNow } from "./board.ts";
 import { labelOf } from "./header.ts";
 import { button, paint, row, type Segment, space } from "./kit.ts";
-import { icon } from "./look.ts";
 import { checksIn, isCheck } from "./proof.ts";
 import { panel } from "./side.ts";
-import { beside, type Call, callRow, clean, cut, drawn, heldBack, kindOfVerb, outcomeOf, silent, textOf, under, visibleWidth, wordsOf } from "./tools.ts";
+import { askedOf, beside, type Call, callRow, clean, cut, drawn, foldMark, heldBack, kindOfVerb, outcomeOf, silent, textOf, under, visibleWidth, wordsOf, wrap } from "./tools.ts";
 import { commandsOf } from "./window-guard.ts";
 
 // ---------- words ----------
@@ -573,8 +572,6 @@ function shortened(pills: Pill[], width: number): Pill[] {
 	return kept;
 }
 const fitting = (pills: Pill[], width: number): Segment[] => shortened(dropped(pills, width), width).flatMap((p, i) => (i ? [space(), p.segment] : [p.segment]));
-/** The mark of a line that a click opens or closes. */
-const fold = (open: boolean): Segment => ({ text: `  ${icon(open ? "opened" : "shut") || (open ? "v" : ">")}`, ink: "faint", drop: 1 });
 const sizeOf = (segments: Segment[]) => segments.reduce((sum, s) => sum + visibleWidth(s.text), 0);
 
 /** The words after the pills, where there is room for enough of them. */
@@ -586,7 +583,7 @@ function lineRow({ kind, text, more, pills, tone }: Line, open: boolean, width: 
 	const between = text && said.length ? [space(2)] : [];
 	const left = room - sizeOf([...between, ...said]);
 	const about = cut(text, left);
-	return row([space(), badge(kind, { small: isNarrow(width), solid, tone }), space(2), { text: about, ink: "text" }, ...between, ...said, ...restOf(more, left - visibleWidth(about)), fold(open)], width, visibleWidth).line;
+	return row([space(), badge(kind, { small: isNarrow(width), solid, tone }), space(2), { text: about, ink: "text" }, ...between, ...said, ...restOf(more, left - visibleWidth(about)), foldMark(open)], width, visibleWidth).line;
 }
 /** What a line is about as a pill in the color of its kind. */
 function ownPill(l: Line, drop: number, said: string): Pill[] {
@@ -596,21 +593,26 @@ function ownPill(l: Line, drop: number, said: string): Pill[] {
 /** All kinds in one line, for work that newer work stands under: a pill for each in its color. */
 function gathered(lines: Line[], open: boolean, width: number): string {
 	const pills = ORDER.flatMap(([kind, drop, said]) => lines.filter((l) => l.kind === kind).flatMap((l) => [...ownPill(l, drop, said), ...l.pills]));
-	return row([space(), badge("work", { small: isNarrow(width), solid: true }), space(2), ...fitting(pills, width - indent(width) - 4), fold(open)], width, visibleWidth).line;
+	return row([space(), badge("work", { small: isNarrow(width), solid: true }), space(2), ...fitting(pills, width - indent(width) - 4), foldMark(open)], width, visibleWidth).line;
 }
 
-/** All of one step: Pi's own drawing of the call and its result, or the text. */
+/** All of one step: Pi's own drawing of the call and its result, or every word of both. */
 function wholeOf(s: Step, width: number): string[] {
 	const room = Math.max(1, width - indent(width) - 3);
 	const context = { ...s.context, expanded: true, state: (s.context.state.own ??= {}), lastComponent: undefined };
-	try {
-		const call = s.own?.renderCall?.(s.args, s.theme, context).render(room) ?? [];
-		const result = s.result && (s.own?.renderResult ? s.own.renderResult(s.result, { expanded: true, isPartial: running(s) }, s.theme, context).render(room) : undefined);
-		// the plan's own first line says what the row above it says
-		return [...(s.name === "todo_write" ? call.slice(1) : call), ...(result ?? clean(textOf(s.result?.content)).split("\n").map((l) => cut(l, room)))].map((l) => `${" ".repeat(indent(width) + 2)}${l}`);
-	} catch {
-		return under(clean(textOf(s.result?.content)).split("\n"), width, "sub");
-	}
+	const asked = () => (Object.keys(s.args ?? {}).length ? wrap(askedOf(s.args), room).map((l) => paint(l, { ink: "faint" })) : []);
+	const came = () => (s.result ? wrap(textOf(s.result.content), room) : []);
+	const lines = () => {
+		try {
+			const call = s.own?.renderCall?.(s.args, s.theme, context).render(room) ?? asked();
+			const result = s.result && s.own?.renderResult?.(s.result, { expanded: true, isPartial: running(s) }, s.theme, context).render(room);
+			// the plan's own first line says what the row above it says
+			return [...(s.name === "todo_write" ? call.slice(1) : call), ...(result ?? came())];
+		} catch {
+			return [...asked(), ...came()];
+		}
+	};
+	return lines().map((l) => `${" ".repeat(indent(width) + 2)}${l}`);
 }
 
 const FOR_YOU = /\b(?:careful|caution|warning|beware|heads[- ]up|important|attention|danger|urgent|(?:you(?:\'ll)?|please) (?:have to|need to|must|should|will need|rotate|check|decide|confirm)|DECISION NEEDED)\b/i;
@@ -689,9 +691,6 @@ class Canvas {
 const toggle = <T>(set: Set<T>, one: T) => void (set.delete(one) || set.add(one));
 const STATES: [(s: Step) => unknown, Call["state"]][] = [[running, "running"], [(s) => held(s) || !broke(s), "warned"], [failed, "failed"]];
 const stateOf = (s: Step): Call["state"] => STATES.find(([is]) => is(s))?.[1] ?? "done";
-/** Why the newest thing failed, while it is the last thing that happened; a gate's reason is in its line. */
-const reasonOf = (why: Step | undefined, newest: boolean): Step | undefined => (newest && why && !held(why) ? why : undefined);
-const reasonRows = (s: Step, width: number): string[] => outcomeOf(s.name, s.args, s.result, true, width).body;
 type Folding = ReturnType<typeof folding>;
 let active: Folding | undefined;
 /** For a tool that draws itself (cards.ts): its row goes into the line of pills with the rest of a finished turn. */
@@ -704,6 +703,9 @@ export const foldedAway = (message: any): boolean => active?.hides(message) ?? f
 export const refusalGone = (card: object, expanded: boolean): boolean => !expanded && (active?.over(card) ?? false);
 
 const DOING: Record<string, string> = { Read: "Reading", Edit: "Editing", Write: "Writing", Run: "Running", Search: "Searching for", Find: "Looking for", List: "Listing", Plan: "Updating the plan", Agent: "Waiting for" };
+
+const isText = (part: any): boolean => part?.type === "text" && !!part.text?.trim();
+const isCall = (part: any): boolean => part?.type === "toolCall";
 
 /** Which calls belong together, and the renderers that draw them so. */
 export function folding() {
@@ -725,11 +727,11 @@ export function folding() {
 	function walk(message: any) {
 		({ current, heading } = start);
 		for (const part of Array.isArray(message?.content) ? message.content : []) {
-			if (part?.type === "text" && part.text?.trim()) {
+			if (isText(part)) {
 				current = undefined;
 				heading = headingOf(part.text) ?? "";
 			}
-			if (part?.type !== "toolCall") continue;
+			if (!isCall(part)) continue;
 			const known = groups.get(part.id);
 			if (known) {
 				current = known.apart ? undefined : known;
@@ -768,7 +770,7 @@ export function folding() {
 		if (message?.role !== "assistant") return;
 		walk(message);
 		const said = textOf(message.content).trim();
-		if (said && message.timestamp && !message.content.some((c: any) => c?.type === "toolCall")) {
+		if (said && message.timestamp && !message.content.some(isCall)) {
 			final = { back: false };
 			turn.replies.set(message.timestamp, Object.assign(final, { said }));
 			answered.set(message.timestamp, turn);
@@ -808,15 +810,19 @@ export function folding() {
 	/** The groups of a turn that something is drawn for. */
 	const drawnIn = (t: Turn) => t.groups.filter((g) => g.ids.some((id) => steps.has(id)));
 	/** How many of the oldest groups stand in one line. A group on its own takes no less room folded. */
-	function foldedIn(t: Turn, all = drawnIn(t)): number {
+	function foldedIn(t: Turn, all: Group[]): number {
 		if (t.settled) return all.length;
 		return all.length > LIVE + 1 ? all.length - LIVE : 0;
 	}
+	/** It is told in the line of the older groups, not in its own place. */
+	const isFolded = (group: Group, all: Group[]) => !group.turn.open && all.indexOf(group) < foldedIn(group.turn, all);
 
 	/** One step under its open line; a click shows all of it. */
 	function stepRow(on: Canvas, whole: Set<string>, id: string, s: Step) {
 		const note = running(s) || s.name === "todo_write" ? [] : outcomeOf(s.name, s.args, s.result, failed(s), on.width).note;
-		on.put(callRow({ ...words(s), state: stateOf(s), note, ms: s.context.durationMs }, on.width, true), () => toggle(whole, id));
+		const mark = foldMark(whole.has(id));
+		if (!note.length) mark.text = mark.text.trim(); // the row keeps its own distance to the first note
+		on.put(callRow({ ...words(s), state: stateOf(s), note: [...note, mark], ms: s.context.durationMs }, on.width, true), () => toggle(whole, id));
 		if (whole.has(id)) on.lines.push(...wholeOf(s, on.width));
 	}
 	/** Where a step is listed: with its kind, or with the last one when it has nothing to say, like a failure that was put right. One that runs is told above the prompt. */
@@ -828,14 +834,16 @@ export function folding() {
 	/** A line for each kind in `of`, and under an open one its steps. */
 	function section(on: Canvas, t: Turn, of: (readonly [string, Step])[], open: Set<Kind>, newest: boolean) {
 		const { lines: kinds, why } = linesOf(of.map(([, s]) => s), everyStep(t), told);
-		const reasons = [reasonOf(why, newest)].filter((s) => s !== undefined);
 		for (const l of kinds) {
-			on.put(lineRow(l, open.has(l.kind), on.width), () => toggle(open, l.kind));
+			const act = () => toggle(open, l.kind);
+			on.put(lineRow(l, open.has(l.kind), on.width), act);
 			if (open.has(l.kind)) of.filter(([, s]) => homeIn(kinds, s) === l.kind).forEach(([id, s]) => stepRow(on, t.whole, id, s));
-			else on.lines.push(...reasons.filter((s) => homeIn(kinds, s) === l.kind).flatMap((s) => reasonRows(s, on.width)));
+			// why the newest thing failed, while it is the last thing that happened; a gate's reason is in its line
+			else if (newest && why && !held(why) && homeIn(kinds, why) === l.kind) for (const reason of outcomeOf(why.name, why.args, why.result, true, on.width).body) on.put(reason, act);
 		}
 	}
-	const everyStep = (t: Turn) => drawnIn(t).flatMap((g) => stepsOf(g).map(([, s]) => s));
+	const everyStep = (t: Turn) => t.groups.flatMap((g) => stepsOf(g).map(([, s]) => s));
+	const spinning = (t: Turn) => !panel.doing && everyStep(t).some(running);
 	/** The oldest groups of a turn in one line; of one that is over all groups, and a line of each kind too. */
 	function foldedRows(on: Canvas, t: Turn, older: Group[]) {
 		const of = older.flatMap(stepsOf);
@@ -858,7 +866,7 @@ export function folding() {
 	}
 	const isFirst = (group: Group, id: string) => stepsOf(group)[0]?.[0] === id;
 
-	/** What the component of call `id` draws: `self` where a call with a row of its own shows it. Undefined: nothing. */
+	/** What the component of call `id` draws: `self` where a call with a row of its own shows it. */
 	function linesFor(group: Group, id: string, width: number): { lines: string[]; spots: Spots; self: boolean } {
 		const on = new Canvas(group.turn, width);
 		const self = isFirst(group, id) && placeRows(on, group);
@@ -868,14 +876,11 @@ export function folding() {
 	function placeRows(on: Canvas, group: Group): boolean {
 		const t = group.turn;
 		const all = drawnIn(t);
-		const at = all.indexOf(group);
-		const older = all.slice(0, foldedIn(t, all));
-		if (at === 0) foldedRows(on, t, older);
-		if (at < older.length && !t.open) return false;
-		partRows(on, group, isNewest(t, all, group));
+		if (all[0] === group) foldedRows(on, t, all.slice(0, foldedIn(t, all)));
+		if (isFolded(group, all)) return false;
+		partRows(on, group, !t.settled && all.at(-1) === group);
 		return group.apart;
 	}
-	const isNewest = (t: Turn, all: Group[], group: Group) => !t.settled && all.at(-1) === group;
 
 	const groupOf = (context: any) => (context.expanded ? undefined : groups.get(context.toolCallId));
 	/** What is known of a call from now on. */
@@ -889,7 +894,7 @@ export function folding() {
 	}
 
 	/** Draws the lines of a turn in the place of the call that `context` is about; `single` is the call as it draws itself. */
-	function placed(context: any, single: any, live: (t: Turn) => boolean) {
+	function placed(context: any, single: any) {
 		let kept: { version: number; group: Group; spots: Spots; self: boolean; rows: number } | undefined;
 		let moving = false;
 		const all = drawn(
@@ -897,7 +902,7 @@ export function folding() {
 				const group = groupOf(context)!;
 				const { lines, spots, self } = linesFor(group, context.toolCallId, width);
 				kept = { version: group.turn.version, group, spots, self, rows: lines.length };
-				moving = live(group.turn);
+				moving = spinning(group.turn);
 				return lines;
 			},
 			() => moving || kept?.group !== groupOf(context) || kept?.version !== kept?.group.turn.version,
@@ -924,7 +929,6 @@ export function folding() {
 			},
 		} as any;
 	}
-	const spinning = (t: Turn) => !panel.doing && t.groups.some((g) => stepsOf(g).some(([, s]) => running(s)));
 
 	/** `alone` draws a call that has no place in a run, and every call while ctrl+o has them open. */
 	function fold(name: string, pi: ToolRenderers | undefined, alone: ToolRenderers): ToolRenderers {
@@ -932,7 +936,7 @@ export function folding() {
 			renderShell: "self",
 			renderCall(args: any, theme: Theme, context: any) {
 				keep(context, { name, own: pi, args, theme });
-				return placed(context, alone.renderCall!(args, theme, context), spinning);
+				return placed(context, alone.renderCall!(args, theme, context));
 			},
 			renderResult(result: any, options: any, theme: Theme, context: any) {
 				keep(context, { name, own: pi, args: context.args, theme, result });
@@ -948,15 +952,13 @@ export function folding() {
 		if (!renderers.renderCall) return renderers;
 		const shows = (context: any) => {
 			const group = groupOf(context);
-			if (!group) return true;
-			const all = drawnIn(group.turn);
-			return group.turn.open || all.indexOf(group) >= foldedIn(group.turn, all);
+			return !group || !isFolded(group, drawnIn(group.turn));
 		};
 		return {
 			...renderers,
 			renderCall(args: any, theme: Theme, context: any) {
 				keep(context, { name, own: renderers, args, theme });
-				return placed(context, renderers.renderCall!(args, theme, context), spinning);
+				return placed(context, renderers.renderCall!(args, theme, context));
 			},
 			...(renderers.renderResult
 				? {
@@ -974,17 +976,17 @@ export function folding() {
 		fold,
 		apart,
 		now(): { text: string; since: number } | undefined {
-			const at = turn.groups.flatMap((g) => stepsOf(g).map(([, s]) => s)).filter((s) => running(s) && s.context.executionStarted !== false);
+			const at = everyStep(turn).filter((s) => running(s) && s.context.executionStarted !== false);
 			const s = at.at(-1);
 			if (!s) return undefined;
 			const { verb, target } = told.has(s.name) ? { verb: "Agent", target: told.get(s.name)!({ args: s.args, text: "", details: undefined, isError: false }).name } : words(s);
 			const checks = verb === "Run" ? checksIn(commandOf(s)) : [];
-			const what = checks.length ? [...new Set(checks.map((c) => checkName(c.check)))].map((n) => (n === "Tests" ? "the tests" : n)).join(" and ") : clean(target).replace(/\s+/g, " ").trim();
+			const what = checks.length ? [...new Set(checks.map((c) => checkName(c.check)))].map((n) => (n === "Tests" ? "the tests" : n)).join(" and ") : flat(target);
 			return { text: `${verb === "Plan" ? DOING.Plan : `${DOING[verb] ?? verb} ${what}`}${at.length > 1 ? ` and ${at.length - 1} more` : ""}`.trim(), since: s.since ?? Date.now() };
 		},
 		hides(message: any): boolean {
 			const parts: any[] = Array.isArray(message?.content) ? message.content : [];
-			const ids = parts.filter((p) => p?.type === "toolCall").map((p) => p.id);
+			const ids = parts.filter(isCall).map((p) => p.id);
 			if (!ids.length) {
 				// a gate sent this reply back; the one that came instead says as much
 				const mine = message?.timestamp;
@@ -992,9 +994,8 @@ export function folding() {
 				return !!t && t.settled && !t.open && replaced(t, mine);
 			}
 			const group = groups.get(ids[0]);
-			if (!group || ids.some((id) => steps.get(id)?.context.expanded || !steps.has(id))) return false;
-			if (message.stopReason === "length") return false;
-			return parts.every((p) => p?.type !== "text" || !p.text?.trim() || headingOf(p.text) !== undefined) && parts.findLastIndex((p) => p?.type === "text" && p.text?.trim()) < parts.findLastIndex((p) => p?.type === "toolCall");
+			if (!group || message.stopReason === "length" || ids.some((id) => steps.get(id)?.context.expanded || !steps.has(id))) return false;
+			return parts.every((p) => !isText(p) || headingOf(p.text) !== undefined) && parts.findLastIndex(isText) < parts.findLastIndex(isCall);
 		},
 		over(card: object): boolean {
 			if (!cards.has(card)) cards.set(card, turn);

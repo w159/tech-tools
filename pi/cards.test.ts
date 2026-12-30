@@ -43,10 +43,26 @@ test("the stop card says what is still open, and expands to every word", () => {
 	const short = draw(render(message, { expanded: false }, theme), 200).join("\n");
 	expect(short).toMatch(/! Gate +Reply sent back/);
 	expect(short).toContain("No independent check is recorded: Have the verifier confirm the change");
-	expect(short).toMatch(/ and 1 more$/);
+	expect(short).toMatch(/ and 1 more +[▸>]$/);
 	expect(short).not.toMatch(/\(k\)|\(b\)|\[atlas\]/); // the gate's own letters say nothing to a person
 	expect(message.content).toBe(REASON);
 	expect(render({ content: "" }, { expanded: false }, theme)).toBeUndefined();
+});
+
+test("a click on the stop card opens every word, stays open when Pi draws it again, and closes", () => {
+	const render = host().messages["atlas-stop"];
+	const message = { content: REASON, timestamp: 77 };
+	const card = render(message, { expanded: false }, theme);
+	const click = { type: "click", button: "left", x: 4, y: 0 };
+	expect(draw(card, 120)).toHaveLength(1);
+	expect(draw(card, 120)[0]!.trimEnd()).toMatch(/ [▸>]$/);
+	expect(card.handleMouse({ ...click, type: "move" })).toBeUndefined();
+	expect(card.handleMouse(click)).toEqual({ handled: true });
+	expect(draw(card, 120).join("")).toContain("(k) Record the lesson.");
+	const again = render(message, { expanded: false }, theme);
+	expect(draw(again, 120).join("")).toContain("(k) Record the lesson.");
+	again.handleMouse(click);
+	expect(draw(again, 120)).toHaveLength(1);
 });
 
 const tool = (name: string) => host().resolvers[0](name, () => ({ renderShell: "default" }));
@@ -57,7 +73,7 @@ test("the same refusal again is one line, a new one is told whole", () => {
 	const say = (reason: string, timestamp: number, expanded = false) => draw(render({ content: reason, timestamp }, { expanded }, theme), 120);
 	const other = `${REASON}\n- (f) docs drift; add it`;
 	expect(say(other, 1)[0]).toContain("No independent check is recorded");
-	expect(say(other, 2).map((l) => l.trimEnd())).toEqual(["  ! Gate        Reply sent back again"]);
+	expect(say(other, 2).map((l) => l.trimEnd())).toEqual(["  ! Gate        Reply sent back again  ▸"]);
 	expect(say(other, 1)[0]).toContain("No independent check is recorded"); // the first keeps its words when it is drawn again
 	expect(say(other, 2, true).length).toBeGreaterThan(3);
 });

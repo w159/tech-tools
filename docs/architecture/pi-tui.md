@@ -11,6 +11,7 @@ How the screens of Atlas on Pi are put together, and the rules a new one follows
 2. **Nothing without content.** No heading over an empty list, no `--%`, no `0 agents`. A new session says where the
    project stands and what to do first.
 3. **What can be clicked looks it**: a filled button, or a row that ends in `›`, and both light up under the pointer.
+   What is folded ends in `▸` and a click opens it to the last word: wrapped, never cut (`wrap`, `foldable` in `tools.ts`).
    Keys work, but no key is printed in place of a button.
 4. **A role, never a color.** Screens name `text`, `sub`, `faint`, `accent`, `ok`, `warn`, `bad`; `look.ts` works them out
    from the theme in use so that text keeps a contrast of 4.4 on every surface, light or dark.

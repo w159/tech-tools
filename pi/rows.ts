@@ -10,7 +10,7 @@ import { badge, indent, isNarrow } from "./badge.ts";
 import { row, space } from "./kit.ts";
 import { Lines } from "./panel.ts";
 import { flat as textOf } from "./claude-shape.ts";
-import { callRow, cut, drawn, under, visibleWidth } from "./tools.ts";
+import { callRow, cut, drawn, foldable, foldMark, under, visibleWidth } from "./tools.ts";
 
 export { textOf };
 
@@ -20,25 +20,25 @@ export function registerRows(pi: ExtensionAPI) {
 		const text = textOf(message.content);
 		const { n, max, task } = roundOf(text) ?? { task: "" };
 		const said = n ? `Round ${n} of ${max}  ` : "";
-		return drawn((width) => {
-			const cells = width - indent(width) - visibleWidth(said) - 1;
-			const head = row([space(), badge("loop", { small: isNarrow(width) }), space(2), { text: said, ink: "text", bold: true }, { text: cut(plain(n ? task : `working out what proves it done: ${task}`), cells), ink: "sub" }], width, visibleWidth).line;
-			return options.expanded ? [head, ...under(text.split("\n").flatMap((l) => wrapTo(l, Math.max(8, width - indent(width) - 1))), width)] : [head];
-		});
+		return foldable((message as any).timestamp ?? message, options.expanded, (open) => drawn((width) => {
+			const cells = width - indent(width) - visibleWidth(said) - 4;
+			const head = row([space(), badge("loop", { small: isNarrow(width) }), space(2), { text: said, ink: "text", bold: true }, { text: cut(plain(n ? task : `working out what proves it done: ${task}`), cells), ink: "sub" }, foldMark(open)], width, visibleWidth).line;
+			return open ? [head, ...under(text.split("\n").flatMap((l) => wrapTo(l, Math.max(8, width - indent(width) - 1))), width)] : [head];
+		}));
 	});
 	pi.registerMessageRenderer?.("atlas-stop", (message, options, theme) => {
 		const text = textOf(message.content);
 		const [head, ...items] = refusal(text);
-		return new Lines(theme, (cols, _ui) => {
-			const rows: Line[] = wrapTo(head!, cols - 2).map((l, i) => [i ? gap(2) : bold(`${M.warn} `, "warn"), bold(l)]);
+		return foldable((message as any).timestamp ?? message, options.expanded, (open) => new Lines(theme, (cols, _ui) => {
+			const rows: Line[] = wrapTo(head!, cols - 5).map((l, i) => [i ? gap(2) : bold(`${M.warn} `, "warn"), bold(l), ...(i ? [] : [run(foldMark(open).text, "faint")])]);
 			for (const item of items) {
 				const p = problemOf(item);
 				rows.push(...wrapTo(p.title, cols - 4).map((l, i): Line => [gap(2), i ? gap(2) : run(`${M.next} `, "warn"), run(l)]));
-				if (p.fix && options.expanded) rows.push(...wrapTo(p.fix, cols - 4).map((l): Line => [gap(4), run(l, "sub")]));
+				if (p.fix && open) rows.push(...wrapTo(p.fix, cols - 4).map((l): Line => [gap(4), run(l, "sub")]));
 			}
-			if (options.expanded) rows.push([], ...text.split("\n").flatMap((l) => wrapTo(l, cols - 2)).map((l): Line => [gap(2), run(l, "faint")]));
+			if (open) rows.push([], ...text.split("\n").flatMap((l) => wrapTo(l, cols - 2)).map((l): Line => [gap(2), run(l, "faint")]));
 			return rows;
-		});
+		}));
 	});
 }
 const wrapTo = (text: string, cols: number): string[] => {
