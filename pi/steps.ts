@@ -552,13 +552,17 @@ export function folding() {
 			if (apart) current = undefined;
 		}
 	}
-	/** A gate refused the last reply. */
+	/** The last reply, while nothing has happened since that explains another one. */
+	let final: { back: boolean } | undefined;
+	/** A gate refused it. */
 	function refused() {
-		const last = [...turn.replies.values()].at(-1);
-		if (last) last.back = true;
+		if (final) final.back = true;
+		final = undefined;
 	}
 	function begin(message: any) {
-		if (message?.role === "custom" && message.customType === "atlas-stop") refused();
+		// Pi goes on by itself after a reply only when a gate sent that back; its refusal is no message of its own here
+		if (message?.role === "assistant" || message?.customType === "atlas-stop") refused();
+		else final = undefined;
 		if (message?.role === "user") {
 			settle();
 			turn = newTurn();
@@ -572,12 +576,14 @@ export function folding() {
 		walk(message);
 		const said = textOf(message.content).trim();
 		if (said && message.timestamp && !message.content.some((c: any) => c?.type === "toolCall")) {
-			turn.replies.set(message.timestamp, { said, back: false });
+			final = { back: false };
+			turn.replies.set(message.timestamp, Object.assign(final, { said }));
 			answered.set(message.timestamp, turn);
 		}
 		start = { current, heading };
 	}
 	function settle() {
+		final = undefined;
 		if (turn.settled) return;
 		turn.settled = true;
 		turn.version++;

@@ -357,7 +357,8 @@ test("a reply goes only when a gate sent it back and the last one says the same"
 		const c = chat();
 		c.ask();
 		c.emit("message_end", { message: at(1, first) });
-		if (back) c.emit("message_start", { message: { role: "custom", customType: "atlas-stop", content: "BLOCK", display: true } });
+		if (!back) c.done(); // it was over, and something else starts the next one
+		c.emit("message_start", { message: { role: "assistant", content: [] } });
 		c.emit("message_end", { message: at(2, second) });
 		c.done();
 		return [foldedAway(at(1, first)), foldedAway(at(2, second))];
