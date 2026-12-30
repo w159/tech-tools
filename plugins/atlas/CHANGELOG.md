@@ -1,5 +1,21 @@
 # Changelog
 
+## 19.9.0 - 2026-12-30: a badge for everything that happens on Pi
+
+### Changed
+- Pi: every line of the conversation opens with a badge, a glyph and a name of its own and a color, all equally wide. Phases are full fills; steps, gates, checks, agents, notes and replies are tints or fills of their own. The calls between two remarks are one line for each kind, with the results as pills; a click opens a line, a step or the parts.
+- Pi's default theme uses Atlas's own green, amber, red and blue.
+
+### Added
+- `atlas-doctor` warns when Ollama runs but lacks the model Atlas asks to classify prompts (`decision-model`). Until now it fell back to its code rules without a word.
+
+### Fixed
+- Pi: with its MCP support off no tool can reach claude-mem, and the gates still asked for the search, so no edit went through.
+- Pi: a remark above its calls was cut after five lines.
+- Pi: a failed agent vanished when another one of its role came back well; a refusal by the git, fallow or claude-mem gate looked like a failed command; names like `__init__` lost their marks in a remark.
+- The Stop gate can re-run a test command with plain variables in front, such as `NO_COLOR=1 pytest -q` or `env -u CI bun test`, and sets them for that run. `PATH`, `PYTHONPATH`, tokens and other variables are still refused.
+- Pi drops no plain text of a session start or prompt hook any more. The model gets it, and a warning of the doctor is also shown to you.
+
 ## 19.8.0 - 2026-12-30: a clean conversation on Pi, and Optimize always at hand
 
 ### Changed

@@ -1,12 +1,27 @@
 # Changelog
 
-## Unreleased -- the push check gives one answer in every terminal, and lets deletions through
+## atlas 19.9.0, marketplace 6.24.0 - 2026-12-30: a badge for everything that happens on Pi
 
+- Changed, conversation on Pi (atlas): every line opens with a badge, a glyph and a name of its own and a color, all equally wide. A phase and the step like it share a hue (`Implement` and `Edit`). Phases (`Research`, `Theory`, `Test`, `Validate`, `Implement`, `Verify`, `Done`, `Blocked`, `Your turn`) are full fills; steps (`Read`, `Search`, `Run`, `Edit`, `Plan`, `Tool`, `Agent`, `Gate`, `Check`), notes, loop rounds and replies have theirs. One table holds them: `pi/badge.ts`.
+- Changed, steps on Pi (atlas): the calls between two remarks are one line for each kind in place of one line for all, with the results as pills. A finished request is `Work` and one line of each kind. A click on a line lists its steps, on a step shows all of it, on `Work` opens the parts.
+- Changed, Pi's default theme (atlas): green, amber, red and blue are Atlas's own and no longer the terminal's, where yellow is often olive. The ``` lines around code are not drawn in ink any more.
+- Changed, command deck on Pi (atlas): the list has more room for its descriptions.
+- Fixed, claude-mem gates on Pi (atlas): with Pi's MCP support off no tool can reach claude-mem, and the gates still asked for the search, so no edit went through. Pi now tells them when there is no way to make it (`recall_route`), as omp does.
+- Added, `atlas-doctor` (atlas) warns when Ollama runs but lacks the model Atlas asks to classify prompts (`decision-model`). Until now it fell back to its code rules without a word.
+- Fixed, The Stop gate (atlas) can re-run a test command with plain variables in front, such as `NO_COLOR=1 pytest -q` or `env -u CI bun test`, and sets them for that run. `PATH`, `PYTHONPATH`, tokens and other variables are still refused.
+- Fixed, Pi (atlas) drops no plain text of a session start or prompt hook any more. The model gets it, and a warning of the doctor is also shown to you.
+- Fixed, signs on Pi (atlas): with `NO_COLOR` and `ATLAS_ASCII` together the signs inside `[ ]` were not ASCII.
+- Fixed, remarks on Pi (atlas): a remark above its calls was cut after five lines; it is shown to its last word.
+- Fixed, agents on Pi (atlas): a failed agent vanished from a finished request when another one of its role came back well. It stays until the same job did, by its name, its task or its resumed run, and is told with its name.
+- Fixed, steps on Pi (atlas): a git, fallow or claude-mem gate that refuses a call is told as a gate that held it back, not as a failed command. A program this machine lacks is told at every width.
+- Fixed, remarks on Pi (atlas): `__init__` and `a**2` keep their marks, a link keeps its address, and a word wider than the window is broken, not cut.
+- Fixed, terminal check of Pi (repo): it looked for the card of a refused reply, which folds away since 19.8.0; it now looks for the notice that stays.
 - Fixed, Pi tests (repo): 8 tests in 4 files failed when run in Ghostty, kitty or WezTerm, because Atlas draws icons there and the tests expected the plain buttons. More failed with `NO_COLOR` or `ATLAS_ASCII`. `pi/tui-stub.ts` now gives every test the same terminal, also when one file is run by hand.
 - Added, Pi tests (repo): the icon buttons of the command deck, the learning screen, the footer and the row above the prompt are drawn and clicked.
 - Fixed, push check (repo): a push that only deletes branches or tags runs no step. A push with any code, or a run by hand, still runs them all.
 - Fixed, `scripts/test_gate_sh.py` (repo): three tests failed on a machine without Pi.
 - Fixed, Pi test (repo): the test that resumes a cut-off worker gave the worker 1 second and failed in 2 of 5 runs of the whole check on a busy machine. It now waits until the worker is up and stops it.
+- Known: an extension that limits each collapsed call to a few rows cuts these lines too.
 
 ## atlas 19.8.0, marketplace 6.23.0 - 2026-12-30: a clean conversation on Pi, and Optimize always at hand
 
