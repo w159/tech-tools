@@ -205,6 +205,8 @@ test("short words become the heading of their calls; an answer, a list or code s
 	expect(headingOf("I look first.")).toBe("I look first.");
 	expect(headingOf("**ATLAS** | 🔨 implement | rounding once")).toBeDefined();
 	expect(headingOf("**ATLAS** | ✅ done | proven")).toBeUndefined();
+	// what is meant for the person stays in the conversation
+	for (const said of ["Careful: the live key is in app.py. You have to rotate it today.", "Should I also change the refunds?", "Warning: this drops the table."]) expect(headingOf(said)).toBeUndefined();
 	for (const whole of ["```ts\na\n```", "| a | b |\n|---|---|", "word ".repeat(80), "a\nb\nc\nd"]) expect(headingOf(whole)).toBeUndefined();
 	const c = chat();
 	c.ask();
@@ -300,6 +302,69 @@ test("no trouble is lost: another check passing, another folder, a narrow line",
 	expect(line(30, ran("bun test", " 5 pass\n 0 fail"), { name: "bash", args: { command: "sleep 100" } })).toContain("sleep");
 	const all = line(24, ran("cat a", "x", true), ran("bun test", " 1 pass\n 2 fail", true), { name: "bash", args: { command: "sleep 100" } });
 	expect(all.match(/✕/g)).toHaveLength(2);
+});
+
+test("a result is never told better than it was", () => {
+	const line = (...said: Said[]) => {
+		const c = chat();
+		c.say("", ...said);
+		return c.see(160)[0]![0]!.replace(/^ \S\s+/, "");
+	};
+	const one = (command: string, out: string, isError = false) => line(ran(command, out, isError));
+	// a module the project's own code cannot import is a failure, not a program that is missing
+	expect(one("python3 -m pytest shop/tests", "ModuleNotFoundError: No module named 'shop'\n3 failed, 20 passed in 0.2s\n\nCommand exited with code 1", true)).toBe("✕ 3 of 23 tests failed");
+	expect(one("python3 -m unittest tests.test_refund", "ModuleNotFoundError: No module named 'refund'\n\nCommand exited with code 1", true)).toBe("✕ Tests failed");
+	expect(one("python3 -m pytest", "/usr/bin/python3: No module named pytest\n\nCommand exited with code 1", true)).toBe("▲ pytest isn't installed");
+	// one verdict of many runs, and an exit code that a pipe hides
+	expect(one("for f in pi/*.test.ts; do bun test $f; done 2>&1 | tail -4", " 3 pass\n 0 fail")).toBe("▲ Tests: result unclear");
+	expect(one("npm test --workspaces 2>&1 | tail -4", "Tests: 3 passed, 3 total")).toBe("▲ Tests: result unclear");
+	expect(one("npx tsc --noEmit | head -5", "src/a.ts(3,1): error TS2304: Cannot find name 'x'.")).toMatch(/✕ .*failed$/);
+	expect(one("npx eslint . | tail -3", "✖ 12 problems (12 errors, 0 warnings)")).toMatch(/✕ .*failed$/);
+	expect(one("npx mocha 2>&1 | tail -20", "  9 passing (20ms)\n  2 failing")).toBe("✕ 2 of 11 tests failed");
+	expect(one("go test ./... 2>&1 | tail -5", "--- FAIL: TestAdd (0.00s)\nFAIL\nFAIL\tshop/cart\t0.01s\nFAIL")).toMatch(/^✕ 1 test failed$/);
+	expect(one("bun test || true", "error: Cannot find module './x'")).toBe("✕ Tests failed");
+	expect(one("make lint | tail -2", "all good")).toBe("▲ make lint: result unclear");
+	// nothing ran
+	expect(one("cargo test", "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored")).toBe("▲ No tests ran");
+	expect(one("go test ./...", "?   \tshop\t[no test files]")).toBe("▲ No tests ran");
+	expect(one("pytest -q", "5 skipped in 0.01s")).toBe("▲ No tests ran");
+	// which of them failed
+	expect(one("bun test && bun run lint", " 5 pass\n 0 fail\nlint: 3 problems", true)).toBe("✕ lint failed");
+	// a pass from before the last edit is not about what stands there now; a text needs no check
+	expect(line(ran("bun test", " 5 pass\n 0 fail"), edited("src/a.ts"))).toBe("Edited a.ts +2 −1   5 tests passed before the last edit");
+	expect(line(ran("bun test", " 5 pass\n 0 fail"), edited("README.md"))).toMatch(/✓ 5 tests passed$/);
+	expect(line(ran("bun test", " 5 pass\n 0 fail"), edited("src/a.ts"), ran("bun test", " 5 pass\n 0 fail"))).toMatch(/✓ 5 tests passed$/);
+	// another service call is another call
+	const call = (args: object, isError = false): Said => ({ name: "mcp__crm__update_contact", args, result: text(isError ? "403 forbidden" : "ok"), isError });
+	expect(line(call({ id: 1, email: "x" }, true), call({ id: 1, phone: "y" }))).toContain("✕ 1 step failed");
+	// a search that finds nothing, and one whose answer decides what runs next
+	expect(one("git log --oneline | grep voucher", "(no output)\n\nCommand exited with code 1", true)).not.toContain("✕");
+	expect(one("grep -c TODO src/a.ts", "0\n\nCommand exited with code 1", true)).not.toContain("✕");
+	expect(one("grep -q ready status.txt && ./deploy.sh", "(no output)\n\nCommand exited with code 1", true)).toContain("✕");
+	for (const command of [`echo '${"x".repeat(520)}' > config/prod.json`, `${"echo a\n".repeat(51)}echo x > prod.env`, "sort -u -o words.txt words.txt", "awk 'BEGIN{system(\"rm -rf build\")}'", "uniq a.txt b.txt"]) expect(one(command, "")).toStartWith("Ran");
+});
+
+test("in a narrow window how it went outlasts what was looked at", () => {
+	const c = chat();
+	c.say("", read("a.ts"), ran("make all"), ran("ruff check .", "bash: ruff: command not found\n\nCommand exited with code 127", true), edited("b.ts"), ran("bun test", " 5 pass\n 0 fail"));
+	expect(c.see(50)[0]![0]).toMatch(/Edited b\.ts \+2 −1 +✓ 5 tests passed$/);
+	expect(c.see(26)[0]![0]).toMatch(/^ ▸ +✓ 5 tests passed$/);
+});
+
+test("a reply goes only when a gate sent it back and the last one says the same", () => {
+	const at = (time: number, words: string) => ({ role: "assistant", timestamp: time, content: [{ type: "text", text: words }] });
+	const turn = (back: boolean, first: string, second: string) => {
+		const c = chat();
+		c.ask();
+		c.emit("message_end", { message: at(1, first) });
+		if (back) c.emit("message_start", { message: { role: "custom", customType: "atlas-stop", content: "BLOCK", display: true } });
+		c.emit("message_end", { message: at(2, second) });
+		c.done();
+		return [foldedAway(at(1, first)), foldedAway(at(2, second))];
+	};
+	expect(turn(true, "The totals round once and the test passes.", "The totals round once and the test passes. The changelog has it too.")).toEqual([true, false]);
+	expect(turn(true, "The refund test is in tests/test_refund.py.", "All six plan items are closed now.")).toEqual([false, false]);
+	expect(turn(false, "The build FAILED: missing symbol foo in x.c.", "The docs upload finished without problems.")).toEqual([false, false]);
 });
 
 test("a pass is only said when nothing in the line could hide a failure", () => {

@@ -3,11 +3,12 @@
 ## 19.8.0 - 2026-12-30: a clean conversation on Pi, and Optimize always at hand
 
 ### Changed
-- `Optimize` is the first button under the prompt on Pi and always there, not only from 50 characters on. After a rewrite the same button says `Undo optimize`. With nothing or one word typed it says what it needs, and when the model fails your words stay and it says why. Also `/optimize <request>`.
+- `Optimize` is the first button under the prompt on Pi and always there, not only from 50 characters on. After a rewrite the same button says `Undo optimize`, and once you changed the new words `My first words` brings yours back. With nothing or one word typed it says what it needs. When the model fails, refuses, or leaves out a file, a link or most of a long paste, your words stay and it says why. Also `/optimize <request>`.
 - A finished request on Pi is one line above the answer: what was read, run and edited, and how the checks went. While Atlas works, the calls between two remarks are one such line under the remark, and older ones gather above it. Blue is looking, violet is changing, teal is another agent, grey is routine, and green, amber and red are only for how it went. Click a line for the steps, a step for all of it.
 - A failure on Pi says why in up to three lines while it is the last thing that happened, and is gone once the same thing worked, also later in the request. A check that still fails stays red. Nothing found, a program that is not installed and a request you stopped are no longer called failures.
-- The row above the prompt on Pi says what runs in words (`Running the tests`), once. The model's thinking, its remarks between steps and replaced replies fold away with the work; ctrl+t brings thinking back, `ATLAS_PI_THINKING=on` keeps it.
-- The options of a reply that says `DECISION NEEDED` are buttons on Pi, with or without a question mark.
+- A check on Pi is told as it was: amber `Tests: result unclear` when a pipe or a loop hides how it went, `No tests ran`, and grey `5 tests passed before the last edit` once the code changed after it. The results of mocha, Go, Playwright and unittest are read too.
+- The row above the prompt on Pi says what runs in words (`Running the tests`), once. The model's thinking, its remarks between steps and replaced replies fold away with the work, except a question or a warning to you; ctrl+t brings thinking back, `ATLAS_PI_THINKING=on` keeps it.
+- Every option of a question on Pi has a button in windows of any width, and a reply that says `DECISION NEEDED` gets them without a question mark. A numbered list beside a question that asks for no choice no longer does.
 
 ### Added
 - Home on Pi shows which Atlas version runs. When `pi update` brought a newer one while Pi was open, `Load Atlas <version>` above the prompt loads it.

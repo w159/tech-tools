@@ -49,7 +49,16 @@ export function cleaned(reply: string, draft: string): string {
 	let text = stripEscapes(reply).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").trim();
 	text = /^<(prompt|draft)>\s*([\s\S]*?)\s*<\/\1>$/.exec(text)?.[2] ?? text;
 	if (!draft.trimStart().startsWith("```")) text = /^```\w*\n([\s\S]*?)\n```$/.exec(text)?.[1] ?? text;
+	// "Sure, here is the improved prompt:" is said to the owner, not to the agent
+	text = /^(?:sure|certainly|of course|okay|ok|here(?:'s| is| you go))\b[^\n]*:[ \t]*\n+([\s\S]+)$/i.exec(text)?.[1] ?? text;
 	return text.trim();
+}
+const REFUSED = /^(?:i(?:'|’)?m sorry|sorry,|i (?:can(?:no|'|’)t|am unable|won(?:'|’)t))/i;
+/** What the owner put in on purpose and the new words leave out: a file, a link, or most of a long paste. */
+export function lost(draft: string, better: string): string | undefined {
+	const named = draft.match(/(?<![\w.])@[\w./-]*\w|https?:\/\/[^\s)>"']*[^\s)>"'.,;:]/g) ?? [];
+	const gone = named.find((n) => !better.includes(n));
+	return gone ?? (draft.length > 2000 && better.length < draft.length / 2 ? "part of what you pasted" : undefined);
 }
 
 /** Two words say something that can be said better; one does not. */
@@ -71,7 +80,7 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 	let before: { draft: string; better: string } | undefined;
 	let spin: ReturnType<typeof setInterval> | undefined;
 
-	async function rework(mine: AbortController, draft: string): Promise<string | undefined> {
+	async function rework(mine: AbortController, draft: string, origin?: string): Promise<string | undefined> {
 		const talk = ctx.sessionManager.getBranch().flatMap((e: any) => (e?.type === "message" ? [e.message] : []));
 		const text = requestFor(draft, { project: basename(ctx.cwd), files: board().proof.files, talk });
 		const late = AbortSignal.timeout(ASK_MS);
@@ -88,11 +97,14 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 		if (reply.stopReason !== "stop") return `Not optimized: ${late.aborted ? "the model took too long" : reply.stopReason === "length" ? "the prompt is too long" : errorOf(reply.errorMessage ?? "") || "the model gave no answer"}`;
 		const better = cleaned(textOf(reply.content), draft);
 		if (!better || COMMAND.test(better)) return "Not optimized: the model gave no usable prompt";
+		if (REFUSED.test(better) && !REFUSED.test(draft.trim())) return "Not optimized: the model would not rewrite this";
+		const gone = lost(draft, better);
+		if (gone) return `Not optimized: the new prompt left out ${gone}`;
 		const now = ctx.ui.getEditorText();
 		if (!same(now, draft)) return now.trim() ? "Not optimized: you changed the prompt in the meantime" : undefined; // sent or cleared
 		if (same(better, draft)) return "The prompt is good as it is.";
 		ctx.ui.setEditorText(better);
-		before = { draft, better };
+		before = { draft: origin ?? draft, better };
 		return undefined; // the new words are in front of the owner, and the button says Undo
 	}
 
@@ -102,11 +114,13 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 		if (COMMAND.test(draft) || !enough(draft)) return ctx.ui.notify(COMMAND.test(draft) ? "A command is run as it is: there is nothing to optimize." : draft.trim() ? "That is too short to optimize. Say what you want in a few words." : EMPTY, "info");
 		if (!ctx.model) return ctx.ui.notify("Not optimized: no model is selected", "warning");
 		const mine = (running = new AbortController());
-		before = undefined;
+		// a second round on its own result still goes back to the owner's words, also when it comes to nothing
+		const origin = before && same(draft, before.better) ? before.draft : undefined;
+		if (!origin) before = undefined;
 		spin = setInterval(redraw, SPIN_MS);
 		(spin as { unref?(): void }).unref?.();
 		redraw();
-		void rework(mine, draft)
+		void rework(mine, draft, origin)
 			.catch((error) => `Not optimized: ${errorOf(String(error?.message ?? error))}`)
 			.then((said) => {
 				if (said && !mine.signal.aborted) ctx.ui.notify(said, said.startsWith("Not") ? "warning" : "info");
@@ -123,6 +137,7 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 		running = undefined;
 		redraw();
 	}
+	/** The owner's own words are kept until the prompt is sent or emptied. */
 	function undo() {
 		const draft = before?.draft;
 		before = undefined;
@@ -136,8 +151,15 @@ export function optimizer(ctx: ExtensionContext, pi: Pick<ExtensionAPI, "appendU
 			if (knobOff("ATLAS_PI_OPTIMIZE")) return;
 			if (running) return { label: "Stop optimizing", state: "busy", act: stop };
 			const text = ctx.ui.getEditorText();
+			if (before && !text.trim()) before = undefined;
 			if (before && same(text, before.better)) return { label: "Undo optimize", state: "undo", act: undo };
 			return { label: "Optimize", state: !COMMAND.test(text) && enough(text) ? "ready" : "idle", act: start };
+		},
+		/** Beside it once the new words were changed: back to the owner's first ones. */
+		original(): OptimizeButton | undefined {
+			if (knobOff("ATLAS_PI_OPTIMIZE") || running || !before) return;
+			const text = ctx.ui.getEditorText();
+			return text.trim() && !same(text, before.better) ? { label: "My first words", state: "undo", act: undo } : undefined;
 		},
 		/** The same from the keyboard: starts, or stops what runs. With words of its own those go into the box first. */
 		run(words = "") {

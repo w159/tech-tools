@@ -201,6 +201,8 @@ export interface Facts {
 	toggle?: () => void;
 	/** Reworks what is in the prompt box (optimize.ts). */
 	optimize?: OptimizeButton;
+	/** The words from before, once the rewritten ones were changed. */
+	original?: OptimizeButton;
 }
 export interface Actions {
 	/** A click target for a slash command; undefined when the command does not exist. */
@@ -223,6 +225,7 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 		const mark = state === "busy" ? `${spinNow()} ` : lead(state === "undo" ? "history" : "optimize");
 		push({ ...button(`${mark}${label}`, "plain", act), ...(state === "idle" ? {} : { ink: tokens()[state === "undo" ? "warn" : "accent"] }) }, 0);
 		left.push({ ...space(), drop: 3 });
+		if (facts.original) push(button(`${lead("history")}${facts.original.label}`, "ghost", facts.original.act), 1);
 	}
 	const deck = actions.run("deck");
 	if (deck) push(button(`${lead("commands")}Commands`, "ghost", deck), 3);
@@ -328,7 +331,7 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 			const part = clickable((width) => {
 				const beside = panelShown(terminal);
 				const toggle = panel.fits(terminal) && !panel.off ? () => panel.show(!panel.wanted) : undefined;
-				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), where: named() ? "" : [plain(basename(ctx.cwd)), plain(data.getGitBranch() ?? "")].filter(Boolean).join("  "), beside, toggle, optimize: optimize.button() }, actions);
+				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), where: named() ? "" : [plain(basename(ctx.cwd)), plain(data.getGitBranch() ?? "")].filter(Boolean).join("  "), beside, toggle, optimize: optimize.button(), original: optimize.original() }, actions);
 				onScreen = drawn.alertShown;
 				return [drawn.row];
 			});

@@ -153,9 +153,14 @@ export function verdictOf(output: string): Verdict | undefined {
 	const cargo = lines.filter((l) => l.startsWith("test result:"));
 	const tests = lines.filter((l) => /^\s*Tests:?\s+\d/.test(l));
 	const pytest = lines.filter((l) => /^[=\s]*\d+ [a-z]+(?:, \d+ [a-z]+(?: passed| failed)?)* in [\d.]+s/.test(l));
+	// mocha, go and playwright; each count or package on a line of its own
+	const mocha = lines.filter((l) => /^\s*\d+ (?:passing|failing|pending)\b/.test(l));
+	const go = lines.filter((l) => /^(?:ok|FAIL)\s+\S+\s+[\d.(\[]/.test(l));
+	const goLost = lines.filter((l) => /^\s*--- FAIL: /.test(l)).length || go.filter((l) => l.startsWith("FAIL")).length;
+	const played = lines.filter((l) => /^\s{2}\d+ (?:passed|failed|flaky)(?: \([\d.]+m?s\))?\s*$/.test(l));
 	const suites = lines.filter((l) => /^\s*Test (?:Suites:|Files)\s+\d/.test(l));
 	const sum = (of: string[], word: string) => of.reduce((n, l) => n + Number(new RegExp(`(\\d+) ${word}\\b`).exec(l)?.[1] ?? 0), 0);
-	const said = [...cargo, ...tests, ...pytest];
+	const said = [...cargo, ...tests, ...pytest, ...played];
 	// bun and node give each count a line of its own
 	const own = (word: string) => [...output.matchAll(new RegExp(`^\\s*(?:[#ℹ] ${word} (\\d+)|(\\d+) ${word})\\s*$`, "gm"))].map((m) => Number(m[1] ?? m[2]));
 	const total = (counts: number[]) => counts.reduce((n, x) => n + x, 0);
@@ -166,16 +171,22 @@ export function verdictOf(output: string): Verdict | undefined {
 		const [lost, broken] = [of("failures") + of("unexpected successes"), of("errors")];
 		return { passed: Math.max(0, Number(m[1]) - lost - broken - of("skipped")), lost, broken };
 	});
-	const failed = sum(said, "failed") + total(fail) + total(unit.map((u) => u.lost));
+	const failed = sum(said, "failed") + sum(mocha, "failing") + goLost + total(fail) + total(unit.map((u) => u.lost));
 	const verdict = {
-		passed: sum(said, "passed") + total(pass) + total(unit.map((u) => u.passed)),
+		passed: sum(said, "passed") + sum(mocha, "passing") + total(pass) + total(unit.map((u) => u.passed)),
 		failed,
 		errors: sum(pytest, "errors?") + (pass.length + fail.length ? total(own("errors?")) : 0) + (failed ? 0 : sum(suites, "failed")) + total(unit.map((u) => u.broken)),
-		runs: (cargo.length ? 1 : 0) + tests.length + pytest.length + fail.length + unit.length,
+		runs: (cargo.length ? 1 : 0) + mocha.filter((l) => l.includes("passing")).length + played.filter((l) => l.includes("passed")).length + tests.length + pytest.length + fail.length + unit.length,
 	};
 	return verdict.passed + verdict.failed + verdict.errors ? verdict : undefined;
 }
 
+/** A line that only a check that failed prints, for one whose exit code the shell line hides. */
+const LOST = /^(?:FAIL(?:ED|URE)?\b|error(?:\[\w+\])?:|\S+\(\d+,\d+\): error |.*:\d+:\d+ - error |\s*✖ \d+ problems? \((?!0 errors)|Found [1-9]\d* errors?\b|make: \*\*\* |npm ERR! |ModuleNotFoundError|ImportError|Traceback )/m;
+/** What a runner says when there was nothing to run. */
+const NOTHING_RAN = /no tests? (?:ran|found|files|to run)|\[no test files\]|\b0 (?:passed|tests|total|pass)\b|Ran 0 tests|^[=\s]*\d+ (?:skipped|deselected)[^\n]* in [\d.]+s/im;
+/** Runs the same check more than once, so one verdict in the output is not all of them. */
+const MANY = /(?:^|[;&|\n]\s*)(?:for|while|until)\s|\bxargs\b|\bparallel\b|-exec\b|--workspaces?\b|\s-ws\b|\s(?:-r|--recursive|--all)\b|\b(?:turbo|nx|lerna)\b/;
 const TESTS = /^(?:(?:python[\d.]*|uv|poetry) .*)?\b(?:pytest|unittest|jest|vitest|mocha|ava|tox|nose2|nextest|ctest|rspec|phpunit|playwright)\b|^\S+(?: run)? test(?:s|:\S+)?\b|(?:^|\/)(?:run[-_]?)?tests?\.\w+\b| --test\b/;
 /** A check in a word or two: "Tests", "tsc", "lint". The whole command is one click away. */
 export function checkName(check: string): string {
@@ -216,8 +227,8 @@ interface Turn {
 	/** The agent is done with it: what is left to read is its answer. */
 	settled: boolean;
 	open: boolean;
-	/** Replies without a call: how long each is, by its time. */
-	replies: Map<number, number>;
+	/** Replies without a call, by their time; `back` when a gate sent one back. */
+	replies: Map<number, { said: string; back: boolean }>;
 	/** Goes up with every change, so that a finished line costs nothing per frame. */
 	version: number;
 }
@@ -230,7 +241,12 @@ const LIVE = 3;
 
 const running = (s: Step) => !!s.context.isPartial;
 /** grep and its like say "nothing found" with exit code 1. */
-const foundNothing = (s: Step) => /^(?:rg|grep|egrep|git grep|diff|cmp|test|\[)\b/.test(tidy(commandOf(s))) && /^(?:\(no output\)\s*)?(?:Command exited with code 1)?$/.test(textOf(s.result?.content).trim());
+const foundNothing = (s: Step) => {
+	if (!/^(?:\(no output\)|0)?\s*(?:Command exited with code 1)?$/.test(textOf(s.result?.content).trim())) return false;
+	// a pipe answers with its last command; after && or ; it could be any of them
+	const commands = commandsOf(commandOf(s)).filter((c) => c.argv[0] !== "cd");
+	return commands.slice(0, -1).every((c) => c.after === "|") && /^(?:rg|grep|egrep|git grep|diff|cmp|test|\[)(?: |$)/.test(commands.at(-1)?.argv.join(" ") ?? "");
+};
 const failed = (s: Step) => !running(s) && !!s.context.isError && !foundNothing(s);
 const held = (s: Step) => (failed(s) ? heldBack(textOf(s.result?.content)) : undefined);
 /** The person stopped it: nothing broke. */
@@ -244,12 +260,14 @@ function words(s: Step): Pick<Call, "verb" | "target"> {
 	return { verb: "Plan", target: String(now?.content ?? "").replace(/^\[\w+\]\s*/, "") };
 }
 const commandOf = (s: Step) => String(s.args?.command ?? s.args?.code ?? s.args?.commands?.join?.("\n") ?? "");
+const FILES = /^(?:read|edit|write|ls|find|grep|todo_write)$/;
 /** Two steps with the same key tried the same thing: the same file, the same command, or the same checks in the same folder. */
 function keyOf(s: Step): string {
 	if (s.args?.agent) return `${s.name} ${s.args.agent}`;
 	const { verb, target } = words(s);
 	const command = commandOf(s);
-	if (verb !== "Run" || !command) return `${s.name} ${verb} ${target}`;
+	// a file is tried again with other words; a call to another service is another call
+	if (verb !== "Run" || !command) return `${s.name} ${verb} ${FILES.test(s.name) ? target : JSON.stringify(s.args)}`;
 	const checks = commandsOf(command).filter((c) => isCheck(c.argv));
 	if (!checks.length) return `${s.name} ${command.trim()}`;
 	return JSON.stringify(commandsOf(command).filter((c) => c.argv[0] === "cd" || checks.some((k) => k.argv.join(" ") === c.argv.join(" "))).map((c) => [c.env, c.argv]));
@@ -261,13 +279,16 @@ const SHOWS = new Set(["cat", "head", "tail", "nl", "bat", "less", "sed"]);
 /** A command that only looks: the files it shows, or none when it searches. Undefined for one that could change something. */
 function looksAt(s: Step): string[] | undefined {
 	const command = commandOf(s);
-	if (words(s).verb !== "Run" || !command || tidy(command).includes(">")) return undefined;
+	// tidy() cuts a long command, and what it cut could be the part that writes
+	if (words(s).verb !== "Run" || !command || command.length > 500 || command.split("\n").length > 20) return undefined;
+	if (/>/.test(command.replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, "").replace(/\d?>&\d|&?\d?>{1,2}\s*\/dev\/null/g, ""))) return undefined;
 	const files: string[] = [];
 	for (const c of commandsOf(command)) {
 		const [program = "", ...args] = [c.argv[0]?.split("/").at(-1), ...c.argv.slice(1)];
 		const first = args.find((a) => !a.startsWith("-"));
 		if (program === "git" ? !/^(?:log|show|diff|status|blame|grep|ls-files|rev-parse|shortlog)$/.test(first ?? "") : !FINDS.has(program) && !SHOWS.has(program)) return undefined;
 		if (args.some((a) => /^(?:-exec(?:dir)?|-delete|-ok|-fprint\w*|--output.*|--in-place.*)$/.test(a)) || (program === "sed" && args.some((a) => /^-[a-zA-Z]*i/.test(a)))) return undefined;
+		if ((program === "sort" && args.some((a) => /^-[a-zA-Z]*o|^--output/.test(a))) || (program === "uniq" && args.filter((a) => !a.startsWith("-")).length > 1) || (program === "awk" && args.some((a) => /system\s*\(|[>|]/.test(a)))) return undefined;
 		if (SHOWS.has(program)) files.push(...args.filter((a) => /[\w-]\.\w+$/.test(a) && !/^[-\d]/.test(a)));
 	}
 	return files;
@@ -278,24 +299,31 @@ function missing(s: Step): string | undefined {
 	if (!failed(s)) return undefined;
 	const said = clean(textOf(s.result?.content));
 	const name = /(?:^|[\s:])([\w.@/-]+): (?:command )?not found\s*$/m.exec(said)?.[1] ?? /command not found: ([\w.@/-]+)/.exec(said)?.[1] ?? /No module named '?([\w.]+)/.exec(said)?.[1];
-	// a script that prints this line about something else is a failure of its own
-	return name && (/code 127\s*$/.test(said.trim()) || /No module named/.test(said)) && commandOf(s).includes(name) ? name : undefined;
+	if (!name) return undefined;
+	// only the program itself: a module the project's own code cannot import, or a line a script printed, is a failure
+	const wanted = commandsOf(commandOf(s)).some((c) => (/code 127\s*$/.test(said.trim()) ? c.argv[0] === name : c.argv[c.argv.indexOf("-m") + 1] === name && c.argv.includes("-m")));
+	return wanted ? name : undefined;
 }
 
-/** What a check said. Undefined for any other step, and for a check whose result the shell line hides. */
-function checkOf(s: Step): { good: boolean; label: string } | undefined {
+/** What a check said; `good` is undefined when the shell line hides it. Undefined for any other step. */
+function checkOf(s: Step): { good: boolean | undefined; label: string } | undefined {
 	if (running(s) || held(s) || stopped(s) || missing(s) || words(s).verb !== "Run") return undefined;
 	const checks = checksIn(commandOf(s));
 	if (!checks.length) return undefined;
-	const name = cut([...new Set(checks.map((c) => clean(checkName(c.check))))].join(" and "), 28);
-	const verdict = verdictOf(clean(textOf(s.result?.content)));
+	const names = [...new Set(checks.map((c) => clean(checkName(c.check))))];
+	const call = (of: string[]) => cut(of.join(" and "), 28);
+	const said = clean(textOf(s.result?.content));
+	const verdict = verdictOf(said);
 	const ran = verdict ? verdict.passed + verdict.failed + verdict.errors : 0;
 	if (verdict?.failed) return { good: false, label: verdict.failed === ran ? `${several(ran, "test")} failed` : `${verdict.failed} of ${several(ran, "test")} failed` };
 	if (verdict?.errors) return { good: false, label: `${several(verdict.errors, "error")} in the tests` };
-	if (failed(s)) return { good: false, label: `${name} failed` };
+	// the tests were counted and passed, so it was another one that failed
+	const others = verdict ? names.filter((n) => n !== "Tests") : names;
+	if (failed(s)) return { good: false, label: `${call(others.length ? others : names)} failed` };
 	const sure = checks.every((c) => c.counts);
-	if (!sure && !(verdict && verdict.runs >= checks.length)) return undefined;
-	return { good: true, label: verdict ? `${several(verdict.passed, "test")} passed` : `${name} passed` };
+	if (!sure && !(verdict && verdict.runs >= checks.length && !MANY.test(commandOf(s)))) return !verdict && LOST.test(said) ? { good: false, label: `${call(names)} failed` } : { good: undefined, label: `${call(names)}: result unclear` };
+	if (verdict) return { good: true, label: `${several(verdict.passed, "test")} passed` };
+	return names.includes("Tests") && NOTHING_RAN.test(said) ? { good: undefined, label: "No tests ran" } : { good: true, label: `${call(names)} passed` };
 }
 
 /** The steps whose failure still stands: nothing after them did the same thing with success. */
@@ -303,9 +331,12 @@ function openIn(steps: readonly Step[]): Set<Step> {
 	const settled = steps.filter((s) => !running(s));
 	const keys = settled.map(keyOf);
 	const checks = new Map(settled.map((s) => [s, checkOf(s)] as const));
-	const lost = (s: Step) => (checks.get(s) ? !checks.get(s)!.good : failed(s));
-	return new Set(settled.filter((s, i) => lost(s) && !settled.some((later, k) => k > i && keys[k] === keys[i] && !held(later) && !stopped(later) && (!failed(later) || !!checks.get(later)) && (!checks.get(s) || !!checks.get(later)))));
+	const lost = (s: Step) => (checks.get(s) ? checks.get(s)!.good === false : failed(s));
+	return new Set(settled.filter((s, i) => lost(s) && !settled.some((later, k) => k > i && keys[k] === keys[i] && !held(later) && !stopped(later) && (!failed(later) || !!checks.get(later)) && (!checks.get(s) || checks.get(later)?.good !== undefined))));
 }
+
+/** An edit that a check before it says nothing about; text is not checked. */
+const changesCode = (s: Step) => !running(s) && !failed(s) && /^(?:Edit|Write)$/.test(words(s).verb) && !/\.(?:md|mdx|txt|rst)$/i.test(String(s.args?.path ?? s.args?.file_path ?? ""));
 
 /** A pill and how soon it goes when the line is too narrow: the highest number first, and 0, trouble and what runs, never. */
 type Pill = { segment: Segment; drop: number };
@@ -343,40 +374,43 @@ function pillsOf(steps: Step[], all: Step[], told: Map<string, Told>): { pills: 
 	for (const [kind, of] of [...kinds].sort(([a], [b]) => rank(a) - rank(b))) {
 		const targets = [...new Set(of.flatMap((s) => files.get(s) ?? [words(s).target]))];
 		const one = targets.length === 1 ? cut(clean(targets[0]!), 28) : "";
-		if (kind === "Read") add(`Read ${one ? lastPart(one) : several(targets.length, "file")}`, 6, t.info);
-		else if (kind === "Search") add(one ? `${words(of[0]!).verb === "Run" ? "Looked:" : "Searched"} ${one}` : `${of.length} lookups`, 8, t.info);
-		else if (kind === "Run") add(`Ran ${one || several(of.length, "command")}`, 7);
+		if (kind === "Read") add(`Read ${one ? lastPart(one) : several(targets.length, "file")}`, 7, t.info);
+		else if (kind === "Search") add(one ? `${words(of[0]!).verb === "Run" ? "Looked:" : "Searched"} ${one}` : `${of.length} lookups`, 9, t.info);
+		else if (kind === "Run") add(`Ran ${one || several(of.length, "command")}`, 8);
 		else if (kind === "Edit") {
 			const count = (sign: RegExp) => of.reduce((n, s) => n + Number(sign.exec(outcomeOf(s.name, s.args, s.result, false, 80).note.map((x) => x.text).join(""))?.[1] ?? 0), 0);
 			const [added, removed] = [count(/\+(\d+)/), count(/−(\d+)/)];
-			add(`Edited ${one ? lastPart(one) : several(targets.length, "file")}${added || removed ? ` +${added}` : ""}${removed ? ` −${removed}` : ""}`, 1, t.accent);
+			add(`Edited ${one ? lastPart(one) : several(targets.length, "file")}${added || removed ? ` +${added}` : ""}${removed ? ` −${removed}` : ""}`, 2, t.accent);
 		} else if (kind === "Plan") {
 			// the panel has the plan, or the row above the prompt
 			const todos = todosOf(of.at(-1)!);
-			if (panel.off) add(`Plan ${todos.filter((x) => x?.status === "completed").length} of ${todos.length}`, 5);
-		} else if (kind !== "Atlas") add(of.length === 1 || one ? `${kind} ${one}` : `${kind} ${of.length} times`, 9);
+			if (panel.off) add(`Plan ${todos.filter((x) => x?.status === "completed").length} of ${todos.length}`, 6);
+		} else if (kind !== "Atlas") add(of.length === 1 || one ? `${kind} ${one}` : `${kind} ${of.length} times`, 10);
 	}
 	const open = openIn(all);
 	const agents = settled.filter((s) => told.has(s.name)).map((s) => ({ s, ...told.get(s.name)!({ args: s.args, text: textOf(s.result?.content), details: s.result?.details, isError: !!s.context.isError }) }));
 	const fine = agents.filter((a) => a.tone === "ok");
-	if (fine.length) add(fine.length === 1 ? `✓ ${fine[0]!.name} ${fine[0]!.word}` : `✓ ${fine.length} agents`, 3, agent);
+	if (fine.length) add(fine.length === 1 ? `✓ ${fine[0]!.name} ${fine[0]!.word}` : `✓ ${fine.length} agents`, 5, agent);
 	for (const a of agents.filter((a, i) => a.tone !== "ok" && !agents.some((b, k) => k > i && b.name === a.name && b.tone === "ok"))) add(`${a.tone === "bad" ? "✕" : "▲"} ${a.name} ${a.word}`, a.tone === "bad" ? 0 : 1, a.tone);
 	// what was put right later in the turn is no news any more
 	const lost = settled.filter((s) => open.has(s) && !told.has(s.name));
 	const waiting = lost.filter((s) => held(s) && s !== last).length;
 	if (waiting) add(`▲ ${waiting} held back`, 0, "warn");
-	if (lost.some(stopped)) add("■ stopped", 1, "warn");
-	for (const name of new Set(lost.map(missing).filter(Boolean))) add(`▲ ${name} isn't installed`, 1, "warn");
+	if (lost.some(stopped)) add("■ stopped", 0, "warn");
+	for (const name of new Set(lost.map(missing).filter(Boolean))) add(`▲ ${name} isn't installed`, 4, "warn");
 	const broken = lost.filter((s) => !held(s) && !stopped(s) && !missing(s));
-	const bad = broken.filter((s) => checks.has(s)).at(-1);
+	const bad = broken.filter((s) => checks.get(s)?.good === false).at(-1);
 	const before = broken.filter((s) => s !== bad && (s !== last || checks.has(s))).length;
 	// the work went on after it, so it is told without alarm; red is for a check that still fails and for what just broke
 	if (before) add(`✕ ${several(before, broken.every((s) => words(s).verb === "Run") ? "command" : "step")} failed`, 0);
 	if (bad) add(`✕ ${checks.get(bad)!.label}`, 0, "bad");
 	// the last word of the checks; a pass beside a failure of another one still says something
-	const check = [...checks.values()].at(-1);
-	const pass = check?.good ? check : [...checks.values()].filter((c) => c.good).at(-1);
-	if (pass) add(`✓ ${pass.label}`, check?.good ? 1 : 2, "ok");
+	const [final, end] = [...checks].at(-1)?.slice() as [Step, NonNullable<ReturnType<typeof checkOf>>] | undefined ?? [];
+	const pass = end?.good ? ([final, end] as const) : [...checks].filter(([, c]) => c.good).at(-1);
+	// what was edited after it was not checked by it
+	const stale = pass && all.slice(all.indexOf(pass[0]!) + 1).some(changesCode);
+	if (pass) add(stale ? `${pass[1].label} before the last edit` : `✓ ${pass[1].label}`, stale ? 3 : 1, stale ? "plain" : "ok");
+	if (end && end.good === undefined) add(`▲ ${end.label}`, 1, "warn");
 	if (last && held(last) && open.has(last)) add("▲ held back by Atlas", 0, "warn");
 	else if (last && broken.includes(last) && !checks.has(last)) {
 		const { verb, target } = words(last);
@@ -425,12 +459,15 @@ function wholeOf(s: Step, width: number): string[] {
 	}
 }
 
+const FOR_YOU = /\b(?:careful|caution|warning|beware|heads[- ]up|important|attention|danger|urgent|(?:you(?:\'ll)?|please) (?:have to|need to|must|should|will need|rotate|check|decide|confirm)|DECISION NEEDED)\b/i;
 /** Words of the agent short enough to be the heading of the calls below them; undefined for ones that stay as they were said. */
 export function headingOf(text: string): string | undefined {
 	const said = text.trim();
 	const header = headerOf(said);
 	if (header && (header.phase.id === "done" || header.phase.id === "blocked")) return undefined;
 	const rest = header ? header.rest.trim() : said;
+	// a question or a warning is for the person: it stays in the conversation
+	if (/\?(?:\s|["')*_]|$)/.test(rest) || FOR_YOU.test(rest)) return undefined;
 	return rest.length <= 280 && rest.split("\n").filter((l) => l.trim()).length <= 3 && !/```|^\s*\|/m.test(rest) ? said : undefined;
 }
 const unmarked = (text: string) => clean(text).replace(/^\s*#+\s+/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "");
@@ -483,6 +520,7 @@ export function folding() {
 	/** Tools with a row of their own: they end a run of steps. */
 	const own = new Set(["atlas_agent", "atlas_team"]);
 	const cards = new WeakMap<object, Turn>();
+	const answered = new Map<number, Turn>();
 	const newTurn = (settled = false): Turn => ({ groups: [], settled, open: false, replies: new Map(), version: 0 });
 	let turn = newTurn(true);
 	let current: Group | undefined;
@@ -514,7 +552,13 @@ export function folding() {
 			if (apart) current = undefined;
 		}
 	}
+	/** A gate refused the last reply. */
+	function refused() {
+		const last = [...turn.replies.values()].at(-1);
+		if (last) last.back = true;
+	}
 	function begin(message: any) {
+		if (message?.role === "custom" && message.customType === "atlas-stop") refused();
 		if (message?.role === "user") {
 			settle();
 			turn = newTurn();
@@ -527,7 +571,10 @@ export function folding() {
 		if (message?.role !== "assistant") return;
 		walk(message);
 		const said = textOf(message.content).trim();
-		if (said && message.timestamp && !message.content.some((c: any) => c?.type === "toolCall")) turn.replies.set(message.timestamp, said.length);
+		if (said && message.timestamp && !message.content.some((c: any) => c?.type === "toolCall")) {
+			turn.replies.set(message.timestamp, { said, back: false });
+			answered.set(message.timestamp, turn);
+		}
 		start = { current, heading };
 	}
 	function settle() {
@@ -538,6 +585,7 @@ export function folding() {
 	/** The conversation as Pi draws it again: after a start, a compaction, a jump in the tree. */
 	function again(ctx: any) {
 		groups.clear();
+		answered.clear();
 		turn = newTurn();
 		current = undefined;
 		heading = "";
@@ -546,6 +594,9 @@ export function folding() {
 			if (entry.type === "message") {
 				begin(entry.message);
 				end(entry.message);
+			} else if (entry.type === "custom_message" && entry.customType === "atlas-stop") {
+				refused();
+				[current, heading] = [undefined, ""];
 			} else if (entry.type === "custom_message" ? entry.display !== false : entry.type === "compaction" || entry.type === "branch_summary") [current, heading] = [undefined, ""];
 			start = { current, heading };
 		}
@@ -725,8 +776,8 @@ export function folding() {
 			if (!ids.length) {
 				// a gate sent this reply back; the one that came instead says as much
 				const mine = message?.timestamp;
-				for (const g of new Set([...groups.values()].map((x) => x.turn))) if (g.replies.has(mine)) return g.settled && !g.open && replaced(g, mine);
-				return false;
+				const t = answered.get(mine);
+				return !!t && t.settled && !t.open && replaced(t, mine);
 			}
 			const group = groups.get(ids[0]);
 			if (!group || ids.some((id) => steps.get(id)?.context.expanded || !steps.has(id))) return false;
@@ -761,10 +812,14 @@ export function folding() {
 			view?.on?.("agent_settled", settle);
 		},
 	};
-	/** A reply says no more than the one that took its place when it is not much longer. */
+	/** A reply that a gate sent back goes when the last one says what it said. */
 	function replaced(t: Turn, time: number): boolean {
-		const [last, size] = [...t.replies].at(-1)!;
-		return time !== last && size >= 0.7 * t.replies.get(time)!;
+		const mine = t.replies.get(time)!;
+		const [last, final] = [...t.replies].at(-1)!;
+		if (time === last || !mine.back) return false;
+		const wordsIn = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}_./-]{3,}/gu));
+		const [old, now] = [wordsIn(mine.said), wordsIn(final.said)];
+		return [...old].filter((w) => now.has(w)).length >= 0.6 * old.size;
 	}
 	return it;
 }

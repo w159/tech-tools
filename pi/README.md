@@ -69,14 +69,26 @@ Each fact has one place, and what needs nothing from you is not drawn.
 | Where | What it says |
 |---|---|
 | Side panel | The project and branch, what happens now, the plan, the background jobs with the last line each printed, the agents, the changes and whether a check has passed since, the screenshots it took of its work, and what the session uses. From 118 columns on; `Hide panel` in the bar at the bottom closes it. A narrower window gets one row above the prompt instead. |
-| Conversation | The steps between two replies are one line of colored pills: what was read, run and edited, the plan, and how the tests went. A failure or a call Atlas held back says why under the line while it is the last thing that happened, and stays as a count until the same thing worked. Click the line to list the steps, and a step to see all of it; `ctrl+o` opens Pi's full view of every call. A call through an MCP adapter is one of the steps, named by the tool it reaches. An agent has a line of its own with its result as a pill. When Atlas sends a reply back, that is one line too: a pill and the first thing it wants; `ctrl+o` shows the rest. |
-| Working row | What Atlas does this second, for how long, and `Stop`. |
+| Conversation | A finished request is one line of colored pills above its answer: what was read, run and edited, and how the checks went. While Atlas works, the calls between two remarks are one such line under the remark, the newest three in view and the older ones in the line above. [The colors](#colors) say what kind of step it was. A failure or a call Atlas held back says why under the line while it is the last thing that happened; it goes once the same thing worked and stays while it did not. Click a line to open it, and a step to see all of it; `ctrl+o` opens Pi's full view of every call. Remarks between two calls fold with the calls, except a question or a warning to you; the model's thinking is out of the way until `ctrl+t`. A call through an MCP adapter is one of the steps, named by the tool it reaches. An agent has a line of its own with its result as a pill. When Atlas sends a reply back, that is one line too: a pill and the first thing it wants; `ctrl+o` shows the rest. |
+| Working row | What Atlas does this second in words (`Running the tests`), for how long, and `Stop`. |
 | Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the tasks that fit this project now: finish what is open, check, commit, push, bump and release, review, test, refactor. Nothing while Atlas works. |
 | Prompt | One field. `/` in it opens the commands. |
-| Bar at the bottom | `Commands`, `Home`, `Hide panel`, `Optimize` and the model. Without the panel also the context, the spend, and a limit once it runs low. |
+| Bar at the bottom | `Optimize`, `Commands`, `Home`, `Hide panel` and the model. Without the panel also the context, the spend, and a limit once it runs low. |
 
 Everything that can be clicked is a button, has a `›` or lights up under the pointer. Clicks need Pi's full-screen mode,
 which is its default.
+
+### Colors
+
+| Color | What it stands for |
+|---|---|
+| Blue | Looking: files read, searches, commands that only show something |
+| Violet | Changing: files edited, with the lines added and removed |
+| Teal | Another agent and what it came back with |
+| Grey | Routine: other commands, and a step that failed on the way and was left |
+| Green | A check that passed and still holds. After a later edit it turns grey: `5 tests passed before the last edit` |
+| Amber | Worth a look: a program that is not installed, a check whose result the command hides (`Tests: result unclear`), a call Atlas held back, a request you stopped |
+| Red | A check that fails, or what broke just now |
 
 ## Screens
 
@@ -93,12 +105,26 @@ which is its default.
 `Close`, a click outside or Esc closes any of them. The arrow keys, Enter, Tab and the wheel work everywhere.
 `alt` is the option key on a Mac.
 
+## Which version runs
+
+Home shows it (`Atlas 19.8.0`). From a shell:
+
+```bash
+pi list && git -C ~/.pi/agent/git/github.com/w159/tech-tools log -1 --format='%h %s'
+```
+
+`pi update git:github.com/w159/tech-tools` changes the files; a Pi that is open goes on with the version it started with.
+`Load Atlas <version>` above the prompt, `/reload` or a restart brings the new one. "Already up to date" means that the
+files are at the newest commit of the branch or tag they follow, so check two things when an update seems to be missing:
+`pi list` shows a source with `@something` at its end (it stays at that tag or branch), or the folder above is on a branch
+other than `main` (`git -C ~/.pi/agent/git/github.com/w159/tech-tools status -sb`).
+
 ## What else is added
 
 | Part | What it does |
 |---|---|
 | Moves | What is wrong comes first, then what you use at such a moment in this project; one you never use there rests, and a request you typed three times becomes one ([how](../docs/architecture/learning-loop.md#the-quick-buttons)). A click sends; shift-click or right-click puts the text in the prompt first. `Commit and push` stays away while the changed files are the ones the session started with. `Review`, `Test` and `Refactor` are about the changed files, or those of the last commit, and fill the row when little else is due; they wait while something is broken. Add your own in `atlas-moves.json` in Pi's agent folder: a list of `{label, text, ink?}`. |
-| Optimize | There from 50 characters in the prompt, except for `/` and `!` commands. The model in use rewrites the prompt and puts it back in the field; nothing is sent, and undo (`ctrl+-`) brings yours back. The last four messages (cut at 1200 characters each) and the names of the changed files go along, so it knows what "it" is. If you type meanwhile, your text stays. A second click stops it. |
+| Optimize | The first button under the prompt, always there. The model in use rewrites the prompt and puts it back in the field; nothing is sent. The button then says `Undo optimize`, and once you changed the new words `My first words` beside it brings yours back. With nothing or one word typed it says what it needs. When the model fails, refuses, or leaves out a file, a link or most of a long paste, your words stay and it says why. `/optimize <request>` does the same. The last four messages (cut at 1200 characters each) and the names of the changed files go along, so it knows what "it" is. If you type meanwhile, your text stays. A second click stops it. |
 | Plan | An item counts as done only when it is completed, has evidence, and (for test, implement and verify items) no edit is waiting for a passing check. The agent is told to write a plan by its third tool call, and edits and dispatches after that without one are refused. |
 | Proof warning | A reply that claims done while code has no passing check gets a line under it; the model is not told. |
 | Push doctor | A failed `git push` gets its cause and fix appended to the tool result, and a `Fix push` move. It never pushes or fetches. |
@@ -188,7 +214,8 @@ Switches:
 | `ATLAS_CARD=off` | The side panel and the row that stands in for it; `/atlas` still opens the board |
 | `ATLAS_PI_FOOTER=off` | The bar at the bottom (Pi's footer comes back) |
 | `ATLAS_PI_OPTIMIZE=off` | `Optimize` in the bar at the bottom |
-| `ATLAS_PI_TOOLS=off` | The lines of pills and plain provider errors (Pi's blocks and the raw JSON come back) |
+| `ATLAS_PI_TOOLS=off` | The lines of pills and plain provider errors (Pi's blocks, thinking and the raw JSON come back) |
+| `ATLAS_PI_THINKING=on` | Turns something on: the model's thinking stays in the conversation, as `ctrl+t` shows it |
 | `ATLAS_PI_THEME=off` | The tuning of Pi's default theme |
 | `ATLAS_GLYPHS=off` | Round buttons and icons |
 | `ATLAS_QUIET=off` | The filter on notices |

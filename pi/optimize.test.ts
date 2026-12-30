@@ -87,6 +87,55 @@ test("a click puts the reworked prompt in the box, sends nothing, and the same b
 	expect(edited.optimize.button()).toMatchObject({ label: "Optimize", state: "ready" });
 });
 
+test("the first words can be had back after more typing, and after a second round that came to nothing", async () => {
+	const m = mount();
+	m.optimize.button()!.act();
+	await m.answer("Make login faster.");
+	expect(m.optimize.original()).toBeUndefined(); // the button itself says Undo
+	m.type("Make login faster, today.");
+	expect(m.optimize.original()).toMatchObject({ label: "My first words" });
+	m.optimize.original()!.act();
+	expect([m.text(), m.optimize.original()]).toEqual([DRAFT, undefined]);
+
+	const twice = mount();
+	twice.optimize.button()!.act();
+	await twice.answer("Make login faster.");
+	twice.optimize.run();
+	await twice.answer("x", "error");
+	expect(twice.optimize.button()?.label).toBe("Undo optimize");
+	twice.optimize.run();
+	await twice.answer("Speed up login.");
+	twice.optimize.button()!.act();
+	expect(twice.text()).toBe(DRAFT);
+
+	// once the prompt is sent there is nothing to go back to
+	const sent = mount();
+	sent.optimize.button()!.act();
+	await sent.answer("Make login faster.");
+	sent.type("");
+	sent.optimize.button();
+	sent.type("something new to do");
+	expect([sent.optimize.button()?.label, sent.optimize.original()]).toEqual(["Optimize", undefined]);
+});
+
+test("a refusal, or a prompt that leaves out what was put in on purpose, does not take its place", async () => {
+	for (const [draft, reply, said] of [
+		["please make the login page faster", "I'm sorry, but I can't help with that request.", "would not rewrite"],
+		["look at @src/auth.ts and fix the login", "Fix the login.", "left out @src/auth.ts"],
+		["do what https://a.b/c/d says about the login", "Fix the login as described.", "left out https://a.b/c/d"],
+		[`why does this fail?\n${"at line 12 in module x\n".repeat(200)}`, "Find out why this fails.", "left out part of what you pasted"],
+	] as const) {
+		const m = mount();
+		m.type(draft);
+		m.optimize.button()!.act();
+		await m.answer(reply);
+		expect([m.text(), m.told.length]).toEqual([draft, 1]);
+		expect(m.told[0]).toContain(said);
+	}
+	expect(cleaned("Sure! Here is the improved prompt:\n\nMake login faster.", "x")).toBe("Make login faster.");
+	expect(cleaned("Fix these:\n- login\n- refund", "x")).toBe("Fix these:\n- login\n- refund");
+});
+
 test("/optimize and the shortcut do what the button does", async () => {
 	const commands: Record<string, any> = {};
 	const shortcuts: Record<string, any> = {};
