@@ -383,7 +383,7 @@ export function deckScreen({ tui, commands, size, done, seed }: ScreenOptions) {
 		const body = Math.max(1, height - out.length - footer);
 		const GAP = 3;
 		const side = Math.min(24, Math.max(0, ...all.map((g) => g.name.length)) + 7);
-		const info = wide ? Math.floor((width - side - 2 * GAP) * 0.36) : width;
+		const info = wide ? Math.floor((width - side - 2 * GAP) * 0.3) : width;
 		const info_ = detail(items[selected]?.command, info);
 		const under = wide ? 0 : Math.min(6, Math.max(0, body - 4), info_.length);
 		const listed = Math.max(1, items.length);

@@ -361,6 +361,8 @@ def _decide(data: dict) -> str | None:
             return None
         if atlas_env.knob_off("ATLAS_MANDATES"):
             return None
+        if data.get("recall_route") is False:
+            return None  # Pi names its live tools: no claude-mem search can be made here
         if data.get("agent_id") or "/subagents/" in str(
             data.get("transcript_path") or ""
         ):

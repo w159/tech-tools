@@ -237,7 +237,8 @@ Check ids (concern and `--fix` behavior per id in `references/display-checks.md`
 when one of them is WARN): `display-todo-tools`, `display-mod`, `display-todo-mirror`,
 `display-statusline`, `display-harness`, `display-omp-todo`, `display-card`,
 `display-renderer`. Install-level WARN/FAIL ids `source-checkout-stale` (read-only, never auto-fixed) and `operating-contract` are covered in the same reference. `analytics-delivery` (WARN only, no `--fix`) reports
-usage analytics that is on and has not delivered for 7 days or more.
+usage analytics that is on and has not delivered for 7 days or more. `decision-model` (WARN only, no `--fix`) reports
+that Ollama runs without the model Atlas asks to classify prompts, so only the code rules decide.
 
 ## Report
 

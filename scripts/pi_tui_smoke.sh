@@ -180,8 +180,9 @@ PY
 	mkdir -p "$PROJECT/docs"
 	: >"$PROJECT/docs/CHANGELOG.md"
 	type_line "smoke-stop"
-	wait_history 'Atlas sent the reply back' && ok "Stop block appears as a card" ||
-		{ bad "no Stop card (pi/cards.ts, pi/hooks.ts)"; history | tail -30; }
+	# the card of a refused reply folds away with it once a newer reply is there; what stays is the notice
+	wait_history 'Atlas sent this back' && ok "the Stop block is told, with what is still open" ||
+		{ bad "the Stop block is told nowhere (pi/notices.ts, pi/hooks.ts)"; history | tail -30; }
 	wait_history 'stop turn over' && ok "Stop block continues the run" || { bad "the run did not continue after the Stop block"; history | tail -30; }
 	rm -rf "$PROJECT/docs"
 

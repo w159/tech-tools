@@ -21,7 +21,7 @@ loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.12.0.
 | `ui.ts` and the modules it loads | The [mods](#mods) below; some are shared with omp (`plugins/atlas/omp/`). |
 | `jobs.ts` | Reads the background jobs that pi-background-tasks records in `.pi/tasks`, for the panel, the Agents screen and the Stop gate. |
 | `side.ts`, `board.ts`, `panel.ts` | The side panel, the row that stands in for it in a narrow window, and the board behind it. |
-| `steps.ts`, `tools.ts`, `rows.ts`, `cards.ts`, `header.ts` | How the conversation looks: one line of pills for the steps between two replies, one line per agent, and the reply's label. |
+| `badge.ts`, `steps.ts`, `tools.ts`, `rows.ts`, `cards.ts`, `header.ts` | How the conversation looks: a badge for every kind of thing that happens, one line of each kind for the steps between two replies, one line per agent, and the badge of the reply. |
 | `look.ts`, `kit.ts`, `frame.ts`, `pointer.ts`, `backdrop.ts`, `screen.ts` | What every screen shares ([design](../docs/architecture/pi-tui.md)). |
 | `loop.ts` | `/atlas-loop` ([below](#loops)). |
 
@@ -69,7 +69,7 @@ Each fact has one place, and what needs nothing from you is not drawn.
 | Where | What it says |
 |---|---|
 | Side panel | The project and branch, what happens now, the plan, the background jobs with the last line each printed, the agents, the changes and whether a check has passed since, the screenshots it took of its work, and what the session uses. From 118 columns on; `Hide panel` in the bar at the bottom closes it. A narrower window gets one row above the prompt instead. |
-| Conversation | A finished request is one line of colored pills above its answer: what was read, run and edited, and how the checks went. While Atlas works, the calls between two remarks are one such line under the remark, the newest three in view and the older ones in the line above. [The colors](#colors) say what kind of step it was. A failure or a call Atlas held back says why under the line while it is the last thing that happened; it goes once the same thing worked and stays while it did not. Click a line to open it, and a step to see all of it; `ctrl+o` opens Pi's full view of every call. Remarks between two calls fold with the calls, except a question or a warning to you; the model's thinking is out of the way until `ctrl+t`. A call through an MCP adapter is one of the steps, named by the tool it reaches. An agent has a line of its own with its result as a pill. When Atlas sends a reply back, that is one line too: a pill and the first thing it wants; `ctrl+o` shows the rest. |
+| Conversation | Every line opens with a badge: a glyph, a name and a color, all equally wide, so what they are about stands in one column. A phase (`Research`, `Implement`, `Verify`) is a full fill; the steps under it (`Read`, `Search`, `Run`, `Edit`, `Tool`, `Agent`, `Gate`, `Check`) are tints, one line for each kind with its results as pills. While Atlas works, the newest three parts are in view (four, while there are no more) and the older ones are pills in the line `Work` above them. A finished request is `Work` and one line of each kind above its answer. A failure says why under its line while it is the last thing that happened, and a gate says why in its line; both go once the same thing worked and stay while it did not. Click a line to list its steps, a step to see all of it, and `Work` to see the parts; `ctrl+o` opens Pi's full view of every call. Remarks between two calls fold with the calls, except a question or a warning to you; the model's thinking is out of the way until `ctrl+t`. A call through an MCP adapter is one of the steps, named by the tool it reaches. An agent has a line of its own with its result as a pill. When Atlas sends a reply back, that is one `Gate` line with the first thing it wants; `ctrl+o` shows the rest. |
 | Working row | What Atlas does this second in words (`Running the tests`), for how long, and `Stop`. |
 | Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the tasks that fit this project now: finish what is open, check, commit, push, bump and release, review, test, refactor. Nothing while Atlas works. |
 | Prompt | One field. `/` in it opens the commands. |
@@ -83,12 +83,17 @@ which is its default.
 | Color | What it stands for |
 |---|---|
 | Blue | Looking: files read, searches, commands that only show something |
-| Violet | Changing: files edited, with the lines added and removed |
-| Teal | Another agent and what it came back with |
-| Grey | Routine: other commands, and a step that failed on the way and was left |
-| Green | A check that passed and still holds. After a later edit it turns grey: `5 tests passed before the last edit` |
+| Violet | Changing: files edited, with the lines added and removed; the phase `Implement` |
+| Teal | Another agent and what it came back with; the phase `Verify` |
+| Slate | Routine: other commands, remarks, the line `Work` |
+| Green | A check that passed and still holds. After a later edit it turns amber: `5 tests passed before the last edit` |
 | Amber | Worth a look: a program that is not installed, a check whose result the command hides (`Tests: result unclear`), a call Atlas held back, a request you stopped |
 | Red | A check that fails, or what broke just now |
+
+A window of less than 44 columns shows the glyph of a badge without its name.
+
+An extension of your own that shortens tool rows (a limit of two lines for each call, say) shortens these lines as well, and
+what is cut can be the check that failed. Let it skip Atlas's rows, or turn it off.
 
 ## Screens
 
@@ -131,7 +136,7 @@ other than `main` (`git -C ~/.pi/agent/git/github.com/w159/tech-tools status -sb
 | Window guard | Asks before a shell tool opens a window: allow once, allow for this session, or block. Workers and modes without a dialog block it. |
 | Spend | Dollars for usage billed per token. A subscription login shows `plan`, Claude included, until Anthropic's response headers say a request was billed as extra usage; only those requests count in dollars. More than one provider get a row each in the panel. |
 | Autocomplete | `%` in the prompt completes agent names, unfinished run ids, live team ids and open finding ids. |
-| Reply label | The `**ATLAS**` header line of a reply as a small label with the phase. A final reply without one gets one with the phase of the ledger, marked as added by Atlas. |
+| Reply label | The `**ATLAS**` header line of a reply as the badge of its phase; a reply without one gets the badge `Reply`. A final reply without one gets one with the phase of the ledger, marked as added by Atlas. |
 | Notices | Lines that a screen already shows ("Atlas ready", the score of the last run) are left out of the conversation; `ATLAS_QUIET=off` brings them back. |
 | `atlas_team` | Tool to spawn, wait on, resume and reap a tmux team; workers default to the `pi` harness. |
 | `/atlas-core` | Contract, verdicts, offload and route for the project. |

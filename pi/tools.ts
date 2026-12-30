@@ -9,6 +9,7 @@ import { denialOf } from "../plugins/atlas/mod/ui/sources.ts";
 import { clock } from "../plugins/atlas/mod/ui/words.ts";
 import { laneToolOf } from "../plugins/atlas/mod/ui/workers.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
+import { badge, indent, isNarrow, type Kind } from "./badge.ts";
 import { spinNow } from "./board.ts";
 import { paint, row, type Segment, space } from "./kit.ts";
 import { mix, onSurface, type Tone, tokens } from "./look.ts";
@@ -23,8 +24,6 @@ export interface Call {
 	/** Beside the target: "+3 −1", "12 lines". */
 	note?: Segment[];
 	ms?: number;
-	/** In place of the check mark, for a row that is news and not a success. */
-	mark?: string;
 }
 type Drawn = { render(width: number): string[]; invalidate(): void };
 
@@ -36,8 +35,11 @@ export const measureWith = (lib: typeof measure) => void (measure = lib);
 export const visibleWidth = (text: string) => measure.visibleWidth(text);
 export const cut = (text: string, cells: number) => (visibleWidth(text) <= cells ? text : cells < 2 ? "" : measure.truncateToWidth(text, cells, "…").replace(/\x1b\[[0-9;]*m/g, ""));
 const MARK: Record<Exclude<Call["state"], "running">, [string, Tone]> = { done: ["✓", "ok"], failed: ["✕", "bad"], warned: ["▲", "warn"] };
-/** Cells before the words of a line that belongs to a call: they sit under its verb. */
-const IN = 3;
+/** The badge of what `wordsOf` calls a step; any other verb is a tool of its own, named beside the badge. */
+const KIND: Record<string, Kind> = { Read: "read", Search: "search", Find: "search", List: "search", Run: "run", Edit: "edit", Write: "edit", Plan: "plan", Agent: "agent", Team: "agent", Atlas: "atlas" };
+export const kindOfVerb = (verb: string): Kind => KIND[verb] ?? "tool";
+/** The words beside the badge: with the verb where the badge does not say it. */
+export const beside = ({ verb, target }: Pick<Call, "verb" | "target">): string => (/^(?:Read|Search|Find|Run|Edit|Plan|Agent|Atlas)$/.test(verb) ? target : `${verb} ${target}`);
 
 /** Drawn again only when something it shows has changed, so that a finished call costs nothing per frame. */
 export function drawn(build: (width: number) => string[], live = () => false): Drawn {
@@ -54,27 +56,33 @@ export function drawn(build: (width: number) => string[], live = () => false): D
 	};
 }
 
-export function callRow(call: Call, width: number): string {
-	const [mark, tone] = call.state === "running" ? [spinNow(), "accent" as Tone] : call.mark ? [call.mark, "accent" as Tone] : MARK[call.state];
+/** One call: its badge and what it was about. `listed` is a line of the list under a badge, which needs none of its own. */
+export function callRow(call: Call, width: number, listed = false): string {
+	const [mark, tone] = call.state === "running" ? [spinNow(), "accent" as Tone] : MARK[call.state];
 	// a quick call needs no clock
 	const time = call.ms !== undefined && call.ms >= 1000 ? `${clock(call.ms / 1000)} ` : "";
 	const note = call.note ?? [];
 	const size = (segments: Segment[]) => segments.reduce((sum, s) => sum + visibleWidth(s.text), 0);
-	const head: Segment[] = [space(), { text: `${mark} `, ink: tone }, { text: call.verb, ink: "sub" }, space()];
+	const head: Segment[] = listed ? [space(indent(width))] : [space(), badge(kindOfVerb(call.verb), { small: isNarrow(width) }), space(2)];
+	// the badge stands for a call that went well
+	if (listed || call.state !== "done") head.push({ text: `${mark} `, ink: tone });
 	const room = width - size(head) - (size(note) ? size(note) + 2 : 0) - time.length - 1;
-	const target = cut(clean(call.target).replace(/\s+/g, " ").trim(), room);
+	const target = cut(clean(beside(call)).replace(/\s+/g, " ").trim(), room);
 	const used = size(head) + visibleWidth(target) + (size(note) ? size(note) + 2 : 0);
-	return row([...head, { text: target, ink: call.state === "failed" ? "bad" : "text" }, ...(note.length ? [space(2), ...note] : []), space(Math.max(1, width - used - time.length)), { text: time, ink: "faint" }], width, visibleWidth).line;
+	return row([...head, { text: target, ink: call.state === "failed" ? "bad" : listed ? "sub" : "text" }, ...(note.length ? [space(2), ...note] : []), space(Math.max(1, width - used - time.length)), { text: time, ink: "faint" }], width, visibleWidth).line;
 }
-/** Lines under a call, in from its mark. */
-export const under = (lines: string[], width: number, ink: Tone = "faint"): string[] => lines.map((l) => `${" ".repeat(IN)}${paint(cut(clean(l), width - IN - 1), { ink })}`);
+/** Lines under a call, in the column of what it was about. */
+export const under = (lines: string[], width: number, ink: Tone = "faint"): string[] => lines.map((l) => `${" ".repeat(indent(width))}${paint(cut(clean(l), width - indent(width) - 1), { ink })}`);
 
+/** How the refusals of Atlas's gates begin: "DENY - ", "NOT_READY (a) - ", or the name of the gate. */
+const REFUSALS = [/^(?:DENY|BLOCK|STOP|LOOP|ROUTE|RETRYABLE|NOT_READY|UNAVAILABLE)(?: \([a-z]\))? - ([^\n]+)/, /^\[atlas (?:gate|advisor)\] ([^\n]+)/, /^(?:atlas (?:git policy|learning)|fallow-gate)(?: \([^)\n]*\))?: ([^\n]+)/];
+const firstClause = (said: string) => said.replace(/`/g, "").replace(/(?<=[\w)]{3}[.:;])\s.*$/, "").replace(/[.:;]$/, "");
 /** What a gate of Atlas said in place of running a call. It steers the model and is no failure of the work. */
 export function heldBack(text: string): string | undefined {
 	// "DENY (phase gate) - ..." has words of its own in the board
 	if (/^\s*DENY\s*\(/.test(text)) return denialOf(text);
-	const said = /^(?!ERROR|FAIL|FATAL|WARN|PANIC)[A-Z][A-Z_]{2,}(?: \([a-z]\))? - ([^\n]+)/.exec(text.trim())?.[1];
-	return said && said.replace(/`/g, "").replace(/(?<=\w{3}[.:;])\s.*$/, "").replace(/[.:;]$/, "");
+	const said = REFUSALS.map((opening) => opening.exec(text.trim())?.[1]).find(Boolean);
+	return said && firstClause(said);
 }
 const linesOf = (text: string) => text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
 export const textOf = (content: unknown): string => (Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).join("\n") : "");
@@ -87,6 +95,7 @@ export function diffLines(diff: string, width: number, most: number): string[] {
 	// what surrounds a change says where it is; more than one line of it only takes room
 	const near = all.filter((l, i) => /^[+-]/.test(l) || [all[i - 1], all[i + 1]].some((n) => /^[+-]/.test(n ?? "")));
 	const shown = near.slice(0, near.length > most ? most - 1 : most);
+	const IN = indent(width);
 	const out = shown.map((l) => {
 		const kind = l[0];
 		const [, no = "", code = ""] = /^[ +-](\s*\d*) ?(.*)$/.exec(clean(l)) ?? [];
@@ -191,7 +200,7 @@ export function quiet(name: string, own: ToolRenderers | undefined): ToolRendere
 			if (context.expanded && own?.renderCall) {
 				// Pi's own header keeps the whole command or path; it is asked with a state of its own
 				const full = own.renderCall(args, theme, { ...context, state: ((context.state as any).own ??= {}), lastComponent: undefined });
-				return { render: (width: number) => [callRow({ ...head, target: "" }, width), ...full.render(Math.max(1, width - IN - 1)).map((l) => " ".repeat(IN) + l)], invalidate: () => full.invalidate?.() };
+				return { render: (width: number) => [callRow({ ...head, target: "" }, width), ...full.render(Math.max(1, width - indent(width) - 1)).map((l) => " ".repeat(indent(width)) + l)], invalidate: () => full.invalidate?.() };
 			}
 			return drawn((width) => [callRow(shared.call ?? head, width)], () => head.state === "running" || shared.call !== undefined && shared.call.note !== undefined && head.note === undefined);
 		},
@@ -203,7 +212,7 @@ export function quiet(name: string, own: ToolRenderers | undefined): ToolRendere
 			}
 			if (options.expanded && own?.renderResult) {
 				const full = own.renderResult(result, options, theme, { ...context, state: ((context.state as any).own ??= {}), lastComponent: undefined });
-				return { render: (width: number) => full.render(Math.max(1, width - IN - 1)).map((l) => " ".repeat(IN) + l), invalidate: () => full.invalidate?.() };
+				return { render: (width: number) => full.render(Math.max(1, width - indent(width) - 1)).map((l) => " ".repeat(indent(width)) + l), invalidate: () => full.invalidate?.() };
 			}
 			if (shared.call) {
 				shared.call.note = outcomeOf(name, context.args, result, context.isError, 80).note;

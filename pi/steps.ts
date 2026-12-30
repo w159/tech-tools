@@ -1,17 +1,19 @@
-// The work of a turn, kept out of the way of its answer. While Atlas works, the calls between two remarks are one line of
-// colored pills (what was read, run and changed, how the checks went) under the remark they belong to, and older ones
-// gather in the line above. Once the turn is over all of it is that one line, with the answer below. A click opens it, a
-// click on a line lists its steps, a click on a step shows all of it; ctrl+o still opens Pi's own view of every call.
+// The work of a turn, kept out of the way of its answer. Every kind of thing that happens has a line of its own that
+// opens with its badge (badge.ts): what was read, run and changed, what a gate said, how the checks went. While Atlas
+// works those lines stand under the remark they belong to, and older ones gather in the line above. Once the turn is over
+// there is one line of each kind for all of it, under the line "Work", with the answer below. A click on a kind lists
+// its steps, a click on a step shows all of it, a click on "Work" opens the parts; ctrl+o still opens Pi's own view.
 // Pi keeps one component for each call; the first of a run draws for all of them and the others draw nothing.
 import type { Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { headerOf } from "../plugins/atlas/mod/ui/header.ts";
+import { badge, indent, isNarrow, type Kind, KINDS, sign } from "./badge.ts";
 import { spinNow } from "./board.ts";
 import { labelOf } from "./header.ts";
 import { button, paint, row, type Segment, space } from "./kit.ts";
-import { icon, mix, tokens } from "./look.ts";
+import { icon } from "./look.ts";
 import { checksIn, isCheck } from "./proof.ts";
 import { panel } from "./side.ts";
-import { type Call, callRow, clean, cut, drawn, heldBack, outcomeOf, silent, textOf, under, visibleWidth, wordsOf } from "./tools.ts";
+import { beside, type Call, callRow, clean, cut, drawn, heldBack, kindOfVerb, outcomeOf, silent, textOf, under, visibleWidth, wordsOf } from "./tools.ts";
 import { commandsOf } from "./window-guard.ts";
 
 // ---------- words ----------
@@ -217,16 +219,20 @@ interface Group {
 	heading: string;
 	/** One call with a row of its own (an agent), not a line of pills. */
 	apart: boolean;
-	open: boolean;
-	/** The steps shown whole. */
-	whole: Set<string>;
+	/** The kinds whose steps are listed. */
+	open: Set<Kind>;
 }
 /** Everything between one message of the person and the next. */
 interface Turn {
 	groups: Group[];
 	/** The agent is done with it: what is left to read is its answer. */
 	settled: boolean;
+	/** Its parts are shown, not one line of each kind for all of it. */
 	open: boolean;
+	/** The kinds whose steps are listed while it is folded. */
+	kinds: Set<Kind>;
+	/** The steps shown whole. */
+	whole: Set<string>;
 	/** Replies without a call, by their time; `back` when a gate sent one back. */
 	replies: Map<number, { said: string; back: boolean }>;
 	/** Goes up with every change, so that a finished line costs nothing per frame. */
@@ -263,7 +269,8 @@ const commandOf = (s: Step) => String(s.args?.command ?? s.args?.code ?? s.args?
 const FILES = /^(?:read|edit|write|ls|find|grep|todo_write)$/;
 /** Two steps with the same key tried the same thing: the same file, the same command, or the same checks in the same folder. */
 function keyOf(s: Step): string {
-	if (s.args?.agent) return `${s.name} ${s.args.agent}`;
+	// two agents of one role have two jobs, told apart by their names, else by what they were asked
+	if (s.args?.agent) return `${s.name} ${String(s.args.agent).replace(/^\w+:/, "")} ${s.args.name ?? s.args.task ?? ""}`;
 	const { verb, target } = words(s);
 	const command = commandOf(s);
 	// a file is tried again with other words; a call to another service is another call
@@ -272,6 +279,9 @@ function keyOf(s: Step): string {
 	if (!checks.length) return `${s.name} ${command.trim()}`;
 	return JSON.stringify(commandsOf(command).filter((c) => c.argv[0] === "cd" || checks.some((k) => k.argv.join(" ") === c.argv.join(" "))).map((c) => [c.env, c.argv]));
 }
+/** A cut-off agent names the run that a later call may take up again. */
+const takesUp = (later: Step, s: Step) => !!later.args?.resume && textOf(s.result?.content).split(/[^\w-]+/).includes(String(later.args.resume));
+const sameJob = (later: Step, s: Step) => keyOf(later) === keyOf(s) || takesUp(later, s);
 const todosOf = (s: Step): any[] => (Array.isArray(s.args?.todos) ? s.args.todos : []);
 
 const FINDS = new Set(["grep", "egrep", "rg", "ag", "find", "fd", "ls", "tree", "wc", "which", "stat", "file", "du", "pwd", "sort", "uniq", "cut", "awk", "jq", "echo", "true", "cd"]);
@@ -340,120 +350,264 @@ const changesCode = (s: Step) => !running(s) && !failed(s) && /^(?:Edit|Write)$/
 
 /** A pill and how soon it goes when the line is too narrow: the highest number first, and 0, trouble and what runs, never. */
 type Pill = { segment: Segment; drop: number };
+/** Everything of one kind: what it was about, and how it went. */
+interface Line {
+	kind: Kind;
+	text: string;
+	/** Said after it where there is room. */
+	more: string;
+	pills: Pill[];
+	tone?: "ok" | "warn" | "bad";
+}
+/** The order of the lines, how soon each goes from a line that tells them all, and its words there. */
+const ORDER: [Kind, number, string][] = [["read", 7, "Read"], ["search", 9, "Searched"], ["plan", 6, "Plan"], ["run", 8, "Ran"], ["edit", 2, "Edited"], ["tool", 10, ""], ["atlas", 10, "Atlas"], ["agent", 5, ""], ["gate", 0, "Gate:"], ["check", 1, ""]];
 
-/** What a line of pills can say about `steps`. `all` are the steps of the whole turn, in which a failure may have been put right. */
-function pillsOf(steps: Step[], all: Step[], told: Map<string, Told>): { pills: Pill[]; why?: Step } {
-	const t = tokens();
-	const pills: Pill[] = [];
-	// blue finds out, violet changes, teal is another agent, grey is routine: green, amber and red stay for how it went
-	const agent = mix(t.ok, t.info, 0.5);
-	const add = (label: string, drop: number, look: Parameters<typeof button>[1] | (string & {}) = "plain") => {
-		const text = clean(label).replace(/\s+/g, " ").trim();
-		pills.push({ segment: look.startsWith("#") ? { ...button(text), ink: look } : button(text, look as any), drop });
-	};
-	const seen = steps.filter((s) => !silent(s.name, s.args) || failed(s));
-	const settled = seen.filter((s) => !running(s));
-	const last = settled.at(-1);
-	const checks = new Map(settled.flatMap((s) => {
+const isCheckRun = (s: Step) => words(s).verb === "Run" && checksIn(commandOf(s)).length > 0;
+/** Pi's models read and search with shell commands: they are told apart from the ones that do something. */
+function lookKind(s: Step): Kind | undefined {
+	const shown = failed(s) ? undefined : looksAt(s);
+	return shown && (shown.length ? "read" : "search");
+}
+const shellKind = (s: Step): Kind | undefined => (isCheckRun(s) ? "check" : lookKind(s));
+function outsideKind(s: Step, told: Map<string, Told>): Kind | undefined {
+	if (told.has(s.name)) return "agent";
+	return held(s) ? "gate" : undefined;
+}
+/** The kind of a step by itself. */
+const kindOf = (s: Step, told: Map<string, Told>): Kind => outsideKind(s, told) ?? shellKind(s) ?? kindOfVerb(words(s).verb);
+
+const flat = (text: string) => clean(text).replace(/\s+/g, " ").trim();
+/** The lines while they are put together. */
+class Lines {
+	readonly found = new Map<Kind, Line>();
+	at(kind: Kind): Line {
+		return this.found.get(kind) ?? this.found.set(kind, { kind, text: "", more: "", pills: [] }).get(kind)!;
+	}
+	say(kind: Kind, text: string, more = "") {
+		Object.assign(this.at(kind), { text: flat(text), more: flat(more) });
+	}
+	add(kind: Kind, label: string, drop: number, look: "plain" | "ok" | "warn" | "bad" = "plain") {
+		this.at(kind).pills.push({ segment: button(flat(label), look), drop });
+	}
+}
+type Check = NonNullable<ReturnType<typeof checkOf>>;
+type Checks = Map<Step, Check>;
+
+/** What steps of one kind were about: each thing once, and its name where there is only one. */
+interface About {
+	of: Step[];
+	targets: string[];
+	one: string;
+}
+function filesShown(s: Step): string[] | undefined {
+	const shown = looksAt(s);
+	return shown?.length ? shown : undefined;
+}
+function targetsOf(kind: Kind, s: Step): string[] {
+	if (kind === "tool") return [beside(words(s))];
+	return (kind === "read" && filesShown(s)) || [words(s).target];
+}
+const sayFiles = (lines: Lines, kind: Kind, { targets, one }: About) =>
+	one ? lines.say(kind, lastPart(one)) : lines.say(kind, several(targets.length, "file"), [...new Set(targets.map(lastPart))].join(", "));
+/** Lines added and removed by edits, as `+4 −1`; empty when Pi did not say. */
+function changedLines(of: Step[]): string {
+	const notes = of.map((s) => outcomeOf(s.name, s.args, s.result, false, 80).note.map((x) => x.text).join(""));
+	const count = (sign: RegExp) => notes.reduce((n, note) => n + Number(sign.exec(note)?.[1] ?? 0), 0);
+	return Object.entries({ "+": count(/\+(\d+)/), "−": count(/−(\d+)/) }).filter(([, n]) => n).map(([sign, n]) => `${sign}${n}`).join(" ");
+}
+/** How the line of each kind tells the steps that went well. */
+const TELL: Partial<Record<Kind, (lines: Lines, about: About) => void>> = {
+	read: (lines, about) => sayFiles(lines, "read", about),
+	search: (lines, { one, targets }) => lines.say("search", one || `${targets.length} lookups`),
+	run: (lines, { one, of }) => lines.say("run", one || several(of.length, "command")),
+	edit(lines, about) {
+		sayFiles(lines, "edit", about);
+		const changed = changedLines(about.of);
+		if (changed) lines.add("edit", changed, 4);
+	},
+	plan(lines, { of }) {
+		if (!panel.off) return; // the panel has the plan, or the row above the prompt
+		const last = of.at(-1)!;
+		const todos = todosOf(last);
+		lines.say("plan", `${todos.filter((x) => x?.status === "completed").length} of ${todos.length}`, words(last).target);
+	},
+	tool: (lines, { one, of, targets }) => lines.say("tool", one || several(of.length, "call"), one ? "" : targets.join(", ")),
+};
+function tellDone(lines: Lines, kind: Kind, of: Step[]) {
+	const targets = [...new Set(of.flatMap((s) => targetsOf(kind, s)))].map(clean);
+	TELL[kind]?.(lines, { of, targets, one: targets.length === 1 ? targets[0]! : "" });
+}
+const MARK = { ok: "✓", warn: "▲", bad: "✕" } as const;
+type Came = ReturnType<Told>;
+const cameBack = (s: Step, told: Map<string, Told>): Came =>
+	told.get(s.name)!({ args: s.args, text: textOf(s.result?.content), details: s.result?.details, isError: !!s.context.isError });
+function tellFine(lines: Lines, fine: Came[]) {
+	const [first, ...others] = fine;
+	if (!first) return;
+	if (others.length) lines.say("agent", `${fine.length} agents`, fine.map((a) => a.name).join(", "));
+	else lines.say("agent", first.name);
+	lines.add("agent", `✓ ${others.length ? "done" : first.word}`, 5, "ok");
+}
+/** The role, and the name of its own where it has one. */
+const calledAs = (s: Step, a: Came) => [a.name, s.args?.name].filter(Boolean).join(" ");
+function tellAgents(lines: Lines, settled: Step[], all: Step[], told: Map<string, Told>) {
+	const agents = (of: Step[]) => of.filter((s) => told.has(s.name) && !running(s)).map((s) => ({ s, a: cameBack(s, told) }));
+	const fine = agents(all).filter(({ a }) => a.tone === "ok");
+	// one that came back well at a second try is no trouble
+	const better = (s: Step) => fine.some((f) => all.indexOf(f.s) > all.indexOf(s) && sameJob(f.s, s));
+	const [good, bad] = [true, false].map((ok) => agents(settled).filter(({ a }) => (a.tone === "ok") === ok));
+	tellFine(lines, good!.map(({ a }) => a));
+	for (const { s, a } of bad!.filter(({ s }) => !better(s))) lines.add("agent", `${MARK[a.tone]} ${calledAs(s, a)} ${a.word}`, 0, a.tone);
+}
+
+const heldLabel = (n: number) => (n > 1 ? `${n} held back` : "held back");
+/** What a gate held back; its reason in words while that is the last thing that happened. */
+function tellGated(lines: Lines, gated: Step[], last: Step | undefined) {
+	if (!gated.length) return;
+	const now = gated.at(-1) === last ? held(last!) : undefined;
+	if (!now) return lines.say("gate", `${several(gated.length, "step")} held back`);
+	lines.say("gate", now);
+	lines.add("gate", heldLabel(gated.length), 0, "warn");
+}
+function tellStopped(lines: Lines, lost: Step[]) {
+	if (lost.some(stopped)) lines.add("run", "■ stopped", 0, "warn");
+	for (const name of new Set(lost.map(missing).filter(Boolean))) lines.add("run", `▲ ${name} isn't installed`, 0, "warn");
+}
+/** Not one that the person stopped, or that wanted a program this machine lacks. */
+const broke = (s: Step) => !stopped(s) && !missing(s);
+/** What broke. Returns the check that still fails. */
+function tellBroken(lines: Lines, broken: Step[], last: Step | undefined, checks: Checks, told: Map<string, Told>): Step | undefined {
+	const bad = broken.filter((s) => checks.get(s)?.good === false).at(-1);
+	const fresh = (s: Step) => s === last && !checks.has(s);
+	// the work went on after it, so it is told without alarm; red is for a check that still fails and for what just broke
+	for (const [kind, of] of Map.groupBy(broken.filter((s) => s !== bad && !fresh(s)), (s) => kindOf(s, told)))
+		lines.add(kind, `✕ ${several(of.length, of.every((s) => words(s).verb === "Run") ? "command" : "step")} failed`, 0);
+	for (const s of broken.filter(fresh)) lines.add(kindOf(s, told), `✕ ${cut(clean(words(s).target), 40)} failed`, 0, "bad");
+	return bad;
+}
+
+interface Word {
+	text: string;
+	drop: number;
+	look: keyof typeof MARK;
+}
+const failing = (c: Check | undefined): Word | undefined => c && { text: `✕ ${c.label}`, drop: 0, look: "bad" };
+const unclear = (c: Check | undefined): Word | undefined => (c && c.good === undefined ? { text: `▲ ${c.label}`, drop: 1, look: "warn" } : undefined);
+function passing(checks: Checks, all: Step[]): Word | undefined {
+	const pass = [...checks].filter(([, c]) => c.good).at(-1);
+	if (!pass) return undefined;
+	const [step, { label }] = pass;
+	// what was edited after it was not checked by it
+	return all.slice(all.indexOf(step) + 1).some(changesCode) ? { text: `${label} before the last edit`, drop: 3, look: "warn" } : { text: `✓ ${label}`, drop: 1, look: "ok" };
+}
+/** The last word of the checks; a pass beside a failure of another one still says something. The first gives the color. */
+function tellChecks(lines: Lines, checks: Checks, bad: Step | undefined, all: Step[]) {
+	const said = [failing(bad && checks.get(bad)), unclear([...checks.values()].at(-1)), passing(checks, all)].filter((v) => v !== undefined);
+	for (const { text, drop, look } of said) lines.add("check", text, drop, look);
+	if (said[0]) lines.at("check").tone = said[0].look;
+}
+/** For a part with nothing left to say: its steps can still be opened. */
+function tellMended(lines: Lines, mended: Step[], told: Map<string, Told>) {
+	const last = mended.at(-1);
+	if (!last || lines.found.size) return;
+	lines.say(kindOf(last, told), mended.length === 1 ? words(last).target : several(mended.length, "step"), "put right later");
+}
+function tellLive(lines: Lines, [now, ...others]: Step[], told: Map<string, Told>) {
+	if (now) lines.add(kindOf(now, told), `${spinNow()} ${cut(clean(beside(words(now))), 40)}${others.length ? ` and ${others.length} more` : ""}`, 0);
+}
+function checksOf(settled: Step[]): Checks {
+	return new Map(settled.flatMap((s) => {
 		const said = checkOf(s);
 		return said ? [[s, said] as const] : [];
 	}));
-	const good = settled.filter((s) => !failed(s) && !checks.has(s) && !told.has(s.name));
-	const kinds = new Map<string, Step[]>();
-	const files = new Map<Step, string[]>();
-	for (const s of good) {
-		const { verb } = words(s);
-		// Pi's models read and search with shell commands: they are told apart from the ones that do something
-		const shown = looksAt(s);
-		if (shown?.length) files.set(s, shown);
-		const kind = shown ? (shown.length ? "Read" : "Search") : verb === "Write" ? "Edit" : verb === "Find" || verb === "List" ? "Search" : verb;
-		kinds.set(kind, [...(kinds.get(kind) ?? []), s]);
-	}
-	const order = ["Read", "Search", "Run", "Edit"];
-	const rank = (kind: string) => (order.indexOf(kind) + 1 || order.length + 1);
-	for (const [kind, of] of [...kinds].sort(([a], [b]) => rank(a) - rank(b))) {
-		const targets = [...new Set(of.flatMap((s) => files.get(s) ?? [words(s).target]))];
-		const one = targets.length === 1 ? cut(clean(targets[0]!), 28) : "";
-		if (kind === "Read") add(`Read ${one ? lastPart(one) : several(targets.length, "file")}`, 7, t.info);
-		else if (kind === "Search") add(one ? `${words(of[0]!).verb === "Run" ? "Looked:" : "Searched"} ${one}` : `${of.length} lookups`, 9, t.info);
-		else if (kind === "Run") add(`Ran ${one || several(of.length, "command")}`, 8);
-		else if (kind === "Edit") {
-			const count = (sign: RegExp) => of.reduce((n, s) => n + Number(sign.exec(outcomeOf(s.name, s.args, s.result, false, 80).note.map((x) => x.text).join(""))?.[1] ?? 0), 0);
-			const [added, removed] = [count(/\+(\d+)/), count(/−(\d+)/)];
-			add(`Edited ${one ? lastPart(one) : several(targets.length, "file")}${added || removed ? ` +${added}` : ""}${removed ? ` −${removed}` : ""}`, 2, t.accent);
-		} else if (kind === "Plan") {
-			// the panel has the plan, or the row above the prompt
-			const todos = todosOf(of.at(-1)!);
-			if (panel.off) add(`Plan ${todos.filter((x) => x?.status === "completed").length} of ${todos.length}`, 6);
-		} else if (kind !== "Atlas") add(of.length === 1 || one ? `${kind} ${one}` : `${kind} ${of.length} times`, 10);
-	}
-	const open = openIn(all);
-	const agents = settled.filter((s) => told.has(s.name)).map((s) => ({ s, ...told.get(s.name)!({ args: s.args, text: textOf(s.result?.content), details: s.result?.details, isError: !!s.context.isError }) }));
-	const fine = agents.filter((a) => a.tone === "ok");
-	if (fine.length) add(fine.length === 1 ? `✓ ${fine[0]!.name} ${fine[0]!.word}` : `✓ ${fine.length} agents`, 5, agent);
-	for (const a of agents.filter((a, i) => a.tone !== "ok" && !agents.some((b, k) => k > i && b.name === a.name && b.tone === "ok"))) add(`${a.tone === "bad" ? "✕" : "▲"} ${a.name} ${a.word}`, a.tone === "bad" ? 0 : 1, a.tone);
-	// what was put right later in the turn is no news any more
-	const lost = settled.filter((s) => open.has(s) && !told.has(s.name));
-	const waiting = lost.filter((s) => held(s) && s !== last).length;
-	if (waiting) add(`▲ ${waiting} held back`, 0, "warn");
-	if (lost.some(stopped)) add("■ stopped", 0, "warn");
-	for (const name of new Set(lost.map(missing).filter(Boolean))) add(`▲ ${name} isn't installed`, 4, "warn");
-	const broken = lost.filter((s) => !held(s) && !stopped(s) && !missing(s));
-	const bad = broken.filter((s) => checks.get(s)?.good === false).at(-1);
-	const before = broken.filter((s) => s !== bad && (s !== last || checks.has(s))).length;
-	// the work went on after it, so it is told without alarm; red is for a check that still fails and for what just broke
-	if (before) add(`✕ ${several(before, broken.every((s) => words(s).verb === "Run") ? "command" : "step")} failed`, 0);
-	if (bad) add(`✕ ${checks.get(bad)!.label}`, 0, "bad");
-	// the last word of the checks; a pass beside a failure of another one still says something
-	const [final, end] = [...checks].at(-1)?.slice() as [Step, NonNullable<ReturnType<typeof checkOf>>] | undefined ?? [];
-	const pass = end?.good ? ([final, end] as const) : [...checks].filter(([, c]) => c.good).at(-1);
-	// what was edited after it was not checked by it
-	const stale = pass && all.slice(all.indexOf(pass[0]!) + 1).some(changesCode);
-	if (pass) add(stale ? `${pass[1].label} before the last edit` : `✓ ${pass[1].label}`, stale ? 3 : 1, stale ? "plain" : "ok");
-	if (end && end.good === undefined) add(`▲ ${end.label}`, 1, "warn");
-	if (last && held(last) && open.has(last)) add("▲ held back by Atlas", 0, "warn");
-	else if (last && broken.includes(last) && !checks.has(last)) {
-		const { verb, target } = words(last);
-		add(`✕ ${verb === "Run" ? "" : `${verb} `}${cut(clean(target), 28)} failed`, 0, "bad");
-	}
-	// the row above the prompt says what runs; only without it the line does
-	const now = panel.doing ? [] : seen.filter(running);
-	if (now[0]) {
-		const { verb, target } = words(now[0]);
-		add(`${spinNow()} ${verb} ${cut(clean(target), 40)}${now.length > 1 ? ` and ${now.length - 1} more` : ""}`, 0, t.accent);
-	}
-	return { pills, ...(last && open.has(last) && !missing(last) && !stopped(last) ? { why: last } : {}) };
 }
 
-/** The line itself. Pills that do not fit go whole, the least telling first; those that must stay are cut, the widest first. */
-function pillRow(open: boolean, pills: Pill[], width: number): string {
-	const kept = [...pills];
-	const cells = (p: Pill) => visibleWidth(p.segment.text);
-	const size = () => kept.reduce((sum, p) => sum + cells(p) + 1, 3);
-	while (kept.length > 1 && size() > width) {
+/** What the lines say about `steps`. `all` are the steps of the whole turn, in which a failure may have been put right. */
+function linesOf(steps: Step[], all: Step[], told: Map<string, Told>): { lines: Line[]; why?: Step } {
+	const lines = new Lines();
+	const seen = steps.filter((s) => !silent(s.name, s.args) || failed(s));
+	const settled = seen.filter((s) => !running(s));
+	const last = settled.at(-1);
+	const checks = checksOf(settled);
+	const fine = settled.filter((s) => !failed(s) && !checks.has(s) && !told.has(s.name));
+	for (const [kind, of] of Map.groupBy(fine, (s) => kindOf(s, told))) tellDone(lines, kind, of);
+	tellAgents(lines, settled, all, told);
+	// what was put right later in the turn is no news any more
+	const open = openIn(all);
+	const lost = settled.filter((s) => open.has(s) && !told.has(s.name));
+	tellGated(lines, lost.filter(held), last);
+	tellStopped(lines, lost);
+	const bad = tellBroken(lines, lost.filter((s) => !held(s) && broke(s)), last, checks, told);
+	tellChecks(lines, checks, bad, all);
+	tellMended(lines, settled.filter((s) => failed(s) && !open.has(s)), told);
+	// the row above the prompt says what runs; only without it the lines do
+	if (!panel.doing) tellLive(lines, seen.filter(running), told);
+	const why = settled.slice(-1).find((s) => open.has(s) && broke(s));
+	return { lines: ORDER.flatMap(([kind]) => lines.found.get(kind) ?? []), ...(why ? { why } : {}) };
+}
+
+const cellsOf = (p: Pill) => visibleWidth(p.segment.text);
+const roomFor = (pills: Pill[]) => pills.reduce((sum, p) => sum + cellsOf(p) + 1, 0);
+/** Pills that do not fit go whole, the least telling first; the ones with 0 stay. */
+function dropped(pills: Pill[], width: number): Pill[] {
+	let kept = pills;
+	while (kept.length > 1 && roomFor(kept) > width) {
 		const worst = Math.max(...kept.map((p) => p.drop));
 		if (!worst) break;
-		kept.splice(kept.findLastIndex((p) => p.drop === worst), 1);
+		kept = kept.toSpliced(kept.findLastIndex((p) => p.drop === worst), 1);
 	}
-	while (size() > width) {
-		const widest = Math.max(...kept.map(cells));
-		const at = kept.findIndex((p) => cells(p) === widest);
-		if (widest > 5) kept[at] = { ...kept[at]!, segment: { ...kept[at]!.segment, text: ` ${cut(kept[at]!.segment.text.trim(), widest - 3)} ` } };
-		else if (kept.length > 1) kept.pop();
-		else break;
-	}
-	return row([{ text: ` ${icon(open ? "opened" : "shut") || (open ? "v" : ">")} `, ink: "sub" }, ...kept.flatMap((p, i) => (i ? [space(), p.segment] : [p.segment]))], width, visibleWidth).line;
+	return kept;
+}
+/** One cut: the widest pill loses a few letters, or the last one goes once all are as short as they get. */
+function shorter(pills: Pill[]): Pill[] {
+	const widest = Math.max(...pills.map(cellsOf));
+	if (widest <= 5) return pills.slice(0, -1);
+	const at = pills.findIndex((p) => cellsOf(p) === widest);
+	const { segment, drop } = pills[at]!;
+	return pills.with(at, { drop, segment: { ...segment, text: ` ${cut(segment.text.trim(), widest - 3)} ` } });
+}
+/** The ones that must stay are cut. */
+function shortened(pills: Pill[], width: number): Pill[] {
+	let kept = pills;
+	while (roomFor(kept) > width && (kept.length > 1 || kept.some((p) => cellsOf(p) > 5))) kept = shorter(kept);
+	return kept;
+}
+const fitting = (pills: Pill[], width: number): Segment[] => shortened(dropped(pills, width), width).flatMap((p, i) => (i ? [space(), p.segment] : [p.segment]));
+/** The mark of a line that a click opens or closes. */
+const fold = (open: boolean): Segment => ({ text: `  ${icon(open ? "opened" : "shut") || (open ? "v" : ">")}`, ink: "faint", drop: 1 });
+const sizeOf = (segments: Segment[]) => segments.reduce((sum, s) => sum + visibleWidth(s.text), 0);
+
+/** The words after the pills, where there is room for enough of them. */
+const restOf = (more: string, room: number): Segment[] => (more && room >= 12 ? [space(2), { text: cut(more, room - 2), ink: "faint", drop: 2 }] : []);
+/** One line of the conversation: the badge, what it is about, how it went. */
+function lineRow({ kind, text, more, pills, tone }: Line, open: boolean, width: number, solid = false): string {
+	const room = width - indent(width) - 4;
+	const said = fitting(pills, room - (text ? Math.min(visibleWidth(text), 8) + 2 : 0));
+	const between = text && said.length ? [space(2)] : [];
+	const left = room - sizeOf([...between, ...said]);
+	const about = cut(text, left);
+	return row([space(), badge(kind, { small: isNarrow(width), solid, tone }), space(2), { text: about, ink: "text" }, ...between, ...said, ...restOf(more, left - visibleWidth(about)), fold(open)], width, visibleWidth).line;
+}
+/** What a line is about as a pill in the color of its kind. */
+function ownPill(l: Line, drop: number, said: string): Pill[] {
+	if (!l.text) return [];
+	return [{ segment: { ...button(`${sign(l.kind)}${said ? `${said} ` : ""}${cut(l.text, 28)}`), tint: l.tone ?? KINDS[l.kind].hue }, drop }];
+}
+/** All kinds in one line, for work that newer work stands under: a pill for each in its color. */
+function gathered(lines: Line[], open: boolean, width: number): string {
+	const pills = ORDER.flatMap(([kind, drop, said]) => lines.filter((l) => l.kind === kind).flatMap((l) => [...ownPill(l, drop, said), ...l.pills]));
+	return row([space(), badge("work", { small: isNarrow(width), solid: true }), space(2), ...fitting(pills, width - indent(width) - 4), fold(open)], width, visibleWidth).line;
 }
 
 /** All of one step: Pi's own drawing of the call and its result, or the text. */
 function wholeOf(s: Step, width: number): string[] {
-	const room = Math.max(1, width - 6);
+	const room = Math.max(1, width - indent(width) - 3);
 	const context = { ...s.context, expanded: true, state: (s.context.state.own ??= {}), lastComponent: undefined };
 	try {
 		const call = s.own?.renderCall?.(s.args, s.theme, context).render(room) ?? [];
 		const result = s.result && (s.own?.renderResult ? s.own.renderResult(s.result, { expanded: true, isPartial: running(s) }, s.theme, context).render(room) : undefined);
 		// the plan's own first line says what the row above it says
-		return [...(s.name === "todo_write" ? call.slice(1) : call), ...(result ?? clean(textOf(s.result?.content)).split("\n").map((l) => cut(l, room)))].map((l) => `     ${l}`);
+		return [...(s.name === "todo_write" ? call.slice(1) : call), ...(result ?? clean(textOf(s.result?.content)).split("\n").map((l) => cut(l, room)))].map((l) => `${" ".repeat(indent(width) + 2)}${l}`);
 	} catch {
 		return under(clean(textOf(s.result?.content)).split("\n"), width, "sub");
 	}
@@ -470,35 +624,74 @@ export function headingOf(text: string): string | undefined {
 	if (/\?(?:\s|["')*_]|$)/.test(rest) || FOR_YOU.test(rest)) return undefined;
 	return rest.length <= 280 && rest.split("\n").filter((l) => l.trim()).length <= 3 && !/```|^\s*\|/m.test(rest) ? said : undefined;
 }
-const unmarked = (text: string) => clean(text).replace(/^\s*#+\s+/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "");
+/** Without the marks of markdown. A name like __init__ and a sum like a**2 keep theirs, and a link its address. */
+const unmarked = (text: string) => clean(text).replace(/^\s*#+\s+/gm, "").replace(/\[([^\]]+)\]\((https?:[^)\s]*)\)/g, (_all, said, to) => (said === to ? to : `${said} (${to})`)).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/(?<=^|[\s([{\"'`:,])\*\*(?=\S)([^\n]+?)(?<=\S)\*\*(?=$|[\s)\]}\"'`.,:;!?])/gm, "$1").replace(/`/g, "");
 
-/** The heading drawn: the phase as a label with what it is about, or the words themselves. */
+const inkOf = (now: boolean) => (now ? "text" : "sub");
+/** The heading drawn: the badge of the phase with what it is about, or of a note with the words themselves. */
 function headingRows(heading: string, width: number, now: boolean): string[] {
 	const header = headerOf(heading);
-	const room = Math.max(1, width - 2);
-	const say = (text: string, bold: boolean) => wrapped(unmarked(text), room).slice(0, 5).map((l) => ` ${paint(l, { ink: now ? "text" : "sub", bold })}`);
-	if (!header) return say(heading, false);
-	const label = labelOf(header);
-	const state = cut(unmarked(header.state), Math.max(0, room - visibleWidth(label.text) - 2));
-	return [row([space(), label, space(2), { text: state, ink: now ? "text" : "sub", bold: now }], width, visibleWidth).line, ...(header.rest.trim() ? say(header.rest.trim(), false) : [])];
+	const room = Math.max(1, width - indent(width) - 1);
+	const ink = inkOf(now);
+	const say = (text: string, cells = room) => wrapped(unmarked(text), cells).map((l) => paint(l, { ink }));
+	const below = (lines: string[]) => lines.map((l) => `${" ".repeat(indent(width))}${l}`);
+	const lead = (label: Segment, more: Segment[] = []) => row([space(), label, space(2), ...more], width, visibleWidth).line;
+	if (!header) {
+		const [first, ...rest] = say(heading);
+		return [`${lead(badge("note", { small: isNarrow(width) }))}${first}`, ...below(rest)];
+	}
+	const count = header.count ? `${header.count}  ` : "";
+	const [state, ...more] = wrapped(unmarked(header.state), Math.max(1, room - visibleWidth(count)));
+	const head = lead(labelOf(header, isNarrow(width)), [{ text: count, ink: "sub" }, { text: `${state ?? ""}`, ink, bold: now }]);
+	return [head, ...below([...more.map((l) => paint(l, { ink })), ...say(header.rest)])];
+}
+const GRAPHEMES = new Intl.Segmenter();
+/** A word in pieces that fit: whole, unless the window is narrower than it. */
+function pieces(word: string, cells: number): string[] {
+	if (visibleWidth(word) <= cells) return [word];
+	const out = [""];
+	for (const { segment } of GRAPHEMES.segment(word)) {
+		if (visibleWidth(out.at(-1)! + segment) > cells) out.push(segment);
+		else out[out.length - 1] += segment;
+	}
+	return out.filter(Boolean);
 }
 function wrapped(text: string, cells: number): string[] {
 	const out: string[] = [];
 	for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
 		let at = "";
-		for (const word of line.split(/\s+/)) {
+		for (const word of line.split(/\s+/).flatMap((w) => pieces(w, cells))) {
 			if (at && visibleWidth(`${at} ${word}`) > cells) {
 				out.push(at);
 				at = "";
 			}
-			at = cut(at ? `${at} ${word}` : word, cells);
+			at = at ? `${at} ${word}` : word;
 		}
-		if (at) out.push(at);
+		out.push(at);
 	}
 	return out;
 }
 
 type Spots = ((() => void) | undefined)[];
+/** Rows as they are drawn, with what a click on each does. */
+class Canvas {
+	readonly lines: string[] = [];
+	readonly spots: Spots = [];
+	constructor(private readonly turn: Turn, readonly width: number) {}
+	put(line: string, act: () => void) {
+		this.spots[this.lines.length] = () => {
+			act();
+			this.turn.version++;
+		};
+		this.lines.push(line);
+	}
+}
+const toggle = <T>(set: Set<T>, one: T) => void (set.delete(one) || set.add(one));
+const STATES: [(s: Step) => unknown, Call["state"]][] = [[running, "running"], [(s) => held(s) || !broke(s), "warned"], [failed, "failed"]];
+const stateOf = (s: Step): Call["state"] => STATES.find(([is]) => is(s))?.[1] ?? "done";
+/** Why the newest thing failed, while it is the last thing that happened; a gate's reason is in its line. */
+const reasonOf = (why: Step | undefined, newest: boolean): Step | undefined => (newest && why && !held(why) ? why : undefined);
+const reasonRows = (s: Step, width: number): string[] => outcomeOf(s.name, s.args, s.result, true, width).body;
 type Folding = ReturnType<typeof folding>;
 let active: Folding | undefined;
 /** For a tool that draws itself (cards.ts): its row goes into the line of pills with the rest of a finished turn. */
@@ -521,7 +714,7 @@ export function folding() {
 	const own = new Set(["atlas_agent", "atlas_team"]);
 	const cards = new WeakMap<object, Turn>();
 	const answered = new Map<number, Turn>();
-	const newTurn = (settled = false): Turn => ({ groups: [], settled, open: false, replies: new Map(), version: 0 });
+	const newTurn = (settled = false): Turn => ({ groups: [], settled, open: false, kinds: new Set(), whole: new Set(), replies: new Map(), version: 0 });
 	let turn = newTurn(true);
 	let current: Group | undefined;
 	let heading = "";
@@ -544,7 +737,7 @@ export function folding() {
 				continue;
 			}
 			const apart = own.has(part.name);
-			if (apart || !current) turn.groups.push((current = { turn, ids: [], heading, apart, open: false, whole: new Set() }));
+			if (apart || !current) turn.groups.push((current = { turn, ids: [], heading, apart, open: new Set() }));
 			heading = "";
 			groups.set(part.id, current);
 			current.ids.push(part.id);
@@ -620,56 +813,69 @@ export function folding() {
 		return all.length > LIVE + 1 ? all.length - LIVE : 0;
 	}
 
+	/** One step under its open line; a click shows all of it. */
+	function stepRow(on: Canvas, whole: Set<string>, id: string, s: Step) {
+		const note = running(s) || s.name === "todo_write" ? [] : outcomeOf(s.name, s.args, s.result, failed(s), on.width).note;
+		on.put(callRow({ ...words(s), state: stateOf(s), note, ms: s.context.durationMs }, on.width, true), () => toggle(whole, id));
+		if (whole.has(id)) on.lines.push(...wholeOf(s, on.width));
+	}
+	/** Where a step is listed: with its kind, or with the last one when it has nothing to say, like a failure that was put right. One that runs is told above the prompt. */
+	function homeIn(kinds: Line[], s: Step): Kind | undefined {
+		const own = kindOf(s, told);
+		if (kinds.some((l) => l.kind === own)) return own;
+		return running(s) ? undefined : kinds.at(-1)?.kind;
+	}
+	/** A line for each kind in `of`, and under an open one its steps. */
+	function section(on: Canvas, t: Turn, of: (readonly [string, Step])[], open: Set<Kind>, newest: boolean) {
+		const { lines: kinds, why } = linesOf(of.map(([, s]) => s), everyStep(t), told);
+		const reasons = [reasonOf(why, newest)].filter((s) => s !== undefined);
+		for (const l of kinds) {
+			on.put(lineRow(l, open.has(l.kind), on.width), () => toggle(open, l.kind));
+			if (open.has(l.kind)) of.filter(([, s]) => homeIn(kinds, s) === l.kind).forEach(([id, s]) => stepRow(on, t.whole, id, s));
+			else on.lines.push(...reasons.filter((s) => homeIn(kinds, s) === l.kind).flatMap((s) => reasonRows(s, on.width)));
+		}
+	}
+	const everyStep = (t: Turn) => drawnIn(t).flatMap((g) => stepsOf(g).map(([, s]) => s));
+	/** The oldest groups of a turn in one line; of one that is over all groups, and a line of each kind too. */
+	function foldedRows(on: Canvas, t: Turn, older: Group[]) {
+		const of = older.flatMap(stepsOf);
+		const { lines: kinds } = linesOf(of.map(([, s]) => s), everyStep(t), told);
+		if (!kinds.length) return;
+		if (t.settled) settledRows(on, t, older, of);
+		else on.put(gathered(kinds, t.open, on.width), () => void (t.open = !t.open));
+	}
+	function settledRows(on: Canvas, t: Turn, older: Group[], of: (readonly [string, Step])[]) {
+		const count = several(of.filter(([, s]) => !silent(s.name, s.args)).length, "step");
+		// one part without words of its own needs no line around it
+		if (older.length > 1 || older[0]!.heading) on.put(lineRow({ kind: "work", text: count, more: "", pills: [] }, t.open, on.width, true), () => void (t.open = !t.open));
+		if (!t.open) section(on, t, of, t.kinds, false);
+	}
+	/** One group: what the agent said before it, and its lines. */
+	function partRows(on: Canvas, group: Group, newest: boolean) {
+		if (on.lines.length) on.lines.push("");
+		if (group.heading) on.lines.push(...headingRows(group.heading, on.width, newest));
+		if (!group.apart) section(on, group.turn, stepsOf(group), group.open, newest);
+	}
+	const isFirst = (group: Group, id: string) => stepsOf(group)[0]?.[0] === id;
+
 	/** What the component of call `id` draws: `self` where a call with a row of its own shows it. Undefined: nothing. */
 	function linesFor(group: Group, id: string, width: number): { lines: string[]; spots: Spots; self: boolean } {
+		const on = new Canvas(group.turn, width);
+		const self = isFirst(group, id) && placeRows(on, group);
+		return { lines: on.lines, spots: on.spots, self };
+	}
+	/** Draws a group where it stands in its turn; true when it is one call that draws itself. */
+	function placeRows(on: Canvas, group: Group): boolean {
 		const t = group.turn;
-		const nothing = { lines: [], spots: [], self: false };
-		if (stepsOf(group)[0]?.[0] !== id) return nothing;
 		const all = drawnIn(t);
 		const at = all.indexOf(group);
-		const folded = foldedIn(t, all);
-		const whole = all.flatMap((g) => stepsOf(g).map(([, s]) => s));
-		const change = (f: () => void) => () => {
-			f();
-			t.version++;
-		};
-		const lines: string[] = [];
-		const spots: Spots = [];
-		// a finished turn of one group needs no second line around it
-		const single = t.settled && all.length === 1 && !group.apart;
-		if (folded && !single) {
-			if (at === 0) {
-				const { pills } = pillsOf(all.slice(0, folded).flatMap((g) => stepsOf(g).map(([, s]) => s)), whole, told);
-				if (pills.length) {
-					spots[lines.length] = change(() => (t.open = !t.open));
-					lines.push(pillRow(t.open, pills, width));
-				}
-			}
-			if (at < folded && !t.open) return { lines, spots, self: false };
-			if (at === 0 && lines.length) lines.push("");
-		}
-		const mine = pillsOf(stepsOf(group).map(([, s]) => s), whole, told);
-		const newest = !t.settled && at === all.length - 1;
-		if (group.heading && !(single && !group.open)) lines.push(...headingRows(group.heading, width, newest));
-		if (group.apart) return { lines, spots, self: true };
-		if (!mine.pills.length) return { lines, spots, self: false };
-		const row = lines.length;
-		spots[row] = change(() => (group.open = !group.open));
-		lines.push(pillRow(group.open, mine.pills, width));
-		if (!group.open) {
-			// the reason of a failure matters while it is the last thing that happened
-			if (newest && mine.why) lines.push(...outcomeOf(mine.why.name, mine.why.args, mine.why.result, true, width).body);
-			return { lines, spots, self: false };
-		}
-		for (const [each, s] of stepsOf(group)) {
-			const state: Call["state"] = running(s) ? "running" : held(s) || stopped(s) || missing(s) ? "warned" : failed(s) ? "failed" : "done";
-			const note = running(s) || s.name === "todo_write" ? [] : outcomeOf(s.name, s.args, s.result, failed(s), width).note;
-			spots[lines.length] = change(() => void (group.whole.delete(each) || group.whole.add(each)));
-			lines.push(`  ${callRow({ ...words(s), state, note, ms: s.context.durationMs }, width - 2)}`);
-			if (group.whole.has(each)) lines.push(...wholeOf(s, width));
-		}
-		return { lines, spots, self: false };
+		const older = all.slice(0, foldedIn(t, all));
+		if (at === 0) foldedRows(on, t, older);
+		if (at < older.length && !t.open) return false;
+		partRows(on, group, isNewest(t, all, group));
+		return group.apart;
 	}
+	const isNewest = (t: Turn, all: Group[], group: Group) => !t.settled && all.at(-1) === group;
 
 	const groupOf = (context: any) => (context.expanded ? undefined : groups.get(context.toolCallId));
 	/** What is known of a call from now on. */

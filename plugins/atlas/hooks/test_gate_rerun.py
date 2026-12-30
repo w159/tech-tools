@@ -122,6 +122,42 @@ class NormalizeTest(unittest.TestCase):
         ):
             self.assertIsNotNone(gate_rerun.normalize(cmd, self.root), cmd)
 
+    def test_accepts_harmless_variables_in_front(self):
+        for cmd in (
+            "NO_COLOR=1 pytest -q",
+            "env -u NO_COLOR ATLAS_GLYPHS=off pytest -q",
+            "cd pkg && env --unset=CI FORCE_COLOR=0 pytest -q 2>&1 | tail -5",
+        ):
+            argv, _cwd = _some(gate_rerun.normalize(cmd, self.root))
+            self.assertEqual(argv, ["pytest", "-q"], cmd)
+
+    def test_rejects_variables_that_could_change_the_run_or_hold_a_secret(self):
+        for cmd in (
+            "PATH=/tmp/fake pytest",
+            "PYTHONPATH=/tmp/fake python3 -m pytest",
+            "PYTEST_ADDOPTS=--co pytest",
+            "NODE_OPTIONS=--require=x npm test",
+            "API_TOKEN=abc pytest",
+            "CI=sk-live-abcdef pytest",
+            "env -u PATH pytest",
+            "env -i pytest",
+            "env -S pytest",
+            "env -u",
+            "NO_COLOR=1",
+            "NO_COLOR=1 ls",
+        ):
+            self.assertIsNone(gate_rerun.normalize(cmd, self.root, ran=True), cmd)
+
+    def test_the_rerun_gets_the_variables(self):
+        (self.root / "test_env.py").write_text(
+            "import os, unittest\n\n\nclass T(unittest.TestCase):\n    def test_env(self):\n"
+            "        self.assertEqual((os.environ.get('CI'), os.environ.get('NO_COLOR')), ('1', None))\n"
+        )
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1", "CI": ""}):
+            result = _some(gate_rerun.rerun("env -u NO_COLOR CI=1 python3 -m unittest test_env", self.root))
+            self.assertEqual(result["exit"], 0, result["tail"])
+            self.assertEqual(os.environ["NO_COLOR"], "1")
+
     def test_accepts_stdlib_unittest(self):
         for cmd in (
             "python3 -m unittest discover -s hooks -p test_x.py",

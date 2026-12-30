@@ -41,7 +41,7 @@ test("the stop card says what is still open, and expands to every word", () => {
 		expect(all.join("").replace(/\s/g, "")).toContain("(k)Recordthelesson.");
 	}
 	const short = draw(render(message, { expanded: false }, theme), 200).join("\n");
-	expect(short).toContain("▲ Atlas sent the reply back");
+	expect(short).toMatch(/! Gate +Reply sent back/);
 	expect(short).toContain("No independent check is recorded: Have the verifier confirm the change");
 	expect(short).toMatch(/ and 1 more$/);
 	expect(short).not.toMatch(/\(k\)|\(b\)|\[atlas\]/); // the gate's own letters say nothing to a person
@@ -57,7 +57,7 @@ test("the same refusal again is one line, a new one is told whole", () => {
 	const say = (reason: string, timestamp: number, expanded = false) => draw(render({ content: reason, timestamp }, { expanded }, theme), 120);
 	const other = `${REASON}\n- (f) docs drift; add it`;
 	expect(say(other, 1)[0]).toContain("No independent check is recorded");
-	expect(say(other, 2).map((l) => l.trimEnd())).toEqual(["  ▲ Atlas sent the reply back again"]);
+	expect(say(other, 2).map((l) => l.trimEnd())).toEqual(["  ! Gate        Reply sent back again"]);
 	expect(say(other, 1)[0]).toContain("No independent check is recorded"); // the first keeps its words when it is drawn again
 	expect(say(other, 2, true).length).toBeGreaterThan(3);
 });
@@ -74,31 +74,31 @@ test("atlas_agent rows show role, name, state, duration and outcome", () => {
 	const at = context();
 	const call = r.renderCall(args, theme, at);
 	const short = draw(r.renderResult(result, { expanded: false, isPartial: false }, theme, at));
-	expect(short).toEqual(["   auth lives in src/auth.ts"]);
+	expect(short).toEqual(["                auth lives in src/auth.ts"]);
 	const rows = draw(call);
 	expect(rows).toHaveLength(1); // what it was asked shows when it is opened
-	expect(rows[0]).toMatch(/^ ▲ Agent explorer explore-auth +\W?partial\W? +1:02 $/);
-	expect(draw(r.renderCall(args, theme, context({ expanded: true })))[1]).toBe("   map the auth flow.");
+	expect(rows[0]).toMatch(/^ {2}● Agent +▲ explorer explore-auth +\W?partial\W? +1:02 $/);
+	expect(draw(r.renderCall(args, theme, context({ expanded: true })))[1]).toBe("                map the auth flow.");
 	const all = draw(r.renderResult(result, { expanded: true, isPartial: false }, theme, context())).join("\n");
 	expect(all).toContain("STEPS: read");
 	expect(all).not.toContain("\x1b");
 	const live = { content: [{ type: "text", text: "explore-auth: 3 tool calls; now read a.ts" }] };
-	expect(draw(r.renderResult(live, { expanded: false, isPartial: true }, theme, context()))[0]).toBe("   3 tool calls; now read a.ts");
+	expect(draw(r.renderResult(live, { expanded: false, isPartial: true }, theme, context()))[0]).toBe("                3 tool calls; now read a.ts");
 	const failed = { content: [{ type: "text", text: "explorer timed out after 900s\n\nresume it" }] };
 	const lost = context({ isError: true });
-	expect(draw(r.renderResult(failed, { expanded: false, isPartial: false }, theme, lost))[0]).toBe("   explorer timed out after 900s");
-	expect(draw(r.renderCall(args, theme, lost))[0]).toMatch(/✕ Agent.*failed/);
+	expect(draw(r.renderResult(failed, { expanded: false, isPartial: false }, theme, lost))[0]).toBe("                explorer timed out after 900s");
+	expect(draw(r.renderCall(args, theme, lost))[0]).toMatch(/Agent +✕.*failed/);
 	const off = context({ isError: true });
 	expect(draw(r.renderResult({ content: [{ type: "text", text: "explorer aborted" }] }, { expanded: false, isPartial: false }, theme, off))).toEqual([]);
-	expect(draw(r.renderCall(args, theme, off))[0]).toMatch(/▲ Agent.*stopped/); // the owner stopped it; nothing broke
+	expect(draw(r.renderCall(args, theme, off))[0]).toMatch(/Agent +▲.*stopped/); // the owner stopped it; nothing broke
 });
 
 test("a dispatch a gate turned away reads as steering, not as a failure", () => {
 	const r = tool("atlas_agent");
 	const at = context({ isError: true });
 	const no = { content: [{ type: "text", text: "LOOP - do this work yourself in this conversation: you already hold the context. Add a line." }] };
-	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, at))[0]).toBe("   do this work yourself in this conversation");
-	expect(draw(r.renderCall({ agent: "atlas:explorer", name: "x" }, theme, at))[0]).toMatch(/▲ Agent.*held back by Atlas/);
+	expect(draw(r.renderResult(no, { expanded: false, isPartial: false }, theme, at))[0]).toBe("                do this work yourself in this conversation");
+	expect(draw(r.renderCall({ agent: "atlas:explorer", name: "x" }, theme, at))[0]).toMatch(/Agent +▲.*held back by Atlas/);
 });
 
 test("atlas_team rows read a refused action as failed", () => {
@@ -159,6 +159,6 @@ test("a verdict is a pill in its own color, and a report's Markdown marks are no
 		const body = draw(r.renderResult({ content: [{ type: "text", text: report }], details: { status: "DONE" } }, { expanded: false, isPartial: false }, theme, at));
 		return [draw(r.renderCall({ agent: "atlas:verifier", name: "v" }, theme, at))[0], ...body];
 	};
-	expect(say("**FAIL.** The `row` is empty at 20 cells.\n\nmore")).toEqual([expect.stringMatching(/▲ Agent verifier v +\W?not passed/), "   The row is empty at 20 cells."]);
-	expect(say("## PASS - all four hold")).toEqual([expect.stringMatching(/✓ Agent verifier v +\W?passed/), "   all four hold"]);
+	expect(say("**FAIL.** The `row` is empty at 20 cells.\n\nmore")).toEqual([expect.stringMatching(/Agent +▲ verifier v +\W?not passed/), "                The row is empty at 20 cells."]);
+	expect(say("## PASS - all four hold")).toEqual([expect.stringMatching(/Agent +verifier v +\W?passed/), "                all four hold"]);
 });

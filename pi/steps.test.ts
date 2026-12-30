@@ -1,7 +1,8 @@
 import "./tui-stub.ts";
 import { afterAll, expect, test } from "bun:test";
 import { can } from "./look.ts";
-import { checkName, foldedAway, headingOf, stepNow, tidy, verdictOf } from "./steps.ts";
+import { besides, checkName, foldedAway, headingOf, stepNow, tidy, verdictOf } from "./steps.ts";
+import { panel } from "./side.ts";
 import { quiet, registerTools } from "./tools.ts";
 
 const before = { NO_COLOR: process.env.NO_COLOR, ATLAS_GLYPHS: process.env.ATLAS_GLYPHS };
@@ -20,7 +21,7 @@ const text = (t: string, details?: object) => ({ content: [{ type: "text", text:
 type Said = { name: string; args: any; result?: any; isError?: boolean };
 
 /** Pi's conversation as far as these rows see it: messages come in, each call gets a component of its own. */
-function chat() {
+function chat(cards = (_name: string, own: any) => own) {
 	const on: Record<string, ((event: any, ctx: any) => void)[]> = {};
 	let renderer: any;
 	registerTools({ on: (name: string, f: any) => (on[name] ??= []).push(f) } as any, { registerToolRenderer: (f: any) => (renderer = f) } as any);
@@ -32,7 +33,7 @@ function chat() {
 	const calls: { id: string; said: Said; state: any; expanded: boolean }[] = [];
 	const own = { renderCall: (args: any) => ({ render: () => [`$ ${args.command ?? args.path}`] }), renderResult: (r: any) => ({ render: () => r.content[0].text.split("\n") }) };
 	const parts = (c: (typeof calls)[number]) => {
-		const r = renderer(c.said.name, () => own);
+		const r = cards(c.said.name, renderer(c.said.name, () => own));
 		const context = { state: c.state, args: c.said.args, isError: !!c.said.isError, isPartial: !c.said.result, expanded: c.expanded, durationMs: 10, toolCallId: c.id, invalidate() {} };
 		const out = [r.renderCall(c.said.args, theme, context)];
 		if (c.said.result) out.push(r.renderResult(c.said.result, { expanded: c.expanded, isPartial: false }, theme, context));
@@ -73,14 +74,18 @@ const read = (path: string): Said => ({ name: "read", args: { path }, result: te
 const ran = (command: string, out = "ok", isError = false): Said => ({ name: "bash", args: { command }, result: text(out), isError });
 const edited = (path: string): Said => ({ name: "edit", args: { path }, result: text("ok", { diff: "-1 a\n+1 b\n+2 c" }) });
 
-test("while Atlas works the calls between two remarks are one line of pills, under the remark", () => {
+/** The lines as words: the name of each badge, then what stands beside it. */
+const told = (lines: string[]) => lines.map((l) => l.replace(/^ +[○◇◐◉◆◈✓▲?≡◎›±#●+!√□·»■∞] /, "").replace(/ +[▸▾]$/, "").replace(/\s+/g, " ").trim()).join(" | ");
+
+test("while Atlas works the calls between two remarks have a line for each kind, under the remark", () => {
 	const c = chat();
 	c.ask();
 	c.say("I look first.", read("src/a.ts"), read("src/b.ts"));
 	c.say("", ran("make all"), edited("src/a.ts"));
 	c.say("", ran("bun test ./src", " 12 pass\n 0 fail\nRan 12 tests"));
 	const seen = c.see();
-	expect(seen[0]).toEqual([" I look first.", expect.stringMatching(/^ ▸ +Read 2 files +Ran make all +Edited a\.ts \+2 −1 +✓ 12 tests passed$/)]);
+	expect(told(seen[0]!)).toBe("Note I look first. | Read 2 files a.ts, b.ts | Run make all | Edit a.ts +2 −1 | Check ✓ 12 tests passed");
+	expect(new Set(seen[0]!.slice(0, -1).map((l) => l.search(/(?<=^ +\S \S+ +)\S/))).size).toBe(1); // what they are about stands in one column; a pill has its rim there
 	expect(seen.slice(1).flat()).toEqual([]); // a call that draws nothing takes no room in Pi
 	c.say("Now the next part.", read("src/c.ts"));
 	expect(c.see().filter((l) => l.length)).toHaveLength(2);
@@ -89,26 +94,56 @@ test("while Atlas works the calls between two remarks are one line of pills, und
 	expect(c.see().filter((l) => l.length)).toHaveLength(2); // the turn before folded into one line
 });
 
-test("a finished turn is one line, which opens into its parts and closes again", () => {
+test("a finished turn is one line of each kind, which opens into its parts and closes again", () => {
 	const c = chat();
 	c.ask();
 	c.say("**ATLAS** | 🔬 research | reading", read("a.ts"));
 	c.say("**ATLAS** | 🔨 implement | rounding once", edited("a.ts"));
 	c.say("", ran("bun test", " 1 fail\n 4 pass", true));
-	expect(c.see().map((l) => l.length)).toEqual([2, 2 + 1, 0]); // the failure says why while it is the newest thing
+	expect(c.see().map((l) => l.length)).toEqual([2, 3 + 1, 0]); // the failure says why while it is the newest thing
 	c.say("Again.", ran("bun test", " 0 fail\n 5 pass"));
 	c.done();
-	expect(c.see().map((l) => l.length)).toEqual([1, 0, 0, 0]);
-	expect(c.see()[0]![0]).toMatch(/^ ▸ +Read a\.ts +Edited a\.ts \+2 −1 +✓ 5 tests passed$/); // what was put right is no news
+	expect(c.see().map((l) => l.length)).toEqual([4, 0, 0, 0]);
+	expect(told(c.see()[0]!)).toBe("Work 4 steps | Read a.ts | Edit a.ts +2 −1 | Check ✓ 5 tests passed"); // what was put right is no news
 	c.click(0, 0);
 	const open = c.see();
-	expect(open[0]![0]).toMatch(/^ ▾/);
-	expect(open[0]!.join("\n")).toMatch(/Research +reading\n ▸ +Read a\.ts/);
+	expect(open[0]![0]).toMatch(/Work +4 steps +▾$/);
+	expect(told(open[0]!)).toContain("Research reading | Read a.ts");
 	expect(open[1]!.join("\n")).toMatch(/Implement +rounding once/);
 	expect(open[3]!.join("\n")).toMatch(/Again\.\n.*✓ 5 tests passed/);
 	c.click(0, 0);
-	expect(c.see().map((l) => l.length)).toEqual([1, 0, 0, 0]);
+	expect(c.see().map((l) => l.length)).toEqual([4, 0, 0, 0]);
 	expect(foldedAway(c.last())).toBe(true); // the words stand in the heading, or are folded with it
+});
+
+test("a remark above its calls is shown to its last word, however narrow the window", () => {
+	const words = `${"The rounding happens on every line and again on the total, ".repeat(4)}so I move it ZZEND`;
+	for (const said of [words, `**ATLAS** | 🔨 implement | ${words}`]) {
+		for (const width of [100, 60, 50, 40, 30]) {
+			const c = chat();
+			c.ask();
+			c.say(said, read("a.ts"));
+			expect([width, c.see(width)[0]!.join("\n").includes("ZZEND")]).toEqual([width, true]);
+		}
+	}
+});
+
+test("a part whose only step failed and was put right later has a line, so the step can be opened", () => {
+	const c = chat();
+	c.ask();
+	c.say("One.", ran("make x", "boom", true));
+	c.say("Two.", ran("make x"));
+	c.say("Three.", read("a.ts"));
+	c.done();
+	c.see();
+	c.click(0, 0);
+	const part = c.see()[0]!;
+	const at = part.findIndex((l) => /Run +make x +put right later/.test(l));
+	expect(at).toBeGreaterThan(0);
+	c.click(0, at);
+	c.see();
+	c.click(0, at + 1);
+	expect(c.see()[0]!.join("\n")).toContain("boom");
 });
 
 test("a long run keeps its newest parts in view and gathers the older ones above them", () => {
@@ -127,16 +162,20 @@ test("a click lists the steps, a click on a step shows all of it, and both close
 	c.say("", read("src/a.ts"), ran("git log", "one\ntwo"));
 	c.see();
 	expect(c.click(0, 0)).toMatchObject({ handled: true });
-	expect(c.see()[0]).toEqual([expect.stringMatching(/^ ▾/), "   ✓ Read src/a.ts  2 lines", "   ✓ Run git log"]);
+	expect(c.see()[0]).toEqual([expect.stringMatching(/Read +a\.ts +▾$/), expect.stringMatching(/^ {10,}✓ src\/a\.ts {2}2 lines$/), expect.stringMatching(/Search +git log +▸$/)]);
+	c.click(0, 0);
+	c.see();
+	c.click(0, 1);
+	expect(c.see()[0]).toHaveLength(3);
 	c.click(0, 2);
 	const open = c.see()[0]!.map((l) => l.trim());
-	expect(open.slice(2)).toEqual(["✓ Run git log", "$ git log", "one", "two"]);
+	expect(open.slice(2)).toEqual(["✓ git log", "$ git log", "one", "two"]);
 	expect(c.click(0, 4)).toMatchObject({ handled: true }); // the text does nothing, and Pi must not open the whole call over it
 	expect(c.see()[0]!.map((l) => l.trim())).toEqual(open);
 	c.click(0, 2);
 	expect(c.see()[0]).toHaveLength(3);
-	c.click(0, 0);
-	expect(c.see()[0]).toHaveLength(1);
+	c.click(0, 1);
+	expect(c.see()[0]).toHaveLength(2);
 });
 
 test("a failure is red and says why while it is the last word; one that was put right is gone", () => {
@@ -145,23 +184,23 @@ test("a failure is red and says why while it is the last word; one that was put 
 	c.say("", ran("bun test", "expected 3\n(fail) add [0.10ms]\n(pass) zero\n 4 pass\n 1 fail\n 5 expect() calls\nRan 5 tests across 1 file. [2.00ms]", true));
 	const [row, ...why] = c.see()[0]!;
 	expect(row).toContain("✕ 1 of 5 tests failed");
-	expect(why).toEqual(["   expected 3", "   (fail) add [0.10ms]"]); // the pill has the count, and what passed is no reason
+	expect(why.map((l) => l.trim())).toEqual(["expected 3", "(fail) add [0.10ms]"]); // the pill has the count, and what passed is no reason
 	c.say("", ran("bun test", " 5 pass\n 0 fail"));
-	expect(c.see()[0]).toEqual([expect.stringMatching(/✓ 5 tests passed$/)]);
+	expect(told(c.see()[0]!)).toBe("Check ✓ 5 tests passed");
 	expect(c.see()[0]![0]).not.toContain("✕");
 	const other = chat();
 	other.ask();
 	other.say("", ran("cat nope", "no such file", true));
-	expect(other.see()[0]).toEqual([expect.stringContaining("✕ cat nope failed"), "   no such file"]);
+	expect(told(other.see()[0]!)).toBe("Run ✕ cat nope failed | no such file");
 	other.say("", read("a.ts"));
-	expect(other.see()[0]).toEqual([expect.stringMatching(/Read a\.ts +✕ 1 command failed$/)]);
+	expect(told(other.see()[0]!)).toBe("Read a.ts | Run ✕ 1 command failed");
 	// a check that still fails at the end is not folded away with the rest
 	const bad = chat();
 	bad.ask();
 	bad.say("First.", ran("bun test", " 4 pass\n 1 fail", true));
 	bad.say("Then.", edited("a.ts"));
 	bad.done();
-	expect(bad.see()[0]).toEqual([expect.stringMatching(/Edited a\.ts \+2 −1 +✕ 1 of 5 tests failed$/)]);
+	expect(told(bad.see()[0]!)).toBe("Work 2 steps | Edit a.ts +2 −1 | Check ✕ 1 of 5 tests failed");
 });
 
 test("what is no failure is not called one: nothing found, a program that is missing, a stop by the person", () => {
@@ -171,8 +210,8 @@ test("what is no failure is not called one: nothing found, a program that is mis
 		return c.see()[0]![0]!;
 	};
 	expect(line("rg nothing src", "(no output)\n\nCommand exited with code 1")).not.toMatch(/✕|failed/);
-	expect(line("ruff check .", "bash: line 1: ruff: command not found\n\nCommand exited with code 127")).toMatch(/▲ ruff isn't installed$/);
-	expect(line("sleep 90", "Command aborted")).toMatch(/■ stopped$/);
+	expect(line("ruff check .", "bash: line 1: ruff: command not found\n\nCommand exited with code 127")).toContain("▲ ruff isn't installed");
+	expect(line("sleep 90", "Command aborted")).toContain("■ stopped");
 	expect(line("grep -q x missing.txt", "grep: missing.txt: No such file or directory\n\nCommand exited with code 2")).toContain("✕");
 });
 
@@ -180,11 +219,11 @@ test("a command that only looks counts as looking, one that writes does not", ()
 	const line = (command: string) => {
 		const c = chat();
 		c.say("", ran(command));
-		return c.see()[0]![0]!.trim();
+		return told(c.see()[0]!);
 	};
-	expect(line("cat src/a.ts | head -40")).toBe("▸  Read a.ts");
-	expect(line("rg -n total src | head")).toStartWith("▸  Looked:");
-	for (const command of ["cat a.txt > b.txt", "find . -name '*.pyc' -delete", "sed -i s/a/b/ a.ts", "ls | xargs rm", "git checkout main", "cat a.ts && rm a.ts"]) expect(line(command)).toStartWith("▸  Ran");
+	expect(line("cat src/a.ts | head -40")).toBe("Read a.ts");
+	expect(line("rg -n total src | head")).toStartWith("Search ");
+	for (const command of ["cat a.txt > b.txt", "find . -name '*.pyc' -delete", "sed -i s/a/b/ a.ts", "ls | xargs rm", "git checkout main", "cat a.ts && rm a.ts"]) expect(line(command)).toStartWith("Run ");
 });
 
 test("the row above the prompt says what runs, in words", () => {
@@ -223,23 +262,23 @@ test("a call a gate held back says why while it matters, then is a count until i
 	const c = chat();
 	c.ask();
 	c.say("", ran("git push", "DENY - not on main: use a branch.", true));
-	expect(c.see()[0]).toEqual([expect.stringContaining("▲ held back by Atlas"), "   not on main"]);
+	expect(told(c.see()[0]!)).toBe("Gate not on main held back");
 	c.say("", ran("make all"));
-	expect(c.see()[0]).toEqual([expect.stringMatching(/^ ▸ +Ran make all +▲ 1 held back$/)]);
-	c.click(0, 0);
-	expect(c.see()[0]![1]).toContain("▲ Run git push");
-	c.click(0, 0);
+	expect(told(c.see()[0]!)).toBe("Run make all | Gate 1 step held back");
+	c.click(0, 1);
+	expect(c.see()[0]![2]).toContain("▲ git push");
+	c.click(0, 1);
 	c.say("", ran("git push"));
-	expect(c.see()[0]![0]).not.toContain("held back");
+	expect(told(c.see()[0]!)).not.toContain("held back");
 });
 
 test("what runs now is named, a plan is a count, Atlas's bookkeeping is silent", () => {
 	const c = chat();
 	c.say("x", { name: "todo_write", args: { todos: [{ content: "[test] a", status: "completed" }, { content: "[test] b", status: "in_progress" }] }, result: text("saved") });
-	expect(c.see()[0]![0]).toContain("Plan 1 of 2");
+	expect(told(c.see()[0]!)).toContain("Plan 1 of 2");
 	const phase = "python3 /home/me/plugins/atlas/19.3.0/scripts/atlas_phase.py advance --session 0d0b";
 	c.say("", ran(phase), { name: "bash", args: { command: "sleep 9" } });
-	expect(c.see()[0]![0]).toMatch(/Plan 1 of 2 +\S Run sleep 9$/);
+	expect(told(c.see()[0]!)).toMatch(/Plan 1 of 2 .*\| Run \S sleep 9$/);
 	const alone = chat();
 	alone.say("x", ran(phase));
 	expect(alone.see()).toEqual([[]]);
@@ -254,12 +293,12 @@ test("ctrl+o opens every call, a redrawn conversation folds the same way, a call
 	expect(c.see()).toEqual(first);
 	c.ask();
 	c.say("", read("b.ts")); // a turn of its own, not in the line above it
-	expect(c.see().map((l) => l.length)).toEqual([1, 0, 1]);
+	expect(c.see().map((l) => l.length)).toEqual([3, 0, 1]);
 	c.expand(0);
 	c.expand(1);
 	expect(c.see().slice(0, 2).map((l) => l.length > 1)).toEqual([true, true]);
 	const lone: any = quiet("read", undefined).renderCall!({ path: "z.ts" }, theme, { state: {}, isPartial: false } as any);
-	expect(Bun.stripANSI(lone.render(60)[0])).toContain("Read z.ts");
+	expect(Bun.stripANSI(lone.render(60)[0])).toMatch(/Read +z\.ts/);
 });
 
 test("any width fits, and no escape code of a tool reaches the screen", () => {
@@ -291,10 +330,10 @@ test("no trouble is lost: another check passing, another folder, a narrow line",
 	const line = (width: number, ...said: Said[]) => {
 		const c = chat();
 		c.say("x", ...said);
-		return c.see(width)[0]![0]!;
+		return told(c.see(width)[0]!);
 	};
-	expect(line(100, ran("bun test", " 3 pass\n 2 fail", true), ran("tsc --noEmit", ""))).toMatch(/✕ 2 of 5 tests failed +✓ tsc passed$/);
-	expect(line(100, ran("bun test", " 3 pass\n 0 fail"), ran("tsc --noEmit", "a.ts(1,1): error", true))).toMatch(/✕ tsc failed +✓ 3 tests passed$/);
+	expect(line(100, ran("bun test", " 3 pass\n 2 fail", true), ran("tsc --noEmit", ""))).toMatch(/✕ 2 of 5 tests failed ✓ tsc passed$/);
+	expect(line(100, ran("bun test", " 3 pass\n 0 fail"), ran("tsc --noEmit", "a.ts(1,1): error", true))).toMatch(/✕ tsc failed ✓ 3 tests passed$/);
 	expect(line(100, ran("cd /tmp/a && npm install", "boom", true), ran("cd /tmp/b && npm install"))).toContain("✕ 1 command failed");
 	expect(line(100, ran("python3 -c 'a'", "boom", true), ran("python3 -c 'b'"))).toContain("✕ 1 command failed");
 	expect(line(30, ran("make all", "boom", true), edited("aaaaaaaaaa.py"), read("b.py"))).toContain("✕ 1 command failed");
@@ -308,7 +347,7 @@ test("a result is never told better than it was", () => {
 	const line = (...said: Said[]) => {
 		const c = chat();
 		c.say("", ...said);
-		return c.see(160)[0]![0]!.replace(/^ \S\s+/, "");
+		return told([c.see(160)[0]!.filter((l) => /▸$/.test(l)).join("\n")].flatMap((l) => l.split("\n"))).replace(/^(?:Check|Run) (?=[✕▲✓])/, "");
 	};
 	const one = (command: string, out: string, isError = false) => line(ran(command, out, isError));
 	// a module the project's own code cannot import is a failure, not a program that is missing
@@ -331,7 +370,7 @@ test("a result is never told better than it was", () => {
 	// which of them failed
 	expect(one("bun test && bun run lint", " 5 pass\n 0 fail\nlint: 3 problems", true)).toBe("✕ lint failed");
 	// a pass from before the last edit is not about what stands there now; a text needs no check
-	expect(line(ran("bun test", " 5 pass\n 0 fail"), edited("src/a.ts"))).toBe("Edited a.ts +2 −1   5 tests passed before the last edit");
+	expect(line(ran("bun test", " 5 pass\n 0 fail"), edited("src/a.ts"))).toBe("Edit a.ts +2 −1 | Check 5 tests passed before the last edit");
 	expect(line(ran("bun test", " 5 pass\n 0 fail"), edited("README.md"))).toMatch(/✓ 5 tests passed$/);
 	expect(line(ran("bun test", " 5 pass\n 0 fail"), edited("src/a.ts"), ran("bun test", " 5 pass\n 0 fail"))).toMatch(/✓ 5 tests passed$/);
 	// another service call is another call
@@ -341,14 +380,14 @@ test("a result is never told better than it was", () => {
 	expect(one("git log --oneline | grep voucher", "(no output)\n\nCommand exited with code 1", true)).not.toContain("✕");
 	expect(one("grep -c TODO src/a.ts", "0\n\nCommand exited with code 1", true)).not.toContain("✕");
 	expect(one("grep -q ready status.txt && ./deploy.sh", "(no output)\n\nCommand exited with code 1", true)).toContain("✕");
-	for (const command of [`echo '${"x".repeat(520)}' > config/prod.json`, `${"echo a\n".repeat(51)}echo x > prod.env`, "sort -u -o words.txt words.txt", "awk 'BEGIN{system(\"rm -rf build\")}'", "uniq a.txt b.txt"]) expect(one(command, "")).toStartWith("Ran");
+	for (const command of [`echo '${"x".repeat(520)}' > config/prod.json`, `${"echo a\n".repeat(51)}echo x > prod.env`, "sort -u -o words.txt words.txt", "awk 'BEGIN{system(\"rm -rf build\")}'", "uniq a.txt b.txt"]) expect(one(command, "")).toStartWith("Run ");
 });
 
 test("in a narrow window how it went outlasts what was looked at", () => {
 	const c = chat();
 	c.say("", read("a.ts"), ran("make all"), ran("ruff check .", "bash: ruff: command not found\n\nCommand exited with code 127", true), edited("b.ts"), ran("bun test", " 5 pass\n 0 fail"));
-	expect(c.see(50)[0]![0]).toMatch(/Edited b\.ts \+2 −1 +✓ 5 tests passed$/);
-	expect(c.see(26)[0]![0]).toMatch(/^ ▸ +✓ 5 tests passed$/);
+	for (const width of [50, 32]) expect(told(c.see(width)[0]!)).toMatch(/▲ ruff.*b\.ts.*✓ 5 tests passed/);
+	expect(told(c.see(26)[0]!)).toContain("✓ 5 tests");
 });
 
 test("a reply goes only when a gate sent it back and the last one says the same", () => {
@@ -372,7 +411,7 @@ test("a pass is only said when nothing in the line could hide a failure", () => 
 	const said = (command: string, out: string) => {
 		const c = chat();
 		c.say("x", ran(command, out));
-		return c.see()[0]![0]!;
+		return told(c.see()[0]!);
 	};
 	expect(said("pytest -q | tail -3", "3 passed, 2 errors in 0.20s")).toContain("✕ 2 errors in the tests");
 	expect(said("bun test a; bun test b", " 1 pass\n 2 fail\n 4 pass\n 0 fail")).toContain("✕ 2 of 7 tests failed");
@@ -429,4 +468,70 @@ test("a command of several lines names them all, and a text in it is not a comma
 		expect([piece, Array(10).fill(0).some(quick)]).toEqual([piece, true]);
 	}
 	expect(tidy("git commit -m 'one\n\ntwo'")).not.toContain("; ");
+});
+
+/** Agents, with how each came back said the way the cards say it. */
+function agents() {
+	const ways = { failed: "bad", "cut off": "warn", done: "ok" } as const;
+	const came = ({ args, text: said, isError }: any) => {
+		const word = isError ? "failed" : /cut off/.test(said) ? "cut off" : "done";
+		return { name: args.agent ?? "agent", word, tone: ways[word] } as const;
+	};
+	return chat((name, own) => (name === "atlas_agent" ? besides(name, own, came) : own));
+}
+const sent = (args: object, out = "DONE", isError = false): Said => ({ name: "atlas_agent", args, result: text(out), isError });
+
+test("an agent that failed stays on screen until the same job came back well, not another one of its role", () => {
+	const row = (...steps: Said[]) => {
+		const c = agents();
+		c.ask();
+		c.say("", ...steps);
+		c.done();
+		return told(c.see()[0]!);
+	};
+	expect(row(sent({ agent: "implementer", name: "api" }, "boom", true), sent({ agent: "implementer", name: "ui" }))).toBe("Work 2 steps | Agent implementer ✓ done ✕ implementer api failed");
+	expect(row(sent({ agent: "verifier", task: "check a" }, "boom", true), sent({ agent: "verifier", task: "check b" }))).toContain("✕ verifier failed");
+	expect(row(sent({ agent: "implementer", name: "api" }, "boom", true), sent({ agent: "implementer", name: "api" }))).toBe("Work 2 steps | Agent implementer ✓ done");
+	expect(row(sent({ agent: "atlas:explorer", task: "A" }, "boom", true), sent({ agent: "explorer", task: "A" }))).not.toContain("failed");
+	expect(row(sent({ agent: "explorer", name: "x" }, 'cut off, resume: "run-12"'), sent({ resume: "run-1" }))).toContain("cut off");
+	expect(row(sent({ agent: "implementer", name: "api" }, 'cut off, call atlas_agent with resume: "run-7"'), sent({ resume: "run-7" }))).not.toContain("cut off");
+});
+
+test("a program this machine lacks is told at every width", () => {
+	for (const width of [30, 45, 75, 120]) {
+		const c = chat();
+		c.ask();
+		c.say("", ran("jq . a", "bash: jq: command not found\n\nCommand exited with code 127", true), ran("make all", "boom", true), ran("sleep 9", "Command aborted", true), ran("bun test", " 0 fail\n 5 pass"));
+		c.done();
+		expect(told(c.see(width)[0]!)).toMatch(width < 45 ? /▲ / : /▲ jq/);
+	}
+});
+
+test("a remark keeps names with underscores, sums, addresses and words wider than the window", () => {
+	const c = chat();
+	c.ask();
+	c.say("Now `pkg/__init__.py` and __main__.py get **the fix**, a**2 + b**2, see [the page](https://a.b/c).", read("a.ts"));
+	expect(told(c.see(160)[0]!)).toContain("Now pkg/__init__.py and __main__.py get the fix, a**2 + b**2, see the page (https://a.b/c).");
+	const globs = chat();
+	globs.ask();
+	globs.say("I search src/**/*.ts and tests/**/*.ts, then **stop**.", read("a.ts"));
+	expect(told(globs.see(160)[0]!)).toContain("I search src/**/*.ts and tests/**/*.ts, then stop.");
+	const long = "x".repeat(90);
+	c.say(`Look at ${long} now`, read("b.ts"));
+	expect(c.see(50)[1]!.join("").replace(/\s/g, "")).toContain(long);
+});
+
+test("a click on a line lists its own steps, not one that runs and is told above the prompt", () => {
+	const was = panel.doing;
+	panel.doing = true as any;
+	try {
+		const c = chat();
+		c.ask();
+		c.say("", read("a.ts"), { name: "bash", args: { command: "sleep 100" } });
+		c.see();
+		c.click(0, 0);
+		expect(c.see()[0]!.join("\n")).not.toContain("sleep 100");
+	} finally {
+		panel.doing = was;
+	}
 });

@@ -5,20 +5,25 @@ import { bold, clip, gap, type Line, run } from "../plugins/atlas/mod/ui/line.ts
 import { M } from "../plugins/atlas/mod/ui/marks.ts";
 import { type BoardRow, planRows, problemOf } from "../plugins/atlas/mod/ui/model.ts";
 import { plain } from "../plugins/atlas/mod/ui/words.ts";
-import { roundLine } from "../plugins/atlas/mod/ui/loop.ts";
 import { LOOP, roundOf } from "../plugins/atlas/mod/ui/loop-driver.ts";
+import { badge, indent, isNarrow } from "./badge.ts";
+import { row, space } from "./kit.ts";
 import { Lines } from "./panel.ts";
-import { callRow, drawn, under } from "./tools.ts";
+import { flat as textOf } from "./claude-shape.ts";
+import { callRow, cut, drawn, under, visibleWidth } from "./tools.ts";
 
-export const textOf = (content: unknown): string =>
-	typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
+export { textOf };
 
 /** Atlas's own rows in the transcript: a loop's round, and a refusal where cards.ts (registered later) does not draw it. */
 export function registerRows(pi: ExtensionAPI) {
-	pi.registerMessageRenderer?.(LOOP, (message, options, theme) => {
-		return new Lines(theme, (cols) => {
-			const row = roundLine(roundOf(textOf(message.content)) ?? { task: "" }, cols);
-			return options.expanded ? [row, ...textOf(message.content).split("\n").flatMap((l) => wrapTo(l, cols - 2)).map((l): Line => [gap(2), run(l, "faint")])] : [row];
+	pi.registerMessageRenderer?.(LOOP, (message, options) => {
+		const text = textOf(message.content);
+		const { n, max, task } = roundOf(text) ?? { task: "" };
+		const said = n ? `Round ${n} of ${max}  ` : "";
+		return drawn((width) => {
+			const cells = width - indent(width) - visibleWidth(said) - 1;
+			const head = row([space(), badge("loop", { small: isNarrow(width) }), space(2), { text: said, ink: "text", bold: true }, { text: cut(plain(n ? task : `working out what proves it done: ${task}`), cells), ink: "sub" }], width, visibleWidth).line;
+			return options.expanded ? [head, ...under(text.split("\n").flatMap((l) => wrapTo(l, Math.max(8, width - indent(width) - 1))), width)] : [head];
 		});
 	});
 	pi.registerMessageRenderer?.("atlas-stop", (message, options, theme) => {
@@ -70,7 +75,7 @@ export const todoRow = {
 			const done = rows.filter((r) => r.state === "done").length;
 			const now = rows.find((r) => r.state === "now");
 			const all = rows.length > 0 && done === rows.length;
-			const head = callRow({ verb: "Plan", target: all ? "every step done" : (now?.text ?? ""), state: "done", mark: all ? undefined : "◇", note: [{ text: `${done} of ${rows.length}`, ink: "faint" }] }, width);
+			const head = callRow({ verb: "Plan", target: all ? "every step done" : (now?.text ?? ""), state: "done", note: [{ text: `${done} of ${rows.length}`, ink: "faint" }] }, width);
 			return context?.expanded ? [head, ...under(rows.map((r) => `${r.state === "done" ? "✓" : r.state === "now" ? "●" : "○"} ${r.text}`), width, "sub")] : [head];
 		}),
 	renderResult: () => drawn(() => []),

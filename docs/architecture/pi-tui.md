@@ -14,7 +14,7 @@ How the screens of Atlas on Pi are put together, and the rules a new one follows
    Keys work, but no key is printed in place of a button.
 4. **A role, never a color.** Screens name `text`, `sub`, `faint`, `accent`, `ok`, `warn`, `bad`; `look.ts` works them out
    from the theme in use so that text keeps a contrast of 4.4 on every surface, light or dark.
-5. **State has one color.** Pills in the conversation add three for the kind of step (blue looks, violet changes, teal is another agent); green, amber and red stay for how it went. `accent` for what runs, `warn` for what waits on the person, `bad` for what broke, `ok` for
+5. **State has one color.** The badges of the conversation add cool hues for the kind of thing a line is about, mixed from `info`, `accent`, `ok` and `sub` in one table (`badge.ts`); green, amber and red stay for how it went. A phase is a full fill, a step a tint, and no two phases and no two kinds of step share a hue. All badges are equally wide. `accent` for what runs, `warn` for what waits on the person, `bad` for what broke, `ok` for
    what is proven. A finished turn without a passing check is `warn`, not `ok`.
 6. **Motion means work.** One spinner and one passing light while Atlas works; nothing moves at rest, under `NO_COLOR` or
    with `ATLAS_REDUCED_MOTION`.

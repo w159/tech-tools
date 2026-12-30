@@ -126,6 +126,12 @@ class RecallGateTest(unittest.TestCase):
                 )
                 self.assertEqual(self._markers(), [], "a denial must never write the satisfied marker")
 
+    def test_a_session_that_names_no_way_to_claude_mem_is_not_asked(self):
+        """Pi sends recall_route: False when none of its live tools can make the search."""
+        case = CASES["block"][0]
+        self.assertFalse(_denied(_run_main(self._payload(case, recall_route=False))[1]))
+        self.assertTrue(_denied(_run_main(self._payload(case))[1]))  # said nothing: asked as before
+
     def test_scripted_sequences_match_the_contract(self):
         sat, blk, ex = CASES["satisfy"][0], CASES["block"][0], CASES["exempt"][0]
         tool_search = {"name": "ToolSearch", "input": {"query": "select:x"}}

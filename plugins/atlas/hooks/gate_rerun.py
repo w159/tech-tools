@@ -233,8 +233,43 @@ def _local_runner(argv: list, cwd: Path, root: Path, ran: bool = False) -> list 
     return None
 
 
+# Variables that change how a run looks, not what runs, with values too plain to be a secret (the command is
+# written to the evidence file). Anything else in front (PATH, PYTHONPATH, PYTEST_ADDOPTS, a token) is refused.
+_ENV_NAME = re.compile(r"NO_COLOR|FORCE_COLOR|CLICOLOR(?:_FORCE)?|CI|TERM|COLUMNS|TZ|LANG|LC_[A-Z]+|ATLAS_[A-Z_]+")
+_ENV_VALUE = re.compile(r"on|off|true|false|\d{0,4}|UTC|C|dumb|(?:C|en_US)\.(?:UTF|utf)-?8")
+
+
+def _split_env(argv: list) -> tuple[list, dict] | None:
+    """(argv, {name: value, or None to unset}) without the leading `K=V`, `env K=V`, `env -u K`; None when one is not allowed."""
+    rest, changes = list(argv), {}
+    env = rest[:1] == ["env"]
+    if env:
+        rest.pop(0)
+    while rest:
+        word = rest[0]
+        if env and word == "-u" and len(rest) > 1:
+            name, value, used = rest[1], None, 2
+        elif env and word.startswith("--unset="):
+            name, value, used = word[len("--unset="):], None, 1
+        elif re.match(r"[A-Za-z_]\w*=", word):
+            (name, _, value), used, env = word.partition("="), 1, False  # env takes no options after an assignment
+        else:
+            break
+        if not _ENV_NAME.fullmatch(name) or (value is not None and not _ENV_VALUE.fullmatch(value)):
+            return None
+        changes[name] = value
+        rest = rest[used:]
+    return rest, changes
+
+
 def normalize(command: str, root: Path, ran: bool = False) -> tuple[list, Path] | None:
-    """(argv, cwd) for an allowlisted test command, else None. `cwd` is always inside `root`. `ran`: the
+    """(argv, cwd) of `_normalize`, without the variables set in front."""
+    norm = _normalize(command, root, ran)
+    return norm and norm[:2]
+
+
+def _normalize(command: str, root: Path, ran: bool = False) -> tuple[list, Path, dict] | None:
+    """(argv, cwd, variables) for an allowlisted test command, else None. `cwd` is always inside `root`. `ran`: the
     session itself executed this exact command (transcript tool_result), which is what lets a real file
     inside the repo (`./tools/pytest`, a copied venv python) be re-run."""
     if not isinstance(command, str):
@@ -260,16 +295,22 @@ def normalize(command: str, root: Path, ran: bool = False) -> tuple[list, Path] 
         argv = shlex.split(cmd)
     except ValueError:
         return None
+    split = _split_env(argv)
+    if split is None:
+        return None
+    argv, changes = split
+    if not argv:
+        return None
     if _INELIGIBLE_FLAGS.intersection(argv) or (argv[:2] == ["swift", "test"] and swift_runs_nothing(argv[2:])):
         return None
     for prefix in _RUNNERS:
         if tuple(argv[: len(prefix)]) == prefix:
-            return argv, cwd
+            return argv, cwd, changes
     # Pass root unresolved: _local_runner matches both the resolved and the literal spelling, so an
     # absolute runner under a symlinked root (/var -> /private/var on macOS) is still inside it.
     local = _local_runner(argv, cwd, Path(root), ran)
     if local is not None:
-        return local, cwd
+        return local, cwd, changes
     return None
 
 
@@ -507,15 +548,20 @@ def rerun(command: str, root: Path, ran: bool = False) -> dict | None:
     """Run the normalized command; {command, argv, cwd, exit, tail, seconds, inconclusive} or None when not
     allowlisted. `inconclusive` is True for a timeout, a runner that is not installed, or no interpreter
     that can import pytest: no verdict either way, never a red."""
-    norm = normalize(command, root, ran)
+    norm = _normalize(command, root, ran)
     if norm is None:
         return None
-    argv, cwd = norm
+    argv, cwd, changes = norm
     t0 = time.time()
     limit = _timeout()
     deadline = t0 + limit
     env = dict(os.environ)
     env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+    for name, value in changes.items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
     inconclusive = False
     if argv[1:3] == ["-m", "pytest"] and (
         argv[0] in ("python", "python3") or os.path.isabs(argv[0])

@@ -92,6 +92,9 @@ function run({ root, command, timeout = 60 }: Hook, payload: Record<string, unkn
 			if (code === 2 && stderr.trim() && !stderr.includes("can't open file")) return done({ deny: stderr.trim(), block: stderr.trim() });
 			if (code !== 0) return broken("HookExit", `exit ${code}: ${stderr.trim().slice(-400)}`);
 			if (!stdout.trim()) return done({});
+			// Claude takes plain text of these two events as context. The doctor's warning is for the owner too.
+			if (/^(SessionStart|UserPromptSubmit)$/.test(String(payload.hook_event_name)) && !stdout.trimStart().startsWith("{"))
+				return done({ context: stdout.trim(), message: /^ATLAS-DOCTOR WARNING.*$/m.exec(stdout)?.[0] });
 			try {
 				const out = JSON.parse(stdout);
 				const specific = out.hookSpecificOutput ?? {};
@@ -138,6 +141,15 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 	let boot: string[] = [];
 	let sentBack = 0; // Stop hooks that sent this prompt's reply back; above 0 is Claude's stop_hook_active
 	const transcript = new Transcript(plugins);
+	/** False when no tool of this session can reach claude-mem, so no gate asks for a search that cannot be made. Its MCP
+	 * tools are called by name, from a codemode script or once tool_search has found them; without Pi's MCP support neither is there. */
+	const canRecall = () => {
+		try {
+			return pi.getActiveTools().some((name) => /^(?:codemode|tool_search|mcp)$|claude[-_]mem/.test(name));
+		} catch {
+			return true; // not known: the gate decides by itself
+		}
+	};
 
 	const hookEntry = (customType: string, content: string, display: boolean) => ({ type: "custom_message" as const, customType, content, display });
 	/** Context from a message sent mid-run that no tool result has carried yet; emptied by whoever takes it. */
@@ -220,7 +232,7 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 		if (unchecked) return { block: true, reason: unchecked };
 		const call = gatedCall(event.toolName, input, ctx.cwd, plugins);
 		const parent = event.parentToolCallId;
-		const outputs = await fire("PreToolUse", ctx, { ...call, ...scriptOf(event), tool_use_id: event.toolCallId }, call.tool_name);
+		const outputs = await fire("PreToolUse", ctx, { ...call, ...scriptOf(event), tool_use_id: event.toolCallId, ...(canRecall() ? {} : { recall_route: false }) }, call.tool_name);
 		const context = contexts(outputs);
 		// Pi fires no tool_result for a blocked call: the other hooks' context goes with the refusal, or, for a call a
 		// script made, up to the script's own result (the script may swallow the reason).
