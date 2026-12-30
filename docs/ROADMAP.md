@@ -6,7 +6,7 @@ Newest activity on top. Items move from Backlog -> In Progress -> Done.
 
 ## Done
 
-- [ready 2026-12-30, waits for the owner's yes to `main`] atlas 19.8.0: a finished request on Pi is one colored line above its answer, `Optimize` is always at hand with its own undo, and Home shows the version. Evidence: `docs/audits/2026-12-30_pi-clean-flow.md`.
+- [done 2026-12-30] atlas 19.8.0: a finished request on Pi is one colored line above its answer, `Optimize` is always at hand with its own undo, and Home shows the version. Evidence: `docs/audits/2026-12-30_pi-clean-flow.md`.
 - [done 2026-12-29] atlas 19.4.4: a new interface on Pi (one side panel and buttons that follow the work, in place of 19 widgets), and what Atlas learns changes what it does in each project (checks, files that go together, commands, quick buttons), and what is about the machine holds in all of them. Evidence: `docs/audits/2026-12-29_pi-tui-redesign.md`, `docs/audits/2026-12-29_pi-learning-per-project.md`.
 - [done 2026-12-29] atlas 19.3.0: a learning loop that turns repeated failures into rules, tests each against sessions without it and keeps or drops it, with a screen on Pi. Evidence: `docs/audits/2026-12-29_pi-learning-loop.md`.
 - [done 2026-12-25] atlas 19.0.0: one main agent loop by default; nine roles are methods the main agent loads, the verifier and the browser tester stay subagents, teams start for a stated reason, `ATLAS_MODE=team` keeps the 18.x rules. Evidence: `docs/audits/2026-12-25_atlas-19.0.0-single-loop/README.md`.
