@@ -3,7 +3,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { can, mix, RESET, sgr, signs, type Tone, tokens } from "./look.ts";
+import { can, mix, RESET, sgr, signs, type Tokens, type Tone, tokens } from "./look.ts";
 
 // ---------- inks ----------
 /** The names screens and the owner's own buttons use, and the role each has now (look.ts). */
@@ -63,6 +63,10 @@ export interface Segment extends Look {
 	listed?: boolean;
 	/** Drawn as a button; `text` holds the cell of room on both sides. */
 	button?: Button;
+	/** The color a button is tinted in, in place of its kind's; worked out when it is drawn, so a new theme reaches it. */
+	tint?: "ok" | "warn" | "bad" | ((t: Tokens) => string);
+	/** Filled with its tint, not mixed from it. */
+	solid?: boolean;
 }
 export interface Row {
 	/** The row at rest. */
@@ -79,11 +83,12 @@ function drawButton(s: Segment, hot: boolean): string {
 	const t = tokens();
 	const { color, glyphs } = can();
 	const label = s.text.slice(1, -1);
-	if (!color) return s.button === "ghost" ? s.text : `[${label}]`;
+	if (!color) return signs(s.button === "ghost" ? s.text : `[${label}]`);
 	const kind = s.button!;
-	const tone = kind === "ok" || kind === "warn" || kind === "bad" ? t[kind] : s.ink?.startsWith("#") ? s.ink : undefined;
+	const tone = s.tint ? (typeof s.tint === "string" ? t[s.tint] : s.tint(t)) : kind === "ok" || kind === "warn" || kind === "bad" ? t[kind] : s.ink?.startsWith("#") ? s.ink : undefined;
 	const [fill, ink] =
 		kind === "main" ? [hot ? mix(t.accent, t.text, 0.25) : t.accent, t.on]
+		: tone && s.solid ? [hot ? mix(tone, t.text, 0.25) : tone, t.on]
 		: tone ? [mix(t.bg, tone, hot ? 0.36 : 0.22), mix(tone, t.text, hot ? 0.5 : 0.15)]
 		: [hot ? t.s3 : kind === "ghost" ? "" : t.s2, kind === "ghost" && !hot ? (s.ink ? toHex(s.ink) : t.sub) : t.text];
 	const look = { ink, bold: s.bold ?? kind === "main", ...(fill ? { fill } : {}) };

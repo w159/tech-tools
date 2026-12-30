@@ -102,7 +102,7 @@ test("registers the commands and the transcript row of a refusal", () => {
 	expect(Object.keys(h.commands).sort()).toEqual(["atlas", "atlas-loop"]);
 	expect(Object.keys(h.renderers)).toEqual(["atlas-loop", "atlas-stop"]);
 	const row = h.renderers["atlas-loop"]({ content: "Atlas loop, round 2 of 10.\n\nTask: fix the tests\n\nThe rest" }, { expanded: false }, theme).render(80);
-	expect(row.map((l: string) => Bun.stripANSI(l).trim())).toEqual(["○ Loop round 2 of 10  fix the tests"]);
+	expect(row.map((l: string) => Bun.stripANSI(l).trim())).toEqual(["∞ Loop        Round 2 of 10  fix the tests"]);
 });
 
 /** The panel is placed once pi-tui is loaded. */
@@ -361,7 +361,7 @@ test("ATLAS_CARD=off draws no card and names a loop in the footer, unless ATLAS_
 test("Atlas's own rows are one quiet line, whole when expanded", () => {
 	const text = (component: any, cols = 100) => Bun.stripANSI(component.render(cols).join("\n"));
 	const todos = [{ content: "[test] show the bug", status: "completed" }, { content: "[implement] fix it", status: "in_progress" }];
-	expect(text(todoRow.renderCall({ todos }, theme)).trim()).toMatch(/^◇ Plan Fix it\s+1 of 2$/);
+	expect(text(todoRow.renderCall({ todos }, theme)).trim()).toMatch(/^# Plan +Fix it\s+1 of 2$/);
 	expect(text(todoRow.renderCall({ todos }, theme, { expanded: true }))).toContain("✓ Show the bug");
 	expect(todoRow.renderCall({}, theme).render(40)).toHaveLength(1); // arguments still streaming in
 });

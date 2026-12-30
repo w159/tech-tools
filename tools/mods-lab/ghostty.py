@@ -8,7 +8,7 @@ scripted one of capture.py; the hooks, the gates, the tools and the files are re
   ghostty.py --out DIR [--repo PATH] [--scene NAME]... [--size 150x42]... [--theme light] [--env NAME=VALUE]...
              [--then STEP]... [--root DIR] [--font 20] [--tmux]
 
-Scenes: fresh, rest, work (goes on to done), agents, ask, unproven, failed, long, held, loop. A STEP runs after a scene's last picture and
+Scenes: fresh, rest, work (goes on to done), agents, ask, unproven, failed, long, held, loop, busy (a failure, the work, the answer). A STEP runs after a scene's last picture and
 takes one more: `click:LABEL`, `hover:LABEL`, `drag:LABEL>LABEL`, `key:ctrl+alt+k`, `type:/moves`, `line:/moves` (with Enter), `size:100x40`.
 --root is a folder with a Linux that has Ghostty, for a machine whose own release is too old for it (see README.md).
 """
@@ -253,11 +253,30 @@ def scenes(t):
     say = "**ATLAS** | \U0001f3c1 done | voucher totals round once\n\nA voucher order now adds up to the cent, and refunds use the same rounding.\n\n- `app.py` rounds once, on the order total\n- the failing test from the ticket passes\n- a second agent checked the fix on its own"
     sent = t.agent("explorer", "map-rounding", EXPLORE)
     slow = {**agent, "MAP-THE-CODE": [t.read("app.py"), {**t.bash("grep -rn round . | head"), "sleep": 1}, {**agent["MAP-THE-CODE"][2], "sleep": 40}]}
+    head = lambda glyph, phase, state, *calls: {"text": f"**ATLAS** | {glyph} {phase} | {state}", "calls": [c for call in calls for c in call["calls"]]}
+    both = lambda *calls: {"calls": [c for call in calls for c in call["calls"]]}
+    search = lambda pattern, path=".": t.bash(f"grep -rnE '{pattern}' {path} --include='*.py'")  # Pi's models search in the shell
+    quick = "python3 -c 'from shop.cart import order_total as o; print(o([(333, 1), (333, 1), (333, 1)], 10))'"
+    wrong = t.call("edit", {"path": "shop/cart.py", "edits": [{"oldText": "return round(gross)", "newText": "return gross"}]})
+    right = t.call("edit", {"path": "shop/cart.py", "edits": [
+        {"oldText": "    return int(Decimal(gross * (100 - voucher)) / 100)", "newText": "    return Decimal(gross * (100 - voucher)) / 100"},
+        {"oldText": "    return sum(line_total(p, q, voucher) for p, q in lines)", "newText": "    total = sum(line_total(p, q, voucher) for p, q in lines)\n    return int(total.quantize(Decimal(1), ROUND_HALF_UP))"}]})
+    # as many calls, of as many kinds, as a real request makes
+    busy = [
+        head("\U0001f50d", "research", "reading the cart, the refunds and their tests", t.read("app.py"), t.read("shop/cart.py"), t.read("shop/refund.py"), t.read("tests/test_app.py")),
+        both(search("round|Decimal"), search("order_total|refund", "shop"), t.bash("git log --oneline -8 -- shop/")), both(t.bash("ls -la shop tests docs"), t.read("docs/ROADMAP.md")), t.bash(quick), todos(0),
+        *red[:-1], {**head("\U0001f528", "implement", "rounding once, on the order total", wrong)}, both(todos(2), t.read("shop/cart.py")), right, t.fix(), {**t.bash("ruff check shop tests"), "mark": "busy-failed"},
+        {**both(t.bash(quick), t.read("shop/refund.py")), "sleep": 5}, {**t.bash(f"cd shop && sleep 14; cd .. && {TEST}"), "mark": "busy"},
+        log, tested, t.bash("git diff --stat"), phase("advance"), head("\U0001f9ea", "verify", "a second agent checks the fix", t.agent("verifier", "verify-rounding", VERIFY)), phase("advance"), todos(6), {"text": say, "mark": "busy-done"},
+    ]
+    thought = "The totals are off by a cent, so somewhere a fraction is lost before the sum. line_total() turns every line into an int, which drops up to a cent on each. If I keep the Decimal per line and round once at the end, the order adds up. Refunds take the same path, so I should check whether they repeat the rounding."
+    busy = [{**step, "think": thought} if n % 3 == 0 else step for n, step in enumerate(busy)]
     pages = "\n\n".join(f"Step {n}. The cart module reads the price list, applies the voucher and adds the lines. Refunds take the same path with a negative quantity." for n in range(1, 30))
     return {
         "fresh": ([], agent),
         "rest": ([], agent),
         "work": ([*look, todos(0), *red, todos(2), *fix, todos(3), {**t.read("shop/refund.py"), "mark": "work", "sleep": 12}, log, tested, phase("advance"), t.agent("verifier", "verify-add", VERIFY), phase("advance"), todos(6), {"text": say, "mark": "done"}], agent),
+        "busy": (busy, agent),
         "agents": ([*look, todos(0), {**sent, "mark": "agents"}, {"text": "**ATLAS** | \U0001f50d research | one place rounds"}], slow),
         "ask": ([*look, todos(1), {"text": "**ATLAS** | ⛔ blocked | one choice is yours\n\nRefunds round per line today. Which do you want?\n\n1. One rounding for refunds too\n2. Refunds left as they are", "mark": "ask"}], agent),
         "unproven": ([*look, todos(0), *red, todos(2), t.fix(), {"text": "**ATLAS** | \U0001f528 implement | the fix is in, not checked yet\n\nThe order total is now rounded once.", "mark": "unproven"}], agent),
@@ -281,6 +300,8 @@ def run(a, scene, size):
         steps, agent = scenes(capture.Tools("pi", os.path.join(a.repo, "plugins", "atlas"), sid))[scene]
         model = capture.Model(steps, agent)
         model.proj = proj
+        if a.optimize_fails:
+            model.optimized = {"http": 529, "error": "Overloaded", "sleep": 1}
         kept = os.path.join(root, "agent")
         os.path.isdir(kept) and os.rename(kept, kept + ".kept")
         argv, env = capture.launch(a, root, proj, model, sid)
@@ -302,11 +323,11 @@ def run(a, scene, size):
         screen.still()
         if steps:
             screen.say(f"/atlas-loop --until '{TEST}' fix add() in app.py" if scene == "loop" else "voucher totals are off by a cent, and refunds may be too: " + GOAL.split(":")[0])
-            for name in {"work": ["work", "done"]}.get(scene, [scene]):
+            for name in {"work": ["work", "done"], "busy": ["busy-failed", "busy", "busy-done"]}.get(scene, [scene]):
                 if not model.wait(name, 120):
                     print(f"{scene}: never reached {name}", file=sys.stderr)
-                if name in ("work", "agents", "held", "loop"):
-                    time.sleep(9 if name == "agents" else 4)
+                if name in ("work", "agents", "held", "loop", "busy", "busy-failed"):
+                    time.sleep({"agents": 9, "busy-failed": 2}.get(name, 4))
                 else:
                     screen.still(60)
                 made.append(screen.shot(name))
@@ -341,6 +362,7 @@ def main():
     ap.add_argument("--font", type=float, default=15)
     ap.add_argument("--ghostty", action="append", default=[], help="a line of Ghostty configuration")
     ap.add_argument("--setting", action="append", default=[], help="a setting of Pi, e.g. tuiMode=regular")
+    ap.add_argument("--optimize-fails", action="store_true", help="the model answers a click on Optimize with an error")
     ap.add_argument("--tmux", action="store_true", help="run Pi in tmux inside Ghostty")
     a = capture.settle(ap.parse_args())
     from concurrent.futures import ThreadPoolExecutor

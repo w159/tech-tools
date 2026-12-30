@@ -54,15 +54,19 @@ export const dialogShown = (): boolean => {
 const PATCHED = Symbol.for("atlas.backdrop");
 export function dimBehindDialogs(tui: any): boolean {
 	screen = tui;
-	if (tui?.[PATCHED]) return true;
+	// Pi loads this file again for /reload and for another session, on the same screen: the newest load does the drawing
+	const draw = (lines: string[]) => {
+		const top = tui.getTopmostVisibleOverlay()?.component;
+		return top && dialogs.has(top) && can().color ? lines.map((line) => (line.includes("\x1b_G") ? line : dimmed(line))) : lines;
+	};
+	if (tui?.[PATCHED]) {
+		tui[PATCHED] = draw;
+		return true;
+	}
 	// shortcut: Pi internals, checked on 1.12.0; when they are renamed the screen behind a dialog just stays bright.
 	if (typeof tui?.compositeOverlays !== "function" || typeof tui.getTopmostVisibleOverlay !== "function") return false;
 	const composite = tui.compositeOverlays.bind(tui);
-	tui.compositeOverlays = (lines: string[], ...rest: unknown[]) => {
-		const top = tui.getTopmostVisibleOverlay()?.component;
-		const dim = top && dialogs.has(top) && can().color;
-		return composite(dim ? lines.map((line) => (line.includes("\x1b_G") ? line : dimmed(line))) : lines, ...rest);
-	};
-	tui[PATCHED] = true;
+	tui[PATCHED] = draw;
+	tui.compositeOverlays = (lines: string[], ...rest: unknown[]) => composite(tui[PATCHED](lines), ...rest);
 	return true;
 }

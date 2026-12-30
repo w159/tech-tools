@@ -20,6 +20,7 @@ import { type At, clickable } from "./pointer.ts";
 import { panelShown } from "./side.ts";
 import { type Repo, readRepo } from "./repo.ts";
 import { findRuns, type Run, running } from "./runs.ts";
+import { VERSION } from "./version.ts";
 
 const SHORTCUT = "ctrl+alt+h"; // no Pi default binds it (docs/keybindings.md), and /home is no built-in
 const SESSIONS = 5;
@@ -204,10 +205,11 @@ function drawSections(sections: Section[], data: Data, width: number, m: Measure
 
 /** The first thing in an empty session: Atlas, and whose place this is when the side panel does not say it. */
 function titleRows(cwd: string, width: number, m: Measure, named: boolean, setup: (() => void) | undefined): Row[] {
-	const name = named ? `  ${cutTo(clean(basename(cwd)) || "/", width - 12, m)}` : "";
+	const version = VERSION && width >= 40 ? ` ${VERSION}` : "";
+	const name = named ? `  ${cutTo(clean(basename(cwd)) || "/", width - 12 - version.length, m)}` : "";
 	return [
 		row([], width, m.visibleWidth),
-		row([{ text: " ◆ ", ink: workspaceHex() ?? "accent" }, { text: "Atlas", ink: "text", bold: true }, { text: name, ink: "sub" }, ...(setup ? [space(3), button("Finish setting up", "plain", setup, 1)] : [])], width, m.visibleWidth),
+		row([{ text: " ◆ ", ink: workspaceHex() ?? "accent" }, { text: "Atlas", ink: "text", bold: true }, { text: version, ink: "faint" }, { text: name, ink: "sub" }, ...(setup ? [space(3), button("Finish setting up", "plain", setup, 1)] : [])], width, m.visibleWidth),
 		row([], width, m.visibleWidth),
 	];
 }

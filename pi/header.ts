@@ -1,39 +1,48 @@
-// The lead's header line in Pi's transcript: where the work stands as a small label, and what the reply says about it.
+// The lead's header line in Pi's transcript: where the work stands as a badge (badge.ts), and what the reply says about it.
 // Pi's Markdown transformer changes what is shown, never the stored message, the model's context or the Stop gate.
 // ATLAS_HEADER=off or NO_COLOR skips it. Reading the line is the shared mod/ui/header.ts.
-import { headerOf } from "../plugins/atlas/mod/ui/header.ts";
-import { button, paint, row, type Button } from "./kit.ts";
-import { mix, tokens } from "./look.ts";
+import { type Header, headerOf } from "../plugins/atlas/mod/ui/header.ts";
+import { badge, type Kind } from "./badge.ts";
+import { paint, row, type Segment } from "./kit.ts";
 
 type Env = Record<string, string | undefined>;
 
-/** The color of the part of the work a phase belongs to: finding out, making it, proving it. */
-function toneOf(phase: string): string {
-	const t = tokens();
-	if (phase === "test" || phase === "implement") return t.accent;
-	return phase === "verify" ? mix(t.ok, t.info, 0.5) : t.info;
+/** The phase of a header line as a full badge. A reply that is blocked on a question is the person's turn. */
+export function labelOf(h: Header, small = false): Segment {
+	const asks = h.phase.id === "blocked" && /\?|DECISION NEEDED/.test(h.rest);
+	return badge(asks ? "waiting" : (h.phase.id as Kind), { solid: true, small });
 }
-const MARK: Record<string, [mark: string, kind: Button]> = { done: ["✓ ", "ok"], blocked: ["▲ ", "warn"] };
 
+const drawn = (label: Segment) => row([label], 200, (text) => text.length).line;
+/** The start of a header line that is still being written. */
+const COMING = /^\s*\*{0,2}(?:A(?:T(?:L(?:A(?:S\b.*)?)?)?)?)?$/;
+/** Blank lines at the start, which would stand between the badge and the words. */
+const trimmed = (text: string) => text.replace(/^(?:[ \t]*\n)*/, "");
+/** Nothing is said yet, or it may still become a header line. */
+const waits = (said: string, streaming: boolean) => !said.trim() || (streaming && COMING.test(said.split("\n")[0]!));
+/** A reply without a header line gets a badge too, so that every answer begins the same way. */
+export function paintReply(markdown: string, streaming = false): string {
+	if (headerOf(markdown)) return paintHeader(markdown);
+	const said = trimmed(markdown);
+	return waits(said, streaming) ? markdown : `${drawn(badge("reply", { solid: true }))}\n\n${said}`;
+}
+
+const besideBadge = (text: string, style: Parameters<typeof paint>[1]) => (text ? `  ${paint(text, style)}` : "");
 /** The markdown with its header line drawn; any other text unchanged. */
 export function paintHeader(markdown: string): string {
 	const h = headerOf(markdown);
 	if (!h) return markdown;
-	// a reply that is blocked on a question says so in the words of the side panel
-	const asks = h.phase.id === "blocked" && h.rest.includes("?");
-	const [mark, kind] = asks ? ["◆ ", "warn" as Button] : (MARK[h.phase.id] ?? ["", "plain"]);
-	const label = button(`${mark}${asks ? "Waiting for you" : `${h.phase.label[0]!.toUpperCase()}${h.phase.label.slice(1)}`}${h.count ? ` ${h.count}` : ""}`, kind);
-	const line = `${row([kind === "plain" ? { ...label, ink: toneOf(h.phase.id) } : label], 200, (text) => text.length).line}${h.state ? `  ${paint(h.state, { ink: "text", bold: true })}` : ""}`;
+	const line = `${drawn(labelOf(h))}${besideBadge(h.count ?? "", { ink: "sub" })}${besideBadge(h.state, { ink: "text", bold: true })}`;
 	// Its own paragraph: a body line straight under the header would otherwise join it.
-	const rest = h.rest.replace(/^(?:[ \t]*\n)*/, "");
+	const rest = trimmed(h.rest);
 	return `${line}${rest ? `\n\n${rest}` : ""}`;
 }
 
 export function registerHeader(
-	pi: { registerMarkdownTransformer(fn: (markdown: string, ctx: { messageType: string }) => string, options?: { messageTypes?: "assistant"[] }): void },
+	pi: { registerMarkdownTransformer(fn: (markdown: string, ctx: { messageType: string; isStreaming?: boolean }) => string, options?: { messageTypes?: "assistant"[] }): void },
 	env: Env = process.env,
 ) {
 	// Pi before the Markdown transformer API: no header paint
 	if ((env.ATLAS_HEADER ?? "").toLowerCase() === "off" || env.NO_COLOR || typeof pi.registerMarkdownTransformer !== "function") return;
-	pi.registerMarkdownTransformer((markdown) => paintHeader(markdown), { messageTypes: ["assistant"] });
+	pi.registerMarkdownTransformer((markdown, at) => paintReply(markdown, at?.isStreaming), { messageTypes: ["assistant"] });
 }

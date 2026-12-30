@@ -525,6 +525,36 @@ def analytics_delivery_check() -> dict:
     )
 
 
+def decision_model_check() -> dict:
+    """WARN when Ollama runs but lacks the model prompt_decision asks: every prompt then silently falls back to code rules."""
+    hooks = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks")
+    if hooks not in sys.path:
+        sys.path.append(hooks)
+    import prompt_decision as pd
+
+    def row(ok, detail):
+        return {"check": "decision-model", "ok": ok, "detail": detail, "severity": "warn"}
+
+    base = pd.decision_url()
+    if base is None:
+        return row(True, "skipped: ATLAS_DECISION is off or its URL is refused")
+    if os.environ.get("ATLAS_DECISION_PROTOCOL", "auto").strip().lower() == "systemone":
+        return row(True, "skipped: not an Ollama endpoint")
+    try:
+        with pd._urlopen(pd.urllib.request.Request(base + "/api/tags"), 1.0) as resp:
+            have = {m.get("name") for m in json.loads(resp.read().decode("utf-8"))["models"]}
+    except Exception:  # nothing listens, or it is not Ollama: the code rules decide by design
+        return row(True, "skipped: no Ollama answers; prompts are classified by code rules")
+    model = os.environ.get("ATLAS_DECISION_MODEL", "").strip() or pd.OLLAMA_DEFAULT_MODEL
+    if (model if ":" in model else model + ":latest") in have:
+        return row(True, f"Ollama has {model}")
+    return row(
+        False,
+        f"Ollama has no {model}, so prompts are classified by code rules only: `ollama pull {model}`, "
+        "name an installed local model in ATLAS_DECISION_MODEL, or set ATLAS_DECISION=off",
+    )
+
+
 def run_checks(plugin_name="atlas"):
     """Install checks plus behavioural (runtime) checks."""
     results, ctx = install_checks(plugin_name)
@@ -542,6 +572,7 @@ def run_checks(plugin_name="atlas"):
     results.extend(display_checks(plugin_name=plugin_name, version=version))
     results.append(claude_settings_check())
     results.append(analytics_delivery_check())
+    results.append(decision_model_check())
     return results, ctx
 
 

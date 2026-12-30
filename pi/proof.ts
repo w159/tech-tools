@@ -231,7 +231,10 @@ export function registerProof(view: Pick<ExtensionAPI, "on">, pi: ExtensionAPI) 
 			if (!event.isError && typeof id === "string") add({ k: "bg", id, check, counts });
 			return;
 		}
-		const code = exitCodeOf(event, event.content.map((c: any) => (c.type === "text" ? c.text : "")).join("\n"));
+		const said = event.content.map((c: any) => (c.type === "text" ? c.text : "")).join("\n");
+		const code = exitCodeOf(event, said);
+		// a program this machine does not have checked nothing
+		if (code === 127 || (event.isError && /\bcode 127\s*$/.test(said))) return;
 		add({ k: "check", check, result: event.isError || (code ?? 0) !== 0 ? "fail" : counts ? "pass" : "masked", at: Date.now() });
 	});
 

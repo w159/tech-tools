@@ -119,12 +119,10 @@ export function tokens(): Tokens {
 			dark,
 			bg: fits ? bg : plain.bg,
 			text: hex("text", plain.text),
-			// Pi's default theme borrows its accent from the terminal's palette, where it is any color; a theme somebody chose keeps its own
-			accent: source.theme.name === "system" ? plain.accent : hex("accent", plain.accent),
-			ok: hex("success", plain.ok),
-			warn: hex("warning", plain.warn),
-			bad: hex("error", plain.bad),
-			info: hex("mdLink", plain.info),
+			// Pi's default theme borrows its hues from the terminal's palette, where yellow is often olive; a theme somebody chose keeps its own
+			...(source.theme.name === "system"
+				? { accent: plain.accent, ok: plain.ok, warn: plain.warn, bad: plain.bad, info: plain.info }
+				: { accent: hex("accent", plain.accent), ok: hex("success", plain.ok), warn: hex("warning", plain.warn), bad: hex("error", plain.bad), info: hex("mdLink", plain.info) }),
 		});
 		seen = { colors, tokens: made };
 		return made;
@@ -142,7 +140,8 @@ export function tokens(): Tokens {
 export function harmonize(theme: { name?: string; fgAnsi?: unknown; bgAnsi?: unknown }): boolean {
 	if (theme.name !== "system" || !(theme.fgAnsi instanceof Map) || !(theme.bgAnsi instanceof Map) || !can().color) return false;
 	const t = tokens();
-	const inks: Record<string, string> = { mdHeading: t.text, mdListBullet: t.faint, mdCode: mix(t.accent, t.text, 0.35), mdLink: t.info, mdQuote: t.sub, mdQuoteBorder: t.line, mdHr: t.line, mdCodeBlockBorder: t.line, accent: t.accent, border: t.line, borderAccent: t.accent, borderMuted: t.line, userMessageText: t.text, customMessageLabel: t.accent };
+	// the ``` lines around code are in the color of the ground: they stay as room above and below it
+	const inks: Record<string, string> = { mdHeading: t.text, mdListBullet: t.faint, mdCode: mix(t.accent, t.text, 0.35), mdLink: t.info, mdQuote: t.sub, mdQuoteBorder: t.line, mdHr: t.line, mdCodeBlockBorder: t.bg, accent: t.accent, border: t.line, borderAccent: t.accent, borderMuted: t.line, userMessageText: t.text, customMessageLabel: t.accent };
 	const fills: Record<string, string> = { userMessageBg: mix(t.bg, t.accent, t.dark ? 0.14 : 0.1), customMessageBg: t.s1, selectedBg: t.s2 };
 	let changed = false;
 	for (const [map, layer, wanted] of [[theme.fgAnsi, 38, inks], [theme.bgAnsi, 48, fills]] as const) {
@@ -199,6 +198,9 @@ const ICONS = {
 	learn: ["\uf0eb", ""],
 	history: ["\uf1da", ""],
 	agent: ["\uf544", ""],
+	optimize: ["\u{f0674}", "✦"],
+	shut: ["\uf0da", "▸"],
+	opened: ["\uf0d7", "▾"],
 } as const;
 export type Icon = keyof typeof ICONS;
 export const icon = (name: Icon): string => {
@@ -235,5 +237,5 @@ export function onSurface(line: string, hex: string, width: number, visibleWidth
 }
 
 /** Every sign the screens use, as plain ASCII of the same width, where the terminal asks for that. */
-const SIGNS: Record<string, string> = { "✕": "x", "×": "x", "›": ">", "❯": ">", "◌": "o", "◇": "-", "−": "-", "↑": "^", "↓": "v", "▮": "#", "▯": ".", "▏": "|", "│": "|", "⏎": ">", "‹": "<", "✘": "x", "✖": "x", "•": "*", "—": "-" };
+const SIGNS: Record<string, string> = { "✕": "x", "×": "x", "›": ">", "❯": ">", "◌": "o", "◇": "-", "−": "-", "↑": "^", "↓": "v", "▮": "#", "▯": ".", "▏": "|", "│": "|", "⏎": ">", "‹": "<", "✘": "x", "✖": "x", "▸": ">", "▾": "v", "•": "*", "—": "-" };
 export const signs = (text: string): string => (can().ascii ? toAscii(text.replace(/[^\x00-\x7f]/g, (c) => SIGNS[c] ?? c)) : text);

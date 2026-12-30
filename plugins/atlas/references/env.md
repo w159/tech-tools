@@ -62,7 +62,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_GATE_HEADER` | on | on, off | Require a final reply to start with the ATLAS status header line. Off skips that one completion-gate check. Read at hooks/completion_gate_core.py:2010. |
 | `ATLAS_GATE_PHASES` | on | on, off | After code shipped, require the board to cover the required todo phases. Off skips that one completion-gate check. Read at hooks/completion_gate_core.py:2011. |
 | `ATLAS_GATE_REPORT` | on | on, off | Block a worker's final message when it is not the fixed report container. Read at hooks/worker_report_gate_core.py:324. |
-| `ATLAS_GATE_RERUN` | on | off disables | Completion gate re-runs the test command itself; off restores trusting the transcript (hooks/gate_rerun.py:49). |
+| `ATLAS_GATE_RERUN` | on | off disables | Completion gate re-runs the test command itself; off restores trusting the transcript. Plain variables in front of the command (`NO_COLOR=1`, `CI=1`, `env -u NO_COLOR`, `ATLAS_*`) are kept (hooks/gate_rerun.py:49). |
 | `ATLAS_GATE_RERUN_TIMEOUT` | 90 | seconds | Cap on the gate's test re-run (hooks/gate_rerun.py:50). |
 | `ATLAS_GATE_WATCH` | on | off disables | Gate (w): blocks while a running team is unwatched (hooks/completion_gate_core.py:3705). |
 | `ATLAS_GIT_AUTOCLEAN` | on | on, off | Let session start launch a detached local git clean when the last clean is older than the policy auto_clean_hours. It never runs git itself and never cleans remotes. Off disables only that boot-time clean; ATLAS_GIT_GUARD=off is the separate guard switch. Read at hooks/session_boot_core.py:1041. |
@@ -231,7 +231,8 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_CARD` | on | off | Starts with the card above the prompt hidden; `/atlas show` brings it back (mod/host/hooks.ts, omp/panel.ts). |
 | `ATLAS_MOD` | on | off | The mod in Claude Code: off draws nothing (mod/host/hooks.ts, scripts/doctor_display_checks.py). |
 | `ATLAS_GLYPHS` | auto | on, off | Pi: round buttons and icons from a Nerd Font; unset, on in Ghostty, kitty and WezTerm (pi/look.ts). |
-| `ATLAS_PI_TOOLS`, `ATLAS_PI_THEME` | on | off | Pi: one line per tool call, the tuning of Pi's default theme (pi/README.md). |
+| `ATLAS_PI_TOOLS`, `ATLAS_PI_THEME` | on | off | Pi: one line of pills for each request, the tuning of Pi's default theme (pi/README.md). |
+| `ATLAS_PI_THINKING` | off | on | Pi: keeps the model's thinking in the conversation. |
 | `ATLAS_PI_PROGRESS` | off | on | Pi: the plan in the progress bar of Ghostty and kitty (pi/working.ts). |
 | `ATLAS_REDUCED_MOTION` | off | 1 | No spinner and no moving light in the panels (mod/ui/marks.ts). |
 | `ATLAS_STATUSLINE_CONFIG` | ~/.atlas/statusline.json | file path | Statusline config file (scripts/atlas_statusline.py:205). |

@@ -14,9 +14,8 @@ def _exe(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
-def _run(root: Path, *cmd: str, env=None):
-    return subprocess.run(["bash", *cmd], cwd=root, env=env, capture_output=True, text=True, timeout=60,
-                          stdin=subprocess.DEVNULL)
+def _run(root: Path, *cmd: str, env=None, stdin=""):
+    return subprocess.run(["bash", *cmd], cwd=root, env=env, capture_output=True, text=True, timeout=60, input=stdin)
 
 
 def test_full_runs_every_step_after_a_failure_and_includes_slow_lab_tests(tmp_path):
@@ -52,8 +51,9 @@ def test_mcp_typecheck_says_how_many_it_checked_and_skipped(tmp_path):
     assert "checked 1, skipped 1 of 2 servers" in res.stdout
 
 
-def _push_repo(tmp_path, **tools):
-    """A scratch repo where every tool is stubbed to pass, except the given ones; returns (result of `gate.sh push`)."""
+def _push_repo(tmp_path, refs="", **tools):
+    """A scratch repo where every tool is stubbed to pass, except the given ones; returns the
+    result of `gate.sh push` with `refs`, the lines git hands a pre-push hook, on stdin."""
     (tmp_path / "scripts").mkdir()
     for name in ("gate.sh", "mcp_typecheck.sh", "tsc_baseline.py", "tsc-baseline.txt"):
         shutil.copy(SCRIPTS / name, tmp_path / "scripts")
@@ -67,10 +67,16 @@ def _push_repo(tmp_path, **tools):
     _exe(tmp_path / "bin/python3", f'case "$*" in *atlas_mod_gate*) {mod_gate} ;; *) exec {real} "$@" ;; esac')
     for tool in ("bun", "bunx", "node", "claude"):
         _exe(tmp_path / "bin" / tool, tools.get(tool, "exit 0"))
+    # an installed Pi, so that the result does not depend on whether this machine has one
+    for package in ("@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "typebox", "@types/node"):
+        (tmp_path / "npm/node_modules" / package).mkdir(parents=True)
+    cli = tmp_path / "npm/node_modules/@earendil-works/pi-coding-agent/dist/cli.js"
+    _exe(cli, "exit 0")
+    (tmp_path / "bin/pi").symlink_to(cli)
     if tools.get("mcp_tsc"):
         _exe(tmp_path / "mcp_servers/a-mcp/node_modules/.bin/tsc", tools["mcp_tsc"])
     env = {**os.environ, "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"}
-    return _run(tmp_path, "scripts/gate.sh", "push", env=env)
+    return _run(tmp_path, "scripts/gate.sh", "push", env=env, stdin=refs)
 
 
 def test_push_passes_and_names_connectors_it_could_not_typecheck(tmp_path):
@@ -104,6 +110,33 @@ def test_push_fails_when_tsc_never_ran(tmp_path):
     res = _push_repo(tmp_path, bunx="echo 'error: ConnectionRefused downloading typescript'; exit 1")
     assert res.returncode == 1
     assert "tsc did not run (exit 1)" in res.stdout
+
+
+ZERO, ONE, TWO = "0" * 40, "1" * 40, "2" * 40
+DELETE = f"(delete) {ZERO} refs/heads/old {ONE}\n"
+
+
+def test_a_push_that_only_deletes_runs_nothing(tmp_path):
+    """2026-12-29: deleting three merged branches was refused because a test failed in the owner's terminal."""
+    res = _push_repo(tmp_path, refs=DELETE + DELETE.replace("old", "older"), bun="echo broken; exit 1")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert res.stdout == "gate: only deletes 2 remote ref(s), no code to check\n"
+
+
+def test_a_deletion_beside_code_checks_everything(tmp_path):
+    changed, new = f"refs/heads/a {TWO} refs/heads/a {ONE}\n", f"refs/heads/a {TWO} refs/heads/a {ZERO}\n"
+    for i, refs in enumerate((DELETE + changed, new + DELETE)):
+        (tmp_path / str(i)).mkdir()
+        res = _push_repo(tmp_path / str(i), refs=refs, bun="echo broken; exit 1")
+        assert res.returncode == 1
+        assert "step 'bun-pi' failed" in res.stderr
+        assert "attribution" in res.stdout and "root-pytest" in res.stdout
+
+
+def test_no_ref_line_checks_everything(tmp_path):
+    res = _push_repo(tmp_path, bun="echo broken; exit 1")
+    assert res.returncode == 1
+    assert "step 'bun-pi' failed" in res.stderr
 
 
 OFF = ("FAIL live claude plugin test: exit 1: claude plugin test: hooks modules are turned off here "

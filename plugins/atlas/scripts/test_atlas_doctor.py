@@ -13,6 +13,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
 
 import atlas_doctor
 import atlas_db
@@ -3815,6 +3816,32 @@ class TelemetryHealthTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ATLAS_ANALYTICS": "off"}):
             r = atlas_doctor.analytics_delivery_check()
         self.assertTrue(atlas_doctor._not_applicable(r))
+
+    def test_decision_model_missing_from_ollama_warns_with_both_ways_out(self):
+        from _decision_stub import StubOllamaServer
+
+        for models, ok in ((("other:4b",), False), (("llama3.2:3b",), True)):
+            with StubOllamaServer(lambda body: {}, models=models) as srv, mock.patch.dict(
+                os.environ, {"ATLAS_DECISION_URL": srv.url, "ATLAS_DECISION_MODEL": "", "ATLAS_DECISION_PROTOCOL": "auto"}
+            ):
+                r = atlas_doctor.decision_model_check()
+            self.assertEqual((r["ok"], r["severity"]), (ok, "warn"), r)
+            if not ok:
+                self.assertIn("ollama pull llama3.2:3b", r["detail"])
+                self.assertIn("ATLAS_DECISION_MODEL", r["detail"])
+
+    def test_decision_model_without_a_tag_means_latest(self):
+        from _decision_stub import StubOllamaServer
+
+        with StubOllamaServer(lambda body: {}, models=("mine:latest",)) as srv, mock.patch.dict(
+            os.environ, {"ATLAS_DECISION_URL": srv.url, "ATLAS_DECISION_MODEL": "mine", "ATLAS_DECISION_PROTOCOL": "auto"}
+        ):
+            self.assertTrue(atlas_doctor.decision_model_check()["ok"])
+
+    def test_decision_model_not_applicable_when_off_or_nothing_listens(self):
+        for env in ({"ATLAS_DECISION": "off", "ATLAS_DECISION_URL": ""}, {"ATLAS_DECISION_URL": "http://127.0.0.1:1"}):
+            with mock.patch.dict(os.environ, env):
+                self.assertTrue(atlas_doctor._not_applicable(atlas_doctor.decision_model_check()), env)
 
 
 if __name__ == "__main__":

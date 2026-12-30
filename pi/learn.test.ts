@@ -1,4 +1,4 @@
-import { afterAll, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, expect, mock, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,13 +13,18 @@ const saved = { ...process.env };
 Object.assign(process.env, { HOME: home, ATLAS_HOME: join(home, "atlas-home") });
 for (const name of ["ATLAS_PI_WORKER", "ATLAS_PI_LEARN", "ATLAS_LEARN", "ATLAS_PROJECT_ROOT"]) delete process.env[name];
 const { board } = await import("./kit.ts");
+const { can } = await import("./look.ts");
 const { pillOf, registerLearn } = await import("./learn.ts");
 afterAll(() => {
 	process.env = saved;
 	rmSync(home, { recursive: true, force: true });
 });
 
-const plain = (lines: string[]) => lines.map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""));
+afterEach(() => void can(process.env));
+
+// a round button end is one cell, like the blank of a square one: read as that, a label is found in every look
+const plain = (lines: string[]) => lines.map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").replace(/[\ue0b4\ue0b6]/g, " "));
+const LOOKS = [["plain", { TERM: "xterm-256color" }], ["icons", { TERM: "xterm-ghostty", TERM_PROGRAM: "ghostty" }]] as const;
 const now = Math.floor(Date.now() / 1000);
 const rule = (over: object = {}) => ({ id: "r1", text: "Use `uv run pytest`, not `pytest`.", state: "trial", method: "order", about: "`pytest` does not run", on: [0, 3], off: [2, 2], since: null, p: 0.96, by: "", at: now - 999, why: "", history: [{ at: now - 999, from: "", to: "trial", why: "written after it failed in 2 of 2 sessions", by: "atlas" }], ...over });
 const failure = (over: object = {}) => ({ key: "cmd:pytest", title: "`pytest` does not run", fix: "uv run pytest", failed: 4, sessions: 7, recent: [1, 1, 0, 1, 1, 0, 0], rule: "r1", stuck: false, closed: false, ...over });
@@ -106,11 +111,13 @@ test("this project: what Atlas does differently here, each with a switch, and th
 	expect(h.ran.at(-1)).toEqual(["drop", "e:r9"]);
 });
 
-test("a rule shows its evidence, and each button runs one verb on it", async () => {
+test.each(LOOKS)("a rule shows its evidence, and each button runs one verb on it (%s)", async (look, env) => {
+	can(env);
 	const h = await started(pic({ rules: [rule(), rule({ id: "r2", state: "kept", text: "Second rule.", about: "`tsc` does not run", since: { on: [0, 6], off: [0, 1] } })] }));
 	await h.open();
 	const text = h.lines().join("\n");
 	expect(text).toContain("Rules 2");
+	expect(h.screen.render(110).some((l: string) => l.includes("\ue0b6"))).toBe(look === "icons");
 	expect(text).toMatch(/With it\s+■ ■ ■ {2}failed in 0 of 3/);
 	expect(text).toMatch(/Without it\s+■ ■ {2}failed in 2 of 2/);
 	await h.click(" Keep ");
@@ -145,7 +152,8 @@ test("a stuck failure: the owner's model writes a rule on a click, its cost is c
 	expect(h.lines().join("\n")).toContain("Not used, refused: it is empty");
 });
 
-test("a rule a model wrote waits for the owner's yes", async () => {
+test.each(LOOKS)("a rule a model wrote waits for the owner's yes (%s)", async (_look, env) => {
+	can(env);
 	const h = await started(pic({ rules: [rule({ state: "proposed" })] }));
 	expect(board().learned).toMatchObject({ text: "1 rule to approve", news: true });
 	await h.open();

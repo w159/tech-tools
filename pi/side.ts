@@ -270,7 +270,8 @@ function shortPath(path: string, cells: number, m: Measure): string {
 /** The session in one line, for a window without the panel. Nothing before the first request. */
 export function summaryRow(f: SideFacts, width: number, m: Measure, open: Open): Row | undefined {
 	const { view } = f;
-	if (view.status === "ready") return undefined;
+	// a question and a finished turn with nothing left to check are told by the reply above it
+	if (view.status === "ready" || view.status === "waiting" || (view.status === "done" && (f.proof.state === "proven" || f.proof.state === "clean"))) return undefined;
 	const state = stateOf(f);
 	const act = open("atlas");
 	const right: Segment[] = [];
@@ -291,7 +292,7 @@ export function summaryRow(f: SideFacts, width: number, m: Measure, open: Open):
 		right.splice(0, right.length, ...right.filter((s) => (s.drop ?? 0) !== worst));
 	}
 	const cells = width - size(start) - size(right) - 3;
-	const about = cells >= 12 ? remark(view)[0]?.text ?? (view.status === "stopped" ? `${view.headline}. ${view.about ?? ""}` : subject(view)) : "";
+	const about = cells >= 12 ? remark(view)[0]?.text ?? (view.status === "stopped" ? `${sentence(view.headline.replace(/^Paused with /, ""))}. ${view.about ?? ""}` : subject(view)) : "";
 	const said = about ? `  ${m.truncateToWidth(about, cells, "…").replace(/\x1b\[[0-9;]*m/g, "")}` : "";
 	return row([...start, { text: said, ink: "sub", act }, space(Math.max(0, width - size(start) - size(right) - m.visibleWidth(said) - 1)), ...right], width, m.visibleWidth);
 }

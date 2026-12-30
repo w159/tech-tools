@@ -20,6 +20,7 @@ const { answersOf, RESCUE } = await import("./answers.ts");
 const { barOf, missingAlong, momentOf, movesOf, readBoard, readCustom, readGit } = await import("./move-data.ts");
 type Habits = import("./move-data.ts").Habits;
 const { setBoard, resetBoard } = await import("./kit.ts");
+const { can } = await import("./look.ts");
 
 const dir = mkdtempSync(join(tmpdir(), "moves-"));
 const saved = { agent: process.env.PI_CODING_AGENT_DIR, root: process.env.ATLAS_PROJECT_ROOT };
@@ -33,7 +34,10 @@ afterAll(() => {
 	}
 	resetBoard();
 });
-beforeEach(() => resetBoard());
+beforeEach(() => {
+	can(process.env);
+	resetBoard();
+});
 
 const run = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args], { cwd, stdio: "pipe" });
 const repo = join(dir, "repo");
@@ -111,6 +115,25 @@ test("row fits 60, 100 and 160 columns, keeps the most urgent and 'More', and cl
 		expect([sent, more]).toEqual([["Fix push"], 1]);
 		// five moves and no sixth
 		expect(line).not.toContain("Clean up");
+	}
+});
+
+test("with icons the row has round ends, fits, and each button acts from end to end", () => {
+	can({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty" });
+	const moves = movesOf(facts({ git: gitFacts }));
+	for (const width of [20, 60, 100, 160]) {
+		const sent: string[] = [];
+		const drawn = barRow(moves, width, tuiStub.visibleWidth, (m) => sent.push(m.label), () => sent.push("More"));
+		const line = plain(drawn.line);
+		expect(tuiStub.visibleWidth(line)).toBeLessThanOrEqual(width);
+		expect(line).toContain("\ue0b6\uf141  More\ue0b4");
+		for (const [drawnAs, label] of line.matchAll(/\ue0b6(?:\uf141  )?([^\ue0b4]+)\ue0b4/g)) {
+			const from = line.indexOf(drawnAs);
+			sent.length = 0;
+			for (const x of [from, from + 1, from + drawnAs.length - 1]) expect(drawn.click(x)).toBe(true);
+			expect(sent).toEqual([label!, label!, label!]);
+			expect(drawn.click(from - 1)).toBe(false);
+		}
 	}
 });
 
@@ -292,6 +315,26 @@ test("a reply that asks puts its answers on the row, and a click sends the one c
 	await h.fire("session_shutdown");
 });
 
+test("an update that came while Pi runs is a button that loads it, beside the moves", () => {
+	const done: string[] = [];
+	const row = barRow([], 90, tuiStub.visibleWidth, () => {}, () => {}, [], (a) => done.push(a.text), { label: "Load Atlas 99.0.0", text: "/reload", command: true });
+	expect(plain(row.line)).toMatch(/Load Atlas 99\.0\.0 .*More/);
+	row.click(plain(row.line).indexOf("Load"));
+	expect(done).toEqual(["/reload"]);
+	expect(plain(barRow([], 12, tuiStub.visibleWidth, () => {}, () => {}, [], () => {}, { label: "Load Atlas 99.0.0", text: "/reload" }).line)).not.toContain("Load");
+});
+
+test("every answer has a button, however narrow the window is", () => {
+	const answers = ["One rounding for refunds too", "Refunds left as they are", "Something else entirely"].map((label) => ({ label, text: label }));
+	for (const width of [40, 60, 80, 120]) {
+		const chosen: string[] = [];
+		const drawn = barRow([], width, tuiStub.visibleWidth, () => {}, () => {}, answers, (a) => chosen.push(a.label));
+		expect(tuiStub.visibleWidth(plain(drawn.line))).toBeLessThanOrEqual(width);
+		for (let x = 0; x < width; x++) if (drawn.hot(x)) drawn.click(x);
+		expect(new Set(chosen)).toEqual(new Set(answers.map((a) => a.label)));
+	}
+});
+
 test("which replies offer answers", () => {
 	const options = (text: string) => answersOf(text).map((a) => a.label);
 	expect(options("Which one?\n1. **Fast:** no checks\n2. **Safe:** all checks")).toEqual(["Fast", "Safe"]);
@@ -302,6 +345,11 @@ test("which replies offer answers", () => {
 	expect(long.label.length).toBeLessThanOrEqual(30);
 	expect(long.text.length).toBeGreaterThan(90);
 	expect(answersOf("Which?\n1. a\x1b[2J\n2. b")[0]!.text).toBe("Option 1: a");
+	// a question near a list is not always about the list
+	for (const none of ["Two things changed:\n1. Totals round once\n2. Refunds have a test\n\nAnything else you want to know?", "Why did it fail?\n1. The cache was stale\n2. The retry ran twice\n\nBoth are fixed.", "What changed?\n1. The cart\n2. The refund"]) expect(options(none)).toEqual([]);
+	// Atlas asks with these words, with or without a question mark, and may say why after the options
+	expect(options(`**DECISION NEEDED**: where the rounding goes.\n1. In the cart\n2. In the invoice\n\n${"Why it matters. ".repeat(40)}`)).toEqual(["In the cart", "In the invoice"]);
+	expect(options("What I did:\n1. Read it\n2. Fixed it\n\nNo DECISION NEEDED from you.")).toEqual([]);
 });
 
 // ---------- what was learned ----------

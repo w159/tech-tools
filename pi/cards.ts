@@ -5,8 +5,10 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { problemOf } from "../plugins/atlas/mod/ui/model.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { stripEscapes } from "./strip-escapes.ts";
+import { badge, indent, isNarrow } from "./badge.ts";
 import { button, row, type Segment, space } from "./kit.ts";
 import { refusal } from "./rows.ts";
+import { besides } from "./steps.ts";
 import { callRow, cut, drawn, heldBack, measureWith, under } from "./tools.ts";
 
 type Color = "success" | "warning" | "error";
@@ -59,15 +61,16 @@ const textOf = (content: unknown): string =>
 
 /** The first refusal with each set of open points; one that says the same again takes one line. */
 const refused = new Map<string, unknown>();
-/** One line: a pill, and the first thing the gate wants, without its own letters. All of it when opened. */
+/** One line: the badge of a gate, and the first thing the gate wants, without its own letters. All of it when opened. */
 function stopLines(reason: string, expanded: boolean, width: number, again = false): string[] {
 	const [title, ...open] = refusal(reason);
 	const lines = open.length ? open.map((o) => problemOf(o)).map((p) => (p.fix ? `${p.title}: ${p.fix}` : p.title)) : [title.replace(/^BLOCK\s*\([a-z]\)\s*-\s*/i, "")];
-	const label = button(cut(`▲ Atlas sent the reply back${again ? " again" : ""}`, Math.max(1, width - 3)), "warn");
+	const label = badge("gate", { small: isNarrow(width) });
+	const head = cut(`Reply sent back${again ? " again" : ""}`, Math.max(1, width - indent(width) - 1));
 	const more = lines.length > 1 ? ` and ${lines.length - 1} more` : "";
-	const room = width - visibleWidth(label.text) - visibleWidth(more) - 2;
-	const said: Segment[] = again || expanded || room < 12 ? [] : [space(), { text: cut(clean(lines[0]!), room), ink: "sub" }, { text: more, ink: "faint" }];
-	return [row([label, ...said], width, visibleWidth).line, ...(expanded ? wrap(reason.trim(), Math.max(1, width - 4)).flatMap((l) => under([l], width, "sub")) : [])];
+	const room = width - indent(width) - visibleWidth(head) - visibleWidth(more) - 3;
+	const said: Segment[] = again || expanded || room < 12 ? [] : [space(2), { text: cut(clean(lines[0]!), room), ink: "sub" }, { text: more, ink: "faint" }];
+	return [row([space(), label, space(2), { text: head, ink: "text", bold: true }, ...said], width, visibleWidth).line, ...(expanded ? wrap(reason.trim(), Math.max(1, width - indent(width) - 1)).flatMap((l) => under([l], width, "sub")) : [])];
 }
 
 const shortName = (agent: unknown) => String(agent ?? "").replace(/^(atlas|armada|programmer):/, "");
@@ -145,11 +148,17 @@ function renderers(tool: string): ToolRenderers {
 				// "FAIL" alone on its line: the next one says what
 				const said = word === "stopped" ? "" : (heldBack(text) ?? (line.replace(VERDICT, "") || firstLine(report.slice(report.indexOf(line) + line.length))));
 				const head = under([said].filter(Boolean), width, "sub");
-				return options.expanded ? [...head, ...wrap(text.trim(), Math.max(1, width - 4)).map((l) => under([l], width)[0]!)] : head;
+				return options.expanded ? [...head, ...wrap(text.trim(), Math.max(1, width - indent(width) - 1)).map((l) => under([l], width)[0]!)] : head;
 			});
 		},
 	};
 }
+
+/** The same outcome in two words, for the pill that stands for the row once the turn is over. */
+const told = (tool: string) => ({ args, text, details, isError }: { args: any; text: string; details: any; isError: boolean }) => {
+	const { word, color } = stateOf(tool, text, details?.status, isError);
+	return { name: (tool === "atlas_agent" ? shortName(args?.agent) : `team ${args?.action ?? ""}`).trim() || "agent", word, tone: KIND[color] };
+};
 
 export function registerCards(view: { on?(event: string, handler: () => void): void } | undefined, pi: ExtensionAPI) {
 	if (process.env.ATLAS_PI_WORKER || knobOff("ATLAS_PI_CARDS")) return;
@@ -163,5 +172,5 @@ export function registerCards(view: { on?(event: string, handler: () => void): v
 		if (points && !refused.has(points)) refused.set(points, id);
 		return drawn((width) => stopLines(reason, expanded, width, !!points && refused.get(points) !== id));
 	});
-	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? { ...next(), ...renderers(name) } : next()));
+	pi.registerToolRenderer((name, next) => (name === "atlas_agent" || name === "atlas_team" ? besides(name, { ...next(), ...renderers(name) }, told(name)) : next()));
 }

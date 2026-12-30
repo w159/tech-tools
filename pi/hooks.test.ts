@@ -48,9 +48,9 @@ const put = (path: string, text: string) => {
 	mkdirSync(dirname(join(plugins, path)), { recursive: true });
 	writeFileSync(join(plugins, path), text);
 };
-const load = () => {
+const load = (more: object = {}) => {
 	handlers = {};
-	registerHooks({ on: (e: string, h: any) => (handlers[e] = h), sendMessage: (message: any, options: any) => sent.push([message, options]), appendEntry: (customType: string, data: any) => branch?.push({ type: "custom", customType, data, id: `c${branch.length}` }) } as any, plugins);
+	registerHooks({ ...more, on: (e: string, h: any) => (handlers[e] = h), sendMessage: (message: any, options: any) => sent.push([message, options]), appendEntry: (customType: string, data: any) => branch?.push({ type: "custom", customType, data, id: `c${branch.length}` }) } as any, plugins);
 };
 
 beforeEach(() => {
@@ -240,6 +240,21 @@ test("session boot and prompt context reach the system prompt sections", async (
 	expect(log().filter((r) => r.tag === "boot")).toHaveLength(1);
 	expect(log().find((r) => r.tag === "boot")!.payload.source).toBe("clear");
 	expect(log().find((r) => r.tag === "prompt")!.payload.prompt).toBe("do it");
+});
+
+test("plain text of a session start or prompt hook is context, and a doctor warning is also shown", async () => {
+	const said: string[] = [];
+	const ui = { ...ctx.ui, notify: (text: string) => said.push(text) };
+	behave({ boot: { out: "layout note\nATLAS-DOCTOR WARNING: atlas plugin is unhealthy" }, prompt: { out: "plain prompt note" } });
+	await handlers.session_start!({ reason: "new" }, { ...ctx, hasUI: true, ui });
+	expect(Object.values(await prompt("do it")).join("\n")).toBe("layout note\nATLAS-DOCTOR WARNING: atlas plugin is unhealthy\nplain prompt note");
+	expect(said.join("\n")).toContain("ATLAS-DOCTOR WARNING: atlas plugin is unhealthy");
+	expect(said.join("\n")).not.toContain("layout note");
+	expect(existsSync(join(plugins, "home", "hook-faults.jsonl"))).toBe(false);
+	behave({ boot: { out: '{"broken' } });
+	await handlers.session_start!({ reason: "new" }, ctx);
+	await prompt("again");
+	expect(readFileSync(join(plugins, "home", "hook-faults.jsonl"), "utf8")).toContain("HookOutput");
 });
 
 test("Stop lists this process's running bg_run jobs, as Claude's background_tasks", async () => {
@@ -634,4 +649,17 @@ test("the Skill hooks fire for each skill the skills tool says it read, and only
 	expect(out.content[0].text).toBe(
 		`--- one ---\nroot ${at("atlas")} dir ${at("atlas/skills/one")}\n\n--- two ---\ndir ${at("programmer/skills/two")}\n\n--- three/references/r.md ---\ndir ${at("atlas/skills/three")}`,
 	);
+});
+
+test("a session without a way to claude-mem tells the gates so, and any doubt leaves it to them", async () => {
+	const said = async (more: object) => {
+		load(more);
+		await handlers.tool_call!({ type: "tool_call", toolName: "read", toolCallId: "t1", input: { path: "a.ts" } }, ctx);
+		return log().filter((r) => r.tag === "pre").at(-1)!.payload.recall_route;
+	};
+	const tools = (...names: string[]) => ({ getActiveTools: () => names });
+	expect(await said(tools("read", "bash", "mcp__tickets__list"))).toBe(false);
+	for (const way of ["codemode", "tool_search", "claude_mem_search", "mcp", "mcp__claude_mem__search", "mcp__plugin_claude-mem_mcp-search__search"]) expect([way, await said(tools("read", way))]).toEqual([way, undefined]);
+	expect(await said({})).toBeUndefined();
+	expect(await said({ getActiveTools: () => { throw new Error("not yet"); } })).toBeUndefined();
 });

@@ -1,5 +1,38 @@
 # Changelog
 
+## 19.9.0 - 2026-12-30: a badge for everything that happens on Pi
+
+### Changed
+- Pi: every line of the conversation opens with a badge, a glyph and a name of its own and a color, all equally wide. Phases are full fills; steps, gates, checks, agents, notes and replies are tints or fills of their own. The calls between two remarks are one line for each kind, with the results as pills; a click opens a line, a step or the parts.
+- Pi's default theme uses Atlas's own green, amber, red and blue.
+
+### Added
+- `atlas-doctor` warns when Ollama runs but lacks the model Atlas asks to classify prompts (`decision-model`). Until now it fell back to its code rules without a word.
+
+### Fixed
+- `Optimize` on Pi only polished the wording: it was told not to name a file that was not in the draft. It now writes a finished prompt by the owner's prompt optimizer rules: outcome first, no blanks to fill in, assumptions in plain sight, a way to tell that it is done. Atlas finds files whose names share words with the draft, on your machine, and sends up to 25 of the names along, so the prompt can say where to start; no file is opened. In a git project you are told when the prompt names a path that does not exist. Still one call, about 1 to 6 seconds and at most about 2 cents with Opus 5.6. Your first words also survive a failed second round, and `/optimize <request>` during a run starts on the new request.
+- Pi: with its MCP support off no tool can reach claude-mem, and the gates still asked for the search, so no edit went through.
+- Pi: a remark above its calls was cut after five lines.
+- Pi: a failed agent vanished when another one of its role came back well; a refusal by the git, fallow or claude-mem gate looked like a failed command; names like `__init__` lost their marks in a remark.
+- The Stop gate can re-run a test command with plain variables in front, such as `NO_COLOR=1 pytest -q` or `env -u CI bun test`, and sets them for that run. `PATH`, `PYTHONPATH`, tokens and other variables are still refused.
+- Pi drops no plain text of a session start or prompt hook any more. The model gets it, and a warning of the doctor is also shown to you.
+
+## 19.8.0 - 2026-12-30: a clean conversation on Pi, and Optimize always at hand
+
+### Changed
+- `Optimize` is the first button under the prompt on Pi and always there, not only from 50 characters on. After a rewrite the same button says `Undo optimize`, and once you changed the new words `My first words` brings yours back. With nothing or one word typed it says what it needs. When the model fails, refuses, or leaves out a file, a link or most of a long paste, your words stay and it says why. Also `/optimize <request>`.
+- A finished request on Pi is one line above the answer: what was read, run and edited, and how the checks went. While Atlas works, the calls between two remarks are one such line under the remark, and older ones gather above it. Blue is looking, violet is changing, teal is another agent, grey is routine, and green, amber and red are only for how it went. Click a line for the steps, a step for all of it.
+- A failure on Pi says why in up to three lines while it is the last thing that happened, and is gone once the same thing worked, also later in the request. A check that still fails stays red. Nothing found, a program that is not installed and a request you stopped are no longer called failures.
+- A check on Pi is told as it was: amber `Tests: result unclear` when a pipe or a loop hides how it went, `No tests ran`, and grey `5 tests passed before the last edit` once the code changed after it. The results of mocha, Go, Playwright and unittest are read too.
+- The row above the prompt on Pi says what runs in words (`Running the tests`), once. The model's thinking, its remarks between steps and replaced replies fold away with the work, except a question or a warning to you; ctrl+t brings thinking back, `ATLAS_PI_THINKING=on` keeps it.
+- Every option of a question on Pi has a button in windows of any width, and a reply that says `DECISION NEEDED` gets them without a question mark. A numbered list beside a question that asks for no choice no longer does.
+
+### Added
+- Home on Pi shows which Atlas version runs. When `pi update` brought a newer one while Pi was open, `Load Atlas <version>` above the prompt loads it.
+
+### Fixed
+- After `/reload`, `/new` or `/resume` in one Pi, the background behind a dialog stayed bright and a lit button could stay lit.
+
 ## 19.7.0 - 2026-12-29: Optimize your prompt, and one line of pills for tool calls on Pi
 
 ### Added

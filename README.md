@@ -10,7 +10,7 @@
 
 </div>
 
-Current versions: atlas 19.7.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
+Current versions: atlas 19.9.0, armada 3.0.1, programmer 1.0.6 (from each `plugins/<name>/.claude-plugin/plugin.json`). Release history: [atlas](plugins/atlas/CHANGELOG.md), [armada](plugins/armada/CHANGELOG.md), [programmer](plugins/programmer/CHANGELOG.md).
 
 Upgrading from 15.x: the 13 vendor MCP connectors moved to the armada plugin in atlas 16.0.0. Install `armada@tech-tools` to keep them, see [plugins/armada/README.md](plugins/armada/README.md#upgrading-connectors-moved-from-atlas-to-armada).
 
@@ -97,7 +97,11 @@ Terms used below: a "colony" is the set of named worker subagents a lead session
 On Pi the whole interface is Atlas's; omp and Claude Code show one card above the prompt. The pictures are the real
 programs with a scripted model, Pi's in Ghostty; the project, the hooks, the gates and the files are real.
 
-![Atlas on Pi while it works: the conversation with one line for each step, and beside it a panel with the request, the plan, the changes and the usage](img/showcase/pi-work.png)
+![Atlas on Pi while it works: the conversation with one colored line for each part of the work, and beside it a panel with the request, the plan, the changes and the usage](img/showcase/pi-work.png)
+
+In the conversation blue is what Atlas looked at, violet what it changed, and green, amber and red how it went. Once it is
+done, all of that is one line above the answer; a click opens it. `Optimize` under the prompt has the model rewrite what you
+typed before you send it, and takes it back with a second click.
 
 Each fact has one place. The panel says what is going on, the row above the prompt what happens this second, and what
 needs nothing from you is not drawn. The buttons follow the work: the answers when Atlas asks something, a way out when
@@ -119,7 +123,8 @@ On omp and in Claude Code:
 
 Narrow windows, light themes, tmux and plain ASCII have their own layouts. What each part means and the switches are in
 [pi/README.md](pi/README.md#the-screen) and [plugins/atlas/README.md](plugins/atlas/README.md#card-and-board). Blind
-comparisons with the earlier screens, and what was not tested: [Pi](docs/audits/2026-12-29_pi-tui-redesign.md),
+comparisons with the earlier screens, and what was not tested: [Pi](docs/audits/2026-12-29_pi-tui-redesign.md)
+([before and after](docs/audits/2026-12-30_pi-clean-flow.md) of the conversation),
 [omp and Claude Code](docs/audits/2026-12-26_atlas-mods-rewrite.md).
 
 **Repeating loops.** `/atlas-loop --until 'bun test' fix the failing tests` works in rounds until the command passes;
@@ -401,6 +406,10 @@ Worker pane transport: tmux when installed, else background `claude --bg` proces
 | Audits | [docs/audits/](docs/audits/) |
 
 ## Releases
+
+Atlas 19.9.0 gives everything that happens on Pi a badge of its own: each phase, kind of step, gate, check, agent and reply has a glyph, a name and a color, all in one column, and results are folded into one line of each kind. Click a line to open it.
+
+Atlas 19.8.0 clears up the conversation on Pi: a finished request is one line of colored pills above its answer, and `Optimize` is always the first button under the prompt, with its own undo ([before and after](docs/audits/2026-12-30_pi-clean-flow.md)). Home shows which version runs. 19.7.0 brought the pills, the first `Optimize` and background jobs in the panel.
 
 Atlas 19.6.0 takes your message as the outcome you want: it lists what has to exist, uses the result the way you would, has a second agent attack it, and tells you what is true now without talking about itself. Reviewed blind with one real model on four jobs, a draft scored 8.3 of 10 against 7.1 for the Atlas before it when the jobs were new, and the released wording 7.8 against 6.7 for 19.4.4 on the same four jobs. It takes about seven times as long as working without Atlas ([audit](docs/audits/2026-12-29_duet-habits/README.md)).
 

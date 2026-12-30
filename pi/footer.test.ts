@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { footerOnScreen, footerRow, notesNow, registerFooter, saying, tallies, usageNow } from "./footer.ts";
 import { lendSubmit, resetBoard, setBoard } from "./kit.ts";
+import { can } from "./look.ts";
 import { atlasFacts, registerStatusline } from "./statusline.ts";
 import * as helpers from "./tui-stub.ts";
 
@@ -23,6 +24,7 @@ beforeEach(() => {
 	resetBoard();
 });
 afterEach(() => {
+	can(process.env);
 	delete process.env.ATLAS_PI_FOOTER;
 	lendSubmit(undefined);
 	resetBoard();
@@ -166,7 +168,7 @@ test.each([20, 40, 60, 69, 100, 160])("at %i columns it is one row that fits, an
 	expect(out).toHaveLength(1);
 	expect(visibleWidth(out[0]!)).toBeLessThanOrEqual(width);
 	expect(out[0]).toContain("X");
-	expect(out[0]).toContain("% context");
+	expect(out[0]).toContain(width === 20 ? "Optimize" : "% context"); // the button people look for goes last
 });
 
 test("a limit that runs low outlives one that does not", async () => {
@@ -191,6 +193,18 @@ test("response headers update the meters and the cache file", async () => {
 test("every part opens its command", async () => {
 	const footer = await mount({ limits: { fiveHour: { pct: 42, resetsAt: later() } } });
 	for (const [text, command] of [["Commands", "/deck"], ["Home", "/home"], ["5-hour limit", "/session"], ["$3.00", "/session"], ["X", "/model"], ["high", "/thinking"]] as const) {
+		sent = [];
+		expect(footer.click(text)).toEqual({ handled: true });
+		expect([text, ...sent]).toEqual([text, command]);
+	}
+});
+
+test("with icons the buttons on the left have theirs, and the icon is part of the button", async () => {
+	can({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty" });
+	const footer = await mount();
+	expect(footer.lines(160)[0]).toMatch(/^ *\ue0b6\u{f0674}  Optimize\ue0b4 +\uf120  Commands +\uf015  Home +app/u);
+	for (const width of [40, 60, 100, 160]) for (const line of footer.lines(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+	for (const [text, command] of [["\uf120", "/deck"], ["Commands", "/deck"], ["\uf015", "/home"], ["Home", "/home"]] as const) {
 		sent = [];
 		expect(footer.click(text)).toEqual({ handled: true });
 		expect([text, ...sent]).toEqual([text, command]);
@@ -269,18 +283,23 @@ test("the run clock stops when the agent settles", () => {
 	handlers.session_shutdown?.({}, ctx);
 });
 
-test("Optimize comes right after the panel's place, once there are 50 characters to work on", async () => {
-	const footer = await mount({ typed: "x".repeat(49) });
-	expect(footer.lines(160)[0]).not.toContain("Optimize");
-	const longer = await mount({ typed: "x".repeat(50) });
-	expect(longer.lines(160)[0]).toMatch(/Commands .*Home .*Optimize +app/);
-	expect(longer.lines(60)[0]).toContain("Optimize");
-	for (const width of [30, 60, 100, 160]) expect(visibleWidth(longer.lines(width)[0]!)).toBeLessThanOrEqual(width);
-	for (const f of [footer, longer]) f.handlers.session_shutdown({}, f.ctx);
+test("Optimize comes first in the bar at every width, whatever is typed", async () => {
+	for (const typed of ["", "fix the refund rounding please"]) {
+		const footer = await mount({ typed });
+		expect(footer.lines(160)[0]).toMatch(/^ +\S+ Optimize +.*Commands .*Home/);
+		for (const width of [20, 30, 60, 100, 160]) {
+			expect(footer.lines(width)[0]).toContain("Optimize");
+			expect(visibleWidth(footer.lines(width)[0]!)).toBeLessThanOrEqual(width);
+		}
+		footer.handlers.session_shutdown({}, footer.ctx);
+	}
 });
 
-test("Optimize sits to the right of the panel button", () => {
+test("Optimize keeps its place while the panel is shown, and says what a click does now", () => {
 	const act = () => {};
-	const drawn = footerRow(helpers as any, 160, baseCtx, { usage: { meters: [], spent: "", tokens: "", spend: {} as any }, notes: [], beside: true, toggle: act, optimize: { label: "Optimize", act } }, { run: () => act });
-	expect(Bun.stripANSI(drawn.row.draw())).toMatch(/Hide panel +(\S +)?Optimize/);
+	const bar = (label: string, state: "idle" | "ready" | "busy" | "undo") =>
+		Bun.stripANSI(footerRow(helpers as any, 160, baseCtx, { usage: { meters: [], spent: "", tokens: "", spend: {} as any }, notes: [], beside: true, toggle: act, optimize: { label, state, act } }, { run: () => act }).row.draw());
+	expect(bar("Optimize", "ready")).toMatch(/^ +\S+ Optimize .*Hide panel/);
+	expect(bar("Stop optimizing", "busy")).toContain("Stop optimizing");
+	expect(bar("Undo optimize", "undo")).toContain("Undo optimize");
 });

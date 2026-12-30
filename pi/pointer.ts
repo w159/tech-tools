@@ -41,9 +41,10 @@ const WATCHED = Symbol.for("atlas.pointer");
 export function watch(tui: any) {
 	screen = tui;
 	// shortcut: a Pi internal, checked on 1.12.0; without it a lit button stays lit until the next one.
-	if (tui?.[WATCHED] || typeof tui?.handleMouseEvent !== "function") return;
-	const handle = tui.handleMouseEvent.bind(tui);
-	tui.handleMouseEvent = (raw: any) => {
+	if (typeof tui?.handleMouseEvent !== "function") return;
+	const known = !!tui[WATCHED];
+	// Pi loads this file again for /reload and for another session, on the same screen: the newest load keeps the light
+	tui[WATCHED] = (raw: any, handle: (raw: any) => void) => {
 		claimed = false;
 		handle(raw);
 		const moved = (raw?.button & 35) === 35; // motion with no button held
@@ -51,7 +52,9 @@ export function watch(tui: any) {
 		letGo();
 		tui.requestRender();
 	};
-	tui[WATCHED] = true;
+	if (known) return;
+	const handle = tui.handleMouseEvent.bind(tui);
+	tui.handleMouseEvent = (raw: any) => tui[WATCHED](raw, handle);
 }
 
 /** A component made of rows: it draws them, lights what the pointer is on and passes clicks to them. */
