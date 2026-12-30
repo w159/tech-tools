@@ -248,7 +248,7 @@ Defaults for toggles come from the knob registry in `scripts/atlas_control.py` (
 | `ATLAS_LEAN_SHELL` | on | on, off | omp routes bash commands through lean-ctx. Read at omp/shell-route.ts:94. |
 | `ATLAS_PROC_STDIN` | unset | pipe name | Internal: stop-bridge child stdin channel (omp/proc.ts:39). |
 | `ATLAS_PROC_STDOUT` | unset | pipe name | Internal: stop-bridge child stdout channel (omp/proc.ts:40). |
-| `ATLAS_STATUSLINE` | on | off | omp usage statusline (omp/index.ts:785). |
+| `ATLAS_STATUSLINE` | on | off | usage statusline on omp (omp/index.ts:791) and Pi (pi/footer.ts). |
 | `ATLAS_STOP_BRIDGE` | on | on, off | omp's session-end bridge records the finished session. Off disables only that bridge. Read at omp/stop-bridge.ts:397. |
 | `ATLAS_STYLE` | on | on, off | omp injects the atlas output style into its prompt. Read at omp/style.ts:259. |
 | `ATLAS_WORKER_MAX_TOKENS` | 32000 | number | Atlas workers have any larger max_tokens request lowered to this. It is never raised. |

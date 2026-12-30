@@ -7,7 +7,7 @@ How the screens of Atlas on Pi are put together, and the rules a new one follows
 ## Rules
 
 1. **One home per fact.** The side panel has the state, the plan, the background jobs, the agents, the changes and the usage. The working row
-   has what happens this second. The conversation has what was done and the answer. The bar at the bottom has ways to go somewhere. Nothing is in two of them.
+   has what happens this second. The conversation has what was done and the answer. The bar at the bottom has ways to go somewhere. While the panel is not shown, the statusline under the bar (`gridRows` in `footer.ts`) has the usage. Nothing is in two of them.
 2. **Nothing without content.** No heading over an empty list, no `--%`, no `0 agents`. A new session says where the
    project stands and what to do first.
 3. **What can be clicked looks it**: a filled button, or a row that ends in `›`, and both light up under the pointer.

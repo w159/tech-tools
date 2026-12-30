@@ -23,7 +23,10 @@ beforeEach(() => {
 	lendSubmit((line) => void sent.push(line));
 	resetBoard();
 });
+/** A footer left open keeps Optimize bound to its session, also in the next test file. */
+const mounted: { dispose(): void }[] = [];
 afterEach(() => {
+	for (const component of mounted.splice(0)) component.dispose();
 	can(process.env);
 	delete process.env.ATLAS_PI_FOOTER;
 	lendSubmit(undefined);
@@ -50,7 +53,7 @@ const baseCtx: any = {
 	sessionManager: { getSessionId: () => "s1", getLeafId: () => "l1", getEntries: () => entries },
 };
 
-type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any; typed?: string };
+type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any; typed?: string; rows?: number };
 async function mount(options: Options = {}) {
 	const handlers: Record<string, any> = {};
 	const limitsFile = join(dir, `limits-${Math.random()}.json`);
@@ -76,7 +79,8 @@ async function mount(options: Options = {}) {
 		getExtensionStatuses: () => new Map(options.status ?? []),
 		onBranchChange: () => () => {},
 	};
-	const component = factory({ requestRender: () => void renders++ }, {}, data);
+	const component = factory({ requestRender: () => void renders++, ...(options.rows ? { terminal: { rows: options.rows, columns: 160 } } : {}) }, {}, data);
+	mounted.push(component);
 	const lines = (width: number) => component.render(width).map((line: string) => Bun.stripANSI(line)) as string[];
 	const click = (text: string, width = 160) => {
 		const all = lines(width);
@@ -298,8 +302,83 @@ test("Optimize comes first in the bar at every width, whatever is typed", async 
 test("Optimize keeps its place while the panel is shown, and says what a click does now", () => {
 	const act = () => {};
 	const bar = (label: string, state: "idle" | "ready" | "busy" | "undo") =>
-		Bun.stripANSI(footerRow(helpers as any, 160, baseCtx, { usage: { meters: [], spent: "", tokens: "", spend: {} as any }, notes: [], beside: true, toggle: act, optimize: { label, state, act } }, { run: () => act }).row.draw());
+		Bun.stripANSI(footerRow(helpers as any, 160, baseCtx, { usage: { meters: [], spent: "", tokens: "", spend: {} as any }, notes: [], beside: true, toggle: { act, open: true }, optimize: { label, state, act } }, { run: () => act }).row.draw());
 	expect(bar("Optimize", "ready")).toMatch(/^ +\S+ Optimize .*Hide panel/);
 	expect(bar("Stop optimizing", "busy")).toContain("Stop optimizing");
 	expect(bar("Undo optimize", "undo")).toContain("Undo optimize");
+});
+
+const TALL = 40;
+const both = () => ({ provider: "anthropic", fiveHour: { pct: 42, resetsAt: later() }, sevenDay: { pct: 90, resetsAt: later() } });
+
+test("a tall window has the statusline under the bar: where, how long, the meters beside the spend", async () => {
+	const footer = await mount({ rows: TALL, limits: both(), status: [["ok", "lint: 3 warnings"]] });
+	const out = footer.lines(160);
+	expect(out).toHaveLength(5);
+	expect(out[0]).toMatch(/Commands +Home +X +high effort $/); // each figure once
+	expect(out[1]).toMatch(/^  app  main  open 0m +lint: 3 warnings$/);
+	expect(out[2]).toMatch(/^  Context +12% ━+ +24\.0k of 200k +│  Session +\$3\.00 +15\.9k tokens +72% from cache$/);
+	expect(out[3]).toMatch(/^  5-hour limit +42% ━+ +resets in 1h1m +│  anthropic +\$2\.00 +5\.3k tokens +claude-x$/);
+	expect(out[4]).toMatch(/^  7-day limit +90% ━+ +resets in 1h1m +│  openai +\$1\.00 +10\.6k tokens +gpt-x$/);
+	expect(new Set(out.slice(2).map((line) => line.indexOf("│"))).size).toBe(1);
+});
+
+test("the statusline fits every width: the spend goes first, then the whole grid", async () => {
+	const footer = await mount({ rows: TALL, limits: both(), branch: "feature/調査担当".repeat(6), status: [["other", "調査担当🧑‍🚀é-レビュー".repeat(6)]] });
+	for (let width = 10; width <= 200; width++) for (const line of footer.lines(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+	expect(footer.lines(70).join("\n")).toMatch(/5-hour limit +42%/);
+	expect(footer.lines(70).join("\n")).not.toContain("Session");
+	expect(footer.lines(50)).toHaveLength(1);
+});
+
+test("every part of the statusline opens its command", async () => {
+	const footer = await mount({ rows: TALL, limits: both(), confirm: true });
+	for (const [text, command] of [["app", "/home"], ["main", "/home"], ["5-hour", "/session"], ["resets in", "/session"], ["Session", "/session"], ["openai", "/session"], ["Context", "/compact"]] as const) {
+		sent = [];
+		expect(footer.click(text)).toEqual({ handled: true });
+		await Bun.sleep(0);
+		expect([text, ...sent]).toEqual([text, command]);
+	}
+});
+
+test("more providers than rows are counted, not dropped without a word", async () => {
+	const many = ["a1", "b2", "c3", "d4", "e5"].map((provider, i) => ({ type: "message", message: { role: "assistant", provider, model: "m", usage: usage(i) } }));
+	const footer = await mount({ rows: TALL, limits: both(), ctx: { sessionManager: { ...baseCtx.sessionManager, getEntries: () => many } } });
+	expect(footer.lines(160).at(-1)).toMatch(/│  3 more providers$/);
+});
+
+test("the spend is on screen at every width, once", async () => {
+	for (const branch of ["main", "feature/a-branch-with-a-long-name"]) {
+		const footer = await mount({ rows: TALL, limits: both(), branch, ctx: { cwd: "/x/a-project-with-a-long-name" } });
+		for (let width = 60; width <= 200; width++) expect([width, footer.lines(width).join("\n").split("$3.00").length - 1]).toEqual([width, 1]);
+	}
+});
+
+test("three providers have a row each, and one alone is the session", async () => {
+	const by = (...providers: string[]) => ({ sessionManager: { ...baseCtx.sessionManager, getEntries: () => providers.map((provider) => ({ type: "message", message: { role: "assistant", provider, model: "m", usage: usage(1) } })) } });
+	const three = (await mount({ rows: TALL, limits: both(), ctx: by("anthropic", "openai", "google") })).lines(160);
+	expect(three.slice(2).map((line) => line.split("│")[1]!.trim().split(" ")[0])).toEqual(["Session", "anthropic", "openai", "google"]);
+	const one = (await mount({ rows: TALL, limits: both(), ctx: by("anthropic") })).lines(160).join("\n");
+	expect(one).toMatch(/Session +\$1\.00/);
+	expect(one).not.toContain("anthropic");
+	const unpriced = (await mount({ rows: TALL, limits: both(), ctx: { sessionManager: { ...baseCtx.sessionManager, getEntries: () => [{ type: "message", message: { role: "assistant", provider: "anthropic", model: "m", usage: usage(0) } }] } } })).lines(160).join("\n");
+	expect(unpriced).toMatch(/│  Session  5\.3k tokens/);
+	expect(unpriced).not.toContain("--");
+});
+
+test("the statusline has no row for what is not known, and leaves a small window and an empty session alone", async () => {
+	const reset = await mount({ rows: TALL, limits: { fiveHour: { pct: 42, resetsAt: Date.now() - 1000 } } });
+	expect(reset.lines(160).join("\n")).not.toMatch(/limit|--/);
+	expect((await mount({ rows: 20, limits: both() })).lines(160)).toHaveLength(1);
+	const empty = await mount({ rows: TALL, limits: both(), ctx: { sessionManager: { ...baseCtx.sessionManager, getEntries: () => [] } } });
+	expect(empty.lines(160)).toHaveLength(1);
+});
+
+test("ATLAS_STATUSLINE=off leaves the bar alone", async () => {
+	process.env.ATLAS_STATUSLINE = "off";
+	try {
+		expect((await mount({ rows: TALL, limits: both() })).lines(160)).toHaveLength(1);
+	} finally {
+		delete process.env.ATLAS_STATUSLINE;
+	}
 });

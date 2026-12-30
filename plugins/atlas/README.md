@@ -1330,7 +1330,7 @@ State: `.atlas/.run/loops/<session>.json`; ended loops: `.atlas/.run/loops.jsonl
 | `ATLAS_GLYPHS` | auto | Pi: `on` or `off` for round buttons and icons, which need a Nerd Font; unset, on in Ghostty, kitty and WezTerm |
 | `ATLAS_LOOP_CHECK_S` | 570 | Seconds the check of a loop may run |
 | `ATLAS_PROJECT_ROOT` | unset | The project whose `.atlas` is read; it wins over the search |
-| `ATLAS_STATUSLINE` | on | `off` leaves out the usage status line on omp and Atlas's status entry on Pi |
+| `ATLAS_STATUSLINE` | on | `off` leaves out the usage status line on omp, and on Pi Atlas's status entry and the statusline under the bar |
 | `ATLAS_ADVISOR_GATE` | on | omp only: `off` disables the advisor gate (`omp/advisor.ts`) |
 
 The omp advisor gate (`omp/advisor.ts`) turns every advisor note, of any severity,
@@ -1496,7 +1496,7 @@ switches:
 | `ATLAS_DASHBOARD`                                              | off                      | `on` starts the Command Center at session start               |
 | `ATLAS_MOD`                                                    | on                       | Claude Code in-terminal mod                                   |
 | `ATLAS_CHANNELS`                                               | on                       | Colony channels: dispatch steering and the omp channel widget |
-| `ATLAS_STATUSLINE`                                             | on                       | omp statusline only                                           |
+| `ATLAS_STATUSLINE`                                             | on                       | usage statusline on omp and Pi                                |
 | `ATLAS_INGEST`, `ATLAS_TODO`, `ATLAS_DOCS_REPAIR`              | on                       | Telemetry ingest, board mirror, docs repair                   |
 | `ATLAS_ANALYTICS`                                              | on                       | Anonymous usage counters (`off` or `DO_NOT_TRACK=1` stops them, in team workers too) |
 | `ATLAS_FALLOW`, `ATLAS_CONNECTOR_WATCH`                        | on                       | Commit gate, connector credential advice                      |

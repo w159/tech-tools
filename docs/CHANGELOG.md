@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added, statusline on Pi (atlas): with the side panel hidden, the context, the 5-hour and 7-day limits and the spend per provider are back under the bar at the bottom, with the project, the branch and what other extensions report. Until now a hidden panel left one row with a part of it. `ATLAS_STATUSLINE=off` leaves it out.
+
 ## atlas 19.9.0, marketplace 6.24.0 - 2026-12-30: a badge for everything that happens on Pi
 
 - Changed, conversation on Pi (atlas): every line opens with a badge, a glyph and a name of its own and a color, all equally wide. A phase and the step like it share a hue (`Implement` and `Edit`). Phases (`Research`, `Theory`, `Test`, `Validate`, `Implement`, `Verify`, `Done`, `Blocked`, `Your turn`) are full fills; steps (`Read`, `Search`, `Run`, `Edit`, `Plan`, `Tool`, `Agent`, `Gate`, `Check`), notes, loop rounds and replies have theirs. One table holds them: `pi/badge.ts`.

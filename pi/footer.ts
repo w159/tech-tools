@@ -1,6 +1,6 @@
 // The bar under the prompt on Pi (commands, home, the side panel, the model in use), and the accounting behind it: the
-// context, the 5h and 7d windows, the spend per provider. The side panel (side.ts) shows those figures; in a window
-// without the panel the bar carries the ones that matter now.
+// context, the 5h and 7d windows, the spend per provider. The side panel (side.ts) shows those figures. Without the panel
+// they are the statusline, a grid under the bar; in a window too small for that the bar carries the ones that matter now.
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -8,7 +8,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import type { ContractState } from "./contract.ts";
 import { spinNow } from "./board.ts";
-import { board, button, onBoard, type Row, row, type Segment, space, submitLine } from "./kit.ts";
+import { button, onBoard, type Row, row, type Segment, space, submitLine } from "./kit.ts";
 import { lead, type Tone, tokens } from "./look.ts";
 import { type OptimizeButton, optimizer, registerOptimize } from "./optimize.ts";
 import { clickable } from "./pointer.ts";
@@ -195,10 +195,10 @@ export interface Facts {
 	contract?: ContractState;
 	/** The project and its branch, where neither the panel nor the home screen names them. */
 	where?: string;
-	/** The side panel is on screen and says the rest. */
+	/** The side panel or the statusline is on screen and says the rest. */
 	beside: boolean;
 	/** The panel could be there: the button that opens or closes it. */
-	toggle?: () => void;
+	toggle?: { act: () => void; open: boolean };
 	/** Reworks what is in the prompt box (optimize.ts). */
 	optimize?: OptimizeButton;
 	/** The words from before, once the rewritten ones were changed. */
@@ -231,7 +231,7 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 	if (deck) push(button(`${lead("commands")}Commands`, "ghost", deck), 3);
 	const home = actions.run("home");
 	if (home) push(button(`${lead("home")}Home`, "ghost", home), 4);
-	if (facts.toggle) push(button(`${lead("panel")}${facts.beside ? "Hide panel" : "Panel"}`, "ghost", facts.toggle), 7);
+	if (facts.toggle) push(button(`${lead("panel")}${facts.toggle.open ? "Hide panel" : "Panel"}`, "ghost", facts.toggle.act), 7);
 	if (alert) left.push({ ...space(), drop: 1 }, { ...button(alert, "warn", actions.run("atlas")), drop: 0 });
 	if (!facts.beside && facts.where) push({ text: ` ${clip(facts.where, 36)}`, ink: "sub", act: home }, 5);
 	if (!facts.beside && facts.notes.length) push({ text: ` ${clip(facts.notes.join("  "), 40)}`, ink: "faint" }, 8);
@@ -262,6 +262,85 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 	}
 	const drawn = row([...left, space(Math.max(0, width - size(left) - size(right))), ...right], width, visibleWidth);
 	return { row: drawn, alertShown: !alert || visibleWidth(` ${alert} `) <= width };
+}
+
+// ---------- the statusline ----------
+/** Room for the grid, and for a conversation above it. */
+const gridFits = (terminal: any, width: number): boolean => !knobOff("ATLAS_STATUSLINE") && !panelShown(terminal) && width >= 60 && (terminal?.terminal?.rows ?? 0) >= 24;
+/** The session and three providers. */
+const SPEND_ROWS = 4;
+
+/** Where the session is and for how long, then the meters beside what each provider spent. What is not known has no row. */
+function gridRows(tui: Tui, width: number, facts: { usage: Usage; project: string; branch: string; openMs: number; notes: string[] }, actions: Actions): Row[] {
+	const { visibleWidth, truncateToWidth } = tui;
+	const clip = (text: string, cells: number) => (visibleWidth(text) <= cells ? text : truncateToWidth(text, cells, "…").replace(/\x1b\[[0-9;]*m/g, ""));
+	const fit = (text: string, cells: number, end = false) => {
+		const cut = clip(text, cells);
+		const gap = " ".repeat(Math.max(0, cells - visibleWidth(cut)));
+		return end ? gap + cut : cut + gap;
+	};
+	const size = (segments: readonly Segment[]) => segments.reduce((sum, s) => sum + visibleWidth(s.text), 0);
+	const out: Row[] = [];
+
+	const session = actions.run("session");
+	const left = facts.usage.meters.map(({ label, percent, detail }): Segment[] => {
+		const tone = loadTone(percent);
+		const act = label === "Context" ? actions.run("compact") : session;
+		return [
+			{ text: fit(label, 12), ink: "sub", act },
+			{ text: fit(`${Math.round(percent)}%`, 6, true), ink: percent >= 75 ? tone : "text", act },
+			{ ...space(), act },
+			...bar(percent / 100, 12, tone).map((s) => ({ ...s, act })),
+			{ text: `  ${fit(detail, 17)}`, ink: "faint", act },
+		];
+	});
+
+	const { spend } = facts.usage;
+	const spenders = spend.rows.filter((r) => r.tokens); // one alone is the session
+	const table = spend.tokens
+		? [
+				{ name: "Session", cost: spend.label, tokens: fmtTokens(spend.tokens), extra: spend.cachePct ? `${spend.cachePct}% from cache` : "" },
+				...(spenders.length > 1 ? spenders : []).map((r) => ({ name: plain(r.provider), cost: r.label, tokens: fmtTokens(r.tokens), extra: plain(r.model).split("/").pop()!.replace(/-\d{8}$/, "") })),
+			]
+		: [];
+	for (const r of table) if (r.cost === "--") r.cost = ""; // no price known
+	const shown = table.length > SPEND_ROWS ? table.slice(0, SPEND_ROWS - 1) : table;
+	const widest = (values: string[], limit: number) => Math.min(limit, Math.max(0, ...values.map(visibleWidth)));
+	const nameW = widest(shown.map((r) => r.name), 16);
+	const costW = widest(shown.map((r) => r.cost), 9);
+	const tokensW = widest(shown.map((r) => r.tokens), 7);
+	const right = shown.map((r, i): Segment[] => [
+		{ text: fit(r.name, nameW), ink: i ? "sub" : "text", act: session },
+		{ text: costW ? `  ${fit(r.cost, costW, true)}` : "", ink: i ? "sub" : "text", act: session },
+		{ text: `  ${fit(r.tokens, tokensW, true)} tokens`, ink: "sub", act: session },
+		{ text: r.extra ? `  ${clip(r.extra, 24)}` : "", ink: "faint", act: session, drop: 1 },
+	]);
+	if (shown.length < table.length) right.push([{ text: `${table.length - shown.length} more providers`, ink: "faint", act: session }]);
+
+	const LEFT = 50; // the cells of a meter
+	const fits = right.length > 0 && 2 + (left.length ? LEFT + 5 : 0) + Math.max(...right.map((r) => size(r.filter((s) => !s.drop)))) <= width;
+
+	const where: Segment[] = [];
+	const spent = !fits && facts.usage.spent ? `  ${facts.usage.spent}${facts.usage.spent === "plan" ? "" : " spent"}` : "";
+	const open = `  open ${span(facts.openMs / 1000)}`;
+	if (facts.project) {
+		const home = actions.run("home");
+		where.push({ text: `${lead("folder")}${clip(facts.project, 24)}`, ink: "text", act: home });
+		// the branch gives way: the figures after it are nowhere else
+		const cells = Math.min(24, width - 2 - size(where) - 2 - visibleWidth(lead("branch") + open + spent));
+		if (facts.branch && cells >= 4) where.push(space(2), { text: `${lead("branch")}${clip(facts.branch, cells)}`, ink: "sub", act: home });
+		where.push({ text: open, ink: "faint" });
+	}
+	if (spent) where.push({ text: spent, ink: "sub", act: session });
+	const room = width - 2 - size(where) - 4;
+	const notes = facts.notes.length && room >= 8 ? clip(facts.notes.join("  "), room) : "";
+	if (where.length || notes) out.push(row([space(2), ...where, ...(notes ? [space(where.length ? 4 : 0), { text: notes, ink: "faint" }] : [])], width, visibleWidth));
+
+	for (let i = 0; i < Math.max(left.length, fits ? right.length : 0); i++) {
+		const beside: Segment[] = !fits ? [] : left.length ? [{ text: "  │  ", ink: "line" }, ...(right[i] ?? [])] : right[i]!;
+		out.push(row([space(2), ...(left[i] ?? (left.length ? [space(LEFT)] : [])), ...beside], width, visibleWidth));
+	}
+	return out;
 }
 
 export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?: string } = {}) {
@@ -303,6 +382,7 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 		billed.clear();
 		for (const e of ctx.sessionManager.getEntries() as any[]) if (e?.type === "custom" && e.customType === BILLING) billed.set(e.data?.provider, e.data?.plan === true);
 		limits = loadLimits(limitsFile);
+		const opened = Date.now();
 
 		// Drawn on every frame; entries are append-only, so spend changes only with the leaf or the model.
 		let key = "";
@@ -326,14 +406,20 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 			onScreen = false;
 			const actions = actionsOf(pi, ctx);
 			const optimize = optimizer(ctx, pi, () => redraw());
-			/** The home screen fills an empty session and has the name in its title. */
+			/** The home screen fills an empty session: it has the name in its title, and needs the rows of the grid. */
 			const named = () => !ctx.sessionManager.getEntries().some((e: any) => e?.type === "message");
 			const part = clickable((width) => {
-				const beside = panelShown(terminal);
-				const toggle = panel.fits(terminal) && !panel.off ? () => panel.show(!panel.wanted) : undefined;
-				const drawn = footerRow(tui, width, ctx, { usage: usage(), effort: pi.getThinkingLevel(), notes: notesOf(data.getExtensionStatuses()), contract: contractState?.contractState(), where: named() ? "" : [plain(basename(ctx.cwd)), plain(data.getGitBranch() ?? "")].filter(Boolean).join("  "), beside, toggle, optimize: optimize.button(), original: optimize.original() }, actions);
+				const open = panelShown(terminal);
+				const toggle = panel.fits(terminal) && !panel.off ? { act: () => panel.show(!panel.wanted), open } : undefined;
+				const empty = named();
+				const grid = !empty && gridFits(terminal, width);
+				const used = usage();
+				const notes = notesOf(data.getExtensionStatuses());
+				const project = empty ? "" : plain(basename(ctx.cwd));
+				const branch = plain(data.getGitBranch() ?? "");
+				const drawn = footerRow(tui, width, ctx, { usage: used, effort: pi.getThinkingLevel(), notes, contract: contractState?.contractState(), where: project && [project, branch].filter(Boolean).join("  "), beside: open || grid, toggle, optimize: optimize.button(), original: optimize.original() }, actions);
 				onScreen = drawn.alertShown;
-				return [drawn.row];
+				return [drawn.row, ...(grid ? gridRows(tui, width, { usage: used, project, branch, openMs: Date.now() - opened, notes }, actions) : [])];
 			});
 			return {
 				...part,

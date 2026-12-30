@@ -73,7 +73,8 @@ Each fact has one place, and what needs nothing from you is not drawn.
 | Working row | What Atlas does this second in words (`Running the tests`), for how long, and `Stop`. |
 | Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the tasks that fit this project now: finish what is open, check, commit, push, bump and release, review, test, refactor. Nothing while Atlas works. |
 | Prompt | One field. `/` in it opens the commands. |
-| Bar at the bottom | `Optimize`, `Commands`, `Home`, `Hide panel` and the model. Without the panel also the context, the spend, and a limit once it runs low. |
+| Bar at the bottom | `Optimize`, `Commands`, `Home`, `Hide panel` and the model. Without the panel also the context, the spend, and a limit once it runs low, unless the statusline below it has them. |
+| Statusline | Under the bar while the panel is not shown: the project, the branch, how long Atlas has been open and, where there is room, what other extensions report; then the context, the 5-hour and the 7-day limit, each with a meter, beside what the session and up to three providers spent (of four or more the first two, and how many more). From the first message on, in a window of at least 60 columns and 24 rows; below about 90 columns the spend is one total on its first line. A click opens the details, on the context it offers to compact. |
 
 Everything that can be clicked is a button, has a `›` or lights up under the pointer. Clicks need Pi's full-screen mode,
 which is its default.
@@ -163,7 +164,7 @@ Recommended Pi settings: `quietStartup: true`, and `enabled: false` for `pi-open
 The mods draw in the interactive TUI only. Print, JSON and RPC modes stay silent, except that `/atlas-core` answers in RPC. A mod that fails to load is reported and skipped; hooks, agents and connectors still register.
 
 With the panel off (`ATLAS_CARD=off`), a running loop is named in the bar at the bottom; `ATLAS_STATUSLINE=off` leaves that
-out. The other terminal variables: [Atlas README](../plugins/atlas/README.md#terminal-variables).
+and the statusline out. The other terminal variables: [Atlas README](../plugins/atlas/README.md#terminal-variables).
 
 ## Learning
 
@@ -240,7 +241,7 @@ Switches:
 | `ATLAS_PI_TRUNCATE=off` | Output truncation |
 | `ATLAS_HEADER=off` or `NO_COLOR` | The reply label |
 | `ATLAS_STYLE=off` | Output style in the system prompt |
-| `ATLAS_STATUSLINE=off` | Status entry (as on omp) |
+| `ATLAS_STATUSLINE=off` | Status entry and the statusline under the bar (as on omp) |
 | `ATLAS_REDUCED_MOTION=1` or `NO_COLOR` | Animation: spinners hold one glyph, elapsed times still update |
 
 ## Output truncation

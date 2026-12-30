@@ -98,7 +98,7 @@ overlapping reads).
 | Part | What it shows | Off switch |
 |---|---|---|
 | Side panel (`pi/side.ts`, `pi/board.ts`) | Beside the conversation from 118 columns on: project, state, plan, agents, changes, usage. One row above the prompt in a narrower window. Same data as the card of Claude Code and omp | `ATLAS_CARD=off` |
-| Bar at the bottom (`pi/footer.ts`) | Replaces Pi's footer: buttons for commands, home, the panel and optimizing the prompt (`pi/optimize.ts`), a missing or wrong reply header, the model; context, spend and low limits where there is no panel | `ATLAS_PI_FOOTER=off` |
+| Bar at the bottom (`pi/footer.ts`) | Replaces Pi's footer: buttons for commands, home, the panel and optimizing the prompt (`pi/optimize.ts`), a missing or wrong reply header, the model; where there is no panel a statusline with context, limits and spend per provider, in a small window only the context, spend and low limits | `ATLAS_PI_FOOTER=off`, statusline only: `ATLAS_STATUSLINE=off` |
 | Board (`pi/board.ts`) | `/atlas` or `ctrl+alt+a`: the tabs overview, plan, agents, checks and activity. Arrow keys and Tab move, Esc closes | none |
 | Agents screen (`pi/agents-screen.ts`) | `/atlas-agents` or `ctrl+alt+w`: running, unfinished and recent `atlas_agent` runs; read, stop, or prepare a resume | `ATLAS_PI_AGENTS_SCREEN=off` |
 | Autocomplete (`pi/autocomplete.ts`) | `%` completes agents, unfinished runs, live teams and open findings | `ATLAS_PI_AUTOCOMPLETE=off` |
