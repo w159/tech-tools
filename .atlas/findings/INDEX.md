@@ -64,6 +64,16 @@ atlas:docs-curator maintains this file. atlas-setup only creates it.
 <!-- atlas-findings:start -->
 | Date | Id | Status | Title | Link |
 |---|---|---|---|---|
+| 2026-12-29 | tfa4fb767 | rejected | Folded tool rows on Pi hide failed/running steps and can state a false pass | [2026-12-29_tfa4fb767.md](2026-12-29_tfa4fb767.md) |
+| 2026-12-29 | td0c0f7d0-verify-steps-2 | rejected | Folded tool rows: 5 of 6 defects fixed; tidy() still hides commands after quoted << or a comment apostrophe | [2026-12-29_td0c0f7d0-verify-steps-2.md](2026-12-29_td0c0f7d0-verify-steps-2.md) |
+| 2026-12-29 | tbd6142f0 | verified | tidy() names every command after set -, array and escaped-space assignments | [2026-12-29_tbd6142f0.md](2026-12-29_tbd6142f0.md) |
+| 2026-12-29 | t96e66874 | rejected | Optimize/moves: untracked folder collapsed gives false 'no test'/file facts; path-leading draft gets no Optimize button | [2026-12-29_t96e66874.md](2026-12-29_t96e66874.md) |
+| 2026-12-29 | t7f6ac680 | rejected | steps.ts tidy: $() defect fixed, but a line starting 'set -x;' with a command is dropped from multi-line labels | [2026-12-29_t7f6ac680.md](2026-12-29_t7f6ac680.md) |
+| 2026-12-29 | t578b3913 | rejected | Pi folded rows: A/B leave residual cases that drop later lines; commit heredoc with a quote hides git push; <<\EOF body shown | [2026-12-29_t578b3913.md](2026-12-29_t578b3913.md) |
+| 2026-12-29 | t21b2fc1c | verified | bg jobs show while lead rests | [2026-12-29_t21b2fc1c.md](2026-12-29_t21b2fc1c.md) |
+| 2026-12-29 | t20ff0810 | rejected | Folded rows: six items fixed, but NAME=$(cmd ...) hides the command name | [2026-12-29_t20ff0810.md](2026-12-29_t20ff0810.md) |
+| 2026-12-29 | doctor-phase-gate-denials | verified | Doctor counted phase gate denials as tool failures | [2026-12-29_doctor-phase-gate-denials.md](2026-12-29_doctor-phase-gate-denials.md) |
+| 2026-12-29 | BUILD-PATH-1229 | verified | Build path: six claims hold; project = git top folder else cwd, material files (words, data, pictures, hidden) are not source | [2026-12-29_build-path-1229.md](2026-12-29_build-path-1229.md) |
 | 2026-12-23 | tdd1b75 | verified | Pi complexity split: no behavior change found, 0 introduced complexity, 180/180 | [2026-12-23_tdd1b75.md](2026-12-23_tdd1b75.md) |
 | 2026-12-23 | t3c9250e5 | verified | Staged atlas 18.12.1 is safe to commit and push; main checkout was switched off main to atlas/ship-18.12.1 | [2026-12-23_t3c9250e5.md](2026-12-23_t3c9250e5.md) |
 | 2026-12-23 | reap-stale-dead-panes | verified | reap-stale closes finished teams held open only by dead tmux panes and merges their code | [2026-12-23_reap-stale-dead-panes.md](2026-12-23_reap-stale-dead-panes.md) |

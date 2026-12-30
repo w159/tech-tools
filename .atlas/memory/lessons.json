@@ -98,20 +98,21 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-07T12:34:20Z",
-   "shown": 31,
+   "shown": 36,
    "wins": 5,
    "losses": 0,
-   "blocks": 11,
+   "blocks": 15,
    "sessions": [
     "e25c798824",
     "2ce285412b",
     "a9dcabcf34",
     "92eb542d49",
-    "b8e275d563"
+    "b8e275d563",
+    "9a6be631bc"
    ],
    "status": "graduated",
    "text": "Before you stop, complete or drop every open todo; a todo left open blocks the stop.",
-   "last_seen": "2026-12-23T20:43:17Z",
+   "last_seen": "2026-12-29T23:33:14Z",
    "repeats": 1
   },
   {
@@ -185,17 +186,19 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-09T08:31:45Z",
-   "shown": 5,
-   "wins": 5,
+   "shown": 9,
+   "wins": 3,
    "losses": 0,
-   "blocks": 2,
+   "blocks": 8,
    "sessions": [
     "9f22b31d8f",
-    "a9dcabcf34"
+    "a9dcabcf34",
+    "f534188ac1",
+    "fdb3c6ba4c"
    ],
-   "status": "graduated",
-   "text": "Do not edit code in the main thread; dispatch atlas:implementer, or end with a green test run.",
-   "last_seen": "2026-12-09T19:57:59Z"
+   "status": "proven",
+   "text": "End a code change with a green test run in this prompt, or one atlas:verifier when no test can show it.",
+   "last_seen": "2026-12-29T16:53:16Z"
   },
   {
    "id": "bd01a2f95f68",
@@ -239,17 +242,18 @@
    "files": [],
    "first_seen": "2026-12-22T14:57:36Z",
    "shown": 5,
-   "wins": 5,
+   "wins": 0,
    "losses": 0,
-   "blocks": 3,
+   "blocks": 4,
    "sessions": [
     "75c73b9023",
     "b8e275d563",
-    "b0051cf36e"
+    "b0051cf36e",
+    "9a6be631bc"
    ],
-   "status": "graduated",
+   "status": "candidate",
    "text": "Before a done header, run atlas_git.py finish so no agent-made branch or worktree is left open.",
-   "last_seen": "2026-12-23T17:42:25Z"
+   "last_seen": "2026-12-30T02:53:52Z"
   },
   {
    "id": "f14935902e23",
@@ -257,19 +261,24 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-22T20:14:58Z",
-   "shown": 13,
-   "wins": 3,
+   "shown": 33,
+   "wins": 4,
    "losses": 0,
-   "blocks": 5,
+   "blocks": 18,
    "sessions": [
     "75c73b9023",
     "56f9833a1d",
     "34f276a12e",
-    "0150b8b4b2"
+    "0150b8b4b2",
+    "f534188ac1",
+    "a6b0fcd3cb",
+    "9a6be631bc",
+    "fdb3c6ba4c"
    ],
    "status": "proven",
    "text": "The header shows the ledger phase; it cannot move it.",
-   "last_seen": "2026-12-28T12:44:35Z"
+   "last_seen": "2026-12-29T23:34:57Z",
+   "repeats": 8
   },
   {
    "id": "5c57f22c3556",
@@ -277,16 +286,35 @@
    "kind": "contract",
    "files": [],
    "first_seen": "2026-12-24T01:00:14Z",
-   "shown": 0,
-   "wins": 0,
+   "shown": 6,
+   "wins": 5,
    "losses": 0,
-   "blocks": 2,
+   "blocks": 6,
    "sessions": [
-    "34f276a12e"
+    "34f276a12e",
+    "9a6be631bc"
    ],
-   "status": "candidate",
+   "status": "graduated",
    "text": "Name new docs artifacts <YYYY-MM-DD>_<slug>.",
-   "last_seen": "2026-12-24T01:00:28Z"
+   "last_seen": "2026-12-29T15:21:27Z",
+   "repeats": 1
+  },
+  {
+   "id": "10322ac4bdc5",
+   "test": "contract:r",
+   "kind": "contract",
+   "files": [],
+   "first_seen": "2026-12-29T11:35:36Z",
+   "shown": 5,
+   "wins": 5,
+   "losses": 0,
+   "blocks": 1,
+   "sessions": [
+    "a6b0fcd3cb"
+   ],
+   "status": "graduated",
+   "text": "Use the done phase only when no agent runs and no todo is open.",
+   "last_seen": "2026-12-29T11:35:36Z"
   }
  ]
 }

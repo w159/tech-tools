@@ -21093,5 +21093,265 @@
     "verified_at": "2026-12-23T23:48:41+00:00",
     "verified_by": "completion-gate",
     "session": "1c586c86-7adc-4f08-a279-d69623070be1"
+  },
+  {
+    "id": "gate-rerun-01a2bd-1798480107",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `bun test --timeout 20000 ./pi/hooks.test.ts`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-28_174827_gate-rerun_01a2bd.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-28T17:48:27+00:00",
+    "verified_by": "completion-gate",
+    "session": "01a2bd5f-7d84-74a5-aa81-980f42b144d4"
+  },
+  {
+    "id": "doctor-phase-gate-denials",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Doctor counted phase gate denials as tool failures",
+    "evidence": [
+      "plugins/atlas/scripts/atlas_db.py"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/scripts/test_atlas_db_denied.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-29T09:25:44+00:00",
+    "verified_by": "lead",
+    "stamped_by": "lead",
+    "sig": "6b3a7d8efb6bf062cf41cc27a1166e305a3dc9cc04fc9a7d06c3e064ac10f9b8"
+  },
+  {
+    "id": "gate-rerun-01a215-1798536362",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q plugins/atlas/scripts/test_atlas_db_denied.py`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-29_092602_gate-rerun_01a215.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-29T09:26:02+00:00",
+    "verified_by": "completion-gate",
+    "session": "01a2155c-4802-7650-b160-c1f321e1218a"
+  },
+  {
+    "id": "BUILD-PATH-1229",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Build path: six claims hold; project = git top folder else cwd, material files (words, data, pictures, hidden) are not source",
+    "evidence": [
+      "plugins/atlas/hooks/test_phase_build.py; plugins/atlas/omp/index.test.ts; plugins/atlas/omp/panel.test.ts; plugins/atlas/scripts/atlas_scope.py:52"
+    ],
+    "doc_refs": [],
+    "reproduction": ".venv/bin/python -m pytest -q plugins/atlas/hooks/test_phase_build.py",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-29T11:05:28+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "c83d236b2fb400ce97f6f8c810fd3f864019ce207f7d6865c474015d456fd824"
+  },
+  {
+    "id": "gate-rerun-01a2c1-1798544147",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `.venv/bin/python -m pytest -q plugins/atlas/hooks/test_phase_build.py`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-29_113547_gate-rerun_01a2c1.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-29T11:35:47+00:00",
+    "verified_by": "completion-gate",
+    "session": "01a2c125-e123-7523-aa6b-38f4bdbb0625"
+  },
+  {
+    "id": "gate-rerun-01a2c1-1798587188",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `python3 -m pytest -q plugins/atlas/hooks/test_atlas_contract.py 2>&1 | tail -4`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-29_233308_gate-rerun_01a2c1.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-29T23:33:08+00:00",
+    "verified_by": "completion-gate",
+    "session": "01a2c1ce-2b21-7244-8554-69a7adde3467"
+  },
+  {
+    "id": "t96e66874",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Optimize/moves: untracked folder collapsed gives false 'no test'/file facts; path-leading draft gets no Optimize button",
+    "evidence": [
+      "pi/move-data.ts:467 (status without -uall), pi/optimize.ts:18 (COMMAND)"
+    ],
+    "doc_refs": [],
+    "reproduction": "temp repo with untracked feat/a.test.ts + feat/big.ts, run readGit/movesOf; optimizer().button() on draft starting /Users/...",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-29T14:28:01+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "045ba1720e6bc3cb52cf318713d29b19f5d3c01882fe8e37f54cf1cc528e35af"
+  },
+  {
+    "id": "tfa4fb767",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Folded tool rows on Pi hide failed/running steps and can state a false pass",
+    "evidence": [
+      "pi/steps.ts:27,47,96,116-118,141-142,164-165"
+    ],
+    "doc_refs": [],
+    "reproduction": "env -u NO_COLOR -u ATLAS_PI_WORKER ATLAS_GLYPHS=off bun /tmp/vs/a.ts",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-29T15:01:27+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "ede0dff162d14c162a73c7515d0d267bbcfdafdf97e7a8854fa7192ea2192925"
+  },
+  {
+    "id": "td0c0f7d0-verify-steps-2",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Folded tool rows: 5 of 6 defects fixed; tidy() still hides commands after quoted << or a comment apostrophe",
+    "evidence": [
+      "pi/steps.ts:26-28; bun probe: tidy of echo-with-<< then npm publish returns only the echo; 459 pass 0 fail"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun probe calling tidy() from pi/steps.ts; env -u NO_COLOR -u ATLAS_PI_WORKER -u ATLAS_PI_CHILD ATLAS_GLYPHS=off bun test --parallel ./pi/",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-29T15:07:32+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "f58124be146469e8736484083fbea7e32ec4327ca533281b91f7e9762d80c017"
+  },
+  {
+    "id": "t578b3913",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Pi folded rows: A/B leave residual cases that drop later lines; commit heredoc with a quote hides git push; <<\\EOF body shown",
+    "evidence": [
+      "pi/steps.ts linesIn: '((' ends at first '))', '#' only after whitespace, quote scan ignores heredoc inside $(); pi 459 pass 0 fail"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun script calling tidy/verdictOf from pi/steps.ts; bun test --parallel ./pi/",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-29T15:12:53+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "08d4fa474acd5d9fb0cea3466d7f1d670536665b194fd57f8e3001503df049e7"
+  },
+  {
+    "id": "t20ff0810",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "Folded rows: six items fixed, but NAME=$(cmd ...) hides the command name",
+    "evidence": [
+      "pi/steps.ts:13,15,112 - sha=$(git rev-parse HEAD) renders 'rev-parse HEAD)'; 459 pi tests pass"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun script calling tidy() from pi/steps.ts on 'sha=$(git rev-parse HEAD)'; bun test --parallel ./pi/",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-29T15:15:34+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "6ba670798775c11d53999a48bc8ac61364d0baebb170377eedb2bd871d1f0498"
+  },
+  {
+    "id": "t7f6ac680",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "steps.ts tidy: $() defect fixed, but a line starting 'set -x;' with a command is dropped from multi-line labels",
+    "evidence": [
+      "pi/steps.ts:125; tidy('set -e; npm ci\\nnpm test') => 'npm test'; suite 459 pass 0 fail"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun script calling tidy('set -e; npm ci\\nnpm test')",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "rejected",
+    "verified_at": "2026-12-29T15:17:45+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "b27aa24652ac1b52935877c1a4e5f71d14d21c842a21fcce4b96790491342911"
+  },
+  {
+    "id": "tbd6142f0",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "tidy() names every command after set -, array and escaped-space assignments",
+    "evidence": [
+      "pi/steps.ts:17 LEAD, :129 line filter; pi suite 459 pass 0 fail; worst tidy 14.1ms on 20k chars"
+    ],
+    "doc_refs": [],
+    "reproduction": "env -u NO_COLOR -u ATLAS_PI_WORKER -u ATLAS_PI_CHILD ATLAS_GLYPHS=off bun test --parallel ./pi/",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-29T15:20:30+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "685ffb837ddc81881b7976cf712a811fc5ad5e06e27757f83ee038d63f694f35"
+  },
+  {
+    "id": "gate-rerun-01a2c2-1798566275",
+    "surface": "test",
+    "category": "verification",
+    "severity": "info",
+    "title": "completion gate re-ran `bun test ./pi/steps.test.ts`: exit 0",
+    "evidence": [
+      ".atlas/evidence/2026-12-29_174435_gate-rerun_01a2c2.txt"
+    ],
+    "status": "verified",
+    "verified_at": "2026-12-29T17:44:35+00:00",
+    "verified_by": "completion-gate",
+    "session": "01a2c246-f0f1-72cb-aae1-a1b3df81b0b9"
+  },
+  {
+    "id": "t21b2fc1c",
+    "surface": "backend",
+    "category": "correctness",
+    "severity": "medium",
+    "title": "bg jobs show while lead rests",
+    "evidence": [
+      "plugins/atlas/mod/ui/model.ts:260,270,303,322; pi/board.ts:66-72,134,166; pi/side.ts:191-207,284; pi/agents-screen.ts:55-63,155"
+    ],
+    "doc_refs": [],
+    "reproduction": "bun test ./pi/board.test.ts ./pi/agents-screen.test.ts ./pi/hooks.test.ts ./pi/side.test.ts; bun viewOf/summaryRow probe",
+    "proposed_fix": "",
+    "blast_radius": "module",
+    "status": "verified",
+    "verified_at": "2026-12-29T23:51:58+00:00",
+    "verified_by": "atlas:verifier",
+    "stamped_by": "lead",
+    "sig": "deb8addb1d9a41fa67af71678750a11e4c883f6c3fd2d4aee3641652abe542a9"
   }
 ]
