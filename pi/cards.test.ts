@@ -57,7 +57,7 @@ test("the same refusal again is one line, a new one is told whole", () => {
 	const say = (reason: string, timestamp: number, expanded = false) => draw(render({ content: reason, timestamp }, { expanded }, theme), 120);
 	const other = `${REASON}\n- (f) docs drift; add it`;
 	expect(say(other, 1)[0]).toContain("No independent check is recorded");
-	expect(say(other, 2).map((l) => l.trimEnd())).toEqual([" ▲ Atlas sent the reply back again"]);
+	expect(say(other, 2).map((l) => l.trimEnd())).toEqual(["  ▲ Atlas sent the reply back again"]);
 	expect(say(other, 1)[0]).toContain("No independent check is recorded"); // the first keeps its words when it is drawn again
 	expect(say(other, 2, true).length).toBeGreaterThan(3);
 });

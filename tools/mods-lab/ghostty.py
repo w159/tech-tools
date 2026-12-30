@@ -265,7 +265,7 @@ def scenes(t):
     busy = [
         head("\U0001f50d", "research", "reading the cart, the refunds and their tests", t.read("app.py"), t.read("shop/cart.py"), t.read("shop/refund.py"), t.read("tests/test_app.py")),
         both(search("round|Decimal"), search("order_total|refund", "shop"), t.bash("git log --oneline -8 -- shop/")), both(t.bash("ls -la shop tests docs"), t.read("docs/ROADMAP.md")), t.bash(quick), todos(0),
-        *red[:-1], {**head("\U0001f528", "implement", "rounding once, on the order total", wrong)}, t.read("shop/cart.py"), right, t.fix(), {**t.bash("ruff check shop tests"), "mark": "busy-failed"},
+        *red[:-1], {**head("\U0001f528", "implement", "rounding once, on the order total", wrong)}, both(todos(2), t.read("shop/cart.py")), right, t.fix(), {**t.bash("ruff check shop tests"), "mark": "busy-failed"},
         {**both(t.bash(quick), t.read("shop/refund.py")), "sleep": 5}, {**t.bash(f"cd shop && sleep 14; cd .. && {TEST}"), "mark": "busy"},
         log, tested, t.bash("git diff --stat"), phase("advance"), head("\U0001f9ea", "verify", "a second agent checks the fix", t.agent("verifier", "verify-rounding", VERIFY)), phase("advance"), todos(6), {"text": say, "mark": "busy-done"},
     ]

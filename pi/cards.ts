@@ -64,11 +64,11 @@ const refused = new Map<string, unknown>();
 function stopLines(reason: string, expanded: boolean, width: number, again = false): string[] {
 	const [title, ...open] = refusal(reason);
 	const lines = open.length ? open.map((o) => problemOf(o)).map((p) => (p.fix ? `${p.title}: ${p.fix}` : p.title)) : [title.replace(/^BLOCK\s*\([a-z]\)\s*-\s*/i, "")];
-	const label = button(cut(`▲ Atlas sent the reply back${again ? " again" : ""}`, Math.max(1, width - 3)), "warn");
+	const label = button(cut(`▲ Atlas sent the reply back${again ? " again" : ""}`, Math.max(1, width - 4)), "warn");
 	const more = lines.length > 1 ? ` and ${lines.length - 1} more` : "";
-	const room = width - visibleWidth(label.text) - visibleWidth(more) - 2;
+	const room = width - visibleWidth(label.text) - visibleWidth(more) - 3;
 	const said: Segment[] = again || expanded || room < 12 ? [] : [space(), { text: cut(clean(lines[0]!), room), ink: "sub" }, { text: more, ink: "faint" }];
-	return [row([label, ...said], width, visibleWidth).line, ...(expanded ? wrap(reason.trim(), Math.max(1, width - 4)).flatMap((l) => under([l], width, "sub")) : [])];
+	return [row([space(), label, ...said], width, visibleWidth).line, ...(expanded ? wrap(reason.trim(), Math.max(1, width - 4)).flatMap((l) => under([l], width, "sub")) : [])];
 }
 
 const shortName = (agent: unknown) => String(agent ?? "").replace(/^(atlas|armada|programmer):/, "");

@@ -1225,8 +1225,9 @@ shared core (`mod/ui/`) works them out, so all three show the same figures. `mod
 
 ![Atlas on Pi in Ghostty while it works: the conversation, the side panel with the plan, and the prompt](../../img/showcase/pi-work.png)
 
-**On Pi** the whole interface is Atlas's: the side panel, one line per tool call, buttons that follow what is going on, and
-screens for commands, home, proof and agents. All of it: [pi/README.md](../../pi/README.md#the-screen).
+**On Pi** the whole interface is Atlas's: the side panel, one line of colored pills for a finished request with its
+answer below, `Optimize` for what you are about to send, buttons that follow what is going on, and screens for commands,
+home, proof and agents. All of it: [pi/README.md](../../pi/README.md#the-screen).
 
 **What the card says.** Its first line is what you asked for and how it stands; under it come the phases, the plan with
 the current step lit, and a few figures. It takes a third of the screen at most and gets shorter with it, down to one line.
