@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added, statusline on Pi (atlas): with the side panel hidden, the context, the 5-hour and 7-day limits and the spend per provider are back under the bar at the bottom, with the project, the branch and what other extensions report. Until now a hidden panel left one row with a part of it. `ATLAS_STATUSLINE=off` leaves it out.
+- Added, statusline on Pi (atlas): the context, the 5-hour and 7-day limits and the spend per provider are back under the bar at the bottom, with the project, the branch and what other extensions report. Where the table of the spend does not fit, the first line has the total in money and tokens. The statusline is there with the side panel open or hidden; the panel leaves those figures to it and shows them only in a window under 24 rows or with the statusline off. `ATLAS_STATUSLINE=off` leaves it out.
 
 ## atlas 19.9.0, marketplace 6.24.0 - 2026-12-30: a badge for everything that happens on Pi
 

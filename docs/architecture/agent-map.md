@@ -21,7 +21,7 @@ itself. The other parts are not guarded.
 | `pi/ui.ts` | Loads the UI mods, including those shared with omp in `plugins/atlas/omp/` |
 | `pi/live.ts` | One 1500 ms poller that the UI modules read from |
 | `pi/board.ts`, `pi/panel.ts` | The card above the editor; the board on `/atlas` and `ctrl+alt+a` |
-| `pi/footer.ts`, `pi/statusline.ts` | The only footer: the bar, and the statusline under it while the side panel is not shown; the Atlas status entry it reads |
+| `pi/footer.ts`, `pi/statusline.ts` | The only footer: the bar, and the statusline under it; the Atlas status entry it reads |
 | `pi/loop.ts` | `/atlas-loop` |
 | `pi/kit.ts`, `pi/frame.ts` | Shared colours, clickable rows, the live board and the overlay box |
 | `pi/deck.ts`, `pi/prompt.ts` | Command deck; the prompt box that opens it on `/` |

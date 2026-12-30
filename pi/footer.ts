@@ -1,6 +1,6 @@
 // The bar under the prompt on Pi (commands, home, the side panel, the model in use), and the accounting behind it: the
-// context, the 5h and 7d windows, the spend per provider. The side panel (side.ts) shows those figures. Without the panel
-// they are the statusline, a grid under the bar; in a window too small for that the bar carries the ones that matter now.
+// context, the 5h and 7d windows, the spend per provider. Those figures are the statusline, a grid under the bar. Where it
+// is not drawn the side panel (side.ts) has them, and without the panel the bar carries the ones that matter now.
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -266,7 +266,9 @@ export function footerRow(tui: Tui, width: number, ctx: ExtensionContext, facts:
 
 // ---------- the statusline ----------
 /** Room for the grid, and for a conversation above it. */
-const gridFits = (terminal: any, width: number): boolean => !knobOff("ATLAS_STATUSLINE") && !panelShown(terminal) && width >= 60 && (terminal?.terminal?.rows ?? 0) >= 24;
+const gridFits = (terminal: any, width: number): boolean => !!source && !knobOff("ATLAS_STATUSLINE") && width >= 60 && (terminal?.terminal?.rows ?? 0) >= 24;
+/** For the side panel, which leaves the usage to the statusline, and the home screen, which leaves it room. */
+export const statuslineNow = (terminal: any): boolean => gridFits(terminal, panelShown(terminal) ? 60 : (terminal?.terminal?.columns ?? 60)); // beside a panel there is always room
 /** The session and three providers. */
 const SPEND_ROWS = 4;
 
@@ -321,12 +323,14 @@ function gridRows(tui: Tui, width: number, facts: { usage: Usage; project: strin
 	const fits = right.length > 0 && 2 + (left.length ? LEFT + 5 : 0) + Math.max(...right.map((r) => size(r.filter((s) => !s.drop)))) <= width;
 
 	const where: Segment[] = [];
-	const spent = !fits && facts.usage.spent ? `  ${facts.usage.spent}${facts.usage.spent === "plan" ? "" : " spent"}` : "";
 	const open = `  open ${span(facts.openMs / 1000)}`;
+	const { spent: cost, tokens: used } = facts.usage;
+	const spent = fits ? "" : (cost ? `  ${cost}${cost === "plan" ? "" : " spent"}` : "") + (used ? `  ${used}` : "");
+	// the names give way: the figures after them are nowhere else
+	const projectW = Math.max(8, Math.min(24, width - 2 - visibleWidth(lead("folder") + open + spent)));
 	if (facts.project) {
 		const home = actions.run("home");
-		where.push({ text: `${lead("folder")}${clip(facts.project, 24)}`, ink: "text", act: home });
-		// the branch gives way: the figures after it are nowhere else
+		where.push({ text: `${lead("folder")}${clip(facts.project, projectW)}`, ink: "text", act: home });
 		const cells = Math.min(24, width - 2 - size(where) - 2 - visibleWidth(lead("branch") + open + spent));
 		if (facts.branch && cells >= 4) where.push(space(2), { text: `${lead("branch")}${clip(facts.branch, cells)}`, ink: "sub", act: home });
 		where.push({ text: open, ink: "faint" });
@@ -398,6 +402,8 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 
 		ctx.ui.setFooter((terminal: any, _theme, data: Data) => {
 			redraw = () => terminal.requestRender();
+			/** The home screen has the name in its title. */
+			const empty = () => !ctx.sessionManager.getEntries().some((e: any) => e?.type === "message");
 			source = { usage, notes: () => notesOf(data.getExtensionStatuses()) };
 			const offBoard = onBoard(() => redraw());
 			// the reset clocks count minutes; a slow tick keeps them true
@@ -406,20 +412,17 @@ export function registerFooter(view: View, pi: ExtensionAPI, deps: { limitsFile?
 			onScreen = false;
 			const actions = actionsOf(pi, ctx);
 			const optimize = optimizer(ctx, pi, () => redraw());
-			/** The home screen fills an empty session: it has the name in its title, and needs the rows of the grid. */
-			const named = () => !ctx.sessionManager.getEntries().some((e: any) => e?.type === "message");
 			const part = clickable((width) => {
 				const open = panelShown(terminal);
 				const toggle = panel.fits(terminal) && !panel.off ? { act: () => panel.show(!panel.wanted), open } : undefined;
-				const empty = named();
-				const grid = !empty && gridFits(terminal, width);
+				const grid = gridFits(terminal, width);
 				const used = usage();
 				const notes = notesOf(data.getExtensionStatuses());
-				const project = empty ? "" : plain(basename(ctx.cwd));
+				const project = plain(basename(ctx.cwd));
 				const branch = plain(data.getGitBranch() ?? "");
-				const drawn = footerRow(tui, width, ctx, { usage: used, effort: pi.getThinkingLevel(), notes, contract: contractState?.contractState(), where: project && [project, branch].filter(Boolean).join("  "), beside: open || grid, toggle, optimize: optimize.button(), original: optimize.original() }, actions);
+				const drawn = footerRow(tui, width, ctx, { usage: used, effort: pi.getThinkingLevel(), notes, contract: contractState?.contractState(), where: empty() ? "" : [project, branch].filter(Boolean).join("  "), beside: open || grid, toggle, optimize: optimize.button(), original: optimize.original() }, actions);
 				onScreen = drawn.alertShown;
-				return [drawn.row, ...(grid ? gridRows(tui, width, { usage: used, project, branch, openMs: Date.now() - opened, notes }, actions) : [])];
+				return [drawn.row, ...(grid ? gridRows(tui, width, { usage: used, project, branch, openMs: Date.now() - opened, notes: open ? [] : notes }, actions) : [])];
 			});
 			return {
 				...part,

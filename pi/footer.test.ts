@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { footerOnScreen, footerRow, notesNow, registerFooter, saying, tallies, usageNow } from "./footer.ts";
+import { footerOnScreen, footerRow, notesNow, registerFooter, saying, statuslineNow, tallies, usageNow } from "./footer.ts";
+import { panel } from "./side.ts";
 import { lendSubmit, resetBoard, setBoard } from "./kit.ts";
 import { can } from "./look.ts";
 import { atlasFacts, registerStatusline } from "./statusline.ts";
@@ -53,7 +54,7 @@ const baseCtx: any = {
 	sessionManager: { getSessionId: () => "s1", getLeafId: () => "l1", getEntries: () => entries },
 };
 
-type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any; typed?: string; rows?: number };
+type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any; typed?: string; rows?: number; panel?: boolean };
 async function mount(options: Options = {}) {
 	const handlers: Record<string, any> = {};
 	const limitsFile = join(dir, `limits-${Math.random()}.json`);
@@ -79,7 +80,7 @@ async function mount(options: Options = {}) {
 		getExtensionStatuses: () => new Map(options.status ?? []),
 		onBranchChange: () => () => {},
 	};
-	const component = factory({ requestRender: () => void renders++, ...(options.rows ? { terminal: { rows: options.rows, columns: 160 } } : {}) }, {}, data);
+	const component = factory({ requestRender: () => void renders++, ...(options.rows ? { terminal: { rows: options.rows, columns: 160 } } : {}), ...(options.panel ? { layoutRoot: {}, setLayoutRoot() {} } : {}) }, {}, data);
 	mounted.push(component);
 	const lines = (width: number) => component.render(width).map((line: string) => Bun.stripANSI(line)) as string[];
 	const click = (text: string, width = 160) => {
@@ -323,6 +324,26 @@ test("a tall window has the statusline under the bar: where, how long, the meter
 	expect(new Set(out.slice(2).map((line) => line.indexOf("│"))).size).toBe(1);
 });
 
+test("the statusline stays under the bar beside the panel, and the panel's notes are not repeated", async () => {
+	const was = { off: panel.off, wanted: panel.wanted };
+	Object.assign(panel, { off: false, wanted: true });
+	try {
+		const footer = await mount({ rows: 50, panel: true, status: [["lint", "lint: 3 warnings"]] });
+		const out = footer.lines(104);
+		expect(out[0]).toContain("Hide panel");
+		expect(out.slice(1).join("\n")).toMatch(/app +main +open[^]*Context +12%[^]*Session +\$3\.00/);
+		expect(out.join("\n")).not.toContain("3 warnings");
+		expect(statuslineNow({ terminal: { rows: 50 } })).toBe(true);
+		// too narrow for the table: the panel leaves the tokens to the statusline, so they must be on its first line
+		expect(footer.lines(82)[1]).toMatch(/\$3\.00 spent  15\.9k tokens/);
+		expect(statuslineNow({ terminal: { rows: 20 } })).toBe(false);
+		footer.handlers.session_shutdown({}, footer.ctx);
+		expect(statuslineNow({ terminal: { rows: 50 } })).toBe(false);
+	} finally {
+		Object.assign(panel, was);
+	}
+});
+
 test("the statusline fits every width: the spend goes first, then the whole grid", async () => {
 	const footer = await mount({ rows: TALL, limits: both(), branch: "feature/調査担当".repeat(6), status: [["other", "調査担当🧑‍🚀é-レビュー".repeat(6)]] });
 	for (let width = 10; width <= 200; width++) for (const line of footer.lines(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
@@ -366,12 +387,12 @@ test("three providers have a row each, and one alone is the session", async () =
 	expect(unpriced).not.toContain("--");
 });
 
-test("the statusline has no row for what is not known, and leaves a small window and an empty session alone", async () => {
+test("the statusline has no row for what is not known, leaves a small window alone and is there before the first message", async () => {
 	const reset = await mount({ rows: TALL, limits: { fiveHour: { pct: 42, resetsAt: Date.now() - 1000 } } });
 	expect(reset.lines(160).join("\n")).not.toMatch(/limit|--/);
 	expect((await mount({ rows: 20, limits: both() })).lines(160)).toHaveLength(1);
 	const empty = await mount({ rows: TALL, limits: both(), ctx: { sessionManager: { ...baseCtx.sessionManager, getEntries: () => [] } } });
-	expect(empty.lines(160)).toHaveLength(1);
+	expect(empty.lines(160).slice(1).join("\n")).toMatch(/app +main +open[^]*5-hour limit +42%[^]*7-day limit +90%/);
 });
 
 test("ATLAS_STATUSLINE=off leaves the bar alone", async () => {

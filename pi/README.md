@@ -73,8 +73,8 @@ Each fact has one place, and what needs nothing from you is not drawn.
 | Working row | What Atlas does this second in words (`Running the tests`), for how long, and `Stop`. |
 | Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the tasks that fit this project now: finish what is open, check, commit, push, bump and release, review, test, refactor. Nothing while Atlas works. |
 | Prompt | One field. `/` in it opens the commands. |
-| Bar at the bottom | `Optimize`, `Commands`, `Home`, `Hide panel` and the model. Without the panel also the context, the spend, and a limit once it runs low, unless the statusline below it has them. |
-| Statusline | Under the bar while the panel is not shown: the project, the branch, how long Atlas has been open and, where there is room, what other extensions report; then the context, the 5-hour and the 7-day limit, each with a meter, beside what the session and up to three providers spent (of four or more the first two, and how many more). From the first message on, in a window of at least 60 columns and 24 rows; below about 90 columns the spend is one total on its first line. A click opens the details, on the context it offers to compact. |
+| Bar at the bottom | `Optimize`, `Commands`, `Home`, `Hide panel` and the model. Where neither the statusline nor the panel is shown, also the context, the spend, and a limit once it runs low. |
+| Statusline | Under the bar, with or without the panel: the project, the branch, how long Atlas has been open and, without the panel and where there is room, what other extensions report; then the context, the 5-hour and the 7-day limit, each with a meter, beside what the session and up to three providers spent (of four or more the first two, and how many more). In a window of at least 60 columns and 24 rows; below about 90 columns the spend is one total on its first line (with the panel open, below about 126). A click opens the details, on the context it offers to compact. |
 
 Everything that can be clicked is a button, has a `›` or lights up under the pointer. Clicks need Pi's full-screen mode,
 which is its default.
@@ -135,7 +135,7 @@ other than `main` (`git -C ~/.pi/agent/git/github.com/w159/tech-tools status -sb
 | Proof warning | A reply that claims done while code has no passing check gets a line under it; the model is not told. |
 | Push doctor | A failed `git push` gets its cause and fix appended to the tool result, and a `Fix push` move. It never pushes or fetches. |
 | Window guard | Asks before a shell tool opens a window: allow once, allow for this session, or block. Workers and modes without a dialog block it. |
-| Spend | Dollars for usage billed per token. A subscription login shows `plan`, Claude included, until Anthropic's response headers say a request was billed as extra usage; only those requests count in dollars. More than one provider get a row each in the panel. |
+| Spend | Dollars for usage billed per token. A subscription login shows `plan`, Claude included, until Anthropic's response headers say a request was billed as extra usage; only those requests count in dollars. More than one provider get a row each in the statusline where its table fits, or in the panel where that has the usage. |
 | Autocomplete | `%` in the prompt completes agent names, unfinished run ids, live team ids and open finding ids. |
 | Reply label | The `**ATLAS**` header line of a reply as the badge of its phase; a reply without one gets the badge `Reply`. A final reply without one gets one with the phase of the ledger, marked as added by Atlas. |
 | Notices | Lines that a screen already shows ("Atlas ready", the score of the last run) are left out of the conversation; `ATLAS_QUIET=off` brings them back. |

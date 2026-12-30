@@ -17,7 +17,7 @@ import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { LiveSession } from "../plugins/atlas/omp/live.ts";
 import { newState, type PanelState } from "../plugins/atlas/omp/live-panel.ts";
 import { fetchFallowSegment } from "../plugins/atlas/omp/status-segments.ts";
-import { actionsOf, notesNow, usageNow } from "./footer.ts";
+import { actionsOf, notesNow, statuslineNow, usageNow } from "./footer.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
 import { board, onBoard } from "./kit.ts";
 import { jobsOf, lastLine, outputOf } from "./jobs.ts";
@@ -120,9 +120,10 @@ class Session {
 			this.#render?.();
 		});
 	}
-	#facts(): SideFacts {
+	/** `said`: the statusline is on screen and has the usage. */
+	#facts(said = false): SideFacts {
 		const view = this.live!.view();
-		const usage = usageNow();
+		const usage = said ? undefined : usageNow();
 		const now = Date.now();
 		const workers = running().map((w) => ({ name: w.name, doing: w.tool ?? "", secs: Math.round((now - w.startedAt) / 1000) }));
 		const seats = view.agents.filter((a) => a.state === "running" && !workers.some((w) => w.name === a.name)).map((a) => ({ name: a.name, doing: a.doing ?? "", secs: a.secs ?? 0 }));
@@ -147,7 +148,7 @@ class Session {
 	#place(ctx: ExtensionContext, lib: Measure) {
 		const { run: open } = actionsOf(this.#pi, ctx);
 		ctx.ui.setWidget(SUMMARY, (tui: any) => {
-			const rows = clickable((width) => sideRows(this.#facts(), width, tui.terminal.rows, lib, open));
+			const rows = clickable((width) => sideRows(this.#facts(statuslineNow(tui)), width, tui.terminal.rows, lib, open));
 			const beside = {
 				...rows,
 				render: (width: number) => rows.render(width).map((line) => (can().color ? onSurface(line, tokens().s1, width, lib.visibleWidth) : line)),

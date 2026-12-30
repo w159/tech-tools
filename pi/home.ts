@@ -17,6 +17,7 @@ import { button, lit, type Row, row, type Segment, space, submitLine, workspaceH
 import { icon } from "./look.ts";
 import { setupOpen } from "./notices.ts";
 import { type At, clickable } from "./pointer.ts";
+import { statuslineNow } from "./footer.ts";
 import { panelShown } from "./side.ts";
 import { type Repo, readRepo } from "./repo.ts";
 import { findRuns, type Run, running } from "./runs.ts";
@@ -429,7 +430,7 @@ export function registerHome(view: View, pi: ExtensionAPI, deps: Deps = defaults
 			return clickable((width) => {
 				// once there is a conversation the project's name is in the side panel, and Home a button under the prompt
 				if (started) return [];
-				const most = Math.max(8, (tui.terminal?.rows ?? 30) - 11);
+				const most = Math.max(8, (tui.terminal?.rows ?? 30) - (statuslineNow(tui) ? 15 : 11)); // the statusline has up to four rows
 				return [...titleRows(ctx.cwd, width, m, !panelShown(tui), setupOpen() ? () => submitLine("/skill:atlas-setup") : undefined), ...drawSections(sectionsOf(data, current, !panelShown(tui)), data, width, m, run, -1, most).rows, row([], width, visibleWidth)];
 			});
 		});
