@@ -1,4 +1,5 @@
-// The atlas_agent workers as a floating Pi overlay: /atlas-agents or ctrl+alt+w. It lists, reads, stops and resumes.
+// The atlas_agent workers and the background jobs as a floating Pi overlay: /atlas-agents or ctrl+alt+w. It lists and
+// reads both, and stops and resumes workers.
 import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -8,6 +9,7 @@ import { spinNow } from "./board.ts";
 import { FRAME_ROWS, framed } from "./frame.ts";
 import { button, lit, type Row, row, type Segment, space } from "./kit.ts";
 import { lead, type Tone } from "./look.ts";
+import { type Job, jobsOf, lastLine, outputOf } from "./jobs.ts";
 import type { At } from "./pointer.ts";
 import { briefOf, findRuns, type Run, running } from "./runs.ts";
 
@@ -17,12 +19,13 @@ const TAIL_BYTES = 256 * 1024;
 
 interface Item {
 	id: string;
-	state: "running" | "unfinished" | "done";
+	state: "running" | "unfinished" | "done" | "failed";
 	title: string;
 	/** Elapsed for a running worker, age for a stored run. */
 	time: string;
 	rest: string;
 	run?: Run;
+	job?: Job;
 }
 
 const clean = (text: string) => stripEscapes(text).replace(/\t/g, "  ");
@@ -35,7 +38,7 @@ function span(ms: number): string {
 	return s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
 }
 
-function itemsOf(cwd: string): Item[] {
+function itemsOf({ cwd, sessionManager }: ExtensionContext): Item[] {
 	const stored = findRuns(cwd);
 	const now = Date.now();
 	const live = running();
@@ -49,7 +52,15 @@ function itemsOf(cwd: string): Item[] {
 	}));
 	const past = stored.filter((r) => !live.some((w) => w.id === r.id));
 	const row = (run: Run): Item => ({ id: run.id, state: run.done ? "done" : "unfinished", title: oneLine(run.agent), time: `${span(now - run.started)} ago`, rest: oneLine(run.goal), run });
-	return [...workers, ...past.filter((r) => !r.done).map(row), ...past.filter((r) => r.done).slice(0, DONE_SHOWN).map(row)];
+	const jobs = jobsOf(cwd, sessionManager.getSessionId()).reverse().map((job): Item => ({
+		id: job.id,
+		state: job.state,
+		title: oneLine(job.name),
+		time: job.state === "running" ? span(now - job.startedAt) : `${span(now - (job.endedAt ?? job.startedAt))} ago`,
+		rest: oneLine(job.state === "running" ? lastLine(outputOf(job)) || job.command : job.how || job.command),
+		job,
+	}));
+	return [...jobs.filter((j) => j.state === "running"), ...workers, ...jobs.filter((j) => j.state !== "running").slice(0, DONE_SHOWN), ...past.filter((r) => !r.done).map(row), ...past.filter((r) => r.done).slice(0, DONE_SHOWN).map(row)];
 }
 
 /** The last thing the worker said, from the end of its newest session file: there while it runs and after. */
@@ -85,6 +96,7 @@ function latestOutput(dir: string): string {
 }
 
 function detailOf(item: Item): string {
+	if (item.job) return clean(`Command\n${item.job.command || "Not saved."}\n\nOutput\n${outputOf(item.job).replace(/\r\n?/g, "\n").trimEnd() || "Nothing printed yet."}`);
 	let brief = "";
 	try {
 		if (item.run) brief = briefOf(item.run);
@@ -118,10 +130,10 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 			const { matchesKey, truncateToWidth, wrapTextWithAnsi, visibleWidth } = await import("@earendil-works/pi-tui");
 			const request = await ctx.ui.custom<string | undefined>(
 				(tui, theme, _keys, done) => {
-					let items = itemsOf(ctx.cwd);
+					let items = itemsOf(ctx);
 					// held by id, not row: the list reorders as workers finish, and s must not move to another one
 					let selected = items[0]?.id;
-					let detail: { item: Item; text: string } | undefined;
+					let detail: { item: Item; text: string; end?: number } | undefined;
 					let confirm: Item | undefined;
 					let note = "";
 					let scroll = 0;
@@ -133,7 +145,7 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 						selected = items[Math.max(0, Math.min(items.length - 1, index() + step))]?.id;
 					};
 					const refresh = () => {
-						items = itemsOf(ctx.cwd);
+						items = itemsOf(ctx);
 						if (!items.some((i) => i.id === selected)) selected = items[0]?.id;
 						if (detail) {
 							detail.item = items.find((i) => i.id === detail!.item.id) ?? detail.item;
@@ -158,14 +170,15 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 						note = "";
 					};
 					const askStop = (item: Item) => {
-						if (item.state === "running") confirm = item;
+						if (item.job && item.state === "running") note = `Type /kill ${item.id} to stop this job`;
+						else if (item.state === "running") confirm = item;
 						else note = "Only an agent that is working can be stopped";
 					};
 					const resume = (item: Item) => {
 						if (item.state !== "unfinished") note = "Only a run that was cut off can be resumed";
 						else done(`Call atlas_agent with resume: "${item.id}" to continue the cut-off ${item.title} run (${item.rest}).`);
 					};
-					const MARK: Record<Item["state"], [string, Tone, string]> = { running: ["●", "accent", "Working"], unfinished: ["▲", "warn", "Cut off"], done: ["✓", "ok", "Done"] };
+					const MARK: Record<Item["state"], [string, Tone, string]> = { running: ["●", "accent", "Working"], unfinished: ["▲", "warn", "Cut off"], done: ["✓", "ok", "Done"], failed: ["✕", "bad", "Failed"] };
 
 					const draw = (width: number): Row[] => {
 						const line = (...segments: Segment[]) => row(segments, width, visibleWidth);
@@ -179,18 +192,22 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 							const [mark, tone, word] = MARK[item.state];
 							out.push(line({ text: `${item.state === "running" ? spinNow() : mark} `, ink: tone, bold: true }, { text: item.title, ink: "text", bold: true }, { text: `  ${word}, ${item.time}`, ink: "sub" }), line());
 							const all = wrapTextWithAnsi(detail.text, Math.max(1, width));
-							scroll = Math.max(0, Math.min(scroll, all.length - room + 2));
-							const title = /^(Latest output|Brief)$/;
+							const end = Math.max(0, all.length - room + 2);
+							// what a job prints is followed until the owner scrolls up
+							if (item.job && scroll >= (detail.end ?? 0)) scroll = end;
+							detail.end = end;
+							scroll = Math.max(0, Math.min(scroll, end));
+							const title = /^(Latest output|Brief|Command|Output)$/;
 							for (const text of all.slice(scroll, scroll + room - 2)) out.push(line({ text: cut(text, width), ink: title.test(text) ? "text" : "sub", bold: title.test(text) }));
 						} else if (!items.length) {
-							out.push(line({ text: "No agent has worked in this project yet.", ink: "text" }), line({ text: cut("Atlas sends one when parts can run side by side, or for an independent check.", width), ink: "sub" }));
+							out.push(line({ text: "No agent or background job has run here yet.", ink: "text" }), line({ text: cut("Atlas sends one when parts can run side by side, or for an independent check.", width), ink: "sub" }));
 						} else {
 							top = Math.max(0, Math.min(index(), Math.max(top, index() - room + 1), items.length - room));
 							items.slice(top, top + room).forEach((i) => {
 								const here = i.id === selected;
 								const [mark, tone, word] = MARK[i.state];
 								const base = { listed: true, ...(here ? { fill: "s2" } : {}), act: () => (here ? open(i) : void ((selected = i.id), (confirm = undefined))) };
-								const right = `  ${i.state === "done" || width < 60 ? i.time : `${word}, ${i.time}`} `;
+								const right = `  ${i.state === "done" || i.state === "failed" || width < 60 ? i.time : `${word}, ${i.time}`} `;
 								const title = cut(i.title, Math.floor(width * 0.4));
 								const rest = cut(i.rest, width - visibleWidth(title) - right.length - 7);
 								out.push(line({ ...base, text: here ? "▌ " : "  ", ink: "accent" }, { ...base, text: `${i.state === "running" ? spinNow() : mark} `, ink: tone, bold: true }, { ...base, text: title, ink: "text", bold: here }, { ...base, text: `  ${rest}`, ink: "sub" }, { ...base, text: " ".repeat(Math.max(0, width - 6 - visibleWidth(title) - visibleWidth(rest) - right.length)) }, { ...base, text: right, ink: "faint" }));
@@ -209,7 +226,7 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 							const buttons: Segment[] = [];
 							if (detail) buttons.push(button("‹ Back", "plain", () => void (detail = undefined)), space());
 							else if (chosen) buttons.push(button("Read", "main", () => open(chosen)), space());
-							if (chosen?.state === "running") buttons.push(button(`${lead("stop")}Stop`, "plain", () => askStop(chosen)), space());
+							if (chosen?.state === "running" && !chosen.job) buttons.push(button(`${lead("stop")}Stop`, "plain", () => askStop(chosen)), space());
 							if (chosen?.state === "unfinished") buttons.push(button("Resume", detail ? "main" : "plain", () => resume(chosen)), space());
 							out.push(line(...buttons, { text: note ? ` ${cut(note, width - 30)}` : "", ink: "warn" }));
 						}
@@ -271,7 +288,7 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 							return { handled: true };
 						},
 						invalidate() {},
-					}, theme, visibleWidth, { title: "Agents", close: () => done(undefined) });
+					}, theme, visibleWidth, { title: "Agents and background jobs", close: () => done(undefined) });
 				},
 				{ overlay: true, overlayOptions: { anchor: "center", width: "80%", minWidth: 40, maxHeight: "85%", margin: 1 } },
 			);
@@ -288,7 +305,7 @@ export function registerAgentsScreen(view: View, pi: ExtensionAPI, deps: Deps = 
 		}
 	}
 
-	pi.registerCommand("atlas-agents", { description: "List, read, stop and resume Atlas agents", handler: async (_args, ctx) => open(ctx) });
+	pi.registerCommand("atlas-agents", { description: "Read the background jobs, and read, stop and resume Atlas agents", handler: async (_args, ctx) => open(ctx) });
 	pi.registerShortcut(SHORTCUT, { description: "Open the Atlas agents screen", handler: async (ctx) => open(ctx) });
 	view.on("session_shutdown", () => close?.());
 }

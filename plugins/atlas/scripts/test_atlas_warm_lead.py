@@ -231,11 +231,11 @@ class WarmLeadTests(unittest.TestCase):
     def test_no_tmux_fallback(self):
         empty = tempfile.mkdtemp(prefix="nopath-")
         self.addCleanup(shutil.rmtree, empty, True)
-        self.start(env={"PATH": empty})
+        self.start(env={"PATH": empty, "ATLAS_TMUX_BIN": "off"})
         st = self.state()
         self.assertEqual(st["launcher"], "subprocess")
         self.assertIn("tmux not on PATH", st["note"])
-        rc, body = self.cli("send", "--wait", "no tmux", env={"PATH": empty})
+        rc, body = self.cli("send", "--wait", "no tmux", env={"PATH": empty, "ATLAS_TMUX_BIN": "off"})
         self.assertEqual(rc, 0, body)
         self.assertTrue(body["result"].endswith("|no tmux"))
 

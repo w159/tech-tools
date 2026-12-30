@@ -5293,7 +5293,7 @@ class TeamGateTest(unittest.TestCase):
         return d
 
     def _env(self, with_tmux=True, **extra):
-        env = dict(self.env, PATH=self._bin(with_tmux), ATLAS_BURST_SECS="0", **extra)
+        env = dict(self.env, PATH=self._bin(with_tmux), ATLAS_TMUX_BIN="" if with_tmux else "off", ATLAS_BURST_SECS="0", **extra)
         env["ATLAS_TEAM_GATE"] = "on"
         env.update(extra)
         return env

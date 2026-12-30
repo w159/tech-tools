@@ -106,9 +106,21 @@ const ownScript = (command: string): string | undefined => {
 	const [, script, sub = ""] = /^\s*(?:python3?|uv run)\s+(?:"[^"]*|'[^']*|\S*)\/atlas\/[^\s"']*scripts\/atlas_(\w+)\.py["']?(?:\s+([a-z][\w-]*))?[^;&|\n]*$/.exec(command) ?? [];
 	return script && `${script} ${sub}`.replace(/[_-]/g, " ").trim();
 };
+/** pi-mcp-adapter's own tools: `mcp`, and `mcp__<server>` for one server. Both name the tool they reach in `tool`. */
+const ADAPTER = /^mcp(?:__(?!.*__).+)?$/;
+function reached(args: unknown): unknown {
+	if (typeof args !== "string") return args;
+	try {
+		return JSON.parse(args);
+	} catch {
+		return {}; // still being written
+	}
+}
 /** "Editing cart.py" for a call of any tool, as the verb and what it is done to. */
 export function wordsOf(name: string, args: any): Pick<Call, "verb" | "target"> {
 	const a = args ?? {};
+	if (ADAPTER.test(name) && typeof a.tool === "string") return wordsOf(`mcp__${a.server ?? "server"}__${a.tool}`, reached(a.args));
+	if (name === "mcp") return { verb: "Search", target: String(a.search ?? a.describe ?? a.instructions ?? a.connect ?? a.server ?? "MCP servers") };
 	const own = name === "bash" ? ownScript(String(a.command ?? "")) : undefined;
 	if (own) return { verb: "Atlas", target: own };
 	if (name === "bash") return { verb: "Run", target: tidy(String(a.command ?? "")) };
@@ -217,9 +229,9 @@ export function registerTools(view: Parameters<ReturnType<typeof folding>["liste
 	steps.listen(view);
 	pi.registerToolRenderer((name, next) => {
 		const own = next();
-		// another package's tool with a drawing of its own keeps it
+		// another package's tool with a drawing of its own keeps it; an MCP call is a step like any other
 		if (name === "todo_write" && own?.renderCall && own.renderResult) return steps.fold(name, own, own);
-		if (OWN.has(name) || (own?.renderShell === "self" && !VERBS[name])) {
+		if (OWN.has(name) || (own?.renderShell === "self" && !VERBS[name] && !name.startsWith("mcp__") && name !== "mcp")) {
 			// cards.ts comes after this and draws Atlas's own; it asks for the same itself
 			return own && !OWN.has(name) ? steps.apart(name, own) : own;
 		}

@@ -41,6 +41,7 @@ function host(cwd: string, { draft = "", mode = "tui" } = {}) {
 	h.ctx = {
 		mode,
 		cwd,
+		sessionManager: { getSessionId: () => "s1" },
 		ui: {
 			getEditorText: () => h.editor,
 			setEditorText: (text: string) => (h.editor = text),
@@ -99,7 +100,7 @@ test("is off by the knob and in workers", () => {
 test("an empty project says what would show here", async () => {
 	const h = host(project("empty"));
 	const { c, done, text } = await opened(h);
-	expect(text()).toContain("No agent has worked in this project yet.");
+	expect(text()).toContain("No agent or background job has run here yet.");
 	for (const key of ["s", "r", "\r", KEYS.down!]) c.handleInput(key);
 	expect(h.stopped).toEqual([]);
 	c.handleInput(KEYS.escape);
@@ -124,6 +125,37 @@ test("lists running, unfinished and done by word, fits 40 to 200 columns and str
 	c.handleInput(KEYS.escape);
 	await done;
 	untrack.pop()!();
+});
+
+test("a background job is read as it prints, and one that failed says how", async () => {
+	const cwd = project("jobs");
+	const dir = join(cwd, ".pi/tasks", `s1-${process.pid}`);
+	mkdirSync(dir, { recursive: true });
+	const job = (id: string, fields: object) => writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, name: `job ${id}`, command: "scripts/gate.sh full", status: "running", pid: process.pid, startTime: Date.now() - 65_000, outputPath: `.pi/tasks/${id}.log`, ...fields }));
+	const print = (n: number) => writeFileSync(join(cwd, ".pi/tasks/b1.log"), Array.from({ length: n }, (_, i) => `step ${i} \x1b[32mok\x1b[0m`).join("\n"));
+	job("b1", {});
+	job("b2", { status: "failed", exitCode: 3, endTime: Date.now() });
+	print(60);
+	const h = host(cwd);
+	const { c, done, text } = await opened(h);
+	expect(text()).toMatch(/job b1 +step 59 ok +Working, 1m 5s/);
+	expect(text()).toMatch(/✕ job b2 +exit 3/);
+	c.handleInput("s");
+	expect(text()).toContain("Type /kill b1 to stop this job");
+	expect(h.stopped).toEqual([]);
+	c.handleInput("\r");
+	expect(text()).toContain("step 59 ok"); // the newest line, followed as more comes
+	print(80);
+	await new Promise((r) => setTimeout(r, 1100));
+	expect(text()).toContain("step 79 ok");
+	for (let i = 0; i < 90; i++) {
+		c.handleInput(KEYS.up);
+		c.render(100);
+	}
+	expect(text()).toContain("scripts/gate.sh full");
+	c.handleInput(KEYS.escape);
+	c.handleInput(KEYS.escape);
+	await done;
 });
 
 test("enter shows the brief and the latest output, scrolls, and esc goes back before it closes", async () => {

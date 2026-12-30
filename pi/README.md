@@ -19,6 +19,7 @@ loads the skills of all three plugins plus `pi/index.ts`. Tested with Pi 1.12.0.
 | `truncate.ts` | Cuts large tool results and saves the whole text ([below](#output-truncation)). |
 | `contract.ts` | Puts lost prompt sections back and checks the reply header ([below](#contract-check)). |
 | `ui.ts` and the modules it loads | The [mods](#mods) below; some are shared with omp (`plugins/atlas/omp/`). |
+| `jobs.ts` | Reads the background jobs that pi-background-tasks records in `.pi/tasks`, for the panel, the Agents screen and the Stop gate. |
 | `side.ts`, `board.ts`, `panel.ts` | The side panel, the row that stands in for it in a narrow window, and the board behind it. |
 | `steps.ts`, `tools.ts`, `rows.ts`, `cards.ts`, `header.ts` | How the conversation looks: one line of pills for the steps between two replies, one line per agent, and the reply's label. |
 | `look.ts`, `kit.ts`, `frame.ts`, `pointer.ts`, `backdrop.ts`, `screen.ts` | What every screen shares ([design](../docs/architecture/pi-tui.md)). |
@@ -67,8 +68,8 @@ Each fact has one place, and what needs nothing from you is not drawn.
 
 | Where | What it says |
 |---|---|
-| Side panel | The project and branch, what happens now, the plan, the agents, the changes and whether a check has passed since, the screenshots it took of its work, and what the session uses. From 118 columns on; `Hide panel` in the bar at the bottom closes it. A narrower window gets one row above the prompt instead. |
-| Conversation | The steps between two replies are one line of colored pills: what was read, run and edited, the plan, and how the tests went. A failure or a call Atlas held back says why under the line while it is the last thing that happened, and stays as a count until the same thing worked. Click the line to list the steps, and a step to see all of it; `ctrl+o` opens Pi's full view of every call. An agent has a line of its own with its result as a pill. |
+| Side panel | The project and branch, what happens now, the plan, the background jobs with the last line each printed, the agents, the changes and whether a check has passed since, the screenshots it took of its work, and what the session uses. From 118 columns on; `Hide panel` in the bar at the bottom closes it. A narrower window gets one row above the prompt instead. |
+| Conversation | The steps between two replies are one line of colored pills: what was read, run and edited, the plan, and how the tests went. A failure or a call Atlas held back says why under the line while it is the last thing that happened, and stays as a count until the same thing worked. Click the line to list the steps, and a step to see all of it; `ctrl+o` opens Pi's full view of every call. A call through an MCP adapter is one of the steps, named by the tool it reaches. An agent has a line of its own with its result as a pill. When Atlas sends a reply back, that is one line too: a pill and the first thing it wants; `ctrl+o` shows the rest. |
 | Working row | What Atlas does this second, for how long, and `Stop`. |
 | Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the tasks that fit this project now: finish what is open, check, commit, push, bump and release, review, test, refactor. Nothing while Atlas works. |
 | Prompt | One field. `/` in it opens the commands. |
@@ -85,7 +86,7 @@ which is its default.
 | Commands | `Commands`, `/deck`, `ctrl+alt+k`, or `/` in an empty prompt | Every slash command, grouped and searchable, the most used first. `Run`, `Edit first`, `Pin`. A second click on a command runs it. |
 | Quick actions | `More`, `/moves`, `ctrl+alt+m` | Every move that can be sent now; the others are behind `Show more`, with the reason. |
 | Proof | The changes in the panel, `/proof`, `ctrl+alt+p` | Files changed, the last checks and your open asks. A click marks an ask done. |
-| Agents | The agents in the panel, `/atlas-agents`, `ctrl+alt+w` | Running, unfinished and recent `atlas_agent` runs: read, stop, resume. |
+| Agents | The agents in the panel, `/atlas-agents`, `ctrl+alt+w` | Running, unfinished and recent `atlas_agent` runs: read, stop, resume. Also what `bg_run`, `bg_delegate` and Fusion run in the background, with their output as it comes; `/kill <id>` stops one. |
 | Learning | `/atlas-learn`, `ctrl+alt+l` | What Atlas does differently in this project, with a switch for each, then the rules it wrote and what each one did ([below](#learning)). |
 | Board | The state in the panel, `/atlas [overview\|plan\|agents\|checks\|activity]`, `ctrl+alt+a` | The five tabs that Claude Code and omp have too. |
 

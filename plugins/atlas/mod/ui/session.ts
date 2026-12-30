@@ -28,6 +28,8 @@ export interface SessionOptions {
 	/** The picture may have changed. */
 	changed?: () => void;
 	context?: () => Raw["context"];
+	/** The commands the host runs in the background now. */
+	jobs?: () => AgentIn[];
 }
 
 export class Session {
@@ -38,6 +40,7 @@ export class Session {
 	#goal: string | undefined;
 	#working = false;
 	#checking = false;
+	#jobs: AgentIn[] = [];
 	#awaiting = false;
 	#startedAt: number | undefined;
 	/** When this run's prompt came: what the disk says from before it belongs to earlier work. */
@@ -90,6 +93,10 @@ export class Session {
 	}
 	/** Something on screen moves without an event of the host: a turn, or a worker that outlives it. */
 	get moving(): boolean {
+		return this.busy || this.#jobs.length > 0;
+	}
+	/** Work of the lead, its workers or its loop: more than a job that only runs on. */
+	get busy(): boolean {
 		return this.live || this.agentsRunning || loopLive(this.#loop);
 	}
 
@@ -251,6 +258,7 @@ export class Session {
 		return this.o.files.names(`${this.root}/${LOOKS}`).filter((n) => /\.(?:png|jpe?g|webp|gif)$/i.test(n));
 	}
 	read(): void {
+		this.#jobs = this.o.jobs?.() ?? [];
 		this.#pictures = this.#pictureNames().filter((n) => !this.#oldPictures.has(n));
 		const { session, files, lead } = this.o;
 		const run = `${this.root}/.atlas/.run`;
@@ -336,6 +344,7 @@ export class Session {
 			...phaseFrom(this.#phase, this.#header, todoPhase),
 			todos: this.#todos,
 			agents: this.#agents(),
+			jobs: this.#jobs,
 			tools: this.#tools,
 			toolCount: this.#toolCount,
 			files: this.#edited.size,

@@ -249,7 +249,7 @@ function keyOf(s: Step): string {
 	if (s.args?.agent) return `${s.name} ${s.args.agent}`;
 	const { verb, target } = words(s);
 	const command = commandOf(s);
-	if (verb !== "Run" || !command) return `${s.name} ${target}`;
+	if (verb !== "Run" || !command) return `${s.name} ${verb} ${target}`;
 	const checks = commandsOf(command).filter((c) => isCheck(c.argv));
 	if (!checks.length) return `${s.name} ${command.trim()}`;
 	return JSON.stringify(commandsOf(command).filter((c) => c.argv[0] === "cd" || checks.some((k) => k.argv.join(" ") === c.argv.join(" "))).map((c) => [c.env, c.argv]));

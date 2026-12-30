@@ -103,7 +103,8 @@ def test_sessions_that_cannot_work_are_not_scored(bench, tmp_path, capsys):
 
 def test_a_timeout_and_ctrl_c_end_what_the_agent_started(bench, tmp_path):
     (tmp_path / "slow").write_text("")
-    code = ("import sys, habits_bench as hb; hb.TASKS = sys.argv[1]; "
+    # a shell starts background jobs, such as the steps of scripts/gate.sh, with Ctrl+C ignored
+    code = ("import signal, sys, habits_bench as hb; signal.signal(signal.SIGINT, signal.default_int_handler); hb.TASKS = sys.argv[1]; "
             "sys.exit(hb.main(['--bin', sys.argv[2], '--work', sys.argv[3], '--tasks', 'T1', '--runs', '4']))")
     p = subprocess.Popen([sys.executable, "-c", code, hb.TASKS, str(tmp_path / "host"), str(tmp_path / "w2")],
                          cwd=os.path.dirname(hb.__file__), stdout=subprocess.PIPE, text=True)
