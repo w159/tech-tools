@@ -13,7 +13,7 @@
     },
     "cipp": {
       "package": "mcp_servers/cipp-mcp",
-      "source_sha256": "2012a1e6e104d1ebd4e0d098b5f181b45b9dbabc4f7e0e9e90d7890aecafb50f",
+      "source_sha256": "9b0ae71d9cd4973b328c7f125368355529d870ccccaf11e5f731e04b11d259e3",
       "bundle_sha256": "6983d6b61fac893dcf9eb008bc2e6543d81b4fbbcb58ca25b4ef919ebcd4900c",
       "bytes": 1038296
     },
@@ -25,19 +25,19 @@
     },
     "connectwise": {
       "package": "mcp_servers/connectwise-manage-mcp",
-      "source_sha256": "29d19ab284645403085cfefd293ae555c04ed9144d6ef06fd194424f4f5a6ca3",
+      "source_sha256": "35462f5c1acdc0d866b9f86b3e274d8ff377d698affd4a7b0f1b7006effcb94c",
       "bundle_sha256": "ee3a9886d9d162cc7ffd7e096cc42ecaf56b652a6778ab3e0379ccb6269ddc47",
       "bytes": 877041
     },
     "knowbe4": {
       "package": "mcp_servers/knowbe4-mcp",
-      "source_sha256": "b2be1fe3e31e05f8e8cac58443c80c14c719481b129583174658a3421502c668",
+      "source_sha256": "754d170e5bc1c0f1b4613f5b6b33f142f790026d9522ee0ebcb8ea705cb3481a",
       "bundle_sha256": "0caff4d6468e37cb0c963cef5a73ed39a5755f600afa38fb79c2d36c87eaeb59",
       "bytes": 840374
     },
     "ninjaone": {
       "package": "mcp_servers/ninjaone-mcp",
-      "source_sha256": "2868fd91df94069ae101a724c9eff876160fea4bb17234c3ea08cb1bd97a3d6d",
+      "source_sha256": "e79749f70e29e99270913ec26c80f6683748b59c1185294586120340169bc88d",
       "bundle_sha256": "fd6a53877edbf5c53eb73a347cdf7be5dce4915667c388e1d7b8bda798bf7fa8",
       "bytes": 884114
     },
@@ -61,7 +61,7 @@
     },
     "spanning": {
       "package": "mcp_servers/kaseya-spanning-backup-mcp",
-      "source_sha256": "ffa06d3e8c40863365dcdeb28e774a70fefde2ffdf6e1d07721a38583906ba4e",
+      "source_sha256": "fd76802e976611c6b19ea2d4641b7ddc708773fa2577b785118e72409db2f2c3",
       "bundle_sha256": "055851702f5abd2af350a78626d71c7a4908461023cc41b4aebe26b10f8e6d4a",
       "bytes": 776146
     },

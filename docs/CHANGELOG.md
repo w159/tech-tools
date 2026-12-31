@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed, dependency alerts (armada connectors): `js-yaml` 4.3.3 and 3.15.3 in the lockfiles of `cipp-mcp`, `connectwise-manage-mcp`, `knowbe4-mcp`, `ninjaone-mcp` and `node-spanning`, and `minimatch` 11.0.31 in `node-spanning`. All are development tools; the shipped servers are byte for byte the same.
+
 ## atlas 19.10.0, marketplace 6.25.0 - 2026-12-31: a statusline you set up yourself on Pi, and honest costs
 
 - Added, `/atlas-settings` on Pi (atlas): the statusline with a live preview, Bratty's 68 themes for Bratty and Pi together, and Bratty's terminal settings with a backup of the old config.
