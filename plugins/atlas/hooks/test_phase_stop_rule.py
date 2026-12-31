@@ -1,4 +1,4 @@
-"""Stage S3 (docs/plans/2026-12-21-phase-gates.md section 4G): Stop rule (x),
+"""Stage S3 (docs/plans/2026-12-21_phase-gates.md section 4G): Stop rule (x),
 header ahead of ledger. Written before the product code: every test here fails
 until scripts/atlas_phase.py (S1) and the (x) rule in completion_gate_core.py (S3) exist.
 
@@ -109,7 +109,7 @@ class StopRuleX(unittest.TestCase):
 
     def test_header_implement_with_ledger_at_test_blocks(self):
         self._ledger("test")
-        reason = self._reason(self.say(IMPLEMENT))
+        reason = self._reason(self.say(IMPLEMENT, idle=True))
         self.assertIn("(x)", reason)
         self.assertIn("header says `implement`", reason)
         self.assertIn("phase ledger is at `test`", reason)
@@ -121,7 +121,7 @@ class StopRuleX(unittest.TestCase):
         import atlas_phase
 
         atlas_phase.hook_init(self.tmp, self.SID_A, "audit", "low")  # path: research, done
-        reason = self._reason(self.say(IMPLEMENT))
+        reason = self._reason(self.say(IMPLEMENT, idle=True))
         self.assertIn("(x)", reason)
         self.assertIn("ledger is at `research`", reason)
 
@@ -171,7 +171,7 @@ class StopRuleX(unittest.TestCase):
     def test_deleted_ledger_is_treated_as_research(self):
         path = self._ledger("test")
         os.remove(path)  # the seen-marker stays: the session was gated
-        reason = self._reason(self.say(IMPLEMENT))
+        reason = self._reason(self.say(IMPLEMENT, idle=True))
         self.assertIn("(x)", reason)
         self.assertIn("ledger is at `research`", reason)
         self.assertEqual(self.say(RESEARCH), "")
@@ -234,18 +234,18 @@ class StopRuleX(unittest.TestCase):
     def test_loop_cap_matches_rule_r(self):
         self._ledger("test")
         for _ in range(3):  # BLOCK_LOOP_LIMIT default
-            self.assertIn("(x)", self._reason(self.say(IMPLEMENT)))
-        self._gave_up(self.say(IMPLEMENT))
+            self.assertIn("(x)", self._reason(self.say(IMPLEMENT, idle=True)))
+        self._gave_up(self.say(IMPLEMENT, idle=True))
 
     def test_loop_cap_follows_atlas_gate_block_loop(self):
         self._ledger("test")
         self.env = dict(self.env, ATLAS_GATE_BLOCK_LOOP="1")
-        self.assertIn("(x)", self._reason(self.say(IMPLEMENT)))
-        self._gave_up(self.say(IMPLEMENT, stop_hook_active=True))
+        self.assertIn("(x)", self._reason(self.say(IMPLEMENT, idle=True)))
+        self._gave_up(self.say(IMPLEMENT, idle=True, stop_hook_active=True))
 
     def test_corrected_header_after_block_passes(self):
         self._ledger("test")
-        self.assertIn("(x)", self._reason(self.say(IMPLEMENT)))
+        self.assertIn("(x)", self._reason(self.say(IMPLEMENT, idle=True)))
         self.assertEqual(self.say(TEST, stop_hook_active=True), "")
 
 
@@ -270,6 +270,18 @@ class StopRuleZ(StopRuleX):
             task = [{"id": "1", "type": kind, "status": "running"}]
             self.assertEqual(self.say(RESEARCH, idle=True, background_tasks=task), "", kind)
         self.assertEqual(self.say(RESEARCH, idle=True, agent_id="a1"), "")
+
+    def test_waiting_turn_with_a_header_ahead_of_the_ledger_passes(self):
+        """A question or a running job is no claim: the wrong label alone must not cost a second reply."""
+        self._ledger("test")
+        self.assertEqual(self.say(VERIFY + "\nDECISION NEEDED: 1 or 2", idle=True), "")
+        task = [{"id": "1", "type": "shell", "status": "running"}]
+        self.assertEqual(self.say(VERIFY, idle=True, background_tasks=task), "")
+
+    def test_waiting_does_not_excuse_a_done_header(self):
+        self._ledger("test")
+        self.assertIn("(x)", self._reason(self.say(DONE + "\nDECISION NEEDED: 1 or 2", idle=True)))
+        self.assertIn("(x)", self._reason(self.say(VERIFY, idle=True)))
 
     def test_idle_turn_honors_switch_and_worker(self):
         self._ledger("implement")
@@ -306,7 +318,7 @@ class StopRuleXUnflagged(StopRuleX):
 
     def test_unflagged_ledger_research_header_verify_blocks(self):
         self._ledger("research")
-        reason = self._reason(self.say(VERIFY))
+        reason = self._reason(self.say(VERIFY, idle=True))
         self.assertIn("BLOCK (x)", reason)
         self.assertIn("header says `verify`", reason)
         self.assertIn("phase ledger is at `research`", reason)

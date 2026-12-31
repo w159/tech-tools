@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S4: atlas_mux.py spawn check (spec docs/plans/2026-12-21-phase-gates.md 4F). No tmux, no claude.
+"""S4: atlas_mux.py spawn check (spec docs/plans/2026-12-21_phase-gates.md 4F). No tmux, no claude.
 
 Written before the product code: fails today (no atlas_phase module).
 cmd_spawn_team calls atlas_phase.check_spawn(root, sid, roles) after the --dry-run block and

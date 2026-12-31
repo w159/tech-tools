@@ -21,10 +21,14 @@ header needs every item completed. Each call is mirrored to the board the gates 
 \`atlas_todo.py set\`.
 `;
 
+const ASK_WORDS = /ask atop the reply under `DECISION NEEDED:` \(numbered options, a default\) and end the turn\./;
+const PI_ASK_WORDS = "ask with the `atlas_ask` tool: every open decision in one call, the option you would take marked `recommended`, and what an option permits in its `allows`. The answer comes back in the same turn and counts as the approval, so never ask for it a second time. Only without that tool, ask atop the reply under `DECISION NEEDED:` (numbered options, a default) and end the turn.";
+
 export function piStyle(source: string): string {
 	return source
 		.replace(/^---\n[\s\S]*?\n---\n/, "")
 		.replace(TODO_SECTION, PI_TODO_SECTION)
+		.replace(ASK_WORDS, PI_ASK_WORDS)
 		.replaceAll("${CLAUDE_PLUGIN_ROOT}", ATLAS)
 		.replaceAll("`TodoWrite`", "`todo_write`")
 		.replaceAll("atlas_mux.py spawn-team --", "atlas_mux.py spawn-team --harness pi --")

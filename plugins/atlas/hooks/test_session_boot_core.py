@@ -1,5 +1,5 @@
 """session_boot_core unit contracts: the dashboard/colony subprocess budgets, the colony cache
-windows, boot-log placement, the output-style contract, dirty-map and language scans, the session
+windows, boot-log placement, the output-style contract, the dirty map, the session
 context lag, git root lookup and the session-start telemetry gate. Complements test_session_boot.py,
 test_session_boot_colony.py and test_session_boot_update_notice.py."""
 
@@ -132,45 +132,6 @@ class DirtyMapTest(unittest.TestCase):
 
     def test_not_a_work_tree_is_none(self):
         self.assertIsNone(session_boot.dirty_map(tempfile.mkdtemp()))
-
-
-class DetectLanguagesTest(unittest.TestCase):
-    def _touch(self, root, *rel):
-        path = os.path.join(root, *rel)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        open(path, "w").close()
-
-    def test_counts_by_extension_ranked_and_capped(self):
-        root = tempfile.mkdtemp()
-        for i in range(3):
-            self._touch(root, "src", f"m{i}.py")
-        for i in range(2):
-            self._touch(root, f"s{i}.go")
-        self._touch(root, "a.rs")
-        self._touch(root, "a.java")
-        self._touch(root, "README.md")
-        self.assertEqual(session_boot._detect_languages(root), ["python", "go", "java"])
-        self.assertEqual(session_boot._detect_languages(root, cap=1), ["python"])
-
-    def test_tied_counts_break_alphabetically(self):
-        root = tempfile.mkdtemp()
-        self._touch(root, "a.rs")
-        self._touch(root, "a.go")
-        self._touch(root, "a.java")
-        self.assertEqual(session_boot._detect_languages(root), ["go", "java", "rust"])
-
-    def test_vendored_and_hidden_virtualenv_dirs_are_skipped(self):
-        root = tempfile.mkdtemp()
-        self._touch(root, "ok.rb")
-        for d in ("node_modules", ".git", "vendor", "dist", "build", "target", "__pycache__", ".venv-x"):
-            for i in range(4):
-                self._touch(root, d, f"f{i}.py")
-        self.assertEqual(session_boot._detect_languages(root), ["ruby"])
-
-    def test_other_directories_are_walked(self):
-        root = tempfile.mkdtemp()
-        self._touch(root, "lib", "deep", "x.cs")
-        self.assertEqual(session_boot._detect_languages(root), ["csharp"])
 
 
 class SessionContextLagTest(unittest.TestCase):

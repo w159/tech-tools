@@ -663,3 +663,12 @@ test("a session without a way to claude-mem tells the gates so, and any doubt le
 	expect(await said({})).toBeUndefined();
 	expect(await said({ getActiveTools: () => { throw new Error("not yet"); } })).toBeUndefined();
 });
+
+test("picking the plan in the question dialog is the go-ahead; any other pick is not", async () => {
+	load();
+	const answered = (allows: object[]) => handlers.tool_result!({ toolName: "atlas_ask", toolCallId: "a", input: {}, isError: false, content: [{ type: "text", text: "ok" }], details: { allows } }, ctx);
+	await answered([{ action: "push", ref: "main" }]);
+	expect(tags()).not.toContain("prompt");
+	await answered([{ action: "plan" }]);
+	expect(log().filter((r) => r.tag === "prompt").map((r) => r.payload.prompt)).toEqual(["approve"]);
+});

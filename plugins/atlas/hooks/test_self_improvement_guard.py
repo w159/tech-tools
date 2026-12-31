@@ -1,6 +1,6 @@
 """S6: self-improvement must not edit gate code unattended.
 
-Spec docs/plans/2026-12-21-phase-gates.md S6. atlas_selffix routes a worker branch that
+Spec docs/plans/2026-12-21_phase-gates.md S6. atlas_selffix routes a worker branch that
 touched hooks/, contracts/ or scripts/atlas_phase*.py to the `review` state (a human decides)
 instead of auto-verifying it. atlas_doctor.apply_fixes, atlas_lessons and atlas_trials never
 write under those paths (pins: they are already safe).

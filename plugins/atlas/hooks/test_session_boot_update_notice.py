@@ -108,6 +108,17 @@ class UpdateNoticeTests(unittest.TestCase):
             "omp plugin marketplace update tech-tools && omp plugin upgrade atlas@tech-tools",
         )
 
+    def test_notice_names_the_pi_command_on_pi(self):
+        self.write("update-check-state.json", {"last_start": 1_000_000.0})
+        self.write("update-check.json", {"published": "999.0.0", "marketplace": "tech-tools"})
+        with mock.patch.dict(os.environ, {"ATLAS_HARNESS": "pi"}):
+            line = self.notice()
+        self.assertEqual(
+            line,
+            f"atlas 999.0.0 is published (installed {own_version()}): "
+            "pi update git:github.com/w159/tech-tools, then restart Pi",
+        )
+
     def test_notice_not_shown_when_installed_is_current(self):
         self.write("update-check-state.json", {"last_start": 1_000_000.0})
         self.write("update-check.json", {"published": own_version(), "marketplace": "tech-tools"})

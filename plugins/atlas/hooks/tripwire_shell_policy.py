@@ -17,7 +17,7 @@ for _p in (_SCRIPTS, _HOOKS):  # run directly or imported alone: siblings and sc
 
 from pathlib import Path
 from atlas_lazyre import lre
-from tripwire_common import SPAWN_TEAM_CMD
+from tripwire_common import SPAWN_TEAM_CMD, load_hint
 
 
 # Read-only git subcommands: plain usage reads, never writes. `branch`, `tag`,
@@ -1008,7 +1008,7 @@ def _exploration_deny(command, server, root=None):
     return (
         f"DENY - this Bash command only reads files: use lean-ctx `{tool}`"
         f"{' as ' + hint if hint else ''} "
-        f'(not loaded? ToolSearch("select:mcp__{server}__{tool}")).'
+        f"(not loaded? {load_hint(f'mcp__{server}__{tool}')})."
     )
 
 

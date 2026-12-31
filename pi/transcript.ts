@@ -11,6 +11,13 @@ import { claudeNested, claudeRecord, flat, type TranscriptInfo } from "./claude-
 export const TYPED = "atlas-typed";
 /** The session entry for a command Atlas changed before it ran: {id, command}. */
 export const RAN = "atlas-ran";
+/** The session entry for an option the owner picked in the question dialog (ask.ts): what that option allows. */
+export const CHOICE = "atlas-choice";
+export interface Allow {
+	action: "commit" | "push" | "merge" | "pr" | "plan";
+	/** The one branch it is about. */
+	ref?: string;
+}
 export interface Typed {
 	text: string;
 	/** Typed while the lead was working: an order or a refusal, never the answer to its last question. */
@@ -83,6 +90,7 @@ export class Transcript {
 
 	private records(entry: any, info: TranscriptInfo): object[] {
 		if (entry.type === "custom" && entry.customType === TYPED) this.typed.push(entry.data);
+		if (entry.type === "custom" && entry.customType === CHOICE) return [{ type: CHOICE, sessionId: info.session, timestamp: entry.timestamp, isSidechain: Boolean(info.agent), allows: entry.data.allows, refuses: entry.data.refuses ?? [], said: entry.data.said ?? [] }];
 		const full = entry.type === "message" && entry.message.role === "toolResult" ? this.fullResults.get(entry.message.toolCallId) : undefined;
 		if (full !== undefined) {
 			this.fullResults.delete(entry.message.toolCallId);

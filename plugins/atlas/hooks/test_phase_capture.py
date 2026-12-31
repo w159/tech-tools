@@ -1,4 +1,4 @@
-"""Stage S2 of docs/plans/2026-12-21-phase-gates.md: red/green capture, read counting, owner grants
+"""Stage S2 of docs/plans/2026-12-21_phase-gates.md: red/green capture, read counting, owner grants
 and waivers, and the wiring that carries them (spec sections 4, 5, 6).
 
 Written before the product code: hooks/phase_gate.py and scripts/atlas_phase.py do not exist yet, so

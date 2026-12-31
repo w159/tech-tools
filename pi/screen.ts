@@ -7,6 +7,7 @@ import { errorOf } from "../plugins/atlas/mod/ui/sources.ts";
 import { knobOff } from "../plugins/atlas/omp/knobs.ts";
 import { letGo, watch } from "./pointer.ts";
 import { foldedAway, refusalGone } from "./steps.ts";
+import { paintedBg } from "./themes.ts";
 import { measureWith } from "./tools.ts";
 
 type View = { on(event: string, handler: (event: any, ctx: ExtensionContext) => unknown): void };
@@ -100,6 +101,8 @@ export function registerScreen(view: View) {
 			hex: (color) => tui.colorToHex(color as Parameters<typeof tui.colorToHex>[0]),
 			// A theme whose tokens are all "the terminal's own" answers with the colors the terminal reported.
 			background() {
+				const now = paintedBg(theme.name);
+				if (now) return now;
 				if (read?.colors === theme.colors) return read.hex;
 				const own = Object.fromEntries(Object.keys(theme.colors).map((token) => [token, ""])) as any;
 				const plain = new pi.Theme(own, {} as any, theme.getColorMode(), { appearance: theme.appearance });

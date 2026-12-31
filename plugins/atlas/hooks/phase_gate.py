@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase gate event routing (spec docs/plans/2026-12-21-phase-gates.md sections 4, 5, 6; stage S2).
+"""Phase gate event routing (spec docs/plans/2026-12-21_phase-gates.md sections 4, 5, 6; stage S2).
 
 One hook module, four events, run in-process by event_dispatch.py:
   PreToolUse          -> phase_gate_pre.handle(data) (S4 writes it; a missing module allows)
@@ -607,7 +607,7 @@ def is_go_ahead(prompt):
     """True when the owner's prompt is an instruction to proceed. A first sentence that is only a go word
     grants unless a later sentence starts by taking it back. Otherwise only the first line is judged, so a
     pasted log below it cannot grant, and a question or a negation never does."""
-    typed = _typed(prompt)
+    typed = re.sub(r"^option \d+:\s*", "", _typed(prompt), flags=re.I)  # an answer button names its option first
     if not typed or typed.endswith("?"):
         return False
     first = typed.splitlines()[0]

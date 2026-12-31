@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""F4 (docs/plans/2026-12-21-phase-gates.md section 12): colony mux hand-back and seat-permission checks.
+"""F4 (docs/plans/2026-12-21_phase-gates.md section 12): colony mux hand-back and seat-permission checks.
 
 Red-first tests. Seams the fix may use are named in each docstring. No tmux, no real seat: the member launch
 is replaced, git runs only in a tmp repo.

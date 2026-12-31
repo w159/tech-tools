@@ -98,7 +98,7 @@ Related switches: `ATLAS_GATE=off` disables the whole gate; `ATLAS_GATE_REPORT=o
 
 ## Phase gates: exit criteria per transition (rule x)
 
-The header displays the ledger phase and cannot move it. Hooks and `atlas_phase.py` write the ledger from real tool results and the owner's own messages; the ledger moves by itself once a phase's artifact exists, and `atlas_phase.py status --session <sid>` names what is missing. A header ahead of the ledger is blocked at Stop by rule x ("Header matches ledger"). `ATLAS_PHASE_GATE=off` is a restart-time owner switch. The owner syntax is `validate: approve` and `atlas waive <phase>: <reason>`. Detail: `docs/architecture/phase-gates.md`.
+The header displays the ledger phase and cannot move it. Hooks and `atlas_phase.py` write the ledger from real tool results and the owner's own messages; the ledger moves by itself once a phase's artifact exists, and `atlas_phase.py status --session <sid>` names what is missing. A header ahead of the ledger (except a reply that asks `DECISION NEEDED:` or ends while a job or agent runs, unless it says `done`) is blocked at Stop by rule x ("Header matches ledger"). `ATLAS_PHASE_GATE=off` is a restart-time owner switch. The owner syntax is `validate: approve` and `atlas waive <phase>: <reason>`. Detail: `docs/architecture/phase-gates.md`.
 
 | Transition | Exit criterion |
 |---|---|

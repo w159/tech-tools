@@ -54,6 +54,9 @@ architecture changes.
 Run tests, dashboard and scripts from repo paths (`plugins/atlas/scripts/...`,
 `plugins/atlas/hooks/...`), never from the cache.
 
+A plain `pi update` updates Pi only, not this package. When you tell the owner how to get a change on Pi, give the
+full command `pi update git:github.com/w159/tech-tools`, then restart Pi, and say whether the change is pushed yet.
+
 ### 6. Commits never credit Claude
 
 - Commit as `W159 <49504268+w159@users.noreply.github.com>`. Cloud sessions default

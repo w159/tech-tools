@@ -86,8 +86,8 @@ LIVING_DIRS = (
     "docs/reference",
     "docs/api",
 )
-# Index/placeholder files a scaffolder owns; they are not event records.
-EXEMPT_NAMES = frozenset({"README.md", "INDEX.md", ".gitkeep", ".DS_Store"})
+# Index/placeholder files a scaffolder owns and the shared image folder; they are not event records.
+EXEMPT_NAMES = frozenset({"README.md", "INDEX.md", "img", ".gitkeep", ".DS_Store"})
 
 # <YYYY-MM-DD>_<slug>. The slug may itself start with a sequence number, which
 # is how a same-day ordered set keeps its order (2026-06-23_01-packer-...).
@@ -590,46 +590,120 @@ def _text_files(root: Path):
                 yield Path(dirpath) / fn
 
 
-def rewrite_references(root: Path, moved) -> list:
-    """Rewrite every reference to a moved artifact, tree-wide.
+def _distinctive(stem: str) -> bool:
+    """A name that opens with a number or carries a date (`00-MASTER-plan`, `harden-2026-07-07`) means the
+    artifact wherever it stands. Any other word (`img`, `dark-mode`, `utf-8`) is also an identifier in code,
+    and a date or number alone (`2026-07-07`, `1-1`) is a value."""
+    return bool(re.search(r"^\d+[-_]|\d{4}-\d{2}-\d{2}|\d{8}", stem) and re.search(r"[A-Za-z]{2}", stem))
 
-    Replaces the full relative path first, then the bare artifact name, so a
-    mention in prose or a code comment (`see atlas-harden-2026-07-07/`) is
-    corrected too -- a rename that leaves dangling references has traded one
-    defect for a worse one.
+
+def _join(folder: str, rel: str) -> str:
+    return os.path.normpath(os.path.join(folder, rel)).replace(os.sep, "/")
+
+
+def _new_reference(root: Path, was: str, now: str, lead: str, name: str, hits, linked: bool, opened: bool, taken):
+    """The new text for `lead + name`, or None when it is not a reference to a moved artifact.
+
+    `was` and `now` are the folder of the file that holds it, before and after the renames; `hits` are the
+    (old_rel, new_rel, is_stem) whose name or stem this is; `linked` says it stands as a Markdown link target,
+    `opened` that a `/` follows it; `taken` holds the names other files still have."""
+    if lead.startswith("//"):
+        return None  # a web address: nothing says it is this repository
+    token = lead + name
+    here = _join(was, token)
+    for old, new, stem in hits:
+        target = old[:-3] if stem else old
+        plain_folder = not lead and "." not in name and not _distinctive(name)
+        if here == target and (linked or opened or not plain_folder):
+            return os.path.relpath(new[:-3] if stem else new, now or ".").replace(os.sep, "/")
+    for path in {here, token} if lead else {here}:
+        spot = root / path.lstrip("/")
+        # `./plans/pricing` in an import is `plans/pricing.ts`.
+        if spot.exists() or (spot.parent.is_dir() and any(p.stem == spot.name for p in spot.parent.iterdir())):
+            return None  # another file of the same name
+    body = re.sub(r"^(?:\.\.?/)+", "", token)
+    for old, new, stem in hits:
+        old, new = (old[:-3], new[:-3]) if stem else (old, new)
+        if body == old or body.endswith("/" + old):
+            return token[: -len(old)] + new
+        if "/" in body and old.endswith("/" + body):
+            return token[: -len(body)] + new.split("/", old[: -len(body)].count("/"))[-1]
+    if lead or len(hits) != 1:
+        return None
+    old, new, stem = hits[0]
+    if old.rsplit("/", 1)[-1] in taken:
+        return None
+    if _distinctive(name) or ("." in name and not stem):
+        new = new.rsplit("/", 1)[-1]
+        return new[:-3] if stem else new
+    return None
+
+
+def _rebase_links(root: Path, text: str, was: str, now: str) -> str:
+    """Relative Markdown links of a file that moved from folder `was` to `now`, pointed at the same files."""
+
+    def fix(m):
+        target = _join(was, m[2])
+        return m[1] + os.path.relpath(target, now).replace(os.sep, "/") if (root / target).exists() else m[0]
+
+    return re.sub(r"(\]\(<?|^\[[^\]\n]+\]:[ \t]*<?)(?![/#])([^\s()<>#:]+)", fix, text, flags=re.M)
+
+
+def rewrite_references(root: Path, moved) -> list:
+    """Rewrite every reference to a moved artifact, tree-wide, in prose, code and comments.
+
+    Each mention is resolved from the file that holds it, then as a full or partial path, so another file
+    of the same name is left alone. A name on its own changes when it is a filename with an extension or is
+    distinctive (see _distinctive). Relative links inside a file that changed folder are pointed anew.
+
+    shortcut: a path that code joins from pieces (`ROOT / "docs" / "X.md"`) is not seen as a path; read the
+    listed files after a move to another folder.
 
     Returns the list of files changed.
     """
     if not moved:
         return []
-    subs = []
-    for old_rel, new_rel in moved:
-        old_name = old_rel.rsplit("/", 1)[-1]
-        new_name = new_rel.rsplit("/", 1)[-1]
-        subs.append((old_rel, new_rel))
-        old_stem = old_name[:-3] if old_name.endswith(".md") else old_name
-        new_stem = new_name[:-3] if new_name.endswith(".md") else new_name
-        subs.append((old_name, new_name))
-        if old_stem != old_name:
-            subs.append((old_stem, new_stem))
-    # Longest pattern first: the full path must win over the bare name, or the
-    # name substitution would corrupt the path before it is matched.
-    subs.sort(key=lambda pair: len(pair[0]), reverse=True)
-    # Boundary-aware: a bare name must not match inside a longer one
-    # (PLAN.md inside MASTER_PLAN.md), which a plain str.replace would corrupt.
-    subs = [
-        (re.compile(r"(?<![\w.-])" + re.escape(old) + r"(?![\w-])"), new)
-        for old, new in dict(subs).items()
-    ]
+    root = Path(root)
+    names: dict = {}
+    for old, new in moved:
+        name = old.rsplit("/", 1)[-1]
+        names.setdefault(name, []).append((old, new, False))
+        if " " in name:
+            names.setdefault(name.replace(" ", "%20"), []).append((old, new, False))
+        if name.endswith(".md"):
+            names.setdefault(name[:-3], []).append((old, new, True))
+    taken = set()  # names on disk after the renames: a bare mention of one may mean that file
+    for _, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
+        taken.update(filenames)
+    # Longest first: `plan.md` before its stem. A stem before another extension (`plan.html`) is no match.
+    pattern = re.compile(
+        r"(?<![\w./%~-])((?:[^\s/\"'`()\[\]<>{}|,:;@*=!#]*/)*)("
+        + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+        + r")(?![\w-]|\.\w)"
+    )
     touched = []
     for path in _text_files(root):
         try:
             original = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+        before = next((old + rel[len(new):] for old, new in moved if rel == new or rel.startswith(new + "/")), rel)
+        was, now = os.path.dirname(before), os.path.dirname(rel)
+        markdown = path.suffix.lower() in (".md", ".markdown")
+
+        def swap(m, was=was, now=now, markdown=markdown):
+            linked = markdown and re.search(r"(?:\]\(<?|\]:[ \t]*<?)$", m.string[max(0, m.start() - 8) : m.start()])
+            opened = m.string[m.end() : m.end() + 1] == "/"
+            new = _new_reference(root, was, now, m[1], m[2].replace("%20", " "), names[m[2]], bool(linked), opened, taken)
+            return m[0] if new is None else new
+
         updated = original
-        for old, new in subs:
-            updated = old.sub(lambda _m, n=new: n, updated)
+        if markdown and was != now and rel in {new for _, new in moved}:
+            updated = _rebase_links(root, updated, was, now)
+        if any(n in updated for n in names):
+            updated = pattern.sub(swap, updated)
         if updated != original:
             try:
                 path.write_text(updated, encoding="utf-8")
@@ -637,10 +711,7 @@ def rewrite_references(root: Path, moved) -> list:
                 # A read-only or immutable file (chflags uchg) kept a dangling reference; say so.
                 print("lint_docs_names: could not rewrite %s: %s" % (path, exc), file=sys.stderr)
                 continue
-            try:
-                touched.append(str(path.relative_to(root)))
-            except ValueError:
-                touched.append(str(path))
+            touched.append(rel)
     return sorted(touched)
 
 

@@ -22,7 +22,7 @@ const CLAUDE_NOTE = [
 	"- $ARGUMENTS is the text the user gave after the skill name.",
 	"- Fenced blocks marked ```! are not run automatically: run or read what they name yourself.",
 	"Claude tool name -> Pi: Read -> read; Bash -> bash; Edit -> edit; Write -> write; Grep -> grep (or rg in bash); Glob -> find;",
-	"Agent or Task -> atlas_agent; AskUserQuestion -> ask in your reply and end the turn; TodoWrite -> todo_write;",
+	"Agent or Task -> atlas_agent; AskUserQuestion -> atlas_ask (where it is missing, ask in your reply and end the turn); TodoWrite -> todo_write;",
 	"ToolSearch -> tool_search when it is active, or a codemode script's api(), else call the tool directly; mcp__plugin_armada_<server>__<tool> -> mcp__<server>__<tool>.",
 	"`/plugin config` on armada -> `/armada-config <connector>`, which the user runs; /mcp signs in to remote servers here too; `claude mcp add --transport http <name> <url>` -> `pi mcp add <name> --url <url>`.",
 ].join("\n");
@@ -57,6 +57,7 @@ export default async function (pi: ExtensionAPI) {
 	await optional("operating contract", async () => (await import("./contract.ts")).registerContract(pi));
 	await optional("todo list", async () => (await import("./todos.ts")).registerPlan(pi)); // before the habits: they ask it
 	await optional("habits", async () => (await import("./habits.ts")).registerHabits(pi));
+	await optional("questions", async () => (await import("./ask.ts")).registerAsk(pi));
 	registerAgents(pi);
 	registerChildGuard(pi);
 	registerContext(pi);

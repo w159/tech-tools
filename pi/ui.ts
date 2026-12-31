@@ -48,6 +48,7 @@ async function loadViews(tuiOnly: unknown, pi: ExtensionAPI) {
 		["proof", "./proof.ts", "registerProof"],
 		["learn", "./learn.ts", "registerLearn"],
 		["moves", "./moves.ts", "registerMoves"],
+		["settings", "./settings.ts", "registerSettings"],
 		["click_outside", "./click-outside.ts", "registerClickOutside"],
 	] as const) {
 		if (knobOff(`ATLAS_PI_${name.toUpperCase()}`)) continue;

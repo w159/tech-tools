@@ -555,3 +555,27 @@ test("a release covers what is not committed yet, and finds the changelog where 
 	// changes that were there before the session are not this session's to release
 	expect(release({ before: git.files }).state).toBe("resting");
 });
+
+test("a click on an answer or a move goes through the prompt, so it counts as the owner's own words", async () => {
+	const { lendSubmit } = await import("./kit.ts");
+	const lines: string[] = [];
+	lendSubmit((line) => void lines.push(line));
+	try {
+		const h = harness();
+		await h.fire("session_start");
+		await h.handlers.message_end!({ message: { role: "assistant", content: [{ type: "text", text: "DECISION NEEDED: ship it?\n1. Push `main`\n2. Leave it" }] } }, h.ctx);
+		await h.fire("agent_settled");
+		h.widget().handleMouse(mouse(plain(h.widget().render(120)[1]).indexOf("Push main")));
+		await h.fire("agent_start");
+		writeFileSync(join(repo, "later.txt"), "y");
+		await h.handlers.message_end!({ message: { role: "assistant", content: [{ type: "text", text: "Done." }] } }, h.ctx);
+		await h.fire("agent_settled");
+		h.widget().handleMouse(mouse(plain(h.widget().render(120)[1]).indexOf("Commit and push")));
+		expect(lines[0]).toBe("Option 1: Push main");
+		expect(lines[1]).toStartWith("Commit and push");
+		expect(h.sent).toEqual([]);
+	} finally {
+		rmSync(join(repo, "later.txt"), { force: true });
+		lendSubmit(undefined);
+	}
+});

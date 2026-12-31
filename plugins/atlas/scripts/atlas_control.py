@@ -415,8 +415,8 @@ _k(
 )
 # --- knobs added from the discovered ATLAS_* readers; each `details` names the line that reads it ---
 # Session automation
-_k("ATLAS_TODO", _SA, "Mirror session todos to the board", "Copy the session's todo list onto the atlas board.", default="on", details="Off stops the copy. Read at hooks/session_boot_core.py:1097.")
-_k("ATLAS_DOCS_REPAIR", _SA, "Check for a missing docs/ tree", "At session start, notice a project that has no docs/ tree.", default="on", details="Off skips the check and its notice. Read at hooks/session_boot_core.py:1146.")
+_k("ATLAS_TODO", _SA, "Mirror session todos to the board", "Copy the session's todo list onto the atlas board.", default="on", details="Off stops the copy. Read at hooks/session_boot_core.py.")
+_k("ATLAS_DOCS_REPAIR", _SA, "Check for a missing docs/ tree", "At session start, notice a project that has no docs/ tree.", default="on", details="Off skips the check and its notice. Read at hooks/session_boot_core.py.")
 _k("ATLAS_DOCTOR_HOOK_TTL_MIN", _SA, "Doctor hook recheck (minutes)", "Minutes a healthy atlas-doctor result is trusted before the session-start hook runs it again. 0 reruns every time.", "number", "30", scope="shell", details="Read at scripts/atlas_doctor.py:55; default HOOK_TTL_MIN_DEFAULT = 30.")
 _k("ATLAS_SELFFIX", _SA, "Dashboard self-fix scheduler", "Let the dashboard schedule its own self-fix runs.", default="1", on="1", off="0", scope="shell", details="Only the exact value 0 disables it. Read at scripts/atlas_selffix.py:768.")
 
@@ -436,7 +436,7 @@ _k("ATLAS_BUILTIN_AGENT_NUDGE", _GR, "Nudge off built-in agents", "Advise using 
 _k("ATLAS_SCOPE_GATE", _GR, "Enforce dispatch SCOPE", "Deny a dispatch whose SCOPE line is missing or wrong. Off downgrades it to advice.", default="on", details="Read at hooks/dispatch_tripwire_core.py:504.")
 _k("ATLAS_BURST_SECS", _GR, "Dispatch burst window (seconds)", "Window in which several dispatches count as one burst for the burst advisory. 0 or less disables the advisory.", "number", "30", details="Read at hooks/dispatch_tripwire_core.py:480; default BURST_SECS = 30.")
 _k("ATLAS_QUIET", _GR, "Quiet Claude Code", "Print only what needs the user: the Stop nudge speaks once and only after non-docs changes, and board acknowledgements and progress pings stay on the board.", default="on", details="Off restores the old chatter. Read at hooks/nudge.py and hooks/worker_inbox.py.")
-_k("ATLAS_GIT_AUTOCLEAN", _GR, "Auto git clean at session start", "Let session start launch a detached local git clean when the last clean is older than the policy auto_clean_hours. It never runs git itself and never cleans remotes.", default="on", details="Off disables only that boot-time clean; ATLAS_GIT_GUARD=off is the separate guard switch. Read at hooks/session_boot_core.py:1041.")
+_k("ATLAS_GIT_AUTOCLEAN", _GR, "Auto git clean at session start", "Let session start launch a detached local git clean when the last clean is older than the policy auto_clean_hours. It never runs git itself and never cleans remotes.", default="on", details="Off disables only that boot-time clean; ATLAS_GIT_GUARD=off is the separate guard switch. Read at hooks/session_boot_core.py.")
 
 # Colony
 _k("ATLAS_CHANNELS", _COL, "Steer dispatches onto a channel", "Steer subagent dispatches onto a colony channel.", default="on", details="Read at hooks/dispatch_tripwire_core.py:2116.")

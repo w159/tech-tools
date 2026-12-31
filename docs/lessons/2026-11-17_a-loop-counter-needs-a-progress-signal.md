@@ -1,23 +1,23 @@
 # A loop counter needs a progress signal, not just a repeat count
 Date: 2026-11-17
 Area: `plugins/atlas/hooks/gate_block_loop.py` (Stop-gate block-loop cap; it was in `completion_gate_core.py` when this was written)
-Citations refreshed: 2026-12-23
+Citations refreshed: 2026-12-30
 
 ## What happened
 The completion gate's block-loop cap counts consecutive Stops that failed the
 same letters and allows the Stop once that count passes `BLOCK_LOOP_LIMIT`
-(`_block_loop_state`, `plugins/atlas/hooks/gate_block_loop.py:145`). Before that day it took
+(`_block_loop_state`, `plugins/atlas/hooks/gate_block_loop.py`). Before that day it took
 only `session_id`, `failed` and `continuation` - an identical failure
 signature on two consecutive Stops was indistinguishable from a real stuck
 loop, even when the session spent those Stops dispatching a wave of parallel
 explorers and made real progress between them. The fix adds a `progress`
 argument - `_run_dispatch_count`, a COUNT of this run's `dispatches` rows
-(`plugins/atlas/hooks/gate_contract_team.py:673`) - and resets the counter to 1 whenever
+(`plugins/atlas/hooks/gate_contract_team.py`) - and resets the counter to 1 whenever
 it changed since the previous block (the `progress is not None` block of `_block_loop_state`); a
 repeat with no new dispatch still counts normally. Since then, an identical
 letter set inside one block chain also keeps counting through dispatches. `test_new_dispatches_between_blocks_are_not_a_loop`
 and `test_identical_block_with_no_new_dispatch_is_still_a_loop`
-(`plugins/atlas/hooks/test_completion_gate.py:5829-5840`) cover both halves.
+(`plugins/atlas/hooks/test_completion_gate.py`) cover both halves.
 
 ## Why it happened
 A loop detector built on "the same failure signature N times in a row"

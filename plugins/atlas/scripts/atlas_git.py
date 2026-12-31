@@ -959,7 +959,8 @@ def _over_cap(root, kind: str, pol: dict) -> tuple:
 ASK_OWNER = (
     "Atlas never opens a permission prompt. Finish the work that does not depend on this, then put the question "
     "under `DECISION NEEDED:` in your reply, naming the action (commit, push, PR or merge) and the branch for a "
-    "push, and end the turn; rerun this command after the owner's plain go-ahead."
+    "push, and end the turn; rerun this command after the owner's plain go-ahead. Where the `atlas_ask` tool exists, "
+    "ask with it instead, with the action and the branch in the option's `allows`."
 )
 
 # Closed set of why a verdict fired (the schema's "reason" enum). Every deny from check_action carries

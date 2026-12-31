@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage S1 tests: phase ledger library, CLI and contract (docs/plans/2026-12-21-phase-gates.md sections 1-3).
+"""Stage S1 tests: phase ledger library, CLI and contract (docs/plans/2026-12-21_phase-gates.md sections 1-3).
 
 Written before the product code. Every test fails until scripts/atlas_phase.py exists and
 contracts/operating-contract.json carries `phasePaths` and `rules.x`.

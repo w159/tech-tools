@@ -638,8 +638,10 @@ export function startMoves(view: View, pi: ExtensionAPI, learn: Learn = knobOff(
 			}
 			notes.push({ k: "used", moment: momentOf(facts), id: move.id });
 			if (move.text.startsWith("/") && submitLine(move.text)) return;
-			if (at.isIdle()) pi.sendUserMessage(move.text);
-			else pi.sendUserMessage(move.text, { deliverAs: "followUp" });
+			// through the prompt, so the click counts as the owner's own words
+			if (at.isIdle()) {
+				if (!submitLine(move.text)) pi.sendUserMessage(move.text);
+			} else pi.sendUserMessage(move.text, { deliverAs: "followUp" });
 		},
 		onChange(listener) {
 			listeners.add(listener);

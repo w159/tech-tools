@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S4: PreToolUse phase gate (hooks/phase_gate_pre.py), spec docs/plans/2026-12-21-phase-gates.md 4A-4F.
+"""S4: PreToolUse phase gate (hooks/phase_gate_pre.py), spec docs/plans/2026-12-21_phase-gates.md 4A-4F.
 
 Written before the product code: every test fails today (no phase_gate_pre, no atlas_phase).
 Entry point assumed (spec names no function): phase_gate_pre.main() reads one PreToolUse payload

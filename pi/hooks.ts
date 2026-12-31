@@ -327,7 +327,11 @@ export function registerHooks(pi: ExtensionAPI, plugins = PLUGINS, child = false
 
 	pi.on("tool_result", async (event, ctx) => {
 		const response = await fullResponse(event);
-		const context = takeContext(event, await postOutputs(event, ctx, response));
+		const outputs = await postOutputs(event, ctx, response);
+		// Picking "start on the plan" in the question dialog is the go-ahead the phase gate waits for.
+		if (event.toolName === "atlas_ask" && !event.isError && !worker && (event.details as any)?.allows?.some((a: any) => a.action === "plan"))
+			outputs.push(...(await fire("UserPromptSubmit", ctx, { prompt: "approve" })));
+		const context = takeContext(event, outputs);
 		riseToParent(event.parentToolCallId, context);
 		const content = resultContent(event, response, ctx.cwd, context);
 		if (content !== event.content) return { content };

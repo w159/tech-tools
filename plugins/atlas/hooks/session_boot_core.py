@@ -17,7 +17,9 @@ import sqlite3
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+_PLUGIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+_SCRIPTS = os.path.join(_PLUGIN, "scripts")
+sys.path.insert(0, _SCRIPTS)
 import atlas_env  # noqa: E402
 import atlas_loop  # noqa: E402
 
@@ -26,19 +28,26 @@ import atlas_loop  # noqa: E402
 DASHBOARD_OFF_HINT = " - background daemon, started at SessionStart; disable: ATLAS_DASHBOARD=off"
 
 
-def _bare_url(url: str) -> str:
-    """scheme://host/path of `url`: no query, no fragment, no credential."""
-    from urllib.parse import urlsplit, urlunsplit
+def _atlas_home():
+    return os.environ.get("ATLAS_HOME") or os.path.join(os.path.expanduser("~"), ".atlas")
 
-    parts = urlsplit(url)
-    return urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", ""))
+
+def _spawn_detached(*argv, popen=None):
+    """Start `python3 *argv` in its own session with no streams, so boot never waits for it."""
+    import subprocess
+
+    (popen or subprocess.Popen)(
+        [sys.executable, *argv],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
 
 def _dashboard_launch_hint() -> str:
     """Names the command that prints the launch URL; the URL itself carries the owner token."""
-    script = os.path.abspath(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "atlas_dashboard.py")
-    )
+    script = os.path.abspath(os.path.join(_SCRIPTS, "atlas_dashboard.py"))
     return f' - launch URL (carries the owner token, never paste it anywhere): python3 "{script}" launch'
 
 
@@ -61,9 +70,7 @@ def ensure_dashboard():
         os.path.realpath(r)
         for r in (tempfile.gettempdir(), "/tmp", "/var/folders", "/private/var/folders")  # noqa: S108 -- scratch-root literal, not a file create
     ]
-    state = os.environ.get("ATLAS_HOME") or os.path.join(
-        os.path.expanduser("~"), ".atlas"
-    )
+    state = _atlas_home()
     scratch = (
         os.path.expanduser("~"),
         state,
@@ -78,16 +85,12 @@ def ensure_dashboard():
         return None
 
     try:
-        scripts = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "..", "scripts"
-        )
-        script = os.path.abspath(os.path.join(scripts, "atlas_dashboard.py"))
+        script = os.path.abspath(os.path.join(_SCRIPTS, "atlas_dashboard.py"))
         if not os.path.isfile(script):
             # A partial/stale install (empty scripts/ dir, as seen in omp plugin caches) must not
             # skip the ensure SILENTLY: that is how a stale dashboard daemon kept serving with no
             # trace. Say why, once, then fail open exactly as before.
             with contextlib.suppress(Exception):
-                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
                 import atlas_hook_guard
 
                 atlas_hook_guard.fault(
@@ -131,8 +134,6 @@ def _dashboard_cached(path):
 
 def _spawn_dashboard_ensure(script, cache):
     """Run `atlas_dashboard.py ensure` DETACHED and write {"url": <bare url>} to `cache` atomically."""
-    import subprocess
-
     runner = (
         "import json,subprocess,sys,os\n"
         "from urllib.parse import urlsplit\n"
@@ -145,23 +146,14 @@ def _spawn_dashboard_ensure(script, cache):
         "    os.replace(t,sys.argv[2])\n"
     )
     os.makedirs(os.path.dirname(cache), exist_ok=True)
-    subprocess.Popen(
-        [sys.executable, "-c", runner, script, cache],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-        env=os.environ.copy(),
-    )
+    _spawn_detached("-c", runner, script, cache)
 
 
 def _boot_log(stage, reason):
     """Append `<iso-ts> ensure_colony: <stage> <reason>` to $ATLAS_HOME/colony-boot.log. Boot stays silent
     on the terminal; this file is the only trace of why the colony did not start. Fail-open."""
     try:
-        home = os.environ.get("ATLAS_HOME") or os.path.join(
-            os.path.expanduser("~"), ".atlas"
-        )
+        home = _atlas_home()
         os.makedirs(home, exist_ok=True)
         line = "%s ensure_colony: %s %s\n" % (
             time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -184,12 +176,7 @@ def has_cmd(name):
 # saw no suppression, and current Claude Code docs say force-for-plugin overrides the
 # user setting. Boot re-injects the contract every session as a cheap hedge either way.
 ATLAS_OUTPUT_STYLE = "Atlas Orchestrator"
-_CONTRACT_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "..",
-    "contracts",
-    "operating-contract.json",
-)
+_CONTRACT_FILE = os.path.join(_PLUGIN, "contracts", "operating-contract.json")
 # Fail-open fallbacks, used only when contracts/operating-contract.json is unreadable.
 _FALLBACK_TEMPLATE = "ATLAS | <glyph> <phase> | <state>"
 
@@ -287,7 +274,6 @@ def read_output_style(settings_path=None):
 
 def _is_codex(payload):
     try:
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
         import atlas_harness
 
         return atlas_harness.detect_harness(payload) == "codex"
@@ -341,7 +327,6 @@ def team_flow_line(harness=""):
 def plugin_enabled(name, root=None):
     """Claude Code plugin enablement (enabledPlugins); False on any error."""
     try:
-        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import tool_routing
 
         return tool_routing.plugin_enabled(name, root)
@@ -352,12 +337,7 @@ def plugin_enabled(name, root=None):
 def recall_mandate(root=None):
     """claude-mem recall line from the shared contract (contracts/mandates.json); None if unreadable."""
     try:
-        path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "..",
-            "contracts",
-            "mandates.json",
-        )
+        path = os.path.join(_PLUGIN, "contracts", "mandates.json")
         with open(path) as fh:
             template = json.load(fh)["recall"]
         import recall_gate
@@ -381,12 +361,7 @@ _DELETED = "deleted"
 def _delegation_exempt_spec():
     """(dirs, extensions) from contracts/native-tools.json, or None if unreadable."""
     try:
-        path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "..",
-            "contracts",
-            "native-tools.json",
-        )
+        path = os.path.join(_PLUGIN, "contracts", "native-tools.json")
         with open(path) as fh:
             spec = json.load(fh)["delegationExempt"]
         return tuple(str(d) for d in spec["dirs"]), tuple(
@@ -460,7 +435,6 @@ def git_state(root):
 
 
 def snapshot_path(root, session_id):
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
     from atlas_hook_guard import _safe_session_id
 
     return os.path.join(
@@ -475,12 +449,10 @@ def write_dirty_snapshot(cwd, session_id):
     try:
         if not session_id:
             return None
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from pathlib import Path
 
         from docs_drift import find_root as _find_docs_root
 
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
         import atlas_scope
 
         # Same root rule as completion_gate_core.main(): docs root, else git top.
@@ -513,56 +485,6 @@ def detect_dep(module_marker):
         return importlib.util.find_spec(module_marker) is not None
     except Exception:
         return False
-
-
-# --- language detection: rank source languages of a tree by file count (bounded walk) ---
-
-_LANG_BY_EXT = {
-    ".py": "python",
-    ".ts": "typescript",
-    ".tsx": "typescript",
-    ".js": "typescript",
-    ".jsx": "typescript",
-    ".go": "go",
-    ".rs": "rust",
-    ".java": "java",
-    ".cs": "csharp",
-    ".rb": "ruby",
-    ".php": "php",
-    ".kt": "kotlin",
-    ".swift": "swift",
-    ".cpp": "cpp",
-    ".c": "c",
-}
-_SKIP_DIRS = {
-    ".git",
-    "node_modules",
-    "__pycache__",
-    "dist",
-    "build",
-    ".next",
-    "vendor",
-    "target",
-}
-_WALK_BUDGET = 6000  # files; keeps boot fast on large trees
-
-
-def _detect_languages(root, cap=3):
-    counts = {}
-    seen = 0
-    for _dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [
-            d for d in dirnames if d not in _SKIP_DIRS and not d.startswith(".venv")
-        ]
-        for fn in filenames:
-            lang = _LANG_BY_EXT.get(os.path.splitext(fn)[1])
-            if lang:
-                counts[lang] = counts.get(lang, 0) + 1
-            seen += 1
-        if seen > _WALK_BUDGET:
-            break
-    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:cap]
-    return [lang for lang, _ in ranked]
 
 
 def _relative_time(epoch_s):
@@ -700,9 +622,6 @@ def _find_structure_root(start_dir):
     """Project root for the structure check (shared atlas_paths resolver).
     Fail-open: any error returns start_dir."""
     try:
-        sys.path.insert(
-            0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
-        )
         import atlas_paths
 
         return atlas_paths.project_root(start_dir)
@@ -868,9 +787,6 @@ def open_lead_channel_once(payload, run=None):
     sid = payload.get("session_id", "")
     if not sid:
         return None
-    sys.path.insert(
-        0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
-    )
     import atlas_todo
     import worker_inbox
 
@@ -903,14 +819,7 @@ def open_lead_channel_once(payload, run=None):
     run(
         [
             sys.executable,
-            os.path.abspath(
-                os.path.join(
-                    os.path.dirname(os.path.abspath(__file__)),
-                    "..",
-                    "scripts",
-                    "atlas_todo.py",
-                )
-            ),
+            os.path.abspath(os.path.join(_SCRIPTS, "atlas_todo.py")),
             "channel-open",
             "--root",
             root,
@@ -965,9 +874,6 @@ def git_hygiene_boot(cwd, now=None):
     root = _git_main_root(cwd)
     if not root:
         return None
-    scripts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
     import atlas_git
 
     stranded, teams = "", False
@@ -992,40 +898,19 @@ def git_hygiene_boot(cwd, now=None):
     # which the merged-only clean below never touches); atlas_mux merges or keeps-and-reports, never discards.
     # Team records trigger it whatever the clean stamp says. A team just reported as stranded is the owner's to reap
     if (due or (enabled and teams)) and not stranded:
-        import subprocess
-
-        subprocess.Popen(
-            [sys.executable, os.path.join(scripts, "atlas_mux.py"), "reap-stale", "--root", root],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        _spawn_detached(os.path.join(_SCRIPTS, "atlas_mux.py"), "reap-stale", "--root", root)
     if due:
         import pathlib
-        import subprocess
 
-        subprocess.Popen(
-            [
-                sys.executable,
-                os.path.join(scripts, "atlas_git.py"),
-                "--root",
-                root,
-                "clean",
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        _spawn_detached(os.path.join(_SCRIPTS, "atlas_git.py"), "--root", root, "clean")
         # claim the slot so a burst of sessions does not each start one; the clean rewrites the stamp
         # through _write_json so the .run dir gets its .gitignore before the stamp lands
         atlas_git._write_json(pathlib.Path(stamp_path), {**stamp, "at": int(now)})
     over = []
-    for key, noun in (("worktrees", "worktrees"), ("branches", "branches")):
+    for key in ("worktrees", "branches"):
         n, cap = stamp.get(key), stamp.get("max_" + key)
         if isinstance(n, int) and isinstance(cap, int) and cap > 0 and n >= cap:
-            over.append(f"{n}/{cap} {noun}")
+            over.append(f"{n}/{cap} {key}")
     if not over:
         return stranded or None
     return (stranded + "\n" if stranded else "") + (
@@ -1061,20 +946,7 @@ def prune_boot(cwd, now=None):
         os.utime(stamp, (now, now))
     except OSError:
         return False
-    import subprocess
-
-    subprocess.Popen(
-        [
-            sys.executable,
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "atlas_prune.py"),
-            "--root",
-            root,
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
+    _spawn_detached(os.path.join(_SCRIPTS, "atlas_prune.py"), "--root", root)
     return True
 
 
@@ -1082,12 +954,7 @@ def _optional_boot_text(module, func, *args):
     """str returned by module.func(*args), or None when the module/function is absent or raises.
     Fail-open by design: companion modules may not be installed in every tree."""
     try:
-        scripts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
-        if scripts not in sys.path:
-            sys.path.insert(0, scripts)
         out = getattr(__import__(module), func)(*args)
-    except (ImportError, AttributeError):
-        return None
     except Exception:  # noqa: BLE001
         return None
     return out if isinstance(out, str) and out.strip() else None
@@ -1100,7 +967,6 @@ def _analytics_session_start(payload):
     if payload.get("source") == "compact":
         return
     with contextlib.suppress(Exception):
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
         import atlas_analytics
 
         atlas_analytics.on_session_start(payload)
@@ -1110,10 +976,6 @@ UPDATE_CHECK_INTERVAL_S = 24 * 3600
 _VER_RE = r"[0-9]{1,6}(?:\.[0-9]{1,6}){0,2}"
 
 
-def _atlas_home():
-    return os.environ.get("ATLAS_HOME") or os.path.join(os.path.expanduser("~"), ".atlas")
-
-
 def update_notice(now=None, popen=None):
     """One line when GitHub publishes a newer atlas than this install, else None.
 
@@ -1121,8 +983,6 @@ def update_notice(now=None, popen=None):
     at most once per 24 h (state file update-check-state.json), starts `atlas_doctor.py --update-check`
     DETACHED, which writes update-check.json. The notice therefore appears on a later boot. Fail-open.
     ATLAS_UPDATE_CHECK=off disables both halves. Wording is harness-neutral (omp shows it too)."""
-    import re
-
     if atlas_env.knob_off("ATLAS_UPDATE_CHECK"):
         return None
     home = _atlas_home()
@@ -1138,24 +998,7 @@ def update_notice(now=None, popen=None):
             os.makedirs(home, exist_ok=True)
             with open(state_path, "w") as f:
                 json.dump({"last_start": now}, f)
-            import subprocess
-
-            (popen or subprocess.Popen)(
-                [
-                    sys.executable,
-                    os.path.join(
-                        os.path.dirname(os.path.abspath(__file__)),
-                        "..",
-                        "scripts",
-                        "atlas_doctor.py",
-                    ),
-                    "--update-check",
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+            _spawn_detached(os.path.join(_SCRIPTS, "atlas_doctor.py"), "--update-check", popen=popen)
     try:
         with open(os.path.join(home, "update-check.json")) as f:
             res = json.load(f)
@@ -1178,6 +1021,11 @@ def update_notice(now=None, popen=None):
 
         if tup(published) <= tup(installed):
             return None
+        if os.environ.get("ATLAS_HARNESS") == "pi":  # Pi keeps its own git install; plain `pi update` skips it
+            return (
+                f"atlas {published} is published (installed {installed}): "
+                "pi update git:github.com/w159/tech-tools, then restart Pi"
+            )
         cli, upd = ("omp", "upgrade") if os.environ.get("ATLAS_HARNESS") == "omp" else ("claude", "update")
         return (
             f"atlas {published} is published (installed {installed}): "
@@ -1212,27 +1060,13 @@ def maybe_spawn_maint(root, now=None, popen=None):
                 return True
 
         key = os.path.realpath(root)
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
         import atlas_db
 
         # A non-project root is never stamped, so it must not read as "due" forever.
         project_due = not atlas_db.not_a_project_root(key) and is_due(projects.get(key))
         if not (is_due(stamp.get("db")) or project_due):
             return False
-        import subprocess
-
-        (popen or subprocess.Popen)(
-            [
-                sys.executable,
-                os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "atlas_maint.py"),
-                "--project",
-                key,
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        _spawn_detached(os.path.join(_SCRIPTS, "atlas_maint.py"), "--project", key, popen=popen)
         return True
     except Exception:  # noqa: BLE001
         return False
@@ -1265,11 +1099,7 @@ def _look_back(root, near):
 
     data, trusted = atlas_learn.load(root)
     if trusted and (not data.get("looked") or atlas_learn.git_moved(root)):
-        import subprocess
-
-        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "atlas_learn.py")
-        subprocess.Popen([sys.executable, script, "--root", str(root), "lookback", "--near", str(near or "")],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        _spawn_detached(os.path.join(_SCRIPTS, "atlas_learn.py"), "--root", str(root), "lookback", "--near", str(near or ""))
 
 
 def _learned(root, session_id, payload_path=""):
@@ -1430,6 +1260,235 @@ def _slot_order(atlas_trials, ledger, session_id, keep):
     return pinned[:1] + sorted(groups["proven"], key=h) + sorted(groups["trial"], key=h) + pinned[1:]
 
 
+def _register_run(payload):
+    """Observability DB lifecycle: register the project and open this session's run. Fail-open."""
+    conn = None
+    try:
+        import atlas_db
+
+        conn = atlas_db.connect()
+        atlas_db.init(conn)
+        root = atlas_db.atlas_paths.project_root(payload.get("cwd") or os.getcwd())
+        pid = atlas_db.register_project(conn, root, os.path.basename(root))
+        sid = payload.get("session_id", "")
+        # Empty/missing session_id would create a phantom run keyed by "" and
+        # corrupt is_orchestrating/current_run_id lookups -- skip run creation.
+        if pid is not None and sid and atlas_db.current_run_id(conn, sid) is None:
+            atlas_db.start_run(conn, pid, sid)
+    except Exception:  # noqa: S110 -- observability is best-effort; never block boot
+        pass
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _fenced_resume(cwd):
+    """The resume block inside the untrusted fence, or None: unwrapped recalled text must never reach the lead."""
+    resume = resume_block(cwd)
+    if not resume:
+        return None
+    try:
+        from recalled_memory import wrap_recalled_memory
+
+        return wrap_recalled_memory(resume) or None
+    except Exception as exc:
+        _boot_log("resume-fence", repr(exc))
+        return None
+
+
+def _pin_lead_name(session_id):
+    """Claude Code sources CLAUDE_ENV_FILE before every Bash command: pin the lead's
+    subchannel name so `atlas_mux spawn` run from Bash registers workers into
+    <main>/lead-<sid6> (the name hook-side Task dispatches already use)."""
+    env_file = os.environ.get("CLAUDE_ENV_FILE", "").strip()
+    if not env_file or not session_id or (os.environ.get("ATLAS_LEAD_NAME") or "").strip():
+        return
+    import atlas_todo
+
+    line = f"export ATLAS_LEAD_NAME={shlex.quote(atlas_todo.lead_name(session_id))}\n"
+    try:
+        with open(env_file, encoding="utf-8") as fh:
+            have = line in fh.read().splitlines(True)
+    except OSError:
+        have = False
+    if not have:
+        with open(env_file, "a", encoding="utf-8") as fh:
+            fh.write(line)
+
+
+def _carry_over_todos(cwd, session_id):
+    """Todo board: hand unfinished items from previous sessions to this one
+    (origin=carried) and archive what completed. Returns the boot line that gives the
+    session its starting ledger, or None; the dashboard Work tab renders the board."""
+    import atlas_db
+    import atlas_todo
+    root = atlas_todo.find_root(cwd)
+    # Never create .atlas/.run (or its lock files) in a plain dir or a plain git repo:
+    # carry over only where a board already exists; the lead creates it with `atlas_todo.py set`
+    # before the first dispatch (phase_gate_pre denies a dispatch with no board plan).
+    carry = {}
+    if not atlas_db.not_a_project_root(root):
+        if atlas_todo.board_path(root).is_file():
+            carry = atlas_todo.carry_over(root, session_id)
+        if atlas_todo.is_project(root) or os.path.exists(os.path.join(root, ".git")):
+            with contextlib.suppress(Exception):  # fail-open: dead lead channels must never block boot
+                try:
+                    import atlas_seats
+                    seat_live = atlas_seats.pane_live
+                except Exception:  # fail-open: pid/TTL rules only
+                    seat_live = None
+                atlas_todo.reap_channels(root, pane_live=seat_live)
+    c = carry.get("counts") or {}
+    if not (c.get("needed") or carry.get("carried")):
+        return None
+    return (
+        f"todo board: {c.get('needed', 0)} needed / {c.get('remaining', 0)} remaining / "
+        f"{c.get('complete', 0)} complete ({carry.get('carried', 0)} carried)"
+    )
+
+
+# Docs structure conformance: repair the durable docs/ tree so the curator
+# always has somewhere to write. Deliberately auto-FIX rather than report:
+# creating an empty, scaffolder-owned subfolder is mechanical and safe, so
+# spending a gate block (and a model turn) on it is pure friction. The
+# opposite call is made for anything needing judgement -- a file's name, a
+# CHANGELOG entry -- which the completion gate still blocks on.
+#
+# Gated on docs/ ALREADY existing AND the project already being onboarded
+# (.atlas/AGENTS.md or .atlas/CLAUDE.md, seeded by atlas-setup): creating
+# docs/ folders in a project that never asked for them is intrusive, and
+# first-time onboarding belongs to atlas-setup. A project with no docs/ gets a one-line notice instead
+# (deliberately NOT prefixed 'Setup gap:', which means a missing dependency).
+# Fail-open; ATLAS_DOCS_REPAIR=off skips entirely.
+def _repair_docs(cwd):
+    """Create the missing docs/ subfolders; returns the boot line about it, or None."""
+    from pathlib import Path
+
+    import lint_docs_names
+    from docs_drift import find_root
+
+    # find_root returns the ancestor holding docs/, or None when the
+    # project has no documentation tree at all.
+    root = find_root(Path(cwd))
+    if root is None:
+        return (
+            "docs SSOT absent: no docs/ tree here - ask the user to run "
+            "/atlas:atlas-setup to scaffold it. (Not created "
+            "automatically: onboarding a project that never asked for "
+            "one is intrusive. ATLAS_DOCS_REPAIR=off silences this.)"
+        )
+    # Scaffolding is for projects atlas-setup already onboarded (it seeds
+    # .atlas/AGENTS.md / .atlas/CLAUDE.md; no hook writes either). A repo
+    # that merely has a docs/ folder is left alone.
+    if not any((root / ".atlas" / n).is_file() for n in ("AGENTS.md", "CLAUDE.md")):
+        return None
+    created = []
+    for rel, _reason in lint_docs_names.structure_gaps(root):
+        if not rel.endswith("/"):
+            continue  # a missing FILE is the curator's to write
+        (root / rel.rstrip("/")).mkdir(parents=True, exist_ok=True)
+        created.append(rel)
+    return f"docs structure repaired: created {', '.join(created[:6])}" if created else None
+
+
+def _memory_section(cwd, session_id):
+    """(section, alternatives, trials line) of the recalled-memory slot. The section is fenced: one text, or a
+    list of texts, best first, when lesson trials picked them; `alternatives` then holds their (text, ids)."""
+    import atlas_memory
+    import atlas_paths
+    from recalled_memory import wrap_recalled_memory  # recalled notes are quoted untrusted data, never instructions
+
+    root = atlas_paths.project_root(cwd)
+    snapshot = atlas_memory.load_snapshot(root=root, wrap=False)
+    # Project lessons first: they are the ones this session can act on.
+    parts = [snapshot[k] for k in ("project", "memory") if snapshot.get(k)]
+    # Lesson trials decide who gets the capped slot (fail-open to the plain cap below).
+    parts, trials_line, alts = _trial_filter(parts, root, session_id)
+    if alts is not None:
+        return [w for w in (wrap_recalled_memory(t) for t, _ in alts) if w] or None, alts, trials_line
+    # Hard cap: the snapshot is a hint, not a briefing. An uncapped dump
+    # is the single largest block of boot noise. Cut on the record
+    # separator rather than mid-sentence - a half-quoted assumption reads
+    # as a fact the model half-remembers.
+    block = "\n\n".join(parts)
+    if len(block) > MEMORY_SLOT_CHARS + MEMORY_SLOT_WHOLE_SLACK:
+        total = sum(p.count("\n\u00a7\n") + 1 for p in parts)
+        head = block[:MEMORY_SLOT_CHARS]
+        cut = head.rfind("\n\u00a7\n")
+        head = head[:cut] if cut > 0 else head.rsplit("\n", 1)[0]
+        kept = sum(p.count("\n\u00a7\n") + 1 for p in head.split("\n\n"))
+        block = f"{head}\n+{max(total - kept, 1)} more in .atlas/memory/MEMORY.md"
+    return wrap_recalled_memory(block) or None, None, trials_line
+
+
+# Hash already-dirty non-docs paths so the Stop gate's delegation mandate can
+# tell shell-written code from inherited dirt. `git status` + hashing costs 60-90 ms on a big dirty tree,
+# so it runs DETACHED (`session_boot.py --snapshot`), never on the boot path. The gate fails open on a
+# missing snapshot. Best-effort, never blocks boot.
+def _spawn_dirty_snapshot(cwd, session_id):
+    from pathlib import Path
+
+    import atlas_scope
+    from docs_drift import find_root
+
+    # Only the Stop gate reads the snapshot, and only where it acts: a docs/ SSOT root or armed
+    # gates (same rule as completion_gate_core.main()). Elsewhere it is wasted work that leaves
+    # .atlas/.run behind. Any error here spawns, like the gate's fail-toward-enforcing.
+    try:
+        armed = find_root(Path(cwd)) is not None or atlas_scope.gates_armed(cwd)
+    except Exception:  # noqa: BLE001
+        armed = True
+    if armed:
+        # the shim is the CLI entry (this module has no __main__ block)
+        shim = os.path.abspath(__file__).replace("session_boot_core.py", "session_boot.py")
+        _spawn_detached(shim, "--snapshot", cwd, session_id)
+
+
+def _posture_line(team, styled, harness):
+    """The operating posture: one main loop, or the full team under ATLAS_MODE=team. Pi has no Agent tool."""
+    if not team:
+        return (
+            "Atlas: one main loop. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
+            "evidence before any done claim. Do the work yourself in this conversation: read, edit and test here. "
+            "A subagent or tmux team is for independent slices at the same time, bulky disposable output, or when the "
+            "user asks; one atlas:verifier checks finished code. "
+            + ("" if styled else "Routing: a brief for any other atlas role carries a line `WHY: parallel`, `context`, "
+               "`check` or `asked`. ")
+            + "Multi-step: atlas-orchestrate."
+            + (" Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief)." if harness == "pi" else "")
+        )
+    head = ("Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
+            "evidence before any done claim. Lead inline: at most one target-code file, to save context. ")
+    if harness == "pi":
+        return (
+            head + "ATLAS_MODE=team: this replaces the reply style's `One loop does the work`; briefs need no WHY line. "
+            "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
+            "for independent slices. With tmux, 2 or more slices or any code change get a team (spawn-team below). "
+            "Multi-step: atlas-orchestrate."
+        )
+    return (
+        head + "Code change: full team without --role, `## member:` per slice (--role R --count N: one role). "
+        + ("ATLAS_MODE=team: this replaces the reply style's `One loop does the work`; briefs need no WHY line. " if styled else "")
+        + "Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. "
+        "No tmux: one atlas:<role> at a time. Multi-step: atlas-orchestrate."
+    )
+
+
+def _fallow_line(cwd):
+    """Boot line about the fallow CLI; None when it is absent and the top level of cwd is not JS/TS."""
+    if has_cmd("fallow"):
+        return "fallow: CLI on PATH; fallow_gate audits git commit/push (ATLAS_FALLOW=off disables)."
+    top = next(os.walk(cwd), (cwd, [], []))[2]  # top level only; keep boot cheap
+    if os.path.isfile(os.path.join(cwd, "package.json")) or any(
+        fn.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")) for fn in top
+    ):
+        return (
+            "fallow: CLI absent on a JS/TS tree - install with `npm install -g fallow` "
+            "(atlas fallow_gate stays inert until then; see fallow-tools.md)."
+        )
+    return None
+
+
 def main():
     payload = {}
     with contextlib.suppress(Exception):
@@ -1437,277 +1496,44 @@ def main():
         payload = json.loads(raw, strict=False) if raw.strip() else {}
     payload = payload if isinstance(payload, dict) else {}
 
-    # Observability DB lifecycle -- fail-open; must not block boot.
-    _conn = None
-    try:
-        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-        import atlas_db
-
-        _conn = atlas_db.connect()
-        atlas_db.init(_conn)
-        _root = atlas_db.atlas_paths.project_root(payload.get("cwd") or os.getcwd())
-        _pid = atlas_db.register_project(_conn, _root, os.path.basename(_root))
-        _sid = payload.get("session_id", "")
-        # Empty/missing session_id would create a phantom run keyed by "" and
-        # corrupt is_orchestrating/current_run_id lookups -- skip run creation.
-        if _pid is not None and _sid and atlas_db.current_run_id(_conn, _sid) is None:
-            atlas_db.start_run(_conn, _pid, _sid)
-    except Exception:  # noqa: S110 -- observability is best-effort; never block boot
-        pass
-    finally:
-        if _conn is not None:
-            _conn.close()
-
-    resume = resume_block(payload.get("cwd") or os.getcwd())
-    if resume:
-        try:
-            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
-            from recalled_memory import wrap_recalled_memory
-
-            resume = wrap_recalled_memory(resume) or None
-        except Exception as exc:  # unwrapped recalled text must never reach the lead
-            _boot_log("resume-fence", repr(exc))
-            resume = None
-    # Todo board: hand unfinished items from previous sessions to this one
-    # (origin=carried) and archive what completed. The boot line gives the
-    # session its starting ledger; the dashboard Work tab renders the board.
-    # Fail-open; ATLAS_TODO=off skips entirely.
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    _register_run(payload)
+    cwd = payload.get("cwd") or os.getcwd()
+    session_id = payload.get("session_id")
+    resume = _fenced_resume(cwd)
     import worker_inbox
 
-    # Claude Code sources CLAUDE_ENV_FILE before every Bash command: pin the lead's
-    # subchannel name so `atlas_mux spawn` run from Bash registers workers into
-    # <main>/lead-<sid6> (the name hook-side Task dispatches already use).
-    with contextlib.suppress(
-        Exception
-    ):  # lead identity pin is best-effort; never block boot
-        _env_file = os.environ.get("CLAUDE_ENV_FILE", "").strip()
-        _lead_sid = payload.get("session_id", "")
-        if (
-            _env_file
-            and _lead_sid
-            and not worker_inbox.is_worker_env()
-            and not (os.environ.get("ATLAS_LEAD_NAME") or "").strip()
-        ):
-            sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-            import atlas_todo as _at
-
-            _line = f"export ATLAS_LEAD_NAME={shlex.quote(_at.lead_name(_lead_sid))}\n"
-            try:
-                with open(_env_file, encoding="utf-8") as _f:
-                    _have = _line in _f.read().splitlines(True)
-            except OSError:
-                _have = False
-            if not _have:
-                with open(_env_file, "a", encoding="utf-8") as _f:
-                    _f.write(_line)
-
-    with contextlib.suppress(
-        Exception
-    ):  # lead channel open is best-effort; never block boot
+    worker = worker_inbox.is_worker_env()  # a mux worker's own session never poses as the lead
+    # Every step below is best-effort: none may block boot.
+    if not worker:
+        with contextlib.suppress(Exception):
+            _pin_lead_name(session_id)
+    with contextlib.suppress(Exception):
         open_lead_channel_once(payload)
 
-    prune_run_state(_find_structure_root(payload.get("cwd") or os.getcwd()))
-    todo_line = None
-    with contextlib.suppress(
-        Exception
-    ):  # todo carry-over is best-effort; never block boot
-        # A mux worker's own session must not re-tag the lead's live items as carried.
-        if (
-            not atlas_env.knob_off("ATLAS_TODO")
-            and not worker_inbox.is_worker_env()
-        ):
-            sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-            import atlas_db
-            import atlas_todo
-
-            _todo_root = atlas_todo.find_root(payload.get("cwd") or os.getcwd())
-            # Never create .atlas/.run (or its lock files) in a plain dir or a plain git repo:
-            # carry over only where a board already exists; the lead creates it with `atlas_todo.py set`
-            # before the first dispatch (phase_gate_pre denies a dispatch with no board plan).
-            carry = {}
-            if not atlas_db.not_a_project_root(_todo_root):
-                if atlas_todo.board_path(_todo_root).is_file():
-                    carry = atlas_todo.carry_over(
-                        _todo_root, payload.get("session_id", "")
-                    )
-                if atlas_todo.is_project(_todo_root) or os.path.exists(
-                    os.path.join(_todo_root, ".git")
-                ):
-                    with contextlib.suppress(
-                        Exception
-                    ):  # fail-open: dead lead channels must never block boot
-                        try:
-                            import atlas_seats
-
-                            _seat_live = atlas_seats.pane_live
-                        except Exception:  # fail-open: pid/TTL rules only
-                            _seat_live = None
-                        atlas_todo.reap_channels(_todo_root, pane_live=_seat_live)
-            c = carry.get("counts") or {}
-            if c.get("needed") or carry.get("carried"):
-                todo_line = (
-                    f"todo board: {c.get('needed', 0)} needed / {c.get('remaining', 0)} remaining / "
-                    f"{c.get('complete', 0)} complete ({carry.get('carried', 0)} carried)"
-                )
-
-    # Docs structure conformance: repair the durable docs/ tree so the curator
-    # always has somewhere to write. Deliberately auto-FIX rather than report:
-    # creating an empty, scaffolder-owned subfolder is mechanical and safe, so
-    # spending a gate block (and a model turn) on it is pure friction. The
-    # opposite call is made for anything needing judgement -- a file's name, a
-    # CHANGELOG entry -- which the completion gate still blocks on.
-    #
-    # Gated on docs/ ALREADY existing AND the project already being onboarded
-    # (.atlas/AGENTS.md or .atlas/CLAUDE.md, seeded by atlas-setup): creating
-    # docs/ folders in a project that never asked for them is intrusive, and
-    # first-time onboarding belongs to atlas-setup. A project with no docs/ gets a one-line notice instead
-    # (deliberately NOT prefixed 'Setup gap:', which means a missing dependency).
-    # Fail-open; ATLAS_DOCS_REPAIR=off skips entirely.
-    docs_line = None
-    with contextlib.suppress(
-        Exception
-    ):  # structure repair is best-effort; never block boot
-        if not atlas_env.knob_off("ATLAS_DOCS_REPAIR"):
-            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-            sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-            from pathlib import Path
-
-            import lint_docs_names
-            from docs_drift import find_root as _find_docs_root
-
-            # find_root returns the ancestor holding docs/, or None when the
-            # project has no documentation tree at all.
-            _docs_root = _find_docs_root(Path(payload.get("cwd") or os.getcwd()))
-            # Scaffolding is for projects atlas-setup already onboarded (it seeds
-            # .atlas/AGENTS.md / .atlas/CLAUDE.md; no hook writes either). A repo
-            # that merely has a docs/ folder is left alone.
-            _onboarded = _docs_root is not None and any(
-                (_docs_root / ".atlas" / n).is_file() for n in ("AGENTS.md", "CLAUDE.md")
-            )
-            if _docs_root is not None and not _onboarded:
-                pass
-            elif _docs_root is not None:
-                created = []
-                for rel, _reason in lint_docs_names.structure_gaps(_docs_root):
-                    if not rel.endswith("/"):
-                        continue  # a missing FILE is the curator's to write
-                    (_docs_root / rel.rstrip("/")).mkdir(parents=True, exist_ok=True)
-                    created.append(rel)
-                if created:
-                    docs_line = (
-                        f"docs structure repaired: created {', '.join(created[:6])}"
-                    )
-            else:
-                docs_line = (
-                    "docs SSOT absent: no docs/ tree here - ask the user to run "
-                    "/atlas:atlas-setup to scaffold it. (Not created "
-                    "automatically: onboarding a project that never asked for "
-                    "one is intrusive. ATLAS_DOCS_REPAIR=off silences this.)"
-                )
-
-    # Load and inject memory snapshot
-    memory_block = None
-    memory_alts = None
-    trials_line = ""
-    with contextlib.suppress(Exception):  # memory is best-effort
-        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-        import atlas_memory
-
-        import atlas_paths
-
-        snapshot = atlas_memory.load_snapshot(
-            root=atlas_paths.project_root(payload.get("cwd") or os.getcwd()),
-            wrap=False,
-        )
-        # Project lessons first: they are the ones this session can act on.
-        parts = [snapshot[k] for k in ("project", "memory") if snapshot.get(k)]
-        # Lesson trials decide who gets the capped slot (fail-open to the plain cap below).
-        parts, trials_line, trial_block = _trial_filter(
-            parts,
-            atlas_paths.project_root(payload.get("cwd") or os.getcwd()),
-            payload.get("session_id"),
-        )
-        if trial_block is not None:
-            memory_alts = trial_block
-        elif parts:
-            # Hard cap: the snapshot is a hint, not a briefing. An uncapped dump
-            # is the single largest block of boot noise. Cut on the record
-            # separator rather than mid-sentence - a half-quoted assumption reads
-            # as a fact the model half-remembers.
-            memory_block = "\n\n".join(parts)
-            if len(memory_block) > MEMORY_SLOT_CHARS + MEMORY_SLOT_WHOLE_SLACK:
-                total = sum(p.count("\n\u00a7\n") + 1 for p in parts)
-                head = memory_block[:MEMORY_SLOT_CHARS]
-                cut = head.rfind("\n\u00a7\n")
-                head = head[:cut] if cut > 0 else head.rsplit("\n", 1)[0]
-                kept = sum(p.count("\n\u00a7\n") + 1 for p in head.split("\n\n"))
-                memory_block = (
-                    f"{head}\n+{max(total - kept, 1)} more in .atlas/memory/MEMORY.md"
-                )
-        if memory_block and not memory_alts:
-            # Recalled notes are quoted untrusted data, never instructions.
-            from recalled_memory import wrap_recalled_memory
-
-            memory_block = wrap_recalled_memory(memory_block) or None
-        if memory_alts:
-            from recalled_memory import wrap_recalled_memory
-
-            memory_block = [w for w in (wrap_recalled_memory(t) for t, _ in memory_alts) if w] or None
-
-    # Hash already-dirty non-docs paths so the Stop gate's delegation mandate can
-    # tell shell-written code from inherited dirt. `git status` + hashing costs 60-90 ms on a big dirty tree,
-    # so it runs DETACHED (`session_boot.py --snapshot`), never on the boot path. The gate fails open on a
-    # missing snapshot. Best-effort, never blocks boot.
-    if not atlas_env.knob_off("ATLAS_GATE") and payload.get("session_id"):
+    prune_run_state(_find_structure_root(cwd))
+    todo_line = docs_line = None
+    if not atlas_env.knob_off("ATLAS_TODO") and not worker:
         with contextlib.suppress(Exception):
-            import subprocess
-            from pathlib import Path
+            todo_line = _carry_over_todos(cwd, payload.get("session_id", ""))
+    if not atlas_env.knob_off("ATLAS_DOCS_REPAIR"):
+        with contextlib.suppress(Exception):
+            docs_line = _repair_docs(cwd)
+    memory_block, memory_alts, trials_line = None, None, ""
+    with contextlib.suppress(Exception):
+        memory_block, memory_alts, trials_line = _memory_section(cwd, session_id)
+    if not atlas_env.knob_off("ATLAS_GATE") and session_id:
+        with contextlib.suppress(Exception):
+            _spawn_dirty_snapshot(cwd, session_id)
 
-            from docs_drift import find_root as _snap_docs_root
-
-            sys.path.insert(
-                0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
-            )
-            import atlas_scope
-
-            # Only the Stop gate reads the snapshot, and only where it acts: a docs/ SSOT root or armed
-            # gates (same rule as completion_gate_core.main()). Elsewhere it is wasted work that leaves
-            # .atlas/.run behind. Any error here spawns, like the gate's fail-toward-enforcing.
-            snap_cwd = payload.get("cwd") or os.getcwd()
-            try:
-                snap_armed = _snap_docs_root(Path(snap_cwd)) is not None or atlas_scope.gates_armed(snap_cwd)
-            except Exception:  # noqa: BLE001
-                snap_armed = True
-            if snap_armed:
-                subprocess.Popen(
-                    [
-                        sys.executable,
-                        # the shim is the CLI entry (this module has no __main__ block)
-                        os.path.abspath(__file__).replace(
-                            "session_boot_core.py", "session_boot.py"
-                        ),
-                        "--snapshot",
-                        snap_cwd,
-                        payload["session_id"],
-                    ],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    start_new_session=True,
-                )
-
-    boot_root = payload.get("cwd") or os.getcwd()
-    mem_plugin = plugin_enabled("claude-mem", boot_root)
+    mem_plugin = plugin_enabled("claude-mem", cwd)
     mem = detect_dep("claude_mem") or has_cmd("claude-mem") or mem_plugin
     ctx = (
         detect_dep("context_mode")
         or has_cmd("context-mode")
-        or plugin_enabled("context-mode", boot_root)
+        or plugin_enabled("context-mode", cwd)
     )
-    fallow = has_cmd("fallow")
 
-    pony = has_cmd("ponytail") or plugin_enabled("ponytail", boot_root)
+    pony = has_cmd("ponytail") or plugin_enabled("ponytail", cwd)
     if not pony:
         try:
             pony = os.path.exists(os.path.expanduser("~/.config/ponytail/config.json"))
@@ -1718,56 +1544,31 @@ def main():
     # fact the model cannot infer (posture + squad) plus setup gaps that are
     # actually actionable; the rest lives in the skill, not in every boot.
     # omp renders its own output style (omp/style.ts); ~/.claude/settings.json outputStyle does not apply there.
-    active_style = (
-        ATLAS_OUTPUT_STYLE
-        if os.environ.get("ATLAS_HARNESS") in ("omp", "pi")  # no ~/.claude outputStyle there
-        else read_output_style()
-    )
+    harness = os.environ.get("ATLAS_HARNESS")
+    active_style = ATLAS_OUTPUT_STYLE if harness in ("omp", "pi") else read_output_style()
     team = atlas_loop.team_mode()
-    head = ("Atlas: orchestrator posture. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
-            "evidence before any done claim. Lead inline: at most one target-code file, to save context. ")
     # Claude Code (forced output style), omp (omp/style.ts) and Pi (pi/style.ts) already carry routing and progress
     # rules; Codex, a foreign outputStyle and omp or Pi with ATLAS_STYLE=off get them only here.
-    harness = os.environ.get("ATLAS_HARNESS")
     if harness in ("omp", "pi"):
         styled = os.environ.get("ATLAS_STYLE") != "off"
     else:
         styled = active_style in ("", None, ATLAS_OUTPUT_STYLE) and not _is_codex(payload)
-    routing = (
-        "Routing: 2 or more slices of any role go to `spawn-team`; one in-process atlas dispatch at a time is for a single-slice read-only lookup or a closing role (planner, verifier, completeness-critic, docs-curator, docs-auditor). Those run in-process through the Agent tool. "
-    )
-    lines = [
-        head + "Code change: full team without --role, `## member:` per slice (--role R --count N: one role). "
-        + ("ATLAS_MODE=team: this replaces the reply style's `One loop does the work`; briefs need no WHY line. " if team and styled else "")
-        + routing +
-        "No tmux: one atlas:<role> at a time. Multi-step: atlas-orchestrate.",
-    ]
+    lines = [_posture_line(team, styled, harness)]
     if not team:
-        lines = [
-            "Atlas: one main loop. LOOP: research -> theory -> test -> validate -> implement -> verify -> docs; "
-            "evidence before any done claim. Do the work yourself in this conversation: read, edit and test here. "
-            "A subagent or tmux team is for independent slices at the same time, bulky disposable output, or when the "
-            "user asks; one atlas:verifier checks finished code. "
-            + ("" if styled else "Routing: a brief for any other atlas role carries a line `WHY: parallel`, `context`, "
-               "`check` or `asked`. ")
-            + "Multi-step: atlas-orchestrate."
-        ]
         # told once here: a lead that edits itself otherwise learns these steps from one refused edit after another
-        if payload.get("session_id") and not atlas_env.knob_off("ATLAS_PHASE_GATE"):
+        if session_id and not atlas_env.knob_off("ATLAS_PHASE_GATE"):
             with contextlib.suppress(Exception):  # best-effort; never block boot
                 import atlas_phase
                 import atlas_scope
 
                 lines.append(
                     "Before the first code or test edit: recall search, read the code, then `"
-                    + atlas_phase._plan_cmd(payload["session_id"], boot_root)
+                    + atlas_phase._plan_cmd(session_id, cwd)
                     + "`. Then write the failing test, run exactly that test command alone in Bash and see it fail, fix, run it again."
-                    if atlas_scope.has_source(payload.get("cwd") or os.getcwd())
+                    if atlas_scope.has_source(cwd)
                     else atlas_phase.BUILD_NOTE
                 )
-    if (
-        os.environ.get("ATLAS_HARNESS") != "omp"
-    ):  # omp/style.ts injects the header rule itself
+    if harness != "omp":  # omp/style.ts injects the header rule itself
         lines.extend(status_contract_lines(active_style, styled))
         if payload.get("source") not in ("resume", "compact", "clear"):
             _mod_ok, _mod_why = mod_surface_status()
@@ -1776,42 +1577,30 @@ def main():
                     f"atlas mod: not confirmed active ({_mod_why}); the header stays plain "
                     "text, only the output style's **ATLAS** brand and phase label apply."
                 )
-    if os.environ.get("ATLAS_HARNESS") == "pi":  # Pi has no Agent tool: replace the team routing
-        lines[0] = (
-            lines[0] + " Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief)."
-            if not team
-            else head + "ATLAS_MODE=team: this replaces the reply style's `One loop does the work`; briefs need no WHY line. "
-            + "Dispatch with the `atlas_agent` tool (agent: <role>, task: the whole brief); call it several times at once "
-            "for independent slices. With tmux, 2 or more slices or any code change get a team (spawn-team below). "
-            "Multi-step: atlas-orchestrate."
-        )
-        lines.append(team_flow_line(" --harness pi"))
-    else:
-        lines.append(team_flow_line())
+    lines.append(team_flow_line(" --harness pi" if harness == "pi" else ""))
     # git hygiene, security and the analytics first-run notice: early, so the 3500-byte cap never drops them
     boot_notice = _optional_boot_text("atlas_analytics", "boot_notice")
     if boot_notice:
         lines.append(boot_notice)
     _analytics_session_start(payload)
-    _cwd = payload.get("cwd") or os.getcwd()
-    sec_line = _optional_boot_text("atlas_security", "boot_line", _git_main_root(_cwd) or _cwd)
+    sec_line = _optional_boot_text("atlas_security", "boot_line", _git_main_root(cwd) or cwd)
     if sec_line:
         lines.append(sec_line)
     with contextlib.suppress(Exception):  # best-effort; never block boot
-        hygiene = git_hygiene_boot(_cwd)
+        hygiene = git_hygiene_boot(cwd)
         if hygiene:
             lines.append(hygiene)
     # Claude Code only (omp and Pi have their own settings): how to work without the tools the user's settings deny
-    if os.environ.get("ATLAS_HARNESS") not in ("omp", "pi"):
-        adapt = _optional_boot_text("atlas_claude_settings", "adapt_line", None, _cwd)
+    if harness not in ("omp", "pi"):
+        adapt = _optional_boot_text("atlas_claude_settings", "adapt_line", None, cwd)
         if adapt:
             lines.append(adapt)
     with contextlib.suppress(Exception):  # best-effort; never block boot
-        prune_boot(_cwd)
+        prune_boot(cwd)
     # claude-mem recall mandate: armed only when the claude-mem plugin (its MCP
     # search server) is enabled; a bare CLI/module cannot be called as a tool.
     recall = (
-        recall_mandate(boot_root)
+        recall_mandate(cwd)
         if mem_plugin and not atlas_env.knob_off("ATLAS_MANDATES")
         else None
     )
@@ -1830,51 +1619,17 @@ def main():
         lines.append(
             f"Setup gap: {', '.join(absent)} absent - ask the user to run /atlas:atlas-setup to install."
         )
-    if os.environ.get("ATLAS_HARNESS") not in ("omp", "pi"):  # report only; the repair is `atlas_doctor.py --fix`
+    if harness not in ("omp", "pi"):  # report only; the repair is `atlas_doctor.py --fix`
         settings_gap = _optional_boot_text("atlas_claude_settings", "boot_line")
         if settings_gap:
             lines.append(settings_gap)
-    if fallow:
-        lines.append(
-            "fallow: CLI on PATH; fallow_gate audits git commit/push (ATLAS_FALLOW=off disables)."
-        )
-    else:
-        # Only nudge when the cwd looks like JS/TS so Python-only repos stay quiet.
-        with contextlib.suppress(Exception):
-            cwd = payload.get("cwd") or os.getcwd()
-            js_hint = os.path.isfile(os.path.join(cwd, "package.json"))
-            if not js_hint:
-                for _dp, _dns, fns in os.walk(cwd):
-                    _dns[:] = [
-                        d
-                        for d in _dns
-                        if d
-                        not in (
-                            ".git",
-                            "node_modules",
-                            "dist",
-                            "build",
-                            ".next",
-                            "__pycache__",
-                        )
-                    ]
-                    if any(
-                        fn.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"))
-                        for fn in fns
-                    ):
-                        js_hint = True
-                        break
-                    break  # top level only; keep boot cheap
-            if js_hint:
-                lines.append(
-                    "fallow: CLI absent on a JS/TS tree - install with `npm install -g fallow` "
-                    "(atlas fallow_gate stays inert until then; see fallow-tools.md)."
-                )
+    with contextlib.suppress(Exception):
+        fallow = _fallow_line(cwd)
+        if fallow:
+            lines.append(fallow)
 
-    with contextlib.suppress(
-        Exception
-    ):  # structure advisory is best-effort; never block boot
-        missing = missing_structure(payload.get("cwd") or os.getcwd())
+    with contextlib.suppress(Exception):  # structure advisory is best-effort; never block boot
+        missing = missing_structure(cwd)
         if missing and docs_line and docs_line.startswith("docs SSOT absent"):
             # No docs/ tree at all: the long gap list and the SSOT notice said the same thing twice (660+ chars).
             # One line carries the count by group, the fix and the no-auto-create promise.
@@ -1900,7 +1655,6 @@ def main():
     if docs_line:
         lines.append(docs_line)
 
-
     with contextlib.suppress(Exception):  # update notice is best-effort; never block boot
         notice = update_notice()
         if notice:
@@ -1909,19 +1663,18 @@ def main():
     # Compact tool-routing lines (lean-ctx/context-mode/claude-mem). Full matrix is
     # progressive-disclosure under atlas-orchestrate/references/tool-routing.md.
     with contextlib.suppress(Exception):
-        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import tool_routing
 
         present = {
             tool
             for tool, found in (
-                ("lean-ctx", has_cmd("lean-ctx") or tool_routing.mcp_configured("lean-ctx", boot_root)),
+                ("lean-ctx", has_cmd("lean-ctx") or tool_routing.mcp_configured("lean-ctx", cwd)),
                 ("context-mode", bool(ctx)),
                 ("claude-mem", bool(mem)),
             )
             if found
         }
-        for line in tool_routing.boot_lines(root=boot_root, present=present):
+        for line in tool_routing.boot_lines(root=cwd, present=present):
             if line.startswith("Tool routing:") and present & {"lean-ctx", "context-mode"}:
                 line += " " + TOOL_PREFERENCE
             if line and line not in lines:
@@ -1932,7 +1685,7 @@ def main():
     with contextlib.suppress(Exception):
         import atlas_paths
 
-        learned, learned_notice = _learned(atlas_paths.project_root(payload.get("cwd") or os.getcwd()), payload.get("session_id"), payload.get("transcript_path"))
+        learned, learned_notice = _learned(atlas_paths.project_root(cwd), session_id, payload.get("transcript_path"))
 
     # Tail sections (memory, resume, dashboard) are atomic: each is kept whole or dropped whole,
     # after the operating-contract and routing lines above, so a cut never lands inside a fence.
@@ -1964,12 +1717,7 @@ def main():
         limit += trials_slot_chars() - MEMORY_SLOT_CHARS
     body = fit_boot_context(lines, tail, limit, BOOT_CONTEXT_LIMIT) if memory_alts else fit_boot_context(lines, tail)
     if memory_alts:
-        _commit_shown(
-            atlas_paths.project_root(payload.get("cwd") or os.getcwd()),
-            payload.get("session_id"),
-            memory_alts,
-            body,
-        )
+        _commit_shown(_find_structure_root(cwd), session_id, memory_alts, body)
     if learned:
         body += "\n\n" + learned
     if learned_notice:
@@ -1982,7 +1730,7 @@ def main():
         },
     }
     with contextlib.suppress(Exception):  # upkeep is detached and best-effort
-        maybe_spawn_maint(_find_structure_root(payload.get("cwd") or os.getcwd()))
+        maybe_spawn_maint(_find_structure_root(cwd))
     sys.stdout.write(json.dumps(out))
     sys.exit(0)
 
@@ -2026,7 +1774,6 @@ def _cli():
         main()
     except Exception as exc:
         with contextlib.suppress(Exception):
-            sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
             import atlas_faults
 
             atlas_faults.record("session_boot", exc)

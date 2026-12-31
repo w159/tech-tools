@@ -69,6 +69,141 @@ class Transcript(GuardBase):
         return self.run_("git commit -am x"), self.run_("git push origin main")
 
 
+class OneAnswerIsEnough(Transcript):
+    """An answer the owner already gave must count the first time: a clicked option, an option repeated with its
+    words, a go word before the order, and a choice made in Pi's question dialog (pi/ask.ts)."""
+
+    RELEASE = ("**DECISION NEEDED:** may I push 2.0.2 to `main`?\n"
+               "1. **Push `main`, then tag `v2.0.2` and publish the GitHub release (default).** Reply \"push to main\".\n"
+               "2. **Leave `main` alone.** 2.0.2 stays on `development`.\n")
+
+    def answer(self, words, question=None):
+        self.log.write_text("")
+        self.say("ship it later")
+        self.reply(question or self.RELEASE)
+        self.say(words)
+
+    def test_the_option_a_button_sends_counts(self):
+        for words in ("1", "option 1", "Option 1: Push main, then tag v2.0.2 and publish the GitHub release (default).",
+                      "1. Push main", "Option 1: Push main, then tag v2.0.2 and publish the GitHub release (default). Reply \"push to main\"."):
+            with self.subTest(words=words):
+                self.answer(words)
+                self.assertEqual(self.run_("git push origin main"), None)
+
+    def test_a_go_word_before_the_order_counts(self):
+        for words in ("approve: push to main", "yes - push to main", "Approved: push to main."):
+            with self.subTest(words=words):
+                self.answer(words)
+                self.assertEqual(self.run_("git push origin main"), None)
+
+    def test_other_words_and_the_other_option_do_not(self):
+        for words in ("2", "Option 2: Leave main alone.", "Option 1: is that safe?", "Option 1: Push main, but wait for CI",
+                      "option 1 fails when I push to main", "approve: push to dev", "yes: did you push to main?"):
+            with self.subTest(words=words):
+                self.answer(words)
+                self.assertEqual(self.run_("git push origin main"), "deny")
+
+    def choose(self, *allows, ago=0, extra=None):
+        rec = {"type": "atlas-choice", "sessionId": SID, "allows": [{"action": action, "ref": ref} for action, ref in allows],
+               "timestamp": datetime.fromtimestamp(time.time() - ago, timezone.utc).isoformat()}
+        rec.update(extra or {})
+        with self.log.open("a") as f:
+            f.write(json.dumps(rec) + "\n")
+
+    def test_a_choice_in_the_dialog_allows_exactly_what_it_named(self):
+        self.say("fix the bug")
+        self.choose(("push", "main"))
+        self.assertEqual(self.both(), ("deny", None))
+        self.log.write_text("")
+        self.choose(("commit", "main"), ("push", "main"))
+        self.assertEqual(self.both(), (None, None))
+        self.log.write_text("")
+        self.choose(("push", "dev"))
+        self.assertEqual(self.both(), ("deny", "deny"))
+
+    def test_what_the_owner_says_in_a_later_dialog_can_end_a_choice(self):
+        for words, typed, verdict in (("stop, do not push", True, "deny"), ("No, don't push", False, "deny"),
+                                      ("keep it local", True, "deny"), ("yes, thanks", True, None),
+                                      ("continue", True, None), ("Go on, please", True, None),
+                                      ("Use the blue icons", False, None)):
+            with self.subTest(words=words):
+                self.log.write_text("")
+                self.choose(("push", "main"))
+                self.choose(extra={"said": [{"text": words, "typed": typed}]})
+                self.assertEqual(self.run_("git push origin main"), verdict)
+        with self.subTest("a pick beside a typed refusal"):
+            self.log.write_text("")
+            self.choose(("push", "main"), extra={"said": [{"text": "Push", "typed": False}, {"text": "don't push", "typed": True}]})
+            self.assertEqual(self.run_("git push origin main"), "deny")
+        with self.subTest("a pick beside a plain answer in words"):
+            self.log.write_text("")
+            self.choose(("push", "main"), extra={"said": [{"text": "Push", "typed": False}, {"text": "call it Aura", "typed": True}]})
+            self.assertEqual(self.run_("git push origin main"), None)
+
+    def test_a_choice_outlives_a_go_on_but_not_a_stop_or_its_time(self):
+        self.choose(("push", "main"))
+        self.say("yes, thanks")
+        self.assertEqual(self.run_("git push origin main"), None)
+        for stop in ("stop", "wait, don't push", "no"):
+            with self.subTest(stop=stop):
+                self.log.write_text("")
+                self.choose(("push", "main"))
+                self.say(stop)
+                self.assertEqual(self.run_("git push origin main"), "deny")
+        self.log.write_text("")
+        self.choose(("push", "main"), ago=3 * 3600)
+        self.assertEqual(self.run_("git push origin main"), "deny")
+
+    def test_a_choice_without_a_named_branch_or_from_a_subagent_allows_nothing(self):
+        for rec in ({"allows": [{"action": "push"}]}, {"allows": "push main"}, {"allows": [{"action": "push", "ref": 1}]},
+                    {"allows": [{"action": "push", "ref": "main"}], "isSidechain": True},
+                    {"allows": [{"action": "push", "ref": "main"}], "sessionId": "other"}):
+            with self.subTest(rec=rec):
+                self.log.write_text("")
+                self.choose(extra=rec)
+                self.assertEqual(self.run_("git push origin main"), "deny")
+
+    def test_a_list_after_the_decision_is_not_the_decision(self):
+        two = "**DECISION NEEDED:** may I push to `main`?\n1. Push to main (default)\n2. Leave it\n%s1. Show the diff\n2. Run the tests\n"
+        for between in ("\nNext I could:\n\n", "\n"):
+            for words, kind in (("Option 1: Show the diff", "deny"), ("1", "deny"), ("Option 1: Push to main (default)", None)):
+                with self.subTest(words=words, between=between):
+                    self.answer(words, two % between)
+                    self.assertEqual(self.run_("git push origin main"), kind)
+
+    def test_a_typed_question_about_an_option_is_no_pick_unless_the_option_asks_it(self):
+        reply = "**DECISION NEEDED:** may I push to `main`?\n1. Push main%s\n2. Leave it\n"
+        for words in ("1. Push main?", "option 1 - push main?"):
+            for mark, kind in (("", "deny"), ("?", None)):
+                with self.subTest(words=words, mark=mark):
+                    self.answer(words, reply % mark)
+                    self.assertEqual(self.run_("git push origin main"), kind)
+
+    def test_anything_but_a_go_on_ends_a_choice(self):
+        for words in ("actually, don't", "abort", "undo that", "not on main please", "nope", "leave it for later", "I changed my mind",
+                      "keep it local", "nvm", "hang on", "on second thought keep it local", "only commit", "ignore my last answer",
+                      "please refrain from pushing", "how is it going?"):
+            with self.subTest(words=words):
+                self.log.write_text("")
+                self.choose(("push", "main"))
+                self.say(words)
+                self.assertEqual(self.run_("git push origin main"), "deny")
+
+    def test_picking_the_other_option_later_ends_it(self):
+        self.choose(("push", "main"))
+        self.choose(extra={"allows": [], "refuses": [{"action": "push", "ref": "main"}]})
+        self.assertEqual(self.run_("git push origin main"), "deny")
+        self.say("push to main")
+        self.assertEqual(self.run_("git push origin main"), None)
+        self.choose(extra={"allows": [], "refuses": [{"action": "push", "ref": "main"}]})
+        self.assertEqual(self.run_("git push origin main"), "deny")
+
+    def test_a_picked_plan_option_is_a_go_ahead(self):
+        self.assertTrue(phase_gate.is_go_ahead("Option 1: Approve the plan"))
+        self.assertFalse(phase_gate.is_go_ahead("Option 2: Leave it as it is"))
+        self.assertFalse(phase_gate.is_go_ahead("Option 1: Approve nothing yet"))
+
+
 class OwnerAnswerTests(Transcript):
     def ask_then(self, answer, question=QUESTION):
         self.say("fix the bug")
@@ -192,7 +327,7 @@ class OwnerAnswerTests(Transcript):
         self.assertIn("by hand", self.reason(p))
 
     def test_an_omp_session_file_counts(self):
-        rows = [{"type": "session", "id": SID}]
+        rows: list[dict] = [{"type": "session", "id": SID}]
         for role, text in (("assistant", QUESTION), ("user", "yes")):
             rows.append({"type": "message", "timestamp": datetime.now(timezone.utc).isoformat(),
                          "message": {"role": role, "content": [{"type": "text", "text": text}]}})

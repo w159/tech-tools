@@ -1,5 +1,20 @@
 # Changelog
 
+## 19.10.0 - 2026-12-31: a statusline you set up yourself on Pi, and honest costs
+
+### Added
+- Pi: `/atlas-settings` sets up the statusline with a live preview: rows, order, place, icon, colors and animation of every item, what gives way in a narrow window, eight ready-made layouts and your own buttons. The two-column grid (meters beside the session and each provider) keeps all its rows before anything was used, and `Classic` is the older statusline with its emoji and heat bars. It also gives Bratty and Pi one of Bratty's 68 themes or your own, and changes Bratty's font, mouse, clipboard and other settings. The old Bratty config is kept as `config.before-atlas`.
+- Pi: `atlas_ask` asks in a dialog with buttons.
+
+### Fixed
+- Pi: no cost is shown while the model in use belongs to a plan. On a billed model only billed usage counts, also after a change of model or account, and an unknown price says so.
+- Pi: an answer you click counts as your approval the first time. The gates refused it until you typed it.
+- Pi: a subagent brief that names lean-ctx is no longer refused for not naming `ToolSearch`, which Pi does not have, and the refusals name tools and calls Pi has.
+- The Stop gate no longer sends back a reply that asks `DECISION NEEDED:`, or ends while a job or an agent still runs, over a header ahead of the phase ledger. `done` is held as before.
+- Pi: the update notice gives `pi update git:github.com/w159/tech-tools` in place of the Claude Code command.
+- `atlas-doctor --fix`: renaming a file or folder under `docs/` no longer replaces its plain name (`img`, `BACKLOG`) in code and prose across the project, leaves another file of the same name alone, and corrects the links inside a file that changes folder. A folder named `img` keeps its name.
+- `atlas-doctor`: the finding on low verifier coverage closes when no recent run dispatched an implementer.
+
 ## 19.9.0 - 2026-12-30: a badge for everything that happens on Pi
 
 ### Changed

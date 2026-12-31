@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase ledger for the atlas phase gates (docs/plans/2026-12-21-phase-gates.md sections 1-3, 11).
+"""Phase ledger for the atlas phase gates (docs/plans/2026-12-21_phase-gates.md sections 1-3, 11).
 
 One signed JSON ledger per session at <root>/.atlas/.run/phase/<sid>.json. The lead drives it through the CLI
 verbs (status, record-plan, advance, record-*, name-check, reclass); everything that must come from a real tool result or

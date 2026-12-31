@@ -1,4 +1,5 @@
 // What git knows about a folder, for the home screen: read-only, never a shell, never a fetch.
+import { stripEscapes } from "./strip-escapes.ts";
 import { execFile } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -108,14 +109,14 @@ async function read(cwd: string, git: Git): Promise<Repo | undefined> {
 	// a status too big or too slow still leaves the branch, which costs nothing to ask for
 	const branch = parsed?.branch ?? (await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]))?.trim();
 	return {
-		branch,
+		branch: branch && stripEscapes(branch),
 		files: parsed?.files,
 		ahead: parsed?.ahead,
 		behind: parsed?.behind,
 		worktrees: trees?.worktrees,
 		unchecked: trees?.unchecked ?? 0,
 		stashes: stash === undefined ? undefined : stash.split("\n").filter(Boolean).length,
-		...(at ? { last: { subject: subject!, at: Number(at) * 1000 } } : {}),
+		...(at ? { last: { subject: stripEscapes(subject!), at: Number(at) * 1000 } } : {}),
 	};
 }
 

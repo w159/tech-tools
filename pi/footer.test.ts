@@ -2,8 +2,11 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { footerOnScreen, footerRow, notesNow, registerFooter, saying, statuslineNow, tallies, usageNow } from "./footer.ts";
+import { footerOnScreen, notesNow, registerFooter, saying, statuslineNow, usageNow } from "./footer.ts";
+import { tallies } from "./spend.ts";
 import { panel } from "./side.ts";
+import { layout, sampleFacts } from "./line.ts";
+import { fromPreset } from "./line-config.ts";
 import { lendSubmit, resetBoard, setBoard } from "./kit.ts";
 import { can } from "./look.ts";
 import { atlasFacts, registerStatusline } from "./statusline.ts";
@@ -35,7 +38,9 @@ afterEach(() => {
 });
 
 const usage = (cost: number) => ({ input: 1200, output: 300, cacheRead: 3600, cacheWrite: 200, cost: { total: cost } });
+const START = { type: "custom", customType: "atlas-billing", data: { provider: "start", plan: true } }; // Atlas followed the session from its start
 const entries = [
+	START,
 	{ type: "message", message: { role: "assistant", provider: "anthropic", model: "claude-x-20260101", usage: usage(2) } },
 	{ type: "message", message: { role: "assistant", provider: "openai", model: "gpt-x", usage: usage(0.5) } },
 	{ type: "message", message: { role: "user" } },
@@ -54,7 +59,7 @@ const baseCtx: any = {
 	sessionManager: { getSessionId: () => "s1", getLeafId: () => "l1", getEntries: () => entries },
 };
 
-type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any; typed?: string; rows?: number; panel?: boolean };
+type Options = { limits?: unknown; status?: [string, string][]; branch?: string | null; confirm?: boolean; commands?: string[]; ctx?: any; typed?: string; rows?: number; panel?: boolean; configFile?: string };
 async function mount(options: Options = {}) {
 	const handlers: Record<string, any> = {};
 	const limitsFile = join(dir, `limits-${Math.random()}.json`);
@@ -64,7 +69,9 @@ async function mount(options: Options = {}) {
 	const asked: string[] = [];
 	const appended: [string, unknown][] = [];
 	const pi: any = { appendEntry: (type: string, data: unknown) => void appended.push([type, data]), getThinkingLevel: () => "high", getCommands: () => (options.commands ?? ["home", "deck", "atlas"]).map((name) => ({ name })) };
-	registerFooter({ on: (name, fn) => void (handlers[name] = fn) }, pi, { limitsFile });
+	const all: Record<string, any[]> = {};
+	registerFooter({ on: (name, fn) => void (all[name] ??= []).push(fn) }, pi, { limitsFile, configFile: options.configFile ?? join(dir, "no-such.json") });
+	for (const [name, list] of Object.entries(all)) handlers[name] = async (event: any, on: any) => { for (const fn of list) await fn(event, on); };
 	const ui = {
 		getEditorText: () => options.typed ?? "",
 		setFooter: (f: unknown) => (set.push(f), (factory = f)),
@@ -124,7 +131,7 @@ const tally = (list: unknown[], { oauth = ["anthropic", "openai-codex"], current
 	tallies({
 		modelRegistry: { find: (provider: string, id: string) => ({ provider, id, cost: { input: rate, output: rate } }), isUsingOAuth: (m: any) => oauth.includes(m.provider), getProvider: () => ({ auth: { oauth: { isSubscription: true } } }) },
 		model: current,
-		sessionManager: { getEntries: () => list },
+		sessionManager: { getEntries: () => [billing("start", true), ...list] },
 	} as any);
 const labels = (t: ReturnType<typeof tallies>) => [t.label, Object.fromEntries(t.rows.map((r) => [r.provider, r.label]))];
 
@@ -145,8 +152,8 @@ test("usage entries and summaries go to the provider that spent them", () => {
 	expect(labels(tally(list))).toEqual(["$0.50", { openai: "$0.50", anthropic: "plan" }]);
 });
 
-test("a model without a token price shows no cost", () => {
-	expect(labels(tally([spent("ollama", 0)], { rate: 0 }))).toEqual(["--", { ollama: "--" }]);
+test("a model without a token price says its cost is unknown", () => {
+	expect(labels(tally([spent("ollama", 0)], { rate: 0 }))).toEqual(["unknown", { ollama: "unknown" }]);
 });
 
 test("the provider in use comes first, with the selected model", () => {
@@ -164,7 +171,15 @@ test("a response records its billing once, and extra usage as billed", async () 
 	respond({ [claim]: "overage" });
 	respond({ [claim]: "five_hour", "anthropic-ratelimit-unified-overage-in-use": "true" });
 	respond({ [claim]: "five_hour" });
-	expect(footer.appended).toEqual([true, false, true].map((plan) => ["atlas-billing", { provider: "anthropic", plan }]));
+	expect(footer.appended).toEqual([{ plan: true }, { plan: false, extra: true, until: expect.any(Number) }, { plan: true }].map((billing) => ["atlas-billing", { provider: "anthropic", ...billing }]));
+});
+
+test.each([[-1000, true], [3_600_000, false]])("extra usage ends when the full limit starts over (%i ms from now: plan %p)", async (ms, plan) => {
+	const footer = await mount({ ctx: { modelRegistry: { ...baseCtx.modelRegistry, isUsingOAuth: () => true } } });
+	const h = "anthropic-ratelimit-unified-";
+	footer.handlers.after_provider_response({ status: 200, headers: { [`${h}overage-in-use`]: "true", [`${h}5h-utilization`]: "1", [`${h}5h-reset`]: `${(Date.now() + ms) / 1000}` } }, footer.ctx);
+	await footer.handlers.turn_start({}, footer.ctx);
+	expect(footer.appended.at(-1)![1]).toEqual({ provider: "anthropic", plan, ...(plan ? {} : { extra: true, until: expect.any(Number) }) });
 });
 
 test.each([20, 40, 60, 69, 100, 160])("at %i columns it is one row that fits, and the model stays longest", async (width) => {
@@ -303,7 +318,7 @@ test("Optimize comes first in the bar at every width, whatever is typed", async 
 test("Optimize keeps its place while the panel is shown, and says what a click does now", () => {
 	const act = () => {};
 	const bar = (label: string, state: "idle" | "ready" | "busy" | "undo") =>
-		Bun.stripANSI(footerRow(helpers as any, 160, baseCtx, { usage: { meters: [], spent: "", tokens: "", spend: {} as any }, notes: [], beside: true, toggle: { act, open: true }, optimize: { label, state, act } }, { run: () => act }).row.draw());
+		Bun.stripANSI(layout(fromPreset("atlas"), sampleFacts({ toggle: { act, open: true }, optimize: { label, state, act }, run: () => act }), 160, visibleWidth, { tall: false }).rows[0]!.draw());
 	expect(bar("Optimize", "ready")).toMatch(/^ +\S+ Optimize .*Hide panel/);
 	expect(bar("Stop optimizing", "busy")).toContain("Stop optimizing");
 	expect(bar("Undo optimize", "undo")).toContain("Undo optimize");
@@ -375,21 +390,22 @@ test("the spend is on screen at every width, once", async () => {
 	}
 });
 
-test("three providers have a row each, and one alone is the session", async () => {
-	const by = (...providers: string[]) => ({ sessionManager: { ...baseCtx.sessionManager, getEntries: () => providers.map((provider) => ({ type: "message", message: { role: "assistant", provider, model: "m", usage: usage(1) } })) } });
+test("three providers have a row each, and so does one alone", async () => {
+	const by = (...providers: string[]) => ({ sessionManager: { ...baseCtx.sessionManager, getEntries: () => [START, ...providers.map((provider) => ({ type: "message", message: { role: "assistant", provider, model: "m", usage: usage(1) } }))] } });
 	const three = (await mount({ rows: TALL, limits: both(), ctx: by("anthropic", "openai", "google") })).lines(160);
 	expect(three.slice(2).map((line) => line.split("│")[1]!.trim().split(" ")[0])).toEqual(["Session", "anthropic", "openai", "google"]);
 	const one = (await mount({ rows: TALL, limits: both(), ctx: by("anthropic") })).lines(160).join("\n");
 	expect(one).toMatch(/Session +\$1\.00/);
-	expect(one).not.toContain("anthropic");
+	expect(one).toMatch(/│  anthropic +\$1\.00/); // the owner's grid: the provider in use always has its row
 	const unpriced = (await mount({ rows: TALL, limits: both(), ctx: { sessionManager: { ...baseCtx.sessionManager, getEntries: () => [{ type: "message", message: { role: "assistant", provider: "anthropic", model: "m", usage: usage(0) } }] } } })).lines(160).join("\n");
-	expect(unpriced).toMatch(/│  Session  5\.3k tokens/);
+	expect(unpriced).toMatch(/│  Session +unknown  5\.3k tokens/);
 	expect(unpriced).not.toContain("--");
 });
 
-test("the statusline has no row for what is not known, leaves a small window alone and is there before the first message", async () => {
+test("the grid keeps the row of a limit that is not known, without a figure, leaves a small window alone and is there before the first message", async () => {
 	const reset = await mount({ rows: TALL, limits: { fiveHour: { pct: 42, resetsAt: Date.now() - 1000 } } });
-	expect(reset.lines(160).join("\n")).not.toMatch(/limit|--/);
+	expect(reset.lines(160).join("\n")).toMatch(/5-hour limit +--%/);
+	expect(reset.lines(160).join("\n")).not.toMatch(/42%|resets/);
 	expect((await mount({ rows: 20, limits: both() })).lines(160)).toHaveLength(1);
 	const empty = await mount({ rows: TALL, limits: both(), ctx: { sessionManager: { ...baseCtx.sessionManager, getEntries: () => [] } } });
 	expect(empty.lines(160).slice(1).join("\n")).toMatch(/app +main +open[^]*5-hour limit +42%[^]*7-day limit +90%/);
@@ -402,4 +418,18 @@ test("ATLAS_STATUSLINE=off leaves the bar alone", async () => {
 	} finally {
 		delete process.env.ATLAS_STATUSLINE;
 	}
+});
+
+test("a run records how its account bills before the first answer, also when no headers come", async () => {
+	const footer = await mount({ ctx: { sessionManager: { ...baseCtx.sessionManager, getEntries: () => [] } } });
+	await footer.handlers.agent_start({}, footer.ctx);
+	await footer.handlers.agent_start({}, footer.ctx);
+	expect(footer.appended).toEqual([["atlas-billing", { provider: "anthropic", plan: false }]]);
+});
+
+test("Pi's stand-in for no model is said as no model, without a provider", async () => {
+	const none = { id: "unknown", name: "unknown", provider: "unknown", reasoning: false };
+	const text = (await mount({ rows: TALL, limits: both(), ctx: { model: none, sessionManager: { ...baseCtx.sessionManager, getEntries: () => [] } } })).lines(160).join("\n");
+	expect(text).toContain("no model");
+	expect(text).not.toMatch(/unknown +unknown/);
 });

@@ -22,6 +22,18 @@ from atlas_lazyre import lre
 DISPATCH_TOOLS = {"Agent", "Task"}
 
 
+def on_pi():
+    """Pi has no ToolSearch and dispatches with atlas_agent, so its denials need their own wording."""
+    return os.environ.get("ATLAS_HARNESS") == "pi"
+
+
+def load_hint(selector):
+    """How this harness loads a deferred MCP tool, for a denial that names one."""
+    if on_pi():
+        return f"`tool_search`, or `tools.{selector.replace('-', '_')}` in codemode"
+    return f'ToolSearch("select:{selector}")'
+
+
 # Codex app-server collaboration tool; bare spawn_agent is normalized upstream by atlas_harness.
 CODEX_DISPATCH_TOOL = "collaboration.spawn_agent"
 

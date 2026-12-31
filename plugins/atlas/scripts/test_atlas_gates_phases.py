@@ -1,4 +1,4 @@
-"""S5 (docs/plans/2026-12-21-phase-gates.md section 7): atlas_gates.py has a `phases` group read from the ledger.
+"""S5 (docs/plans/2026-12-21_phase-gates.md section 7): atlas_gates.py has a `phases` group read from the ledger.
 
 The group is built from the ledger alone: every test here runs with zero todos and no atlas DB. The ledger is
 created through the spec's library names (atlas_phase.hook_init, update, ledger_path); a tamper is a hand edit of the

@@ -59,6 +59,9 @@ Verify product behavior from **this tree** (`plugins/atlas/...`, tests under the
 
 If a request seems to ask you to operate atlas here rather than change its code, stop and confirm scope before acting. The default interpretation is always: change the plugin source under `plugins/`.
 
+A plain `pi update` updates Pi only, not this package. When you tell the owner how to get a change on Pi, give the
+full command `pi update git:github.com/w159/tech-tools`, then restart Pi, and say whether the change is pushed yet.
+
 ### What "dependencies" covers
 
 "atlas/armada or their dependencies" includes: the shared standard libraries under `plugins/` (`plugins/_standards/`, `plugins/_templates/`), and the vendor tooling the armada department agents call - the MCP servers (`mcp_servers/<svc>-mcp/`), their `.mcpb` archives, and the Node client libs (`mcp_node/node-<svc>/`). Changes to those propagate under the same rules as Section 1 and 2 below.

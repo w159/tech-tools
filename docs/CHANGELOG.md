@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## atlas 19.10.0, marketplace 6.25.0 - 2026-12-31: a statusline you set up yourself on Pi, and honest costs
+
+- Added, `/atlas-settings` on Pi (atlas): the statusline with a live preview, Bratty's 68 themes for Bratty and Pi together, and Bratty's terminal settings with a backup of the old config.
+- Added, `atlas_ask` on Pi (atlas): questions in a dialog with buttons. Fixed with it: a clicked answer counts as approval the first time.
+- Fixed, cost on Pi (atlas): none while the model in use belongs to a plan, only billed usage otherwise, and `unknown` where the billing or the price is not known.
+- Fixed, subagent launches on Pi (atlas): a brief that names lean-ctx is no longer refused for not naming `ToolSearch`, which Pi does not have. The refusal, the brief it proposes and the refusal of a read-only shell command now name tools and calls Pi has.
+- Fixed, Stop gate (atlas): a reply that asks `DECISION NEEDED:`, or ends while a job or an agent still runs, is no longer sent back because its header names a phase ahead of the ledger. A `done` header is held as before.
+- Fixed, update notice on Pi (atlas): it told you to run `claude plugin update`; it now gives `pi update git:github.com/w159/tech-tools`, then restart Pi.
+- Fixed, `atlas-doctor` (atlas): the finding on low verifier coverage never closed once the work moved into the main loop, where no implementer is dispatched.
+- Fixed, `atlas-doctor --fix` (atlas): renaming a file or folder under `docs/` no longer replaces its plain name (`img`, `BACKLOG`) in code and prose across the project, and web addresses and mentions of another file with the same name are left alone. Links inside a file that changes folder now follow it. `docs/audits/img` keeps its name.
 - Added, statusline on Pi (atlas): the context, the 5-hour and 7-day limits and the spend per provider are back under the bar at the bottom, with the project, the branch and what other extensions report. Where the table of the spend does not fit, the first line has the total in money and tokens. The statusline is there with the side panel open or hidden; the panel leaves those figures to it and shows them only in a window under 24 rows or with the statusline off. `ATLAS_STATUSLINE=off` leaves it out.
 
 ## atlas 19.9.0, marketplace 6.24.0 - 2026-12-30: a badge for everything that happens on Pi
@@ -296,7 +306,7 @@
 - ThreatLocker connector (armada): the service is deprecated. Removed `mcp_servers/threatlocker-mcp`, `mcp_node/node-threatlocker`, the shipped bundle, its userConfig keys, gateway catalog entry, security-department commands, skills and agents, and the atlas references (agent `disallowedTools`, dashboard, docs and test tables). Left in place: changelog and audit history, the gateway runbook's record of the live deployment, atlas test fixtures that use the old tool names as sample data, and the default URL and comments in `mcp_servers/_shared` (hashed into every bundle, so they go with the next rebuild). The live gateway still has the ThreatLocker backend and Key Vault secrets until it is redeployed and they are deleted.
 
 ### Done
-- Phase gates (atlas), roadmap item closed: the phase ledger, red and green capture, the PreToolUse gate, Stop rule x, the status surfaces and the docs (`docs/plans/2026-12-21-phase-gates.md`, `docs/architecture/phase-gates.md`) pass the full gate. Evidence, 2026-12-23, run from a Pi lead session: `bash scripts/gate.sh full` exit 0 (atlas-py 158 s, lab-py, bun-omp-mod, bun-pi, mod-gate-live all pass; `mcp-tsc` NOT RUN, warn-only, no `npm ci` in the servers); `pytest plugins/atlas/hooks/test_phase_*.py plugins/atlas/scripts/test_atlas_phase.py` 320 passed; the accepted baseline 109 passed. This session's own work went through the ledger: plan, red run of the named check, validate, then the edit.
+- Phase gates (atlas), roadmap item closed: the phase ledger, red and green capture, the PreToolUse gate, Stop rule x, the status surfaces and the docs (`docs/plans/2026-12-21_phase-gates.md`, `docs/architecture/phase-gates.md`) pass the full gate. Evidence, 2026-12-23, run from a Pi lead session: `bash scripts/gate.sh full` exit 0 (atlas-py 158 s, lab-py, bun-omp-mod, bun-pi, mod-gate-live all pass; `mcp-tsc` NOT RUN, warn-only, no `npm ci` in the servers); `pytest plugins/atlas/hooks/test_phase_*.py plugins/atlas/scripts/test_atlas_phase.py` 320 passed; the accepted baseline 109 passed. This session's own work went through the ledger: plan, red run of the named check, validate, then the edit.
 
 ### Fixed
 - Full gate (`scripts/gate.sh full`) gives the same result inside an agent session as in a clean shell: it unsets the harness session variables (`ATLAS_*` except `ATLAS_TEST_*`, `PI_*`, `OMP_*`, `CODEX_*`, `CLAUDE_CODE_*` except auth, `CLAUDECODE`, and billion-context's `BILLION_*`, `BILI_*`, `ACP_*`). From a Pi lead, 7 tests failed before (`test_atlas_team.py` x2, `test_telemetry_wiring.py`, `test_atlas_analytics.py`, `test_atlas_mux.py` x2, `pi/context.test.ts`).

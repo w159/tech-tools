@@ -2,7 +2,7 @@
 
 The status header (`**ATLAS** | <glyph> <phase> | <state>`) displays the phase. It does not set it. The phase lives in a signed ledger that hooks and `atlas_phase.py` write from real tool results and from the owner's own messages. A reply that claims a later phase than the ledger holds is blocked at Stop by rule x.
 
-Spec and rulings: `docs/plans/2026-12-21-phase-gates.md` (section 11 overrides earlier sections).
+Spec and rulings: `docs/plans/2026-12-21_phase-gates.md` (section 11 overrides earlier sections).
 
 ## Why
 
@@ -123,6 +123,7 @@ An unattended run at effort high stays denied at validate. That is by design.
 - PostToolUse and PostToolUseFailure: red and green capture and read counting, bound in `hooks/event_dispatch.py` under `PostToolUse` and `PostToolUseFailure`.
 - Stop: rule x, "header ahead of ledger", defined in `contracts/operating-contract.json` as the Stop-only rule named "header ahead of ledger". `hooks/completion_gate_core.py` `_settle_phase` first moves the ledger up to the header's phase where the artifacts allow. The rule then blocks when the header phase is later than the ledger display phase, or the signature does not verify; a refused `done` also names a missing CHANGELOG entry. `docs` has no ledger artifact, so a `done` header there goes straight to rules a through w. It runs for an orchestrating session and also for a non-orchestrating, non-worker session that has a ledger; a session with no ledger prints nothing and is never blocked (`hooks/completion_gate_core.py` `_phase_ahead_reason`, called from `_main`).
 - A second task in the same session (main loop, since 19.0.0): the owner's next message after `done` is noted (`hook_next_prompt`), and nothing else happens, so a thanks or a question costs nothing. The first code edit, implementer or test seat, or `record-plan` after it starts the ledger again at `research` (`scripts/atlas_phase.py` `hook_reopen`): a new plan, red run, green run and verifier finding are needed, and nothing from the finished task counts. Code written through the shell is found at Stop against the last accepted state (`hooks/completion_gate_core.py` `_reopen_for_shell_edits`). The last five finished tasks stay in the ledger under `cycles`. Under `ATLAS_MODE=team` a finished ledger stays finished, as in 18.x. Tests: `tools/atlas-lab/scripts/test_loop_second_task.py`.
+- Stop: a reply that waits (`_is_waiting`: a `DECISION NEEDED:` line, a running background job or a dispatch in flight) passes rule x with any header but `done`; it claims nothing, and in 14 days of transcripts such replies only had their label rewritten.
 - Stop: rule x also covers the idle turn (`hooks/completion_gate_core.py` `_idle_turn_reason`). It blocks a ledger session whose header is not `done` or `blocked` when the reply has no `DECISION NEEDED:` line and no dispatch or background job is running. It blocks once per turn, exempts workers and sidechains, and `ATLAS_PHASE_GATE=off` disables it.
 
 Every gate fails open on its own crash (a fault row via `atlas_hook_guard.fault`, then allow). A subagent is held to the key and ledger tamper rules only (`hooks/phase_gate_pre.py` `_check`). A gate also allows when the session is a worker or when no ledger and no seen-marker exist (except a call naming `phase.key` or `phase-seen`, see the ledger section).

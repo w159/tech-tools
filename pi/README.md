@@ -74,7 +74,7 @@ Each fact has one place, and what needs nothing from you is not drawn.
 | Buttons above the prompt | What makes sense next: the answers a reply offers, a way out of an error, or the tasks that fit this project now: finish what is open, check, commit, push, bump and release, review, test, refactor. Nothing while Atlas works. |
 | Prompt | One field. `/` in it opens the commands. |
 | Bar at the bottom | `Optimize`, `Commands`, `Home`, `Hide panel` and the model. Where neither the statusline nor the panel is shown, also the context, the spend, and a limit once it runs low. |
-| Statusline | Under the bar, with or without the panel: the project, the branch, how long Atlas has been open and, without the panel and where there is room, what other extensions report; then the context, the 5-hour and the 7-day limit, each with a meter, beside what the session and up to three providers spent (of four or more the first two, and how many more). In a window of at least 60 columns and 24 rows; below about 90 columns the spend is one total on its first line (with the panel open, below about 126). A click opens the details, on the context it offers to compact. |
+| Statusline | Under the bar, with or without the panel. At the start: the project, the branch and how long Atlas has been open, then the context, the 5-hour and the 7-day limit, each with a meter, beside what each provider used. In a window of at least 60 columns and 24 rows. A click opens the details, on the context it offers to compact. Every item can be moved, restyled or left out ([below](#statusline-and-settings)). |
 
 Everything that can be clicked is a button, has a `›` or lights up under the pointer. Clicks need Pi's full-screen mode,
 which is its default.
@@ -106,10 +106,46 @@ what is cut can be the check that failed. Let it skip Atlas's rows, or turn it o
 | Proof | The changes in the panel, `/proof`, `ctrl+alt+p` | Files changed, the last checks and your open asks. A click marks an ask done. |
 | Agents | The agents in the panel, `/atlas-agents`, `ctrl+alt+w` | Running, unfinished and recent `atlas_agent` runs: read, stop, resume. Also what `bg_run`, `bg_delegate` and Fusion run in the background, with their output as it comes; `/kill <id>` stops one. |
 | Learning | `/atlas-learn`, `ctrl+alt+l` | What Atlas does differently in this project, with a switch for each, then the rules it wrote and what each one did ([below](#learning)). |
+| Settings | `/atlas-settings` | The statusline, themes for Bratty and Pi, and the terminal ([below](#statusline-and-settings)). |
 | Board | The state in the panel, `/atlas [overview\|plan\|agents\|checks\|activity]`, `ctrl+alt+a` | The five tabs that Claude Code and omp have too. |
 
 `Close`, a click outside or Esc closes any of them. The arrow keys, Enter, Tab and the wheel work everywhere.
 `alt` is the option key on a Mac.
+
+## Statusline and settings
+
+`/atlas-settings` opens the settings, and so does the button `Settings` once you put it in the statusline. Everything is
+saved as you change it, and the real statusline is drawn at the top while you edit. The buttons do what the keys beside them do; `W` and `S` change the preview's width and figures. Where the session has no figure yet, the preview fills in an example, so every item can be seen and arranged; on a plan it never shows a price.
+`Undo` (or `Z`) takes back the last
+change, also a theme or a terminal setting, as long as the settings are open. A file that was edited by something else
+since is left alone, and the page says so.
+
+| Page | What you set |
+|---|---|
+| Layout | A ready-made layout to start from (`Atlas`, `Classic`, `Minimal`, `Pills`, `Columns`, `Workbench`, `Everything`, `Plain ASCII`), up to 6 rows, the order of the items, and left, center or right for each. Shift and an arrow key move an item. `Atlas`, `Classic` and `Everything` hold the two-column grid: context, 5-hour and 7-day limit beside the session and each provider. Its rows stay when a figure is not known yet (`--%`). `Classic` is the older statusline: emoji, half-height heat bars and short labels. |
+| Items | Every item, shown or hidden. Enter opens one: place, icon, colors, look, animation, and what it does when there is no room: get shorter, drop out, wrap to a new line or stay, and which one gives way first. |
+| Buttons | Your own: a button that runs a Pi command, sends a prompt or runs a shell command, a fixed text, or the output of a command that repeats. A shell command is asked about before its first run. |
+| Style | Icon set (Nerd Font, emoji, plain signs or ASCII), meters, spacing, motion and its speed, and the window size under which the statusline goes. |
+| Themes | The 68 themes that come with Bratty and your own Ghostty and Bratty ones, with a sample. Enter gives Bratty and Pi the same colors, for light, dark or both. |
+| Terminal | Bratty: font, size, cursor, window, mouse, right-click, copy on select, clipboard, keys and history. Pi: full-screen mode, its copy on select, scrollbar and wheel. |
+
+What it cannot do, and says on its pages:
+
+- The first change of Bratty's config keeps the old file beside it as `config.before-atlas`. Only the lines you change are
+  touched. If there was no config, that backup is an empty file. A file that your config includes wins over it, and the page names that file.
+- Bratty applies a change at once when it knows `bratty reload-config`. An older Bratty needs `Reload Configuration` or a
+  restart. Padding and history count for panes opened from then on, and a pane you zoomed by hand keeps its font size.
+- Bratty has no menu on a right-click in the terminal; you choose what a right-click does instead. It ignores opacity, blur and the bell.
+- Pi's own settings, and a change of light and dark that Pi follows by itself, need a restart of Pi. Another open Pi shows
+  a new statusline after its restart.
+
+### Cost
+
+While the model in use belongs to a plan, no amount is shown. On a model billed by use, the amount counts only what was
+billed, also after you changed the model or the account in the session. Where the way of billing or the price is not known,
+it says `cost unknown`, or `$1.20 + unknown`. A Claude plan token given as a key (`ANTHROPIC_OAUTH_TOKEN`) counts as a plan.
+In a session from before Atlas recorded the billing, the older usage is `unknown` for a provider that has both plans and
+keys, because today's login does not say how it was paid. Prices are the ones Pi lists; the invoice of the provider is the last word.
 
 ## Which version runs
 
@@ -135,7 +171,8 @@ other than `main` (`git -C ~/.pi/agent/git/github.com/w159/tech-tools status -sb
 | Proof warning | A reply that claims done while code has no passing check gets a line under it; the model is not told. |
 | Push doctor | A failed `git push` gets its cause and fix appended to the tool result, and a `Fix push` move. It never pushes or fetches. |
 | Window guard | Asks before a shell tool opens a window: allow once, allow for this session, or block. Workers and modes without a dialog block it. |
-| Spend | Dollars for usage billed per token. A subscription login shows `plan`, Claude included, until Anthropic's response headers say a request was billed as extra usage; only those requests count in dollars. More than one provider get a row each in the statusline where its table fits, or in the panel where that has the usage. |
+| Spend | Dollars only for usage billed by use, and none while the model in use belongs to a plan ([how](#cost)). A Claude login counts as a plan until Anthropic's response headers say that a request was billed as extra usage; only those requests count in dollars. |
+| Questions | `atlas_ask`: the agent asks in a dialog with buttons. Your pick counts as your approval the first time, for the gates too, for exactly what it says, for two hours or until you write anything but a go-on ("yes, thanks", "continue"), in the chat or as your own answer in a later dialog. Picking an option that says no to it ends it too. |
 | Autocomplete | `%` in the prompt completes agent names, unfinished run ids, live team ids and open finding ids. |
 | Reply label | The `**ATLAS**` header line of a reply as the badge of its phase; a reply without one gets the badge `Reply`. A final reply without one gets one with the phase of the ledger, marked as added by Atlas. |
 | Notices | Lines that a screen already shows ("Atlas ready", the score of the last run) are left out of the conversation; `ATLAS_QUIET=off` brings them back. |
@@ -154,10 +191,11 @@ other than `main` (`git -C ~/.pi/agent/git/github.com/w159/tech-tools status -sb
 | `NO_COLOR`, `ATLAS_ASCII=1` | Brackets around buttons, no colour or no Unicode |
 
 The colours come from your Pi theme, light or dark. Pi's own default theme is tuned to match; `ATLAS_PI_THEME=off` leaves
-it alone, and a theme you chose is never changed.
+it alone, and a theme you chose is changed only when you apply another one in the settings.
 
 Files the mods write: `atlas-deck.json` in Pi's agent folder (use counts and pins) and
-`~/.pi/agent/statusline-limits.json` (the last limits seen). Proof keeps its records as entries in the session.
+`~/.pi/agent/statusline-limits.json` (the last limits seen). The settings write `atlas-statusline.json`,
+`atlas-theme-before.json` and `themes/atlas-*.json` there, Pi's `settings.json`, and Bratty's `config`. Proof keeps its records as entries in the session.
 
 Recommended Pi settings: `quietStartup: true`, and `enabled: false` for `pi-open-tui`, which draws a footer too.
 
@@ -225,6 +263,8 @@ Switches:
 | `ATLAS_PI_THEME=off` | The tuning of Pi's default theme |
 | `ATLAS_GLYPHS=off` | Round buttons and icons |
 | `ATLAS_QUIET=off` | The filter on notices |
+| `ATLAS_PI_SETTINGS=off` | `/atlas-settings`; a statusline you saved stays |
+| `ATLAS_PI_ASK=off` | The question dialog (`atlas_ask`) |
 | `ATLAS_PI_PROMPT=off` | The prompt field (Pi's editor comes back; clicks that run a command stop working) |
 | `ATLAS_PI_DECK=off` | Command deck (`/` types as usual) |
 | `ATLAS_PI_HOME=off` | Home |

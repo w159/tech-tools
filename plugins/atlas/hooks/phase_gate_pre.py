@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse phase gate (spec docs/plans/2026-12-21-phase-gates.md section 4A-4E, ruling 11.5/11.6).
+"""PreToolUse phase gate (spec docs/plans/2026-12-21_phase-gates.md section 4A-4E, ruling 11.5/11.6).
 
 handle(data) -> hook output dict (tripwire_common._deny form) or None (allow). hooks/phase_gate.py routes
 PreToolUse here inside its own fail-open guard; main() is the same check as a stdin/stdout hook for tests

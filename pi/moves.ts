@@ -88,7 +88,8 @@ export function registerMoves(view: Pick<ExtensionAPI, "on"> | { on(event: strin
 			const draft = ctx.ui.getEditorText();
 			ctx.ui.setEditorText(draft.trim() ? `${draft}\n${chosen.text}` : chosen.text);
 		}
-		else if (ctx.isIdle()) pi.sendUserMessage(chosen.text);
+		// through the prompt, so the click counts as the owner's own words
+		else if (ctx.isIdle() && !submitLine(chosen.text)) pi.sendUserMessage(chosen.text);
 	};
 
 	/** Puts the row up, redraws it, or takes it away. */

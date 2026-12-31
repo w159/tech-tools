@@ -4,7 +4,7 @@ FILES_CHANGED: none
 EVIDENCE: Two findings change the approved design.
 - The doc says a Bash command that exits non-zero fires PostToolUseFailure, with `error` starting `Exit code N`. PostToolUse is for calls that succeeded. hooks/hooks.json has no PostToolUseFailure group, and event_dispatch.py:60 BINDINGS and :98 BUDGET_S hold only Pre and Post.
 - The PostToolUse Bash `tool_response` is `{stdout, stderr, interrupted, isImage}` with no exit code. hooks/git_guard.py:425 `_succeeded` relies on the same fact.
-DELIVERABLE: (the spec, for docs/plans/2026-12-21-phase-gates.md)
+DELIVERABLE: (the spec, for docs/plans/2026-12-21_phase-gates.md)
 ```
 # Phase gates spec (2026-12-21)
 Paths are relative to plugins/atlas/. "NEW" = does not exist today.
@@ -149,7 +149,7 @@ Loop-back: a change in S1 to the ledger schema or the library names re-runs the 
 5. Order of work: a failing test per stage is written and run red before any stage code (test wave), then S1, then S2 to S6 together, then S7 and S8.
 Not read: atlas_todo.counts and load bodies; atlas_scope.is_target_code body; atlas_env.apply_store_env and the store writer; GateRulesContract body (test_atlas_contract.py:495); view/panel/pane/sidebar-types.ts; atlas_resolve CLI output shape; atlas_mux _validate and cmd_spawn argument names; the omp twin; atlas_lessons.parse_failures signature; the full text of tripwire_shell_policy._team_mux_verb.
 ```
-NEXT: Lead saves the DELIVERABLE block as docs/plans/2026-12-21-phase-gates.md. Answer the three open questions, then dispatch S1. S2, S3, S5 and S6 can go out together after S1 lands, and S4 can follow the same wave.
+NEXT: Lead saves the DELIVERABLE block as docs/plans/2026-12-21_phase-gates.md. Answer the three open questions, then dispatch S1. S2, S3, S5 and S6 can go out together after S1 lands, and S4 can follow the same wave.
 exit 0## 11. Rulings after the test wave (lead, 2026-12-21)
 Red run recorded by the lead: 8 pytest files and mod/data/ledger.test.ts all exit nonzero (164 tests defined; the cause is the missing atlas_phase module, the missing hooks and the missing doc). 5 guard pins in test_self_improvement_guard.py already pass: doctor, lessons and trials write no gate path today.
 1. Signatures: hook_init(root, sid, class_name=None, effort=None) (defaults implement/high); hook_note_read(root, sid); update(root, sid, fn) where fn mutates the doc in place and may return it.

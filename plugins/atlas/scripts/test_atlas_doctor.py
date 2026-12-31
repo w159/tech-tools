@@ -2139,6 +2139,28 @@ class AtlasDoctorMiningTest(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0]["severity"], "HIGH")
 
+    def test_verifier_coverage_finding_closes_when_no_run_dispatches_implementers(self):
+        rid = atlas_db.start_run(self.conn, self.pid, "s1")
+        atlas_db.finalize_run(self.conn, rid)
+        atlas_db.log_dispatch(self.conn, rid, "atlas:implementer")
+        self.conn.commit()
+
+        def status():
+            atlas_doctor.mine(self.conn, self.root)
+            return self.conn.execute(
+                "SELECT status FROM findings WHERE fingerprint LIKE '%:verifier_coverage_low'"
+            ).fetchone()[0]
+
+        self.assertEqual(status(), "open")
+        for i in range(50):  # the window moves on to main-loop runs
+            atlas_db.finalize_run(self.conn, atlas_db.start_run(self.conn, self.pid, f"m{i}"))
+        self.conn.commit()
+        self.assertEqual(status(), "resolved")
+
+    def test_verifier_coverage_without_runs_judges_nothing(self):
+        found = atlas_doctor.mine_low_verifier_coverage(self.conn, self.root)
+        self.assertFalse(getattr(found, "evaluated", None))
+
     def test_tool_error_rate_miner(self):
         for i in range(10):
             atlas_db.insert_tool_call(

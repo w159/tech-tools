@@ -60,7 +60,7 @@ def __getattr__(name):
     raise AttributeError(name)
 
 
-from tripwire_common import (CODEX_DISPATCH_TOOL, DISPATCH_TOOLS, LEAN_CTX_TOKENS, REQUIRED_SPEC_BLOCKS, RESOLVE_CMD, SPAWN_TEAM_CMD, _OWN_SCRIPTS, _PAYLOAD_CWD, _PAYLOAD_TUID, _SCOPE_LINE, _deny, _in_subagent, _is_uri_path, _lean_hits, _norm_agent, _read_json, _record_fault, _scope_matrix, _user_facing_scripts_dir)  # noqa: E402, F401
+from tripwire_common import (CODEX_DISPATCH_TOOL, DISPATCH_TOOLS, LEAN_CTX_TOKENS, REQUIRED_SPEC_BLOCKS, RESOLVE_CMD, SPAWN_TEAM_CMD, _OWN_SCRIPTS, _PAYLOAD_CWD, _PAYLOAD_TUID, _SCOPE_LINE, _deny, _in_subagent, _is_uri_path, _lean_hits, _norm_agent, _read_json, _record_fault, _scope_matrix, _user_facing_scripts_dir, load_hint, on_pi)  # noqa: E402, F401
 from tripwire_agent_naming import (AGENTS_DIR, AUTONAMES_RELPATH, AUTONAME_INFLIGHT_SECS, AUTONAME_MAX, BUILTIN_ROLE, DEFAULT_REPORT_LINE, OMP_AGENTS_DIR, SCRIPTS_DIR, _NAME_STOPWORDS, _PENDING_AUTONAME, _PENDING_REPORT, _PIN_TIER_DEFAULTS, _SAFE_AGENT_NAME, _autoname, _builtin_agent, _effort_override, _expands_pin, _frontmatter_list, _frontmatter_model, _frontmatter_value, _inherited_selector, _model_override, _name_base, _name_missing, _name_state, _omp_pinned_models, _pin_selectors, _record_agent_id, _reserve_name, _resolver_values, _tier_accepted, _tier_hint)  # noqa: E402, F401
 from tripwire_dispatch_spec import _not_simple_note
 from tripwire_dispatch_spec import (BURST_SECS, CLOSING_ROLES, SPEC_DENIES_RELPATH, _BLOCK_LABEL_RE, _CHEAP_MODEL, _CLAUSE_START, _LABEL_SUFFIX, _NEXT_LABEL_LINE_RE, _NUMBERED_RE, _PATHS_LINE, _PROTOCOL_CACHE, _PROTOCOL_FILE, _ROLE_CLASS, _SPEC_HINTS, _advisory, _block_body, _burst_note, _cheap_exploration, _close_dispatch, _default_scope, _dispatch_paths, _is_read_only_role, _is_working_role, _mark_team_launched, _mechanical_tier, _not_simple_note, _omp_harness, _route_brief, _run_key, _runner_steps_problem, _scope_gate, _scope_problem, _scope_suggestion, _simple_task, _spec_advisory_claimed, _spec_skeleton, _team_blocks, _team_note, _foreign_worker, _loop_refusal, _team_route, _unbounded_dispatch, _working_seats)  # noqa: E402, F401
@@ -537,11 +537,12 @@ def _toolkit_gap(tinput, root=None):
     prompt = _block_body(str(tinput.get("prompt") or ""), ("TOOLS:",)) or ""
     low = prompt.lower()
     # ATLAS_TOOLKIT_LOAD=omp is set only by the omp hook bridge: omp has no ToolSearch (tools are bash tool commands),
-    # so the load step cannot be asked of it. The named-navigation-tool requirement below still applies.
+    # so the load step cannot be asked of it; nor of Pi, where the worker's tools are given to it. The named-navigation-tool requirement below still applies.
     has_load = (
         "ToolSearch" in prompt
         or "toolsearch" in low
         or os.environ.get("ATLAS_TOOLKIT_LOAD") == "omp"
+        or on_pi()
     )
     has_nav = (
         "lean-ctx" in low
@@ -558,6 +559,9 @@ def _toolkit_gap(tinput, root=None):
     return agent
 
 
+_PI_TOOLS = "TOOLS: lean-ctx (ctx_compose, ctx_search, ctx_read); context-mode ctx_execute for noisy output."
+
+
 def _toolkit_gap_reason(tool, gap):
     """Deny text for a dispatch missing its code-nav TOOLS block.
 
@@ -569,6 +573,11 @@ def _toolkit_gap_reason(tool, gap):
             "e.g. `TOOLS: use lean-ctx via its bash tool commands (run mcp__lean_ctx_ctx_search -j '<JSON>', "
             "_ctx_read, _ctx_glob); noisy output via context-mode ctx_execute`. "
             f"Without it {gap} greps the tree."
+        )
+    if on_pi():
+        return (
+            f"DENY - this {tool} dispatch is missing the code-nav TOOLS block. Add one line to the task, "
+            f"e.g. `{_PI_TOOLS}`. Without it {gap} greps the tree."
         )
     return (
         f"DENY - this {tool} dispatch is missing the code-nav TOOLS block. "
@@ -593,6 +602,8 @@ def _role_block(agent, root=None):
         )
     elif not _lean_ctx_reachable(root):
         tools = None  # lean-ctx is not installed here: do not paste a TOOLS line that cannot be followed
+    elif on_pi():
+        tools = _PI_TOOLS
     else:
         tools = (
             "TOOLS: one batched ToolSearch select of lean-ctx (ctx_compose, ctx_search, ctx_read), "
@@ -602,6 +613,8 @@ def _role_block(agent, root=None):
     call = (
         f'task(agent="{role}", name="<Slice{role.title()}>", task='  # omp: bare role, `task` not `prompt`
         if os.environ.get("ATLAS_TOOLKIT_LOAD") == "omp"
+        else f'atlas_agent(agent="{role}", name="<slice>-{role}", task='
+        if on_pi()
         else f'Agent(subagent_type="{agent}", name="<slice>-{role}", description="<3-5 words>", prompt='
     )
     lines = [call] + ([tools] if tools else [])
@@ -1148,7 +1161,7 @@ def _native_tool_policy(payload):
                     f'(server "{server}") is configured for this project, so the '
                     f"replacement is reachable even from a subagent: if `{replacement}` "
                     f"is not in your tool list yet, load it first with "
-                    f'ToolSearch("select:{selector}"), then call `{replacement}` '
+                    f"{load_hint(selector)}, then call `{replacement}` "
                     "(1:1 replacement). If lean-ctx is unusable here, set "
                     "ATLAS_TRIPWIRE_HARD=off to disable this deny."
                 )

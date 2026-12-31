@@ -230,9 +230,15 @@ Hard boundaries:
   `--fix` never invents a date: it takes the one already embedded in the name (the
   author's own claim about what the artifact is *about*), else the file's first
   commit date, else its mtime. Renames go through `git mv` so history follows the
-  file, and every reference is then rewritten tree-wide -- the full path, the bare
-  filename, and the bare stem -- in markdown, code, and comments alike, because a
-  rename that leaves dangling references has traded one defect for a worse one. The
+  file, and references are then rewritten tree-wide in markdown, code, and comments
+  alike: full and partial paths, relative Markdown links (also those inside a file that
+  changed folder), a filename with its extension, and a bare name that opens with a
+  number or carries a date (`00-master-plan`). A plain word (`backlog`, `dark-mode`) is
+  never replaced on its own, because it is also an identifier in code. A mention that
+  leads to another file is left alone, and so is a bare filename that another file also
+  has. Web addresses are never changed, not even those of the repository itself. A path that code joins from pieces
+  (`ROOT / "docs" / "X.md"`) is not recognized: search for the old name after a file
+  changes folder. A folder named `img` keeps its name. The
   tool excludes its own source and tests from that rewrite: they cite example names
   as fixtures, and rewriting them inverts the tool's own meaning.
 

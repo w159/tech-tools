@@ -20,6 +20,8 @@ export interface Meter {
 	percent: number;
 	/** What it is a share of, or when it starts over. */
 	detail: string;
+	/** Whose limit it is. */
+	by?: string;
 }
 export interface SideFacts {
 	project: string;

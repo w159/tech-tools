@@ -413,6 +413,179 @@ class UnderscoreFixer(unittest.TestCase):
         self.assertIn("MASTER_PLAN.md", text)
         self.assertIn(moved[0][1].rsplit("/", 1)[-1], text)
 
+    def test_an_undated_folder_name_is_rewritten_only_as_a_path(self):
+        """Observed defect: renaming docs/audits/shots turned every `shots` in the code into the new name."""
+        code = "const shots = 1; // shots/ and other/shots\n"
+        self._write("docs/audits/shots/a.png", "x")
+        self._write("src/ui.js", code)
+        self._write("README.md", "![a](docs/audits/shots/a.png)\n")
+        self._write("docs/wiki/a.md", "![a](../audits/shots/a.png)\n")
+        self._write("docs/audits/2026-01-02_b.md", "![a](shots/a.png) ![a](./shots/a.png) shots\n")
+        _, moved = self._fix(["docs/audits/shots/a.png"])
+        new = moved[0][1]
+        name = new.rsplit("/", 1)[-1]
+
+        def text(rel):
+            return (self.root / rel).read_text(encoding="utf-8")
+
+        self.assertEqual(text("src/ui.js"), code)
+        self.assertEqual(text("README.md"), f"![a]({new}/a.png)\n")
+        self.assertEqual(text("docs/wiki/a.md"), f"![a](../audits/{name}/a.png)\n")
+        self.assertEqual(text("docs/audits/2026-01-02_b.md"), f"![a]({name}/a.png) ![a]({name}/a.png) shots\n")
+
+    def test_a_plain_doc_name_leaves_words_and_other_folders_alone(self):
+        self._write("docs/BACKLOG.md", "x")
+        self._write("src/app.py", "BACKLOG = []  # docs/BACKLOG.md, not other/BACKLOG.md\n")
+        self._write("docs/wiki/a.md", "[b](../BACKLOG.md#top)\n")
+        self._fix(["docs/BACKLOG.md"])
+        self.assertEqual(
+            (self.root / "src/app.py").read_text(encoding="utf-8"),
+            "BACKLOG = []  # docs/architecture/backlog.md, not other/BACKLOG.md\n",
+        )
+        self.assertEqual(
+            (self.root / "docs/wiki/a.md").read_text(encoding="utf-8"), "[b](../architecture/backlog.md#top)\n"
+        )
+
+    def _after(self, files, paths):
+        """The text of every file once `paths` are renamed; {n} in an expectation is the first new name."""
+        for rel, text in files.items():
+            self._write(rel, text)
+        _, moved = self._fix(paths)
+        self.names = [new.rsplit("/", 1)[-1] for _, new in moved]
+        return {rel: (self.root / rel).read_text(encoding="utf-8") for rel in files if (self.root / rel).is_file()}
+
+    def test_a_partial_path_follows_the_rename(self):
+        got = self._after(
+            {
+                "docs/plans/design.md": "x",
+                "docs/plans/dark-mode/x.md": "x",
+                "README.md": "see plans/design.md, /abs/repo/docs/plans/design.md, plans/dark-mode/x.md\n",
+                "src/a.py": "# plans/dark-mode/x.md, plans/design.html, other/design.md\n",
+            },
+            ["docs/plans/design.md", "docs/plans/dark-mode/x.md"],
+        )
+        design, dark = self.names
+        self.assertEqual(
+            got["README.md"], f"see plans/{design}, /abs/repo/docs/plans/{design}, plans/{dark}/x.md\n"
+        )
+        self.assertEqual(got["src/a.py"], f"# plans/{dark}/x.md, plans/design.html, other/design.md\n")
+
+    def test_a_file_that_is_not_markdown_follows_the_rename(self):
+        got = self._after(
+            {"docs/audits/report.pdf": "x", "README.md": "read report.pdf; see audits/report.pdf\n"},
+            ["docs/audits/report.pdf"],
+        )
+        self.assertEqual(got["README.md"], f"read {self.names[0]}; see audits/{self.names[0]}\n")
+
+    def test_a_plain_word_beside_the_folder_is_not_a_link(self):
+        got = self._after(
+            {
+                "docs/plans/dark-mode/x.md": "x",
+                "docs/plans/2026-01-01_n.md": 'The (dark-mode) flag, class="dark-mode", [d](dark-mode), dark-mode/x.md\n',
+            },
+            ["docs/plans/dark-mode/x.md"],
+        )
+        n = self.names[0]
+        self.assertEqual(
+            got["docs/plans/2026-01-01_n.md"], f'The (dark-mode) flag, class="dark-mode", [d]({n}), {n}/x.md\n'
+        )
+
+    def test_another_folders_file_of_the_same_name_is_left_alone(self):
+        files = {
+            "pkg/BACKLOG.md": "x",
+            "pkg/README.md": "[own](BACKLOG.md) [top](../docs/BACKLOG.md)\n",
+            "pkg/a.py": 'HERE / "BACKLOG.md"\n',
+            "docs/BACKLOG.md": "x",
+        }
+        got = self._after(files, ["docs/BACKLOG.md"])
+        self.assertEqual(got["pkg/README.md"], "[own](BACKLOG.md) [top](../docs/architecture/backlog.md)\n")
+        self.assertEqual(got["pkg/a.py"], files["pkg/a.py"])
+
+    def test_two_moves_with_one_name_keep_their_own_targets(self):
+        self._write("docs/plans/2026-01-01_design.md", "x")
+        self._write("docs/specs/2026-02-02_design.md", "x")
+        self._write("README.md", "docs/plans/design.md docs/specs/design.md design.md\n")
+        moved = [(f"docs/{d}/design.md", f"docs/{d}/{day}_design.md") for d, day in (("plans", "2026-01-01"), ("specs", "2026-02-02"))]
+        lint_docs_names.rewrite_references(self.root, moved)
+        self.assertEqual(
+            (self.root / "README.md").read_text(encoding="utf-8"),
+            "docs/plans/2026-01-01_design.md docs/specs/2026-02-02_design.md design.md\n",
+        )
+
+    def test_links_survive_a_move_to_another_folder(self):
+        self._after(
+            {
+                "docs/ROADMAP.md": "x",
+                "docs/BACKLOG.md": "[r](ROADMAP.md#a) [w](wiki/a.md) [u](https://x.y/z) [s](#top) [gone](gone.md)\n",
+                "docs/README.md": "[b][1]\n\n[1]: BACKLOG.md\n",
+                "docs/wiki/a.md": "[b][1]\n\n[1]: ../BACKLOG.md\n",
+            },
+            ["docs/BACKLOG.md"],
+        )
+
+        def text(rel):
+            return (self.root / rel).read_text(encoding="utf-8")
+
+        self.assertEqual(
+            text("docs/architecture/backlog.md"),
+            "[r](../ROADMAP.md#a) [w](../wiki/a.md) [u](https://x.y/z) [s](#top) [gone](gone.md)\n",
+        )
+        self.assertEqual(text("docs/README.md"), "[b][1]\n\n[1]: architecture/backlog.md\n")
+        self.assertEqual(text("docs/wiki/a.md"), "[b][1]\n\n[1]: ../architecture/backlog.md\n")
+
+    def test_an_encoded_space_in_a_link_follows_the_rename(self):
+        got = self._after(
+            {"docs/plans/My Notes.md": "x", "README.md": "[n](docs/plans/My%20Notes.md)\n"}, ["docs/plans/My Notes.md"]
+        )
+        self.assertEqual(got["README.md"], f"[n](docs/plans/{self.names[0]})\n")
+
+    def test_a_version_like_word_in_code_is_not_the_artifact(self):
+        got = self._after(
+            {"docs/plans/utf-8.md": "x", "src/a.py": 'open(p, encoding="utf-8")\n'}, ["docs/plans/utf-8.md"]
+        )
+        self.assertEqual(got["src/a.py"], 'open(p, encoding="utf-8")\n')
+
+    def test_a_path_behind_a_mark_follows_the_rename(self):
+        forms = "@{0}\n**{0}**\n*{0}*\nDOC={0}\n--plan={0}\n!{0}\n#{0}\n${{ROOT}}/{0}\n"
+        got = self._after(
+            {"docs/BACKLOG.md": "x", "CLAUDE.md": forms.format("docs/BACKLOG.md") + "@BACKLOG.md\n"}, ["docs/BACKLOG.md"]
+        )
+        self.assertEqual(got["CLAUDE.md"], forms.format("docs/architecture/backlog.md") + "@backlog.md\n")
+
+    def test_a_date_or_number_alone_is_not_the_artifact(self):
+        code = 'CUTOFF = "2026-07-07"  # pages 1-1\n'
+        got = self._after(
+            {"docs/meetings/2026-07-07.md": "x", "docs/meetings/1-1.md": "x", "src/a.py": code},
+            ["docs/meetings/2026-07-07.md", "docs/meetings/1-1.md"],
+        )
+        self.assertEqual(len(self.names), 2)
+        self.assertEqual(got["src/a.py"], code)
+
+    def test_a_module_import_of_the_same_name_is_left_alone(self):
+        files = {
+            "docs/plans/pricing.md": "x",
+            "src/plans/pricing.ts": "x",
+            "src/app.ts": "import x from './plans/pricing'\n",
+            "tools/b.ts": "import x from 'src/plans/pricing'\n",
+        }
+        got = self._after(files, ["docs/plans/pricing.md"])
+        self.assertEqual(got["src/app.ts"], files["src/app.ts"])
+        self.assertEqual(got["tools/b.ts"], files["tools/b.ts"])
+
+    def test_a_web_address_and_a_name_two_files_share_are_left_alone(self):
+        files = {
+            "docs/plans/roadmap.md": "x",
+            "pkg/roadmap.md": "x",
+            "pkg/src/a.py": 'open("roadmap.md")\n',
+            "README.md": "https://github.com/other/repo/blob/main/docs/plans/roadmap.md\n",
+        }
+        got = self._after(files, ["docs/plans/roadmap.md"])
+        self.assertEqual(got["pkg/src/a.py"], files["pkg/src/a.py"])
+        self.assertEqual(got["README.md"], files["README.md"])
+
+    def test_the_shared_image_folder_keeps_its_name(self):
+        self.assertEqual(lint_docs_names.violations(["docs/audits/img/a.png"]), [])
+
     def test_rewrite_reaches_env_template_and_ts_line_comment(self):
         self._write("docs/atlas-turn-scoring.md", "x")
         self._write(".env.template", "# see docs/atlas-turn-scoring.md\nKEY=\n")
@@ -936,12 +1109,13 @@ class RewriteReferencesEdges(_Tree):
         self.assertEqual(lint_docs_names.rewrite_references(self.root, None), [])
 
     def test_bare_stem_and_name_and_path_all_rewritten_longest_first(self):
-        self.write("README.md", "see docs/plans/old.md and old.md and old, not oldest or x-old\n")
-        moved = [("docs/plans/old.md", "docs/plans/2026-01-01_old.md")]
+        self.write("README.md", "see docs/plans/01-old.md and 01-old.md and 01-old, not 01-oldest or x-01-old\n")
+        moved = [("docs/plans/01-old.md", "docs/plans/2026-01-01_01-old.md")]
         self.assertEqual(lint_docs_names.rewrite_references(self.root, moved), ["README.md"])
         self.assertEqual(
             (self.root / "README.md").read_text(),
-            "see docs/plans/2026-01-01_old.md and 2026-01-01_old.md and 2026-01-01_old, not oldest or x-old\n",
+            "see docs/plans/2026-01-01_01-old.md and 2026-01-01_01-old.md and 2026-01-01_01-old, "
+            "not 01-oldest or x-01-old\n",
         )
 
     def test_unreadable_files_do_not_stop_the_walk(self):

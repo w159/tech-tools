@@ -35,9 +35,14 @@ export function answersOf(reply: string): Answer[] {
 	const options: string[] = [];
 	let from = 0;
 	let at = 0;
+	// after those words the first list is the decision; one that follows it is something else
+	const marked = lines.findLastIndex((line) => /\bDECISION NEEDED\b/.test(line));
+	const decides = marked >= 0 && lines.slice(marked).some((line) => /^\s{0,3}1[.)]\s/.test(line));
 	for (const [i, line] of lines.entries()) {
+		if (decides && i < marked) continue;
 		const [, no, words] = /^\s{0,3}(\d)[.)]\s+(.+)$/.exec(line) ?? [];
 		if (!no) continue;
+		if (decides && no === "1" && options.length) break;
 		// a list that starts again is another list: the last one is what is asked about
 		if (no === "1") [options.length, from] = [0, i];
 		if (Number(no) !== options.length + 1) return [];

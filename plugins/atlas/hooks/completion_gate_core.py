@@ -891,6 +891,8 @@ def _phase_ahead_reason(data: dict, root: Path, session: str) -> str:
         if m is None:
             return ""
         head = m.group(1).strip().lower()
+        if head != "done" and _is_waiting(data, root):
+            return ""  # a question or a running job claims nothing: do not cost a reply over its label
         order = ["research", "theory", "test", "validate", "implement", "verify", "done"]
         if status == "lost":  # the ledger file is gone: the next hook call re-creates it at research
             if head not in order or head == "research":
@@ -977,18 +979,23 @@ def _changelog_note(data: dict, root: Path, session: str) -> str:
     return ""
 
 
+def _is_waiting(data: dict, root: Path) -> bool:
+    """The turn ended on a question to the owner, or with a job or an agent still running."""
+    return (
+        "DECISION NEEDED:" in str(data.get("last_assistant_message") or "")
+        or _has_running_background_job(data)
+        or _has_in_flight_dispatch(data, root)
+    )
+
 def _idle_turn_reason(data: dict, root: Path, head: str) -> str:
     """(x) The header names a live phase but nothing is running and no decision is asked: it looks busy
     and is not. A stop_hook_active continuation passes, so it blocks once per turn."""
-    text = str(data.get("last_assistant_message") or "")
     if (
         head in ("done", "blocked")
-        or "DECISION NEEDED:" in text
         or data.get("stop_hook_active")
         or _payload_is_sidechain(data)
         or _is_worker_session()
-        or _has_running_background_job(data)
-        or _has_in_flight_dispatch(data, root)
+        or _is_waiting(data, root)
     ):
         return ""
     return (f"BLOCK (x) - nothing is running and the header says {head}: continue the work now, "

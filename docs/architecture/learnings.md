@@ -26,7 +26,7 @@ Durable facts for the improvement loop. Each names its proof. Lessons for the wh
 - The fallback Python and the gate hooks are described in `scripts/gate.sh`; hooks are on through `.githooks`.
 - Self-improvement: the SessionEnd hook credits lesson trials (`plugins/atlas/hooks/ingest_session.py:205`), and Pi fires
   it on `session_shutdown` (`pi/hooks.ts:311`). The ledger still showed 0 runs on all 8 lessons on 2026-12-23. Cause not
-  known: see P-09 in `docs/BACKLOG.md`.
+  known: see P-09 in `docs/architecture/backlog.md`.
 
 ## Packages
 

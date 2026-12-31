@@ -283,11 +283,15 @@ def mine_low_verifier_coverage(conn, root, threshold=0.7, limit=50):
         "ORDER BY id DESC LIMIT ?",
         (limit,),
     )
-    if avg is None:
-        return []
-    if avg >= threshold:
+    if avg is None or avg >= threshold:
         out = MinerResult()
-        out.values["verifier_coverage_low"] = avg
+        # Runs without one implementer dispatch leave nothing unverified, so an old finding closes.
+        if avg is not None or conn.execute(
+            "SELECT 1 FROM runs WHERE COALESCE(kind,'orchestrator')='orchestrator' LIMIT 1"
+        ).fetchone():
+            out.evaluated.add("verifier_coverage_low")
+        if avg is not None:
+            out.values["verifier_coverage_low"] = avg
         return out
     return [
         _finding(

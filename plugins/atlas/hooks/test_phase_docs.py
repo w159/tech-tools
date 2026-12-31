@@ -1,4 +1,4 @@
-"""S7: the docs name the phase-gate contract (spec docs/plans/2026-12-21-phase-gates.md S7)."""
+"""S7: the docs name the phase-gate contract (spec docs/plans/2026-12-21_phase-gates.md S7)."""
 
 import os as _os
 import sys as _sys
